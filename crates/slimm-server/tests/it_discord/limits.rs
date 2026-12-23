@@ -13,6 +13,7 @@ use slimm_server::ratelimit::{Class, RateLimiter};
 use super::files::form;
 use super::interactions::stage_in;
 use super::member_edit::MODERATOR;
+use super::socket::{EVERYTHING, Live};
 use super::support::app::TestApp;
 use super::world::{PLAIN, Reply, World, now_ms};
 
@@ -71,7 +72,7 @@ async fn limited(name: &str) -> (World, RateLimiter, String) {
     limited_with(name, PLAIN).await
 }
 
-async fn limited_with(name: &str, rights: i64) -> (World, RateLimiter, String) {
+pub(super) async fn limited_with(name: &str, rights: i64) -> (World, RateLimiter, String) {
     let limiter = RateLimiter::new();
     let shared = limiter.clone();
     let prefix = format!("discord-{name}");
@@ -93,6 +94,17 @@ pub(super) fn leave(limiter: &RateLimiter, class: Class, key: &str, left: f64) {
     assert!(limiter.check_weighted_at(class, key, burst.unwrap() - left, later));
 }
 
+/// How many calls an empty budget gets back in `time`.
+fn added_within(limiter: &RateLimiter, class: Class, time: Duration) -> usize {
+    let is_back = |calls: &f64| {
+        let probe = format!("added {calls} {}", uuid::Uuid::now_v7());
+        leave(limiter, class, &probe, 0.0);
+        let then = Instant::now() + Duration::from_secs(3600) + time;
+        limiter.check_weighted_at(class, &probe, *calls, then)
+    };
+    (1..).map(f64::from).take_while(is_back).count()
+}
+
 fn admitted(limiter: &RateLimiter, class: Class) -> u64 {
     let counts = limiter.counts();
     let found = counts.iter().find(|(one, _)| *one == class);
@@ -103,11 +115,14 @@ fn admitted(limiter: &RateLimiter, class: Class) -> u64 {
 async fn limits_are_announced_before_they_are_reached() {
     let (world, limiter, key) = limited("limits").await;
     let path = format!("/channels/{}/messages", world.general);
+    let began = Instant::now();
     leave(&limiter, Class::Write, &key, 1.0);
     let reply = world.call("POST", &path, json!({"content": "last"})).await;
     let read = |reply: &Reply, name: &str| reply.headers[name].to_str().unwrap().to_owned();
     assert_eq!(reply.status, 200);
-    assert_eq!(read(&reply, "x-ratelimit-remaining"), "0");
+    // However long the call took: nothing is left but what was added in the meantime.
+    let left = read(&reply, "x-ratelimit-remaining").parse::<usize>();
+    assert!(left.unwrap() <= added_within(&limiter, Class::Write, began.elapsed()));
     assert!(!read(&reply, "x-ratelimit-bucket").is_empty());
     let until = read(&reply, "x-ratelimit-reset-after").parse::<f64>();
     assert!(until.unwrap() > 0.0);
@@ -149,7 +164,6 @@ async fn guessing_tokens_is_limited_by_address() {
     leave(&limiter, Class::BotRefusal, "ip:unknown", 0.0);
     let more = world.call("POST", &hook, json!({"content": "x"})).await;
     assert_eq!(more.status, 429);
-    leave(&limiter, Class::BotRefusal, "ip:unknown", 0.0);
     let more = world
         .call_as("nonsense", "GET", "/users/@me", Value::Null)
         .await;
@@ -172,6 +186,33 @@ async fn a_send_is_charged_as_one_write_and_no_read() {
         .await;
     let after = [Class::Write, Class::AuthedRead].map(|class| admitted(&limiter, class));
     assert_eq!([after[0] - before[0], after[1] - before[1]], [1, 0]);
+}
+
+/// Hiding the links is part of the message: as a call after it, it could be refused when the
+/// message was out already, and a library would then send that again.
+#[tokio::test]
+async fn a_send_without_previews_is_one_write() {
+    let (world, limiter, key) = limited("quiet").await;
+    let mut live = Live::start(&world, EVERYTHING).await;
+    let path = format!("/channels/{}/messages", world.general);
+    let poll = json!({"question": {"text": "Q"}, "answers": [
+        {"poll_media": {"text": "a"}}, {"poll_media": {"text": "b"}}]});
+    for body in [json!({"flags": 4}), json!({"flags": 4, "poll": poll})] {
+        let mut body = body;
+        body["content"] = json!("see https://example.org");
+        leave(&limiter, Class::Write, &key, 1.0);
+        let before = admitted(&limiter, Class::Write);
+        let sent = world.ok("POST", &path, body).await;
+        assert_eq!(sent["flags"], 4, "{sent}");
+        assert_eq!(admitted(&limiter, Class::Write) - before, 1);
+        let told = live.next("MESSAGE_CREATE").await;
+        assert_eq!((&told["id"], &told["flags"]), (&sent["id"], &json!(4)));
+    }
+    let native = format!("/channels/{}/messages", world.general_uuid);
+    let shown = world.member_reads(&native).await;
+    let shown = shown.as_array().unwrap();
+    assert_eq!(shown.len(), 2);
+    assert!(shown.iter().all(|one| one["link_previews_removed"] == true));
 }
 
 /// As on Discord: the person who pressed is waiting, whatever else the bot is busy with.

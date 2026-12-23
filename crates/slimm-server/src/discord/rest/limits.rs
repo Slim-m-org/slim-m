@@ -9,9 +9,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 use crate::discord::Discord;
-use crate::http::in_process::Meter;
-use crate::http::user_limit_key;
-use crate::ids::UserId;
+use crate::http::in_process::{Meter, Payer};
 use crate::store::now_ms;
 
 const LIMIT: HeaderName = HeaderName::from_static("x-ratelimit-limit");
@@ -24,7 +22,7 @@ const BUCKET: HeaderName = HeaderName::from_static("x-ratelimit-bucket");
 #[derive(Clone, Default)]
 pub(super) struct Bill {
     pub(super) meter: Arc<Meter>,
-    pub(super) account: Arc<OnceLock<UserId>>,
+    pub(super) payer: Arc<OnceLock<Payer>>,
 }
 
 pub(super) async fn headers(
@@ -35,11 +33,8 @@ pub(super) async fn headers(
     let bill = Bill::default();
     request.extensions_mut().insert(bill.clone());
     let mut reply = next.run(request).await;
-    if let (Some(class), Some(account)) = (bill.meter.charged(), bill.account.get()) {
-        let left = discord
-            .app
-            .limiter
-            .remaining(class, &user_limit_key(*account));
+    if let (Some(class), Some(payer)) = (bill.meter.charged(), bill.payer.get()) {
+        let left = discord.app.limiter.remaining(class, &payer.key());
         let (burst, refill) = class.budget();
         put(reply.headers_mut(), &window(burst, refill, left));
         if let Ok(name) = HeaderValue::from_str(&format!("{class:?}").to_lowercase()) {

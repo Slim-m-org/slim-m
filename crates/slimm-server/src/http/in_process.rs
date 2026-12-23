@@ -10,19 +10,65 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::request::Parts;
 
-use crate::ratelimit::Class;
+use super::extract::user_limit_key;
+use crate::ids::{UserId, WebhookId};
+use crate::ratelimit::{Class, RateLimiter, RetryAfter};
 use crate::store::SessionContext;
 
 /// Put on a request in place of an `Authorization` header.
 #[derive(Clone)]
 pub(crate) struct ActingAs {
     pub(crate) ctx: SessionContext,
+    pub(crate) payer: Payer,
     pub(crate) meter: Arc<Meter>,
 }
 
-/// The name to show on the one message this request sends: a bot posting through its webhook.
-#[derive(Clone)]
-pub(crate) struct PostedUnder(pub(crate) String);
+/// How many times the budget of one webhook all the webhooks of a bot have together.
+const WEBHOOKS_TOGETHER: f64 = 3.0;
+
+/// Whose budgets a request spends. A webhook has its own, because its address may be in other
+/// hands than the bot's, and those must not be able to use up what the bot itself needs.
+#[derive(Clone, Copy)]
+pub(crate) enum Payer {
+    Account(UserId),
+    /// With the bot it was made for, if it was.
+    Webhook(WebhookId, Option<UserId>),
+}
+
+impl Payer {
+    pub(crate) fn key(self) -> String {
+        match self {
+            Self::Account(user) => user_limit_key(user),
+            Self::Webhook(webhook, _) => format!("webhook:{webhook}"),
+        }
+    }
+
+    pub(crate) fn pay(
+        self,
+        limiter: &RateLimiter,
+        class: Class,
+        cost: f64,
+    ) -> Result<(), RetryAfter> {
+        limiter.admit_weighted(class, &self.key(), cost)?;
+        // Second, so that one webhook asking too often takes nothing from the others.
+        match self {
+            Self::Account(_) | Self::Webhook(_, None) => Ok(()),
+            Self::Webhook(_, Some(bot)) => {
+                let together = format!("webhooks-of:{bot}");
+                limiter.admit_weighted(class, &together, cost / WEBHOOKS_TOGETHER)
+            }
+        }
+    }
+}
+
+/// What the one message this request sends is to be, and no client can ask for.
+#[derive(Clone, Default)]
+pub(crate) struct SentAs {
+    /// The name to show on it: a bot posting through its webhook.
+    pub(crate) name: Option<String>,
+    /// Whether its links never get a preview.
+    pub(crate) hides_previews: bool,
+}
 
 /// Which budgets one outer call was charged to.
 #[derive(Default)]
@@ -59,13 +105,17 @@ pub(super) fn acting_as(parts: &Parts) -> Option<&ActingAs> {
     parts.extensions.get::<ActingAs>()
 }
 
-/// Whether `class` is not to be charged for this request; notes it on the meter otherwise.
-pub(super) fn is_free(parts: &Parts, class: Class) -> bool {
-    let Some(inside) = acting_as(parts) else {
-        return false;
-    };
-    if !inside.meter.free {
-        inside.meter.note(class);
+/// Charges a request from inside for `class`; `None` for one that came from outside.
+pub(super) fn pay(
+    parts: &Parts,
+    limiter: &RateLimiter,
+    class: Class,
+    cost: f64,
+) -> Option<Result<(), RetryAfter>> {
+    let inside = acting_as(parts)?;
+    if inside.meter.free {
+        return Some(Ok(()));
     }
-    inside.meter.free
+    inside.meter.note(class);
+    Some(inside.payer.pay(limiter, class, cost))
 }

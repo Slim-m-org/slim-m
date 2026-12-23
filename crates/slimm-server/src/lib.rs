@@ -209,6 +209,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
             "could not fold reaction keys; reactions with and without U+FE0F stay apart"
         );
     }
+    let moving = store.clone();
+    tokio::spawn(async move { moving.move_the_rest().await });
     let twins = store.settle_old_discord_numbers().await?;
     if twins > 0 {
         tracing::info!(twins, "places and roles got a Discord number of their own");

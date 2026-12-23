@@ -169,8 +169,8 @@ pub(crate) fn enforce(
     ctx: Option<&SessionContext>,
     class: Class,
 ) -> Result<(), ApiError> {
-    if in_process::is_free(parts, class) {
-        return Ok(());
+    if let Some(paid) = in_process::pay(parts, &state.limiter, class, 1.0) {
+        return paid.map_err(ApiError::from);
     }
     let key = limit_key(parts, ctx, &state.limiter);
     state.limiter.admit(class, &key).map_err(ApiError::from)
@@ -184,8 +184,8 @@ pub(crate) fn enforce_weighted(
     class: Class,
     cost: f64,
 ) -> Result<(), ApiError> {
-    if in_process::is_free(parts, class) {
-        return Ok(());
+    if let Some(paid) = in_process::pay(parts, &state.limiter, class, cost) {
+        return paid.map_err(ApiError::from);
     }
     let key = limit_key(parts, Some(ctx), &state.limiter);
     state

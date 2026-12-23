@@ -194,6 +194,49 @@ async fn a_refusal_names_the_field_it_is_about() {
 }
 
 #[tokio::test]
+async fn a_new_name_is_nobody_elses_and_takes_over_no_reactions() {
+    let world = World::with("emoji-clash", MANAGES).await;
+    let shelf = shelf(&world);
+    let (one, two) = (
+        world.ok("POST", &shelf, still("blob_one")).await,
+        world.ok("POST", &shelf, still("blob_two")).await,
+    );
+    let messages = format!("/channels/{}/messages", world.general);
+    let mut paths = Vec::new();
+    for emoji in [&one, &two] {
+        let sent = world.say(json!({"content": "x"})).await;
+        let path = format!("{messages}/{}", sent["id"].as_str().unwrap());
+        let (name, id) = (&emoji["name"], &emoji["id"]);
+        let react = format!(
+            "{path}/reactions/{}:{}/@me",
+            name.as_str().unwrap(),
+            id.as_str().unwrap()
+        );
+        world.ok("PUT", &react, Value::Null).await;
+        paths.push(path);
+    }
+    let said = world
+        .refused(
+            ("PATCH", &at(&shelf, &one)),
+            json!({"name": "blob_two"}),
+            400,
+            50035,
+        )
+        .await;
+    assert!(said["errors"]["name"].is_object(), "{said}");
+    assert_eq!(names(&world.get(&shelf).await), ["blob_one", "blob_two"]);
+
+    world.ok("DELETE", &at(&shelf, &two), Value::Null).await;
+    world
+        .ok("PATCH", &at(&shelf, &one), json!({"name": "blob_two"}))
+        .await;
+    let shown = world.get(&paths[0]).await["reactions"].clone();
+    assert_eq!(shown[0]["emoji"]["id"], one["id"], "its own followed");
+    let left = world.get(&paths[1]).await["reactions"].clone();
+    assert_eq!(left, Value::Null, "the other's did not become its own");
+}
+
+#[tokio::test]
 async fn an_applications_emoji_are_those_its_own_bot_added() {
     let world = World::with("emoji-app", MANAGES).await;
     native_emoji(&world, "party").await;

@@ -16,6 +16,7 @@ use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::posting::Bot;
 use crate::discord::view::View;
+use crate::http::in_process::Payer;
 use crate::ids::InteractionId;
 use crate::store::{Interaction, InteractionKind};
 
@@ -54,7 +55,7 @@ impl FromRequestParts<Discord> for Visit {
         let ctx = store.live_bot_session(interaction.bot_id).await?;
         let ctx = ctx.or_unknown(error::INVALID_WEBHOOK_TOKEN)?;
         let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();
-        let _ = bill.account.set(ctx.user_id);
+        let _ = bill.payer.set(Payer::Account(ctx.user_id));
         let native = Native::new(discord.native.clone(), ctx, bill.meter);
         Ok(Self {
             view: View::new(discord.clone(), &native, Origin::of(&parts.headers)),

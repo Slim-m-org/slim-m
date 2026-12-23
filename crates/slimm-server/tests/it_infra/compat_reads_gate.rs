@@ -21,6 +21,7 @@ const OPEN: &[(&str, &str)] = &[
         "an id, to look for in a log the bot may read",
     ),
     ("authenticate_bot", "is the check who somebody is"),
+    ("authenticate_webhook", "is the check of a webhook's token"),
     (
         "base_permissions",
         "rights in the server, which roles show anyway",
@@ -101,6 +102,10 @@ const OPEN: &[(&str, &str)] = &[
         "whether, and a channel shown only past `sees`",
     ),
     (
+        "take_discord_promise",
+        "the interaction the token was made for",
+    ),
+    (
         "touch_webhook_delivery",
         "the webhook whose token was shown",
     ),
@@ -115,7 +120,6 @@ const OPEN: &[(&str, &str)] = &[
         "webhook_of_account",
         "an id, for the author of a message already shown",
     ),
-    ("webhook_holder", "is the check of a webhook's token"),
 ];
 
 /// `(file, read, what checked)`. The last is a function that has to exist: the one that has

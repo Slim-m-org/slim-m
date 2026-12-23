@@ -307,14 +307,17 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A webhook stays in its channel.** A new `channel_id` is refused as a wrong value. Threads have none of their own (50024).
 - **A webhook in a forum** makes a post with `thread_name`, or writes into one with `thread_id`; with neither it is refused (220001), and with both (220002). `applied_tags` is left out.
 - **A webhook in a thread** writes wherever its bot sees the thread, private ones included. It brings nobody into a private thread it mentions, since its token may be in other hands than the bot's.
-- **People see at most 64 characters of a webhook's name**, the bot reads back all it sent.
+- **People see at most 64 characters of a webhook's name**, the bot reads back all it sent, unless moderation changed the name. The same names are taken at the address of a webhook that a person made.
+- **A channel has at most 15 webhooks**, as there (30007), but only for a bot that makes one: people may add more in the app.
+- **A webhook's calls** are counted for that webhook, and for all webhooks of its bot together, but not for the bot. The headers show the webhook's own budget.
 - **Changing or deleting a webhook with its token** needs the bot to still hold Manage Webhooks, which is Manage Server here.
 - **When a bot leaves**, its webhooks stay in the list, but nobody can post with them until the bot is back or an administrator gives them a new address. Whoever manages the server can delete them. A bot that is banned for good loses its webhooks, natively the rule for every address a removed member was shown.
+- **A new token for a bot brings its webhooks back.** Without a token none of them posts; with the next one all their old addresses work again. Whoever takes a token away because it leaked, and thinks that webhook addresses leaked with it, deletes those webhooks or gives them new addresses.
 - **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
 - **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.
 - **Emoji are everybody's.** `roles` is left out, and a change with nothing but `roles` changes nothing.
 - **Emoji names are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`.
-- **A renamed emoji** keeps its reactions. Text written before keeps the old name and shows it as text, because text holds the name here.
+- **A renamed emoji** keeps its reactions. When there are very many they follow within seconds or minutes, the newest messages first; until then they read as the old name in text, and nobody can take the old name (50035). Text written before keeps the old name and shows it as text, because text holds the name here.
 - **An application's emoji** are the server's emoji its bot added, so adding one needs Manage Server and shows in the server's list too. A message can only show the server's emoji.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
 - **Polls** have 2 to 4 answers and one vote for each person. More answers and `allow_multiselect` are refused at their field, since a poll that quietly lost answers would ask something else.
@@ -325,6 +328,8 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is always 1, as each listener sets their own. Discord's Ogg files are refused, since iPhones do not play them.
 - **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
+- **An edit of a deferred answer** and taking it back cannot both succeed: whoever comes second is told 10008.
+- **Whole numbers** in choices and typed options go up to 2^53 - 1, as there. A suggestion that does not fit the option's type is left out of the list.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **Leaving.** A bot's token is for this one server, so leaving ends it: the sessions get GUILD_DELETE and close, and the token is refused from then on. The bot's account, roles and messages stay. The owner has it back by giving it a new token.
 - **The audit log** is put together from two lists. What moderators did to people and messages needs View Audit Log; changes of the server, its channels and its roles need Manage Server as well, and a bot without it is not told that they are missing.

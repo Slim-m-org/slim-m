@@ -20,8 +20,10 @@ use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::posting::Bot;
 use crate::discord::view::View;
+use crate::http::in_process::Payer;
 use crate::ids::WebhookId;
-use crate::store::WebhookHolder;
+use crate::ratelimit::Class;
+use crate::store::WebhookContext;
 
 /// Whose token an address of the form `/webhooks/{id}/{token}` carries.
 pub(super) enum Holder {
@@ -35,14 +37,14 @@ pub(super) struct Hook {
     pub(super) discord: Discord,
     pub(super) native: Native,
     pub(super) view: View,
-    pub(super) webhook: WebhookHolder,
+    pub(super) webhook: WebhookContext,
     pub(super) token: String,
 }
 
 /// A webhook a person made: nobody is behind it who could read anything.
 pub(super) struct PlainHook {
     pub(super) discord: Discord,
-    pub(super) webhook: WebhookHolder,
+    pub(super) webhook: WebhookContext,
     pub(super) token: String,
     /// Whose request it is, for the native route's own limits.
     pub(super) parts: Parts,
@@ -75,6 +77,7 @@ impl FromRequestParts<Discord> for Holder {
             let visit = Visit::from_request_parts(parts, discord).await?;
             return Ok(Self::Visit(Box::new(visit)));
         }
+        discord.refuse_guesser(parts)?;
         // One answer for a wrong number and a wrong token, so that nobody learns which it was.
         let unknown = || discord.refuse(parts, error::UNKNOWN_WEBHOOK);
         let id = match Snowflake::parse(&id) {
@@ -82,9 +85,11 @@ impl FromRequestParts<Discord> for Holder {
             None => None,
         };
         let id = WebhookId(id.ok_or_else(unknown)?);
-        let webhook = store.webhook_holder(id, &token).await?;
+        let webhook = store.authenticate_webhook(id, &token).await?;
         let webhook = webhook.ok_or_else(unknown)?;
-        discord.admit_webhook(id)?;
+        // The bot it posts as goes on with its own.
+        let payer = Payer::Webhook(id, webhook.bot);
+        discord.charge(payer, Class::BotAnswer)?;
         let Some(bot) = webhook.bot else {
             return Ok(Self::Plain(Box::new(PlainHook {
                 discord: discord.clone(),
@@ -96,8 +101,8 @@ impl FromRequestParts<Discord> for Holder {
         let ctx = store.live_bot_session(bot).await?;
         let ctx = ctx.or_unknown(error::UNKNOWN_WEBHOOK)?;
         let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();
-        let _ = bill.account.set(ctx.user_id);
-        let native = Native::new(discord.native.clone(), ctx, bill.meter);
+        let _ = bill.payer.set(payer);
+        let native = Native::new(discord.native.clone(), ctx, bill.meter).paid_by(payer);
         Ok(Self::Hook(Box::new(Hook {
             view: View::new(discord.clone(), &native, Origin::of(&parts.headers)),
             discord: discord.clone(),
@@ -120,7 +125,7 @@ impl Hook {
 /// The webhook as its own token shows it: without the person who made it.
 pub(super) async fn described(
     discord: &Discord,
-    webhook: &WebhookHolder,
+    webhook: &WebhookContext,
     token: &str,
 ) -> Answer<WireWebhook> {
     let ids = Ids(&discord.app.store);

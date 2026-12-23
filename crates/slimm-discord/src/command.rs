@@ -17,6 +17,9 @@ pub use loose::suggested;
 pub use typed::{Typed, named, split};
 pub use validate::validate;
 
+/// The largest whole number an option takes, in either direction, as on Discord.
+const WHOLE_MAX: u64 = (1 << 53) - 1;
+
 pub const CHAT: u8 = 1;
 pub const USER: u8 = 2;
 pub const MESSAGE: u8 = 3;

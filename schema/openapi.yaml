@@ -12841,7 +12841,11 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
-          description: The account the webhook posts as is timed out (code `timed_out`).
+          description: >-
+            The account the webhook posts as is timed out (code `timed_out`),
+            or a bot made the webhook through the Discord-compatible API and
+            may not see the channel or post in it. Such a webhook answers 404
+            while its bot has no token.
           content:
             application/json:
               schema:
@@ -15791,7 +15795,9 @@ paths:
       description: >
         Requires MANAGE_SERVER. The name is held to the rules of a new emoji's.
         The reactions made with it are moved to the new name, which is what a
-        reaction is stored under. Text written with the old name is not
+        reaction is stored under: the newest at once, and the rest of very
+        many shortly after. Until then a reaction reads as the old name, and
+        the old name counts as taken. Text written with the old name is not
         changed and stops showing the image.
       parameters:
         - name: emoji_id
@@ -17121,7 +17127,9 @@ components:
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `on_call_elsewhere` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`.
+            `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
+            400 and `name_taken` on a 409 from adding or renaming a soundboard
+            clip.
             `command_refused` on a 400 or 409 from sending text that spells a
             command, or running one: its bot is offline, or the options do not
             fit; `error` says which, and the text belongs back in the composer.
@@ -24261,8 +24269,9 @@ components:
           description: >-
             Whether the author or a moderator removed this message's
             link-preview cards. Set on reads, on an edit response and on a
-            `message.edited` frame; a `message.created` frame says false, and
-            `message.link_previews_removed` carries the change.
+            `message.edited` frame. A `message.created` frame says true only
+            for a message whose bot sent it without cards, and
+            `message.link_previews_removed` carries a later change.
         webhook_username:
           type: [string, "null"]
           description: >-

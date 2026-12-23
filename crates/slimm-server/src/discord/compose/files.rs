@@ -161,7 +161,7 @@ pub(crate) async fn read_json<T: DeserializeOwned + Default>(request: Request) -
 
 fn parse<T: DeserializeOwned>(body: &Bytes) -> Answer<T> {
     serde_json::from_slice(body).map_err(|wrong| match wrong.is_data() {
-        true => FieldErrors::one("", "BASE_TYPE_BAD_TYPE", wrong.to_string()).into(),
+        true => FieldErrors::unreadable("", &wrong).into(),
         false => error::INVALID_JSON.into(),
     })
 }

@@ -77,17 +77,12 @@ impl Bot<'_> {
         store
             .set_discord_extras(MessageId(id), extras.as_deref())
             .await?;
-        let sent: Result<Message, _> = self.native.post(&path, &body).await;
+        let native = self.native.hiding_previews(draft.suppress);
+        let sent: Result<Message, _> = native.post(&path, &body).await;
         if sent.is_err() {
             store.set_discord_extras(MessageId(id), None).await?;
         }
-        let mut sent = sent?;
-        if draft.suppress {
-            let free = self.native.lookup();
-            hide_links(&free, (channel, MessageId(id))).await?;
-            sent.link_previews_removed = true;
-        }
-        Ok(sent)
+        Ok(sent?)
     }
 
     /// Whoever is mentioned in a private thread comes into it, as there, if they may and the bot

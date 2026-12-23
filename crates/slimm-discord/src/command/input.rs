@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::{Command, CommandOption, option};
+use super::{Command, CommandOption, WHOLE_MAX, option};
 use crate::ids::Snowflake;
 use crate::interaction::OptionValue;
 
@@ -65,7 +65,9 @@ fn check_value(spec: &CommandOption, value: &Value) -> Result<(), Refused> {
     let name = &spec.name;
     let fits = match spec.kind {
         option::STRING => value.is_string(),
-        option::INTEGER => value.as_i64().is_some_and(|n| n.unsigned_abs() <= 1 << 53),
+        option::INTEGER => value
+            .as_i64()
+            .is_some_and(|n| n.unsigned_abs() <= WHOLE_MAX),
         option::NUMBER => value.as_f64().is_some_and(f64::is_finite),
         option::BOOLEAN => value.is_boolean(),
         _ => value.as_str().and_then(Snowflake::parse).is_some(),

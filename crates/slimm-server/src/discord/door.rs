@@ -10,9 +10,10 @@ use slimm_discord::error::Code;
 use super::Discord;
 use super::fault::{Answer, Fault};
 use super::interactions::Pass;
+use crate::http::in_process::Payer;
 use crate::http::user_limit_key;
 use crate::http::ws::bridge;
-use crate::ids::{UserId, WebhookId};
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 
 impl Discord {
@@ -34,13 +35,32 @@ impl Discord {
         })
     }
 
-    /// Charges a webhook for a call with its token. The bot it posts as goes on with its own.
-    pub(crate) fn admit_webhook(&self, id: WebhookId) -> Answer<()> {
-        let key = format!("webhook:{id}");
-        let paid = self.app.limiter.admit(Class::BotAnswer, &key);
-        paid.map_err(|_| Fault::Limited {
-            retry_after: self.wait(Class::BotAnswer, &key),
+    /// Charges whoever pays for a call of this class.
+    pub(crate) fn charge(&self, payer: Payer, class: Class) -> Answer<()> {
+        let paid = payer.pay(&self.app.limiter, class, 1.0);
+        paid.map_err(|needed| {
+            let key = payer.key();
+            // What a bot's webhooks have together may be what is used up.
+            let is_its_own = self.app.limiter.remaining(class, &key) < 1.0;
+            Fault::Limited {
+                retry_after: match is_its_own {
+                    true => self.wait(class, &key),
+                    false => needed.0 as f64,
+                },
+            }
         })
+    }
+
+    /// Refuses an address that has shown too many tokens that are not good, before anything is
+    /// looked up for the next one.
+    pub(crate) fn refuse_guesser(&self, parts: &Parts) -> Answer<()> {
+        let address = bridge::address(parts, &self.app);
+        match self.app.limiter.exhausted(Class::BotRefusal, &address) {
+            false => Ok(()),
+            true => Err(Fault::Flooded {
+                retry_after: self.wait(Class::BotRefusal, &address),
+            }),
+        }
     }
 
     /// Charges an address for a file, which is fetched without a token.

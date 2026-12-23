@@ -68,6 +68,7 @@ pub const UNKNOWN_COMMAND: Code = code(10_063, "Unknown application command", 40
 pub const UNKNOWN_COMMAND_PERMISSIONS: Code =
     code(10_066, "Unknown application command permissions", 404);
 pub const UNKNOWN_VOICE_STATE: Code = code(10_065, "Unknown Voice State", 404);
+pub const TOO_MANY_WEBHOOKS: Code = code(30_007, "Maximum number of webhooks reached (15)", 400);
 pub const TOO_MANY_EMOJI: Code = code(30_008, "Maximum number of emojis reached", 400);
 pub const UNKNOWN_STAGE: Code = code(10_067, "Unknown Stage Instance", 404);
 pub const UNKNOWN_WELCOME: Code = code(10_069, "Unknown Guild Welcome Screen", 404);
@@ -162,6 +163,13 @@ impl FieldErrors {
         let mut errors = Self::default();
         errors.add(path, code, message);
         errors
+    }
+
+    /// A value of the wrong type. What the reader says may quote all that was sent.
+    pub fn unreadable(path: &str, wrong: &serde_json::Error) -> Self {
+        const SHOWN: usize = 200;
+        let said: String = wrong.to_string().chars().take(SHOWN).collect();
+        Self::one(path, "BASE_TYPE_BAD_TYPE", said)
     }
 
     pub fn is_empty(&self) -> bool {

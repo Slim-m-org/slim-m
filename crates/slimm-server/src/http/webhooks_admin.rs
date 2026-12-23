@@ -174,6 +174,13 @@ async fn reachable(
     }
 }
 
+/// Only a bot is told this, through the Discord-compatible API.
+const CHANNEL_IS_FULL: ApiError = ApiError::Coded {
+    status: StatusCode::CONFLICT,
+    message: "this channel has as many webhooks as it can hold",
+    code: "too_many_webhooks",
+};
+
 /// Labels follow the same rule a display name does: `validate_label`, not a
 /// bespoke check, so a webhook's name is held to the same bar a person's is.
 ///
@@ -208,7 +215,10 @@ async fn create(
 
     let (store, by) = (&state.store, ctx.user_id);
     let minted = match super::in_process::is_inside(&parts) {
-        true => store.create_bot_webhook(channel_id, label, by).await?,
+        true => {
+            let made = store.create_bot_webhook(channel_id, label, by).await?;
+            made.ok_or(CHANNEL_IS_FULL)?
+        }
         false => store.create_webhook(channel_id, label, by).await?,
     };
     state.hub.publish(Event::WebhooksChanged { channel_id });

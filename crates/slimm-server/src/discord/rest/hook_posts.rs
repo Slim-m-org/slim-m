@@ -51,6 +51,16 @@ fn shown_name(name: &str, webhook: &str) -> String {
     }
 }
 
+/// The name a post asks for or the webhook's own, as sent and as people are shown it.
+fn names(asked: Option<&str>, webhook: &str) -> Answer<(String, String)> {
+    let asked = asked.filter(|name| !name.trim().is_empty());
+    let name = asked.unwrap_or(webhook);
+    let mut wrong = FieldErrors::default();
+    wrong.length("username", name, 1, NAME_MAX);
+    wrong.done()?;
+    Ok((name.to_owned(), shown_name(name, webhook)))
+}
+
 impl Hook {
     /// The webhook's channel, or a thread of it that the bot sees.
     async fn place(&self, thread: Option<Snowflake>) -> Answer<ChannelId> {
@@ -133,15 +143,12 @@ impl Hook {
             Some(title) => titled(&self.view, channel, title, (body.message, files)).await?,
             None => draft(&self.view, channel, body.message, files).await?,
         };
-        let name = body.username.filter(|name| !name.trim().is_empty());
-        let name = name.unwrap_or_else(|| self.webhook.label.clone());
-        let mut wrong = FieldErrors::default();
-        wrong.length("username", &name, 1, NAME_MAX);
-        wrong.done()?;
-        let native = self.native.under(shown_name(&name, &self.webhook.label));
+        let (name, shown) = names(body.username.as_deref(), &self.webhook.label)?;
+        let native = self.native.under(shown.clone());
         draft.extras.webhook = Some(WebhookExtra {
             id: self.webhook.id.0,
             name,
+            shown,
         });
         let bot = Bot {
             native: &native,
@@ -218,23 +225,26 @@ impl PlainHook {
     /// Hands the body to the native address, which takes the same shape and leaves out what a
     /// webhook of a person cannot do.
     pub(super) async fn post(&self, asked: Asked, request: Request) -> Answer<Response> {
-        let body: Value = read_body::<Option<Value>>(request)
+        let mut body: Value = read_body::<Option<Value>>(request)
             .await?
             .unwrap_or(json!({}));
         if asked.thread_id.is_some() || !body["thread_name"].is_null() {
             let said = "A webhook a person made posts into its own channel only.";
             return Err(FieldErrors::one("thread_id", "BASE_TYPE_BAD_VALUE", said).into());
         }
+        let wished = body["username"].as_str();
+        let wished = wished.filter(|name| !name.trim().is_empty());
+        let (_, name) = names(wished, &self.webhook.label)?;
+        body["username"] = json!(wished.map(|_| &name));
         let sent: Delivered = self.deliver(&body).await?;
         if !asked.wait {
             return Ok(StatusCode::NO_CONTENT.into_response());
         }
         let ids = Ids(&self.discord.app.store);
         let id = ids.out(Kind::Webhook, self.webhook.id.0).await?;
-        let name = body["username"].as_str().unwrap_or(&self.webhook.label);
         let embeds: Option<Vec<Embed>> = serde_json::from_value(body["embeds"].clone()).ok();
         let embeds = embeds.unwrap_or_default();
-        let mut author = User::new(id, name.to_owned());
+        let mut author = User::new(id, name);
         author.bot = true;
         let message = Message {
             id: ids.message(MessageId(sent.id)).await?,

@@ -200,7 +200,10 @@ impl View {
         };
         let through = extras.webhook.as_ref();
         let author = match through {
-            Some(webhook) => self.hook_user(webhook).await?,
+            Some(webhook) => {
+                let stored = message.webhook_username.as_deref();
+                self.hook_user(webhook, stored).await?
+            }
             None => self.author(message).await?,
         };
         let files: Vec<Attachment> = message
@@ -282,9 +285,14 @@ impl View {
     }
 
     /// Who a message posted through a bot's webhook is by, as Discord shows it.
-    pub(crate) async fn hook_user(&self, webhook: &WebhookExtra) -> anyhow::Result<User> {
+    /// `stored` is the name people see.
+    async fn hook_user(
+        &self,
+        webhook: &WebhookExtra,
+        stored: Option<&str>,
+    ) -> anyhow::Result<User> {
         let id = self.ids().out(Kind::Webhook, webhook.id).await?;
-        let mut user = User::new(id, webhook.name.clone());
+        let mut user = User::new(id, webhook.name_for(stored).to_owned());
         user.bot = true;
         Ok(user)
     }

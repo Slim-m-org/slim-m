@@ -128,7 +128,7 @@ async fn rename(
     let name = req
         .name
         .as_deref()
-        .map(|raw| soundboard::normalize_name(raw).ok_or(ApiError::BadRequest(NAME_RULE)))
+        .map(|raw| soundboard::normalize_name(raw).ok_or(UNUSABLE_NAME))
         .transpose()?;
     let emoji = req
         .emoji
@@ -248,7 +248,16 @@ async fn play(
 
 /// Also how the Discord-shaped API knows this refusal.
 pub(crate) const NOT_IN_CALL: &str = "join the call to play a clip";
-const NAME_RULE: &str = "clip name must be 1 to 32 characters";
+const UNUSABLE_NAME: ApiError = ApiError::Coded {
+    status: StatusCode::BAD_REQUEST,
+    message: "clip name must be 1 to 32 characters",
+    code: "unusable_name",
+};
+const NAME_TAKEN: ApiError = ApiError::Coded {
+    status: StatusCode::CONFLICT,
+    message: "a clip with that name already exists",
+    code: "name_taken",
+};
 const EMOJI_RULE: &str = "clip emoji must be one emoji or a custom emoji";
 
 /// Reads a clip's emoji with the reactions route's own rules: one standard emoji,
@@ -267,13 +276,13 @@ fn clip_emoji(raw: &str) -> Result<ClipEmoji<'_>, ApiError> {
 
 fn refusal(err: AddError) -> ApiError {
     match err {
-        AddError::UnusableName => ApiError::BadRequest(NAME_RULE),
+        AddError::UnusableName => UNUSABLE_NAME,
         AddError::Empty => ApiError::BadRequest("clip is empty"),
         AddError::TooLarge => ApiError::BadRequest("clip must be at most 512 KB"),
         AddError::UnsupportedType => ApiError::BadRequest("clip must be an mp3 or wav file"),
         AddError::UnreadableLength => ApiError::BadRequest("could not read the clip's length"),
         AddError::TooLong => ApiError::BadRequest("clip must be at most 5 seconds"),
-        AddError::NameTaken => ApiError::Conflict("a clip with that name already exists"),
+        AddError::NameTaken => NAME_TAKEN,
         AddError::Full => ApiError::Conflict("this Space is at its soundboard limit"),
         AddError::UnknownEmoji => ApiError::BadRequest("no custom emoji answers to that"),
         AddError::Storage(err) => {

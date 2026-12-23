@@ -57,9 +57,25 @@ pub struct NewWebhook {
 /// this webhook's principal in its one fixed channel, and nothing else. Not a
 /// [`super::sessions::SessionContext`] and cannot become one - see this
 /// module's own doc.
+#[derive(Debug, Clone)]
 pub struct WebhookContext {
+    pub id: WebhookId,
     pub principal_id: UserId,
     pub channel_id: ChannelId,
+    pub label: String,
+    /// The bot that made it through the Discord-compatible API. Its session and its rights in the
+    /// channel decide whether the webhook may post, whichever address it is asked at.
+    pub bot: Option<UserId>,
+}
+
+/// What a webhook is minted with.
+pub(super) struct Mint<'a> {
+    pub(super) id: WebhookId,
+    pub(super) token: &'a str,
+    pub(super) channel_id: ChannelId,
+    pub(super) label: &'a str,
+    pub(super) created_by: UserId,
+    pub(super) is_for_bot: bool,
 }
 
 impl Store {
@@ -76,81 +92,19 @@ impl Store {
         label: &str,
         created_by: UserId,
     ) -> anyhow::Result<NewWebhook> {
-        let token = (WebhookId::generate(), generate_secret());
-        self.mint_webhook(token, channel_id, label, created_by)
-            .await
-    }
-
-    /// The same with an id and a token the caller made; see `store::discord::webhooks`.
-    pub(super) async fn mint_webhook(
-        &self,
-        (webhook_id, token): (WebhookId, String),
-        channel_id: ChannelId,
-        label: &str,
-        created_by: UserId,
-    ) -> anyhow::Result<NewWebhook> {
-        let user_id = UserId::generate();
-        let token_hash = hash_secret(&token);
-        let now = now_ms();
-        let username = format!("webhook-{user_id}");
-
-        let mut tx = self.begin_write().await?;
-        sqlx::query!(
-            "INSERT INTO users (id, username, display_name, created_at, is_webhook)
-             VALUES (?, ?, ?, ?, 1)",
-            user_id,
-            username,
-            label,
-            now
-        )
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query!(
-            "INSERT INTO webhooks
-               (id, user_id, channel_id, token_hash, label, created_at, created_by, token_issued_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            webhook_id,
-            user_id,
+        let token = generate_secret();
+        let mint = Mint {
+            id: WebhookId::generate(),
+            token: &token,
             channel_id,
-            token_hash,
             label,
-            now,
             created_by,
-            created_by
-        )
-        .execute(&mut *tx)
-        .await?;
-        record_moderation_audit(
-            &mut tx,
-            ModerationAudit {
-                actor_id: created_by,
-                subject_id: user_id,
-                action: ModerationAction::WebhookCreate,
-                reason: None,
-                until: None,
-                created_at: now,
-            },
-        )
-        .await?;
-        let created_by_display_name =
-            sqlx::query_scalar!("SELECT display_name FROM users WHERE id = ?", created_by)
-                .fetch_optional(&mut *tx)
-                .await?;
+            is_for_bot: false,
+        };
+        let mut tx = self.begin_write().await?;
+        let webhook = mint_webhook(&mut tx, mint).await?;
         tx.commit().await?;
-
-        Ok(NewWebhook {
-            webhook: Webhook {
-                id: webhook_id,
-                principal_id: user_id,
-                channel_id,
-                label: label.to_owned(),
-                created_at: now,
-                last_delivery_at: None,
-                created_by: Some(created_by),
-                created_by_display_name,
-            },
-            token,
-        })
+        Ok(NewWebhook { webhook, token })
     }
 
     /// Webhooks in the deployment, newest first. Carries no secret. See
@@ -263,7 +217,7 @@ impl Store {
 
     /// Resolves a presented `(webhook_id, token)` pair, or `None` if the id
     /// is unknown, the token is wrong, or the webhook has been revoked or its
-    /// principal removed - the cases the delivery route must answer identically
+    /// principal removed, or it was made for a bot whose account is gone - the cases the delivery route must answer identically
     /// (a uniform 404), which is why this collapses them into one `None` rather
     /// than telling the caller which.
     pub async fn authenticate_webhook(
@@ -273,8 +227,10 @@ impl Store {
     ) -> anyhow::Result<Option<WebhookContext>> {
         let hash = hash_secret(token);
         let row = sqlx::query!(
-            r#"SELECT user_id AS "user_id!: UserId", channel_id AS "channel_id!: ChannelId"
+            r#"SELECT user_id AS "user_id!: UserId", channel_id AS "channel_id!: ChannelId", label,
+                      created_by AS "created_by: UserId", is_for_bot AS "is_for_bot: bool"
                FROM webhooks WHERE id = ? AND token_hash = ?
+                 AND (is_for_bot = 0 OR created_by IS NOT NULL)
                  AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = webhooks.user_id)"#,
             webhook_id,
             hash
@@ -282,8 +238,11 @@ impl Store {
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.map(|r| WebhookContext {
+            id: webhook_id,
             principal_id: r.user_id,
             channel_id: r.channel_id,
+            label: r.label,
+            bot: r.created_by.filter(|_| r.is_for_bot),
         }))
     }
 
@@ -444,4 +403,68 @@ impl Store {
         tx.commit().await?;
         Ok(true)
     }
+}
+
+/// Stores a webhook and its principal. The caller may count or check first, in the same transaction.
+pub(super) async fn mint_webhook(
+    tx: &mut sqlx::SqliteConnection,
+    mint: Mint<'_>,
+) -> anyhow::Result<Webhook> {
+    let user_id = UserId::generate();
+    let token_hash = hash_secret(mint.token);
+    let now = now_ms();
+    let username = format!("webhook-{user_id}");
+    sqlx::query!(
+        "INSERT INTO users (id, username, display_name, created_at, is_webhook)
+         VALUES (?, ?, ?, ?, 1)",
+        user_id,
+        username,
+        mint.label,
+        now
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO webhooks (id, user_id, channel_id, token_hash, label, created_at,
+                               created_by, token_issued_by, is_for_bot)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        mint.id,
+        user_id,
+        mint.channel_id,
+        token_hash,
+        mint.label,
+        now,
+        mint.created_by,
+        mint.created_by,
+        mint.is_for_bot
+    )
+    .execute(&mut *tx)
+    .await?;
+    record_moderation_audit(
+        tx,
+        ModerationAudit {
+            actor_id: mint.created_by,
+            subject_id: user_id,
+            action: ModerationAction::WebhookCreate,
+            reason: None,
+            until: None,
+            created_at: now,
+        },
+    )
+    .await?;
+    let created_by = mint.created_by;
+    let created_by_display_name =
+        sqlx::query_scalar!("SELECT display_name FROM users WHERE id = ?", created_by)
+            .fetch_optional(&mut *tx)
+            .await?;
+    Ok(Webhook {
+        id: mint.id,
+        principal_id: user_id,
+        channel_id: mint.channel_id,
+        label: mint.label.to_owned(),
+        created_at: now,
+        last_delivery_at: None,
+        created_by: Some(created_by),
+        created_by_display_name,
+    })
 }

@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!: UserId\", channel_id AS \"channel_id!: ChannelId\", label,\n                      created_by AS \"created_by: UserId\", is_for_bot AS \"is_for_bot: bool\"\n               FROM webhooks WHERE id = ? AND token_hash = ?\n                 AND (is_for_bot = 0 OR created_by IS NOT NULL)\n                 AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = webhooks.user_id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "label",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "name": "created_by: UserId",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "name": "is_for_bot: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "is_for_bot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "f951ebc1cde63a0591a34fe08b2628938e7fc5539c1e3ce7be587df6560d3cbb"
+}
