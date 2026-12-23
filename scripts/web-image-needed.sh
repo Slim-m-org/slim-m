@@ -6,5 +6,7 @@ set -euo pipefail
 current_sha="${1:?usage: web-image-needed.sh <current-sha>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-exec "$here/image-needed.sh" web "web-image / merge" "$current_sha" \
-  client/ 'docker/web*' .github/workflows/web-image.yml
+# One list, shared with release-latest-allowed.sh, so the two never disagree about what makes a web image.
+mapfile -t web_paths < "$here/web-image-paths.txt"
+
+exec "$here/image-needed.sh" web "web-image / merge" "$current_sha" "${web_paths[@]}"

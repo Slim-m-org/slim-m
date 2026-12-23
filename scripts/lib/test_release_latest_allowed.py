@@ -41,9 +41,9 @@ class ReleaseLatestAllowedTest(unittest.TestCase):
         self._git("commit", "-q", "-m", message)
         return self._git("rev-parse", "HEAD")
 
-    def _run(self, release, main):
+    def _run(self, release, main, *paths_file):
         result = subprocess.run(
-            ["bash", str(self.repo / "scripts" / "release-latest-allowed.sh"), release, main],
+            ["bash", str(self.repo / "scripts" / "release-latest-allowed.sh"), release, main, *paths_file],
             cwd=self.repo, capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -76,6 +76,17 @@ class ReleaseLatestAllowedTest(unittest.TestCase):
                 release = self._git("rev-parse", "HEAD")
                 self._commit(path, f"{path}\n", f"touch {path}")
                 self.assertEqual(self._run(release, "main")[0], "false")
+
+    def test_a_web_release_is_judged_by_the_web_paths(self):
+        paths = str(SCRIPTS / "web-image-paths.txt")
+        release = self._git("rev-parse", "HEAD")
+        self._commit("crates/slimm-server/src/lib.rs", "fn main() { }\n", "server")
+        self.assertEqual(self._run(release, "main", paths)[0], "true")
+        for path in ("client/packages/app/lib/main.dart", "docker/web-nginx.conf", ".github/workflows/web-image.yml"):
+            with self.subTest(path=path):
+                release = self._git("rev-parse", "HEAD")
+                self._commit(path, f"{path}\n", f"touch {path}")
+                self.assertEqual(self._run(release, "main", paths)[0], "false")
 
     def test_an_unknown_ref_fails_closed(self):
         answer, warning = self._run("0" * 40, "main")

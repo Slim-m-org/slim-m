@@ -833,6 +833,8 @@ All three are now regression tests, not just fixed code.
 
 `verify-server-ci` requires `check` (server-ci), `docker-tests` and the two `supervisor image` legs (supervisor-ci, whose paths a server release commit touches through the supervisor's version bump), `hygiene`, `cargo dependency licenses` (licenses) and `breaking-change gate (additive-only, push to main)` (schema-ci).
 `web-image` additionally waits on `verify-web-ci`, a second call on the same commit that requires client-ci's `analyze, format check`, `test and web build` and `logic tests compiled to javascript (chrome)` (a server release bumps `schema/openapi.yaml`, which is in client-ci's path filter), because the web bundle it signs is the client's.
+`client-web-release` (its own file, because `release.yml` is at its line budget) checks the same list on the client release commit, gating only its `client-web-image`; a failure there holds back no other client publish.
+Its build restores no layer cache, and its digest artifacts have their own name (`digest_artifacts`), so one run can release both sides.
 `release-tag-watchdog` re-dispatches a server release only when both verify jobs have passed, so a failed web check no longer reads as "the builds ran".
 Release jobs restore no Actions cache: the apt, native-hook and layer caches carry a `cache` switch the release callers set to false, and the COPR job builds from the tarball `linux-client` uploaded as an artifact rather than downloading the release asset again.
 The `fedora` and `ubuntu` images in release paths and `visqol.Dockerfile` are pinned by digest (`test_release_images_are_pinned.py`), and `server-release-assets` lists the local action it uses in its sparse checkout (`test_sparse_checkout_lists_local_actions.py`).

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: client-web-release
+
+# main-builds skips a client release commit, so without this the web app keeps the old version until the next merge. No server image is touched.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The client release tag whose commit must have passed the web suites"
+        type: string
+        required: true
+      ref:
+        description: "That commit, which the image is built from"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The same web suites a server release waits for before it publishes the web image.
+  verify-client-web-ci:
+    permissions:
+      checks: read
+      contents: read
+    uses: ./.github/workflows/verify-release-checks.yml
+    with:
+      ref: ${{ inputs.tag }}
+      required_checks: "analyze, format check|test and web build|logic tests compiled to javascript (chrome)|breaking-change gate (additive-only, push to main)"
+
+  client-web-image:
+    needs: [verify-client-web-ci]
+    if: needs.verify-client-web-ci.result == 'success'
+    uses: ./.github/workflows/web-image.yml
+    permissions: {contents: read, packages: write, id-token: write}
+    with:
+      ref: ${{ inputs.ref }}
+      tags: sha-${{ inputs.ref }}
+      release_latest: true
+      digest_artifacts: client-web-image-digest

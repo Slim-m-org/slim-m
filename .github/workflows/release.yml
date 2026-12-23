@@ -245,6 +245,19 @@ jobs:
       ref: ${{ needs.release-please.outputs.server_ref }}
       version: ${{ needs.release-please.outputs.server_version }}
 
+  # The web image from a client release commit, after its web suites (client-web-release.yml).
+  client-web:
+    needs: [release-please]
+    if: >-
+      (needs.release-please.result == 'success' &&
+       needs.release-please.outputs.client_released == 'true') ||
+      startsWith(github.ref, 'refs/tags/client-v')
+    permissions: {checks: read, contents: read, packages: write, id-token: write}
+    uses: ./.github/workflows/client-web-release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.client_tag }}
+      ref: ${{ needs.release-please.outputs.client_ref }}
+
   # The backup and restore services' image under the server's version, so SLIMM_VERSION pins it too; never moves latest. It holds nothing from the client, so a failed web check does not hold it back.
   backup-image:
     needs: [release-please, server-image-merge, verify-server-ci]
