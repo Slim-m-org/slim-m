@@ -12,7 +12,7 @@ use slimm_server::permissions::Permissions;
 use uuid::Uuid;
 
 use crate::support::app::{TestApp, register_id_token};
-use crate::support::wait::{TIMEOUT, held_back};
+use crate::support::wait::{TIMEOUT, held_back, wait_until, wait_until_async};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn of_orders_made_at_once_the_last_one_stored_is_told_last() {
@@ -189,4 +189,36 @@ async fn a_change_is_still_made_and_told_when_its_caller_hangs_up() {
         drop(telling.channel_news().await);
         while events.try_recv().is_ok() {}
     }
+}
+
+#[tokio::test]
+async fn a_room_renamed_by_an_account_deletion_is_told_only_in_its_turn() {
+    let hub = Hub::new();
+    let telling = hub.clone();
+    let app = TestApp::start_with("news-turn-account", |state| state.hub(hub)).await;
+    let lobby = json!({"name": "lobby", "kind": "voice", "creates_rooms": true});
+    let lobby = make(&app, "/channels", lobby).await;
+    let path = format!("/channels/{lobby}/voice/room");
+    let (status, room) = app.call("POST", &path, &app.member.token, None).await;
+    assert!(status.is_success(), "{room}");
+    let mut events = telling.subscribe();
+    let mut renamed = || {
+        std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| matches!(event, Event::ChannelUpdated(..)))
+    };
+
+    let told = telling.channel_news().await;
+    let path = format!("/members/{}/account", app.member.id);
+    // Answers without its clean-up once that has waited a second.
+    let (status, said) = app.call("DELETE", &path, &app.admin.token, None).await;
+    assert!(status.is_success(), "{said}");
+    let name = "SELECT name FROM channels WHERE room_lobby_id IS NOT NULL";
+    wait_until_async("the rename", || async {
+        let now: String = sqlx::query_scalar(name).fetch_one(&app.pool).await.unwrap();
+        now != room["name"]
+    })
+    .await;
+    assert!(!renamed(), "told out of turn");
+    drop(told);
+    wait_until("the news of the room", renamed).await;
 }
