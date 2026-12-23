@@ -7,6 +7,7 @@
 mod book;
 mod check;
 mod closed;
+mod code;
 mod erase;
 mod family;
 mod files;
@@ -18,6 +19,7 @@ mod pace;
 mod people;
 mod posts;
 mod privates;
+mod proof;
 mod removal;
 mod report;
 mod resume;
@@ -29,9 +31,7 @@ mod walk;
 mod words;
 
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, Instant};
 
-use argon2::password_hash::rand_core::{OsRng, RngCore};
 use slimm_discord::ids::Snowflake;
 use slimm_discord_reader::{
     Agreement, Config as ReaderConfig, Offer, ReadError, Reader, Source, Token,
@@ -53,10 +53,8 @@ use crate::config::Config;
 use crate::ids::UserId;
 use crate::state::AppState;
 use crate::store::discord_import::{Import, ImportState};
+use code::CodePlace;
 use job::{Job, Stop};
-
-/// How long an owner has to type the code.
-const CODE_LASTS: Duration = Duration::from_secs(15 * 60);
 
 const RUNNING: Refusal = Refusal::Conflict("the copy is running already");
 
@@ -69,12 +67,13 @@ struct Inner {
     /// This server's own address, where whoever runs it has set one.
     address: Option<String>,
     live: Mutex<Option<Live>>,
+    code: CodePlace,
 }
 
 struct Live {
     id: Uuid,
     reader: Arc<Reader>,
-    code: Option<(String, Instant)>,
+    code: CodePlace,
     source: Option<Arc<dyn Source>>,
     /// Everything that runs for this copy; dropping it stops it all.
     tasks: Vec<AbortHandle>,
@@ -82,11 +81,11 @@ struct Live {
 }
 
 impl Live {
-    fn new(id: Uuid, reader: Arc<Reader>) -> Self {
+    fn new(id: Uuid, reader: Arc<Reader>, code: CodePlace) -> Self {
         Self {
             id,
             reader,
-            code: None,
+            code,
             source: None,
             tasks: Vec::new(),
             work: None,
@@ -100,23 +99,11 @@ impl Live {
 
 impl Drop for Live {
     fn drop(&mut self) {
+        self.code.clear(self.id);
         for task in self.tasks.iter().chain(&self.work) {
             task.abort();
         }
     }
-}
-
-fn new_code() -> String {
-    const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let mut random = [0u8; 8];
-    OsRng.fill_bytes(&mut random);
-    let picked = random.map(|byte| LETTERS[usize::from(byte & 31)] as char);
-    let (first, second) = picked.split_at(4);
-    format!(
-        "{}-{}",
-        first.iter().collect::<String>(),
-        second.iter().collect::<String>()
-    )
 }
 
 /// `https://space.example` from any address under it.
@@ -159,6 +146,7 @@ impl Imports {
             config,
             address,
             live: Mutex::new(None),
+            code: CodePlace::default(),
         }))
     }
 
@@ -212,7 +200,7 @@ impl Imports {
         let about = (reader.bot().name.as_str(), space, only);
         let made = state.store.create_discord_import(by, token, about).await?;
         let id = made.ok_or(Refusal::Conflict("another copy is not finished"))?;
-        let mut new = Live::new(id, reader);
+        let mut new = Live::new(id, reader, self.0.code.clone());
         self.offer(state, &mut new, space);
         *live = Some(new);
         drop(live);
@@ -220,14 +208,14 @@ impl Imports {
     }
 
     fn offer(&self, state: &AppState, live: &mut Live, space: &str) {
-        let code = new_code();
+        let code = code::new_code();
         let answer = live.reader.offer(Offer {
             code: code.clone(),
             space: space.to_owned(),
             is_settled: self.address() == Some(space),
-            valid_for: CODE_LASTS,
+            valid_for: code::LASTS,
         });
-        live.code = Some((code, Instant::now() + CODE_LASTS));
+        live.code.show(live.id, code);
         let (imports, state, id) = (self.clone(), state.clone(), live.id);
         let waiting = tokio::spawn(async move {
             if let Ok(agreement) = answer.await
@@ -271,7 +259,7 @@ impl Imports {
         let Some(live) = live.as_mut().filter(|live| live.id == id) else {
             return Ok(());
         };
-        live.code = None;
+        live.code.clear(id);
         let source = live.reader.open(&agreement).await?;
         let name = source.guild().await?["name"]
             .as_str()
@@ -313,7 +301,7 @@ impl Imports {
         let token = state.store.discord_import_token(import.id).await?;
         let token = token.ok_or(Refusal::Conflict("the bot's token is gone"))?;
         let reader = self.connect(&token, import.only_guild).await?;
-        let mut new = Live::new(import.id, reader);
+        let mut new = Live::new(import.id, reader, self.0.code.clone());
         if let (Some(guild), Some(owner), Some(at)) =
             (import.guild_id, import.owner_id, import.agreed_at)
         {

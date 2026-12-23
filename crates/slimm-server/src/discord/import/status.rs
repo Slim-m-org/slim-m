@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What an admin sees of a copy, and what they can choose from.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound_space::{Channel, Guild, Place};
@@ -172,22 +172,7 @@ impl Imports {
         let Some(import) = state.store.latest_discord_import().await? else {
             return Ok(None);
         };
-        let code = {
-            // A copy that is connecting to Discord holds this for a while; nobody waits for that.
-            let live = self.0.live.try_lock();
-            let code = live
-                .as_ref()
-                .ok()
-                .and_then(|live| live.as_ref())
-                .filter(|live| live.id == import.id)
-                .and_then(|live| live.code.clone());
-            code.and_then(|(code, until)| {
-                Some((
-                    code,
-                    until.checked_duration_since(Instant::now())?.as_secs(),
-                ))
-            })
-        };
+        let code = self.0.code.of(import.id);
         let progress = report::progress(&state.store, &import).await?;
         let private_places = privates::places(&state.store, import.guild_id).await?;
         Ok(Some(Status {
