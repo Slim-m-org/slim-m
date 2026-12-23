@@ -17,6 +17,8 @@ class Poll {
     required this.closed,
     this.ranked = false,
     this.votedRanking,
+    this.multiple = false,
+    this.votedOptions = const [],
     this.runoff,
   });
 
@@ -46,13 +48,24 @@ class Poll {
   /// The calling user's own ranking, best first, on a ranked poll.
   final List<int>? votedRanking;
 
+  /// Everybody may pick several options; [totalVotes] then counts picks, not people.
+  final bool multiple;
+
+  /// The calling user's own picks where several are allowed, and empty on any other poll.
+  final List<int> votedOptions;
+
   final PollRunoff? runoff;
+
+  /// Whether the option at [position] is the caller's own vote, or one of them.
+  bool isOwnVote(int position) =>
+      multiple ? votedOptions.contains(position) : votedOption == position;
 
   Poll copyWith({
     List<PollOption>? options,
     int? totalVotes,
     int? votedOption,
     List<int>? votedRanking,
+    List<int>? votedOptions,
     PollRunoff? runoff,
     int? closeAt,
     bool? closed,
@@ -66,6 +79,8 @@ class Poll {
         closed: closed ?? this.closed,
         ranked: ranked,
         votedRanking: votedRanking ?? this.votedRanking,
+        multiple: multiple,
+        votedOptions: votedOptions ?? this.votedOptions,
         runoff: runoff ?? this.runoff,
       );
 
@@ -82,6 +97,8 @@ class Poll {
         votedRanking: (json['voted_ranking'] as List<dynamic>?)
             ?.map((p) => p as int)
             .toList(growable: false),
+        multiple: json['multiple'] as bool? ?? false,
+        votedOptions: [...?(json['voted_options'] as List<dynamic>?)?.cast()],
         runoff: json['runoff'] is Map<String, dynamic>
             ? PollRunoff.fromJson(json['runoff'] as Map<String, dynamic>)
             : null,

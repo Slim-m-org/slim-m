@@ -11,7 +11,8 @@ import 'poll_text.dart';
 
 /// Wide enough for a leading option's icon plus "100%" at [AppText.caption],
 /// so every option's trailing column lines up regardless of digit count or
-/// whether that particular row carries the leading glyph.
+/// whether that particular row carries the leading glyph. Grows with the
+/// reader's text size.
 const double _percentColumnWidth = 72;
 
 /// The fill under an option's own label: one colour for every option,
@@ -56,6 +57,7 @@ class PollOptionRow extends StatefulWidget {
     required this.onTap,
     this.rank,
     this.note,
+    this.isBox = false,
   });
 
   final api.PollOption option;
@@ -69,6 +71,9 @@ class PollOptionRow extends StatefulWidget {
   /// Where the viewer ranked this option, 1-based, on a ranked poll. Shown
   /// as a number in place of the vote check.
   final int? rank;
+
+  /// One of several that may be picked together: it has a box to tick.
+  final bool isBox;
 
   /// Said in place of the percentage, for an option the runoff dropped.
   final String? note;
@@ -103,7 +108,8 @@ class _PollOptionRowState extends State<PollOptionRow> {
 
     return Semantics(
       button: widget.onTap != null,
-      selected: selected,
+      selected: widget.isBox ? null : selected,
+      checked: widget.isBox ? selected : null,
       label:
           '${widget.option.label}, ${_tally(percent)}'
           '${rank != null ? ', your choice $rank' : ''}'
@@ -191,6 +197,13 @@ class _PollOptionRowState extends State<PollOptionRow> {
         if (rank != null) ...[
           _RankMark(rank: rank, tokens: tokens),
           const SizedBox(width: AppSpacing.s4),
+        ] else if (widget.isBox) ...[
+          Icon(
+            widget.selected ? AppIcons.boxMark.on : AppIcons.boxMark.off,
+            size: AppSizes.icon16,
+            color: widget.selected ? tokens.accentFill : tokens.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.s8),
         ] else if (widget.selected) ...[
           Icon(AppIcons.check, size: AppSizes.icon16, color: tokens.accentFill),
           const SizedBox(width: AppSpacing.s4),
@@ -212,7 +225,7 @@ class _PollOptionRowState extends State<PollOptionRow> {
 
   Widget _percentColumn(AppTokens tokens, int percent) {
     return SizedBox(
-      width: _percentColumnWidth,
+      width: MediaQuery.textScalerOf(context).scale(_percentColumnWidth),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [

@@ -38,14 +38,14 @@ use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll,
-    Runoff, Store, VoteError, now_ms,
+    PollKind, Runoff, Store, VoteError, now_ms,
 };
 
 mod poll_end;
 
-/// Poll bodies are small: a question, up to four short options, and an
+/// Poll bodies are small: a caption, a question, up to ten short options, and an
 /// optional close time.
-const POLL_BODY_LIMIT: usize = 8 * 1024;
+const POLL_BODY_LIMIT: usize = 32 * 1024;
 
 /// The poll routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
@@ -87,7 +87,11 @@ pub(crate) struct PollDto {
     ranked: bool,
     /// The viewer's own ranking, best first. Per-viewer like `voted_option`.
     voted_ranking: Option<Vec<i64>>,
-    /// The instant-runoff count; null on an ordinary poll.
+    /// Everybody may pick several options.
+    multiple: bool,
+    /// The viewer's own picks where several are allowed. Per-viewer like `voted_option`.
+    voted_options: Option<Vec<i64>>,
+    /// The instant-runoff count; null on any other poll.
     runoff: Option<RunoffDto>,
 }
 
@@ -151,6 +155,8 @@ impl From<StorePoll> for PollDto {
             closed,
             ranked: poll.ranked,
             voted_ranking: poll.voted_ranking,
+            multiple: poll.multiple,
+            voted_options: poll.voted_options,
             runoff: poll.runoff.map(RunoffDto::from),
         }
     }
@@ -232,24 +238,32 @@ struct CreatePollMessageRequest {
     /// Voters rank the options instead of picking one.
     #[serde(default)]
     ranked: bool,
+    /// Everybody may pick several options.
+    #[serde(default)]
+    multiple: bool,
 }
 
-/// Exactly one of the two: `option` on an ordinary poll, `ranking` on a
-/// ranked one.
+/// Exactly one of the three: `option` on an ordinary poll, `ranking` on a
+/// ranked one, `options` where several may be picked.
 #[derive(Deserialize)]
 struct VoteRequest {
     /// Which option, by its 0-based position.
     option: Option<i64>,
     /// Positions best first; need not rank every option.
     ranking: Option<Vec<i64>>,
+    /// Every pick; none takes the vote back.
+    options: Option<Vec<i64>>,
 }
 
 impl VoteRequest {
     fn ballot(self) -> Result<Ballot, ApiError> {
-        match (self.option, self.ranking) {
-            (Some(option), None) => Ok(Ballot::Single(option)),
-            (None, Some(ranking)) => Ok(Ballot::Ranked(ranking)),
-            _ => Err(ApiError::BadRequest("send either option or ranking")),
+        match (self.option, self.ranking, self.options) {
+            (Some(option), None, None) => Ok(Ballot::Single(option)),
+            (None, Some(ranking), None) => Ok(Ballot::Ranked(ranking)),
+            (None, None, Some(options)) => Ok(Ballot::Several(options)),
+            _ => Err(ApiError::BadRequest(
+                "send one of option, ranking and options",
+            )),
         }
     }
 }
@@ -316,6 +330,7 @@ async fn create(
                 options: &options,
                 close_at: req.close_at,
                 ranked: req.ranked,
+                multiple: req.multiple,
                 hides_previews: sent_as.hides_previews,
             },
             slow_mode_window_ms,
@@ -332,7 +347,14 @@ async fn create(
             ));
         }
         Err(CreatePollError::InvalidOptionCount) => {
-            return Err(ApiError::BadRequest("a poll needs between 2 and 4 options"));
+            return Err(ApiError::BadRequest(
+                "a poll needs between 2 and 10 options",
+            ));
+        }
+        Err(CreatePollError::RankedAndSeveral) => {
+            return Err(ApiError::BadRequest(
+                "a ranked poll cannot take several votes as well",
+            ));
         }
         Err(CreatePollError::InvalidOption) => {
             return Err(ApiError::BadRequest(
@@ -386,6 +408,7 @@ async fn create(
         let poll_for_event = poll.map(|mut poll| {
             poll.voted_option = None;
             poll.voted_ranking = None;
+            poll.voted_options = None;
             poll
         });
         state.hub.publish(Event::Message(MessageEvent::Created {
@@ -453,22 +476,28 @@ async fn vote(
     let channel_id = authorize(&state, ctx.user_id, message_id).await?;
 
     let ballot = req.ballot()?;
-    let ranking = match &ballot {
-        Ballot::Single(option) => vec![*option],
-        Ballot::Ranked(ranking) => ranking.clone(),
-    };
-    let outcome = match state.store.vote_poll(message_id, ctx.user_id, ballot).await {
+    let outcome = match state
+        .store
+        .vote_poll(message_id, ctx.user_id, ballot.clone())
+        .await
+    {
         Ok(outcome) => outcome,
         Err(VoteError::UnknownPoll) => return Err(ApiError::NotFound("no such poll")),
         Err(VoteError::PollClosed) => return Err(ApiError::Conflict("this poll is closed")),
         Err(VoteError::InvalidOption) => {
             return Err(ApiError::BadRequest("not a valid option for this poll"));
         }
-        Err(VoteError::WrongBallot { ranked: true }) => {
-            return Err(ApiError::BadRequest("this poll takes a ranking"));
+        Err(VoteError::WrongBallot(kind)) => {
+            return Err(ApiError::BadRequest(match kind {
+                PollKind::Ranked => "this poll takes a ranking",
+                PollKind::Single => "this poll takes a single option",
+                PollKind::Several => "this poll takes several options",
+            }));
         }
-        Err(VoteError::WrongBallot { ranked: false }) => {
-            return Err(ApiError::BadRequest("this poll takes a single option"));
+        Err(VoteError::WouldLosePicks) => {
+            return Err(ApiError::Conflict(
+                "you picked several answers; update the app to change them",
+            ));
         }
         Err(VoteError::Internal(e)) => return Err(e.into()),
     };
@@ -481,7 +510,7 @@ async fn vote(
         version: outcome.version,
         cast: Some(Arc::new(CastBallot {
             user_id: ctx.user_id,
-            ranking,
+            ballot,
         })),
         ended_at: None,
     }));

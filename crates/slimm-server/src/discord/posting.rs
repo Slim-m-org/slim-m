@@ -68,6 +68,7 @@ impl Bot<'_> {
             body = json!({
                 "id": id, "content": body["content"], "question": poll.question,
                 "options": shown, "close_at": now_ms() + poll.open_ms,
+                "multiple": poll.allows_several,
             });
             extras.poll = poll.options;
         }

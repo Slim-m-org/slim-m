@@ -48,7 +48,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_channel_invites | `GET /channels/{channel_id}/invites` | partly: needs Create Invite and Manage Roles |
 | create_channel_invite | `POST /channels/{channel_id}/invites` | partly: no temporary members, no target |
 | list_messages | `GET /channels/{channel_id}/messages` | done |
-| create_message | `POST /channels/{channel_id}/messages` | partly: no stickers; polls of 2 to 4 answers and one vote each |
+| create_message | `POST /channels/{channel_id}/messages` | partly: no stickers; polls of 2 to 10 answers |
 | bulk_delete_messages | `POST /channels/{channel_id}/messages/bulk-delete` | done |
 | list_pins | `GET /channels/{channel_id}/messages/pins` | done |
 | create_pin | `PUT /channels/{channel_id}/messages/pins/{message_id}` | done |
@@ -324,7 +324,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A renamed emoji** keeps its reactions. When there are very many they follow within seconds or minutes, the newest messages first; until then they read as the old name in text, and nobody can take the old name (50035). Text written before keeps the old name and shows it as text, because text holds the name here.
 - **An application's emoji** are at most 300 for a bot and 1000 for all bots together, where Discord takes 2000 for each. They leave with the bot. Apps released before they were added show them to people in the picker.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
-- **Polls** have 2 to 4 answers and one vote for each person. More answers and `allow_multiselect` are refused at their field, since a poll that quietly lost answers would ask something else.
+- **Polls** have 2 to 10 answers and one vote for each person, or several with `allow_multiselect`. More answers are refused at their field, since a poll that quietly lost answers would ask something else. In `results`, `me_voted` is the bot's own vote.
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused, and a reply loses the message it answers.
 - **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
 - **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE only when the bot ends it early, and no message with the result is posted.

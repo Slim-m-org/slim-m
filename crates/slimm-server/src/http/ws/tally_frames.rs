@@ -22,7 +22,11 @@ pub(crate) struct PollOptionCountDto {
 /// The receiving user's own new vote, present only on a `poll.voted` their own ballot caused.
 #[derive(Serialize)]
 pub(crate) struct OwnVoteDto {
-    pub(super) voted_option: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) voted_option: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) voted_ranking: Option<Vec<i64>>,
+    /// Every pick where several are allowed; empty when the vote was taken back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) voted_options: Option<Vec<i64>>,
 }

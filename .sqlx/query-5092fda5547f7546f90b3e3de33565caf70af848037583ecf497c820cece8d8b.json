@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.position AS \"position!: i64\",\n                  CASE WHEN p.multiple\n                    THEN (SELECT COUNT(*) FROM poll_rankings r\n                           WHERE r.message_id = o.message_id AND r.position = o.position)\n                    ELSE (SELECT COUNT(*) FROM poll_votes v\n                           WHERE v.message_id = o.message_id AND v.position = o.position)\n                  END AS \"votes!: i64\"\n           FROM poll_options o JOIN polls p ON p.message_id = o.message_id\n           WHERE o.message_id = ?\n           ORDER BY o.position",
+  "describe": {
+    "columns": [
+      {
+        "name": "position!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "poll_options",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "votes!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5092fda5547f7546f90b3e3de33565caf70af848037583ecf497c820cece8d8b"
+}

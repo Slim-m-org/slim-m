@@ -2,7 +2,7 @@
 //! Ending a poll before its time.
 
 use super::reads::outcome_in;
-use super::{Store, VoteOutcome, now_ms};
+use super::{PollKind, Store, VoteOutcome, now_ms};
 use crate::ids::MessageId;
 
 /// What [`Store::end_poll`] found.
@@ -24,7 +24,8 @@ impl Store {
     pub async fn end_poll(&self, message_id: MessageId) -> anyhow::Result<PollEnd> {
         let mut tx = self.begin_write().await?;
         let poll = sqlx::query!(
-            r#"SELECT close_at, ranked AS "ranked: bool" FROM polls WHERE message_id = ?"#,
+            r#"SELECT close_at, ranked AS "ranked: bool", multiple AS "multiple: bool"
+               FROM polls WHERE message_id = ?"#,
             message_id
         );
         let Some(poll) = poll.fetch_optional(&mut *tx).await? else {
@@ -41,7 +42,12 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
-        let outcome = outcome_in(&mut tx, message_id, poll.ranked).await?;
+        let outcome = outcome_in(
+            &mut tx,
+            message_id,
+            PollKind::of(poll.ranked, poll.multiple),
+        )
+        .await?;
         tx.commit().await?;
         Ok(PollEnd::Ended { at, outcome })
     }

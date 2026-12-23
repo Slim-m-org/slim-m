@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Polls: a message attachment with 2-4 fixed ordered options and one vote per
-//! user, changeable but never doubled.
+//! Polls: a message attachment with 2-10 fixed ordered options and one ballot per
+//! user, changeable but never doubled: one option, a ranking, or several options.
 //!
 //! Creating a poll is creating a message, so [`Store::send_poll_message`]
 //! mirrors [`Store::send_message`] closely: same idempotent-
@@ -30,8 +30,8 @@ use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Fewest options a poll may have. Below this it is not a choice.
 pub const MIN_OPTIONS: usize = 2;
-/// Most options a poll may have, matching the client's rendered layout.
-pub const MAX_OPTIONS: usize = 4;
+/// Most options a poll may have, as on Discord.
+pub const MAX_OPTIONS: usize = 10;
 /// Longest a poll question may be, in characters.
 pub const MAX_QUESTION_CHARS: usize = 300;
 /// Longest one option's label may be, in characters.
@@ -45,6 +45,8 @@ pub struct NewPoll<'a> {
     pub close_at: Option<i64>,
     /// Voters rank the options and the result is an instant runoff.
     pub ranked: bool,
+    /// Everybody may pick several options. Never together with `ranked`.
+    pub multiple: bool,
     /// Whether the links beside it never get a preview.
     pub hides_previews: bool,
 }
@@ -69,12 +71,17 @@ pub struct Poll {
     /// The position the viewer themselves picked, or `None` if they have not
     /// voted. Per-viewer, exactly like `ReactionSummary::reacted`, and never
     /// broadcast to anyone but the voter: see [`Store::vote_poll`].
-    /// On a ranked poll this is the viewer's first choice.
+    /// On a ranked poll this is the viewer's first choice, on one with several votes
+    /// their first pick in option order.
     pub voted_option: Option<i64>,
     pub ranked: bool,
     /// The viewer's own full ranking on a ranked poll, best first. Per-viewer
     /// for the same reason as `voted_option`.
     pub voted_ranking: Option<Vec<i64>>,
+    pub multiple: bool,
+    /// The viewer's own picks where several are allowed, in option order. Per-viewer
+    /// for the same reason as `voted_option`.
+    pub voted_options: Option<Vec<i64>>,
     /// The instant-runoff count, on a ranked poll only.
     pub runoff: Option<Runoff>,
 }
@@ -94,12 +101,32 @@ pub struct VoteOutcome {
     pub version: i64,
 }
 
-/// A vote as cast: one option on an ordinary poll, or a ranking (best first,
-/// not necessarily every option) on a ranked one.
+/// A vote as cast: one option on an ordinary poll, a ranking (best first,
+/// not necessarily every option) on a ranked one, or every pick where several
+/// are allowed (none takes the vote back).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ballot {
     Single(i64),
     Ranked(Vec<i64>),
+    Several(Vec<i64>),
+}
+
+/// Which ballot a poll takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollKind {
+    Single,
+    Ranked,
+    Several,
+}
+
+impl PollKind {
+    pub(super) fn of(ranked: bool, multiple: bool) -> Self {
+        match (ranked, multiple) {
+            (true, _) => Self::Ranked,
+            (_, true) => Self::Several,
+            _ => Self::Single,
+        }
+    }
 }
 
 /// Why creating a poll message failed.
@@ -112,6 +139,8 @@ pub enum CreatePollError {
     InvalidQuestion,
     InvalidOptionCount,
     InvalidOption,
+    /// Ranked and several votes at once.
+    RankedAndSeveral,
     /// The author last sent in this channel inside its slow-mode window.
     SlowMode {
         retry_after_seconds: i64,
@@ -142,10 +171,10 @@ pub enum VoteError {
     /// `option` is not one of this poll's positions, or a ranking is empty,
     /// repeats an option or names one this poll does not have.
     InvalidOption,
-    /// A single option sent to a ranked poll, or a ranking to an ordinary one.
-    WrongBallot {
-        ranked: bool,
-    },
+    /// A ballot of another kind than this poll takes.
+    WrongBallot(PollKind),
+    /// One option from an app that knows no other vote, where the voter has picked several.
+    WouldLosePicks,
     Internal(anyhow::Error),
 }
 
@@ -180,8 +209,12 @@ impl Store {
             options,
             close_at,
             ranked,
+            multiple,
             hides_previews,
         } = poll;
+        if ranked && multiple {
+            return Err(CreatePollError::RankedAndSeveral);
+        }
         if options.len() < MIN_OPTIONS || options.len() > MAX_OPTIONS {
             return Err(CreatePollError::InvalidOptionCount);
         }
@@ -241,15 +274,16 @@ impl Store {
         .await?;
 
         sqlx::query!(
-            r#"INSERT INTO polls (message_id, channel_id, question, close_at, created_by, created_at, ranked)
-               VALUES (?, ?, ?, ?, ?, ?, ?)"#,
+            r#"INSERT INTO polls (message_id, channel_id, question, close_at, created_by, created_at, ranked, multiple)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)"#,
             id,
             channel_id,
             question,
             close_at,
             author_id,
             now,
-            ranked
+            ranked,
+            multiple
         )
         .execute(&mut *tx)
         .await?;
@@ -280,7 +314,12 @@ impl Store {
     /// the primary key on `poll_votes` is `(message_id, user_id)`, so this is
     /// an upsert rather than a second row ever existing to double-count. A
     /// ranked ballot stores its first choice there too, and its whole order
-    /// in `poll_rankings`, replaced as one.
+    /// in `poll_rankings`, replaced as one; several picks are kept the same way,
+    /// in option order.
+    ///
+    /// An app from before several picks sends one option to every poll. It counts
+    /// while the voter has one pick at most, and is refused rather than dropping
+    /// picks that app could not show.
     ///
     /// Returns the fresh tally (and runoff) so the caller can publish it as
     /// one hub event carrying the whole count rather than a delta.
@@ -295,7 +334,8 @@ impl Store {
         let now = now_ms();
 
         let poll = sqlx::query!(
-            r#"SELECT close_at, ranked AS "ranked: bool" FROM polls WHERE message_id = ?"#,
+            r#"SELECT close_at, ranked AS "ranked: bool", multiple AS "multiple: bool"
+               FROM polls WHERE message_id = ?"#,
             message_id
         )
         .fetch_optional(&mut *tx)
@@ -311,21 +351,44 @@ impl Store {
             return Err(VoteError::PollClosed);
         }
 
-        let ranking = match (ballot, poll.ranked) {
-            (Ballot::Single(option), false) => vec![option],
-            (Ballot::Ranked(ranking), true) => ranking,
-            (_, ranked) => return Err(VoteError::WrongBallot { ranked }),
+        let kind = PollKind::of(poll.ranked, poll.multiple);
+        let picked = match (ballot, kind) {
+            (Ballot::Single(option), PollKind::Single) => vec![option],
+            (Ballot::Single(option), PollKind::Several) => {
+                if picks_of(&mut tx, message_id, user_id).await? > 1 {
+                    return Err(VoteError::WouldLosePicks);
+                }
+                vec![option]
+            }
+            (Ballot::Ranked(ranking), PollKind::Ranked) => ranking,
+            (Ballot::Several(mut picks), PollKind::Several) => {
+                picks.sort_unstable();
+                picks
+            }
+            (_, kind) => return Err(VoteError::WrongBallot(kind)),
         };
         let positions = option_positions(&mut *tx, message_id).await?;
-        let mut seen = Vec::with_capacity(ranking.len());
-        for position in &ranking {
+        let mut seen = Vec::with_capacity(picked.len());
+        for position in &picked {
             if !positions.contains(position) || seen.contains(position) {
                 return Err(VoteError::InvalidOption);
             }
             seen.push(*position);
         }
-        let Some(&first) = ranking.first() else {
-            return Err(VoteError::InvalidOption);
+        let Some(&first) = picked.first() else {
+            if kind != PollKind::Several {
+                return Err(VoteError::InvalidOption);
+            }
+            sqlx::query!(
+                "DELETE FROM poll_votes WHERE message_id = ? AND user_id = ?",
+                message_id,
+                user_id
+            )
+            .execute(&mut *tx)
+            .await?;
+            let outcome = outcome_in(&mut tx, message_id, kind).await?;
+            tx.commit().await?;
+            return Ok(outcome);
         };
 
         sqlx::query!(
@@ -341,7 +404,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
 
-        if poll.ranked {
+        if kind != PollKind::Single {
             sqlx::query!(
                 "DELETE FROM poll_rankings WHERE message_id = ? AND user_id = ?",
                 message_id,
@@ -349,7 +412,7 @@ impl Store {
             )
             .execute(&mut *tx)
             .await?;
-            for (rank, position) in ranking.iter().enumerate() {
+            for (rank, position) in picked.iter().enumerate() {
                 let rank = rank as i64;
                 sqlx::query!(
                     "INSERT INTO poll_rankings (message_id, user_id, rank, position) VALUES (?, ?, ?, ?)",
@@ -363,7 +426,7 @@ impl Store {
             }
         }
 
-        let outcome = outcome_in(&mut tx, message_id, poll.ranked).await?;
+        let outcome = outcome_in(&mut tx, message_id, kind).await?;
         tx.commit().await?;
         Ok(outcome)
     }
@@ -376,17 +439,35 @@ pub(super) async fn fetch_tally(
     message_id: MessageId,
 ) -> anyhow::Result<PollTally> {
     let rows = sqlx::query!(
-        r#"SELECT o.position AS "position!: i64", COUNT(v.user_id) AS "votes!: i64"
-           FROM poll_options o
-           LEFT JOIN poll_votes v ON v.message_id = o.message_id AND v.position = o.position
+        r#"SELECT o.position AS "position!: i64",
+                  CASE WHEN p.multiple
+                    THEN (SELECT COUNT(*) FROM poll_rankings r
+                           WHERE r.message_id = o.message_id AND r.position = o.position)
+                    ELSE (SELECT COUNT(*) FROM poll_votes v
+                           WHERE v.message_id = o.message_id AND v.position = o.position)
+                  END AS "votes!: i64"
+           FROM poll_options o JOIN polls p ON p.message_id = o.message_id
            WHERE o.message_id = ?
-           GROUP BY o.position
            ORDER BY o.position"#,
         message_id
     )
     .fetch_all(executor)
     .await?;
     Ok(rows.into_iter().map(|r| (r.position, r.votes)).collect())
+}
+
+async fn picks_of(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    message_id: MessageId,
+    user_id: UserId,
+) -> anyhow::Result<i64> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "picks!: i64" FROM poll_rankings WHERE message_id = ? AND user_id = ?"#,
+        message_id,
+        user_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 async fn option_positions(

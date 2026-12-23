@@ -136,6 +136,10 @@ ServerEvent? messageFrame(Map<String, dynamic> decoded) {
           final List<dynamic> ranking => List<int>.from(ranking),
           _ => null,
         },
+        votedOptions: switch (decoded['voted_options']) {
+          final List<dynamic> picks => List<int>.from(picks),
+          _ => null,
+        },
       ),
     _ => null,
   };

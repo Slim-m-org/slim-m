@@ -967,6 +967,7 @@
 "test/features/composer/poll_deadline_test.dart": 1.6,
 "test/features/composer/poll_option_centring_test.dart": 1.5,
 "test/features/composer/poll_render_test.dart": 2.1,
+"test/features/composer/poll_several_votes_test.dart": 4.0,
 "test/features/composer/poll_view_redesign_test.dart": 1.9,
 "test/features/composer/poll_view_test.dart": 1.9,
 "test/features/composer/queued_send_test.dart": 1.9,

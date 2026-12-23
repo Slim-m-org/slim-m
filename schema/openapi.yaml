@@ -6659,7 +6659,7 @@ paths:
         idempotent by the client-supplied `id` exactly like `sendMessage`,
         and gated on the same VIEW_CHANNEL plus SEND_MESSAGES permissions,
         evaluated in this channel. Options are ordered and fixed at
-        creation; a poll needs between 2 and 4 of them. `close_at`, if given,
+        creation; a poll needs between 2 and 10 of them. `close_at`, if given,
         is a unix-millisecond deadline after which the server refuses votes;
         it must be in the future and at most 31 days out, or the poll is
         refused with 400. A fresh poll inside the channel's slow-mode window
@@ -7908,8 +7908,8 @@ paths:
       tags: [messages]
       summary: Cast or change the caller's vote on a message's poll.
       description: >
-        One vote per user per poll: a second call replaces the first rather
-        than adding to it. Requires being able to view the message's channel
+        One ballot per user per poll: a second call replaces the first rather
+        than adding to it, also where a ballot may hold several options. Requires being able to view the message's channel
         as well as SEND_MESSAGES there - the same permission sending a
         message needs, evaluated in this channel specifically. Refused once
         the poll's `close_at` has passed, checked against the server's own
@@ -17458,6 +17458,14 @@ components:
             some kinds or one author's objects. A client hides the scoped
             clear choices when it is false. Absent on servers older than this
             field, which a client reads from the server version instead.
+        poll_max_options:
+          type: integer
+          format: int32
+          description: >
+            The most options a poll may have. A client that finds it may also
+            offer several votes for each person (`multiple`). Absent on
+            servers older than this field, where a poll has at most four
+            options and one vote each.
         max_attachment_bytes:
           type: integer
           format: int64
@@ -25546,7 +25554,7 @@ components:
         options:
           type: array
           minItems: 2
-          maxItems: 4
+          maxItems: 10
           description: Ordered and fixed at creation; never reordered or edited.
           items:
             $ref: "#/components/schemas/PollOption"
@@ -25583,6 +25591,20 @@ components:
             format: int64
           description: >-
             The calling user's own ranking, best first, on a ranked poll.
+            Per-viewer, like voted_option.
+        multiple:
+          type: boolean
+          description: >-
+            Everybody may pick several options. total_votes then counts picks,
+            not people, and voted_option is the first of voted_options.
+        voted_options:
+          type: [array, "null"]
+          items:
+            type: integer
+            format: int64
+          description: >-
+            Every option the calling user picked, in option order, where
+            several are allowed. Null without a vote and on any other poll.
             Per-viewer, like voted_option.
         runoff:
           oneOf:
@@ -25650,7 +25672,7 @@ components:
         options:
           type: array
           minItems: 2
-          maxItems: 4
+          maxItems: 10
           items:
             type: string
             minLength: 1
@@ -25664,6 +25686,11 @@ components:
         ranked:
           type: boolean
           description: Voters rank the options instead of picking one. Defaults to false.
+        multiple:
+          type: boolean
+          description: >-
+            Everybody may pick several options. Defaults to false; a poll
+            that is also ranked is refused with 400.
 
     LaunchAppRequest:
       type: object
@@ -25692,12 +25719,17 @@ components:
     VotePollRequest:
       type: object
       description: >-
-        Exactly one of option (an ordinary poll) or ranking (a ranked poll).
+        Exactly one of option (an ordinary poll), ranking (a ranked poll) or
+        options (a poll that takes several votes).
       properties:
         option:
           type: integer
           format: int64
-          description: The 0-based position of the option being voted for.
+          description: >-
+            The 0-based position of the option being voted for. A poll that
+            takes several votes takes this too, from a client that knows no
+            other, while the caller has one pick at most; with more it is
+            refused with 409 and nothing changes.
         ranking:
           type: array
           items:
@@ -25706,6 +25738,15 @@ components:
           description: >-
             Positions best first, each at most once; need not rank every
             option. Replaces any earlier ranking whole.
+        options:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            format: int64
+          description: >-
+            Every position the caller picks, each at most once. Replaces the
+            earlier picks whole; an empty list takes the vote back.
 
     SendMessageRequest:
       type: object
@@ -28571,6 +28612,15 @@ components:
             type: integer
             format: int64
           description: The receiving user's own ranking, best first, alongside voted_option on a ranked poll.
+        voted_options:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: >
+            The receiving user's own picks on a poll that takes several,
+            present only when their own vote caused this frame. Empty, and
+            voted_option absent, when they took the vote back.
 
     PollOptionCount:
       type: object

@@ -391,7 +391,9 @@ extension SlimmApiMessages on SlimmApi {
 
   /// Sends a message that carries a poll. Idempotent by [id] exactly like
   /// [SlimmApi.sendMessage], and gated the same way (view plus send in this
-  /// channel). [options] needs between 2 and 4 entries. [closeAt] (unix
+  /// channel). [options] needs between 2 and 10 entries, and
+  /// [multiple] lets everybody pick several; a server without
+  /// [Version.pollMaxOptions] takes four and one vote each. [closeAt] (unix
   /// milliseconds), if given, is when the server starts refusing votes.
   Future<Message> sendPollMessage({
     required String channelId,
@@ -401,6 +403,7 @@ extension SlimmApiMessages on SlimmApi {
     String? content,
     int? closeAt,
     bool ranked = false,
+    bool multiple = false,
   }) async {
     final json = await send(
       'POST',
@@ -412,6 +415,7 @@ extension SlimmApiMessages on SlimmApi {
         if (content != null) 'content': content,
         if (closeAt != null) 'close_at': closeAt,
         if (ranked) 'ranked': true,
+        if (multiple) 'multiple': true,
       },
     );
     return Message.fromJson(json as Map<String, dynamic>);
@@ -446,15 +450,17 @@ extension SlimmApiMessages on SlimmApi {
   Future<void> endPoll(String messageId) =>
       send('POST', '/messages/$messageId/polls/end', expectNoContent: true);
 
-  /// Casts or changes the caller's vote on a message's poll: one vote per
+  /// Casts or changes the caller's vote on a message's poll: one ballot per
   /// user, so a second call replaces the first rather than adding to it.
   /// Requires viewing the channel plus SEND_MESSAGES there, and is refused
   /// once the poll's close time has passed. Pass [option] on an ordinary
-  /// poll and [ranking] (positions best first) on a ranked one.
+  /// poll, [ranking] (positions best first) on a ranked one, and every pick as
+  /// [options] where several are allowed; none takes the vote back.
   Future<void> votePoll({
     required String messageId,
     int? option,
     List<int>? ranking,
+    List<int>? options,
   }) =>
       send(
         'PUT',
@@ -462,6 +468,7 @@ extension SlimmApiMessages on SlimmApi {
         body: {
           if (option != null) 'option': option,
           if (ranking != null) 'ranking': ranking,
+          if (options != null) 'options': options,
         },
         expectNoContent: true,
       );

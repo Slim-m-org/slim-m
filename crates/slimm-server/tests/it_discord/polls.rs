@@ -85,6 +85,42 @@ async fn a_bot_asks_people_vote_and_the_bot_ends_it() {
     assert_eq!(again["poll"], ended["poll"]);
 }
 
+/// Ten answers and several votes each, in Discord's form; the bot gets totals and its own votes only.
+#[tokio::test]
+async fn a_bot_asks_with_ten_answers_and_several_votes_each() {
+    let world = World::start("poll-several").await;
+    let mut asked = lunch();
+    let answers = (0..10).map(|n| json!({"poll_media": {"text": format!("a{n}")}}));
+    asked["answers"] = json!(answers.collect::<Vec<_>>());
+    asked["allow_multiselect"] = json!(true);
+    let sent = world.say(json!({"poll": asked})).await;
+    assert_eq!(sent["poll"]["allow_multiselect"], true);
+    assert_eq!(sent["poll"]["answers"].as_array().unwrap().len(), 10);
+    assert_eq!(sent["poll"]["answers"][9]["answer_id"], 10);
+
+    let (shown, id) = native(&world).await;
+    assert_eq!(shown["poll"]["multiple"], true);
+    let path = format!("/messages/{id}/polls/vote");
+    let mut cast = Vec::new();
+    for (token, picks) in [(&world.app.member.token, [2, 9]), (&world.bot, [0, 9])] {
+        let body = json!({"options": picks});
+        cast.push(world.app.call("PUT", &path, token, Some(body)).await.0);
+    }
+    assert_eq!(cast, [204, 204]);
+    let path = format!("{}/{}", place(&world), sent["id"].as_str().unwrap());
+    let read = world.ok("GET", &path, Value::Null).await;
+    let counts = &read["poll"]["results"]["answer_counts"];
+    for (at, count, mine) in [(0, 1, true), (2, 1, false), (9, 2, true), (5, 0, false)] {
+        let expected = json!({"id": at + 1, "count": count, "me_voted": mine});
+        assert_eq!(counts[at], expected, "{counts}");
+    }
+    let voters = at(&world, &sent, "answers/10");
+    let said = world
+        .refused(("GET", &voters), Value::Null, 403, 50001)
+        .await;
+    assert!(!said.to_string().contains(&world.member_number()));
+}
+
 #[tokio::test]
 async fn a_bot_hears_of_no_vote_and_is_not_told_who_voted() {
     let world = World::start("poll-secret").await;
@@ -151,11 +187,7 @@ async fn what_a_poll_here_cannot_be_is_refused_at_its_field() {
     let mut decorated = json!({"poll": lunch()});
     decorated["embeds"] = json!([{"title": "x"}]);
     for (field, body) in [
-        (
-            "/poll/allow_multiselect",
-            with("allow_multiselect", json!(true)),
-        ),
-        ("/poll/answers", with("answers", answers(5))),
+        ("/poll/answers", with("answers", answers(11))),
         ("/poll/answers", with("answers", answers(1))),
         ("/poll/question/text", with("question", json!({"text": ""}))),
         ("/poll/duration", with("duration", json!(769))),

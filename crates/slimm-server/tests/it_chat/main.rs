@@ -61,6 +61,7 @@ mod poll_emoji_text;
 mod poll_idempotency;
 mod poll_send_tail;
 mod polls;
+mod polls_multiple;
 mod polls_ranked;
 mod private_thread_invites;
 mod private_thread_places;

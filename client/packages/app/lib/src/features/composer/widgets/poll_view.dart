@@ -2,7 +2,8 @@
 /// Renders a poll message: the question, each option with its live tally,
 /// and a tap to vote. An ordinary poll takes exactly one vote per user (a
 /// second vote replaces the first, it never adds to it: see
-/// `store::polls::vote_poll`); a ranked poll hands its options to
+/// `store::polls::vote_poll`); where several are allowed each option has a
+/// box that a tap ticks or unticks; a ranked poll hands its options to
 /// [RankedPollBody] instead. Voting is refused server-side once the poll
 /// is closed regardless of what this renders. The client's clock only ever
 /// closes a poll early in the view, at its `close_at`, never reopens one the
@@ -146,6 +147,11 @@ class _PollViewState extends State<PollView> {
               ],
             ],
           ),
+          if (poll.multiple && canVote)
+            Text(
+              'Select one or more answers.',
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
           const SizedBox(height: AppSpacing.s8),
           if (poll.ranked)
             RankedPollBody(
@@ -160,7 +166,8 @@ class _PollViewState extends State<PollView> {
                 option: option,
                 votes: option.votes,
                 totalVotes: poll.totalVotes,
-                selected: poll.votedOption == option.position,
+                selected: poll.isOwnVote(option.position),
+                isBox: poll.multiple,
                 leading: leadingPosition == option.position,
                 onTap: canVote ? () => onVote(option.position) : null,
               ),
