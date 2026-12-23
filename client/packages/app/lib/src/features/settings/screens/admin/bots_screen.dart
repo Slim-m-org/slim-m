@@ -58,6 +58,8 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     with GuardedActionState<BotsPane> {
   final _username = TextEditingController();
   final _prefix = TextEditingController();
+  final _usernameFocus = FocusNode();
+  bool _nameMissing = false;
   bool _busy = false;
 
   /// The bot's managed-role grant. Defaults to none.
@@ -89,6 +91,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
   @override
   void dispose() {
     _username.dispose();
+    _usernameFocus.dispose();
     _prefix.dispose();
     super.dispose();
   }
@@ -115,7 +118,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     // A pending reveal is the only copy of the last bot's token, so a second create waits for it.
     if (ref.read(botSecretRevealProvider) != null) return;
     final username = _username.text.trim();
-    if (username.isEmpty) return;
+    if (username.isEmpty) {
+      setState(() => _nameMissing = true);
+      _usernameFocus.requestFocus();
+      return;
+    }
     final prefix = _prefix.text.trim();
     setState(() => _busy = true);
     api.NewBot? created;
@@ -181,6 +188,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
             FilteringTextInputFormatter.allow(api.usernameCharacters),
           ],
           controller: _username,
+          focusNode: _usernameFocus,
+          errorText: _nameMissing ? 'Give the bot a username first.' : null,
+          onChanged: (_) {
+            if (_nameMissing) setState(() => _nameMissing = false);
+          },
           autocorrect: false,
           semanticLabel: 'Bot username',
           onSubmitted: (_) => _busy ? null : _create(),

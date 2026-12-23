@@ -202,9 +202,18 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          // The avatar's own label stays: it carries "<name>, speaking", which the e2e harness reads.
           child: Semantics(
+            container: true,
             button: true,
+            // The e2e harness reads "<name>, speaking", so the ring's word comes first.
+            label: [
+              participant.name,
+              if (participant.isSpeaking) 'speaking',
+              if (isBot) 'bot',
+              if (hears) kBotHearsLabel,
+              for (final (_, label) in glyphs) ?label,
+            ].join(', '),
+            excludeSemantics: true,
             onTap: () => _open(profile),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,

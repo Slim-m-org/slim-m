@@ -18,6 +18,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../providers/reaction_users.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../widgets/context_menu_focus.dart';
+import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/widgets/emoji_names.dart';
 import 'reaction_users_list.dart';
 import 'reaction_users_surface.dart';
@@ -88,7 +89,14 @@ class _ReactionChipWhoState extends ConsumerState<ReactionChipWho> {
   /// The emoji's own `:name:` first, so a glyph nobody recognises is named
   /// before the list of who left it.
   String _tooltipText() {
-    final name = emojiDisplayName(widget.reaction.emoji, widget.customEmoji);
+    final name = emojiDisplayName(
+      widget.reaction.emoji,
+      widget.customEmoji,
+      // No custom emoji known, no reason to ask for the set.
+      botNames: widget.customEmoji.isEmpty
+          ? const {}
+          : ref.watch(botEmojiNamesProvider),
+    );
     final summary = _summary();
     return name == null ? summary : '$name\n$summary';
   }

@@ -14,7 +14,9 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../external_link.dart';
 import '../providers/button_presses.dart';
 import '../../../widgets/link_destination.dart';
+import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
+import 'message_inline.dart' show rewriteTimes;
 import 'message_select.dart';
 
 /// A failure stays a readable line under the row, not a full-width banner.
@@ -44,16 +46,22 @@ AppButtonVariant _variantFor(api.ComponentButtonStyle style) => switch (style) {
 class _Face {
   const _Face({required this.label, required this.spoken, this.emojiId});
 
-  factory _Face.of(api.MessageButton button, Map<String, String> emoji) {
-    final written = button.emoji ?? button.label;
+  /// [botNames] is what bots call their own emoji, by id.
+  factory _Face.of(
+    api.MessageButton button,
+    Map<String, String> emoji, {
+    Map<String, String> botNames = const {},
+  }) {
+    final label = rewriteTimes(button.label);
+    final written = button.emoji ?? label;
     // A button's own emoji comes as the bare name.
     final name = _emojiLabel.firstMatch(written)?.group(1) ?? button.emoji;
     final id = name == null ? null : emoji[name.toLowerCase()];
-    final words = button.emoji == null && id != null ? '' : button.label;
+    final words = button.emoji == null && id != null ? '' : label;
     return _Face(
       // Without its picture a button still has to show something.
       label: words.isEmpty && id == null ? written : words,
-      spoken: words.isEmpty ? name ?? written : words,
+      spoken: words.isEmpty ? botNames[id] ?? name ?? written : words,
       emojiId: id,
     );
   }
@@ -117,7 +125,8 @@ class MessageButtons extends ConsumerWidget {
 
   Widget _rowView(
     api.ComponentRow row,
-    ({double? width, Map<String, String> emoji}) look,
+    ({double? width, Map<String, String> emoji, Map<String, String> botNames})
+    look,
     Map<String, ButtonPress> presses,
     void Function(String customId, [List<String>? values]) press,
   ) {
@@ -137,7 +146,7 @@ class MessageButtons extends ConsumerWidget {
         for (final button in row.buttons)
           _ButtonView(
             button: button,
-            face: _Face.of(button, look.emoji),
+            face: _Face.of(button, look.emoji, botNames: look.botNames),
             sharedWidth: look.width,
             pending: presses[button.customId]?.pending ?? false,
             disabled: unavailable || button.disabled,
@@ -152,9 +161,16 @@ class MessageButtons extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (rows.isEmpty) return const SizedBox.shrink();
+    return SystemFontsBuilder(builder: (context, _) => _rows(context, ref));
+  }
+
+  Widget _rows(BuildContext context, WidgetRef ref) {
     final look = (
       width: _sharedWidth(context, rows, customEmoji),
       emoji: customEmoji,
+      botNames: customEmoji.isEmpty
+          ? const <String, String>{}
+          : ref.watch(botEmojiNamesProvider),
     );
     final presses = ref.watch(messageButtonPressesProvider(messageId));
     final controller = ref.read(buttonPressesProvider.notifier);

@@ -49,6 +49,7 @@ Future<List<Map<String, dynamic>>> _pump(
   bool served = true,
   Size size = const Size(800, 2400),
   double scale = 1,
+  List<Map<String, dynamic>> bots = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -81,7 +82,9 @@ Future<List<Map<String, dynamic>>> _pump(
       ),
       mockApiOverride(
         withSpaceSettings((request) async {
-          if (request.method == 'GET') return _json(<Object>[]);
+          if (request.method == 'GET') {
+            return _json(request.url.path == '/bots' ? bots : <Object>[]);
+          }
           sent.add(jsonDecode(request.body) as Map<String, dynamic>);
           return request.method == 'PATCH'
               ? _json(_bot(const []))
@@ -183,6 +186,39 @@ void main() {
       }
     });
   }
+
+  testWidgets('the menu of a bot counts them with its permissions', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const BotsScreen(),
+      mine: ~0,
+      bots: [
+        {
+          ..._bot(const [Bot.manageWebhooks, 'manage_later']),
+          'permissions': Perm.manageChannels,
+        },
+      ],
+    );
+    await tester.tap(find.bySemanticsLabel('Manage helper'));
+    await _settle(tester);
+    expect(find.text('2'), findsOneWidget);
+  });
+
+  testWidgets('a bot without a name is not made, and the field says so', (
+    tester,
+  ) async {
+    final sent = await _pump(tester, const BotsScreen(), mine: ~0);
+    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await _settle(tester);
+    expect(sent, isEmpty);
+    expect(find.text('Give the bot a username first.'), findsOneWidget);
+    tester.testTextInput.enterText('helper');
+    await _settle(tester);
+    expect(find.text('Give the bot a username first.'), findsNothing);
+    expect(find.text('helper'), findsOneWidget, reason: 'it had the focus');
+  });
 
   testWidgets('a save sends them only when they were touched', (tester) async {
     final sent = await _pump(

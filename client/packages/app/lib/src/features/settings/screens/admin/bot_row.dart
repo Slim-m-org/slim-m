@@ -266,9 +266,12 @@ class _BotRowState extends ConsumerState<BotRow>
   }
 }
 
+/// Those of a bot's kept Discord rights that its permissions sheet has a row for.
+const _shownRights = [api.Bot.manageWebhooks, api.Bot.manageThreads];
+
 String _permissionCount(api.Bot bot) {
-  final count = Perm.editable
-      .where((e) => bot.permissions.hasPermission(e.$1))
-      .length;
+  final count =
+      Perm.editable.where((e) => bot.permissions.hasPermission(e.$1)).length +
+      _shownRights.where(bot.discordRights.contains).length;
   return count == 0 ? 'None' : '$count';
 }

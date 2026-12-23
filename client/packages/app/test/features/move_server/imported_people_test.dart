@@ -341,6 +341,22 @@ void main() {
     expect(input.enabled, isTrue);
   });
 
+  testWidgets('after a refusal the next code is typed into the field', (
+    tester,
+  ) async {
+    await openClaim(tester, (_) => jsonHttpResponse({'error': 'no'}, 404));
+    await tester.showKeyboard(find.byKey(field));
+    tester.testTextInput.enterText('wrong');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(find.textContaining('That code is not right'), findsOneWidget);
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+    tester.testTextInput.enterText('right');
+    await tester.pump();
+    expect(find.text('right'), findsOneWidget);
+    expect(find.textContaining('That code is not right'), findsNothing);
+  });
+
   testWidgets('connections name both ways to old messages', (tester) async {
     await _pump(tester, (_) => const ConnectionsSection());
     expect(find.textContaining('Linking brings your old'), findsOneWidget);

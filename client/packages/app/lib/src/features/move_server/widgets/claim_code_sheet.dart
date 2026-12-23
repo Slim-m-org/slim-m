@@ -30,7 +30,8 @@ Future<void> showIssueClaimCodeSheet(
   final proved = await showReauthSheet(
     context,
     title: title,
-    description: 'Whoever uses it becomes the author of their messages.',
+    description:
+        'Whoever uses it becomes the author of their messages, for good.',
     submitLabel: 'Generate code',
     onSubmit: (password, _) async {
       try {
@@ -67,6 +68,7 @@ class _ClaimSheet extends ConsumerStatefulWidget {
 
 class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
   bool _busy = false;
   String? _refused;
   String? _failure;
@@ -79,6 +81,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   @override
   void dispose() {
     _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -118,6 +121,12 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       _failure = failure;
       if (refused != null) _found = null;
     });
+    // Disabled for the request, the field lost the focus, and another code is typed there.
+    if (refused != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _codeFocus.requestFocus();
+      });
+    }
   }
 
   Future<void> _lookUp() async {
@@ -163,6 +172,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       child: AppInput(
         key: const Key('claim-code-field'),
         controller: _code,
+        focusNode: _codeFocus,
         maxLength: _maxPasteChars,
         counterNearLimit: false,
         autofocus: true,

@@ -30,8 +30,17 @@ String? standardEmojiShortcode(String glyph) {
 }
 
 /// The name to show for a reaction or inline token: a custom emoji's own
-/// `:shortcode:`, else the standard glyph's.
-String? emojiDisplayName(String token, Map<String, String> customEmoji) {
-  if (customEmojiIdFor(token, customEmoji) != null) return token;
+/// `:shortcode:`, or what the bot it came with calls it ([botNames], by id),
+/// else the standard glyph's.
+String? emojiDisplayName(
+  String token,
+  Map<String, String> customEmoji, {
+  Map<String, String> botNames = const {},
+}) {
+  final customId = customEmojiIdFor(token, customEmoji);
+  if (customId != null) {
+    final own = botNames[customId];
+    return own == null ? token : ':$own:';
+  }
   return standardEmojiShortcode(token);
 }

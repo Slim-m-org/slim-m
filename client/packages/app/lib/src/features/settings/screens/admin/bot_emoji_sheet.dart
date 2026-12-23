@@ -71,7 +71,7 @@ class _BotEmojiSheet extends ConsumerWidget {
                 Text(
                   emoji.isEmpty
                       ? 'None left.'
-                      : 'Only this bot can write these.',
+                      : 'People do not find these in their emoji picker.',
                   style: AppText.caption.copyWith(color: tokens.textSecondary),
                 ),
               ],

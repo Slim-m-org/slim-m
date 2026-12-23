@@ -19,6 +19,7 @@ class AppChip extends StatelessWidget {
     required this.count,
     required this.active,
     this.glyph,
+    this.spoken,
     this.scale = 1,
     this.onTap,
   });
@@ -34,6 +35,9 @@ class AppChip extends StatelessWidget {
   /// drawn instead of [emoji]'s text, for a reaction keyed by
   /// something that has no glyph of its own. The caller sizes it.
   final Widget? glyph;
+
+  /// What a screen reader calls the reaction where [emoji] is not its name.
+  final String? spoken;
 
   /// how many people reacted.
   final int count;
@@ -56,7 +60,7 @@ class AppChip extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
     final semanticLabel =
-        '${emoji ?? ''} reaction, $count, ${active ? 'you reacted' : 'tap to react'}';
+        '${spoken ?? emoji ?? ''} reaction, $count, ${active ? 'you reacted' : 'tap to react'}';
 
     return FocusableTapTarget(
       onTap: onTap,
