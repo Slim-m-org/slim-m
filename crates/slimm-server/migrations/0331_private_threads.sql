@@ -12,6 +12,8 @@ CREATE TABLE private_threads (
     invitable INTEGER NOT NULL DEFAULT 1 CHECK (invitable IN (0, 1))
 ) WITHOUT ROWID;
 
+CREATE INDEX private_threads_made_by ON private_threads (made_by) WHERE made_by IS NOT NULL;
+
 -- It goes with that channel, whichever way the channel goes.
 CREATE TRIGGER channels_private_threads_follow
 AFTER UPDATE OF deleted_at ON channels
