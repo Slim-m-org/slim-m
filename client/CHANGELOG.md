@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.158.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.157.1...client-v0.158.0) (2026-12-23)
+
+
+### Features
+
+* ask for a kick or a timeout by voice, and confirm it on a card ([#2662](https://github.com/Slim-m-org/slim-m/issues/2662)) ([cc77eba](https://github.com/Slim-m-org/slim-m/commit/cc77eba15549f31c139a2e583b8a798ddf3cef7a))
+* **client:** slim's own full screen for the youtube watch party ([#2656](https://github.com/Slim-m-org/slim-m/issues/2656)) ([49c6d8d](https://github.com/Slim-m-org/slim-m/commit/49c6d8d36418a648c46fd005c0a4fc1c75a037c8))
+* **server:** pause and play the call's stream by voice ([#2658](https://github.com/Slim-m-org/slim-m/issues/2658)) ([0778ac1](https://github.com/Slim-m-org/slim-m/commit/0778ac117df7777219dee7408b49a8571c86d081))
+
+
+### Bug Fixes
+
+* **client:** a popped-out stream leaves the call stage for a card that brings it back ([#2653](https://github.com/Slim-m-org/slim-m/issues/2653)) ([7c65ba2](https://github.com/Slim-m-org/slim-m/commit/7c65ba291c2b5ee53b57587e5b8f324680660af3))
+* **client:** call notices stay in one place, back closes what is on top, and phone settings say what is wrong ([#2666](https://github.com/Slim-m-org/slim-m/issues/2666)) ([8a59e4f](https://github.com/Slim-m-org/slim-m/commit/8a59e4f4eacb1ccb9eab7cd3ccbaf5622b649308))
+* **client:** calls, sign-in, uploads and linux pop-outs hold up in the corners ([#2667](https://github.com/Slim-m-org/slim-m/issues/2667)) ([9bc6f7f](https://github.com/Slim-m-org/slim-m/commit/9bc6f7f4e6595ef2e537c672bd83094310f8a83b))
+* **client:** copying a follow-up message leaves out its hover time and edited marker ([#2651](https://github.com/Slim-m-org/slim-m/issues/2651)) ([279f0c6](https://github.com/Slim-m-org/slim-m/commit/279f0c6286d6f841ad5e7a6d195147f0881140b0))
+* **client:** fullscreen controls and dock tab hide when the mouse rests ([#2655](https://github.com/Slim-m-org/slim-m/issues/2655)) ([491b6ac](https://github.com/Slim-m-org/slim-m/commit/491b6acd81a31c5ecef5d1565683eb2545963ced))
+* **client:** no focus ring on a clicked stream or GIF ([#2654](https://github.com/Slim-m-org/slim-m/issues/2654)) ([09e55cf](https://github.com/Slim-m-org/slim-m/commit/09e55cfab1e509ce7387024bd6e1b13df88774a4))
+* **client:** the web app recovers when its local database fails to load ([#2657](https://github.com/Slim-m-org/slim-m/issues/2657)) ([baab0f8](https://github.com/Slim-m-org/slim-m/commit/baab0f8dafc782cb033e1f2274a538eadde73345))
+* **server:** call lengths stay right and long command answers get posted ([#2660](https://github.com/Slim-m-org/slim-m/issues/2660)) ([b048c99](https://github.com/Slim-m-org/slim-m/commit/b048c99e6dc8f7cc01cd590d6bc036cb4539a551))
+* **server:** canvas pictures, notifications, backups and joins hold up in the corners ([#2663](https://github.com/Slim-m-org/slim-m/issues/2663)) ([2484db6](https://github.com/Slim-m-org/slim-m/commit/2484db61ca8d2bde140e8ec581042d6d05dedaa2))
+
 ## [0.157.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.157.0...client-v0.157.1) (2026-12-20)
 
 
