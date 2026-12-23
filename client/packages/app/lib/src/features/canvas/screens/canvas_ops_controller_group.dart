@@ -200,6 +200,7 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
       held.where((id) => manageCanvas || document.authorIdOf(id) == selfId),
     );
     final immediate = <String>[];
+    final copies = _copiesOf(members);
     for (final member in members.where((id) => !pinned(id))) {
       switch (commits.undoPlacement(member)) {
         case UndoPlacementOutcome.cancelled:
@@ -211,9 +212,13 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
           immediate.add(member);
       }
     }
-    document.refresh();
+    if (!document.isDisposed) document.refresh();
     if (immediate.isEmpty) return;
-    final purged = await _purge(immediate, 'That could not be deleted.');
+    final purged = await _purge(
+      immediate,
+      'That could not be deleted.',
+      copies: copies,
+    );
     if (purged.rows.isNotEmpty) _pushUndo(_PurgeEntry(purged.rows));
   }
 

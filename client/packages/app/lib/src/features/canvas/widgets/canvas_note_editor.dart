@@ -16,6 +16,7 @@ import '../../emoji/widgets/inline_emoji_controller.dart';
 import '../providers/canvas_typed_text.dart';
 import 'canvas_note_sizing.dart';
 import 'canvas_note_field.dart';
+import 'canvas_text_focus.dart';
 
 /// What the field says before anything is typed, and what a screen reader calls it.
 const String canvasNoteFieldHint = 'What do you want to remember?';
@@ -31,6 +32,7 @@ class CanvasNoteEditSession {
     required this.saved,
     required this.startBounds,
     Map<String, String> Function()? emojiIndex,
+    this.asked = true,
   }) : controller = InlineEmojiController(
          text: note.text,
          index: emojiIndex ?? () => const {},
@@ -60,14 +62,20 @@ class CanvasNoteEditSession {
   final InlineEmojiController controller;
   final FocusNode focusNode;
 
+  /// Whether the person opened this, rather than the app putting back what was typed.
+  final bool asked;
+
   /// Counts the inserts the note's cap refused, so its field can say why.
   final refusals = ValueNotifier<int>(0);
 
   /// The height the note had before typing grew it, which a commit or cancel gives back.
   double baseHeight;
 
-  /// The height this editor last grew the note to; a different height since then came from someone else.
+  /// The height this editor grew the note to and has not given back; a different height on the board came from someone else.
   double? grownHeight;
+
+  /// Grows the note to what its open field holds, for after its height was given back.
+  VoidCallback? fit;
 
   /// Set once the pane scrolled the note away has committed it, until the note is seen again; kept here so a draft reopened after a refusal does not commit again at once.
   bool sentOutOfView = false;
@@ -115,10 +123,11 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor> {
   void initState() {
     super.initState();
     _session.controller.addListener(_grow);
+    _session.fit = _grow;
     widget.document.editingObjectId.value = _session.objectId;
     // Asked for, not autofocus alone: the pane's own shortcut focus can still hold it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || (!_session.asked && textInputHasFocus())) return;
       _session.focusNode.requestFocus();
     });
   }
@@ -126,6 +135,7 @@ class _CanvasNoteEditorState extends State<CanvasNoteEditor> {
   @override
   void dispose() {
     _session.controller.removeListener(_grow);
+    _session.fit = null;
     if (!widget.document.isDisposed &&
         widget.document.editingObjectId.value == _session.objectId) {
       widget.document.editingObjectId.value = null;

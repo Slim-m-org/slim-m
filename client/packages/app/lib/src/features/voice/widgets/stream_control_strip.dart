@@ -48,8 +48,12 @@ class StreamControlStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: AppMotion.reduced(context, AppMotion.fast),
-    layoutBuilder: (current, previous) =>
-        Stack(fit: StackFit.passthrough, children: [...previous, ?current]),
+    layoutBuilder: (current, previous) => fadeSwitcherLayout(
+      current,
+      previous,
+      alignment: AlignmentDirectional.topStart,
+      fit: StackFit.passthrough,
+    ),
     child: shown
         ? _strip(context)
         : const SizedBox.shrink(key: ValueKey('off')),

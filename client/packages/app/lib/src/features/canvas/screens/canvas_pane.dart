@@ -83,7 +83,7 @@ import 'canvas_activity_log.dart';
 import 'canvas_call_dock.dart';
 import 'canvas_commit_queue.dart';
 import 'canvas_cursor_relay.dart';
-import 'canvas_text_focus.dart';
+import '../widgets/canvas_text_focus.dart';
 import 'canvas_engine.dart';
 import 'canvas_timeout_banner.dart';
 import 'canvas_forbidden_message.dart';

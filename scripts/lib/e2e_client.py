@@ -17,10 +17,10 @@ import tempfile
 import time
 
 import e2e_api
+import e2e_evidence
 import e2e_input
 import e2e_js
 import e2e_labels as L
-from e2e_abort import BrowserDead
 from e2e_client_input import _DEFAULT_MIME, _MOUSE, PageInputMixin  # noqa: F401
 
 TIMEOUT = 90
@@ -68,6 +68,7 @@ class Client(PageInputMixin):
         self._null_check_kept = False
         self.paused_requests = []
         self.credentials = None
+        e2e_evidence.track(self)
 
     def _connect(self):
         from websocket import create_connection
@@ -104,9 +105,7 @@ class Client(PageInputMixin):
         try:
             return self._ws.recv()
         except Exception as err:
-            raise BrowserDead(
-                f"{self.name}'s browser stopped answering {method} ({type(err).__name__}); "
-                "it is hung or gone, so every scenario after this one would fail the same way") from err
+            raise e2e_evidence.browser_dead(self, method, err) from err
 
     def _note(self, msg):
         """Keep whatever the browser said, for the moment a scenario gives up.

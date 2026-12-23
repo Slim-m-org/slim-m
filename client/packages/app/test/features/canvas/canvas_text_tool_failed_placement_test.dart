@@ -29,6 +29,9 @@ class _FakeOps implements CanvasOpsController {
       (_) => false;
 
   @override
+  bool deletedHere(String id) => false;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

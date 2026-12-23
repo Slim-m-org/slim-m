@@ -90,8 +90,11 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
     touch: () => AppTouchTargets.of(context) || _fingerReach,
     spectating: () => _spectating,
     editNote: _typing.edit,
+    toggleTask: _typing.notes.toggleTask,
     changed: _refresh,
     tool: () => _tool,
+    onConnected: (id, tool) =>
+        _selectPlaced(id, startedWith: tool, keepTool: true),
     noteSpans: () => _ops.noteSpans,
     mayRestyle: (id) => _mayRestyleHere(id),
     placeText: _typing.text.place,

@@ -3,7 +3,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
-import 'package:slimm_api/api.dart' show CanvasComment;
+import 'package:slimm_api/api.dart' show CanvasComment, ConflictException;
 
 import '../../../ids.dart';
 import '../providers/canvas_comments.dart';
@@ -20,7 +20,6 @@ class CanvasCommentDrafts extends ChangeNotifier {
   }) : _threadId = '${key.channelId}/${key.objectId}' {
     outbox.addListener(_onSettled);
     box.addListener(_showWaiting);
-    _showWaiting();
   }
 
   final TextOutbox<TypedComment> outbox;
@@ -33,6 +32,9 @@ class CanvasCommentDrafts extends ChangeNotifier {
 
   /// The refused comment [box] was refilled with; sent again unchanged it keeps its id, so it cannot be posted twice.
   TypedComment? _refilled;
+
+  /// Ids the server will not take again, since that comment had landed and was deleted since.
+  final _spent = <String>{};
   final _edits = <String, TextEditingController>{};
 
   /// The comments last read, or null before the first read.
@@ -67,7 +69,12 @@ class CanvasCommentDrafts extends ChangeNotifier {
       (threadId: _threadId, id: id, body: body, isNew: true),
       (typed, _) => order.run(_threadId, () async {
         if (outbox.ended) return false;
-        await thread.post(typed.body, id: typed.id);
+        try {
+          await thread.post(typed.body, id: typed.id);
+        } on ConflictException catch (error) {
+          if (error.message.contains('already in use')) _spent.add(typed.id);
+          rethrow;
+        }
         return true;
       }),
     );
@@ -125,14 +132,34 @@ class CanvasCommentDrafts extends ChangeNotifier {
       if (id != deleting) _error = _deletedMessage;
       _close(id);
     }
+    _dropPosted();
     _showWaiting();
   }
 
+  bool _isPosted(String id) => _comments?.any((c) => c.id == id) ?? false;
+
+  /// Empties the box of a comment that turns out to have been posted, unless it was typed on.
+  void _dropPosted() {
+    final again = _refilled;
+    if (again == null || !_isPosted(again.id)) return;
+    _refilled = null;
+    if (box.text.trim() == again.body) box.clear();
+    _takeBackRefusal();
+  }
+
+  /// A comment counted as refused was posted after all; the message stays while another one still is.
+  void _takeBackRefusal() {
+    if (_error != _refusedMessage || _refilled != null) return;
+    if (outbox.refused.any((r) => r.text.threadId == _threadId)) return;
+    _error = null;
+  }
+
+  static const _refusedMessage = 'That did not go through. Try again.';
   static const _deletedMessage =
       'That comment was deleted while you were editing it.';
 
   void _onSettled(TextSettled<TypedComment> settled) {
-    final (:key, :text, :accepted, :more) = settled;
+    final (:key, :text, :accepted, :more, held: _) = settled;
     if (text.threadId != _threadId) return;
     if (!more) {
       _posting.remove(key);
@@ -143,7 +170,7 @@ class CanvasCommentDrafts extends ChangeNotifier {
       _close(key);
     }
     if (!accepted && !more && outbox.refused.any((r) => r.key == key)) {
-      _error = 'That did not go through. Try again.';
+      if (!text.isNew || !_isPosted(key)) _error = _refusedMessage;
       if (open != null) outbox.takeRefused(key);
     }
     _showWaiting();
@@ -151,20 +178,23 @@ class CanvasCommentDrafts extends ChangeNotifier {
   }
 
   /// Puts refused or left behind text back where it was typed, once that place is free.
+  /// Not before the thread is read, which tells whether a comment was posted after all.
   void _showWaiting() {
+    if (_comments == null) return;
     for (final (:key, :text) in outbox.refused.toList()) {
       if (text.threadId != _threadId) continue;
-      final comments = _comments;
-      final posted = comments?.any((c) => c.id == key);
+      final posted = _isPosted(key);
       if (text.isNew) {
         // Its reply was lost but the comment is there.
-        if (posted ?? false) {
+        if (posted) {
           outbox.takeRefused(key);
+          _takeBackRefusal();
         } else if (box.text.isEmpty) {
-          _refilled = outbox.takeRefused(key);
+          outbox.takeRefused(key);
+          _refilled = _spent.contains(key) ? null : text;
           box.text = text.body;
         }
-      } else if (posted != null && !_edits.containsKey(key)) {
+      } else if (!_edits.containsKey(key)) {
         outbox.takeRefused(key);
         posted ? _open(key, text.body) : error = _deletedMessage;
       }

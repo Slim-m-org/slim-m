@@ -4,6 +4,8 @@ library;
 
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+
 import 'canvas_stroke.dart';
 
 class CanvasImageBitmaps {
@@ -14,6 +16,32 @@ class CanvasImageBitmaps {
 
   /// Repaints after [stroke] changed how it draws.
   final void Function(CanvasStroke stroke) changed;
+
+  /// Images swapping bitmaps a frame at a time, which the cached ink paints around.
+  final Set<String> playing = {};
+
+  /// Bumped by each such frame: only the pixels changed, so nothing about the content did.
+  final ValueNotifier<int> frames = ValueNotifier(0);
+
+  /// Swaps in the next frame of a playing picture.
+  void frame(String id, ui.Image image) {
+    final stroke = live(id);
+    if (stroke == null) {
+      image.dispose();
+      return;
+    }
+    if (!identical(stroke.image, image)) stroke.image?.dispose();
+    stroke.image = image;
+    playing.add(id);
+    frames.value++;
+  }
+
+  /// Puts a picture that stopped playing back with the rest, on the frame it stopped on.
+  void endFrames(String id) {
+    if (!playing.remove(id)) return;
+    final stroke = live(id);
+    if (stroke != null) changed(stroke);
+  }
 
   /// Attaches [image] to a live image object; it is disposed instead if the object died while the decode ran, since nothing else would free it.
   void attach(String id, ui.Image image) {

@@ -11,7 +11,7 @@ import '../providers/canvas_typed_text.dart';
 import 'canvas_engine.dart';
 import 'canvas_note_editing.dart';
 import 'canvas_quick_placement.dart';
-import 'canvas_text_focus.dart';
+import '../widgets/canvas_text_focus.dart';
 import 'canvas_text_tool.dart';
 
 /// What the editors need from the pane they are in.
@@ -55,6 +55,7 @@ class CanvasTyping {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     _document.frameTitleEdit.addListener(recheck);
     _document.edges.labelEdit.addListener(recheck);
+    _document.addListener(recheck);
   }
 
   final CanvasTypingHost _host;
@@ -74,6 +75,7 @@ class CanvasTyping {
     typing: () => active,
     onIdle: () => text.releaseWaiting(),
     mayReopen: _mayReopen,
+    pressing: () => _pressed.isNotEmpty,
   );
 
   late final CanvasTextTool text = CanvasTextTool(
@@ -88,6 +90,7 @@ class CanvasTyping {
     typing: () => active,
     onIdle: () => notes.releaseWaiting(),
     mayReopen: _mayReopen,
+    pressing: () => _pressed.isNotEmpty,
   );
 
   /// Every pointer down anywhere: a press outside the pane is about to say where the keyboard goes.
@@ -159,6 +162,7 @@ class CanvasTyping {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _document.frameTitleEdit.removeListener(recheck);
     _document.edges.labelEdit.removeListener(recheck);
+    _document.removeListener(recheck);
     notes.dispose();
     text.dispose();
   }

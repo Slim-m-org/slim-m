@@ -78,8 +78,9 @@ String buildDeepInviteLink({required Uri server, required String code}) => Uri(
 }
 
 ({Uri server, String code})? _parseWebInvite(Uri uri) {
-  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  final segments = pathSegmentsOrNull(uri)?.where((s) => s.isNotEmpty).toList();
   if (uri.host.isEmpty ||
+      segments == null ||
       segments.length < 2 ||
       segments[segments.length - 2] != 'invite') {
     return null;

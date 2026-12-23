@@ -41,8 +41,10 @@ class CanvasSelectGesture {
     required this.touch,
     required this.spectating,
     required this.editNote,
+    required this.toggleTask,
     required this.changed,
     required CanvasTool Function() tool,
+    required void Function(String, CanvasTool) onConnected,
     this.noteSpans,
     this.mayRestyle,
     this.placeText,
@@ -53,6 +55,7 @@ class CanvasSelectGesture {
       channelId: channelId,
       tool: tool,
       touch: touch,
+      onPlaced: onConnected,
       manageCanvas: () => ref
           .read(myChannelPermissionsProvider(channelId()))
           .hasPermission(Perm.manageCanvas),
@@ -80,6 +83,9 @@ class CanvasSelectGesture {
 
   /// Opens the in-place editor for the note with this id, where it may be edited.
   final void Function(String id) editNote;
+
+  /// Ticks or clears the task box on source line [line] of the note [id].
+  final void Function(String id, int line) toggleTask;
 
   /// Rebuilds the pane.
   final VoidCallback changed;
@@ -216,7 +222,7 @@ class CanvasSelectGesture {
     );
     switch (tapped) {
       case NoteCheckTap(:final objectId, :final line):
-        unawaited(_ops.toggleTask(objectId, line).then((_) => changed()));
+        toggleTask(objectId, line);
       case NoteLinkTap(:final url):
         // A tap that only selects the note must not leave the app.
         if (hitTestTopmost(_document, world) != _selectedBeforeDown) {

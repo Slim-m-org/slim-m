@@ -6,6 +6,7 @@
 /// reason on the tile.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -62,6 +63,9 @@ class _Uploads extends StampActions {
 
   final names = <String>[];
 
+  /// Holds an upload back while set.
+  Completer<void>? gate;
+
   @override
   Future<PictureStamp> uploadPicture(
     Uint8List bytes, {
@@ -69,6 +73,7 @@ class _Uploads extends StampActions {
     String? channelId,
   }) async {
     names.add(filename);
+    await gate?.future;
     return PictureStamp(_picture);
   }
 }
@@ -419,6 +424,30 @@ void main() {
       PictureStamp(_picture),
     );
     expect(rig.boardDrops, isEmpty, reason: 'nothing lands on the board');
+    await tester.pump(const Duration(seconds: 10));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a slow picture upload leaves a stamp picked meanwhile in hand', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final rig = _Rig(tester)..allow();
+    await rig.pump();
+    rig.container.read(stampActionsProvider);
+    final gate = rig.uploads.gate = Completer<void>();
+
+    await rig.drop('cat.png', _tile.center);
+    rig.arm();
+    gate.complete();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+
+    final armed = rig.container.read(armedStampProvider);
+    expect(armed.content, _party);
+    expect(armed.recentPictures, [PictureStamp(_picture)]);
+    expect(rig.posts.single['attachment_id'], _picture);
     await tester.pump(const Duration(seconds: 10));
     debugDefaultTargetPlatformOverride = null;
   });

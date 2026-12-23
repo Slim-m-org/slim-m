@@ -91,8 +91,11 @@ extension CanvasEdgeHits on CanvasEdges {
       final route = routeOf(edge);
       if (route == null) continue;
       final reach = edgeLineWidth / 2 + slop;
-      if (!edgeBounds(route).inflate(reach).contains(world)) continue;
-      if (distanceToEdge(route, world) <= reach) return edge.id;
+      if (edgeBounds(route).inflate(reach).contains(world) &&
+          distanceToEdge(route, world) <= reach) {
+        return edge.id;
+      }
+      // A chip is often wider than its line, so it is tested on its own.
       final label = edge.spec.label;
       if (label != null &&
           labelSize != null &&

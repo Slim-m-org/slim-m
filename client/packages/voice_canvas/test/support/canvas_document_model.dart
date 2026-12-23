@@ -80,7 +80,18 @@ class DocumentModel {
     if (tombstones.contains(input.id)) return false;
     final existing = known[input.id];
     if (existing != null) {
-      existing.alive = true;
+      if (!existing.alive) {
+        // What was given up here landed after all, as the server has it.
+        existing
+          ..alive = true
+          ..x = input.x
+          ..y = input.y
+          ..w = input.w
+          ..h = input.h;
+        if (existing.kind == CanvasObjectKind.note) {
+          existing.text = input.text ?? existing.text;
+        }
+      }
       // A repeated reply must not undo a reorder that landed after the original.
       if (input.seq == 0 || input.seq > existing.seq) {
         existing

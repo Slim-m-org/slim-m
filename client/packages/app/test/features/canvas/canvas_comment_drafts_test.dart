@@ -3,182 +3,14 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/canvas/widgets/canvas_comments_panel.dart';
-import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
-import 'canvas_pane_harness.dart';
-
-Map<String, dynamic> _comment(String id, String body) => {
-  'id': id,
-  'channel_id': 'c1',
-  'object_id': 'o1',
-  'author_id': 'me',
-  'body': body,
-  'created_at': 1,
-  'edited_at': null,
-  'mentions': <String>[],
-};
-
-class _Rig {
-  _Rig(this.tester) {
-    fixture.routes = _answer;
-    container = fixture.container(
-      extraOverrides: [myChannelPermissionsProvider('c1').overrideWithValue(0)],
-    );
-  }
-
-  final WidgetTester tester;
-  final fixture = CanvasPaneFixture();
-  late final ProviderContainer container;
-  final sent = <Map<String, dynamic>>[];
-  final _held = <Completer<int>>[];
-
-  /// Whether writes wait for [reply] rather than land at once.
-  bool hold = true;
-  var comments = [
-    _comment('k1', 'first'),
-    _comment('k2', 'second'),
-    _comment('k3', 'third'),
-  ];
-
-  List<String> get bodies => [for (final s in sent) s['body'] as String];
-
-  Future<http.Response?> _answer(http.Request request) async {
-    final path = request.url.path;
-    if (!path.contains('/comments')) return null;
-    if (request.method == 'GET') {
-      return jsonResponse({
-        'comments': comments,
-        'resolved': false,
-        'version': 1,
-      });
-    }
-    final body = jsonDecode(request.body) as Map<String, dynamic>;
-    sent.add(body);
-    var status = 201;
-    if (hold) {
-      final held = Completer<int>();
-      _held.add(held);
-      status = await held.future;
-    }
-    if (status != 201) {
-      return http.Response(
-        jsonEncode({'error': 'no'}),
-        status,
-        headers: {'content-type': 'application/json'},
-      );
-    }
-    final id = body['id'] as String? ?? request.url.pathSegments.last;
-    final made = _comment(id, body['body'] as String);
-    comments = comments.any((c) => c['id'] == id)
-        ? [for (final c in comments) c['id'] == id ? made : c]
-        : [...comments, made];
-    return jsonResponse(made);
-  }
-
-  Future<void> open() => _pump(
-    const SingleChildScrollView(
-      child: CanvasCommentsPanel(
-        channelId: 'c1',
-        objectId: 'o1',
-        canWrite: true,
-        canModerate: false,
-      ),
-    ),
-  );
-
-  Future<void> close() => _pump(const SizedBox());
-
-  Future<void> _pump(Widget body) async {
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: buildTheme(Brightness.light, AppTokens.light),
-          home: Scaffold(body: body),
-        ),
-      ),
-    );
-    await pumpFrames(tester);
-  }
-
-  Finder row(String id) => find.byKey(ValueKey('canvas-comment-$id'));
-
-  Finder field([String? id]) {
-    final all = find.byKey(const ValueKey('canvas-comment-field'));
-    return id == null ? all.last : find.descendant(of: row(id), matching: all);
-  }
-
-  String text([String? id]) =>
-      tester.widget<AppInput>(field(id)).controller!.text;
-
-  Future<void> send(String text, [String? id]) async {
-    await tester.enterText(field(id), text);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpFrames(tester);
-  }
-
-  Future<void> edit(String id) async {
-    await tester.tap(
-      find.descendant(of: row(id), matching: find.byTooltip('Edit comment')),
-    );
-    await pumpFrames(tester);
-  }
-
-  Future<void> reply(int status) async {
-    _held.removeAt(0).complete(status);
-    await pumpFrames(tester);
-  }
-
-  /// Someone, or another device of this person, deletes [id].
-  Future<void> delete(String id) async {
-    comments = [
-      for (final c in comments)
-        if (c['id'] != id) c,
-    ];
-    fixture.events.add(
-      api.CanvasCommentChanged(
-        channelId: 'c1',
-        objectId: 'o1',
-        action: api.CanvasCommentAction.deleted,
-        commentId: id,
-        version: 5,
-      ),
-    );
-    await pumpFrames(tester);
-  }
-}
+import 'canvas_comment_rig.dart';
 
 void main() {
-  void threadTest(String name, Future<void> Function(_Rig rig) body) =>
-      testWidgets(name, (tester) async {
-        tester.view.physicalSize = const Size(900, 1000);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final rig = _Rig(tester);
-        addTearDown(rig.container.dispose);
-        addTearDown(rig.fixture.events.close);
-        await rig.open();
-        await body(rig);
-        rig.hold = false;
-        await rig.close();
-        while (rig._held.isNotEmpty) {
-          await rig.reply(201);
-        }
-        expect(tester.takeException(), isNull);
-      });
-
   threadTest('text typed while a comment posts stays in the box', (rig) async {
     await rig.send('one');
     await rig.tester.enterText(rig.field(), 'two');
@@ -289,5 +121,76 @@ void main() {
     await rig.reply(201);
 
     expect(rig.bodies, ['one']);
+  });
+
+  threadTest('a comment posted without a reply is not put back in the box', (
+    rig,
+  ) async {
+    await rig.send('one');
+    await rig.close();
+    await rig.reply(CommentRig.unheard);
+    await rig.open();
+
+    expect(rig.text(), isEmpty);
+    await rig.send('two');
+    await rig.reply(201);
+    expect([for (final c in rig.comments.skip(3)) c['body']], ['one', 'two']);
+  });
+
+  threadTest('a comment is not put back before the thread is read', (
+    rig,
+  ) async {
+    await rig.send('one');
+    await rig.close();
+    final reading = rig.reading = Completer();
+    await rig.open();
+    await rig.reply(CommentRig.unheard);
+    // Typed on here, it would be posted a second time.
+    expect(rig.text(), isEmpty);
+
+    reading.complete();
+    await pumpFrames(rig.tester);
+    expect(rig.text(), isEmpty);
+    expect(find.text('That did not go through. Try again.'), findsNothing);
+  });
+
+  threadTest('the box gives up a comment that turns out to be posted', (
+    rig,
+  ) async {
+    await rig.send('one');
+    await rig.reply(CommentRig.unheard);
+    expect(rig.text(), 'one');
+
+    await rig.reread();
+    expect(rig.text(), isEmpty);
+    expect(find.text('That did not go through. Try again.'), findsNothing);
+  });
+
+  threadTest('typing on in a comment that turns out to be posted is kept', (
+    rig,
+  ) async {
+    await rig.send('one');
+    await rig.reply(CommentRig.unheard);
+    await rig.tester.enterText(rig.field(), 'one two');
+
+    await rig.reread();
+    expect(rig.text(), 'one two');
+  });
+
+  threadTest('a comment posted, then deleted, can be sent again', (rig) async {
+    await rig.send('one');
+    await rig.reply(CommentRig.unheard);
+    final id = rig.sent.single['id'] as String;
+    await rig.delete(id);
+    expect(rig.text(), 'one');
+
+    await rig.send('one');
+    await rig.reply(201);
+    expect(rig.text(), 'one');
+    await rig.send('one');
+    await rig.reply(201);
+    expect(rig.text(), isEmpty);
+    expect(rig.comments.last['body'], 'one');
+    expect(rig.comments.last['id'], isNot(id));
   });
 }

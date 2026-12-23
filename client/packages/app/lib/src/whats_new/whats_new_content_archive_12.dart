@@ -111,4 +111,31 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.158.1',
+    headline: 'Canvas text that stays put',
+    points: [
+      WhatsNewPoint(
+        'What you type on a canvas is kept when the connection drops, when '
+        'you leave the canvas, or when someone removes the note you are '
+        'typing in.',
+      ),
+      WhatsNewPoint(
+        'Undo on a canvas is more dependable while something is still '
+        'saving.',
+      ),
+      WhatsNewPoint(
+        'An invite to a server you do not use shows its address first. '
+        'Press Show invite to load the rest.',
+      ),
+      WhatsNewPoint(
+        'Direct play in a watch party looks for the media server only after '
+        'you turn it on.',
+      ),
+      WhatsNewPoint(
+        'Signing out of the web app also wipes the text it had saved in the '
+        'browser.',
+      ),
+    ],
+  ),
 ];

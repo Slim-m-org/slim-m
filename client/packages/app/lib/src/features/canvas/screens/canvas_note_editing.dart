@@ -17,6 +17,7 @@ import '../providers/canvas_edge_style.dart';
 import '../providers/canvas_note_style.dart';
 import '../providers/canvas_typed_text.dart';
 import '../providers/text_outbox.dart';
+import '../widgets/canvas_note_blocks.dart' show toggleNoteTask;
 import '../widgets/canvas_note_editor.dart';
 import 'canvas_note_bar_layer.dart';
 import 'canvas_engine.dart';
@@ -39,6 +40,7 @@ class CanvasNoteEditing {
     required this.typing,
     required this.onIdle,
     this.mayReopen,
+    this.pressing,
   }) {
     // Now, not on first use: text refused before this pane opened waits for it.
     _desk;
@@ -67,6 +69,9 @@ class CanvasNoteEditing {
   /// Whether refused text may open an editor, as far as the rest of the app goes.
   final bool Function()? mayReopen;
 
+  /// Whether a pointer is down, which may be about to give the keyboard to something else.
+  final bool Function()? pressing;
+
   CanvasNoteEditSession? session;
 
   /// Where the keyboard lands when the object menu asks for the style bar.
@@ -87,8 +92,17 @@ class CanvasNoteEditing {
         typed: how,
         onError: engine.reportError,
       ),
-      edit: (note, stopped) =>
-          engine.ops.saveNote(note.objectId, note.text, stopped: stopped),
+      edit: (note, from, {required undoable, required stopped}) =>
+          engine.ops.saveNote(
+            note.objectId,
+            note.text,
+            from: from?.text,
+            undoable: undoable,
+            stopped: stopped,
+          ),
+      onBoard: _noteOf,
+      editing: (id) => session?.objectId == id,
+      show: _showOnBoard,
       mayReopen: () => !typing() && (mayReopen?.call() ?? true),
       showAgain: _showAgain,
       onSettled: _onSettled,
@@ -106,7 +120,7 @@ class CanvasNoteEditing {
 
   /// Opens the note [id] for typing, unless it is locked or the canvas is refusing writes.
   void edit(String id) {
-    if (_blocked() || _document.noteTextOf(id) == null) return;
+    if (_blocked() || _noteOf(id) == null || !_desk.mayOpen(id)) return;
     if (engine.ops.isLocked(id)) {
       engine.reportError('That note is locked.');
       return;
@@ -117,11 +131,26 @@ class CanvasNoteEditing {
 
   /// Opens the placed note [id] on [refused] text, else on the newest text typed into it here, else on its own.
   void _openPlaced(String id, TypedNote? refused) {
+    final saved = _noteOf(id);
+    if (saved == null) return;
+    leave();
+    _open(
+      CanvasNoteEditSession(
+        objectId: id,
+        note: refused?.copyWith(isNew: false) ?? _desk.onItsWay(id) ?? saved,
+        saved: saved,
+        startBounds: _document.objectBounds(id)!,
+        emojiIndex: _desk.emojiIndex,
+      )..sentOutOfView = refused != null,
+    );
+  }
+
+  /// The placed note [id] as the board holds it.
+  TypedNote? _noteOf(String id) {
     final bounds = _document.objectBounds(id);
     final text = _document.noteTextOf(id);
-    if (bounds == null || text == null) return;
-    leave();
-    final saved = TypedNote(
+    if (bounds == null || text == null) return null;
+    return TypedNote(
       channelId: _desk.channelId,
       objectId: id,
       at: Offset(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2),
@@ -129,15 +158,21 @@ class CanvasNoteEditing {
       text: text,
       style: _document.noteStyleOf(id) ?? const CanvasNoteStyle(),
     );
-    _open(
-      CanvasNoteEditSession(
-        objectId: id,
-        note: refused?.copyWith(isNew: false) ?? _desk.onItsWay(id) ?? saved,
-        saved: saved,
-        startBounds: bounds,
-        emojiIndex: _desk.emojiIndex,
-      )..sentOutOfView = refused != null,
-    );
+  }
+
+  /// Ticks or clears the task box on source line [line] of note [id], together with text of it still on its way.
+  void toggleTask(String id, int line) {
+    final note = _desk.onItsWay(id) ?? _noteOf(id);
+    final text = note == null ? null : toggleNoteTask(note.text, line);
+    if (text == null) return;
+    _desk.send(note!.copyWith(text: text), saved: note, inEditor: false);
+  }
+
+  void _showOnBoard(TypedNote note) {
+    if (_document.isDisposed) return;
+    _document
+      ..setNoteText(note.objectId, note.text)
+      ..refresh();
   }
 
   /// Opens a draft note at [world] in the style last used; nothing is sent until its text is committed.
@@ -200,6 +235,7 @@ class CanvasNoteEditing {
         saved: null,
         startBounds: (x: box.left, y: box.top, w: box.width, h: box.height),
         emojiIndex: _desk.emojiIndex,
+        asked: refused == null,
       )..sentOutOfView = refused?.text.isNotEmpty ?? false,
     );
   }
@@ -224,7 +260,7 @@ class CanvasNoteEditing {
         ..removeObject(s.objectId)
         ..refresh();
     } else {
-      _restoreBounds(s);
+      _giveBackHeight(s);
     }
     _apply(() => session = null);
     // After the frame that removes the editor, which still listens to the controller.
@@ -272,9 +308,11 @@ class CanvasNoteEditing {
   );
 
   /// Gives back only the height typing added, so a move or resize by someone else stays.
-  void _restoreBounds(CanvasNoteEditSession s) {
+  void _giveBackHeight(CanvasNoteEditSession s) {
     final now = _document.objectBounds(s.objectId);
-    if (now == null || now.h != s.grownHeight) return;
+    final grown = s.grownHeight;
+    s.grownHeight = null;
+    if (now == null || now.h != grown) return;
     _document
       ..moveObject(s.objectId, now.x, now.y, now.w, s.baseHeight)
       ..refresh();
@@ -289,19 +327,30 @@ class CanvasNoteEditing {
     _closed();
   }
 
-  /// The note left the board while it was open. Typed text comes back after a hard reset; a note someone removed says so.
+  /// The note left the board while it was open. What was typed stays, unless the person deleted the note; a removed one says so.
   void gone() {
     final s = session;
     if (s == null) return;
     final typed = _typed(s);
+    final typing = _hasKeyboard(s);
     _drop(s);
     if (s.isDraft) return _openDraft(typed.at, typed.size, typed);
+    final stays = _desk.outlives(typed, saved: s.saved!);
     if (_document.wasRemoved(s.objectId)) {
-      _desk.forget(s.objectId);
+      _desk.gone(s.objectId);
       engine.reportError('That note was removed while you were editing it.');
-    } else if (typed.text.isNotEmpty && !typed.says(s.saved!)) {
-      _desk.keep(typed);
     }
+    if (!stays) return _closed();
+    _keep(typed, open: typing && _document.wasRemoved(s.objectId));
+  }
+
+  bool _hasKeyboard(CanvasNoteEditSession s) =>
+      s.focusNode.hasFocus && !(pressing?.call() ?? false);
+
+  /// Text whose note is gone stays: [open] as a draft, or waiting until nothing else is typed.
+  void _keep(TypedNote typed, {required bool open}) {
+    if (open) return _openAsDraft(typed);
+    _desk.keep(typed);
     _closed();
   }
 
@@ -323,7 +372,7 @@ class CanvasNoteEditing {
       return _closed();
     }
     s.closesWith = typed.text;
-    _restoreBounds(s);
+    _giveBackHeight(s);
   }
 
   void _onSettled(TextSettled<CanvasTyped> settled) {
@@ -339,10 +388,23 @@ class CanvasNoteEditing {
       s
         ..saved = note
         ..note = s.note.copyWith(isNew: false);
-      final done = s.closesWith == note.text && _typed(s).text == note.text;
-      return done ? _finish(s) : _apply();
+      // Not the accepted text: an undo pressed since the commit is what was saved then.
+      final done = s.closesWith == _typed(s).text;
+      if (s.grownHeight != null) {
+        // Typing on since the commit hid from the save how much room this text needs.
+        _giveBackHeight(s);
+        // Once more after the resize, whose echo takes the room for the newer text away again.
+        unawaited(
+          engine.ops
+              .fitNote(note.objectId, note.text)
+              .then((_) => s.fit?.call()),
+        );
+      }
+      if (done) return _finish(s);
+      s.fit?.call();
+      return _apply();
     }
-    _onRefused(s);
+    _onRefused(s, note);
   }
 
   void _finish(CanvasNoteEditSession s) {
@@ -352,22 +414,19 @@ class CanvasNoteEditing {
   }
 
   /// The open note's text was refused: its editor stays, with the reason on the canvas.
-  void _onRefused(CanvasNoteEditSession s) {
-    _desk.takeRefused(s.objectId);
+  void _onRefused(CanvasNoteEditSession s, TypedNote note) {
+    _desk.stillOpen(note);
     final held = _document.noteTextOf(s.objectId);
     if (held == null) {
       final typed = _typed(s);
+      final typing = _hasKeyboard(s);
       _drop(s);
-      return _openAsDraft(typed);
+      return _keep(typed, open: typing);
     }
     s
       ..saved = s.saved!.copyWith(text: held)
       ..closesWith = null;
-    final now = _document.objectBounds(s.objectId);
-    final grown = s.grownHeight;
-    if (now != null && grown != null && now.h == s.baseHeight) {
-      _document.moveObject(s.objectId, now.x, now.y, now.w, grown);
-    }
+    s.fit?.call();
     _apply();
   }
 

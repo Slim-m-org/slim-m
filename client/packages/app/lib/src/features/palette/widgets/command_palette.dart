@@ -433,6 +433,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         duration: AppMotion.reduced(context, AppMotion.fast),
         switchInCurve: AppMotion.entrance,
         switchOutCurve: AppMotion.exit,
+        layoutBuilder: fadeSwitcherLayout,
         child: KeyedSubtree(
           key: ValueKey('$_query ${_field.filters.join(' ')}'),
           child: _buildResults(inputs),

@@ -348,6 +348,28 @@ class CanvasEdges {
     }
   }
 
+  final _saving = <String>{};
+  final _deletedWhileSaving = <String>{};
+
+  /// [id] is on its way to the server, which cannot be asked to remove it before it answers.
+  void saving(String id) => _saving.add(id);
+
+  /// Takes [id] off the board and leaves its removal to [saved], or says false because nothing is waiting on it.
+  bool holdRemoval(String id) {
+    if (!_saving.contains(id)) return false;
+    _deletedWhileSaving.add(id);
+    _document
+      ..removeObject(id)
+      ..refresh();
+    return true;
+  }
+
+  /// The server answered for [id]; true when it was deleted meanwhile.
+  bool saved(String id) {
+    _saving.remove(id);
+    return _deletedWhileSaving.remove(id);
+  }
+
   /// Marks an edge whose commit never landed.
   void kill(String id) {
     final edge = _byId[id];

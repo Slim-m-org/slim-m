@@ -64,6 +64,9 @@ class InkLayerCache {
 
   bool get hasImage => _image != null;
 
+  /// Textures rasterised so far, whole or patched: the work a benchmark counts.
+  int debugRasterised = 0;
+
   /// Whether a texture for a view of [size] stays inside the pixel budget.
   bool fits(Size size, double dpr) =>
       size.width * dpr * size.height * dpr <= _maxCachePixels;
@@ -230,6 +233,7 @@ class InkLayerCache {
         canvas, Camera(x: world.left, y: world.top, zoom: camera.zoom), slots);
     final picture = recorder.endRecording();
     final image = picture.toImageSync(pixels.width, pixels.height);
+    debugRasterised++;
     picture.dispose();
     _image?.dispose();
     _image = image;
@@ -311,6 +315,7 @@ class InkLayerCache {
     }
     final picture = recorder.endRecording();
     _image = picture.toImageSync(image.width, image.height);
+    debugRasterised++;
     picture.dispose();
     image.dispose();
     return true;
@@ -341,8 +346,61 @@ class InkLayerCache {
 
   static final Paint _copyPaint = Paint()..filterQuality = FilterQuality.none;
 
-  /// Draws the texture where the ink sits for [camera].
-  void draw(Canvas canvas, Camera camera, Paint paint) {
+  /// Draws the texture where the ink sits for [camera], with the world boxes [holes] redrawn live from the objects in [order].
+  /// A picture playing in such a box then costs a frame only what its box holds.
+  void draw(
+    Canvas canvas,
+    Camera camera,
+    Paint paint, {
+    required List<Rect> holes,
+    required List<int> order,
+    required InkSlotsPainter paintSlots,
+  }) {
+    if (holes.isEmpty) return _drawTexture(canvas, camera, paint);
+    // Outward past the texture pixels that only partly cover a box, which hold some of the frame it was rasterised with.
+    final margin = math.max(1.0, camera.zoom / _zoom);
+    double out(double v, double by) => (v * _dpr + by).floorToDouble() / _dpr;
+    final onScreen = [
+      for (final box in holes)
+        Rect.fromLTRB(
+          out((box.left - camera.x) * camera.zoom, -margin),
+          out((box.top - camera.y) * camera.zoom, -margin),
+          out((box.right - camera.x) * camera.zoom, margin + 1),
+          out((box.bottom - camera.y) * camera.zoom, margin + 1),
+        ),
+    ];
+    // What the widened boxes reach is what has to be drawn back into them.
+    final redrawn = [
+      for (final hole in onScreen)
+        Rect.fromLTRB(
+          camera.x + hole.left / camera.zoom,
+          camera.y + hole.top / camera.zoom,
+          camera.x + hole.right / camera.zoom,
+          camera.y + hole.bottom / camera.zoom,
+        ),
+    ];
+    canvas.save();
+    for (final hole in onScreen) {
+      canvas.clipRect(hole, clipOp: ui.ClipOp.difference, doAntiAlias: false);
+    }
+    _drawTexture(canvas, camera, paint);
+    canvas
+      ..restore()
+      ..save()
+      ..clipPath(
+        onScreen.fold<Path>(Path(), (path, hole) => path..addRect(hole)),
+        doAntiAlias: false,
+      );
+    paintSlots(canvas, camera, [
+      for (final slot in order)
+        if (_members[slot]?.bounds case final bounds?
+            when redrawn.any(bounds.overlaps))
+          slot,
+    ]);
+    canvas.restore();
+  }
+
+  void _drawTexture(Canvas canvas, Camera camera, Paint paint) {
     final image = _image;
     if (image == null) return;
     final scale = camera.zoom / _zoom;

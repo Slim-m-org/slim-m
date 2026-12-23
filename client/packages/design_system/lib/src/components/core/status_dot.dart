@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_motion.dart';
 import '../../app_tokens.dart';
+import '../../fade_switcher_layout.dart';
 
 /// Every state a person can be drawn in, each with the one word that names
 /// it.
@@ -106,6 +107,7 @@ class AppStatusDot extends StatelessWidget {
       // A presence flip cross-fades; the state key means rebuilds swap nothing.
       child: AnimatedSwitcher(
         duration: AppMotion.reduced(context, AppMotion.fast),
+        layoutBuilder: fadeSwitcherLayout,
         child: CustomPaint(
           key: ValueKey(status),
           size: Size.square(size),

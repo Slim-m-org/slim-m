@@ -282,3 +282,10 @@ It lives on the session because the bot registers its controls once for every ca
 A `revision` counts the changes to title, duration, direct play or player, and a restated position or a pause never moves it.
 Ticks carry the `revision` and never the `player`, so a viewer that sees a new one, or a new `epoch`, re-reads the session.
 The write route takes up to 64 KiB for this.
+
+## Addendum (2026-12-23): when the media server is contacted
+
+The app checks a direct play server only after the viewer turns it on.
+Until then the choice is offered without a reachability answer, and turning it on runs the check.
+A redirect is followed only within the same server, or to its own https address, and a sign-in is never re-sent.
+The switch stays available while it is on, so a viewer who cannot reach the server can still turn it off.

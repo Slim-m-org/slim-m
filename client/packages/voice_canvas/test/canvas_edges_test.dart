@@ -185,6 +185,30 @@ void main() {
         'e');
   });
 
+  test('a wide label on a straight line is pressed anywhere on the chip', () {
+    final document = board();
+    document.edges.applyPlaced(const CanvasEdgeInput(
+      id: 'e',
+      seq: 10,
+      zIndex: 10,
+      authorId: 'u1',
+      spec: CanvasEdgeSpec(
+          from: AttachedEnd('a'), to: AttachedEnd('b'), label: 'a long label'),
+      hull: Rect.fromLTWH(0, 0, 400, 50),
+    ));
+    final route = document.edges.routeOf(document.edges.liveEdge('e')!)!;
+    expect(route.start.dy, route.end.dy);
+    const chip = Size(120, 40);
+
+    final hit = document.edges.hitEdge(
+      route.midpoint + const Offset(0, 18),
+      zoom: 1,
+      labelSize: (_) => chip,
+    );
+
+    expect(hit, 'e');
+  });
+
   test(
       'selecting an edge is independent of the object selection and reset clears it',
       () {

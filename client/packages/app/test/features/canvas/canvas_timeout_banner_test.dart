@@ -94,4 +94,23 @@ void main() {
       expect(canvasErrorBlocksDrawing(rig.error), isTrue);
     });
   });
+
+  test('a month long timeout never asks a browser for a longer timer', () {
+    fakeAsync((async) {
+      final rig = _Rig(
+        until: clock.now().add(const Duration(days: 28)).millisecondsSinceEpoch,
+        error: timedOut,
+      )..banner.watch();
+
+      // setTimeout takes 32 bits of milliseconds and fires a longer wait at once.
+      expect(
+        async.pendingTimers.single.duration.inMilliseconds,
+        lessThanOrEqualTo(0x7fffffff),
+      );
+      async.elapse(const Duration(days: 27));
+      expect(rig.cleared, 0);
+      async.elapse(const Duration(days: 2));
+      expect(rig.cleared, 1);
+    });
+  });
 }

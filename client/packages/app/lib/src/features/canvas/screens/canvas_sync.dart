@@ -135,7 +135,7 @@ class CanvasSync {
   Timer? _resetTimer;
   int _retries = 0;
   Stopwatch? _sinceReset;
-  bool _catchingUp = false;
+  Completer<void>? _catchingUp;
   bool _rerun = false;
   bool _disposed = false;
   int _epoch = 0;
@@ -220,19 +220,26 @@ class CanvasSync {
   /// Pages the ops feed from the cursor, applying every op in order; a request during a run sets a flag for one more pass, and a failed pass leaves its own retry timer.
   Future<void> catchUp() async {
     if (_disposed || _asOfSeq == null) return;
-    if (_catchingUp) {
+    if (_catchingUp != null) {
       _rerun = true;
       return;
     }
-    _catchingUp = true;
+    final run = _catchingUp = Completer<void>();
     try {
       do {
         _rerun = false;
         if (await _catchUpPages() == _PassEnd.failed) break;
       } while (_rerun && !_disposed);
     } finally {
-      _catchingUp = false;
+      _catchingUp = null;
+      run.complete();
     }
+  }
+
+  /// [catchUp] that also waits for a run it joined; never called by one, which would wait for itself.
+  Future<void> caughtUp() async {
+    await catchUp();
+    await _catchingUp?.future;
   }
 
   /// The newest op this client can name, for a control that must not leave
@@ -240,7 +247,7 @@ class CanvasSync {
   /// the feed without applying anything when the first read never landed.
   Future<int?> fenceHead() async {
     if (_asOfSeq == null) return (await _fetchPage(0))?.latestSeq;
-    await catchUp();
+    await caughtUp();
     return _asOfSeq;
   }
 
@@ -436,7 +443,8 @@ class CanvasSync {
     if (applyWireEdge(document, object)) return;
     final input = canvasStrokeInputFrom(object);
     if (input == null) return;
-    document.applyPlaced(input);
+    // Placed after its removal, it is there again: deleting for good frees the id.
+    document.applyPlaced(input, snapshotSeq: input.seq);
     onObjectPlaced?.call(object);
   }
 

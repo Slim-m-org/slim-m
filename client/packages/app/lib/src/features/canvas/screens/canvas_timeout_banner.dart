@@ -54,6 +54,9 @@ class CanvasTimeoutBanner {
   final DateTime Function() _now;
   Timer? _timer;
 
+  /// A browser fires a timer longer than about 24.8 days at once, over and over.
+  static const _longestWait = Duration(days: 1);
+
   /// Call whenever the banner text or the timeout may have changed.
   void watch() {
     _timer?.cancel();
@@ -65,7 +68,7 @@ class CanvasTimeoutBanner {
         : DateTime.fromMillisecondsSinceEpoch(until).difference(_now());
     if (remaining <= Duration.zero) return clear();
     // Re-read when it fires: a longer timeout may have replaced this one.
-    _timer = Timer(remaining, watch);
+    _timer = Timer(remaining < _longestWait ? remaining : _longestWait, watch);
   }
 
   void dispose() => _timer?.cancel();

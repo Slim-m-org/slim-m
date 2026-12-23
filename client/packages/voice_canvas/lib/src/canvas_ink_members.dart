@@ -29,13 +29,14 @@ class InkMember {
   int seq;
 }
 
-/// Whether [stroke] can be drawn into the texture: a dragged, previewed or text-edited object paints live over it.
+/// Whether [stroke] can be drawn into the texture: a dragged, previewed or text-edited object paints live over it, and a frame has its own layer.
 bool inkHoldable(
   CanvasDocument document,
   CanvasStroke stroke,
   String? elevated,
 ) =>
     stroke.alive &&
+    stroke.kind != CanvasObjectKind.frame &&
     stroke.id != elevated &&
     stroke.id != document.editingObjectId.value &&
     !document.isHeldLive(stroke.id);

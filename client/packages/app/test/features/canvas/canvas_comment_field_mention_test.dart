@@ -170,4 +170,39 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Enter while an input method is composing posts nothing', (
+    tester,
+  ) async {
+    var posted = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [membersProvider.overrideWith((ref) => [])],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: CanvasCommentField(
+              controller: controller,
+              channelId: 'c1',
+              onSubmit: () => posted++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('canvas-comment-field')));
+    await tester.pump();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'ni',
+        selection: TextSelection.collapsed(offset: 2),
+        composing: TextRange(start: 0, end: 2),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(posted, 0);
+  });
 }
