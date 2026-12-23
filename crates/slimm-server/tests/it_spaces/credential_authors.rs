@@ -75,6 +75,16 @@ impl World {
         revoked.unwrap().is_none()
     }
 
+    /// The reasons the log gives for what the owner did to `subject`.
+    async fn log_of(&self, subject: UserId, action: &str) -> Vec<String> {
+        let told = sqlx::query_scalar(
+            "SELECT reason FROM moderation_audit_log
+             WHERE action = ? AND subject_id = ? AND actor_id = ?",
+        );
+        let told = told.bind(action).bind(subject).bind(self.app.admin.id);
+        told.fetch_all(&self.app.pool).await.unwrap()
+    }
+
     /// Moves everything stored so far a minute into the past.
     async fn a_minute_later(&self) {
         for change in [
@@ -228,13 +238,10 @@ async fn what_a_bot_made_under_the_members_token_goes_with_it() {
     }
     assert!(world.signs_in(&others).await);
 
-    let told = sqlx::query_scalar::<_, String>(
-        "SELECT reason FROM moderation_audit_log
-         WHERE action = 'bot_revoke' AND subject_id = ? AND actor_id = ?",
-    );
-    let told = told.bind(bot.id).bind(owner).fetch_one(&world.app.pool);
-    let told = told.await.unwrap();
-    assert!(told.ends_with("invites revoked: 1, webhooks: 2"), "{told}");
+    let told = world.log_of(bot.id, "bot_revoke").await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].ends_with("invites revoked: 1, webhooks: 2"));
+    assert!(world.log_of(bot.id, "bot_items_revoked").await.is_empty());
 }
 
 #[tokio::test]
@@ -313,7 +320,44 @@ async fn it_goes_too_once_the_bot_has_another_token_or_none() {
             };
             assert!(world.signs_in(&bot).await, "the owner's token stays");
         }
+        let told = world.log_of(bot.id, "bot_items_revoked").await;
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].ends_with("invites revoked: 2, webhooks: 2"));
     }
+}
+
+#[tokio::test]
+async fn nothing_is_logged_for_a_bot_that_loses_nothing() {
+    let world = World::start("slimm-authors-idle").await;
+    let bot = world.bot("helper", world.manager.id).await;
+    world.a_minute_later().await;
+    let owner = world.app.admin.id;
+    let theirs = world.app.store.reissue_bot_token(bot.id, owner).await;
+    assert!(theirs.is_ok());
+    let hook = world.hook(bot.id).await;
+    world.remove_manager().await;
+    assert!(world.delivers(&hook).await);
+    for action in ["bot_items_revoked", "bot_revoke"] {
+        assert!(world.log_of(bot.id, action).await.is_empty(), "{action}");
+    }
+}
+
+#[tokio::test]
+async fn a_webhook_of_a_deleted_bot_goes_with_whoever_held_its_token() {
+    let world = World::start("slimm-authors-deleted-bot").await;
+    let (store, owner) = (&world.app.store, world.app.admin.id);
+    let bot = world.bot("helper", world.manager.id).await;
+    let theirs = world.hook(bot.id).await;
+    world.a_minute_later().await;
+    assert!(store.reissue_bot_token(bot.id, owner).await.is_ok());
+    let other = world.hook(bot.id).await;
+    assert!(store.delete_account(bot.id).await.is_ok());
+    for hook in [&theirs, &other] {
+        assert!(world.delivers(hook).await, "a webhook outlives its bot");
+    }
+    world.remove_manager().await;
+    assert!(!world.delivers(&theirs).await);
+    assert!(world.delivers(&other).await);
 }
 
 #[tokio::test]

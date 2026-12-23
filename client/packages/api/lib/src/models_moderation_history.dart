@@ -161,6 +161,9 @@ enum AuditLogAction {
   /// A moderator removed the link previews of someone else's message.
   messagePreviewRemoved,
   webhookRename,
+
+  /// A removal revoked invites and webhooks of a bot that keeps its token; the reason has the counts.
+  botItemsRevoked,
   unknown;
 
   static AuditLogAction parse(String wire) => switch (wire) {
@@ -188,6 +191,7 @@ enum AuditLogAction {
         'message_pin_changed' => AuditLogAction.messagePinChanged,
         'message_preview_removed' => AuditLogAction.messagePreviewRemoved,
         'webhook_rename' => AuditLogAction.webhookRename,
+        'bot_items_revoked' => AuditLogAction.botItemsRevoked,
         _ => AuditLogAction.unknown,
       };
 }

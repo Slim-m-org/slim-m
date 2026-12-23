@@ -2,11 +2,10 @@
 //! What a removal revokes beside the sessions and invites of the member: the credentials they
 //! were shown, and those made with one of them. See decision 0028.
 
-use std::collections::BTreeMap;
-
 use sqlx::SqliteConnection;
 
 use super::RemoveMemberError;
+use super::held::Held;
 use crate::ids::{SessionId, UserId};
 use crate::store::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use crate::store::sessions::revoke_session_rows;
@@ -19,110 +18,136 @@ pub(super) struct Holder {
     pub(super) now: i64,
 }
 
-/// Revokes the live bot tokens the member was shown when minting or reissuing them, what every
-/// bot made while they held a token of it, live or not, and the webhooks whose current URL they
-/// were shown. Returns the sessions behind the tokens. The bots stay, for an administrator to
-/// re-key.
+/// Revokes the live bot tokens the member was shown when minting or reissuing them, what each
+/// bot made while a token of it was live that they were shown, and the webhooks whose current
+/// URL they were shown. Returns the sessions behind the tokens. The bots stay, for an
+/// administrator to re-key.
 ///
-/// A host-run connector's token never left the host, and a bot's own token is
-/// left to the bot rule in [`Store::restore_to_space`](crate::store::Store::restore_to_space).
+/// A bot's own token is left to the bot rule in
+/// [`Store::restore_to_space`](crate::store::Store::restore_to_space).
 pub(super) async fn revoke_shown_to(
     tx: &mut SqliteConnection,
     holder: Holder,
 ) -> Result<Vec<SessionId>, RemoveMemberError> {
-    let tokens = sqlx::query!(
-        r#"SELECT session_id AS "session_id!: SessionId", bot_user_id AS "bot!: UserId",
-                  revoked_at IS NULL AS "is_live!: bool"
-           FROM bot_tokens
-           WHERE created_by = ?1 AND bot_user_id != ?1
-             AND NOT EXISTS (
-               SELECT 1 FROM installed_modules m
-               JOIN connector_host_runs h ON h.module_id = m.id
-               WHERE m.bot_user_id = bot_tokens.bot_user_id
-             )"#,
+    let bots = sqlx::query_scalar!(
+        r#"SELECT DISTINCT bot_user_id AS "bot!: UserId" FROM bot_tokens
+           WHERE created_by = ?1 AND bot_user_id != ?1"#,
         holder.user_id
     )
     .fetch_all(&mut *tx)
     .await?;
-    let mut bots = BTreeMap::new();
     let mut sessions = Vec::new();
-    for token in tokens {
-        *bots.entry(token.bot).or_insert(false) |= token.is_live;
-        if token.is_live {
-            sqlx::query!(
-                "UPDATE bot_tokens SET revoked_at = ? WHERE session_id = ?",
-                holder.now,
-                token.session_id
-            )
-            .execute(&mut *tx)
-            .await?;
-            revoke_session_rows(tx, token.session_id, holder.now).await?;
-            sessions.push(token.session_id);
-        }
+    for bot in bots {
+        sessions.extend(revoke_of_bot(tx, holder, bot).await?);
     }
-    for (bot, loses_token) in bots {
-        revoke_made_by_bot(tx, holder, bot, loses_token).await?;
-    }
-    let reason = "its URL was held by a removed member";
-    let theirs: Vec<UserId> = sqlx::query_scalar!(
+    let shown = sqlx::query_scalar!(
         r#"DELETE FROM webhooks WHERE token_issued_by = ? RETURNING user_id AS "user_id!: UserId""#,
         holder.user_id
     )
     .fetch_all(&mut *tx)
     .await?;
-    record_webhooks(tx, holder, &theirs, reason).await?;
+    let reason = "its URL was held by a removed member";
+    record_webhooks(tx, holder, &shown, reason).await?;
     Ok(sessions)
 }
 
-/// Revokes the invites a bot made and the webhook URLs it was shown, except those from while a
-/// token of it was live that somebody else was shown and none of this member's. So a time no
-/// row accounts for counts as the member's, because the row of a replaced token may be gone.
+/// Revokes what the member held of one bot; returns the sessions of the tokens it lost.
+async fn revoke_of_bot(
+    tx: &mut SqliteConnection,
+    holder: Holder,
+    bot: UserId,
+) -> Result<Vec<SessionId>, RemoveMemberError> {
+    let tokens = sqlx::query!(
+        r#"SELECT session_id AS "session_id!: SessionId", created_by AS "created_by: UserId",
+                  created_at, revoked_at,
+                  revoked_at IS NULL AND EXISTS (
+                    SELECT 1 FROM installed_modules m
+                    JOIN connector_host_runs h ON h.module_id = m.id
+                    WHERE m.bot_user_id = bot_tokens.bot_user_id
+                  ) AS "never_left_the_host!: bool"
+           FROM bot_tokens WHERE bot_user_id = ?"#,
+        bot
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut held = Held::default();
+    let mut lost = Vec::new();
+    for token in tokens {
+        let is_theirs = token.created_by == Some(holder.user_id) && !token.never_left_the_host;
+        held.add(is_theirs, token.created_at, token.revoked_at);
+        if is_theirs && token.revoked_at.is_none() {
+            lost.push(token.session_id);
+        }
+    }
+    if !held.is_any_theirs() {
+        return Ok(lost);
+    }
+    for &session in &lost {
+        sqlx::query!(
+            "UPDATE bot_tokens SET revoked_at = ? WHERE session_id = ?",
+            holder.now,
+            session
+        )
+        .execute(&mut *tx)
+        .await?;
+        revoke_session_rows(tx, session, holder.now).await?;
+    }
+    let made = revoke_made_by_bot(tx, holder, bot, &held.merged()).await?;
+    let action = match lost.is_empty() {
+        false => ModerationAction::BotRevoke,
+        true if made == (0, 0) => return Ok(lost),
+        true => ModerationAction::BotItemsRevoked,
+    };
+    let (invites, webhooks) = made;
+    let reason = format!(
+        "its token was held by a removed member; invites revoked: {invites}, webhooks: {webhooks}"
+    );
+    record(tx, holder, (bot, action), &reason).await?;
+    Ok(lost)
+}
+
+/// Revokes the invites a bot made and the webhook URLs it was shown while the member held a
+/// token of it, and says how many of each.
 async fn revoke_made_by_bot(
     tx: &mut SqliteConnection,
     holder: Holder,
     bot: UserId,
-    loses_token: bool,
-) -> Result<(), RemoveMemberError> {
+    held: &Held,
+) -> Result<(usize, usize), RemoveMemberError> {
     let invites = sqlx::query!(
-        "UPDATE invites SET revoked_at = ?3
-         WHERE created_by = ?1 AND revoked_at IS NULL AND (
-           EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1 AND t.created_by = ?2
-                   AND invites.created_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3))
-           OR NOT EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1
-                   AND invites.created_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3)))",
-        bot,
-        holder.user_id,
-        holder.now
-    )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    let webhooks: Vec<UserId> = sqlx::query_scalar!(
-        r#"DELETE FROM webhooks WHERE token_issued_by = ?1 AND (
-             EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1 AND t.created_by = ?2
-                     AND token_issued_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3))
-             OR NOT EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1
-                     AND token_issued_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3)))
-           RETURNING user_id AS "user_id!: UserId""#,
-        bot,
-        holder.user_id,
-        holder.now
+        "SELECT code, created_at FROM invites WHERE created_by = ? AND revoked_at IS NULL",
+        bot
     )
     .fetch_all(&mut *tx)
     .await?;
-    let reason = "its URL was held by a bot of a removed member";
-    record_webhooks(tx, holder, &webhooks, reason).await?;
-    let webhooks = webhooks.len();
-    if !loses_token {
-        // The log has no word for this: `bot_revoke` would say that the bot lost its token.
-        tracing::info!(%bot, invites, webhooks, "revoked what a bot made under an earlier token");
-        return Ok(());
+    let mut revoked = 0;
+    for invite in invites.iter().filter(|invite| held.at(invite.created_at)) {
+        sqlx::query!(
+            "UPDATE invites SET revoked_at = ? WHERE code = ?",
+            holder.now,
+            invite.code
+        )
+        .execute(&mut *tx)
+        .await?;
+        revoked += 1;
     }
-    let reason = format!(
-        "its token was held by a removed member; invites revoked: {invites}, webhooks: {webhooks}"
-    );
-    let act = (bot, ModerationAction::BotRevoke);
-    record(tx, holder, act, &reason).await
+    let webhooks = sqlx::query!(
+        r#"SELECT user_id AS "user_id!: UserId", token_issued_at FROM webhooks
+           WHERE token_issued_by = ?"#,
+        bot
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let shown = webhooks.iter().filter(|hook| held.at(hook.token_issued_at));
+    let shown: Vec<UserId> = shown.map(|hook| hook.user_id).collect();
+    for hook in &shown {
+        sqlx::query!("DELETE FROM webhooks WHERE user_id = ?", hook)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let reason = "its URL was held by a bot of a removed member";
+    record_webhooks(tx, holder, &shown, reason).await?;
+    Ok((revoked, shown.len()))
 }
 
 /// Records each revoked webhook as the remover's act, as an administrator's revoke does.

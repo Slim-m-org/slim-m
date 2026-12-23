@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE invites SET revoked_at = ? WHERE code = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "95c7b6b9a2513032501a7ffaf32c4c68f8e21346821c5fcb28f8dadfb1df79c7"
+}
