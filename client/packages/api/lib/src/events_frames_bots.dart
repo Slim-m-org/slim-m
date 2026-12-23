@@ -45,6 +45,28 @@ class MessageEmbedsChanged extends ServerEvent {
   final List<Embed> embeds;
 }
 
+/// A bot changed the files of its message by editing it; the whole current
+/// list, so a receiver replaces rather than merges.
+class MessageAttachmentsChanged extends ServerEvent {
+  const MessageAttachmentsChanged({
+    required this.channelId,
+    required this.messageId,
+    required this.attachments,
+  });
+
+  final String channelId;
+  final String messageId;
+  final List<Attachment> attachments;
+}
+
+/// A webhook of [channelId] was made, renamed, given a new address or revoked.
+/// Reaches only who manages the server and sees the channel.
+class WebhooksChanged extends ServerEvent {
+  const WebhooksChanged({required this.channelId});
+
+  final String channelId;
+}
+
 /// A voice message's transcript started, finished or failed. Lossy: reading
 /// the message is the catch-up.
 class MessageVoiceTranscript extends ServerEvent {

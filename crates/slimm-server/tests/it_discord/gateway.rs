@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 use super::description::is_a;
 use super::socket::{EVERYTHING, Live, listen};
-use super::support::app::call;
-use super::world::{World, make_bot, number};
+use super::support::app::{TestApp, call};
+use super::world::{PLAIN, World, make_bot, number};
+use slimm_server::hub::Hub;
 
 const GUILDS: u64 = 1;
 const GUILD_MESSAGES: u64 = 1 << 9;
@@ -280,10 +281,20 @@ async fn people_are_sent_in_chunks_when_asked_for() {
 }
 
 #[tokio::test]
-async fn the_server_pings_so_a_quiet_connection_stays_open() {
-    let world = World::start("ping").await;
-    let mut live = Live::start(&world, GUILDS).await;
-    assert!(live.pinged(Duration::from_secs(32)).await);
+async fn heartbeats_alone_say_that_a_bot_is_alive() {
+    let hub = Hub::with_liveness_deadline(Duration::from_secs(2));
+    let app = TestApp::start_with("discord-heartbeats", |state| state.hub(hub)).await;
+    let world = World::in_app(app, PLAIN).await;
+    let mut beating = Live::start(&world, GUILDS).await;
+    for _ in 0..6 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        beating.send(json!({"op": 1, "d": null})).await;
+        beating.op(11).await;
+    }
+    let began = std::time::Instant::now();
+    while beating.frame().await.is_some() {}
+    assert_eq!(beating.closed, Some(4009));
+    assert!(began.elapsed() > Duration::from_secs(1));
 }
 
 #[tokio::test]

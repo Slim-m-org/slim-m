@@ -104,8 +104,13 @@ fn range_sql(kind: Kind) -> Option<&'static str> {
         Kind::User => "SELECT id FROM users WHERE id BETWEEN ? AND ? ORDER BY id",
         Kind::Role => "SELECT id FROM roles WHERE id BETWEEN ? AND ? ORDER BY id",
         Kind::Emoji => "SELECT id FROM custom_emoji WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::Webhook => "SELECT id FROM webhooks WHERE id BETWEEN ? AND ? ORDER BY id",
+        Kind::Webhook => {
+            "SELECT id FROM webhooks WHERE id BETWEEN ?1 AND ?2
+             UNION ALL SELECT webhook_id FROM retired_webhooks
+             WHERE webhook_id BETWEEN ?1 AND ?2 ORDER BY id"
+        }
         Kind::Command => "SELECT id FROM discord_commands WHERE id BETWEEN ? AND ? ORDER BY id",
+        Kind::Sound => "SELECT id FROM soundboard_clips WHERE id BETWEEN ? AND ? ORDER BY id",
         Kind::Guild | Kind::Attachment | Kind::Interaction | Kind::Sticker => return None,
     })
 }

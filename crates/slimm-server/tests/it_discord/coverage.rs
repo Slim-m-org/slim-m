@@ -9,13 +9,18 @@ use super::world::{PLAIN, World, make_bot};
 
 /// Served, but not everything Discord's own does.
 const PARTLY: &[(&str, &str)] = &[
-    ("create_message", "no polls or stickers"),
-    ("update_message", "files stay as they were sent"),
     (
-        "update_original_webhook_message",
-        "files stay as they were sent",
+        "update_my_application",
+        "the description, shown as what the bot says about itself",
     ),
-    ("update_webhook_message", "files stay as they were sent"),
+    (
+        "update_application",
+        "the bot's own, and its description only",
+    ),
+    (
+        "create_message",
+        "no stickers; polls of 2 to 4 answers and one vote each",
+    ),
     ("update_my_guild_member", "the name, not the pictures"),
     (
         "update_guild_member",
@@ -44,6 +49,29 @@ const PARTLY: &[(&str, &str)] = &[
         "preview_prune_guild",
         "needs Manage Server beside Kick Members",
     ),
+    (
+        "create_guild_channel",
+        "text, voice, category and forum, no bitrate or tags",
+    ),
+    ("update_channel", "no bitrate, region or tags"),
+    (
+        "create_thread",
+        "no tags; a private one needs Manage Channels and Manage Roles",
+    ),
+    (
+        "update_guild",
+        "name, description, icon, banner, welcome channel, quiet room",
+    ),
+    ("create_channel_invite", "no temporary members, no target"),
+    ("list_guild_invites", "needs Create Invite and Manage Roles"),
+    (
+        "list_channel_invites",
+        "needs Create Invite and Manage Roles",
+    ),
+    (
+        "update_voice_channel_status",
+        "is the channel's topic, needs Manage Channels",
+    ),
     ("create_guild_role", "ten colours, no icon"),
     ("update_guild_role", "ten colours, no icon"),
     ("list_guild_application_command_permissions", "always empty"),
@@ -51,17 +79,21 @@ const PARTLY: &[(&str, &str)] = &[
         "get_guild_application_command_permissions",
         "always unknown",
     ),
-    ("execute_webhook", "for the token of an interaction"),
-    ("get_webhook_message", "for the token of an interaction"),
+    ("create_guild_emoji", "for everybody, not for roles"),
+    ("update_guild_emoji", "the name, not the roles"),
+    ("list_application_emojis", "the server's that the bot added"),
     (
-        "get_original_webhook_message",
-        "for the token of an interaction",
+        "create_application_emoji",
+        "a server emoji, so it needs Manage Server",
     ),
-    ("delete_webhook_message", "for the token of an interaction"),
-    (
-        "delete_original_webhook_message",
-        "for the token of an interaction",
-    ),
+    ("create_guild_soundboard_sound", "mp3 and wav, no volume"),
+    ("update_guild_soundboard_sound", "no volume"),
+    ("send_soundboard_sound", "only a bot in the call"),
+    ("get_answer_voters", "always refused, votes are secret"),
+    ("create_webhook", "no picture"),
+    ("update_webhook", "the name, not the picture or the channel"),
+    ("update_webhook_by_token", "the name, not the picture"),
+    ("execute_webhook", "no picture for one message"),
 ];
 
 /// What slim-m is not going to have, and why. The start of an id stands for all with it.
@@ -115,6 +147,28 @@ const NEVER: &[(&str, &str)] = &[
         "delete_auto_moderation_rule",
         "nothing scans messages by itself",
     ),
+    ("follow_channel", "no announcement channels"),
+    ("crosspost_message", "no announcement channels"),
+    ("get_guild_join_requests", "people decide who is let in"),
+    ("action_guild_join_request", "people decide who is let in"),
+    ("get_invite_target_users", "whoever has the code may use it"),
+    (
+        "update_invite_target_users",
+        "whoever has the code may use it",
+    ),
+    (
+        "bulk_add_invite_target_users",
+        "whoever has the code may use it",
+    ),
+    (
+        "bulk_remove_invite_target_users",
+        "whoever has the code may use it",
+    ),
+    ("add_invite_target_user", "whoever has the code may use it"),
+    (
+        "remove_invite_target_user",
+        "whoever has the code may use it",
+    ),
     (
         "update_guild_incident_actions",
         "part of Discord's raid alerts",
@@ -134,8 +188,14 @@ const NEVER: &[(&str, &str)] = &[
     ("get_stage_instance", "no stage channels"),
     ("update_stage_instance", "no stage channels"),
     ("delete_stage_instance", "no stage channels"),
+    ("list_guild_stickers", STICKERS),
+    ("create_guild_sticker", STICKERS),
+    ("get_guild_sticker", STICKERS),
+    ("update_guild_sticker", STICKERS),
+    ("delete_guild_sticker", STICKERS),
     ("list_sticker_packs", "those are Discord's own stickers"),
     ("get_sticker_pack", "those are Discord's own stickers"),
+    ("get_sticker", STICKERS),
     (
         "get_soundboard_default_sounds",
         "those are Discord's own sounds",
@@ -165,6 +225,7 @@ const NEVER: &[(&str, &str)] = &[
     ("bot_partner_sdk", GAMES),
 ];
 
+const STICKERS: &str = "custom emoji and GIFs do the same";
 const GAMES: &str = "part of Discord's kit for game makers";
 
 /// An address no route knows answers with code 0 and this.
@@ -183,7 +244,15 @@ async fn what_it_says(world: &World, bot: &str, operation: &Operation) -> String
         part if part.starts_with('{') => "1".to_owned(),
         part => part.to_owned(),
     };
-    let address: Vec<String> = operation.path.split('/').map(fill).collect();
+    let mut address: Vec<String> = operation.path.split('/').map(fill).collect();
+    if let Some(at) = operation
+        .path
+        .split('/')
+        .position(|part| part == "{message_id}")
+    {
+        let said = world.say(serde_json::json!({"content": "news"})).await;
+        said["id"].as_str().unwrap().clone_into(&mut address[at]);
+    }
     let body = match operation.method.as_str() {
         "GET" | "DELETE" => Value::Null,
         _ => serde_json::json!({}),

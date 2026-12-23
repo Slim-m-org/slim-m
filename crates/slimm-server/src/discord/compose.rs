@@ -4,10 +4,12 @@
 use slimm_discord::component::Component;
 use slimm_discord::embed::Embed;
 use slimm_discord::error::{self, FieldErrors};
-use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::ids::Kind;
 use slimm_discord::message::{
-    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, MessageBody, ReferenceBody,
+    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, FLAG_SUPPRESS_EMBEDS, MessageBody,
+    ReferenceBody,
 };
+use slimm_discord::poll::PollRequest;
 use slimm_discord::text::{
     AllowedMentions, DiscordToken, NativeNames, scan_discord, to_discord, to_native,
     with_standard_emoji,
@@ -19,20 +21,23 @@ use super::fault::{Answer, Fault};
 use super::view::View;
 use crate::components::ComponentRow;
 use crate::components::layout::{Piece, flatten};
-use crate::ids::{ChannelId, InteractionId, MessageId};
+use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 
 mod components;
 mod embeds;
 mod files;
 mod layout;
+mod polls;
 
 pub(crate) use components::{channel_kinds, label, small_text};
 pub(crate) use embeds::to_bodies as embed_bodies;
-pub(crate) use files::{OwnFiles, Uploaded, native_ids, read, read_json};
+pub(crate) use files::{
+    FILES_MAX, Kept, OwnFiles, Uploaded, native_ids, read, read_body, read_json,
+};
+pub(crate) use polls::NewPoll;
 
 /// Discord's own limit for a bot's text.
 const CONTENT_MAX: usize = 2000;
-const FILES_MAX: usize = 10;
 
 /// What a body asks for. A field is `None` where the body did not name it, which matters to an edit.
 #[derive(Default)]
@@ -46,11 +51,16 @@ pub(crate) struct Draft {
     pub(crate) press: Option<InteractionId>,
     pub(crate) files: Vec<Uploaded>,
     /// The files an edit keeps, when it says.
-    pub(crate) keep: Option<Vec<Snowflake>>,
+    pub(crate) keep: Option<Vec<Kept>>,
     pub(crate) extras: Extras,
     pub(crate) named: Named,
     pub(crate) reference: Option<Pointer>,
+    pub(crate) poll: Option<NewPoll>,
     pub(crate) ephemeral: bool,
+    /// Whom the text mentions by name, heard of it or not.
+    pub(crate) mentioned: Vec<UserId>,
+    /// Whether the flags hide what is shown of the message's links, and its embeds.
+    pub(crate) suppress: bool,
 }
 
 /// The message a new one replies to or forwards.
@@ -60,6 +70,17 @@ pub(crate) enum Pointer {
 }
 
 impl Draft {
+    /// Whether an edit is about the flags and nothing else, which it may be on anybody's message.
+    pub(crate) fn is_only_flags(&self) -> bool {
+        let Named {
+            content,
+            embeds,
+            components,
+            flags,
+        } = self.named;
+        flags && !content && !embeds && !components && self.files.is_empty() && self.keep.is_none()
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         let none = |count: Option<usize>| count.unwrap_or(0) == 0;
         self.content.as_deref().unwrap_or("").trim().is_empty()
@@ -67,6 +88,7 @@ impl Draft {
             && none(self.components.as_ref().map(Vec::len))
             && self.layout.is_none()
             && self.files.is_empty()
+            && self.poll.is_none()
             && !matches!(self.reference, Some(Pointer::Forward(_)))
     }
 }
@@ -90,7 +112,7 @@ pub(crate) async fn change(
             if pieces == Some(0) || (pieces.is_none() && !was_layout) {
                 return Err(error::EMPTY_MESSAGE.into());
             }
-            view.own_files(channel, id).await?
+            OwnFiles::uploaded(&files).and(view.own_files(channel, id).await?)
         }
         false => OwnFiles::default(),
     };
@@ -123,12 +145,15 @@ async fn made(
     let embeds = body.take_embeds();
     let layout = body.has_flag(FLAG_COMPONENTS_V2);
     check(&body, embeds.as_deref(), layout, &mut wrong);
+    let poll = asked_poll(&mut body, embeds.as_deref(), &files, &mut wrong);
     wrong.done()?;
 
     // Beside a layout a text or an embed can only be named empty, which changes nothing.
     let with_pieces = layout && body.components.is_some();
+    let has_stickers = !body.sticker_ids.is_empty();
     let mut draft = Draft {
         ephemeral: body.has_flag(FLAG_EPHEMERAL),
+        suppress: body.has_flag(FLAG_SUPPRESS_EMBEDS),
         named: Named {
             content: with_pieces || (!layout && body.content.is_some()),
             embeds: with_pieces || (!layout && embeds.is_some()),
@@ -137,10 +162,15 @@ async fn made(
         },
         ..Draft::default()
     };
-    draft.extras.flags = body.flags.unwrap_or(0) & !(FLAG_EPHEMERAL | FLAG_LOADING);
+    // The first two are never the message's own, and the last is read from the message itself.
+    let elsewhere = FLAG_EPHEMERAL | FLAG_LOADING | FLAG_SUPPRESS_EMBEDS;
+    draft.extras.flags = body.flags.unwrap_or(0) & !elsewhere;
     draft.extras.nonce = body.nonce.take();
     draft.keep = files::describe(&mut draft.extras, &files, body.attachments.as_deref());
     draft.files = files;
+    if let Some(asked) = poll {
+        draft.poll = Some(polls::poll(view, asked).await?);
+    }
 
     let content = body.content.take();
     let mut rows = body.components.take();
@@ -148,6 +178,7 @@ async fn made(
     let emoji = components::emoji_for(view, rows.as_deref().unwrap_or_default()).await?;
     if layout {
         let mut sent = rows.take().unwrap_or_default();
+        draft.mentioned = mentioned(view, &layout::texts(&sent).join("\n")).await?;
         let maker = layout::Maker {
             names: &native_names(view, &layout::texts(&sent)).await?,
             allowed,
@@ -174,6 +205,7 @@ async fn made(
             draft.extras.keep_text(&sent, &native);
         }
         draft.content = Some(native);
+        draft.mentioned = mentioned(view, &sent).await?;
     }
     if let Some(sent) = embeds {
         let (native, kept) = embeds::to_bodies(sent, &names);
@@ -187,6 +219,10 @@ async fn made(
     if let Some(reference) = &body.message_reference {
         draft.reference = pointer(view, channel, reference, allowed).await?;
     }
+    // Beside something else a sticker is left out; alone there would be nothing to send.
+    if has_stickers && draft.is_empty() {
+        return Err(error::INVALID_STICKER.into());
+    }
     Ok(draft)
 }
 
@@ -195,10 +231,6 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
     let embeds = embeds.unwrap_or_default();
     if let Some(content) = &body.content {
         wrong.length("content", content, 0, CONTENT_MAX);
-    }
-    if body.poll.as_ref().is_some_and(|poll| !poll.is_null()) {
-        let said = "This server does not take polls from bots yet.";
-        wrong.add("poll", "BASE_TYPE_BAD_VALUE", said);
     }
     let has_text = body.content.as_ref().is_some_and(|c| !c.is_empty());
     for (field, used) in [("content", has_text), ("embeds", !embeds.is_empty())] {
@@ -217,6 +249,47 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
             false => components::check(components, wrong),
         }
     }
+}
+
+async fn mentioned(view: &View, sent: &str) -> anyhow::Result<Vec<UserId>> {
+    let mut people = Vec::new();
+    for (_, token) in scan_discord(sent) {
+        if let DiscordToken::User(id) = token
+            && let Some(user) = view.ids().find_user(id).await?
+            && !people.contains(&user)
+        {
+            people.push(user);
+        }
+    }
+    Ok(people)
+}
+
+/// The poll in a body, which here shares its message with nothing but text.
+fn asked_poll(
+    body: &mut MessageBody,
+    embeds: Option<&[Embed]>,
+    files: &[Uploaded],
+    wrong: &mut FieldErrors,
+) -> Option<PollRequest> {
+    let asked = body.poll.take().filter(|poll| !poll.is_null())?;
+    let controls = body
+        .components
+        .as_ref()
+        .is_some_and(|rows| !rows.is_empty());
+    let forwards = body
+        .message_reference
+        .as_ref()
+        .is_some_and(|r| r.kind == Some(1));
+    if controls || forwards || !files.is_empty() || embeds.is_some_and(|all| !all.is_empty()) {
+        let said =
+            "A poll cannot be sent with embeds, components, files or a forward on this server.";
+        wrong.add("poll", "BASE_TYPE_BAD_VALUE", said);
+    }
+    let read = serde_json::from_value(asked);
+    if read.is_err() {
+        wrong.add("poll", "MODEL_TYPE_CONVERT", "Not a poll.");
+    }
+    read.ok()
 }
 
 /// Looks up every name the texts of a message mention by number.

@@ -20,12 +20,12 @@ use slimm_discord::text::with_standard_emoji;
 use super::controls;
 use crate::components::form::{FieldKind, MAX_PICKED};
 use crate::components::{
-    Button, ButtonStyle, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_LABEL_CHARS, MAX_ROWS, Select,
-    SelectOption,
+    Button, ButtonStyle, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_LABEL_CHARS, MAX_ROWS,
+    MAX_URL_CHARS, Select, SelectOption, checked_link,
 };
 use crate::discord::extras::{ControlExtra, Extras};
 use crate::discord::view::View;
-use crate::hidden_chars::{draws_nothing, plain_label};
+use crate::hidden_chars::{draws_nothing, is_hidden_char, plain_label};
 
 const OPTIONS_MAX: usize = 25;
 /// Discord lets an option run longer than a native label or description may.
@@ -108,8 +108,12 @@ fn check_button(one: &Component, at: &str, wrong: &mut FieldErrors) {
         let said = "Value must be one of (1, 2, 3, 4, 5).";
         wrong.add(&format!("{at}.style"), "BASE_TYPE_CHOICES", said);
     }
-    if link && one.url.is_none() {
-        wrong.add(at, "BUTTON_COMPONENT_URL_REQUIRED", "A url is required");
+    if link {
+        check_address(
+            one.url.as_deref().unwrap_or(""),
+            &format!("{at}.url"),
+            wrong,
+        );
     }
     if !link && one.custom_id.is_none() {
         wrong.add(
@@ -120,6 +124,24 @@ fn check_button(one: &Component, at: &str, wrong: &mut FieldErrors) {
     }
     let label = one.label.as_deref().unwrap_or("");
     wrong.length(&format!("{at}.label"), label, 0, MAX_LABEL_CHARS);
+}
+
+/// Discord's own rules, which let more through than the app opens; see [`button`].
+fn check_address(url: &str, at: &str, wrong: &mut FieldErrors) {
+    if url.is_empty() {
+        wrong.add(at, "COMPONENT_URL_REQUIRED", "A url is required");
+        return;
+    }
+    wrong.length(at, url, 1, MAX_URL_CHARS);
+    let scheme = url
+        .split_once("://")
+        .map(|(scheme, _)| scheme.to_lowercase());
+    if !matches!(scheme.as_deref(), Some("http" | "https" | "discord")) {
+        let said = "Scheme must be one of ('http', 'https', 'discord').";
+        wrong.add(at, "URL_TYPE_INVALID_SCHEME", said);
+    } else if url.contains(char::is_whitespace) || url::Url::parse(url).is_err() {
+        wrong.add(at, "URL_TYPE_INVALID_URL", "Not a well formed URL.");
+    }
 }
 
 /// The names of the Space's own emoji that some controls use, by their number.
@@ -188,6 +210,7 @@ pub(crate) fn small_text(text: Option<&String>) -> Option<String> {
     (!draws_nothing(&plain)).then_some(plain)
 }
 
+/// A link the app would not open, such as `discord://`, becomes a button nobody can press.
 pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Button {
     let number = sent.emoji.as_ref().and_then(|emoji| emoji.id);
     let ours = number.and_then(|number| emoji.get(&number)).cloned();
@@ -199,8 +222,13 @@ pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Bu
         (sent, _) => sent.clone(),
     };
     let shown = label(sent.label.as_deref(), named.as_ref());
-    let link = sent.style == Some(STYLE_LINK);
+    let address = sent.url.as_ref().filter(|_| sent.style == Some(STYLE_LINK));
+    let opens = address.and_then(|url| checked_link(url, is_hidden_char).ok());
+    let dead = address.is_some() && opens.is_none();
     let kept = ControlExtra {
+        url: address.filter(|url| opens.as_ref() != Some(url)).cloned(),
+        disabled: dead.then_some(sent.disabled),
+        style: sent.style.filter(|_| dead),
         no_label: sent.label.is_none(),
         label: sent.label.clone().filter(|label| *label != shown),
         emoji: sent.emoji.clone(),
@@ -209,16 +237,19 @@ pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Bu
     let button = Button {
         label: shown,
         style: match sent.style {
-            Some(STYLE_LINK) => ButtonStyle::Link,
-            Some(STYLE_SECONDARY) => ButtonStyle::Secondary,
+            Some(STYLE_LINK) if !dead => ButtonStyle::Link,
+            Some(STYLE_LINK | STYLE_SECONDARY) => ButtonStyle::Secondary,
             Some(STYLE_SUCCESS) => ButtonStyle::Success,
             Some(STYLE_DANGER) => ButtonStyle::Danger,
             _ => ButtonStyle::Primary,
         },
-        custom_id: sent.custom_id.clone().filter(|_| !link),
-        url: sent.url.clone().filter(|_| link),
+        custom_id: match dead {
+            true => Some(format!("dead-link-{}", extras.controls.len())),
+            false => sent.custom_id.clone().filter(|_| address.is_none()),
+        },
+        url: opens,
         emoji: ours,
-        disabled: sent.disabled,
+        disabled: sent.disabled || dead,
     };
     if kept != ControlExtra::default()
         && let Some(name) = button.custom_id.as_ref().or(button.url.as_ref())
@@ -365,6 +396,18 @@ mod tests {
         );
         let unknown = made(sent("8")).0;
         assert_eq!((unknown.emoji, unknown.label.as_str()), (None, ":Theirs:"));
+    }
+
+    #[test]
+    fn a_link_the_app_does_not_open_is_a_button_nobody_can_press() {
+        for url in ["discord://-/users/1", "https://me:pw@example.org/"] {
+            let (made, extras) = made(json!({"type": 2, "style": 5, "label": "Go", "url": url}));
+            assert_eq!((made.style, made.url), (ButtonStyle::Secondary, None));
+            assert!(made.disabled);
+            let kept = &extras.controls[&made.custom_id.unwrap()];
+            assert_eq!(kept.url.as_deref(), Some(url));
+            assert_eq!((kept.style, kept.disabled), (Some(STYLE_LINK), Some(false)));
+        }
     }
 
     #[test]

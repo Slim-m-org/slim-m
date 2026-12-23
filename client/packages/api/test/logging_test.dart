@@ -33,6 +33,13 @@ void main() {
       expect(out, isNot(contains('a1B2a1B2')));
     });
 
+    test('masks a bot token in the shape Discord gives them', () {
+      final secret = 'a1B2-_' * 6;
+      final out = redactText(
+          'gateway said MTU4NTExNzA1NDUwNTE3MDU4Ng.x9Y8z7.$secret again');
+      expect(out, 'gateway said $redactedMark again');
+    });
+
     test('masks sensitive context keys and scrubs the rest', () {
       final out = redactContext({
         'Content': 'hello there',

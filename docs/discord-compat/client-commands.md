@@ -88,6 +88,19 @@ A screen reader hears the words everywhere.
 - A link written `[words](address)` in an embed is not drawn as a link.
 - A title of an embed that is a link is drawn as plain text, so that nothing in it leads anywhere else.
 
+## Threads that bots start
+
+- A private thread comes in `GET /channels` like a channel, with its own name and `private_under`.
+  The app lists it as an ordinary channel in the category of the channel it belongs to, so two of them are told apart by name.
+  It should stand under that channel, with a mark that it is private, and without the permissions page, which the server refuses there.
+- People cannot add somebody to a private thread or leave it in the app yet.
+  `GET`, `PUT` and `DELETE /channels/{id}/thread-members` are there for it.
+- A public thread has a name that only bots see.
+  People see the message it hangs off, and in the thread the title "Thread", so two threads differ only by their messages.
+  The name could stand in the thread's title once the native thread carries one.
+- A locked thread refuses the message (403), and `permissions` of the channel lacks Send Messages.
+  For a public thread the app should ask `getChannelPermissions` before it shows the composer.
+
 ## Laid-out messages (components v2)
 
 Some bots send a message as a layout instead of a text with embeds.
@@ -139,7 +152,8 @@ A message keeps its layout in a table of its own (`message_layouts`), beside the
 ### Not there
 
 - A picture from elsewhere does not open in the viewer, as in an embed.
-- Webhooks cannot send layouts; one that tries is refused, also with content beside it.
+- A webhook that a person made cannot send layouts; one that tries is refused, also with content beside it.
+  One that a bot made through the compatible API posts as that bot, so it can.
 - An older app has no picker for a menu of people, roles or channels, and offers at most 25 of them.
 
 ## Menus of people, roles and channels

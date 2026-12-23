@@ -98,7 +98,7 @@ impl Shelf {
     }
 
     async fn create(&self, request: Request) -> Answer<(StatusCode, Json<Command>)> {
-        let body: CommandBody = read_json(request).await?;
+        let body = read_json::<CommandBody>(request).await?.loosened();
         let mut wrong = FieldErrors::default();
         validate(&body, "", &mut wrong);
         wrong.done()?;
@@ -125,6 +125,7 @@ impl Shelf {
 
     async fn replace(&self, request: Request) -> Answer<Json<Vec<Command>>> {
         let bodies: Vec<CommandBody> = read_json(request).await?;
+        let bodies: Vec<_> = bodies.into_iter().map(CommandBody::loosened).collect();
         let mut wrong = FieldErrors::default();
         let mut names = Vec::new();
         for (at, body) in bodies.iter().enumerate() {
@@ -151,7 +152,7 @@ impl Shelf {
     async fn edit(&self, id: Snowflake, request: Request) -> Answer<Json<Command>> {
         let before = self.find(id).await?;
         let change: CommandBody = read_json(request).await?;
-        let body = merged(&body_of(&before), &change)?;
+        let body = merged(&body_of(&before), &change)?.loosened();
         let mut wrong = FieldErrors::default();
         validate(&body, "", &mut wrong);
         wrong.done()?;

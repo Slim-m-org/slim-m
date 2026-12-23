@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use slimm_discord::command::{MESSAGE, USER, named};
 
@@ -13,10 +14,12 @@ use super::super::channel_slow_mode::enforce_slow_mode;
 use super::super::embeds;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
+use super::super::in_process::PostedUnder;
 use super::super::interactions::{answer, own_interaction};
-use super::super::module_hooks::{Draft, HookPoint, guard_write};
+use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::super::picked::Readers;
 use super::super::post_commit::after_commit;
+use super::super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
 use crate::components::layout::covered_files;
@@ -51,11 +54,13 @@ use crate::store::{Interaction, InteractionKind, NewMessage};
 /// `channel_slow_mode::enforce_slow_mode`), gated on the same `stored_already`
 /// this function already computes for the forward check: a retry of a send
 /// that already landed must never be refused for arriving "too soon".
-/// `embeds` is honoured only from a bot, discarded otherwise.
+/// `embeds` is honoured only from a bot, discarded otherwise. `under` is never the
+/// client's to set: see [`PostedUnder`].
 pub(super) async fn send(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
+    under: Option<Extension<PostedUnder>>,
     Json(req): Json<SendRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -75,6 +80,7 @@ pub(super) async fn send(
     super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let id = MessageId(parse_uuid(&req.id)?);
+    let mut under = post_name(under.as_ref().map(|Extension(name)| name.0.as_str()))?;
     let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
     let mut components = super::message_components::honored_for_send(
         &state,
@@ -155,6 +161,8 @@ pub(super) async fn send(
         if let Some(layout) = &mut layout {
             fields.extend(super::message_layouts::text_fields(layout));
         }
+        let shown = under.as_mut();
+        fields.extend(shown.map(|name| Field::new(name, USERNAME_MAX_CHARS)));
         guard_write(&state, &draft, &mut fields).await?
     };
     // Spelled out only now, so that it holds what the hooks made of it.
@@ -207,6 +215,10 @@ pub(super) async fn send(
 
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
+        if let Some(name) = &under {
+            let stored = state.store.set_webhook_message_username(id, name).await;
+            after_commit("its name", stored);
+        }
     }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
     if let Some(author) = repost_author {
@@ -317,6 +329,7 @@ pub(super) async fn send(
     dto.forwarded = forwarded.map(Into::into);
     dto.embeds = embeds::dtos_from_stored(&state.link_previews, stored_embeds);
     dto.components = stored_components;
+    dto.webhook_username = under;
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     dto.layout = layout.map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
     if let Some(press) = &press {

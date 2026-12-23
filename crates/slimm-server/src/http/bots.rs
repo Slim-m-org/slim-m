@@ -26,6 +26,7 @@ use super::post_commit::run_to_completion;
 use super::reauth::{password_in_body, require_password_for_admin_token};
 use super::role_ladder::Ladder;
 use super::roles::grantable;
+use crate::discord::sign_in::discord_shape;
 use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
@@ -143,6 +144,23 @@ fn bot_dto(state: &AppState, bot: Bot) -> BotDto {
 struct NewBotDto {
     bot: BotDto,
     token: String,
+    /// The same token in the shape of a Discord one, for a bot written for Discord.
+    discord_token: Option<String>,
+}
+
+impl NewBotDto {
+    /// Cannot fail: the token exists by now and is shown this once.
+    async fn new(state: &AppState, bot: Bot, token: String) -> Self {
+        let shaped = discord_shape(&state.store, bot.user_id, &token).await;
+        Self {
+            discord_token: shaped.unwrap_or_else(|error| {
+                tracing::warn!(%error, "no Discord shape for a new bot token");
+                None
+            }),
+            bot: bot_dto(state, bot),
+            token,
+        }
+    }
 }
 
 async fn caller_granted(state: &AppState, user_id: UserId) -> Result<Permissions, ApiError> {
@@ -265,10 +283,7 @@ async fn create(
     {
         Ok(new_bot) => Ok((
             StatusCode::CREATED,
-            Json(NewBotDto {
-                bot: bot_dto(&state, new_bot.bot),
-                token: new_bot.token,
-            }),
+            Json(NewBotDto::new(&state, new_bot.bot, new_bot.token).await),
         )),
         Err(CreateBotError::UsernameTaken) => Err(ApiError::Conflict("that username is taken")),
         Err(CreateBotError::Internal(err)) => Err(err.into()),
@@ -314,10 +329,8 @@ async fn reissue_token(
     match state.store.reissue_bot_token(bot_id, ctx.user_id).await {
         Ok(reissued) => {
             super::session_revocation::sessions_revoked(&state, bot_id, &reissued.revoked);
-            Ok(Json(NewBotDto {
-                bot: bot_dto(&state, reissued.bot),
-                token: reissued.token,
-            }))
+            let shown = NewBotDto::new(&state, reissued.bot, reissued.token).await;
+            Ok(Json(shown))
         }
         Err(ReissueError::NoSuchBot) => Err(ApiError::NotFound("no such bot")),
         Err(ReissueError::Removed) => Err(ApiError::Conflict(

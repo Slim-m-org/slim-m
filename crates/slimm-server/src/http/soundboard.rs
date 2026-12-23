@@ -233,7 +233,7 @@ async fn play(
     };
     let audience: HashSet<_> = present.iter().map(|p| p.user_id).collect();
     if !audience.contains(&ctx.user_id) {
-        return Err(ApiError::ForbiddenBecause("join the call to play a clip"));
+        return Err(ApiError::ForbiddenBecause(NOT_IN_CALL));
     }
     for user_id in audience {
         state.hub.publish(Event::SoundboardPlayed {
@@ -246,6 +246,8 @@ async fn play(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Also how the Discord-shaped API knows this refusal.
+pub(crate) const NOT_IN_CALL: &str = "join the call to play a clip";
 const NAME_RULE: &str = "clip name must be 1 to 32 characters";
 const EMOJI_RULE: &str = "clip emoji must be one emoji or a custom emoji";
 

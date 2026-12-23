@@ -98,7 +98,8 @@ impl Store {
         let mut tx = self.begin_write().await?;
 
         let row = sqlx::query!(
-            r#"SELECT c.parent_message_id AS "parent_message_id: MessageId"
+            r#"SELECT (c.parent_message_id IS NOT NULL OR c.private_under IS NOT NULL)
+                      AS "is_thread!: bool"
                FROM messages m JOIN channels c ON c.id = m.channel_id
                WHERE m.id = ? AND m.channel_id = ? AND m.deleted_at IS NULL"#,
             message_id,
@@ -109,7 +110,7 @@ impl Store {
         let Some(row) = row else {
             return Err(OpenThreadError::UnknownMessage);
         };
-        if row.parent_message_id.is_some() {
+        if row.is_thread {
             return Err(OpenThreadError::NestedThread);
         }
 
@@ -192,6 +193,7 @@ impl Store {
                 // Never read: a thread is excluded from every position-ordered query.
                 position: 0,
                 parent_message_id: Some(message_id),
+                private_under: None,
                 // Never read: a thread is excluded from every category grouping.
                 category_id: None,
                 created_at: now,
@@ -237,7 +239,8 @@ impl Store {
     /// (even before anyone has replied, so the very first reply still wakes
     /// somebody) and every distinct author who has ever sent into the
     /// thread's own channel, including one whose only message there was
-    /// later deleted - deleting content does not undo having taken part.
+    /// later deleted - deleting content does not undo having taken part -
+    /// and whoever was asked in ([`Store::thread_members`]), less who left.
     /// This is push's own notion of audience, not a permission: read access
     /// still resolves through [`Store::permission_channel`] exactly as
     /// before, this only ever narrows who is woken among people already
@@ -247,26 +250,8 @@ impl Store {
         thread_channel_id: ChannelId,
         parent_message_id: MessageId,
     ) -> anyhow::Result<HashSet<UserId>> {
-        let mut participants = HashSet::new();
-        let parent_author: Option<UserId> = sqlx::query_scalar!(
-            r#"SELECT author_id AS "author_id: UserId" FROM messages WHERE id = ?"#,
-            parent_message_id
-        )
-        .fetch_optional(&self.pool)
-        .await?
-        .flatten();
-        participants.extend(parent_author);
-
-        let repliers: Vec<UserId> = sqlx::query_scalar!(
-            r#"SELECT DISTINCT author_id AS "author_id!: UserId" FROM messages
-               WHERE channel_id = ? AND author_id IS NOT NULL"#,
-            thread_channel_id
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        participants.extend(repliers);
-
-        Ok(participants)
+        let members = self.thread_members(thread_channel_id, parent_message_id);
+        Ok(members.await?.into_iter().map(|one| one.user_id).collect())
     }
 
     /// Which of `message_ids` already has a live thread, and how many

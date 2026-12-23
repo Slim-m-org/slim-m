@@ -15,6 +15,7 @@ use crate::hub::{Event, RoleChange, moves_places};
 use crate::ids::UserId;
 
 mod bans;
+mod invites;
 mod messages;
 mod people;
 mod places;
@@ -86,7 +87,7 @@ impl Session {
             }
             // A channel can also go out of sight, of which the native filter says nothing.
             Shown::Nothing if self.may_see_others(&event) => self.channel_changes(&view).await?,
-            Shown::Nothing => return Ok(Outcome::Go),
+            Shown::Nothing => self.told_to_bots(&view, &event).await?,
             Shown::Unknown => return Ok(Outcome::Restart),
         };
         for one in told {
@@ -94,6 +95,22 @@ impl Session {
             self.remember(&event, one.private);
         }
         Ok(Outcome::Go)
+    }
+
+    /// Events no native client has a frame for, so what the bot may see is decided here.
+    async fn told_to_bots(&self, view: &View, event: &Event) -> anyhow::Result<Vec<Told>> {
+        match event {
+            Event::ThreadMembersChanged {
+                channel_id,
+                added,
+                removed,
+            } if view.sees(*channel_id).await? => {
+                places::thread_people(self, view, *channel_id, (added, removed)).await
+            }
+            Event::InviteCreated { code } => invites::made(view, code).await,
+            Event::InviteEnded { code } => invites::ended(view, code).await,
+            _ => Ok(Vec::new()),
+        }
     }
 
     fn is_own_removal(&self, event: &Event) -> bool {
@@ -147,9 +164,26 @@ impl Session {
             Event::VoiceParticipantLeft { user_id, .. } => {
                 people::voice(view, None, *user_id).await?
             }
+            Event::ChannelCreated(channel, _) if channel.is_thread() => {
+                self.thread(view, channel.id).await?
+            }
             Event::RoleChanged { role_id, change } => {
                 let created = matches!(change.as_deref(), Some(RoleChange::Created(_)));
                 places::role(view, *role_id, created).await?
+            }
+            Event::WebhooksChanged { channel_id } => {
+                let data = json!({
+                    "guild_id": view.guild_id().await?,
+                    "channel_id": view.ids().channel(*channel_id).await?,
+                });
+                vec![Told::new("WEBHOOKS_UPDATE", data)]
+            }
+            Event::EmojiChanged => {
+                let data = json!({
+                    "guild_id": view.guild_id().await?,
+                    "emojis": view.all_emoji().await?,
+                });
+                vec![Told::new("GUILD_EMOJIS_UPDATE", data)]
             }
             Event::OwnerChanged(_) | Event::SpaceSettingsChanged => {
                 vec![Told::new(

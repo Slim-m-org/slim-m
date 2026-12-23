@@ -50,4 +50,67 @@ extension SlimmApiThreads on SlimmApi {
         .map((row) => ThreadListItem.fromJson(row as Map<String, dynamic>))
         .toList(growable: false);
   }
+
+  /// Starts a private thread under the text channel [channelId]: a channel
+  /// only its members see, with the caller as the first. Safe to repeat with
+  /// the same [id].
+  Future<Channel> createPrivateThread(
+    String channelId, {
+    required String id,
+    required String name,
+    int slowModeSeconds = 0,
+    bool invitable = true,
+  }) async {
+    final json = await send(
+      'POST',
+      '/channels/$channelId/private-threads',
+      body: {
+        'id': id,
+        'name': name,
+        'slow_mode_seconds': slowModeSeconds,
+        'invitable': invitable,
+      },
+    );
+    return Channel.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Locks or unlocks the thread [channelId]: while locked, only holders of
+  /// MANAGE_CHANNELS write in it. Requires that bit. [invitable] is for a
+  /// private thread: whether everybody in it may bring in others.
+  Future<void> setThreadLock(
+    String channelId, {
+    required bool locked,
+    bool? invitable,
+  }) =>
+      send(
+        'PUT',
+        '/channels/$channelId/thread-lock',
+        body: {
+          'locked': locked,
+          if (invitable != null) 'invitable': invitable,
+        },
+        expectNoContent: true,
+      );
+
+  /// Who is in the thread [channelId] and so told of its replies.
+  Future<List<ThreadMember>> listThreadMembers(String channelId) async {
+    final json = await send('GET', '/channels/$channelId/thread-members');
+    return (json as List<dynamic>)
+        .map((row) => ThreadMember.fromJson(row as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
+  /// Joins the thread [channelId], or brings in somebody who sees it already.
+  Future<void> addThreadMember(String channelId, String userId) => send(
+        'PUT',
+        '/channels/$channelId/thread-members/$userId',
+        expectNoContent: true,
+      );
+
+  /// Leaves the thread [channelId]; taking out another needs MANAGE_CHANNELS.
+  Future<void> removeThreadMember(String channelId, String userId) => send(
+        'DELETE',
+        '/channels/$channelId/thread-members/$userId',
+        expectNoContent: true,
+      );
 }

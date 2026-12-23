@@ -28,12 +28,13 @@ pub(in crate::store) struct ChannelRow {
     pub room_owner_id: Option<UserId>,
     pub room_lobby_id: Option<ChannelId>,
     pub room_locked: bool,
+    pub private_under: Option<ChannelId>,
 }
 
 /// The unqualified column list for a raw `SELECT` that builds [`ChannelRow`]s.
 pub(in crate::store) const CHANNEL_COLUMNS: &str = "id, name, kind, topic, position, \
     parent_message_id, category_id, created_at, slow_mode_seconds, join_muted, \
-    canvas_enabled, voice_enabled, default_notification, creates_rooms, user_limit, room_owner_id, room_lobby_id, room_locked";
+    canvas_enabled, voice_enabled, default_notification, creates_rooms, user_limit, room_owner_id, room_lobby_id, room_locked, private_under";
 
 impl From<ChannelRow> for Channel {
     fn from(row: ChannelRow) -> Self {
@@ -44,6 +45,7 @@ impl From<ChannelRow> for Channel {
             topic: row.topic,
             position: row.position,
             parent_message_id: row.parent_message_id,
+            private_under: row.private_under,
             category_id: row.category_id,
             created_at: row.created_at,
             slow_mode_seconds: row.slow_mode_seconds,

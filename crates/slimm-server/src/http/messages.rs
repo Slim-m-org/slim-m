@@ -41,6 +41,7 @@ mod message_commands;
 pub(super) mod message_components;
 pub(super) mod message_dto;
 pub(super) mod message_enrich;
+mod message_files;
 pub(super) mod message_forwards;
 pub(super) mod message_get;
 pub(super) mod message_history;
@@ -194,7 +195,7 @@ async fn delete(
 }
 
 /// Mirrors `ForbiddenException.notAuthorCode` in the client.
-const NOT_AUTHOR_CODE: &str = "not_author";
+pub(super) const NOT_AUTHOR_CODE: &str = "not_author";
 
 /// Edits a message. Rate-limited like the other writes in this module: an edit
 /// re-runs the FTS5 re-index trigger, so leaving it uncapped let one account
@@ -256,9 +257,21 @@ async fn edit(
 
     // Built before the text changes, so a refused embed leaves the edit undone rather than half done.
     let mut replacement = embeds::honored_for_edit(&state, ctx.user_id, req.embeds).await?;
+    let mut files = self::message_files::honored_for_edit(
+        &state,
+        ctx.user_id,
+        (channel_id, message_id),
+        req.attachment_ids,
+        &req.spoiler_attachment_ids,
+    )
+    .await?;
     let is_alone = req.content.is_empty() && replacement.is_none();
     let mut layout =
-        message_layouts::honored_for_edit(&state, &message, req.layout, is_alone).await?;
+        message_layouts::honored_for_edit(&state, &message, req.layout, (files.as_ref(), is_alone))
+            .await?;
+    if let (Some(files), Some(layout)) = (&mut files, &layout) {
+        files.follow(layout);
+    }
     let carries_more = layout.is_some()
         || forwarded.is_some()
         || self::message_kind::stands_without_text(
@@ -266,6 +279,7 @@ async fn edit(
             ctx.user_id,
             message_id,
             replacement.as_deref(),
+            files.as_ref(),
         )
         .await?;
     let content = &*validate_content(&req.content, carries_more)?;
@@ -286,6 +300,14 @@ async fn edit(
         fields.extend(message_layouts::text_fields(layout));
     }
     let intercepted = guard_write(&state, &draft, &mut fields).await?;
+    // Before the text, so a file that may not be sent leaves the message as it was.
+    let attachments = match &files {
+        Some(files) => {
+            let place = (channel_id, message_id);
+            self::message_files::replace(&state, ctx.user_id, place, files).await?
+        }
+        None => Vec::new(),
+    };
     let relaid = message_layouts::replace(&state, message_id, layout).await?;
     let mut content = std::borrow::Cow::Borrowed(intercepted.text(content));
     if let Some(spread) = relaid.as_ref().and_then(|new| new.spread.as_ref()) {
@@ -339,6 +361,7 @@ async fn edit(
     };
     let mut dto: MessageDto = updated.into();
     dto.forwarded = forwarded.map(Into::into);
+    dto.attachments = attachments.into_iter().map(Into::into).collect();
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
     dto.embeds =
         embeds::after_edit(&state, channel_id, message_id, ctx.user_id, replacement).await?;

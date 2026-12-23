@@ -99,6 +99,7 @@ pub(super) fn to_frame(
             runoff,
             version,
             cast,
+            ended_at,
         }) => ServerFrame::PollVoted {
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),
@@ -109,6 +110,7 @@ pub(super) fn to_frame(
             own_vote: own_vote(viewer, cast.as_deref(), runoff.is_some()),
             runoff: runoff.map(Into::into),
             version,
+            ended_at,
         },
         Event::Message(MessageEvent::ComponentsChanged {
             channel_id,
@@ -131,6 +133,15 @@ pub(super) fn to_frame(
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),
             embeds: crate::http::embeds::dtos_from_stored(link_previews, (*embeds).clone()),
+        },
+        Event::Message(MessageEvent::AttachmentsChanged {
+            channel_id,
+            message_id,
+            attachments,
+        }) => ServerFrame::MessageAttachmentsChanged {
+            channel_id: channel_id.to_string(),
+            message_id: message_id.to_string(),
+            attachments: attachments.iter().cloned().map(Into::into).collect(),
         },
         Event::Message(MessageEvent::VoiceTranscript {
             channel_id,
@@ -291,6 +302,9 @@ pub(super) fn to_frame(
             ring_id: ring_id.to_string(),
             outcome: outcome.as_str().to_owned(),
         },
+        Event::WebhooksChanged { channel_id } => ServerFrame::WebhooksChanged {
+            channel_id: channel_id.to_string(),
+        },
         Event::DmChanged { channel_id } => ServerFrame::DmChanged {
             channel_id: channel_id.to_string(),
         },
@@ -334,6 +348,7 @@ pub(super) fn to_frame(
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
@@ -343,6 +358,10 @@ pub(super) fn to_frame(
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)

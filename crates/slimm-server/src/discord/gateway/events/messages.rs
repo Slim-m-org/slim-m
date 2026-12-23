@@ -23,8 +23,10 @@ pub(super) async fn told(
     match event {
         MessageEvent::Created { .. } => {
             let message: Message = serde_json::from_value(frame["message"].take())?;
-            let told = whole(session, view, "MESSAGE_CREATE", message).await?;
-            Ok(vec![told])
+            let place = ChannelId(message.channel_id);
+            let mut told = vec![whole(session, view, "MESSAGE_CREATE", message).await?];
+            told.extend(session.taken_out(view, place).await?);
+            Ok(told)
         }
         MessageEvent::Edited { message, .. } => {
             changed(session, view, message.channel_id, message.id).await
@@ -37,6 +39,18 @@ pub(super) async fn told(
         | MessageEvent::EmbedsChanged {
             channel_id,
             message_id,
+            ..
+        }
+        | MessageEvent::AttachmentsChanged {
+            channel_id,
+            message_id,
+            ..
+        } => changed(session, view, *channel_id, *message_id).await,
+        // A vote itself is told to nobody but its voter, so a bot hears of none.
+        MessageEvent::PollVoted {
+            channel_id,
+            message_id,
+            ended_at: Some(_),
             ..
         } => changed(session, view, *channel_id, *message_id).await,
         MessageEvent::Deleted {
@@ -212,7 +226,10 @@ async fn reaction(
         .await?
         .and_then(|m| m.author_id)
     {
-        data["message_author_id"] = json!(view.ids().user(author).await?);
+        data["message_author_id"] = match view.extras_of(message).await?.webhook {
+            Some(webhook) => json!(view.hook_user(&webhook).await?.id),
+            None => json!(view.ids().user(author).await?),
+        };
     }
     if guild.is_some()
         && let Some(member) = view.member(moved.user_id).await?

@@ -12,12 +12,15 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'category.changed' => const CategoryChanged(),
     'space.settings_changed' => const SpaceSettingsChanged(),
     'space.themes_changed' => const SpaceThemesChanged(),
+    'emoji.changed' => const EmojiChanged(),
     'reports.changed' => const ReportsChanged(),
     'admin_alerts.changed' => const AdminAlertsChanged(),
     'pong' => const PongEvent(),
     'error' => ErrorEvent(decoded['message'] as String? ?? 'unknown'),
     'dm.changed' when decoded['channel_id'] is String =>
       DmChanged(channelId: decoded['channel_id'] as String),
+    'webhooks.changed' when decoded['channel_id'] is String =>
+      WebhooksChanged(channelId: decoded['channel_id'] as String),
     'tts.failed' when decoded['channel_id'] is String => TtsFailed(
         channelId: decoded['channel_id'] as String,
       ),
@@ -127,6 +130,7 @@ ServerEvent? messageFrame(Map<String, dynamic> decoded) {
             ? PollRunoff.fromJson(decoded['runoff'] as Map<String, dynamic>)
             : null,
         version: decoded['version'] as int?,
+        endedAt: decoded['ended_at'] as int?,
         votedOption: decoded['voted_option'] as int?,
         votedRanking: switch (decoded['voted_ranking']) {
           final List<dynamic> ranking => List<int>.from(ranking),
@@ -206,6 +210,18 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
         embeds: [
           for (final e in decoded['embeds'] as List)
             Embed.fromJson(e as Map<String, dynamic>),
+        ],
+      ),
+    'message.attachments'
+        when decoded['channel_id'] is String &&
+            decoded['message_id'] is String &&
+            decoded['attachments'] is List =>
+      MessageAttachmentsChanged(
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String,
+        attachments: [
+          for (final a in decoded['attachments'] as List)
+            Attachment.fromJson(a as Map<String, dynamic>),
         ],
       ),
     'interaction.answered'

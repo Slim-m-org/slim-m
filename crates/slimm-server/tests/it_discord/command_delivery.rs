@@ -347,3 +347,51 @@ async fn a_command_that_arrives_after_it_was_handed_on_is_told_once() {
     hub.publish(event);
     assert_eq!(commands_until_quiet(&mut new).await, Vec::<Value>::new());
 }
+
+/// A number this session never reached is another session's, and says nothing about this one.
+#[tokio::test]
+async fn a_resume_with_a_number_never_reached_does_not_confirm_a_command() {
+    let command = json!({"name": "roll", "description": "x"});
+    let mut stage = stage("delivery-too-high", command).await;
+    assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+    let lost = stage.interaction().await;
+    let Stage { world, live, .. } = stage;
+    let (session, seen) = live.cut();
+    let mut back = Live::open(listen(&world).await, "").await;
+    let resume = json!({"token": world.bot, "session_id": session, "seq": seen + 7});
+    back.send(json!({"op": 6, "d": resume})).await;
+    assert_eq!(back.op(9).await["d"], false);
+    back.identify(&world.bot, EVERYTHING).await;
+    let given = commands_until_quiet(&mut back).await;
+    let ids: Vec<&Value> = given.iter().map(|one| &one["id"]).collect();
+    assert_eq!(ids, [&lost["id"]]);
+}
+
+/// Neither of a session that still waited when the bot left, nor of one that was over by then.
+#[tokio::test]
+async fn a_bot_that_left_and_came_back_is_not_given_its_old_commands() {
+    for is_over in [false, true] {
+        let command = json!({"name": "roll", "description": "x"});
+        let name = format!("delivery-left-{is_over}");
+        let mut stage = stage(&name, command).await;
+        assert_eq!(say(&stage.world, Uuid::now_v7(), "/roll").await.0, 200);
+        stage.interaction().await;
+        let Stage {
+            mut world, live, ..
+        } = stage;
+        if is_over {
+            live.leave().await;
+        } else {
+            live.cut();
+        }
+        tokio::time::sleep(SETTLE).await;
+        let guild = format!("/users/@me/guilds/{}", world.guild);
+        world.ok("DELETE", &guild, Value::Null).await;
+        let again = format!("/bots/{}/token", world.bot_uuid);
+        let admin = &world.app.admin.token;
+        let made = world.native(admin, "POST", &again, json!({})).await;
+        made["token"].as_str().unwrap().clone_into(&mut world.bot);
+        let (_, given) = commands_of_a_new_process(&world, [0, 1]).await;
+        assert_eq!(given, Vec::<Value>::new(), "{name}");
+    }
+}

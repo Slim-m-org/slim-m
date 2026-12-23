@@ -7,7 +7,7 @@ use slimm_discord::error::FieldErrors;
 use slimm_discord::text::{NativeNames, to_native, with_standard_emoji};
 
 use crate::discord::extras::EmbedExtra;
-use crate::hidden_chars::{draws_nothing, one_line};
+use crate::hidden_chars::{SPACER, draws_nothing, one_line};
 
 const EMBEDS_MAX: usize = 10;
 const FIELDS_MAX: usize = 25;
@@ -15,7 +15,9 @@ const TOTAL_MAX: usize = 6000;
 
 pub(super) fn texts(embed: &Embed) -> impl Iterator<Item = &str> {
     let fields = embed.fields.iter();
-    let fields = fields.flat_map(|field| [field.name.as_str(), field.value.as_str()]);
+    let fields = fields
+        .flat_map(|field| [field.name.as_deref(), field.value.as_deref()])
+        .flatten();
     let heads = [embed.title.as_deref(), embed.description.as_deref()];
     let author = embed.author.as_ref().map(|author| author.name.as_str());
     let footer = embed.footer.as_ref().map(|footer| footer.text.as_str());
@@ -64,9 +66,9 @@ fn check_one(embed: &Embed, at: &str, wrong: &mut FieldErrors) {
     for (number, field) in embed.fields.iter().enumerate() {
         for (part, text, max) in [("name", &field.name, 256), ("value", &field.value, 1024)] {
             let place = at(&format!("fields.{number}.{part}"));
-            match text.trim().is_empty() {
-                true => wrong.required(&place),
-                false => wrong.length(&place, text, 1, max),
+            match text {
+                None => wrong.required(&place),
+                Some(text) => wrong.length(&place, text, 0, max),
             }
         }
     }
@@ -141,8 +143,14 @@ fn translated(embed: &Embed, names: &NativeNames) -> Embed {
         .iter_mut()
         .for_each(|footer| heading(&mut footer.text));
     for field in &mut shown.fields {
-        heading(&mut field.name);
-        text(&mut field.value);
+        field.name.iter_mut().for_each(heading);
+        field.value.iter_mut().for_each(text);
+        for part in [&mut field.name, &mut field.value] {
+            // Empty is fine on Discord, and the native form writes it as a spacer.
+            if part.as_ref().is_none_or(|text| draws_nothing(text)) {
+                *part = Some(SPACER.to_owned());
+            }
+        }
     }
     shown
 }
@@ -192,7 +200,7 @@ mod tests {
     fn each_mistake_is_named_at_its_place() {
         let sent = embed(json!({
             "title": "x".repeat(257),
-            "fields": [{"name": "", "value": "v"}],
+            "fields": [{"value": "v"}],
             "image": {"url": "ftp://x"},
         }));
         let mut wrong = FieldErrors::default();

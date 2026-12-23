@@ -16,6 +16,7 @@ use super::super::module_hooks::Field;
 use super::super::picked::{self, Readers};
 use super::MessageDto;
 use super::message_components::label_fields;
+use super::message_files::NewFiles;
 use crate::components::ComponentRow;
 use crate::components::layout::{self, MAX_ALT_CHARS, MAX_TEXT_CHARS, Picture, Piece};
 use crate::components::{Button, MAX_LABEL_CHARS};
@@ -131,23 +132,28 @@ pub(in crate::http) async fn store_and_reload(
     state.store.layout_of_message(message_id).await
 }
 
-/// [`honored`] for an edit of `message`, whose files stay as they are.
+/// [`honored`] for an edit of `message`, which has the `new` files or keeps its own.
 pub(super) async fn honored_for_edit(
     state: &AppState,
     message: &Message,
     raw: Option<Vec<Piece>>,
-    is_alone: bool,
+    (new, is_alone): (Option<&NewFiles>, bool),
 ) -> Result<Option<Vec<Piece>>, ApiError> {
     let (Some(raw), Some(author)) = (raw, message.author_id) else {
         return Ok(None);
     };
-    let files = state.store.attachments_for_messages(&[message.id]).await?;
-    let files: Vec<String> = files
-        .into_iter()
-        .flat_map(|(_, files)| files.into_iter().map(|file| file.id))
-        .collect();
+    let held: Vec<String>;
+    let files = match new {
+        Some(new) => &new.names,
+        None => {
+            let files = state.store.attachments_for_messages(&[message.id]).await?;
+            let files = files.into_iter().flat_map(|(_, files)| files);
+            held = files.map(|file| file.id).collect();
+            &held
+        }
+    };
     let own = Own {
-        files: &files,
+        files,
         // Only the new layout says what is hidden: it may show what the old one hid.
         spoilers: &[],
         is_alone,

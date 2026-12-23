@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Channels, categories, threads and roles.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::json;
-use slimm_discord::channel::Channel;
+use slimm_discord::channel::{CATEGORY, Channel};
+use slimm_discord::gateway::intent;
+use slimm_discord::ids::Snowflake;
 
 use super::super::session::Session;
 use super::Told;
-use crate::discord::view::View;
-use crate::ids::{ChannelId, RoleId};
+use crate::discord::view::{View, is_archived};
+use crate::ids::{ChannelId, RoleId, UserId};
 
 /// A new message is told by its own event, not by a change of its channel.
 fn same(one: &Arc<Channel>, other: &Arc<Channel>) -> bool {
@@ -26,6 +30,24 @@ fn same(one: &Arc<Channel>, other: &Arc<Channel>) -> bool {
 /// Where a channel is told of: threads have events of their own.
 fn name(channel: &Channel, [plain, thread]: [&'static str; 2]) -> &'static str {
     if channel.is_thread() { thread } else { plain }
+}
+
+/// A category comes before what is in it, and a channel before its threads.
+fn rank(channel: &Channel) -> u8 {
+    match channel.kind {
+        CATEGORY => 0,
+        _ if channel.is_thread() => 2,
+        _ => 1,
+    }
+}
+
+fn deleted(gone: &Channel) -> anyhow::Result<Told> {
+    if !gone.is_thread() {
+        return Ok(Told::new("CHANNEL_DELETE", serde_json::to_value(gone)?));
+    }
+    let data = json!({"id": gone.id, "guild_id": gone.guild_id, "parent_id": gone.parent_id,
+        "type": gone.kind});
+    Ok(Told::new("THREAD_DELETE", data))
 }
 
 impl Session {
@@ -48,27 +70,85 @@ impl Session {
         let (channels, threads) = self.places(view, false).await?;
         let before = std::mem::take(&mut self.translator.channels);
         self.translator.remember(&channels, &threads);
+        let now = &self.translator.channels;
         let mut told = Vec::new();
-        for (id, gone) in &before {
-            if !self.translator.channels.contains_key(id) {
-                let event = name(gone, ["CHANNEL_DELETE", "THREAD_DELETE"]);
-                told.push(Told::new(event, serde_json::to_value(&**gone)?));
+        // The other way round than they come: what is in a category goes before it.
+        let mut left: Vec<_> = before.iter().collect();
+        left.sort_by_key(|(_, channel)| Reverse(rank(channel)));
+        for (id, gone) in left {
+            // One can also turn from a thread into a channel, when the one it belongs to goes.
+            let still = now.get(id);
+            if still.is_some_and(|still| still.is_thread() == gone.is_thread()) {
+                continue;
             }
+            // A channel takes its threads along without a word about them, as there.
+            let went_along = |parent: Snowflake| {
+                before.contains_key(&parent) && !now.contains_key(&parent) && still.is_none()
+            };
+            if gone.is_thread() && gone.parent_id.is_some_and(went_along) {
+                continue;
+            }
+            told.push(deleted(gone)?);
         }
-        for (id, channel) in &self.translator.channels {
+        let is_new = |id: &Snowflake, channel: &Channel| {
+            let old = before.get(id);
+            old.is_none_or(|old| old.is_thread() != channel.is_thread())
+        };
+        let mut all: Vec<_> = now.iter().collect();
+        all.sort_by_key(|(_, channel)| rank(channel));
+        let mut came_along: BTreeMap<Snowflake, Vec<&Channel>> = BTreeMap::new();
+        for (id, channel) in all {
             let event = match before.get(id) {
-                None => name(channel, ["CHANNEL_CREATE", "THREAD_CREATE"]),
+                _ if is_new(id, channel) => {
+                    let parent = channel.parent_id.filter(|_| channel.is_thread());
+                    let parent = parent.and_then(|id| Some((id, now.get(&id)?)));
+                    if let Some((parent, shown)) = parent
+                        && is_new(&parent, shown)
+                    {
+                        if !is_archived(channel) {
+                            came_along.entry(parent).or_default().push(channel);
+                        }
+                        continue;
+                    }
+                    name(channel, ["CHANNEL_CREATE", "THREAD_CREATE"])
+                }
                 Some(old) if !same(old, channel) => {
                     name(channel, ["CHANNEL_UPDATE", "THREAD_UPDATE"])
                 }
-                Some(_) => continue,
+                _ => continue,
             };
             told.push(Told::new(event, serde_json::to_value(&**channel)?));
+        }
+        for (parent, threads) in came_along {
+            let guild = view.guild_id().await?;
+            let data = json!({"guild_id": guild, "channel_ids": [parent],
+                "threads": threads, "members": []});
+            told.push(Told::new("THREAD_LIST_SYNC", data));
         }
         Ok(told)
     }
 
-    /// A thread is told of once, when its first message makes it.
+    /// A message takes a thread out again that was put away, which only its own row says.
+    pub(super) async fn taken_out(
+        &mut self,
+        view: &View,
+        thread: ChannelId,
+    ) -> anyhow::Result<Option<Told>> {
+        let id = view.ids().channel(thread).await?;
+        let known = self.translator.channels.get(&id);
+        if !known.is_some_and(|known| is_archived(known)) {
+            return Ok(None);
+        }
+        let Some(channel) = view.store().channel(thread).await? else {
+            return Ok(None);
+        };
+        let shown = view.channel(&channel).await?;
+        let told = Told::new("THREAD_UPDATE", serde_json::to_value(&shown)?);
+        self.translator.channels.insert(id, Arc::new(shown));
+        Ok(Some(told))
+    }
+
+    /// A thread is told of once, when it is made.
     pub(super) async fn thread(
         &mut self,
         view: &View,
@@ -88,6 +168,46 @@ impl Session {
             .insert(channel.id, Arc::new(channel));
         Ok(vec![Told::new("THREAD_CREATE", data)])
     }
+}
+
+/// Who came into a thread and who left it. A bot that did not ask for members hears only of
+/// itself, as there.
+pub(super) async fn thread_people(
+    session: &Session,
+    view: &View,
+    thread: ChannelId,
+    (added, removed): (&[UserId], &[UserId]),
+) -> anyhow::Result<Vec<Told>> {
+    let asked = session.terms.intents & intent::GUILD_MEMBERS != 0;
+    let is_told = |user: &&UserId| asked || session.is_own(**user);
+    let Some(channel) = view.store().channel(thread).await? else {
+        return Ok(Vec::new());
+    };
+    let people = view.thread_people(&channel).await?;
+    let (mut came, mut left) = (Vec::new(), Vec::new());
+    for user in added.iter().filter(is_told) {
+        let Some(person) = people.iter().find(|one| one.user_id == *user) else {
+            continue;
+        };
+        let mut data = serde_json::to_value(view.thread_member(&channel, person).await?)?;
+        data["member"] = serde_json::to_value(view.member(*user).await?)?;
+        data["presence"] = json!(null);
+        came.push(data);
+    }
+    for user in removed.iter().filter(is_told) {
+        left.push(view.ids().user(*user).await?);
+    }
+    if came.is_empty() && left.is_empty() {
+        return Ok(Vec::new());
+    }
+    let data = json!({
+        "id": view.ids().channel(thread).await?,
+        "guild_id": view.guild_id().await?,
+        "member_count": people.len().min(50),
+        "added_members": came,
+        "removed_member_ids": left,
+    });
+    Ok(vec![Told::new("THREAD_MEMBERS_UPDATE", data)])
 }
 
 pub(super) async fn role(view: &View, role: RoleId, is_new: bool) -> anyhow::Result<Vec<Told>> {

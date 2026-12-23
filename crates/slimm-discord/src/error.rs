@@ -29,11 +29,27 @@ pub const UNAUTHORIZED: Code = code(0, "401: Unauthorized", 401);
 pub const NOT_FOUND: Code = code(0, "404: Not Found", 404);
 pub const METHOD_NOT_ALLOWED: Code = code(0, "405: Method Not Allowed", 405);
 pub const SERVER_ERROR: Code = code(0, "500: Internal Server Error", 500);
+pub const FORUM_NEEDS_THREAD: Code = code(
+    220_001,
+    "Webhooks posted to forum channels must have a thread_name or thread_id",
+    400,
+);
+pub const FORUM_THREAD_TWICE: Code = code(
+    220_002,
+    "Webhooks posted to forum channels cannot have both a thread_name and thread_id",
+    400,
+);
+pub const NOT_A_FORUM: Code = code(
+    220_003,
+    "Webhooks can only create threads in forum channels",
+    400,
+);
 pub const UNAVAILABLE: Code = code(0, "503: Service Unavailable", 503);
 pub const UNKNOWN_APPLICATION: Code = code(10_002, "Unknown Application", 404);
 pub const UNKNOWN_CHANNEL: Code = code(10_003, "Unknown Channel", 404);
 pub const UNKNOWN_GUILD: Code = code(10_004, "Unknown Guild", 404);
 pub const UNKNOWN_INVITE: Code = code(10_006, "Unknown Invite", 404);
+pub const UNKNOWN_OVERWRITE: Code = code(10_009, "Unknown Overwrite", 404);
 pub const UNKNOWN_MEMBER: Code = code(10_007, "Unknown Member", 404);
 pub const UNKNOWN_MESSAGE: Code = code(10_008, "Unknown Message", 404);
 pub const UNKNOWN_ROLE: Code = code(10_011, "Unknown Role", 404);
@@ -41,6 +57,9 @@ pub const UNKNOWN_USER: Code = code(10_013, "Unknown User", 404);
 pub const UNKNOWN_EMOJI: Code = code(10_014, "Unknown Emoji", 404);
 pub const UNKNOWN_WEBHOOK: Code = code(10_015, "Unknown Webhook", 404);
 pub const UNKNOWN_BAN: Code = code(10_026, "Unknown Ban", 404);
+pub const UNKNOWN_STICKER: Code = code(10_060, "Unknown Sticker", 404);
+pub const UNKNOWN_SOUND: Code = code(10_097, "Unknown Soundboard Sound", 404);
+pub const INVALID_STICKER: Code = code(50_081, "Invalid Sticker Sent", 400);
 pub const UNKNOWN_ENTITLEMENT: Code = code(10_029, "Unknown Entitlement", 404);
 pub const UNKNOWN_TEMPLATE: Code = code(10_057, "Unknown guild template", 404);
 pub const UNKNOWN_STICKER_PACK: Code = code(10_061, "Unknown Sticker Pack", 404);
@@ -49,6 +68,7 @@ pub const UNKNOWN_COMMAND: Code = code(10_063, "Unknown application command", 40
 pub const UNKNOWN_COMMAND_PERMISSIONS: Code =
     code(10_066, "Unknown application command permissions", 404);
 pub const UNKNOWN_VOICE_STATE: Code = code(10_065, "Unknown Voice State", 404);
+pub const TOO_MANY_EMOJI: Code = code(30_008, "Maximum number of emojis reached", 400);
 pub const UNKNOWN_STAGE: Code = code(10_067, "Unknown Stage Instance", 404);
 pub const UNKNOWN_WELCOME: Code = code(10_069, "Unknown Guild Welcome Screen", 404);
 pub const NOT_IN_VOICE: Code = code(40_032, "Target user is not connected to voice.", 400);
@@ -89,11 +109,26 @@ pub const BULK_DELETE_TOO_OLD: Code = code(
     "You can only bulk delete messages that are under 14 days old.",
     400,
 );
+pub const REQUIRED_CHANNEL: Code = code(
+    50_074,
+    "Cannot delete a channel required for Community guilds",
+    400,
+);
 pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);
 pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
 pub const BULK_BAN_FAILED: Code = code(500_000, "Failed to ban users", 400);
+pub const THREAD_ARCHIVED: Code = code(50_083, "Thread is archived", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
+pub const EDIT_POLL: Code = code(520_004, "Cannot edit a poll message", 400);
+pub const POLL_EMOJI: Code = code(520_005, "Cannot use an emoji included with the poll", 400);
+pub const NOT_A_POLL: Code = code(520_006, "Cannot expire a non-poll message", 400);
 pub const REACTION_BLOCKED: Code = code(90_001, "Reaction was blocked", 403);
+pub const HAS_THREAD: Code = code(
+    160_004,
+    "A thread has already been created for this message",
+    400,
+);
+pub const TOO_MANY_THREADS: Code = code(160_006, "Maximum number of active threads reached", 400);
 pub const OVERLOADED: Code = code(
     130_000,
     "API resource is currently overloaded. Try again a little later",

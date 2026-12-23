@@ -280,6 +280,8 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(SPACE_RECORD),
     ),
     ("space_settings", "owner_id", Fate::Excluded(SPACE_RECORD)),
+    ("private_threads", "made_by", Fate::Excluded(DERIVED)),
+    ("thread_members", "user_id", Fate::Excluded(DERIVED)),
     ("totp_challenges", "user_id", Fate::Excluded(CREDENTIAL)),
     ("totp_recovery_codes", "user_id", Fate::Excluded(CREDENTIAL)),
     (
@@ -322,6 +324,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "controller_user_id",
         Fate::Excluded(BOT_CONFIG),
     ),
+    ("retired_webhooks", "user_id", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "created_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "token_issued_by", Fate::Excluded(BOT_CONFIG)),
     ("webhooks", "user_id", Fate::Excluded(BOT_CONFIG)),

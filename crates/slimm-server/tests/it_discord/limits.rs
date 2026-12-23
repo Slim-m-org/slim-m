@@ -6,11 +6,15 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
+use slimm_discord::time;
+use slimm_server::permissions::Permissions;
 use slimm_server::ratelimit::{Class, RateLimiter};
 
+use super::files::form;
 use super::interactions::stage_in;
+use super::member_edit::MODERATOR;
 use super::support::app::TestApp;
-use super::world::{PLAIN, Reply, World};
+use super::world::{PLAIN, Reply, World, now_ms};
 
 #[tokio::test]
 async fn only_a_bots_own_token_opens_the_door() {
@@ -64,11 +68,15 @@ async fn wrong_fields_are_named_the_way_discord_names_them() {
 
 /// A world whose rate limits the test can move, and the bot's key in them.
 async fn limited(name: &str) -> (World, RateLimiter, String) {
+    limited_with(name, PLAIN).await
+}
+
+async fn limited_with(name: &str, rights: i64) -> (World, RateLimiter, String) {
     let limiter = RateLimiter::new();
     let shared = limiter.clone();
     let prefix = format!("discord-{name}");
     let app = TestApp::start_with(&prefix, |state| state.limiter(shared)).await;
-    let world = World::in_app(app, PLAIN).await;
+    let world = World::in_app(app, rights).await;
     let key = format!("u:{}", world.bot_uuid);
     (world, limiter, key)
 }
@@ -214,6 +222,40 @@ async fn one_interaction_takes_only_so_many_answers() {
     assert_eq!(stage.answer(&second, json!({"type": 5})).await.status, 200);
 }
 
+/// A library repeats a refused call once a single one is allowed again, so a call that needs two
+/// would never get through, and what its first part does would be done every time.
+#[tokio::test]
+async fn a_call_of_several_native_steps_takes_the_last_one_left() {
+    let rights = MODERATOR | Permissions::MANAGE_SERVER.bits();
+    let (world, limiter, key) = limited_with("one-left", rights).await;
+    let guild = format!("/guilds/{}", world.guild);
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"name": "Renamed", "icon": null, "banner": null, "afk_channel_id": null});
+    let reply = world.call("PATCH", &guild, change).await;
+    assert_eq!(
+        (reply.status.as_u16(), &reply.body["name"]),
+        (200, &json!("Renamed"))
+    );
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"username": "Helper", "avatar": null, "banner": null});
+    world.ok("PATCH", "/users/@me", change).await;
+    leave(&limiter, Class::Write, &key, 1.0);
+    let until = time::iso(now_ms() + 600_000);
+    let change = json!({"nick": "Mia", "communication_disabled_until": until});
+    let member = world.ok("PATCH", &world.member_path(), change).await;
+    assert!(member["communication_disabled_until"].is_string());
+    let messages = format!("/channels/{}/messages", world.general);
+    let before = world.get(&messages).await.as_array().unwrap().len();
+    leave(&limiter, Class::Write, &key, 1.0);
+    let path = format!("/channels/{}/threads", world.general);
+    let reply = world
+        .call("POST", &path, json!({"name": "Talk", "type": 11}))
+        .await;
+    assert_eq!(reply.status, 201);
+    let after = world.get(&messages).await.as_array().unwrap().len();
+    assert_eq!(after, before + 1);
+}
+
 #[tokio::test]
 async fn files_are_limited_by_address() {
     let (world, limiter, _) = limited("file-flood").await;
@@ -224,6 +266,7 @@ async fn files_are_limited_by_address() {
     let paths = [
         "/cdn/emojis/1.png",
         "/cdn/avatars/1/x.png",
+        "/cdn/embed/avatars/6.png",
         "/cdn/attachments/1/2/a.txt?ex=0&is=00000000000000000000000000000000&a=a&hm=a",
     ];
     for path in paths {
@@ -243,4 +286,61 @@ async fn an_answer_for_what_slim_m_lacks_is_paid_for() {
     let path = format!("/guilds/{}/auto-moderation/rules", world.guild);
     let reply = world.call("GET", &path, Value::Null).await;
     assert_eq!(reply.status.as_u16(), 429, "{}", reply.body);
+}
+
+/// The same for what is done to messages, with either budget.
+#[tokio::test]
+async fn a_message_of_several_native_steps_takes_the_last_one_left() {
+    let reads = Permissions::MANAGE_SERVER.bits() | Permissions::VIEW_MODERATION_HISTORY.bits();
+    let rights = PLAIN | reads;
+    let (world, limiter, key) = limited_with("one-left-message", rights).await;
+    let messages = format!("/channels/{}/messages", world.general);
+    let link = "see https://example.org";
+    leave(&limiter, Class::Write, &key, 1.0);
+    let sent = world
+        .ok("POST", &messages, json!({"content": link, "flags": 4}))
+        .await;
+    let button = json!({"type": 1, "components": [
+        {"type": 2, "style": 1, "label": "Go", "custom_id": "go"}]});
+    let one = format!("{messages}/{}", sent["id"].as_str().unwrap());
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"content": "new", "components": [button], "flags": 4});
+    assert_eq!(world.ok("PATCH", &one, change).await["content"], "new");
+
+    let mut many = Vec::new();
+    for _ in 0..66 {
+        leave(&limiter, Class::Write, &key, 1.0);
+        many.push(world.say(json!({"content": "x"})).await["id"].clone());
+    }
+    leave(&limiter, Class::Write, &key, 1.0);
+    let path = format!("{messages}/bulk-delete");
+    world.ok("POST", &path, json!({"messages": many})).await;
+    assert_eq!(world.get(&messages).await.as_array().unwrap().len(), 1);
+
+    leave(&limiter, Class::AuthedRead, &key, 1.0);
+    let log = format!("/guilds/{}/audit-logs", world.guild);
+    assert!(world.get(&log).await["webhooks"].is_array());
+}
+
+/// Three files need no three uploads left, and still use up what there is.
+#[tokio::test]
+async fn the_files_of_one_message_take_the_last_upload_left() {
+    let (world, limiter, key) = limited("one-upload").await;
+    leave(&limiter, Class::Upload, &key, 2.0);
+    let files = [
+        ("files[0]", "a.txt", "a"),
+        ("files[1]", "b.txt", "b"),
+        ("files[2]", "c.txt", "c"),
+    ];
+    let send = async || {
+        let request = Request::post(format!("/api/v10/channels/{}/messages", world.general))
+            .header("authorization", format!("Bot {}", world.bot))
+            .header("content-type", "multipart/form-data; boundary=b")
+            .body(Body::from(form("{}", &files)));
+        world.raw(request.unwrap()).await
+    };
+    let sent = send().await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    assert_eq!(sent.body["attachments"].as_array().unwrap().len(), 3);
+    assert_eq!(send().await.status, 429);
 }

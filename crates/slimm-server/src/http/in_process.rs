@@ -20,6 +20,10 @@ pub(crate) struct ActingAs {
     pub(crate) meter: Arc<Meter>,
 }
 
+/// The name to show on the one message this request sends: a bot posting through its webhook.
+#[derive(Clone)]
+pub(crate) struct PostedUnder(pub(crate) String);
+
 /// Which budgets one outer call was charged to.
 #[derive(Default)]
 pub(crate) struct Meter {
@@ -44,6 +48,11 @@ impl Meter {
     pub(crate) fn note(&self, class: Class) {
         *self.charged.lock().unwrap_or_else(PoisonError::into_inner) = Some(class);
     }
+}
+
+/// Whether the Discord-compatible API is asking, for a bot.
+pub(super) fn is_inside(parts: &Parts) -> bool {
+    acting_as(parts).is_some()
 }
 
 pub(super) fn acting_as(parts: &Parts) -> Option<&ActingAs> {

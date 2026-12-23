@@ -9,14 +9,14 @@ use std::time::Instant;
 use slimm_discord::channel::Channel as WireChannel;
 
 use super::View;
-use super::channels::is_private;
 use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::store::SharedOverwrites;
 
 pub(crate) struct Places {
     categories: Vec<(ChannelCategoryId, Arc<WireChannel>)>,
     channels: Vec<Place>,
-    /// Each with the channel it hangs in, in the order of their numbers.
+    /// Each with the channel whose viewers see it, in the order of their numbers: the one it hangs
+    /// in, or for a private one itself.
     threads: Vec<(ChannelId, Arc<WireChannel>)>,
     overwrites: SharedOverwrites,
     pub(crate) read_at: Instant,
@@ -39,16 +39,18 @@ impl View {
         }
         let all = store.list_channels().await?;
         let parents: Vec<ChannelId> = all.iter().map(|channel| channel.id).collect();
-        for channel in all {
-            if !is_private(&channel) && channel.parent_message_id.is_none() {
-                channels.push(Place {
+        for channel in &all {
+            let shown = Arc::new(self.channel(channel).await?);
+            match channel.private_under {
+                Some(_) => threads.push((channel.id, shown)),
+                None => channels.push(Place {
                     id: channel.id,
                     category: channel.category_id,
-                    shown: Arc::new(self.channel(&channel).await?),
-                });
+                    shown,
+                }),
             }
         }
-        let overwrites = store.shared_overwrites(parents.clone()).await?;
+        let overwrites = store.shared_overwrites(&all).await?;
         for (id, parent) in store.live_threads_of(&parents).await? {
             if let Some(thread) = store.channel(id).await? {
                 threads.push((parent, Arc::new(self.channel(&thread).await?)));
@@ -64,8 +66,7 @@ impl View {
         })
     }
 
-    /// What this bot sees of `all`: channels with the categories that hold any of them, and
-    /// threads.
+    /// What this bot sees of `all`: channels, categories and threads.
     pub(crate) async fn seen_of(
         &self,
         all: &Places,
@@ -79,11 +80,13 @@ impl View {
             .filter(seen)
             .filter_map(|p| p.category)
             .collect();
+        let held = self.with_managed(held).await?;
         let categories = all.categories.iter().filter(|(id, _)| held.contains(id));
-        let channels = all.channels.iter().filter(seen).map(|p| p.shown.clone());
-        let places = categories.map(|(_, shown)| shown.clone()).chain(channels);
+        let mut places: Vec<_> = categories.map(|(_, shown)| shown.clone()).collect();
         let threads = all.threads.iter().filter(|(id, _)| visible.contains(id));
-        let threads = threads.map(|(_, thread)| thread.clone());
-        Ok((places.collect(), threads.collect()))
+        let threads = threads.map(|(_, thread)| thread.clone()).collect();
+        let seen = all.channels.iter().filter(seen);
+        places.extend(seen.map(|place| place.shown.clone()));
+        Ok((places, threads))
     }
 }

@@ -34,6 +34,7 @@ async fn votes_in_the_same_millisecond_get_distinct_ids() {
             runoff: None,
             version: 1,
             cast: None,
+            ended_at: None,
         }));
     }
     let seen = wait_for("every vote to be delivered", || async {

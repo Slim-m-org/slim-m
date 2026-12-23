@@ -60,6 +60,8 @@ const ADMIN: &[(&str, u16)] = &[
     ("category.update", act::CHANNEL_UPDATE),
     ("category.overwrites", act::CHANNEL_UPDATE),
     ("channel.delete", act::CHANNEL_DELETE),
+    ("channel.private_thread", act::THREAD_CREATE),
+    ("channel.thread_lock", act::THREAD_UPDATE),
     ("category.delete", act::CHANNEL_DELETE),
     ("channel.overwrite_set", act::OVERWRITE_UPDATE),
     ("channel.overwrite_clear", act::OVERWRITE_DELETE),
@@ -71,7 +73,11 @@ const ADMIN: &[(&str, u16)] = &[
     ("invite.create", act::INVITE_CREATE),
     ("invite.revoke", act::INVITE_DELETE),
     ("emoji.create", act::EMOJI_CREATE),
+    ("emoji.rename", act::EMOJI_UPDATE),
     ("emoji.delete", act::EMOJI_DELETE),
+    ("soundboard.create", act::SOUND_CREATE),
+    ("soundboard.rename", act::SOUND_UPDATE),
+    ("soundboard.delete", act::SOUND_DELETE),
 ];
 
 /// What slim-m calls a field that Discord has too.
@@ -82,6 +88,8 @@ const FIELDS: &[(&str, &str)] = &[
     ("user_limit", "user_limit"),
     ("category_id", "parent_id"),
     ("overwrites", "permission_overwrites"),
+    ("locked", "locked"),
+    ("invitable", "invitable"),
     ("permissions", "permissions"),
     ("mentionable", "mentionable"),
     ("hoist", "hoist"),
@@ -112,6 +120,10 @@ impl AuditSight {
 
     pub(crate) fn is_blind(self) -> bool {
         !self.moderation
+    }
+
+    pub(crate) fn reads_admin(self) -> bool {
+        self.admin
     }
 
     pub(crate) fn sees(self, line: &AuditLine) -> bool {
@@ -344,6 +356,7 @@ impl View {
             }
             ("role", Some(id)) => Some(self.ids().role(RoleId(id)).await?),
             ("emoji", Some(id)) => Some(self.ids().out(Kind::Emoji, id).await?),
+            ("soundboard", Some(id)) => Some(self.ids().out(Kind::Sound, id).await?),
             _ => None,
         };
         match line.action.as_str() {

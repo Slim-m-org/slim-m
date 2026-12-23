@@ -12,7 +12,7 @@ use super::fault::{Answer, Fault};
 use super::interactions::Pass;
 use crate::http::user_limit_key;
 use crate::http::ws::bridge;
-use crate::ids::UserId;
+use crate::ids::{UserId, WebhookId};
 use crate::ratelimit::Class;
 
 impl Discord {
@@ -28,6 +28,15 @@ impl Discord {
     /// Charges one interaction for a call that answers it. The bot's other calls go on.
     pub(crate) fn admit_answer(&self, pass: &Pass) -> Answer<()> {
         let key = format!("interaction:{}", pass.wire_id);
+        let paid = self.app.limiter.admit(Class::BotAnswer, &key);
+        paid.map_err(|_| Fault::Limited {
+            retry_after: self.wait(Class::BotAnswer, &key),
+        })
+    }
+
+    /// Charges a webhook for a call with its token. The bot it posts as goes on with its own.
+    pub(crate) fn admit_webhook(&self, id: WebhookId) -> Answer<()> {
+        let key = format!("webhook:{id}");
         let paid = self.app.limiter.admit(Class::BotAnswer, &key);
         paid.map_err(|_| Fault::Limited {
             retry_after: self.wait(Class::BotAnswer, &key),

@@ -254,6 +254,9 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     if let Err(err) = store.sweep_discord_extras().await {
         tracing::warn!(error = %err, "sweep of unsent Discord extras failed");
     }
+    if let Err(err) = store.sweep_discord_channel_extras().await {
+        tracing::warn!(error = %err, "sweep of extras without a channel failed");
+    }
     checkpoint_wal(store).await;
 }
 

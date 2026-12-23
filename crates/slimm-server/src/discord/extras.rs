@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use slimm_discord::component::Component;
 use slimm_discord::embed::Embed;
 use slimm_discord::emoji::PartialEmoji;
+use slimm_discord::poll::PollMedia;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -38,6 +39,27 @@ pub(crate) struct Extras {
     pub(crate) interaction: Option<InteractionExtra>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) nonce: Option<Value>,
+    /// The webhook the bot posted this through.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) webhook: Option<WebhookExtra>,
+    /// The answers of the poll, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) poll: Vec<PollExtra>,
+}
+
+/// One answer of a poll.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PollExtra {
+    /// What it became here; a moderation module may have changed it since.
+    pub(crate) shown: String,
+    pub(crate) media: PollMedia,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct WebhookExtra {
+    pub(crate) id: uuid::Uuid,
+    /// As sent; people may be shown a shorter one.
+    pub(crate) name: String,
 }
 
 /// The text as sent, and the hash of the native text it became.
@@ -53,6 +75,20 @@ pub(crate) struct SentText {
 pub(crate) struct EmbedExtra {
     pub(crate) sent: Embed,
     stored: String,
+}
+
+impl SentText {
+    pub(crate) fn new(sent: &str, native: &str) -> Self {
+        Self {
+            sent: sent.to_owned(),
+            stored: fingerprint(native),
+        }
+    }
+
+    /// The text as sent, if `native` is still what it became.
+    pub(crate) fn of(&self, native: &str) -> Option<&str> {
+        (self.stored == fingerprint(native)).then_some(self.sent.as_str())
+    }
 }
 
 impl EmbedExtra {
@@ -83,6 +119,12 @@ pub(crate) struct ControlExtra {
     /// Set when the button was sent without a label.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) no_label: bool,
+    /// A link button's address as sent, where the app has another one or none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) url: Option<String>,
+    /// Whether a button without a usable address was sent disabled; the app shows it so either way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) disabled: Option<bool>,
     /// A menu other than a text menu, which slim-m shows as one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) kind: Option<u8>,
@@ -137,7 +179,8 @@ fn embed_fingerprint(embed: &Embed) -> String {
     let fields = embed
         .fields
         .iter()
-        .flat_map(|field| [&field.name, &field.value]);
+        .flat_map(|field| [field.name.as_ref(), field.value.as_ref()])
+        .flatten();
     let heads = [
         embed.title.as_ref(),
         embed.description.as_ref(),
@@ -160,10 +203,7 @@ impl Extras {
 
     /// Keeps the text as sent, for as long as `native` is what is stored for it.
     pub(crate) fn keep_text(&mut self, sent: &str, native: &str) {
-        self.text = Some(SentText {
-            sent: sent.to_owned(),
-            stored: fingerprint(native),
-        });
+        self.text = Some(SentText::new(sent, native));
     }
 
     /// Takes the parts an edit named from `edit` and leaves the rest as they were.
@@ -184,8 +224,7 @@ impl Extras {
 
     /// The text as sent, if `native` is still what it became.
     pub(crate) fn text_of(&self, native: &str) -> Option<&str> {
-        let kept = self.text.as_ref()?;
-        (kept.stored == fingerprint(native)).then_some(kept.sent.as_str())
+        self.text.as_ref()?.of(native)
     }
 }
 

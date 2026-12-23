@@ -170,6 +170,26 @@ void main() {
     });
   });
 
+  test('renameCustomEmoji sends the new name and reads the emoji back',
+      () async {
+    http.Request? sent;
+    final api = SlimmApi(
+      baseUrl: _base,
+      session: SessionStore(tokens: _tokens()),
+      httpClient: MockClient((request) async {
+        sent = request;
+        return http.Response(
+          '{"id":"emoji-1","name":"wave","uploader_id":null,"created_at":1}',
+          200,
+        );
+      }),
+    );
+    final renamed = await api.renameCustomEmoji('emoji-1', 'Wave');
+    expect((sent!.method, sent!.url.path), ('PATCH', '/emoji/emoji-1'));
+    expect(sent!.body, '{"name":"Wave"}');
+    expect(renamed.name, 'wave');
+  });
+
   group('deleteCustomEmoji', () {
     test('sends DELETE and tolerates the 204 that carries no body', () async {
       String? method;

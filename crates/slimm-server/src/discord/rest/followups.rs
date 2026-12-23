@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Further answers to an interaction, and changes to the ones given.
+//! Further answers to an interaction, and changes to the ones given. Webhooks share the
+//! addresses; what holds the token says which of the two is meant.
 
 use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use slimm_discord::error;
@@ -10,7 +12,9 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::message::{Message, MessageBody};
 use uuid::Uuid;
 
-use super::caller::At;
+use super::caller::{Ask, At};
+use super::hook::Holder;
+use super::hook_posts::Asked;
 use super::visit::Visit;
 use crate::discord::Discord;
 use crate::discord::compose::{Draft, Uploaded, change, draft, read};
@@ -95,9 +99,18 @@ impl Visit {
 
 async fn send(
     At(_): At<(Snowflake, String)>,
-    visit: Visit,
+    Ask(asked): Ask<Asked>,
+    holder: Holder,
     request: Request,
-) -> Answer<Json<Message>> {
+) -> Answer<Response> {
+    match holder {
+        Holder::Visit(visit) => Ok(answer(&visit, request).await?.into_response()),
+        Holder::Hook(hook) => hook.post(asked, request).await,
+        Holder::Plain(hook) => hook.post(asked, request).await,
+    }
+}
+
+async fn answer(visit: &Visit, request: Request) -> Answer<Json<Message>> {
     let draft = visit.draft(request).await?;
     if let Some(promise) = visit.promise().await? {
         return visit.keep(promise, draft).await;
@@ -111,7 +124,15 @@ async fn send(
     posted.shown.map(Json)
 }
 
-async fn one(At((_, _, name)): Place, visit: Visit) -> Answer<Json<Message>> {
+async fn one(
+    At((_, _, name)): Place,
+    Ask(asked): Ask<Asked>,
+    holder: Holder,
+) -> Answer<Json<Message>> {
+    let visit = match holder {
+        Holder::Visit(visit) => visit,
+        other => return other.hook()?.read(asked, &name).await.map(Json),
+    };
     visit.native.charge(&visit.discord, Class::AuthedRead)?;
     if name == ORIGINAL {
         return visit.original().await.map(Json);
@@ -120,7 +141,16 @@ async fn one(At((_, _, name)): Place, visit: Visit) -> Answer<Json<Message>> {
     visit.answering().read(id).await.map(Json)
 }
 
-async fn edit(At((_, _, name)): Place, visit: Visit, request: Request) -> Answer<Json<Message>> {
+async fn edit(
+    At((_, _, name)): Place,
+    Ask(asked): Ask<Asked>,
+    holder: Holder,
+    request: Request,
+) -> Answer<Json<Message>> {
+    let visit = match holder {
+        Holder::Visit(visit) => visit,
+        other => return other.hook()?.edit(asked, &name, request).await.map(Json),
+    };
     if name == ORIGINAL
         && let Some(promise) = visit.promise().await?
     {
@@ -133,10 +163,22 @@ async fn edit(At((_, _, name)): Place, visit: Visit, request: Request) -> Answer
     visit.answering().edit(id, draft, false).await.map(Json)
 }
 
-async fn delete(At((_, _, name)): Place, visit: Visit) -> Answer<StatusCode> {
-    let id = visit.find(&name).await?;
-    visit.answering().delete(id).await?;
-    if name == ORIGINAL {
+async fn delete(
+    At((_, _, name)): Place,
+    Ask(asked): Ask<Asked>,
+    holder: Holder,
+) -> Answer<StatusCode> {
+    let visit = match holder {
+        Holder::Visit(visit) => visit,
+        other => return other.hook()?.delete(asked, &name).await,
+    };
+    let is_original = name == ORIGINAL;
+    // Of a promised answer nothing is out yet, so all there is to take back is the promise.
+    if !(is_original && visit.promise().await?.is_some()) {
+        let id = visit.find(&name).await?;
+        visit.answering().delete(id).await?;
+    }
+    if is_original {
         let store = visit.view.store();
         store
             .set_discord_original(visit.interaction.id, None)

@@ -69,14 +69,15 @@ def people():
 
 
 class Bot:
-    def __init__(self, token):
+    def __init__(self, token, script="bot"):
         self.said = []
-        self.name = f"move-api-{KIND}"
+        self.name = f"{NETWORK}-{KIND}"
+        run = {"discordjs": ["node", f"{script}.js"], "discordpy": ["python", "-u", f"{script}.py"]}[KIND]
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
         self.process = subprocess.Popen(
             ["docker", "run", "--rm", "--name", self.name, "--network", NETWORK, "--cap-drop", "ALL",
              "--security-opt", "no-new-privileges", "--read-only", "--memory", "512m", "--memory-swap", "512m",
-             "--pids-limit", "128", "-e", f"API={SERVER}", "-e", f"TOKEN={token}", self.name],
+             "--pids-limit", "128", "-e", f"API={SERVER}", "-e", f"TOKEN={token}", self.name, *run],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self.read, daemon=True).start()
 

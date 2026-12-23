@@ -38,6 +38,7 @@ mod mention_directness;
 pub(super) mod message_command_causes;
 pub(super) mod message_components;
 pub(super) mod message_embeds;
+mod message_files;
 pub(super) mod message_forwards;
 pub(super) mod message_history;
 pub(super) mod message_layouts;

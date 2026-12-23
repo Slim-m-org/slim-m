@@ -33,10 +33,16 @@ pub mod act {
     pub const WEBHOOK_UPDATE: u16 = 51;
     pub const WEBHOOK_DELETE: u16 = 52;
     pub const EMOJI_CREATE: u16 = 60;
+    pub const EMOJI_UPDATE: u16 = 61;
     pub const EMOJI_DELETE: u16 = 62;
     pub const MESSAGE_DELETE: u16 = 72;
     pub const MESSAGE_PIN: u16 = 74;
     pub const MESSAGE_UNPIN: u16 = 75;
+    pub const THREAD_CREATE: u16 = 110;
+    pub const THREAD_UPDATE: u16 = 111;
+    pub const SOUND_CREATE: u16 = 130;
+    pub const SOUND_UPDATE: u16 = 131;
+    pub const SOUND_DELETE: u16 = 132;
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

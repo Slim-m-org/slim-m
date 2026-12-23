@@ -17,7 +17,7 @@ fn shown_as(name: &str, hidden: bool) -> Value {
 }
 
 /// The files of a message as an older app lists them, each with whether it is hidden.
-fn files(message: &Value) -> Vec<(String, bool)> {
+pub fn files(message: &Value) -> Vec<(String, bool)> {
     let listed = message["attachments"].as_array().unwrap().iter();
     let mut files: Vec<_> = listed
         .map(|one| {

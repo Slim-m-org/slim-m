@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! A request that proves itself with a webhook's token.
+//!
+//! A bot's own webhook acts as that bot, within the bot's own rights, in its one channel. The
+//! token of a webhook a person made only posts, as decision 0030 has it.
+
+use axum::extract::{FromRequestParts, RawPathParams};
+use axum::http::request::Parts;
+use slimm_discord::error;
+use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::webhook::{TYPE_INCOMING, Webhook as WireWebhook};
+
+use super::limits::Bill;
+use super::visit::Visit;
+use crate::discord::Discord;
+use crate::discord::fault::{Answer, Fault, OrUnknown};
+use crate::discord::ids::Ids;
+use crate::discord::interactions::Pass;
+use crate::discord::native::Native;
+use crate::discord::origin::Origin;
+use crate::discord::posting::Bot;
+use crate::discord::view::View;
+use crate::ids::WebhookId;
+use crate::store::WebhookHolder;
+
+/// Whose token an address of the form `/webhooks/{id}/{token}` carries.
+pub(super) enum Holder {
+    Visit(Box<Visit>),
+    Hook(Box<Hook>),
+    Plain(Box<PlainHook>),
+}
+
+/// A webhook a bot made, and the bot.
+pub(super) struct Hook {
+    pub(super) discord: Discord,
+    pub(super) native: Native,
+    pub(super) view: View,
+    pub(super) webhook: WebhookHolder,
+    pub(super) token: String,
+}
+
+/// A webhook a person made: nobody is behind it who could read anything.
+pub(super) struct PlainHook {
+    pub(super) discord: Discord,
+    pub(super) webhook: WebhookHolder,
+    pub(super) token: String,
+    /// Whose request it is, for the native route's own limits.
+    pub(super) parts: Parts,
+}
+
+impl Holder {
+    /// The bot's webhook, for what the token of any other does not allow.
+    pub(super) fn hook(self) -> Answer<Box<Hook>> {
+        match self {
+            Self::Hook(hook) => Ok(hook),
+            Self::Plain(_) => Err(error::MISSING_PERMISSIONS.into()),
+            Self::Visit(_) => Err(error::UNKNOWN_WEBHOOK.into()),
+        }
+    }
+}
+
+impl FromRequestParts<Discord> for Holder {
+    type Rejection = Fault;
+
+    async fn from_request_parts(parts: &mut Parts, discord: &Discord) -> Answer<Self> {
+        let path = RawPathParams::from_request_parts(parts, discord).await;
+        let path = path.map_err(|_| Fault::Code(error::NOT_FOUND))?;
+        let part = |wanted| {
+            let found = path.iter().find(|(name, _)| *name == wanted);
+            found.map_or("", |(_, value)| value).to_owned()
+        };
+        let (id, token) = (part("app"), part("token"));
+        let store = &discord.app.store;
+        if Pass::read(&store.discord_key().await?, &token).is_some() {
+            let visit = Visit::from_request_parts(parts, discord).await?;
+            return Ok(Self::Visit(Box::new(visit)));
+        }
+        // One answer for a wrong number and a wrong token, so that nobody learns which it was.
+        let unknown = || discord.refuse(parts, error::UNKNOWN_WEBHOOK);
+        let id = match Snowflake::parse(&id) {
+            Some(id) => Ids(store).find(Kind::Webhook, id).await?,
+            None => None,
+        };
+        let id = WebhookId(id.ok_or_else(unknown)?);
+        let webhook = store.webhook_holder(id, &token).await?;
+        let webhook = webhook.ok_or_else(unknown)?;
+        discord.admit_webhook(id)?;
+        let Some(bot) = webhook.bot else {
+            return Ok(Self::Plain(Box::new(PlainHook {
+                discord: discord.clone(),
+                webhook,
+                token,
+                parts: parts.clone(),
+            })));
+        };
+        let ctx = store.live_bot_session(bot).await?;
+        let ctx = ctx.or_unknown(error::UNKNOWN_WEBHOOK)?;
+        let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();
+        let _ = bill.account.set(ctx.user_id);
+        let native = Native::new(discord.native.clone(), ctx, bill.meter);
+        Ok(Self::Hook(Box::new(Hook {
+            view: View::new(discord.clone(), &native, Origin::of(&parts.headers)),
+            discord: discord.clone(),
+            native,
+            webhook,
+            token,
+        })))
+    }
+}
+
+impl Hook {
+    pub(super) fn bot(&self) -> Bot<'_> {
+        Bot {
+            native: &self.native,
+            view: &self.view,
+        }
+    }
+}
+
+/// The webhook as its own token shows it: without the person who made it.
+pub(super) async fn described(
+    discord: &Discord,
+    webhook: &WebhookHolder,
+    token: &str,
+) -> Answer<WireWebhook> {
+    let ids = Ids(&discord.app.store);
+    Ok(WireWebhook {
+        id: ids.out(Kind::Webhook, webhook.id.0).await?,
+        kind: TYPE_INCOMING,
+        guild_id: Some(ids.guild().await?),
+        channel_id: Some(ids.channel(webhook.channel_id).await?),
+        name: Some(webhook.label.clone()),
+        application_id: match webhook.bot {
+            Some(bot) => Some(ids.user(bot).await?),
+            None => None,
+        },
+        token: Some(token.to_owned()),
+        ..WireWebhook::default()
+    })
+}

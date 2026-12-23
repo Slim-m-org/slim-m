@@ -11,7 +11,7 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
-use slimm_discord::command::{CHAT, Choice, CommandOption, MESSAGE, USER, check};
+use slimm_discord::command::{CHAT, Choice, CommandOption, MESSAGE, USER, check, suggested};
 use slimm_discord::interaction::OptionValue;
 use uuid::Uuid;
 
@@ -223,11 +223,9 @@ async fn suggest(
     let offer = find(&state, ctx.user_id, channel_id, parse_uuid(&command_id)?).await?;
     let options = values::from_client(&state, (ctx.user_id, channel_id), req.options).await?;
     check(&offer.command, &options, true).map_err(refused)?;
-    if !has_open_question(&offer.command.options, &options) {
-        return Err(ApiError::BadRequest(
-            "no option with suggestions is focused",
-        ));
-    }
+    let kind = open_question(&offer.command.options, &options).ok_or(ApiError::BadRequest(
+        "no option with suggestions is focused",
+    ))?;
     let id = InteractionId(Uuid::now_v7());
     let place = (ctx.user_id, channel_id, id);
     // Never stored, so the server's own id is the only one it has.
@@ -246,17 +244,19 @@ async fn suggest(
     });
     let choices = tokio::time::timeout(SUGGESTION_WAIT, &mut question.answer).await;
     let choices = choices.ok().and_then(Result::ok).unwrap_or_default();
-    Ok(Json(SuggestionsDto { choices }))
+    Ok(Json(SuggestionsDto {
+        choices: suggested(kind, choices),
+    }))
 }
 
-/// Whether the focused option, at whatever depth, is one the bot makes suggestions for.
-fn has_open_question(wanted: &[CommandOption], given: &[OptionValue]) -> bool {
-    given.iter().any(|one| {
-        let spec = wanted.iter().find(|spec| spec.name == one.name);
-        spec.is_some_and(|spec| match one.options.as_deref() {
-            Some(inner) => has_open_question(&spec.options, inner),
-            None => one.focused && spec.autocomplete,
-        })
+/// The kind of the focused option, at whatever depth, if the bot makes suggestions for it.
+fn open_question(wanted: &[CommandOption], given: &[OptionValue]) -> Option<u8> {
+    given.iter().find_map(|one| {
+        let spec = wanted.iter().find(|spec| spec.name == one.name)?;
+        match one.options.as_deref() {
+            Some(inner) => open_question(&spec.options, inner),
+            None => (one.focused && spec.autocomplete).then_some(spec.kind),
+        }
     })
 }
 

@@ -21,6 +21,7 @@ const REACTIONS: &str =
     "takes away reactions only: no setting, member or message changes, and no list keeps it";
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
+const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
@@ -307,7 +308,18 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}/thread",
         OWN_DATA,
     ),
+    (
+        "PUT",
+        "/channels/{channel_id}/thread-members/{user_id}",
+        THREAD_PEOPLE,
+    ),
+    (
+        "DELETE",
+        "/channels/{channel_id}/thread-members/{user_id}",
+        THREAD_PEOPLE,
+    ),
     ("POST", "/channels/{channel_id}/messages/polls", OWN_DATA),
+    ("POST", "/messages/{message_id}/polls/end", OWN_DATA),
     (
         "POST",
         "/channels/{channel_id}/module-rooms/{module_id}/inputs",

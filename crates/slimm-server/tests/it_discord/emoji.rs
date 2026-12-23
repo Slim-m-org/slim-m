@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Adding, renaming and removing custom emoji, and who is told.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use slimm_discord::gateway::intent;
+use slimm_server::permissions::Permissions;
+
+use super::socket::{EVERYTHING, Live};
+use super::support::images::{animated_gif, small_png};
+use super::world::{PLAIN, World};
+
+const MANAGES: i64 = PLAIN | Permissions::MANAGE_SERVER.bits();
+
+fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
+    let image = format!("data:image/{kind};base64,{}", STANDARD.encode(bytes));
+    json!({"name": name, "image": image, "roles": []})
+}
+
+pub fn still(name: &str) -> Value {
+    asked(name, "png", &small_png())
+}
+
+fn shelf(world: &World) -> String {
+    format!("/guilds/{}/emojis", world.guild)
+}
+
+fn own_shelf(world: &World) -> String {
+    format!("/applications/{}/emojis", world.bot_id)
+}
+
+fn at(shelf: &str, emoji: &Value) -> String {
+    format!("{shelf}/{}", emoji["id"].as_str().unwrap())
+}
+
+fn names(emoji: &Value) -> Vec<&str> {
+    let all = emoji.as_array().unwrap().iter();
+    all.map(|one| one["name"].as_str().unwrap()).collect()
+}
+
+/// An emoji a person added in the app.
+async fn native_emoji(world: &World, name: &str) {
+    let image = json!({"name": name, "data": STANDARD.encode(animated_gif())});
+    let body = json!({"images": [image]});
+    let token = &world.app.admin.token;
+    world.native(token, "POST", "/emoji/bulk", body).await;
+}
+
+#[tokio::test]
+async fn a_bot_adds_renames_and_removes_emoji_and_every_change_is_told() {
+    let world = World::with("emoji-change", MANAGES).await;
+    let mut live = Live::start(&world, EVERYTHING | intent::GUILD_EXPRESSIONS).await;
+    let shelf = shelf(&world);
+
+    let made = world.call("POST", &shelf, still("Blob")).await;
+    assert_eq!(made.status.as_u16(), 201, "{}", made.body);
+    let made = made.body;
+    assert_eq!(
+        (&made["name"], &made["animated"]),
+        (&json!("blob"), &json!(false))
+    );
+    assert_eq!(made["user"]["id"], world.bot_id.as_str());
+    let told = live.next("GUILD_EMOJIS_UPDATE").await;
+    assert_eq!(told["guild_id"], world.guild.as_str());
+    assert_eq!(told["emojis"], json!([made]));
+
+    let path = at(&shelf, &made);
+    let renamed = world.ok("PATCH", &path, json!({"name": "wave_back"})).await;
+    assert_eq!(
+        names(&live.next("GUILD_EMOJIS_UPDATE").await["emojis"]),
+        ["wave_back"]
+    );
+    assert_eq!(
+        (&renamed["id"], &renamed["name"]),
+        (&made["id"], &json!("wave_back"))
+    );
+    assert_eq!(world.get(&path).await, renamed);
+    let same = world.ok("PATCH", &path, json!({"roles": []})).await;
+    assert_eq!(same, renamed);
+
+    let gone = world.call("DELETE", &path, Value::Null).await;
+    assert_eq!(gone.status.as_u16(), 204);
+    loop {
+        if names(&live.next("GUILD_EMOJIS_UPDATE").await["emojis"]).is_empty() {
+            break;
+        }
+    }
+    for method in ["GET", "PATCH", "DELETE"] {
+        let body = json!({"name": "again"});
+        world.refused((method, &path), body, 404, 10014).await;
+    }
+}
+
+#[tokio::test]
+async fn an_emoji_added_in_the_app_is_told_only_to_who_asked_for_emoji() {
+    let world = World::start("emoji-native").await;
+    let mut live = Live::start(&world, EVERYTHING | intent::GUILD_EXPRESSIONS).await;
+    let mut other = Live::start(&world, EVERYTHING & !intent::GUILD_EXPRESSIONS).await;
+    other.until_quiet().await;
+    native_emoji(&world, "party").await;
+    let told = live.next("GUILD_EMOJIS_UPDATE").await;
+    assert_eq!(
+        (names(&told["emojis"]), &told["emojis"][0]["animated"]),
+        (vec!["party"], &json!(true))
+    );
+    let heard = other.until_quiet().await;
+    assert!(
+        !heard.iter().any(|name| name == "GUILD_EMOJIS_UPDATE"),
+        "{heard:?}"
+    );
+}
+
+#[tokio::test]
+async fn text_and_reactions_carry_an_emoji_both_ways_and_reactions_follow_a_new_name() {
+    let world = World::with("emoji-use", MANAGES).await;
+    let moving = asked("party", "gif", &animated_gif());
+    let made = world.ok("POST", &shelf(&world), moving).await;
+    let id = made["id"].as_str().unwrap();
+    let text = format!("so <a:party:{id}>");
+    let sent = world.say(json!({"content": text})).await;
+    assert_eq!(sent["content"], text);
+    let place = format!("/channels/{}/messages", world.general_uuid);
+    assert_eq!(world.member_reads(&place).await[0]["content"], "so :party:");
+    world
+        .person_says(&world.app.member.token, "me :party:")
+        .await;
+    let all = format!("/channels/{}/messages", world.general);
+    let all = world.get(&all).await;
+    assert_eq!(all[0]["content"], format!("me <a:party:{id}>").as_str());
+
+    let message = format!(
+        "/channels/{}/messages/{}",
+        world.general,
+        sent["id"].as_str().unwrap()
+    );
+    let react = format!("{message}/reactions/party:{id}/@me");
+    world.ok("PUT", &react, Value::Null).await;
+    let path = at(&shelf(&world), &made);
+    world.ok("PATCH", &path, json!({"name": "feast"})).await;
+    let shown = &world.get(&message).await["reactions"][0];
+    assert_eq!(
+        (&shown["emoji"]["id"], &shown["emoji"]["name"]),
+        (&json!(id), &json!("feast"))
+    );
+    assert_eq!((&shown["count"], &shown["me"]), (&json!(1), &json!(true)));
+}
+
+#[tokio::test]
+async fn a_bot_without_the_right_changes_no_emoji() {
+    let world = World::start("emoji-right").await;
+    native_emoji(&world, "party").await;
+    let all = world.get(&shelf(&world)).await;
+    let path = at(&shelf(&world), &all[0]);
+    for shelf in [shelf(&world), own_shelf(&world)] {
+        world
+            .refused(("POST", &shelf), still("blob"), 403, 50013)
+            .await;
+    }
+    for body in [json!({"name": "feast"}), json!({"roles": []})] {
+        world.refused(("PATCH", &path), body, 403, 50013).await;
+    }
+    world
+        .refused(("DELETE", &path), Value::Null, 403, 50013)
+        .await;
+    assert_eq!(world.get(&shelf(&world)).await, all);
+}
+
+#[tokio::test]
+async fn a_refusal_names_the_field_it_is_about() {
+    let world = World::with("emoji-refused", MANAGES).await;
+    let shelf = shelf(&world);
+    native_emoji(&world, "party").await;
+    for (field, body) in [
+        ("name", still("party")),
+        ("name", still("fire")),
+        ("name", still("")),
+        ("name", still("???")),
+        ("image", json!({"name": "blob"})),
+        (
+            "image",
+            json!({"name": "blob", "image": "data:image/png;base64,!"}),
+        ),
+        ("image", asked("blob", "png", b"not a picture")),
+    ] {
+        let said = world.refused(("POST", &shelf), body, 400, 50035).await;
+        assert!(said["errors"][field]["_errors"][0].is_object(), "{said}");
+    }
+    let path = at(&shelf, &world.get(&shelf).await[0]);
+    let said = world
+        .refused(("PATCH", &path), json!({"name": "fire"}), 400, 50035)
+        .await;
+    assert!(said["errors"]["name"].is_object(), "{said}");
+}
+
+#[tokio::test]
+async fn an_applications_emoji_are_those_its_own_bot_added() {
+    let world = World::with("emoji-app", MANAGES).await;
+    native_emoji(&world, "party").await;
+    let own = own_shelf(&world);
+    assert_eq!(world.get(&own).await, json!({"items": []}));
+    let made = world.ok("POST", &own, still("blob")).await;
+    assert_eq!(world.get(&own).await, json!({"items": [made]}));
+    let everybodys = world.get(&shelf(&world)).await;
+    assert_eq!(names(&everybodys), ["party", "blob"]);
+
+    let path = at(&own, &made);
+    world.ok("PATCH", &path, json!({"name": "drop"})).await;
+    assert_eq!(world.get(&path).await["name"], "drop");
+    let others = at(&own, &everybodys[0]);
+    for method in ["GET", "PATCH", "DELETE"] {
+        let body = json!({"name": "mine"});
+        world.refused((method, &others), body, 404, 10014).await;
+    }
+    world.ok("DELETE", &path, Value::Null).await;
+    assert_eq!(world.get(&own).await, json!({"items": []}));
+
+    let foreign = format!("/applications/{}/emojis", world.member_number());
+    world
+        .refused(("GET", &foreign), Value::Null, 404, 10002)
+        .await;
+    world
+        .refused(("POST", &foreign), still("blob"), 404, 10002)
+        .await;
+}

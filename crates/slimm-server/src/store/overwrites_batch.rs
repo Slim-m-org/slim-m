@@ -33,6 +33,17 @@ impl Store {
         channel_id: ChannelId,
         entries: &[OverwriteBatchEntry],
     ) -> anyhow::Result<()> {
+        self.change_channel_overwrites(channel_id, entries, &[])
+            .await
+    }
+
+    /// Writes `entries`, then takes away the rows of `removed`, in one transaction.
+    pub async fn change_channel_overwrites(
+        &self,
+        channel_id: ChannelId,
+        entries: &[OverwriteBatchEntry],
+        removed: &[(&'static str, Uuid)],
+    ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         for entry in entries {
             set_overwrite(
@@ -43,6 +54,17 @@ impl Store {
                 entry.allow,
                 entry.deny,
             )
+            .await?;
+        }
+        for (target_type, target_id) in removed {
+            sqlx::query(
+                "DELETE FROM channel_overwrites
+                 WHERE channel_id = ? AND target_type = ? AND target_id = ?",
+            )
+            .bind(channel_id)
+            .bind(target_type)
+            .bind(target_id)
+            .execute(&mut *tx)
             .await?;
         }
         super::category_overwrites::mark_unsynced(&mut *tx, channel_id).await?;

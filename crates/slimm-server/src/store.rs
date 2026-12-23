@@ -44,7 +44,8 @@ mod category_sight;
 mod channels;
 pub(crate) use channels::channel_slow_mode;
 use channels::{
-    channel_create, channel_discard, channel_notification_prefs, channel_order, channel_settings,
+    channel_beginning, channel_create, channel_discard, channel_notification_prefs, channel_order,
+    channel_settings,
 };
 mod code_runs;
 mod credentials;
@@ -128,6 +129,7 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_threads;
 mod safety;
 mod saved_messages;
 mod screen_stamps;
@@ -148,6 +150,7 @@ mod space_welcome;
 mod stamp_reports;
 mod storage;
 mod sub_category_overwrites;
+mod thread_care;
 mod thread_listing;
 mod threads;
 mod timeouts;
@@ -228,7 +231,8 @@ pub use categories::{CategoryUpdate, CategoryWriteError, CreatedCategory};
 pub use category_order::{
     CategoryOrderGroup, CategoryOrderReach, CategoryReorderOutcome, ReorderCategoriesError,
 };
-pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel};
+pub use channel_beginning::{Audience, Beginning};
+pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel, NewChannel};
 pub use channel_discard::{DiscardError, DiscardedCanvas};
 pub use channel_notification_prefs::NotificationChoice;
 pub use channel_order::{CategoryReach, ChannelOrderGroup, ReorderChannelsError, ReorderOutcome};
@@ -246,6 +250,7 @@ pub use debug_logs::{
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
 pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
 pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::webhooks::WebhookHolder;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -261,7 +266,8 @@ pub use interactions::{
     CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
 };
 pub use invites::{
-    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, RedeemError, Redemption,
+    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
+    Redemption,
 };
 pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normalize_handoff};
 pub use login_throttle::{
@@ -309,9 +315,10 @@ pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollOption, PollTally, VoteError, VoteOutcome,
+    NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::PoolStats;
+pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;
@@ -356,6 +363,7 @@ pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, Spac
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
+pub use thread_care::ThreadMember;
 pub use thread_listing::ThreadListItem;
 pub use threads::{
     MAX_THREADS_PER_CHANNEL, OpenThreadError, OpenedThread, ThreadParent, ThreadSummary,

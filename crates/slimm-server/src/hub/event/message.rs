@@ -84,6 +84,8 @@ pub enum MessageEvent {
         version: i64,
         /// The ballot that moved it, told only to that voter's own connections.
         cast: Option<Arc<CastBallot>>,
+        /// When the poll ended, if ending it early is what this tells.
+        ended_at: Option<i64>,
     },
     /// A bot replaced or cleared the buttons on its message. Carries the whole
     /// list, like `PollVoted`, so a client that missed a frame cannot drift.
@@ -100,6 +102,13 @@ pub enum MessageEvent {
         channel_id: ChannelId,
         message_id: MessageId,
         embeds: Arc<Vec<Embed>>,
+    },
+    /// A bot changed which files its message has, by editing it. The whole list, like
+    /// `EmbedsChanged`.
+    AttachmentsChanged {
+        channel_id: ChannelId,
+        message_id: MessageId,
+        attachments: Arc<Vec<AttachmentSummary>>,
     },
     /// A voice message's transcript started, finished, failed, or went back to none. Never
     /// persisted and unnumbered; the message read is the catch-up.

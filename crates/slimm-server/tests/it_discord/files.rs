@@ -10,6 +10,7 @@ use hmac::{Hmac, Mac};
 use serde_json::json;
 use sha2::Sha256;
 use slimm_server::media::Media;
+use tower::ServiceExt;
 
 use super::description::judge;
 use super::support::app::TestApp;
@@ -167,4 +168,29 @@ async fn a_file_link_ends_and_cannot_be_made_to_last() {
     assert_eq!(fetch(until + day, sign(until)).await, 404);
     let past = super::world::now_ms() - 1;
     assert_eq!(fetch(past, sign(past)).await, 404);
+}
+
+/// RoboDanny loads its own picture while it starts, and has no moderation without it.
+#[tokio::test]
+async fn somebody_without_a_picture_has_discords_stand_in_for_one() {
+    let world = World::start("file-no-picture").await;
+    let fetch = async |name: &str| {
+        let path = format!("/cdn/embed/avatars/{name}");
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        let answer = world.app.router.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let bytes = axum::body::to_bytes(answer.into_body(), usize::MAX).await;
+        (status, bytes.unwrap())
+    };
+    let mut seen = std::collections::HashSet::new();
+    for number in 0..6 {
+        let (status, bytes) = fetch(&format!("{number}.png?size=64")).await;
+        assert_eq!(status, 200);
+        let picture = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((picture.width(), picture.height()), (256, 256));
+        assert!(seen.insert(bytes), "{number} looks like another");
+    }
+    for none in ["6.png", "x.png", "1"] {
+        assert_eq!(fetch(none).await.0, 404, "{none}");
+    }
 }

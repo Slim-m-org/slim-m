@@ -428,7 +428,7 @@ A webhook can post text and bounded embeds, and cannot read, edit, delete, uploa
 ## Bots
 
 A bot is an account with a token, made in Space settings under Bots; it needs MANAGE_SERVER.
-The token (`slimbot_...`) is shown once.
+The token (`slimbot_...`) is shown once, together with the same token in the shape a bot written for Discord expects.
 A new bot holds what `@everyone` holds and nothing more, and you grant the rest through roles like any member, including administrator.
 So treat a bot token like an admin password if the bot holds a powerful role.
 If one leaks, revoke the bot: its WebSocket closes and its next request returns 401 immediately.

@@ -1,0 +1,81 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!: EmojiId\", e.name AS \"name!\",\n                      e.sha256 AS \"sha256!\", e.uploader_id AS \"uploader_id?: UserId\",\n                      e.created_at AS \"created_at!\",\n                      a.content_type = 'image/gif' AS \"animated!: bool\"\n               FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256\n               ORDER BY e.created_at ASC, e.rowid ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: EmojiId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "sha256!",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "name": "uploader_id?: UserId",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "uploader_id"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "animated!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "ce6f7238b873ed3dbb115d356c024a16be49942734e38f135585deb34e74684f"
+}

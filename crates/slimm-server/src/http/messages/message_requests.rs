@@ -72,6 +72,13 @@ pub(super) struct EditRequest {
     /// empty and `embeds` absent. An edit without one makes it an ordinary message.
     #[serde(default)]
     pub(super) layout: Option<Vec<Piece>>,
+    /// Every file the message is to have, in order; honoured like `embeds`. See
+    /// [`super::message_files`].
+    #[serde(default)]
+    pub(super) attachment_ids: Option<Vec<String>>,
+    /// Which of the new ones are behind a spoiler.
+    #[serde(default)]
+    pub(super) spoiler_attachment_ids: Vec<String>,
 }
 
 #[derive(Deserialize)]

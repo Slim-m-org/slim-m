@@ -63,17 +63,21 @@ class Bot {
 
 /// A freshly created bot, and the only time its token is ever legible.
 class NewBot {
-  const NewBot({required this.bot, required this.token});
+  const NewBot({required this.bot, required this.token, this.discordToken});
 
   factory NewBot.fromJson(Map<String, dynamic> json) => NewBot(
         bot: Bot.fromJson(json['bot'] as Map<String, dynamic>),
         token: json['token'] as String,
+        discordToken: json['discord_token'] as String?,
       );
 
   final Bot bot;
 
   /// Shown once and unrecoverable afterwards: the server stores only a hash.
   final String token;
+
+  /// The same token in Discord's shape, for a bot written for Discord. Null from an older server.
+  final String? discordToken;
 }
 
 /// Bots: provisioning, listing and revoking, the `bots` tag.

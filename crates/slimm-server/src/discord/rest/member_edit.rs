@@ -74,7 +74,7 @@ const CLOCK_SLACK_MS: i64 = 60_000;
 
 /// Several changes in one request are made one after another; a refusal leaves those before it.
 pub(super) async fn edit(
-    caller: Caller,
+    mut caller: Caller,
     At((guild, user)): At<(Snowflake, Snowflake)>,
     request: Request,
 ) -> Answer<Json<Member>> {
@@ -87,9 +87,11 @@ pub(super) async fn edit(
     }
     if let Some(nick) = &change.nick {
         rename(&caller, user, nick.as_deref()).await?;
+        caller.has_paid();
     }
     if let Some(seconds) = timeout {
         silence(&caller, user, seconds).await?;
+        caller.has_paid();
     }
     let voice = VoiceChange {
         mute: change.mute,

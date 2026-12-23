@@ -52,6 +52,7 @@ impl View {
             user,
             require_colons: true,
             available: true,
+            animated: emoji.animated,
             ..Emoji::default()
         })
     }
@@ -80,7 +81,7 @@ impl View {
             Some(emoji) => Ok(PartialEmoji::custom(
                 self.emoji_id(emoji).await?,
                 &*emoji.name,
-                false,
+                emoji.animated,
             )),
             None => Ok(PartialEmoji::unicode(name.unwrap_or(key))),
         }

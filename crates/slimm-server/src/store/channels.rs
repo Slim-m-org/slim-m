@@ -12,6 +12,7 @@ use self::channel_row::ChannelRow;
 use super::{Channel, Store, now_ms};
 use crate::ids::ChannelId;
 
+pub(super) mod channel_beginning;
 pub(super) mod channel_create;
 pub(super) mod channel_discard;
 pub(super) mod channel_notification_prefs;
@@ -58,7 +59,8 @@ impl Store {
                       user_limit AS "user_limit!: i64",
                       room_owner_id AS "room_owner_id: crate::ids::UserId",
                       room_lobby_id AS "room_lobby_id: ChannelId",
-                      room_locked AS "room_locked!: bool"
+                      room_locked AS "room_locked!: bool",
+                      private_under AS "private_under: ChannelId"
                FROM channels WHERE id = ? AND deleted_at IS NULL"#,
             id
         )
@@ -226,11 +228,11 @@ impl Store {
         let affected = sqlx::query!(
             "UPDATE channels SET deleted_at = ?
              WHERE id = ? AND deleted_at IS NULL AND kind != 'dm'
-               AND (parent_message_id IS NOT NULL
+               AND (parent_message_id IS NOT NULL OR private_under IS NOT NULL
                     OR room_owner_id IS NOT NULL OR room_lobby_id IS NOT NULL
                     OR (SELECT COUNT(*) FROM channels
                         WHERE deleted_at IS NULL AND kind != 'dm'
-                          AND parent_message_id IS NULL
+                          AND parent_message_id IS NULL AND private_under IS NULL
                           AND room_owner_id IS NULL AND room_lobby_id IS NULL) > 1)",
             now,
             id

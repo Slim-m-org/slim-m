@@ -85,6 +85,11 @@ class _Describer {
     return name == null ? 'an emoji' : ':$name:';
   }
 
+  String _emojiRename() {
+    final name = change.detail['name'];
+    return name is String ? 'renamed an emoji to :$name:' : 'renamed an emoji';
+  }
+
   String _user() {
     final id = _target;
     return (id == null ? null : names.users[id]) ?? 'a member';
@@ -113,6 +118,13 @@ class _Describer {
     return prefix is String
         ? 'changed the prefix of ${_user()} to $prefix'
         : 'changed the prefix of ${_user()}';
+  }
+
+  String _privateThread() {
+    final name = _name(names.channels);
+    return name == null
+        ? 'started a private thread'
+        : 'started the private thread $name';
   }
 
   bool get _onlyName {
@@ -172,6 +184,8 @@ class _Describer {
     'channel.overwrites' => 'changed permissions on ${_channel()}',
     'channel.overwrites_sync' =>
       'synced permissions on ${_channel()} with its category',
+    'channel.private_thread' => _privateThread(),
+    'channel.thread_lock' => 'locked or unlocked ${_channel()}',
     'channel.overwrite_set' => 'set a permission override on ${_channel()}',
     'channel.overwrite_clear' =>
       'cleared a permission override on ${_channel()}',
@@ -187,6 +201,7 @@ class _Describer {
       _target == null ? 'revoked an invite' : 'revoked invite $_target',
     'emoji.create' => 'added ${_emoji()}',
     'emoji.bulk_create' => 'added several emoji',
+    'emoji.rename' => _emojiRename(),
     'emoji.delete' => 'deleted ${_emoji()}',
     'soundboard.create' => 'added a soundboard clip',
     'soundboard.rename' => _soundClipUpdate(),

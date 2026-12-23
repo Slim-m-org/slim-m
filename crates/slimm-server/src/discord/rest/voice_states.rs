@@ -2,18 +2,26 @@
 //! Who is in a call, and moving, putting out, muting and deafening them.
 
 use axum::http::{Method, StatusCode};
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde_json::{Value, json};
-use slimm_discord::error;
+use slimm_discord::channel::VOICE;
+use slimm_discord::error::{self, FieldErrors};
+use slimm_discord::guild::REGION;
 use slimm_discord::ids::Snowflake;
 
 use super::caller::{At, Caller};
+use super::spot::Spot;
 use crate::discord::Discord;
+use crate::discord::channel_extras::ChannelExtras;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::ids::UserId;
+use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::VoiceSilence;
+
+const STATUS_MAX: usize = 500;
 
 pub(super) fn routes() -> Router<Discord> {
     Router::new()
@@ -27,12 +35,49 @@ pub(super) fn routes() -> Router<Discord> {
             "/guilds/{guild}/voice-states/{user}",
             get(one).patch(no_stages),
         )
+        .route("/channels/{channel}/voice-status", put(status))
+}
+
+#[derive(Deserialize)]
+struct Status {
+    status: Option<String>,
+}
+
+/// The line people see under a voice channel there is the channel's topic here.
+async fn status(
+    caller: Caller,
+    At(id): At<Snowflake>,
+    Json(wanted): Json<Status>,
+) -> Answer<StatusCode> {
+    let spot = Spot::at(&caller, id).await?;
+    let line = wanted.status.unwrap_or_default();
+    let mut wrong = FieldErrors::default();
+    wrong.length("status", &line, 0, STATUS_MAX);
+    wrong.done()?;
+    let (store, bot) = (caller.view.store(), caller.view.bot());
+    let held = match &spot {
+        Spot::Channel(channel) => store.permissions_in_channel(bot, channel.id).await?,
+        _ => Permissions::NONE,
+    };
+    if !held.contains(Permissions::MANAGE_CHANNELS) {
+        caller.charge(Class::Write)?;
+        return Err(error::MISSING_PERMISSIONS.into());
+    }
+    if spot.show(&caller.view).await?.kind != VOICE {
+        caller.charge(Class::Write)?;
+        return Err(error::WRONG_CHANNEL_TYPE.into());
+    }
+    let body = json!({"topic": ChannelExtras::default().keep_topic(&line)});
+    let place = spot.address();
+    let done = caller.native.done(Method::PATCH, &place, Some(&body));
+    done.await.or_unknown(error::UNKNOWN_CHANNEL)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Calls run on this server alone, which is the one region there is.
 fn region() -> Json<Value> {
     Json(json!([{
-        "id": "slim-m", "name": "This server",
+        "id": REGION, "name": "This server",
         "optimal": true, "custom": true, "deprecated": false,
     }]))
 }
@@ -108,20 +153,23 @@ pub(super) async fn change(caller: &Caller, user: UserId, wanted: &VoiceChange) 
         done.or_unknown(error::UNKNOWN_MEMBER)?;
     }
     let path = format!("/channels/{from}/voice/participants/{user}");
+    // Free after a silence, which was paid for.
+    let native = match is_silence {
+        true => caller.native.lookup(),
+        false => caller.native.clone(),
+    };
     match (wanted.channel, to) {
         (None, _) => Ok(()),
         (Some(_), Some(to)) if to == from => Ok(()),
         (Some(_), Some(to)) => {
             let body = json!({"to_channel_id": to.to_string()});
-            let done = caller
-                .native
+            let done = native
                 .done(Method::POST, &format!("{path}/move"), Some(&body))
                 .await;
             Ok(done?)
         }
         (Some(_), None) => {
-            let done = caller
-                .native
+            let done = native
                 .done(Method::POST, &format!("{path}/kick"), None::<&()>)
                 .await;
             Ok(done?)

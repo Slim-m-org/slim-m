@@ -7,11 +7,12 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 use slimm_discord::attachment::Attachment;
 use slimm_discord::emoji::Reaction;
-use slimm_discord::ids::Snowflake;
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::interaction;
 use slimm_discord::message::{
-    FLAG_COMPONENTS_V2, FLAG_HAS_THREAD, FLAG_VOICE_MESSAGE, Message as WireMessage, Reference,
-    TYPE_CHAT_INPUT_COMMAND, TYPE_CONTEXT_MENU_COMMAND, TYPE_DEFAULT, TYPE_REPLY,
+    FLAG_COMPONENTS_V2, FLAG_HAS_THREAD, FLAG_SUPPRESS_EMBEDS, FLAG_VOICE_MESSAGE,
+    Message as WireMessage, Reference, TYPE_CHAT_INPUT_COMMAND, TYPE_CONTEXT_MENU_COMMAND,
+    TYPE_DEFAULT, TYPE_REPLY,
 };
 use slimm_discord::text::{DiscordNames, NativeToken, scan_native, to_discord};
 use slimm_discord::time::{iso, iso_opt};
@@ -21,7 +22,7 @@ use uuid::Uuid;
 use super::View;
 use super::people::deleted_user;
 use crate::discord::cdn;
-use crate::discord::extras::{Extras, InteractionExtra};
+use crate::discord::extras::{Extras, InteractionExtra, WebhookExtra};
 use crate::discord::native::dto::{Attachment as NativeFile, Message};
 use crate::ids::{ChannelId, MessageId, RoleId, UserId};
 use crate::permissions::Permissions;
@@ -180,12 +181,10 @@ impl View {
             }
         }
         if emoji {
-            let known = self.emoji_names().await?;
-            names.emoji.extend(
-                known
-                    .into_iter()
-                    .map(|(id, name)| (name.to_lowercase(), (id, false))),
-            );
+            for emoji in self.custom_emoji().await? {
+                let known = (self.emoji_id(emoji).await?, emoji.animated);
+                names.emoji.insert(emoji.name.to_lowercase(), known);
+            }
         }
         Ok(names)
     }
@@ -199,7 +198,11 @@ impl View {
             Some(sent) => sent.to_owned(),
             None => to_discord(&message.content, &page.names),
         };
-        let author = self.author(message).await?;
+        let through = extras.webhook.as_ref();
+        let author = match through {
+            Some(webhook) => self.hook_user(webhook).await?,
+            None => self.author(message).await?,
+        };
         let files: Vec<Attachment> = message
             .attachments
             .iter()
@@ -224,7 +227,10 @@ impl View {
             pinned: page.pinned.contains(&id),
             components: super::components::components(message.components.clone(), &extras),
             flags: extras.flags,
-            poll: message.poll.as_ref().map(super::polls::poll),
+            poll: message
+                .poll
+                .as_ref()
+                .map(|poll| super::polls::poll(poll, &extras.poll)),
             nonce: extras.nonce.clone(),
             kind: TYPE_DEFAULT,
             content,
@@ -245,8 +251,14 @@ impl View {
                 None => wire.flags &= !FLAG_COMPONENTS_V2,
             }
         }
-        if self.is_webhook(message).await? {
+        if through.is_some() || self.is_webhook(message).await? {
             wire.webhook_id = Some(wire.author.id);
+        }
+        if let (Some(_), Some(bot)) = (through, message.author_id) {
+            wire.application_id = Some(self.ids().user(UserId(bot)).await?);
+        }
+        if message.link_previews_removed {
+            wire.flags |= FLAG_SUPPRESS_EMBEDS;
         }
         if message.attachments.iter().any(|file| file.voice) {
             wire.flags |= FLAG_VOICE_MESSAGE;
@@ -270,6 +282,14 @@ impl View {
         if let Some(name) = &message.webhook_username {
             user.username.clone_from(name);
         }
+        Ok(user)
+    }
+
+    /// Who a message posted through a bot's webhook is by, as Discord shows it.
+    pub(crate) async fn hook_user(&self, webhook: &WebhookExtra) -> anyhow::Result<User> {
+        let id = self.ids().out(Kind::Webhook, webhook.id).await?;
+        let mut user = User::new(id, webhook.name.clone());
+        user.bot = true;
         Ok(user)
     }
 
@@ -328,7 +348,7 @@ impl View {
         cause: &InteractionExtra,
         wire: &mut WireMessage,
     ) -> anyhow::Result<()> {
-        wire.application_id = Some(wire.author.id);
+        wire.application_id.get_or_insert(wire.author.id);
         let mut metadata = self.cause(cause).await?;
         if let Some(origin) = &cause.origin {
             metadata["triggering_interaction_metadata"] = self.cause(origin).await?;
