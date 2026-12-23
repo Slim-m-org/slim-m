@@ -113,11 +113,11 @@ void main() {
     );
     expect(find.text('All 3'), findsOneWidget);
     expect(find.textContaining('about 8 minutes or longer'), findsOneWidget);
-    expect(find.textContaining('administrators only'), findsOneWidget);
+    expect(find.textContaining('They will not see it here'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('move-server-channels')));
     await settle(tester);
-    expect(find.text('900 messages, administrators only'), findsOneWidget);
+    expect(find.text('900 messages, not for everyone'), findsOneWidget);
     expect(find.text('Not counted'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Copy general'));
     await tester.tap(find.bySemanticsLabel('Copy photos'));

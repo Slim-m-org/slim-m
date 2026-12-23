@@ -21,13 +21,13 @@ import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
 
 class MoveServerRemoval extends StatelessWidget {
-  const MoveServerRemoval(this.import, {super.key});
+  const MoveServerRemoval(this.copied, {super.key});
 
-  final api.DiscordImport import;
+  final api.DiscordImportCopied copied;
 
   @override
   Widget build(BuildContext context) => SettingsDangerCard(
-    title: 'Remove the copy',
+    title: 'Remove the copy of ${copied.guildName}',
     message: 'Takes out what was copied and keeps what members wrote here.',
     action: AppButton(
       label: 'Remove...',
@@ -36,7 +36,7 @@ class MoveServerRemoval extends StatelessWidget {
       onPressed: () => unawaited(
         showAppSheet<void>(
           context,
-          builder: (_) => _RemovalSheet(import.guildName!),
+          builder: (_) => _RemovalSheet(copied.guildName),
         ),
       ),
     ),
@@ -71,10 +71,9 @@ class _RemovalSheetState extends ConsumerState<_RemovalSheet>
   final _name = TextEditingController();
   bool _busy = false;
 
-  late final _asked = typeableName(widget.guildName);
+  late final _asked = removalPhrase(widget.guildName);
 
-  bool get _matches =>
-      typeableName(_name.text).toLowerCase() == _asked.toLowerCase();
+  bool get _matches => confirmsRemoval(_name.text, _asked);
 
   @override
   void dispose() {
@@ -121,7 +120,7 @@ class _RemovalSheetState extends ConsumerState<_RemovalSheet>
             key: const Key('move-server-removal-name'),
             controller: _name,
             autocorrect: false,
-            semanticLabel: 'Name of the server',
+            semanticLabel: 'Type $_asked to confirm',
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => unawaited(_remove()),
           ),

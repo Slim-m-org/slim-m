@@ -59,6 +59,11 @@ const channelsJson = [
   {'id': '3', 'name': 'hangout', 'kind': 'voice', 'category': 'Town'},
 ];
 
+Map<String, dynamic> copiedJson({
+  String name = 'Harbour',
+  bool people = true,
+}) => {'guild_id': '9', 'guild_name': name, 'has_people': people};
+
 Map<String, dynamic> removalJson({int? finishedAt}) => {
   'guild_name': 'Harbour',
   'started_at': 1,
@@ -76,6 +81,13 @@ Map<String, dynamic> removalJson({int? finishedAt}) => {
 class MoveWorld {
   Map<String, dynamic>? import;
   Map<String, dynamic>? removal;
+
+  /// What of Discord is here, whatever the newest import is about.
+  Map<String, dynamic>? copied;
+  List<Map<String, dynamic>> gone = [];
+
+  /// Answers the next read with this status instead.
+  int? readFault;
   List<Map<String, dynamic>> heldBack = [];
   bool namesShown = true;
 
@@ -99,11 +111,17 @@ class MoveWorld {
     if (!knows) return jsonHttpResponse({'error': 'not found'}, 404);
     if (call == 'GET /discord-import') {
       reads++;
+      if (readFault case final status?) {
+        readFault = null;
+        return jsonHttpResponse({'error': 'fault'}, status);
+      }
       return jsonHttpResponse({
         'names_shown': namesShown,
         'import': import,
         'held_back': heldBack,
         'removal': removal,
+        'copied': copied,
+        'gone': gone,
       });
     }
     if (call == 'GET /discord-import/channels') {
@@ -124,6 +142,7 @@ class MoveWorld {
         path.contains('/roles') ||
         path.contains('/people/') ||
         path.endsWith('/names') ||
+        path.contains('/gone/') ||
         path.endsWith('/removal');
     return empty ? http.Response('', 204) : jsonHttpResponse(import);
   }
@@ -148,10 +167,13 @@ Future<MoveWorld> pumpMoveServer(
   void Function(MoveWorld world) arrange, {
   bool owner = true,
   Size size = const Size(900, 2400),
+  double textScale = 1,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final world = MoveWorld();
   arrange(world);
   await tester.pumpWidget(

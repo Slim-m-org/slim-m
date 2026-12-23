@@ -49,12 +49,46 @@ String phaseWords(String phase) => switch (phase) {
   _ => 'Copying.',
 };
 
-/// [name] without what a keyboard may not have, such as an emoji; the whole
-/// name when nothing else is in it.
-String typeableName(String name) {
-  final words = name
-      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}\p{P}\s]', unicode: true), ' ')
+/// Letters no keyboard types: small capitals, raised ones, full width and
+/// mathematical letters, and an accent stored apart from its letter.
+final _styled = RegExp(
+  r'[\u0250-\u036F\u1D00-\u1DBF\u2070-\u209F\u2100-\u214F\uA720-\uA7FF'
+  r'\uFF00-\uFFEF\u{1D400}-\u{1D7FF}]',
+  unicode: true,
+);
+
+final _curly = {
+  RegExp('[\u2018\u2019\u00B4`]'): "'",
+  RegExp('[\u201C\u201D\u201E]'): '"',
+  RegExp('[\u2010-\u2015]'): '-',
+};
+
+/// What is compared: the letters and digits alone. The rest differs between
+/// keyboards, and some of it cannot be seen.
+String _bare(String text) => foldMarks(
+  text,
+).replaceAll(RegExp(r'[^\p{L}\p{Nd}]', unicode: true), '').toLowerCase();
+
+/// The word for a name that nobody could type.
+const String removalWord = 'remove';
+
+/// What somebody has to type before the copy of [name] goes: the name as a
+/// keyboard has it, or [removalWord].
+String removalPhrase(String name) {
+  if (_bare(name).isEmpty || _styled.hasMatch(name)) return removalWord;
+  var shown = name.replaceAll(
+    RegExp(r'[\uFE00-\uFE0F\u20E3\u200B-\u200F]'),
+    '',
+  );
+  for (final MapEntry(key: curly, value: plain) in _curly.entries) {
+    shown = shown.replaceAll(curly, plain);
+  }
+  return shown
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{Nd}\x20-\x7E]', unicode: true), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  return words.isEmpty ? name.trim() : words;
 }
+
+/// Whether [typed] is [phrase], whatever its capitals and signs.
+bool confirmsRemoval(String typed, String phrase) =>
+    _bare(typed) == _bare(phrase);

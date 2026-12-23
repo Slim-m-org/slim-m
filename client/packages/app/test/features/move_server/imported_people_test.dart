@@ -18,10 +18,12 @@ import 'package:slimm_app/src/features/settings/widgets/connections_section.dart
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/server_info.dart';
+import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
-import 'move_server_harness.dart' show settle;
+import 'move_server_harness.dart' show helpers, settle;
 
 const _copied = api.UserProfile(
   id: 'u9',
@@ -38,6 +40,7 @@ Future<List<_Request>> _pump(
   Widget Function(BuildContext context) body, {
   int permissions = 0,
   bool codes = true,
+  bool discordSignIn = true,
   http.Response Function(String path)? answer,
 }) async {
   tester.view.physicalSize = const Size(500, 1000);
@@ -49,8 +52,19 @@ Future<List<_Request>> _pump(
       overrides: [
         myPermissionsProvider.overrideWithValue(permissions),
         membersProvider.overrideWith((ref) async => const []),
-        rolesProvider.overrideWith((ref) async => const []),
+        rolesProvider.overrideWith((ref) async => [helpers]),
+        roleLadderProvider.overrideWithValue(
+          RoleLadder(permissions: permissions, isOwner: permissions != 0),
+        ),
         claimCodesOfferedProvider.overrideWithValue(codes),
+        serverInfoProvider.overrideWith(
+          (ref) async => api.Version(
+            name: 'slim-m',
+            version: '1',
+            protocol: 1,
+            discordLinkEnabled: discordSignIn,
+          ),
+        ),
         apiProvider.overrideWith((ref) {
           final client = testApi((request) async {
             final path = request.url.path;
@@ -81,12 +95,15 @@ Future<List<_Request>> _pump(
   return requests;
 }
 
-Widget _card(BuildContext context) => MemberProfileBody(
-  profile: _copied,
-  compact: false,
-  host: context,
-  onDone: () {},
-);
+Widget _card(BuildContext context) => _cardOf(_copied)(context);
+
+Widget Function(BuildContext context) _cardOf(api.UserProfile profile) =>
+    (context) => MemberProfileBody(
+      profile: profile,
+      compact: false,
+      host: context,
+      onDone: () {},
+    );
 
 void main() {
   testWidgets('the card offers no message, call or moderation', (tester) async {
@@ -113,8 +130,74 @@ void main() {
     expect(find.text('Remove what they wrote...'), findsOneWidget);
   });
 
+  testWidgets('a bot or webhook from Discord has nobody to claim it', (
+    tester,
+  ) async {
+    for (final (what, profile) in [
+      (
+        'bot',
+        const api.UserProfile(
+          id: 'u8',
+          username: 'b',
+          displayName: 'B',
+          createdAt: 1,
+          isImported: true,
+          isBot: true,
+        ),
+      ),
+      (
+        'webhook',
+        const api.UserProfile(
+          id: 'u7',
+          username: 'w',
+          displayName: 'W',
+          createdAt: 1,
+          isImported: true,
+          isWebhook: true,
+        ),
+      ),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, _cardOf(profile), permissions: Perm.all);
+      expect(find.textContaining('A $what on Discord'), findsOneWidget);
+      expect(find.text('Code to claim this account...'), findsNothing);
+      expect(find.text('Remove what they wrote...'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the roles of a copied person are not edited', (tester) async {
+    const here = api.UserProfile(
+      id: 'u5',
+      username: 'x',
+      displayName: 'X',
+      createdAt: 1,
+    );
+    final edit = find.bySemanticsLabel(RegExp('^Roles for '));
+    await _pump(tester, _cardOf(here), permissions: Perm.all);
+    expect(edit, findsOneWidget, reason: 'the same card of a member');
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, _card, permissions: Perm.all);
+    expect(edit, findsNothing);
+  });
+
+  testWidgets('without Discord sign-in an administrator is the way', (
+    tester,
+  ) async {
+    await _pump(tester, _card, discordSignIn: false);
+    expect(find.textContaining('ask an administrator'), findsOneWidget);
+    expect(find.textContaining('link Discord'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, _card);
+    expect(find.textContaining('link Discord'), findsOneWidget);
+  });
+
   testWidgets('removing what they wrote asks first', (tester) async {
     final requests = await _pump(tester, _card, permissions: Perm.all);
+    await tester.tap(find.text('Remove what they wrote...'));
+    await settle(tester);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(requests, isEmpty, reason: 'only asked');
     await tester.tap(find.text('Remove what they wrote...'));
     await settle(tester);
     expect(requests, isEmpty);

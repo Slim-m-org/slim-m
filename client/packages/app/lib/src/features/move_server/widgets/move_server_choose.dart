@@ -42,6 +42,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   /// The channels left out; what Discord adds meanwhile is copied.
   final _without = <String>{};
   bool _busy = false;
+  bool _cancelling = false;
 
   Future<void> _start(List<api.DiscordImportChannel> channels) async {
     setState(() => _busy = true);
@@ -69,10 +70,14 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _cancel() => guard(
-    whatFailed: 'cancel the copy',
-    action: ref.read(moveServerActionsProvider).cancel,
-  );
+  Future<void> _cancel() async {
+    setState(() => _cancelling = true);
+    await guard(
+      whatFailed: 'cancel the copy',
+      action: ref.read(moveServerActionsProvider).cancel,
+    );
+    if (mounted) setState(() => _cancelling = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -125,8 +130,9 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       ),
       if (hidden > 0)
         SettingsInfoLine(
-          '${countOf(hidden, 'channel', 'channels')} will be open to '
-          'administrators only: on Discord somebody cannot read the history.',
+          'Some people cannot read the history of '
+          '${countOf(hidden, 'channel', 'channels')} on Discord. They will not '
+          'see ${hidden == 1 ? 'it' : 'them'} here.',
           warn: true,
         ),
     ];
@@ -187,11 +193,11 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     required bool counted,
   }) {
     final messages = channel.messages;
-    if (!counted) return channel.historyHidden ? 'Administrators only' : null;
+    if (!counted) return channel.historyHidden ? 'Not for everyone' : null;
     final count = messages == null
         ? 'Not counted'
         : countOf(messages, 'message', 'messages');
-    return channel.historyHidden ? '$count, administrators only' : count;
+    return channel.historyHidden ? '$count, not for everyone' : count;
   }
 
   Widget _optionsCard() => SettingsSectionCard(
@@ -271,12 +277,13 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                   label: 'Start copying',
                   variant: AppButtonVariant.primary,
                   busy: _busy,
-                  disabled: nothing,
+                  disabled: nothing || _cancelling,
                   onPressed: () => unawaited(_start(list!)),
                 ),
                 AppButton(
                   label: 'Cancel',
                   variant: AppButtonVariant.ghost,
+                  busy: _cancelling,
                   disabled: _busy,
                   onPressed: () => unawaited(_cancel()),
                 ),

@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
+import '../../../providers/server_info.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_moderation_error.dart';
@@ -32,6 +33,18 @@ class ImportedMemberSection extends ConsumerWidget {
   final BuildContext host;
   final VoidCallback onDone;
 
+  bool get _isPerson => !profile.isBot && !profile.isWebhook;
+
+  /// [signIn] when this server lets people link their Discord account.
+  String _about({required bool signIn}) {
+    if (!_isPerson) {
+      final what = profile.isBot ? 'bot' : 'webhook';
+      return 'A $what on Discord. What it wrote came with the copy.';
+    }
+    return 'Wrote on Discord and has not joined yet. If this is you, '
+        '${signIn ? 'link Discord under Settings, Connections' : 'ask an administrator'}.';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -48,10 +61,12 @@ class ImportedMemberSection extends ConsumerWidget {
             vertical: AppSpacing.s12,
           ),
           child: Text(
-            profile.isBot
-                ? 'A bot on Discord. What it wrote came with the copy.'
-                : 'Wrote on Discord and has not joined yet. If this is you, '
-                      'link Discord under Settings, Connections.',
+            _about(
+              signIn: switch (ref.watch(serverInfoProvider).valueOrNull) {
+                final server? => server.discordLinkEnabled ?? false,
+                null => true,
+              },
+            ),
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
         ),
@@ -60,7 +75,7 @@ class ImportedMemberSection extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Column(
               children: [
-                if (!profile.isBot && ref.watch(claimCodesOfferedProvider))
+                if (_isPerson && ref.watch(claimCodesOfferedProvider))
                   AppMenuItem(
                     label: 'Code to claim this account...',
                     leading: AppIcons.resetCode,

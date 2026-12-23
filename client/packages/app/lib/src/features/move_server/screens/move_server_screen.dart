@@ -18,6 +18,7 @@ import '../providers/move_server.dart';
 import '../widgets/move_server_begin.dart';
 import '../widgets/move_server_choose.dart';
 import '../widgets/move_server_consent.dart';
+import '../widgets/move_server_gone.dart';
 import '../widgets/move_server_outcome.dart';
 import '../widgets/move_server_people.dart';
 import '../widgets/move_server_progress.dart';
@@ -98,6 +99,7 @@ class _States extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (overview.gone.isNotEmpty) MoveServerGone(overview.gone),
         ...switch (import?.state) {
           api.DiscordImportState.waiting => [MoveServerConsent(import!)],
           api.DiscordImportState.ready => [
@@ -115,16 +117,12 @@ class _States extends StatelessWidget {
             MoveServerBegin(again: import != null),
           ],
         },
-        if (import != null && _hasPeople(import)) ...[
-          MoveServerNames(shown: overview.namesShown),
-          if (import.state.isOver) MoveServerRemoval(import),
+        // The server that is here, which the newest copy need not be about.
+        if (overview.copied case final copied?) ...[
+          if (copied.hasPeople) MoveServerNames(shown: overview.namesShown),
+          if (import == null || import.state.isOver) MoveServerRemoval(copied),
         ],
       ],
     );
   }
-
-  bool _hasPeople(api.DiscordImport import) =>
-      import.guildName != null &&
-      import.state != api.DiscordImportState.waiting &&
-      import.state != api.DiscordImportState.ready;
 }

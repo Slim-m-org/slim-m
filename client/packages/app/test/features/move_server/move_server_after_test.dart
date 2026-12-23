@@ -96,6 +96,7 @@ void main() {
     final world = await pumpMoveServer(tester, (world) {
       world
         ..import = _done()
+        ..copied = copiedJson()
         ..refusal = (500, 'no');
     });
     final names = find.bySemanticsLabel(
@@ -111,7 +112,9 @@ void main() {
   testWidgets('a copy goes only after its name is typed', (tester) async {
     final world = await pumpMoveServer(
       tester,
-      (world) => world.import = _done(),
+      (world) => world
+        ..import = _done()
+        ..copied = copiedJson(),
     );
     await tester.tap(find.text('Remove...'));
     await settle(tester);
@@ -119,6 +122,15 @@ void main() {
     await tester.tap(find.text('Remove the copy').last);
     await settle(tester);
     expect(world.writes, isEmpty);
+    await tester.enterText(
+      find.byKey(const Key('move-server-removal-name')),
+      'Harbou',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Remove the copy').last);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(world.writes, isEmpty, reason: 'that is not its name');
 
     world.onWrite = (_) => world.removal = removalJson();
     await tester.enterText(
@@ -136,6 +148,7 @@ void main() {
 
     world
       ..import = null
+      ..copied = null
       ..removal = removalJson(finishedAt: 2);
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
@@ -149,14 +162,133 @@ void main() {
     for (final kind in ['no_access', 'count', 'bans', 'rule_rights']) {
       expect(reportGroupOf(kind), isNot(ReportGroup.other));
     }
+    expect(reportGroupOf('no_room'), ReportGroup.missing);
+    expect(reportGroupOf('channel_gone'), ReportGroup.gone);
+    expect(reportGroupOf('thread_hidden'), ReportGroup.unseen);
+    expect(ReportGroup.repaired.hint, 'Nothing to do.');
     expect(reportGroupOf('tomorrow'), ReportGroup.other);
   });
 
-  test('the name to type leaves out what no keyboard has', () {
-    expect(typeableName('Made-up Server \u{2728}'), 'Made-up Server');
-    expect(typeableName("\u{1F3B2} Tom's  Café #2"), "Tom's Café #2");
-    expect(typeableName('\u{65E5}\u{672C}'), '\u{65E5}\u{672C}');
-    expect(typeableName(' \u{2728} '), '\u{2728}');
+  testWidgets('what is here can be removed whatever the newest copy was', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(tester, (world) {
+      world
+        ..import = importJson('cancelled', {'guild_name': 'Other'})
+        ..copied = copiedJson();
+    });
+    expect(find.text('Show their names'), findsOneWidget);
+    await tester.tap(find.text('Remove...'));
+    await settle(tester);
+    expect(find.text('Type Harbour to confirm'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('move-server-removal-name')),
+      'harbour',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Remove the copy').last);
+    await settle(tester);
+    expectWrite(world, 'POST /discord-import/removal', {
+      'guild_name': 'Harbour',
+    });
+  });
+
+  for (final state in ['waiting', 'ready', 'running', 'paused']) {
+    testWidgets('no copy is removed while another is $state', (tester) async {
+      await pumpMoveServer(
+        tester,
+        (world) => world
+          ..import = importJson(state)
+          ..copied = copiedJson(),
+      );
+      expect(find.text('Show their names'), findsOneWidget);
+      expect(find.text('Remove...'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('with nobody left to hide, the names are not asked about', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = _done()
+        ..copied = copiedJson(people: false),
+    );
+    expect(find.text('Show their names'), findsNothing);
+    expect(find.text('Remove...'), findsOneWidget);
+  });
+
+  testWidgets('what is gone on Discord is kept, or deleted after a question', (
+    tester,
+  ) async {
+    Map<String, dynamic> gone(String id, String name, {bool going = false}) => {
+      'channel_id': id,
+      'name': name,
+      'is_deleted': id == 'c1',
+      'messages': 1204,
+      'is_deleting': going,
+    };
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = _done()
+        ..gone = [gone('c1', 'old'), gone('c2', 'quiet')],
+    );
+    expect(find.text('Deleted on Discord, 1,204 messages here.'), findsOne);
+    expect(find.text('Empty on Discord, 1,204 messages here.'), findsOne);
+
+    world.onWrite = (_) => world.gone = [gone('c1', 'old')];
+    await tester.tap(find.bySemanticsLabel('Keep the copy of quiet'));
+    await settle(tester);
+    expectWrite(world, 'POST /discord-import/gone/c2', {'delete': false});
+    expect(find.text('quiet'), findsNothing);
+
+    final delete = find.bySemanticsLabel('Delete the copy of old');
+    await tester.tap(delete);
+    await settle(tester);
+    expect(find.textContaining('What members wrote here stays'), findsOne);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(world.writes, hasLength(1), reason: 'only asked');
+
+    world.onWrite = (_) => world.gone = [gone('c1', 'old', going: true)];
+    await tester.tap(delete);
+    await settle(tester);
+    await tester.tap(find.text('Delete for good'));
+    await settle(tester);
+    expectWrite(world, 'POST /discord-import/gone/c1', {'delete': true}, of: 2);
+    expect(find.text('Being deleted here.'), findsOneWidget);
+    expect(delete, findsNothing);
+
+    world.gone = [];
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.text('old'), findsNothing, reason: 'it was asked again');
+  });
+
+  test('any name can be confirmed with an ordinary keyboard', () {
+    for (final (name, shown, typed) in [
+      ('\u2694\uFE0F Harbour', 'Harbour', 'harbour'),
+      ('I \u2764\uFE0F Tea', 'I Tea', 'i tea'),
+      ('Top 1\uFE0F\u20E3', 'Top 1', 'Top 1'),
+      ('Bob\u2019s Den', "Bob's Den", 'Bob\u2019s Den'),
+      ('Bob\u2019s Den', "Bob's Den", "bob's den"),
+      ('\u3010Nova\u3011', 'Nova', 'Nova'),
+      ('Caf\u00E9 #2', 'Caf\u00E9 #2', 'caf\u00E9 2'),
+      ('Cafe\u0301', removalWord, 'remove'),
+      ('\u65E5\u672C', '\u65E5\u672C', '\u65E5\u672C'),
+      ('\u{1D4D7}\u{1D4EA}\u{1D4FB}', removalWord, 'Remove'),
+      ('\u029C\u1D00\u0280', removalWord, 'remove'),
+      (' \u2728 ', removalWord, 'remove'),
+      ('...', removalWord, 'remove'),
+    ]) {
+      expect(removalPhrase(name), shown);
+      expect(confirmsRemoval(typed, removalPhrase(name)), isTrue, reason: name);
+      expect(confirmsRemoval('', removalPhrase(name)), isFalse);
+      expect(confirmsRemoval('${typed}x', removalPhrase(name)), isFalse);
+    }
   });
 
   test('a difference reads as words, not as the server names things', () {
@@ -180,6 +312,18 @@ void main() {
       title: '2 banned people cannot claim.',
       detail: null,
     ));
+    expect(
+      line('not_read', 'auto-moderation/rules', 'refused').title,
+      'AutoMod rules',
+    );
+    expect(line('not_read', 'members', 'pins'), (
+      title: 'members',
+      detail: 'Its messages are here, its pins are not.',
+    ));
+    expect(
+      line('time_moved', 'messages', 'were said before').title,
+      'Messages with a later time',
+    );
     expect(line('role_rights', 'Helpers', 'read message history'), (
       title: 'Helpers',
       detail:

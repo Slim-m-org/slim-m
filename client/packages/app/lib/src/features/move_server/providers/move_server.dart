@@ -44,6 +44,11 @@ final discordImportProvider =
         if (poll.changing) again(interval);
         return overview;
       } on NotFoundException catch (error, stack) {
+        // A copy went on here a moment ago, so this is a fault on the way.
+        if (poll.changing) {
+          again(interval * 5);
+          rethrow;
+        }
         AppLog.swallowed(
           LogTag.ui,
           'This server cannot copy from Discord',
@@ -62,7 +67,8 @@ bool changesByItself(DiscordImportOverview overview) {
   final state = overview.import?.state;
   return state == DiscordImportState.waiting ||
       state == DiscordImportState.running ||
-      removalGoesOn(overview);
+      removalGoesOn(overview) ||
+      overview.gone.any((gone) => gone.isDeleting);
 }
 
 bool removalGoesOn(DiscordImportOverview overview) =>
@@ -118,6 +124,9 @@ class MoveServerActions {
 
   Future<void> remove(String guildName) =>
       _then(_api.removeDiscordImport(guildName));
+
+  Future<void> answerGone(String channelId, {required bool delete}) =>
+      _then(_api.answerDiscordImportGone(channelId, delete: delete));
 
   Future<void> showNames(bool shown) =>
       _then(_api.setDiscordImportNames(shown: shown));
