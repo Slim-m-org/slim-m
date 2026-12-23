@@ -26,12 +26,14 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/voice_controller.dart';
+import 'menu_volume_row.dart';
 
 /// Both halves together, in the shape the full member card wants them: the
 /// slider (when supported) above the mute toggle.
@@ -55,30 +57,53 @@ class MemberLocalAudioSection extends StatefulWidget {
 }
 
 class _MemberLocalAudioSectionState extends State<MemberLocalAudioSection> {
+  /// The widest of the two titles, so both sliders start on one column.
+  double _labelWidth(BuildContext context) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    var widest = 0.0;
+    for (final label in const ['Volume for you', 'Stream volume']) {
+      painter.text = TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context).style.merge(AppText.caption),
+      );
+      painter.layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    return widest.ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final identity = widget.identity;
     final controller = widget.controller;
+    final labelWidth = _labelWidth(context);
+    Widget row(LocalAudioChannel channel) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
+      child: ParticipantVolumeControl(
+        identity: identity,
+        controller: controller,
+        channel: channel,
+        labelWidth: labelWidth,
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.showVolume)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s12,
-              AppSpacing.s8,
-              AppSpacing.s12,
-              0,
-            ),
-            child: ParticipantVolumeControl(
-              identity: identity,
-              controller: controller,
-            ),
+            padding: const EdgeInsets.only(top: AppSpacing.s8),
+            child: row(LocalAudioChannel.voice),
           ),
         if (widget.showVolume && controller.volumes.hasScreenAudio(identity))
           ParticipantScreenAudioSection(
             identity: identity,
             controller: controller,
+            slider: row(LocalAudioChannel.screen),
           ),
         ParticipantMuteForMeMenuItem(
           identity: identity,
@@ -97,6 +122,12 @@ const double _snapToNormal = 0.04;
 
 /// One arrow-key or screen-reader step, so each press moves 5% while a drag stays fine.
 const int _keyStepPercent = 5;
+
+/// A menu row's own inner padding, so a stacked control's words and track start where the rows' icons do.
+const double _menuRowInset = 10;
+
+/// The shortest slider worth sharing a line with its title.
+const double _minRowSlider = 80;
 
 /// Wide enough for "200%" in the mono face, so the number never wraps or shifts the slider.
 const double _valueWidth = 40;
@@ -121,6 +152,7 @@ class ParticipantVolumeControl extends StatefulWidget {
     this.bare = false,
     this.showValue = true,
     this.stacked = false,
+    this.labelWidth,
   });
 
   final String identity;
@@ -134,6 +166,9 @@ class ParticipantVolumeControl extends StatefulWidget {
 
   /// The title and the percentage on a line of their own over a slider that takes the full width, as a menu row wants.
   final bool stacked;
+
+  /// A fixed title column on the one-row layout, scaled percentage and all; the row stacks where no slider would fit.
+  final double? labelWidth;
 
   /// Replaces the default title, for a menu that names the thing differently.
   final String? label;
@@ -156,7 +191,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
   bool get _screen => widget.channel == LocalAudioChannel.screen;
 
   String get _label =>
-      widget.label ?? (_screen ? 'Screen audio' : 'Volume for you');
+      widget.label ?? (_screen ? 'Stream volume' : 'Volume for you');
 
   /// The slider owns its position while it is being dragged. Reading it back
   /// from the session on every frame would make the drag depend on a round
@@ -212,6 +247,15 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     if (failed != _failed) setState(() => _failed = failed);
   }
 
+  /// The slider insets its own track, so the whole block moves out by the difference.
+  Widget _onMenuEdge(Widget block) => Transform.translate(
+    offset: Offset(
+      (widget.labelWidth == null ? _menuRowInset : 0) - AppSlider.trackInset,
+      0,
+    ),
+    child: block,
+  );
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -266,38 +310,65 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
                   _setVolume(kDefaultParticipantVolume, commit: true),
             ),
     );
-    final row = widget.stacked
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: title),
-                  const SizedBox(width: AppSpacing.s8),
-                  value,
-                  const SizedBox(width: AppSizes.controlSm),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(child: slider),
-                  reset,
-                ],
-              ),
-            ],
-          )
-        : Row(
-            children: [
-              if (widget.showLabel) ...[
-                Flexible(child: title),
+    Widget stacked() => _onMenuEdge(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: AppSlider.trackInset),
+            child: Row(
+              children: [
+                Expanded(child: title),
                 const SizedBox(width: AppSpacing.s8),
+                value,
+                const SizedBox(width: AppSizes.controlSm),
               ],
+            ),
+          ),
+          Row(
+            children: [
               Expanded(child: slider),
-              if (widget.showValue) SizedBox(width: _valueWidth, child: value),
-              if (!widget.bare) reset,
+              reset,
+            ],
+          ),
+        ],
+      ),
+    );
+    final Widget row;
+    if (widget.labelWidth case final labelWidth?) {
+      final valueWidth = MediaQuery.textScalerOf(context).scale(_valueWidth);
+      row = LayoutBuilder(
+        builder: (context, box) {
+          final left =
+              box.maxWidth - labelWidth - valueWidth - AppSizes.controlSm;
+          if (left - AppSpacing.s8 < _minRowSlider) return stacked();
+          return Row(
+            children: [
+              SizedBox(width: labelWidth, child: title),
+              const SizedBox(width: AppSpacing.s8),
+              Expanded(child: slider),
+              SizedBox(width: valueWidth, child: value),
+              reset,
             ],
           );
+        },
+      );
+    } else if (widget.stacked) {
+      row = stacked();
+    } else {
+      row = Row(
+        children: [
+          if (widget.showLabel) ...[
+            Flexible(child: title),
+            const SizedBox(width: AppSpacing.s8),
+          ],
+          Expanded(child: slider),
+          if (widget.showValue) SizedBox(width: _valueWidth, child: value),
+          if (!widget.bare) reset,
+        ],
+      );
+    }
     if (!_failed) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -320,16 +391,14 @@ class ParticipantScreenAudioSection extends StatefulWidget {
     super.key,
     required this.identity,
     required this.controller,
-    this.showLabel = true,
-    this.autofocus = false,
+    this.slider,
   });
 
   final String identity;
   final VoiceController controller;
 
-  /// Off where a title above already says this is the screen's sound.
-  final bool showLabel;
-  final bool autofocus;
+  /// The card's own one-line row, in place of the menu's two-line one.
+  final Widget? slider;
 
   @override
   State<ParticipantScreenAudioSection> createState() =>
@@ -345,15 +414,16 @@ class _ParticipantScreenAudioSectionState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ParticipantVolumeControl(
-          identity: widget.identity,
-          controller: widget.controller,
-          channel: LocalAudioChannel.screen,
-          showLabel: widget.showLabel,
-          autofocus: widget.autofocus,
-        ),
+        widget.slider ??
+            MenuVolumeRow(
+              label: 'Stream volume',
+              identity: widget.identity,
+              controller: widget.controller,
+              channel: LocalAudioChannel.screen,
+              autofocus: false,
+            ),
         AppMenuItem(
-          label: muted ? 'Unmute screen audio' : 'Mute screen audio',
+          label: muted ? 'Unmute stream sound' : 'Mute stream sound',
           leading: muted ? AppIcons.speakerOff : AppIcons.speaker,
           selected: muted,
           onTap: () async {

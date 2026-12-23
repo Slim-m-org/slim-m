@@ -48,11 +48,13 @@ pub enum Capability {
     DiscordClaimCodes,
     /// A channel says whether its older messages are still being copied in.
     HistoryCopy,
+    /// Whether `GET /space/audit-log` takes filters and records what a permission write changed.
+    AuditLogFilters,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 12] = [
+    pub const ALL: [Capability; 13] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -65,6 +67,7 @@ impl Capability {
         Capability::DiscordApi,
         Capability::DiscordClaimCodes,
         Capability::HistoryCopy,
+        Capability::AuditLogFilters,
     ];
 
     /// The name this goes over the wire under.
@@ -82,6 +85,7 @@ impl Capability {
             Capability::DiscordApi => "discord_api",
             Capability::DiscordClaimCodes => "discord_claim_codes",
             Capability::HistoryCopy => "history_copy",
+            Capability::AuditLogFilters => "audit_log_filters",
         }
     }
 
@@ -121,6 +125,7 @@ impl Capability {
                 Method::GET,
                 "/channels/00000000-0000-0000-0000-000000000000/history-copy",
             ),
+            Capability::AuditLogFilters => (Method::GET, "/space/audit-log"),
         }
     }
 }

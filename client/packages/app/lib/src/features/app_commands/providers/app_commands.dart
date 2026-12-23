@@ -13,7 +13,7 @@ import '../../members/providers/bot_presence_refetch.dart';
 /// only ever typed.
 final channelAppCommandsProvider = FutureProvider.autoDispose
     .family<List<api.AppCommand>, String>((ref, channelId) async {
-      final presence = watchBotPresence(ref);
+      final presence = watchBotPresence(ref, channelId);
       final List<api.AppCommand> commands;
       try {
         commands = await ref.watch(apiProvider).listAppCommands(channelId);

@@ -398,7 +398,7 @@ The same job compiles `packaging/windows/slim-m.iss` with a pinned, checksummed 
 
 Unsigned is a stated trade rather than an oversight.
 Windows has no signing certificate anywhere in this project, so SmartScreen shows "unrecognized app" and the tester clicks through.
-The macOS app is ad-hoc signed by the build itself, so Gatekeeper quarantines a downloaded copy and a tester opens it with right-click Open, or strips the attribute with `xattr -d com.apple.quarantine`.
+The macOS app is ad-hoc signed by the build itself, so Gatekeeper quarantines a downloaded copy and a tester allows it under System Settings, Privacy & Security, Open Anyway, or strips the attribute with `xattr -d com.apple.quarantine`.
 
 Both jobs declare `environment: release`, matching every asset-publishing job in `release`.
 They are tag-triggered, so unlike `main-builds` they should sit behind a reviewer gate if one is ever added; `main-builds` documents its own opt-out for the opposite reason, that a continuous build must not block on review.

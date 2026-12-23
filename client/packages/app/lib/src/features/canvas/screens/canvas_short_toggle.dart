@@ -19,7 +19,7 @@ class CanvasShortToggle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDm =
         ref.watch(channelByIdProvider(channelId)).valueOrNull?.kind == 'dm';
-    if (isDm || !MemberListToggle.fits(context)) {
+    if (isDm || !MemberListToggle.docks(context)) {
       return const SizedBox.shrink();
     }
     return const Positioned(

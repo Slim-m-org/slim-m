@@ -124,7 +124,7 @@ Start with how the client was installed; [INSTALL.md](INSTALL.md#updates-and-uni
   Install through `install.cmd` (Windows) or `install.sh` (Linux tarball) to get a self-updating layout.
 - Windows shows "Windows protected your PC": the build is unsigned.
   Choose **More info**, then **Run anyway**.
-- macOS refuses to open the app: clear the quarantine flag with `xattr -d com.apple.quarantine <path to slim-m.app>`, or right-click and choose Open.
+- macOS refuses to open the app: allow it under System Settings, Privacy & Security, Open Anyway, or clear the quarantine flag with `xattr -d com.apple.quarantine <path to slim-m.app>`.
   The self-update on macOS has never run on a real Mac, so treat it as unconfirmed.
 - A client reports it is too old: the server has a minimum version set (`SLIMM_MIN_CLIENT_VERSION`).
   Unset it, or have the member update.

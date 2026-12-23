@@ -51,6 +51,7 @@ async fn the_real_router_serves_every_capability() {
             Capability::DiscordApi,
             Capability::DiscordClaimCodes,
             Capability::HistoryCopy,
+            Capability::AuditLogFilters,
         ],
     );
 }
@@ -87,7 +88,8 @@ async fn version_advertises_what_the_router_serves() {
             "canvas_comments",
             "discord_api",
             "discord_claim_codes",
-            "history_copy"
+            "history_copy",
+            "audit_log_filters"
         ])
     );
 }

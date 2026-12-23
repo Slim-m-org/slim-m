@@ -57,7 +57,7 @@ class _CallNoteSheetState extends ConsumerState<_CallNoteSheet> {
         .mark(note: _note, id: _markId.forRequest(_note));
     if (!mounted) return;
     if (failed == null) {
-      Navigator.of(context).pop();
+      dismissAppSheet<void>(context);
       return;
     }
     setState(() {

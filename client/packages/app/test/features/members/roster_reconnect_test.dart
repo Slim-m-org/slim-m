@@ -262,7 +262,7 @@ void main() {
             asked++;
             if (asked == 1) return firstAnswer.future;
             return http.Response(
-              jsonEncode(_member('u1', status: 'newer')),
+              jsonEncode([_member('u1', status: 'newer')]),
               200,
               headers: {'content-type': 'application/json'},
             );
@@ -278,11 +278,11 @@ void main() {
       await pumpEventQueue();
       String? status() =>
           container.read(memberProfileOverridesProvider)['u1']?.statusText;
-      expect(status(), 'newer');
+      expect(status(), isNull, reason: 'the newer ask waits its turn');
 
       firstAnswer.complete(
         http.Response(
-          jsonEncode(_member('u1', status: 'older')),
+          jsonEncode([_member('u1', status: 'older')]),
           200,
           headers: {'content-type': 'application/json'},
         ),

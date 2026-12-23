@@ -60,7 +60,9 @@ class WatchPlayerBody extends ConsumerWidget {
         onPressed: () => _jump(ref, by),
       );
 
+  // Keyed, so an open menu stays with its control when the session hides or shows another.
   Widget _chip(api.BotUiEntry control) => BotCallControlChip(
+    key: ValueKey(control.id),
     control: control,
     choice: view.player.choices
         .where((c) => c.controlId == control.id)

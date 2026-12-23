@@ -30,6 +30,7 @@ class VoiceState {
     this.error,
     this.retryable = true,
     this.connectedAt,
+    this.joinedAt,
     this.recap,
     this.justLeftChannelId,
     this.justLeftAt,
@@ -126,6 +127,9 @@ class VoiceState {
   /// with the call.
   final DateTime? connectedAt;
 
+  /// When this device's own connection last came up. [connectedAt] is the call's age, and outlives a rejoin.
+  final DateTime? joinedAt;
+
   /// The most recently finished call in this channel, shown once on the
   /// screen a hang-up leaves you on; see `CallRecap`'s own doc comment.
   /// Cleared by the next `VoiceController.join`, whichever channel it
@@ -165,6 +169,7 @@ class VoiceState {
     bool? retryable,
     DateTime? connectedAt,
     bool clearConnectedAt = false,
+    DateTime? joinedAt,
     CallRecap? recap,
     bool clearRecap = false,
     String? justLeftChannelId,
@@ -189,6 +194,7 @@ class VoiceState {
     error: clearError ? null : (error ?? this.error),
     retryable: clearError ? true : (retryable ?? this.retryable),
     connectedAt: clearConnectedAt ? null : (connectedAt ?? this.connectedAt),
+    joinedAt: joinedAt ?? this.joinedAt,
     recap: clearRecap ? null : (recap ?? this.recap),
     justLeftChannelId: clearJustLeft
         ? null

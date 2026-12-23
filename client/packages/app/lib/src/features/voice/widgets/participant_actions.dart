@@ -11,6 +11,9 @@ library;
 enum ParticipantAction {
   volume,
   muteForMe,
+
+  /// Listed for anyone with a profile; the row itself shows only where an eject is allowed.
+  eject,
   message,
   call,
   viewProfile,
@@ -65,6 +68,7 @@ List<ParticipantAction> participantActions(ParticipantActionContext context) {
   return [
     if (inCallTogether && supportsVolume) ParticipantAction.volume,
     if (inCallTogether) ParticipantAction.muteForMe,
+    if (hasProfile) ParticipantAction.eject,
     if (hasProfile) ParticipantAction.message,
     if (hasProfile && canCall && !inCallTogether) ParticipantAction.call,
     if (hasProfile && surface == ParticipantSurface.menu)

@@ -40,7 +40,7 @@ const _stale = api.UserProfile(
 const _fresh = api.UserProfile(
   id: 'user-maya',
   username: 'maya',
-  displayName: 'maya',
+  displayName: 'Maya Prime',
   createdAt: 0,
   bannerUpdatedAt: 7,
 );
@@ -92,6 +92,8 @@ void main() {
     await tester.pump();
 
     expect(banner().bannerUpdatedAt, 7);
+    // The rest of the card follows the edit too, not the roster it was opened from.
+    expect(find.text('Maya Prime'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
     await tester.pump(const Duration(minutes: 5));

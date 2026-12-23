@@ -30,6 +30,7 @@ CLIENT_ASSETS = [
     "slim-m-client-0.99.0-windows-x64.zip",
     "slim-m-client-0.99.0.flatpak",
     "slim-m-client-android.apk",
+    "slim-m-setup-0.99.0.exe",
 ]
 
 FAKE_GH = """#!/usr/bin/env bash

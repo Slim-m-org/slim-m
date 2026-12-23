@@ -76,7 +76,12 @@ class RailParticipantList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final participant in shown)
-            _ParticipantRow(participant: participant, channelId: channelId),
+            // Keyed, or a row's open menu passes to whoever moves up when its person leaves.
+            _ParticipantRow(
+              key: ValueKey(participant.identity),
+              participant: participant,
+              channelId: channelId,
+            ),
           if (overflow > 0)
             Text(
               '+$overflow more',
@@ -89,7 +94,11 @@ class RailParticipantList extends StatelessWidget {
 }
 
 class _ParticipantRow extends ConsumerStatefulWidget {
-  const _ParticipantRow({required this.participant, required this.channelId});
+  const _ParticipantRow({
+    super.key,
+    required this.participant,
+    required this.channelId,
+  });
 
   final VoiceParticipant participant;
   final String channelId;

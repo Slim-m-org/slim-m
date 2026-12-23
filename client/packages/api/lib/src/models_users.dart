@@ -60,10 +60,9 @@ class UserProfile {
   /// Unix milliseconds.
   final int createdAt;
 
-  /// When this user's avatar was last set, or null for no avatar. Not itself
-  /// fetchable: pass it as a client-side cache key alongside
-  /// [SlimmApi.fetchAvatar], since the fetch endpoint itself ignores any
-  /// query string. Null means no avatar, so a caller must not request one.
+  /// When this user's avatar was last set, or null for no avatar, so a caller
+  /// must not request one. Passed to [SlimmApi.fetchAvatar] as the version, and
+  /// part of a client-side cache key.
   final int? avatarUpdatedAt;
 
   /// When this user's profile banner image was set, or null for the profile

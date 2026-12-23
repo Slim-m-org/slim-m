@@ -15,10 +15,10 @@ import '../../../widgets/dock_height_reporter.dart';
 import '../../../widgets/floating_dock_card.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
+import 'dock_solo_controls.dart';
 import 'bot_call_controls.dart';
 import 'call_leave_button.dart';
 import 'stream_controls_reveal.dart' show HoverHold;
-import 'voice_call_controls.dart';
 
 class FullscreenVideoDock extends ConsumerWidget {
   const FullscreenVideoDock({
@@ -68,30 +68,39 @@ class FullscreenVideoDock extends ConsumerWidget {
             AppSpacing.s12,
             AppSpacing.s12,
           ),
-          child: HoverHold(
-            onHold: onHold,
-            child: Listener(
-              onPointerDown: (_) => onHold(true),
-              onPointerUp: (_) => onHold(false),
-              onPointerCancel: (_) => onHold(false),
-              // A tap between two buttons is not a tap on the video behind.
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: () {},
-                child: FloatingDockCard(
-                  key: dockKey,
-                  trailing: CallLeaveButton(controller: controller),
-                  hugsWidth: true,
-                  rows: [
-                    if (channelId != null && groups.isNotEmpty)
-                      BotCallControls(channelId: channelId, groups: groups),
-                    CallControls(
-                      controller: controller,
-                      voice: voice,
-                      ownsShortcuts: false,
-                    ),
-                  ],
+          child: LayoutBuilder(
+            builder: (context, box) => HoverHold(
+              onHold: onHold,
+              child: Listener(
+                onPointerDown: (_) => onHold(true),
+                onPointerUp: (_) => onHold(false),
+                onPointerCancel: (_) => onHold(false),
+                // A tap between two buttons is not a tap on the video behind.
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: () {},
+                  child: FloatingDockCard(
+                    key: dockKey,
+                    trailing: CallLeaveButton(controller: controller),
+                    hugsWidth: true,
+                    rows: [
+                      if (channelId != null && groups.isNotEmpty)
+                        BotCallControls(channelId: channelId, groups: groups),
+                      ...callRowsWithExtras(
+                        context,
+                        ref,
+                        CallRowOptions(
+                          width: box.maxWidth,
+                          controller: controller,
+                          voice: voice,
+                          ownsShortcuts: false,
+                          // A hint over a folded dock points at nothing, and counts as seen.
+                          hints: revealed,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

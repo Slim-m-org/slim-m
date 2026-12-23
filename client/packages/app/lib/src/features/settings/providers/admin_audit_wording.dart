@@ -5,6 +5,8 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+import 'admin_audit_rights.dart';
+
 /// Where a target's name comes from once the change itself carries none.
 class AuditNames {
   const AuditNames({
@@ -25,6 +27,16 @@ class AuditNames {
   /// The newest name the loaded log recorded for each target id.
   final Map<String, String> logged;
 
+  /// These names, plus what [changes] themselves recorded or came with.
+  AuditNames withLogged(List<api.AdminChange> changes) => AuditNames(
+    roles: {for (final c in changes) ...c.roleNames, ...roles},
+    channels: channels,
+    categories: categories,
+    emoji: emoji,
+    users: users,
+    logged: {...logged, ...loggedNames(changes)},
+  );
+
   /// The names the loaded [changes] recorded, for targets since deleted.
   static Map<String, String> loggedNames(List<api.AdminChange> changes) {
     final names = <String, String>{};
@@ -38,10 +50,30 @@ class AuditNames {
   }
 }
 
+/// The one thing a run of changes is about, for a line that cannot repeat one sentence.
+String auditSubject(api.AdminChange change, AuditNames names) {
+  final describer = _Describer(change, names);
+  return switch (change.action.split('.').first) {
+    'channel' => describer._channel(),
+    'category' => describer._category(),
+    'role' => describer._role(),
+    'module' => describer._module(),
+    'bot' => describer._user(),
+    _ => 'one thing',
+  };
+}
+
 /// "renamed role Moderators", "deleted channel #general": the sentence that
 /// follows the actor's name.
 String describeAdminChange(api.AdminChange change, AuditNames names) =>
     _Describer(change, names).sentence();
+
+/// The "#channel" a change's sentence names, so a row can make it a filter.
+String? namedChannel(api.AdminChange change, AuditNames names) {
+  if (!change.action.startsWith('channel.')) return null;
+  final name = _Describer(change, names)._name(names.channels);
+  return name == null ? null : '#$name';
+}
 
 /// "name, description" from a request's field names.
 String _fieldList(List<String> fields) =>
@@ -147,7 +179,36 @@ class _Describer {
       ? _changed('a soundboard clip')
       : 'renamed a soundboard clip';
 
-  String sentence() => switch (change.action) {
+  /// "denied Kit View channels in #voice", or [plain] for a row that did not record it.
+  String _permissions(String where, String plain) {
+    final said = describeOverwrites(change, names);
+    return said == null ? plain : '$said $where';
+  }
+
+  /// A single set or clear; an old row names whose it was but not the rights.
+  String _oneOverride(String verb, String plain) {
+    final kind = change.param('kind');
+    final id = change.param('id');
+    if (change.overwrites.isNotEmpty || kind == null || id == null) {
+      return _permissions('in ${_channel()}', '$plain on ${_channel()}');
+    }
+    return '$verb ${overwriteTarget(kind, id, names)} in ${_channel()}';
+  }
+
+  String _synced(String plain) {
+    final said = describeOverwrites(change, names);
+    return said == null ? plain : '$plain: $said';
+  }
+
+  String sentence() {
+    if (!change.overwritesWithheld) return _sentence();
+    final where = change.action.startsWith('channel.')
+        ? _channel()
+        : _category();
+    return 'changed permissions in $where';
+  }
+
+  String _sentence() => switch (change.action) {
     'space.update' => _changed('space settings'),
     'space.join_gate' => 'changed who can join',
     'space.analytics' => 'changed usage analytics',
@@ -176,27 +237,45 @@ class _Describer {
     'role.preview' => 'viewed the server as ${_role()}',
     'bot.prefix' => _botPrefix(),
     'bot.announce' => 'announced the Space to ${_user()} again',
+    'bot.avatar' => 'changed the picture of ${_user()}',
+    'bot.avatar_remove' => 'removed the picture of ${_user()}',
+    'bot.banner' => 'changed the banner of ${_user()}',
+    'bot.banner_remove' => 'removed the banner of ${_user()}',
     'channel.create' => 'created ${_channel()}',
     'channel.reorder' => 'reordered channels',
     'channel.update' => _update(_channel()),
     'channel.delete' => 'deleted ${_channel()}',
     'channel.retention' => 'changed retention on ${_channel()}',
     'channel.room' => 'changed room settings on ${_channel()}',
-    'channel.overwrites' => 'changed permissions on ${_channel()}',
-    'channel.overwrites_sync' =>
+    'channel.overwrites' => _permissions(
+      'in ${_channel()}',
+      'changed permissions on ${_channel()}',
+    ),
+    'channel.overwrites_sync' => _synced(
       'synced permissions on ${_channel()} with its category',
+    ),
     'channel.private_thread' => _privateThread(),
     'channel.thread_lock' => 'locked or unlocked ${_channel()}',
     'channel.thread_edit' => _update(_channel()),
-    'channel.overwrite_set' => 'set a permission override on ${_channel()}',
-    'channel.overwrite_clear' =>
-      'cleared a permission override on ${_channel()}',
+    'channel.overwrite_set' => _oneOverride(
+      'set a permission override for',
+      'set a permission override',
+    ),
+    'channel.overwrite_clear' => _oneOverride(
+      'removed the permission override of',
+      'cleared a permission override',
+    ),
+    'channel.canvas_export' => 'exported the canvas of ${_channel()}',
     'category.create' => 'created ${_category()}',
     'category.update' => _update(_category()),
     'category.delete' => 'deleted ${_category()}',
-    'category.overwrites' => 'changed permissions on ${_category()}',
-    'category.overwrites_sync' =>
+    'category.overwrites' => _permissions(
+      'in ${_category()}',
+      'changed permissions on ${_category()}',
+    ),
+    'category.overwrites_sync' => _synced(
       'synced permissions on ${_category()} with its parent category',
+    ),
     'category.reorder' => 'reordered categories',
     'invite.create' => 'created an invite',
     'invite.revoke' =>
@@ -232,6 +311,15 @@ class _Describer {
     'discord_import.erase' => 'removed a person copied from Discord',
     'module_source.add' => 'added a module source',
     'module_source.remove' => 'removed a module source',
-    _ => _humanise(change.action),
+    'module.incompatible_disable' =>
+      'turned off ${_module()} because it no longer fits this server',
+    'space.afk' => 'changed the AFK channel settings',
+    'space.uplink_test' => 'ran the upload speed test',
+    'space.export' => 'started an export of the space',
+    'space.export_download' => 'downloaded an export of the space',
+    'invite.revoke_members' => 'revoked invites members had made',
+    'theme.delete' => 'deleted a theme',
+    'theme.set_default' => 'changed the default theme',
+    _ => 'made a change (${_humanise(change.action)})',
   };
 }

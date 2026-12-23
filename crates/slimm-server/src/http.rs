@@ -35,6 +35,7 @@ mod auth;
 mod bot_announce;
 mod bot_commands;
 pub(crate) mod bot_emoji;
+mod bot_look;
 mod bot_ui;
 mod bots;
 pub mod build_id;
@@ -78,6 +79,7 @@ mod error;
 mod escalation;
 mod extract;
 mod first_overwrites;
+pub mod get_app;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
@@ -253,7 +255,7 @@ mod welcome;
 mod write_refusal;
 pub(crate) mod ws;
 
-pub(crate) use asset_response::only_as_download;
+pub(crate) use asset_response::{PictureAddress, only_as_download};
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;
@@ -364,6 +366,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(screen_stamps::routes())
         .merge(invites::routes())
         .merge(invite_page::routes())
+        .merge(get_app::routes())
         .merge(space_link_previews::routes())
         .merge(server_logs::routes())
         .merge(space_setup::routes())
@@ -426,6 +429,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(bots::routes())
         .merge(bot_announce::routes())
         .merge(app_commands::routes())
+        .merge(bot_look::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
         .merge(ephemeral_messages::routes())

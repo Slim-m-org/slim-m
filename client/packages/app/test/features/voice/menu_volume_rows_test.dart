@@ -59,7 +59,12 @@ void main() {
     for (final label in ['Volume for you', 'Stream volume']) {
       final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
       expect(paragraph.didExceedMaxLines, isFalse, reason: label);
-      expect(tester.getRect(find.text(label)).left, voice.left, reason: label);
+      // Words and track share an edge; the slider's own box starts left of its track.
+      expect(
+        tester.getRect(find.text(label)).left,
+        voice.left + AppSlider.trackInset,
+        reason: label,
+      );
     }
   });
 }

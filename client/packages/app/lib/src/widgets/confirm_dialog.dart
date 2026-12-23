@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 /// The shared confirmation copy for deleting a message, used identically by
@@ -37,6 +38,40 @@ Future<bool> confirmDangerousAction(
   confirmVariant: AppButtonVariant.danger,
 );
 
+enum ConfirmAnswer { confirm, other, cancel }
+
+/// What a question says right now, for one whose facts can change while it is open.
+typedef ConfirmLive =
+    ({String message, String? otherLabel, bool canConfirm}) Function(
+      WidgetRef ref,
+    );
+
+/// [confirmDangerousAction] with a gentler way to the same end above the two buttons, when [live] names one.
+Future<ConfirmAnswer> confirmDangerousActionOr(
+  BuildContext context, {
+  required String title,
+  required String confirmLabel,
+  required ConfirmLive live,
+}) async {
+  final answer = await showAppSheet<ConfirmAnswer>(
+    context,
+    builder: (context) => Consumer(
+      builder: (context, ref, _) {
+        final now = live(ref);
+        return _ConfirmSheet(
+          title: title,
+          message: now.message,
+          confirm: now.canConfirm ? (label: confirmLabel, key: null) : null,
+          cancel: (label: now.canConfirm ? 'Cancel' : 'Close', key: null),
+          confirmVariant: AppButtonVariant.danger,
+          otherLabel: now.otherLabel,
+        );
+      },
+    ),
+  );
+  return answer ?? ConfirmAnswer.cancel;
+}
+
 /// True when the person picks [confirmLabel]; false when they pick
 /// [cancelLabel] or close the sheet.
 ///
@@ -49,10 +84,11 @@ Future<bool> confirmChoice(
   required String confirmLabel,
   String cancelLabel = 'Cancel',
   AppButtonVariant confirmVariant = AppButtonVariant.primary,
+  bool cancelIsDefault = false,
   Key? confirmKey,
   Key? cancelKey,
 }) async {
-  final confirmed = await showAppSheet<bool>(
+  final answer = await showAppSheet<ConfirmAnswer>(
     context,
     builder: (context) => _ConfirmSheet(
       title: title,
@@ -60,9 +96,10 @@ Future<bool> confirmChoice(
       confirm: (label: confirmLabel, key: confirmKey),
       cancel: (label: cancelLabel, key: cancelKey),
       confirmVariant: confirmVariant,
+      cancelIsDefault: cancelIsDefault,
     ),
   );
-  return confirmed ?? false;
+  return answer == ConfirmAnswer.confirm;
 }
 
 typedef _Choice = ({String label, Key? key});
@@ -74,13 +111,21 @@ class _ConfirmSheet extends StatelessWidget {
     required this.confirm,
     required this.cancel,
     required this.confirmVariant,
+    this.otherLabel,
+    this.cancelIsDefault = false,
   });
 
   final String title;
   final String message;
-  final _Choice confirm;
+
+  /// Null once there is nothing left to say yes to.
+  final _Choice? confirm;
   final _Choice cancel;
   final AppButtonVariant confirmVariant;
+  final String? otherLabel;
+
+  /// The way out takes the filled button and the focus, and the choice steps back.
+  final bool cancelIsDefault;
 
   @override
   Widget build(BuildContext context) {
@@ -112,29 +157,84 @@ class _ConfirmSheet extends StatelessWidget {
             style: AppText.body.copyWith(color: tokens.textSecondary),
           ),
           const SizedBox(height: AppSpacing.s16),
+          if (otherLabel case final other?) ...[
+            AppButton(
+              label: other,
+              variant: AppButtonVariant.primary,
+              full: true,
+              onPressed: () => Navigator.of(context).pop(ConfirmAnswer.other),
+            ),
+            const SizedBox(height: AppSpacing.s8),
+          ],
           Row(
             children: [
               Expanded(
-                child: AppButton(
-                  key: cancel.key,
-                  label: cancel.label,
-                  variant: AppButtonVariant.ghost,
-                  onPressed: () => Navigator.of(context).pop(false),
+                child: _Focused(
+                  take: cancelIsDefault,
+                  builder: (node) => AppButton(
+                    key: cancel.key,
+                    focusNode: node,
+                    label: cancel.label,
+                    variant: cancelIsDefault
+                        ? AppButtonVariant.primary
+                        : AppButtonVariant.ghost,
+                    onPressed: () =>
+                        Navigator.of(context).pop(ConfirmAnswer.cancel),
+                  ),
                 ),
               ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: AppButton(
-                  key: confirm.key,
-                  label: confirm.label,
-                  variant: confirmVariant,
-                  onPressed: () => Navigator.of(context).pop(true),
+              if (confirm case final yes?) ...[
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: AppButton(
+                    key: yes.key,
+                    label: yes.label,
+                    variant: cancelIsDefault
+                        ? AppButtonVariant.secondary
+                        : confirmVariant,
+                    onPressed: () =>
+                        Navigator.of(context).pop(ConfirmAnswer.confirm),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
       ),
     );
   }
+}
+
+/// Gives its button the keyboard when [take] is set, once the sheet's own scope has it.
+class _Focused extends StatefulWidget {
+  const _Focused({required this.take, required this.builder});
+
+  final bool take;
+  final Widget Function(FocusNode? node) builder;
+
+  @override
+  State<_Focused> createState() => _FocusedState();
+}
+
+class _FocusedState extends State<_Focused> {
+  final _node = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.take) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _node.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(widget.take ? _node : null);
 }

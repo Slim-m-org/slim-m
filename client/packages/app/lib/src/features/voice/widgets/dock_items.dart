@@ -100,6 +100,36 @@ List<DockItem> buildDockItems(
   ];
 }
 
+/// Camera, and share when its button has gone too, as More rows for a dock too narrow to hold them.
+List<DockItem> foldedCallItems(
+  VoiceFlags voice, {
+  required bool cameraAllowed,
+  required VoidCallback camera,
+  VoidCallback? share,
+}) {
+  DockItem row(String name, IconData icon, VoidCallback onSelected) => DockItem(
+    id: 'folded-$name',
+    name: name,
+    inline: const SizedBox.shrink(),
+    entries: [ControlOption(label: name, icon: icon, onSelected: onSelected)],
+  );
+  final sharing = voice.screenSharing || voice.awaitingBroadcast;
+  return [
+    if (cameraAllowed)
+      row(
+        voice.cameraEnabled ? 'Turn off camera' : 'Turn on camera',
+        voice.cameraEnabled ? AppIcons.camera : AppIcons.cameraOff,
+        camera,
+      ),
+    if (share != null)
+      row(
+        sharing ? 'Stop sharing' : 'Share a screen',
+        AppIcons.screenShare,
+        share,
+      ),
+  ];
+}
+
 /// How [buildDockItems] divides between the dock row and the More menu.
 class DockSplit {
   const DockSplit({

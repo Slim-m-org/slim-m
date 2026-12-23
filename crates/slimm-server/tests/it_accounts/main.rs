@@ -44,6 +44,7 @@ mod download_links;
 mod download_links_resume;
 mod dropped_routes;
 mod favorites;
+mod get_app;
 mod identity;
 mod identity_for_rest_clients;
 mod install_sessions;

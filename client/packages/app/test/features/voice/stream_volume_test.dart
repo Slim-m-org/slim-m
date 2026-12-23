@@ -239,7 +239,7 @@ void main() {
         find.bySemanticsLabel(RegExp(r'^(Unm|M)ute')),
       );
       final slider = tester.getRect(
-        find.bySemanticsLabel('Screen audio').first,
+        find.bySemanticsLabel('Stream volume').first,
       );
       final leave = tester.getRect(find.bySemanticsLabel('Leave call'));
       expect(slider.center.dy, closeTo(mute.center.dy, 1));

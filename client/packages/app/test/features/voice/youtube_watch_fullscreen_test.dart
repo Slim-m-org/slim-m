@@ -11,9 +11,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/desktop/desktop_window_port.dart';
 import 'package:slimm_app/src/features/video/providers/embedded_video_player.dart';
+import 'package:slimm_app/src/features/voice/providers/call_arrivals.dart';
 import 'package:slimm_app/src/features/voice/providers/fullscreen_video.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_controls.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart';
+import '../../support/fake_voice.dart';
 import '../../support/youtube_party_rig.dart';
 
 void main() {
@@ -300,6 +304,42 @@ void main() {
     await tester.tap(partyEnter);
     await settleParty(tester);
     expect(rig.autoplays, [true, true]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleParty(tester);
+  });
+
+  testWidgets('who joins is named in the header row, never over a webview', (
+    tester,
+  ) async {
+    final rig = await pumpParty(tester);
+    await tester.tap(partyEnter);
+    await settleParty(tester);
+    final voice =
+        rig.container.read(voiceControllerProvider.notifier)
+            as FakeVoiceController;
+    final call = rig.container.read(voiceControllerProvider);
+    voice.show(
+      call.copyWith(
+        participants: [
+          ...call.participants,
+          const VoiceParticipant(
+            identity: 'kiki',
+            name: 'Kiki',
+            isSpeaking: false,
+            isMuted: false,
+            isLocal: false,
+            isScreenSharing: false,
+          ),
+        ],
+      ),
+    );
+    await settleParty(tester);
+
+    final notice = find.byKey(const Key('call-joined-notice'));
+    final picture = tester.getRect(find.byKey(const Key('fake-player-3')));
+    expect(notice, findsOneWidget);
+    expect(tester.getRect(notice).bottom, lessThanOrEqualTo(picture.top));
+    await tester.pump(kArrivalShown);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settleParty(tester);
   });

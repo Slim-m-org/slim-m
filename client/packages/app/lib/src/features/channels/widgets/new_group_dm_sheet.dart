@@ -80,7 +80,7 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
         name: name,
       );
       if (!mounted) return;
-      Navigator.of(context).pop();
+      dismissAppSheet<void>(context);
       router.go(Routes.channel(id));
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, _startTask, e, stack);

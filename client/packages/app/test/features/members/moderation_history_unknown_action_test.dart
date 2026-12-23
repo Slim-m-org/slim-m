@@ -93,6 +93,7 @@ const _beyondModeration = [
   'message_pin_changed',
   'message_preview_removed',
   'webhook_rename',
+  'bot_items_revoked',
 ];
 
 Future<ModerationHistoryState> _settle(List<Map<String, dynamic>> page) async {

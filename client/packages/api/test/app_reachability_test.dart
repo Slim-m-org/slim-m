@@ -41,6 +41,8 @@ import 'package:slimm_test_support/source_gates.dart';
 const Map<String, String> _allowlist = {
   'clearReactions': 'moderation bots take reactions off a message; the app has '
       'no control for it yet (2026-12-22)',
+  'getUser': 'one profile for bots and API clients; the app asks for profiles '
+      'in batches through listUsers (2026-12-23)',
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
       'region it paints and follows the op stream (2026-11-27)',
   'canvasObject': 'one object by id for HTTP-only agents; the app already '

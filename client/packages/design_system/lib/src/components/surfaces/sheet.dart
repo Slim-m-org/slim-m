@@ -48,6 +48,23 @@ const double kSheetDialogTopInset = AppSpacing.s16;
 /// not a picture running to the edge clears this itself.
 const double kSheetHandleExtent = AppSpacing.s12;
 
+/// Closes the sheet or dialog [context] is in, and nothing else.
+///
+/// For a close that does not come from a tap on the sheet itself: an answer from
+/// the server, a person leaving a call. A bare `Navigator.pop` from there takes
+/// the page underneath when the sheet is already sliding out, and takes the
+/// dialog when one is above the sheet.
+void dismissAppSheet<T>(BuildContext context, [T? result]) {
+  if (!context.mounted) return;
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    Navigator.of(context).pop(result);
+  } else {
+    Navigator.of(context).removeRoute(route, result);
+  }
+}
+
 /// Shows [builder] as a bottom sheet on a phone and a dialog on a desktop.
 ///
 /// [maxWidth] widens the dialog for content that genuinely needs it, a grid of

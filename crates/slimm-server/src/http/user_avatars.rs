@@ -7,13 +7,13 @@
 //! with the profile row that points at it, and the ordering between those two
 //! is the whole subtlety of this file.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::Response;
 
 use super::AppState;
-use super::asset_response::serve;
+use super::asset_response::{PictureAddress, serve_picture};
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
@@ -42,6 +42,16 @@ pub(super) async fn upload_avatar(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
+    store_avatar(&state, ctx.user_id, &body, ApiError::Unauthorized).await
+}
+
+/// The checks and the write behind every avatar upload; `gone` answers for an account deleted meanwhile.
+pub(super) async fn store_avatar(
+    state: &AppState,
+    target: UserId,
+    body: &[u8],
+    gone: ApiError,
+) -> Result<Json<UserDto>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
     }
@@ -49,7 +59,7 @@ pub(super) async fn upload_avatar(
         return Err(ApiError::BadRequest("avatar is too large"));
     }
     super::still_picture::require_still_picture(
-        &body,
+        body,
         &super::still_picture::Refusals {
             unsupported: "unsupported avatar type",
             animated: "avatar must be a still image",
@@ -57,7 +67,7 @@ pub(super) async fn upload_avatar(
         },
     )?;
 
-    let user_id = ctx.user_id.to_string();
+    let user_id = target.to_string();
     let body = media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?;
     let _guard = state.media.profile_guard().await;
     state
@@ -69,13 +79,15 @@ pub(super) async fn upload_avatar(
             ApiError::Internal
         })?;
 
-    let user = state
-        .store
-        .set_avatar_updated(ctx.user_id)
-        .await?
-        .ok_or(ApiError::Unauthorized)?;
+    let Some(user) = state.store.set_avatar_updated(target).await? else {
+        // The account went while this waited its turn, so the file just written has no owner.
+        if let Err(err) = state.media.delete_avatar(&user_id).await {
+            tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
+        }
+        return Err(gone);
+    };
     // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
-    state.hub.publish(Event::ProfileChanged(ctx.user_id));
+    state.hub.publish(Event::ProfileChanged(target));
     Ok(Json(to_dto(&state.store, user).await?))
 }
 
@@ -86,19 +98,27 @@ pub(super) async fn delete_avatar(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::ProfileEdit)?;
+    remove_avatar(&state, ctx.user_id).await
+}
+
+/// The removal behind every avatar delete, whoever it is for.
+pub(super) async fn remove_avatar(
+    state: &AppState,
+    target: UserId,
+) -> Result<StatusCode, ApiError> {
     let _guard = state.media.profile_guard().await;
     let had_avatar = state
         .store
-        .user_profile(ctx.user_id)
+        .user_profile(target)
         .await?
         .is_some_and(|user| user.avatar_updated_at.is_some());
-    state.store.clear_avatar(ctx.user_id).await?;
-    if let Err(err) = state.media.delete_avatar(&ctx.user_id.to_string()).await {
+    state.store.clear_avatar(target).await?;
+    if let Err(err) = state.media.delete_avatar(&target.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared avatar file");
     }
     // Only when a picture was there: clearing nothing changes nothing for anyone to refetch.
     if had_avatar {
-        state.hub.publish(Event::ProfileChanged(ctx.user_id));
+        state.hub.publish(Event::ProfileChanged(target));
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -110,13 +130,18 @@ pub(super) async fn delete_avatar(
 pub(super) async fn get_avatar(
     AuthedLimited(_ctx): AuthedLimited<ASSET>,
     Path(user_id): Path<String>,
+    Query(asked): Query<PictureAddress>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    avatar_of(&state, UserId(parse_uuid(&user_id)?)).await
+    avatar_of(&state, UserId(parse_uuid(&user_id)?), &asked).await
 }
 
 /// The avatar itself, for a caller some route already let in.
-pub(crate) async fn avatar_of(state: &AppState, user_id: UserId) -> Result<Response, ApiError> {
+pub(crate) async fn avatar_of(
+    state: &AppState,
+    user_id: UserId,
+    asked: &PictureAddress,
+) -> Result<Response, ApiError> {
     let user = state
         .store
         .user_profile(user_id)
@@ -139,7 +164,8 @@ pub(crate) async fn avatar_of(state: &AppState, user_id: UserId) -> Result<Respo
         tracing::error!("stored avatar bytes no longer match the upload allowlist");
         ApiError::Internal
     })?;
-    Ok(serve(bytes, content_type, "avatar"))
+    let current = user.avatar_updated_at;
+    Ok(serve_picture(bytes, content_type, "avatar", asked, current))
 }
 
 impl From<media::FitError> for ApiError {

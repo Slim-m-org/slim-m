@@ -13,7 +13,6 @@ client/packages/app/lib/src/features/auth/widgets/server_identity_change_gate.da
 client/packages/app/lib/src/features/auth/widgets/server_identity_confirmation.dart
 client/packages/app/lib/src/features/canvas/widgets/canvas_custom_colours.dart
 client/packages/app/lib/src/features/composer/widgets/composer_edit_last.dart 3
-client/packages/app/lib/src/features/members/widgets/banner_settings_row.dart
 client/packages/app/lib/src/features/members/widgets/member_handle_line.dart
 client/packages/app/lib/src/features/messages/widgets/fullscreen_image_actions.dart
 client/packages/app/lib/src/features/modules/widgets/call_scene_stage.dart

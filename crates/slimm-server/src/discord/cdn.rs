@@ -279,7 +279,9 @@ async fn avatar(
     Path((user, picture)): Path<(String, String)>,
 ) -> Response {
     match pictured(&discord, "avatar", &user, &picture).await {
-        Some((id, _)) => http::avatar_of(&discord.app, id).await.into_response(),
+        Some((id, at)) => http::avatar_of(&discord.app, id, &http::PictureAddress::of(at))
+            .await
+            .into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -311,8 +313,11 @@ async fn banner(
     State(discord): State<Discord>,
     Path((id, picture)): Path<(String, String)>,
 ) -> Response {
-    if let Some((id, _)) = pictured(&discord, "banner", &id, &picture).await {
-        return http::banner_of(&discord.app, id).await.into_response();
+    if let Some((id, at)) = pictured(&discord, "banner", &id, &picture).await {
+        let address = http::PictureAddress::of(at);
+        return http::banner_of(&discord.app, id, &address)
+            .await
+            .into_response();
     }
     match is_ours(&discord, "banner", &picture).await {
         Ok(Some(_)) => http::space_banner_image(&discord.app).await.into_response(),

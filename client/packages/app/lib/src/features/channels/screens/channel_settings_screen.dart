@@ -19,9 +19,12 @@ import 'package:slimm_data/data.dart' show Channel, ChannelKinds;
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
+import '../../../providers/server_info.dart';
 import '../../../routing/routes.dart';
 import '../../settings/widgets/settings_notice.dart';
+import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/screens/admin/channel_permissions_screen.dart';
+import '../widgets/channel_settings_audit_row.dart';
 import '../widgets/channel_settings_danger_zone.dart';
 import '../providers/canvas_channels_supported.dart';
 import '../widgets/channel_settings_call_section.dart';
@@ -122,6 +125,7 @@ class ChannelSettingsPane extends ConsumerWidget {
     required bool canManageRoles,
     required bool canManageServer,
     required bool canvasKinds,
+    required bool auditLink,
   }) {
     final isDm = channel.kind == 'dm';
     final isVoice = channel.kind == 'voice';
@@ -141,6 +145,7 @@ class ChannelSettingsPane extends ConsumerWidget {
       if (isVoice && canvasKinds) ChannelCanvasSection(channel: channel),
       if (channel.isCanvasChannel && canvasKinds)
         ChannelCallSection(channel: channel),
+      if (auditLink) ChannelAuditRow(channelId: channel.id),
     ];
   }
 
@@ -151,6 +156,11 @@ class ChannelSettingsPane extends ConsumerWidget {
     final canManageRoles = permissions.hasPermission(Perm.manageRoles);
     final canManageServer = permissions.hasPermission(Perm.manageServer);
     final canvasKinds = ref.watch(canvasChannelsSupportedProvider);
+    final auditLink =
+        canManageServer &&
+        channel.kind != 'dm' &&
+        (ref.watch(serverInfoProvider).valueOrNull?.supportsAuditLogFilters ??
+            false);
 
     if (_isPrivateThread && !canManageChannels) {
       return _people(canManage: false);
@@ -173,7 +183,13 @@ class ChannelSettingsPane extends ConsumerWidget {
               canManageRoles: canManageRoles,
               canManageServer: canManageServer,
               canvasKinds: canvasKinds,
+              auditLink: auditLink,
             ),
+          ),
+        // Without the general card the link still needs a place.
+        if (!canManageChannels && auditLink)
+          SettingsSectionCard(
+            children: [ChannelAuditRow(channelId: channel.id)],
           ),
         if (canManageRoles && _isRoom)
           const SettingsNotice(

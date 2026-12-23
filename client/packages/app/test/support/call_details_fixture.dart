@@ -147,6 +147,7 @@ Future<CallDetailsShell> pumpCallDetailsShell(
   bool dark = false,
   String location = '/channels/$detailsVoiceId',
   List<VoiceParticipant> participants = const [],
+  List<Override> extraOverrides = const [],
 }) async {
   final events = StreamController<api.ServerEvent>.broadcast();
   final tokenRequests = <String>[];
@@ -175,6 +176,7 @@ Future<CallDetailsShell> pumpCallDetailsShell(
     signedIn: true,
     httpClient: client,
     extraOverrides: [
+      ...extraOverrides,
       liveEventsProvider.overrideWithValue(events.stream),
       for (final id in [detailsVoiceId, otherVoiceId])
         voiceRosterProvider(id).overrideWith((ref) => const Stream.empty()),

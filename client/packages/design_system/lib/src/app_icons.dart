@@ -53,6 +53,9 @@ abstract final class AppIcons {
   static const IconData back = LucideIcons.arrowLeft300;
   static const IconData add = LucideIcons.plus300;
   static const IconData search = LucideIcons.search300;
+
+  /// Narrowing a list by who, what, where or when.
+  static const IconData filter = LucideIcons.listFilter300;
   static const IconData info = LucideIcons.info300;
 
   /// Connected to the server over its own network rather than the internet.
@@ -227,7 +230,6 @@ abstract final class AppIcons {
 
   /// A module hearing the call as text (decision 0105).
   static const IconData callAudio = LucideIcons.audioLines300;
-  static const IconData screenShareSwitch = LucideIcons.monitorCog300;
   static const IconData leaveCall = LucideIcons.phoneOff300;
 
   /// Expanding a call tile's video to fill the screen.
@@ -272,8 +274,6 @@ abstract final class AppIcons {
   /// The Connect tool (decision 0137): a curve drawn between two objects.
   static const IconData connect = LucideIcons.spline300;
 
-  /// The share option that keeps your mouse pointer in (or out of) a screen share.
-  static const IconData sharedCursor = LucideIcons.mousePointer2300;
   static const IconData undo = LucideIcons.undo2300;
   static const IconData redo = LucideIcons.redo2300;
 
@@ -322,8 +322,8 @@ abstract final class AppIcons {
   /// short of closing and reopening the pane, see `worldLimit`'s own doc.
   static const IconData recenter = LucideIcons.locate300;
 
-  /// Following another person's view of the canvas.
-  static const IconData followView = LucideIcons.eye300;
+  /// Watching: another person's canvas view, or a stream not yet watched.
+  static const IconData watch = LucideIcons.eye300;
 
   /// A camera or screen-share tile on the canvas: locked in place (so a
   /// drawing tool reaches through it) or free to drag and resize. Distinct

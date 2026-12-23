@@ -238,7 +238,7 @@ void main() {
         findsOneWidget,
         reason: 'the manual fallback is the exact command',
       );
-      expect(find.text('Open the release page'), findsOneWidget);
+      expect(find.text('Download it instead'), findsOneWidget);
       expect(
         tester
             .widget<AppButton>(find.widgetWithText(AppButton, 'Try again'))
@@ -252,7 +252,7 @@ void main() {
       tester,
     ) async {
       await _pumpScreen(tester, format: InstallFormat.tarball);
-      expect(find.text('Open the release'), findsOneWidget);
+      expect(find.text('Download the update'), findsOneWidget);
       expect(find.text('Update now'), findsNothing);
     });
 

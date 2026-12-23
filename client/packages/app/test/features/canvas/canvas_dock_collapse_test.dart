@@ -87,35 +87,38 @@ void main() {
       return mouse;
     }
 
-    testWidgets('a press as it comes up pins it open past the hide delay', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_host(collapsible: true));
-      final mouse = await hoverDock(tester, settled: false);
-      await tester.pump();
-      await tester.pump(dockShowGrace ~/ 4);
+    for (final (name, wait) in [
+      ('as it comes up', const Duration(milliseconds: 100)),
+      ('after a long look', const Duration(seconds: 5)),
+    ]) {
+      testWidgets('a press $name pins it open, then a second folds it', (
+        tester,
+      ) async {
+        await tester.pumpWidget(_host(collapsible: true));
+        final mouse = await hoverDock(tester, settled: false);
+        await tester.pump();
+        await tester.pump(wait);
+        final field = find.byKey(const Key('dock-field'));
 
-      await mouse.down(tester.getCenter(find.byTooltip('Hide controls')));
-      await mouse.up();
-      await mouse.moveTo(const Offset(5, 5));
-      await tester.pump(dockHideDelay * 2);
-      await tester.pumpAndSettle();
+        await mouse.down(tester.getCenter(find.byTooltip('Show controls')));
+        await mouse.up();
+        await mouse.moveTo(const Offset(5, 5));
+        await tester.pump(dockHideDelay * 2);
+        await tester.pump(AppMotion.base * 2);
+        await tester.pump(AppMotion.base * 2);
+        expect(field.hitTestable(), findsOneWidget);
 
-      expect(find.byKey(const Key('dock-field')).hitTestable(), findsOneWidget);
-    });
-
-    testWidgets('a press once it has been up a moment folds it', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_host(collapsible: true));
-      final mouse = await hoverDock(tester);
-      await tester.pump(dockShowGrace * 2);
-      await mouse.down(tester.getCenter(find.byTooltip('Hide controls')));
-      await mouse.up();
-      await tester.pump(AppMotion.base * 2);
-      await tester.pump(AppMotion.base * 2);
-      expect(find.byKey(const Key('dock-field')).hitTestable(), findsNothing);
-    });
+        await mouse.moveTo(tester.getCenter(find.byTooltip('Hide controls')));
+        await tester.pump();
+        await mouse.down(tester.getCenter(find.byTooltip('Hide controls')));
+        await mouse.up();
+        await mouse.moveTo(const Offset(5, 5));
+        await tester.pump(dockHideDelay * 2);
+        await tester.pump(AppMotion.base * 2);
+        await tester.pump(AppMotion.base * 2);
+        expect(field.hitTestable(), findsNothing);
+      });
+    }
 
     testWidgets('an open popup keeps it up until the popup goes', (
       tester,

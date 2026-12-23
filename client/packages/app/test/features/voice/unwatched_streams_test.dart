@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A stream or camera the viewer is not watching is a grey box with a
-/// "Watch" button on the call stage, nothing is received until it is pressed,
-/// and the viewer's own preview is never greyed.
+/// A stream or camera the viewer is not watching is a watch button on its
+/// person, nothing is received until it is pressed, and the viewer's own
+/// preview is never held back.
 library;
 
 import 'package:flutter/material.dart';
@@ -16,6 +16,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_watch_marks.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -104,6 +105,9 @@ Rect _rect(WidgetTester tester, String id) => tester.getRect(_item(id));
 
 const _shareView = Key('fake-share-view-a');
 const _cameraView = Key('fake-camera-view-b');
+final _watchScreen = find.byKey(StreamWatchMark.keyFor('a', screenShare: true));
+Finder _watchCamera(String id) =>
+    find.byKey(StreamWatchMark.keyFor(id, screenShare: false));
 
 void main() {
   testWidgets('the harness never starts a real sync, even after a real wait', (
@@ -124,7 +128,7 @@ void main() {
 
   for (final (name, size) in [('desktop', _desktop), ('phone', _phone)]) {
     group('at $name width', () {
-      testWidgets('a share starts as a 16:9 grey box beside its sharer', (
+      testWidgets('a share starts as a button on its sharer, not a tile', (
         tester,
       ) async {
         autoWatchPrefs(shares: false);
@@ -135,26 +139,14 @@ void main() {
 
         expect(call.session.videoBlocked.last, {'screen:a'});
         expect(find.byKey(_shareView), findsNothing);
-        expect(find.text("a's stream"), findsOneWidget);
-        expect(find.text('Watch stream'), findsOneWidget);
-
-        final box = _rect(tester, 'unwatched:a');
-        final screen = Offset.zero & size;
-        expect(screen.contains(box.topLeft), isTrue);
-        expect(screen.contains(box.bottomRight), isTrue);
-        expect(box.width / box.height, closeTo(16 / 9, 0.3));
-        expect(
-          box.contains(tester.getCenter(find.text('Watch stream'))),
-          isTrue,
-        );
-        // The sharer keeps their own tile, and the box is not a pinned stage.
+        expect(_item('popped:a'), findsNothing);
         final person = _rect(tester, 'person:a');
-        expect(person.overlaps(box), isFalse);
+        expect(person.contains(tester.getCenter(_watchScreen)), isTrue);
         expect(call.container.read(shareWatchProvider).focused, isNull);
         await call.leave();
       });
 
-      testWidgets('pressing Watch stream subscribes and drops the box', (
+      testWidgets('pressing the watch button subscribes and drops it', (
         tester,
       ) async {
         autoWatchPrefs(shares: false);
@@ -163,17 +155,17 @@ void main() {
           _p('me', local: true),
         ], size: size);
 
-        await tester.tap(find.text('Watch stream'));
+        await tester.tap(_watchScreen);
         await _settle(tester);
 
         expect(call.session.videoBlocked.last, isEmpty);
         expect(find.byKey(_shareView), findsOneWidget);
-        expect(find.text('Watch stream'), findsNothing);
-        expect(_item('unwatched:a'), findsNothing);
+        expect(_watchScreen, findsNothing);
+        expect(_item('popped:a'), findsNothing);
         await call.leave();
       });
 
-      testWidgets('a camera starts as the grey box in its person tile', (
+      testWidgets('a camera starts as a button on its person tile', (
         tester,
       ) async {
         autoWatchPrefs(cameras: false);
@@ -184,15 +176,15 @@ void main() {
 
         expect(call.session.videoBlocked.last, {'camera:b'});
         expect(find.byKey(_cameraView), findsNothing);
-        final tile = _rect(tester, 'cam:b');
-        final button = tester.getCenter(find.text('Watch camera'));
+        final tile = _rect(tester, 'person:b');
+        final button = tester.getCenter(_watchCamera('b'));
         expect(tile.contains(button), isTrue);
 
-        await tester.tap(find.text('Watch camera'));
+        await tester.tap(_watchCamera('b'));
         await _settle(tester);
         expect(call.session.videoBlocked.last, isEmpty);
         expect(find.byKey(_cameraView), findsOneWidget);
-        expect(find.text('Watch camera'), findsNothing);
+        expect(_watchCamera('b'), findsNothing);
         await call.leave();
       });
     });
@@ -209,8 +201,8 @@ void main() {
     ]);
     expect(call.session.videoBlocked.last, {'screen:a'});
     expect(find.byKey(_cameraView), findsOneWidget);
-    expect(find.text('Watch camera'), findsNothing);
-    expect(find.text('Watch stream'), findsOneWidget);
+    expect(_watchCamera('b'), findsNothing);
+    expect(_watchScreen, findsOneWidget);
     await call.leave();
   });
 
@@ -224,8 +216,8 @@ void main() {
     ]);
     expect(find.byKey(const Key('fake-share-view-me')), findsOneWidget);
     expect(find.byKey(const Key('fake-camera-view-me')), findsOneWidget);
-    expect(find.text('Watch stream'), findsNothing);
-    expect(find.text('Watch camera'), findsNothing);
+    expect(_watchScreen, findsNothing);
+    expect(_watchCamera('b'), findsNothing);
     expect(call.session.videoBlocked.last, isEmpty);
     await call.leave();
   });
@@ -241,11 +233,11 @@ void main() {
       await rightClickMenu(tester, _item('cam:b'));
       await tester.tap(find.text('Hide camera'));
       await _settle(tester);
-      expect(find.text('Watch camera'), findsOneWidget);
+      expect(_watchCamera('b'), findsOneWidget);
       expect(find.byKey(_cameraView), findsNothing);
       expect(call.session.videoBlocked.last, {'camera:b'});
 
-      await tester.tap(find.text('Watch camera'));
+      await tester.tap(_watchCamera('b'));
       await _settle(tester);
       expect(find.byKey(_cameraView), findsOneWidget);
       await call.leave();
@@ -262,7 +254,7 @@ void main() {
       _p('b', camera: true),
       _p('me', local: true),
     ]);
-    expect(find.text('Watch camera'), findsOneWidget);
+    expect(_watchCamera('b'), findsOneWidget);
     expect(call.session.videoBlocked.last, {'camera:b'});
     expect(
       call.container
@@ -284,14 +276,14 @@ void main() {
       _p('a', sharing: true),
       _p('me', local: true),
     ]);
-    expect(find.text('Watch stream'), findsOneWidget);
+    expect(_watchScreen, findsOneWidget);
 
     await call.container
         .read(voiceSettingsControllerProvider.notifier)
         .setAutoWatchShares(true);
     await _settle(tester);
 
-    expect(find.text('Watch stream'), findsNothing);
+    expect(_watchScreen, findsNothing);
     expect(find.byKey(_shareView), findsOneWidget);
     expect(call.session.videoBlocked.last, isEmpty);
     await call.leave();
@@ -317,7 +309,7 @@ void main() {
       _p('me', local: true),
     ]);
     await _settle(tester);
-    expect(find.text('Watch camera'), findsOneWidget);
+    expect(_watchCamera('c'), findsOneWidget);
     expect(call.session.videoBlocked.last, {'camera:c'});
     await call.leave();
   });
@@ -363,18 +355,18 @@ void main() {
 
     expect(find.byKey(_shareView), findsNothing);
     expect(call.session.videoBlocked.last, isEmpty);
-    final box = _rect(tester, 'unwatched:a');
+    final box = _rect(tester, 'popped:a');
     expect(
       box.contains(tester.getCenter(find.text('Playing in its own window'))),
       isTrue,
     );
-    expect(find.text('Watch stream'), findsNothing);
+    expect(_watchScreen, findsNothing);
 
     await tester.tap(find.text('Bring back here'));
     await _settle(tester);
     expect(call.container.read(popOutFeedsProvider), isEmpty);
     expect(find.byKey(_shareView), findsOneWidget);
-    expect(_item('unwatched:a'), findsNothing);
+    expect(_item('popped:a'), findsNothing);
     await call.leave();
   });
 }

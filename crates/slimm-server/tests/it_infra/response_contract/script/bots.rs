@@ -13,9 +13,9 @@ use serde_json::json;
 use slimm_server::ids::UserId;
 use slimm_server::store::NewCommand;
 
-use crate::response_contract::world::Contract;
+use crate::response_contract::world::{Contract, Payload};
 
-use super::text;
+use super::{PNG, text};
 
 pub(crate) async fn bot_calls(c: &mut Contract, root: &str, channel: &str) {
     let created = c
@@ -213,6 +213,15 @@ pub(crate) async fn bot_calls(c: &mut Contract, root: &str, channel: &str) {
         json!({ "prefix": "~" }),
     )
     .await;
+    for (kind, upload, delete) in [
+        ("avatar", "uploadBotAvatar", "deleteBotAvatar"),
+        ("banner", "uploadBotBanner", "deleteBotBanner"),
+    ] {
+        let path = format!("/bots/{bot_id}/{kind}");
+        let png = Payload::Bytes(PNG.to_vec());
+        c.call(upload, "POST", &path, Some(root), png).await;
+        c.bare(delete, "DELETE", &path, root).await;
+    }
     c.bare(
         "reissueBotToken",
         "POST",

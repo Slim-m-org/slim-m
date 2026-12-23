@@ -124,6 +124,7 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
 
   void _close() {
     final sheet = ModalRoute.of(context);
+    if (sheet == null || !sheet.isActive) return;
     // The question below may be open over the form.
     Navigator.of(context)
       ..popUntil((route) => route == sheet)

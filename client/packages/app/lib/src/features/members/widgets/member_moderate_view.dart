@@ -25,6 +25,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/admin_providers.dart';
 import '../providers/member_presence.dart' show membersProvider;
+import 'member_channel_access_section.dart';
 import 'member_moderate_roles.dart';
 import 'member_profile_sections.dart';
 import 'moderation_unavailable_caption.dart';
@@ -45,12 +46,11 @@ class MemberModerateView extends ConsumerStatefulWidget {
     required this.canRename,
     required this.canIssueReset,
     required this.canRemove,
-    required this.canEject,
     required this.onBack,
     required this.onTimeOut,
     required this.onRemove,
-    required this.onEject,
     required this.onDone,
+    this.channelId,
     this.compact = false,
   });
 
@@ -67,13 +67,14 @@ class MemberModerateView extends ConsumerStatefulWidget {
   final bool canRename;
   final bool canIssueReset;
   final bool canRemove;
-  final bool canEject;
 
   final VoidCallback onBack;
   final void Function(Duration) onTimeOut;
   final VoidCallback onRemove;
-  final VoidCallback onEject;
   final VoidCallback onDone;
+
+  /// The channel the card was opened from, for its access rows.
+  final String? channelId;
 
   /// A phone sheet: roles collapse to one row and Time out comes first.
   final bool compact;
@@ -113,10 +114,17 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
         _header(tokens),
         for (var i = 0; i < sections.length; i++) ...[
           sections[i],
-          if (i < sections.length - 1 || (widget.compact && widget.canRemove))
-            const AppMenuDivider(),
+          if (i < sections.length - 1) const AppMenuDivider(),
         ],
+        MemberChannelAccessSection(
+          profile: live ?? widget.profile,
+          channelId: widget.channelId,
+          host: widget.host,
+          guard: guard,
+          onDone: widget.onDone,
+        ),
         if (actionError != null) _actionError(),
+        if (widget.compact && widget.canRemove) const AppMenuDivider(),
         if (widget.canRemove) _removeButton(),
       ],
     );
@@ -191,13 +199,6 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
       if (widget.outranked) _outrankedCaption(),
       if (widget.canRename) _renameSection(live),
       if (!widget.compact) timeOut,
-      if (widget.canEject)
-        AppMenuItem(
-          label: 'Eject from call...',
-          leading: AppIcons.leaveCall,
-          tone: AppMenuItemTone.danger,
-          onTap: widget.onEject,
-        ),
       if (widget.canIssueReset) _accountSection(),
     ].whereType<Widget>().toList();
   }

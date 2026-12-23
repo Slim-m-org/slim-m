@@ -131,7 +131,7 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet>
     );
     if (!mounted) return;
     setState(() => _sendingToChannelId = null);
-    if (ok) Navigator.of(context).pop(target);
+    if (ok) dismissAppSheet(context, target);
   }
 
   @override

@@ -221,6 +221,8 @@ void main() {
         reason: 'top $top, owner $owner',
       );
     }
+    // Unmounted here, so the eject row's permission watch disposes while the binding can still run it.
+    await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, frames: 50);
   });
 

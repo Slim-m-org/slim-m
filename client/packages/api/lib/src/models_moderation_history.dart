@@ -173,6 +173,9 @@ enum AuditLogAction {
 
   /// The actor became the subject, an account copied from Discord, with such a code.
   discordClaim,
+
+  /// A removal revoked invites and webhooks of a bot that keeps its token; the reason has the counts.
+  botItemsRevoked,
   unknown;
 
   static AuditLogAction parse(String wire) => switch (wire) {
@@ -204,6 +207,7 @@ enum AuditLogAction {
         'webhook_rename' => AuditLogAction.webhookRename,
         'discord_claim_code_issue' => AuditLogAction.discordClaimCodeIssue,
         'discord_claim' => AuditLogAction.discordClaim,
+        'bot_items_revoked' => AuditLogAction.botItemsRevoked,
         _ => AuditLogAction.unknown,
       };
 }

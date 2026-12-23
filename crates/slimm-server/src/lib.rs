@@ -283,6 +283,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         call_audio,
         tts,
         discord_imports,
+        client_downloads: http::get_app::ClientDownloads::new(),
     };
     discord::import::spawn_resume(state.clone());
     admin_alerts::spawn_monitor(

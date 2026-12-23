@@ -9,10 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/phone_landscape.dart';
 import '../../../widgets/system_bars.dart';
 import '../../../widgets/covers_page.dart';
+import '../../voice/widgets/call_arrivals_notice.dart';
 
 const Duration _routeFade = Duration(milliseconds: 300);
 
@@ -106,6 +108,9 @@ class _VideoFullscreenState extends ConsumerState<_VideoFullscreen> {
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: const Color(0xFF000000),
-    child: CoversPage(child: widget.view),
+    child: CallArrivalsOverlay(
+      top: AppSpacing.s12,
+      child: CoversPage(child: widget.view),
+    ),
   );
 }

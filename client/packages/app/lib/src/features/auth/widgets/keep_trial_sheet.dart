@@ -65,7 +65,7 @@ class _KeepTrialSheetState extends State<_KeepTrialSheet> {
     final failure = await widget.onSubmit(_password.text);
     if (!mounted) return;
     if (failure == null) {
-      Navigator.of(context).pop(true);
+      dismissAppSheet(context, true);
       return;
     }
     setState(() {

@@ -27,6 +27,10 @@ final lostChannelsProvider = StateProvider<Map<String, String>>(
   (ref) => const {},
 );
 
+/// The channel the screen went to by itself because the open one went away, until another is opened.
+/// Its composer takes no caret: whoever was still typing would write the rest of it here.
+final forcedChannelProvider = StateProvider<String?>((ref) => null);
+
 /// Where to go when a channel disappears from under the screen: [last], else [previous],
 /// never one in [gone], so two deleted channels cannot send the screen back and forth.
 String? fallbackChannel({

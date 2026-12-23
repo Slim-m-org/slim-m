@@ -74,3 +74,4 @@ PATCH /channels/{channelId}/messages/{messageId} added the new `success` enum va
 PUT /channels/{channelId}/messages/{messageId}/components added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
 GET /search/messages added the new `success` enum value to the `items/components/items/buttons/items/style` response property for the response status `200`
 POST /sync added the new `success` enum value to the `scopes/items/messages/items/components/items/buttons/items/style` response property for the response status `200`
+GET /invite/{code} removed the media type `application/json` for the response with the status `429`

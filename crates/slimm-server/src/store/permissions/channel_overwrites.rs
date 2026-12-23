@@ -8,6 +8,9 @@ use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::store::Store;
 
+/// An overwrite's allow and deny bits.
+pub type OverwritePair = (Permissions, Permissions);
+
 /// One overwrite as stored on a channel: which role or member it targets, and
 /// the allow/deny pair. The listing shape [`Store::channel_overwrites`]
 /// returns, so an editor can read the current rules before changing one.
@@ -20,14 +23,14 @@ pub struct ChannelOverwrite {
 }
 
 impl Store {
-    /// Sets (or replaces) a channel overwrite for a role.
+    /// Sets (or replaces) a channel overwrite for a role, returning the pair it replaced.
     pub async fn set_role_overwrite(
         &self,
         channel_id: ChannelId,
         role_id: RoleId,
         allow: Permissions,
         deny: Permissions,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<OverwritePair>> {
         self.set_overwrite_and_unsync(channel_id, "role", role_id.0, allow, deny)
             .await
     }
@@ -39,7 +42,7 @@ impl Store {
         user_id: UserId,
         allow: Permissions,
         deny: Permissions,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<OverwritePair>> {
         self.set_overwrite_and_unsync(channel_id, "member", user_id.0, allow, deny)
             .await
     }
@@ -53,13 +56,15 @@ impl Store {
         target_id: Uuid,
         allow: Permissions,
         deny: Permissions,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<OverwritePair>> {
         let mut tx = self.begin_write().await?;
+        // Read inside the write, so the log never pairs it with another admin's change.
+        let was = overwrite_pair(&mut tx, channel_id, target_type, target_id).await?;
         set_overwrite(&mut *tx, channel_id, target_type, target_id, allow, deny).await?;
         crate::store::category_overwrites::mark_unsynced(&mut *tx, channel_id).await?;
         crate::store::voice_rooms::copy_lobby_overwrites_into_rooms(&mut tx, channel_id).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(was)
     }
 
     /// The overwrite currently set for one target in one channel, if any.
@@ -105,6 +110,52 @@ impl Store {
         .await?)
     }
 
+    /// The channels whose own overwrite on `user_id` denies any of `bits`.
+    pub async fn channels_denying_member(
+        &self,
+        user_id: UserId,
+        bits: Permissions,
+    ) -> anyhow::Result<Vec<ChannelId>> {
+        let bits = bits.bits();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT channel_id AS "channel_id!: ChannelId" FROM channel_overwrites
+               WHERE target_type = 'member' AND target_id = ? AND (deny & ?) != 0"#,
+            user_id,
+            bits
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Whether any role or overwrite could give `user_id` the `bit` in some channel: false is certain,
+    /// true still needs the per-channel answer.
+    pub async fn may_hold_somewhere(
+        &self,
+        user_id: UserId,
+        bit: Permissions,
+    ) -> anyhow::Result<bool> {
+        let base = self.granted_base_permissions(user_id).await?;
+        if base.contains(Permissions::ADMINISTRATOR) || base.contains(bit) {
+            return Ok(true);
+        }
+        let bits = bit.bits();
+        let allowed = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM channel_overwrites
+                   WHERE (allow & ?1) != 0
+                     AND ((target_type = 'member' AND target_id = ?2)
+                       OR (target_type = 'role' AND target_id IN (
+                             SELECT id FROM roles WHERE is_everyone = 1
+                             UNION SELECT role_id FROM member_roles WHERE user_id = ?2)))
+               ) AS "allowed!: bool""#,
+            bits,
+            user_id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(allowed)
+    }
+
     /// Every overwrite set on a channel, role and member alike, so an editor
     /// can see the current allow/deny pairs before changing one rather than
     /// overwriting blind. Ordered stably for a deterministic response.
@@ -134,6 +185,25 @@ impl Store {
             })
             .collect())
     }
+}
+
+/// One target's pair as it stands in `conn`'s transaction.
+pub(in crate::store) async fn overwrite_pair(
+    conn: &mut sqlx::SqliteConnection,
+    channel_id: ChannelId,
+    target_type: &str,
+    target_id: Uuid,
+) -> anyhow::Result<Option<OverwritePair>> {
+    let row: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT allow, deny FROM channel_overwrites
+         WHERE channel_id = ? AND target_type = ? AND target_id = ?",
+    )
+    .bind(channel_id)
+    .bind(target_type)
+    .bind(target_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|(a, d)| (Permissions::from_bits(a), Permissions::from_bits(d))))
 }
 
 /// Sets (or replaces) one channel overwrite, over any executor - the pool

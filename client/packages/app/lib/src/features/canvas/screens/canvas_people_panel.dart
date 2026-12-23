@@ -245,7 +245,7 @@ class CanvasFollowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppIconButton(
-    icon: AppIcons.followView,
+    icon: AppIcons.watch,
     active: following,
     semanticLabel: following ? 'Following $name, tap to stop' : 'Follow $name',
     tooltip: following ? 'Stop following $name' : 'Follow $name',

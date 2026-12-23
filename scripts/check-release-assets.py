@@ -33,6 +33,7 @@ REQUIRED = {
         r"slim-m-client-{v}-linux-amd64\.tar\.gz",
         r"slim-m-client-{v}-macos\.zip",
         r"slim-m-client-{v}-windows-x64\.zip",
+        r"slim-m-setup-{v}\.exe",
         r"slim-m-client-{v}\.flatpak",
         # The arm64-v8a apk is the one phones take; releases before the per-ABI split carry the one fat apk under the bare name.
         r"slim-m-client-android(-arm64-v8a)?\.apk",
@@ -81,7 +82,8 @@ EXEMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "release-
 def exempt_tags(path=EXEMPT_FILE):
     """Tags this check skips: one per line, the reason after the tag, # for notes."""
     try:
-        lines = open(path, encoding="utf-8").read().splitlines()
+        with open(path, encoding="utf-8") as listed:
+            lines = listed.read().splitlines()
     except FileNotFoundError:
         return set()
     return {ln.split()[0] for ln in lines if ln.strip() and not ln.lstrip().startswith("#")}

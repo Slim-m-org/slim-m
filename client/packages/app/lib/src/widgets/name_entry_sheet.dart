@@ -85,7 +85,7 @@ class _NameEntrySheetState extends State<NameEntrySheet> {
       final afterClose = await widget.onCreate(_name.text.trim());
       if (!mounted) return;
       _closing = true;
-      Navigator.of(context).pop();
+      dismissAppSheet<void>(context);
       afterClose?.call();
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'create the item', e, stack);

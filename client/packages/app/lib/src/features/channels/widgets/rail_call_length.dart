@@ -8,7 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_roster.dart';
-import '../../voice/widgets/call_participant_tiles.dart';
+import '../../voice/widgets/call_duration.dart';
 
 /// The joined call counts from this device's own clock (the server's age once
 /// it lands); any other channel counts from the server's last roster answer.

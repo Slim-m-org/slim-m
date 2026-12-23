@@ -86,6 +86,11 @@ abstract final class Routes {
   static const adminExport = '/settings/export';
   static const adminMoveServer = '/settings/move-server';
   static const adminAuditLog = '/settings/audit-log';
+  static const auditTargetQuery = 'target';
+
+  /// [adminAuditLog] opened on the changes to one channel or other target.
+  static String adminAuditLogFor(String targetId) =>
+      '$adminAuditLog?$auditTargetQuery=$targetId';
   static const adminDebugLogs = '/settings/debug-logs';
   static const adminServerMetrics = '/settings/server-metrics';
   static const adminDock = '/settings/dock';

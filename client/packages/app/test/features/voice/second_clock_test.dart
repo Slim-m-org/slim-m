@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/desktop/desktop_window_port.dart';
 import 'package:slimm_app/src/providers/app_lifecycle.dart';
-import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_duration.dart';
 import 'package:slimm_app/src/features/voice/widgets/second_clock.dart';
 import 'package:slimm_design_system/design_system.dart';
 

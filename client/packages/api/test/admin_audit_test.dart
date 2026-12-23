@@ -92,4 +92,55 @@ void main() {
     expect(await api.listAdminChanges(), isEmpty);
     expect(seen?.hasQuery, isFalse);
   });
+
+  test('listAdminChanges sends every filter', () async {
+    Uri? seen;
+    final api = _api((request) async {
+      seen = request.url;
+      return http.Response('[]', 200,
+          headers: {'content-type': 'application/json'});
+    });
+    await api.listAdminChanges(
+      actor: 'a1',
+      action: 'channel.delete',
+      group: 'modules',
+      target: 't1',
+      q: 'word guess',
+      afterTime: 1,
+      beforeTime: 2,
+    );
+    expect(seen?.queryParameters, {
+      'actor': 'a1',
+      'action': 'channel.delete',
+      'group': 'modules',
+      'target': 't1',
+      'q': 'word guess',
+      'after_time': '1',
+      'before_time': '2',
+    });
+  });
+
+  test('parses the overrides a permission change recorded', () {
+    final change = AdminChange.fromJson({
+      'id': 1,
+      'actor_id': null,
+      'action': 'channel.overwrite_set',
+      'target_id': 'c1',
+      'detail': {
+        'overwrites': [
+          {
+            'kind': 'member',
+            'id': 'm1',
+            'was': [0, 0],
+            'now': [0, 2],
+          },
+        ],
+        'overwrites_omitted': 3,
+      },
+      'created_at': 5,
+    });
+    expect(change.overwrites.single.id, 'm1');
+    expect(change.overwrites.single.deny, 2);
+    expect(change.overwritesOmitted, 3);
+  });
 }

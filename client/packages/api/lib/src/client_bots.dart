@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'client.dart';
 import 'client_transport.dart';
+import 'models_users.dart';
 
 /// One bot, as the admin surface lists it. Never carries a token.
 class Bot {
@@ -207,4 +208,24 @@ extension SlimmApiBots on SlimmApi {
     );
     return Bot.fromJson(json as Map<String, dynamic>);
   }
+
+  /// Uploads (or replaces) a bot's avatar, as somebody who manages the bot.
+  Future<UserProfile> uploadBotAvatar(String botUserId, List<int> bytes) async {
+    final json = await send('POST', '/bots/$botUserId/avatar', bytes: bytes);
+    return UserProfile.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes a bot's avatar.
+  Future<void> deleteBotAvatar(String botUserId) =>
+      send('DELETE', '/bots/$botUserId/avatar', expectNoContent: true);
+
+  /// Uploads (or replaces) a bot's profile banner, an image or a gif.
+  Future<UserProfile> uploadBotBanner(String botUserId, List<int> bytes) async {
+    final json = await send('POST', '/bots/$botUserId/banner', bytes: bytes);
+    return UserProfile.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes a bot's banner, so its profile colour shows again.
+  Future<void> deleteBotBanner(String botUserId) =>
+      send('DELETE', '/bots/$botUserId/banner', expectNoContent: true);
 }

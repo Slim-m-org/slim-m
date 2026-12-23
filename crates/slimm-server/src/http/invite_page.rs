@@ -8,18 +8,16 @@
 
 use axum::extract::{Path, State};
 use axum::http::request::Parts;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 
 use super::AppState;
 use super::error::ApiError;
-use super::extract::{INVITE_CHECK, RateLimited};
+use super::extract::INVITE_CHECK;
+use super::get_app::{System, Visitor, visitor};
 use super::invites::invite_code_key;
-use super::page_shell::{WEB_PROBE, escape, percent_encode, respond, shell};
+use super::page_shell::{PageRateLimited, WEB_PROBE, escape, percent_encode, respond, shell};
 use crate::store::InviteCheck;
-
-// The newest release is often a server or schema one with no installers, so list the client ones.
-const RELEASES_URL: &str = "https://github.com/Slim-m-org/slim-m/releases?q=client-v";
 
 pub(super) struct Landing {
     pub space: String,
@@ -28,6 +26,7 @@ pub(super) struct Landing {
     pub has_icon: bool,
     pub code: String,
     pub origin: Option<String>,
+    pub visitor: Visitor,
 }
 
 pub(super) fn routes() -> axum::Router<AppState> {
@@ -35,7 +34,7 @@ pub(super) fn routes() -> axum::Router<AppState> {
 }
 
 async fn page(
-    _limited: RateLimited<INVITE_CHECK>,
+    _limited: PageRateLimited<INVITE_CHECK>,
     Path(code): Path<String>,
     parts: Parts,
     State(state): State<AppState>,
@@ -50,9 +49,22 @@ async fn page(
             has_icon: state.store.space_landing().await?.icon_updated_at.is_some(),
             code: key,
             origin: request_origin(&parts),
+            visitor: visitor(user_agent(&parts)),
         },
     };
-    Ok(respond(StatusCode::OK, landing_page(&body)))
+    let mut response = respond(StatusCode::OK, landing_page(&body));
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("User-Agent"));
+    Ok(response)
+}
+
+fn user_agent(parts: &Parts) -> &str {
+    parts
+        .headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
 }
 
 /// The scheme and host the visitor used, or None when the Host header is not
@@ -122,16 +134,76 @@ pub(super) fn landing_page(landing: &Landing) -> String {
         }
         None => (String::new(), String::new(), ""),
     };
+    let download = download_section(landing.visitor);
     let inner = format!(
         "{icon}<p class=\"muted\">{invited_by}</p><h1>{space}</h1>\
          <p class=\"muted\">{members}</p>\
-         <div class=\"actions\">{open_app}{browser}\
-         <a class=\"btn\" href=\"{RELEASES_URL}\">Get the app</a></div>\
+         <div class=\"actions\">{open_app}{browser}{download}</div>{others}\
          <p class=\"muted foot\">Invite code <strong>{plain}</strong></p>",
         space = escape(&landing.space),
         plain = escape(&landing.code),
+        download = download.buttons,
+        others = download.after,
     );
     shell(&format!("Join {} - slim-m", landing.space), &inner, script)
+}
+
+/// The download part of the card: what sits among the buttons and what follows them.
+struct DownloadSection {
+    buttons: String,
+    after: String,
+}
+
+/// The store finds the visitor's own country from an address that names none.
+const APP_STORE_URL: &str = "https://apps.apple.com/app/id6794496135";
+
+fn download_section(visitor: Visitor) -> DownloadSection {
+    let (buttons, after) = match visitor {
+        Visitor::Desktop(system) => (download_button(system), other_systems(system)),
+        Visitor::Ios => (app_store_button("Get it on the App Store"), String::new()),
+        Visitor::MacOrIpad => (
+            format!(
+                "<div class=\"on-mouse\">{}</div><div class=\"on-touch\">{}</div>",
+                download_button(System::Mac),
+                app_store_button("Get it on the App Store")
+            ),
+            format!(
+                "<div class=\"on-mouse\">{}</div>",
+                other_systems(System::Mac)
+            ),
+        ),
+        Visitor::Unknown => (
+            System::ALL.map(download_button).concat() + &app_store_button("Download for iPhone"),
+            String::new(),
+        ),
+    };
+    DownloadSection { buttons, after }
+}
+
+fn download_button(system: System) -> String {
+    format!(
+        "<a class=\"btn\" href=\"/get/{}\">Download for {}</a>",
+        system.slug(),
+        system.name()
+    )
+}
+
+fn app_store_button(label: &str) -> String {
+    format!("<a class=\"btn\" href=\"{APP_STORE_URL}\">{label}</a>")
+}
+
+/// Every system but `own` by name, the iPhone last.
+fn other_systems(own: System) -> String {
+    let mut links: Vec<String> = System::ALL
+        .into_iter()
+        .filter(|system| *system != own)
+        .map(|system| format!("<a href=\"/get/{}\">{}</a>", system.slug(), system.name()))
+        .collect();
+    links.push(format!("<a href=\"{APP_STORE_URL}\">iPhone</a>"));
+    format!(
+        "<p class=\"muted note\">Other systems: {}</p>",
+        links.join(" ")
+    )
 }
 
 #[cfg(test)]
@@ -146,6 +218,7 @@ mod tests {
             has_icon: true,
             code: "abc234".to_owned(),
             origin: Some("https://chat.example".to_owned()),
+            visitor: Visitor::Desktop(System::Windows),
         }
     }
 
@@ -173,12 +246,56 @@ mod tests {
         let html = landing_page(&model);
         assert!(!html.contains("slimm://"));
         assert!(!html.contains("fetch("));
-        assert!(html.contains(RELEASES_URL));
+        assert!(html.contains("href=\"/get/windows\">Download for Windows</a>"));
+    }
+
+    fn page_for(visitor: Visitor) -> String {
+        let mut model = landing("Home");
+        model.visitor = visitor;
+        landing_page(&model)
     }
 
     #[test]
-    fn download_link_lists_client_releases_not_the_latest_release() {
-        assert!(RELEASES_URL.contains("q=client-v"));
-        assert!(!RELEASES_URL.ends_with("/latest"));
+    fn each_system_gets_its_own_button_and_the_others_by_name() {
+        for own in System::ALL {
+            let html = page_for(Visitor::Desktop(own));
+            assert!(html.contains(&format!("Download for {}</a>", own.name())));
+            assert_eq!(html.matches("Download for ").count(), 1);
+            for system in System::ALL {
+                assert!(html.contains(&format!("href=\"/get/{}\"", system.slug())));
+            }
+            assert!(html.contains("Other systems:"));
+            assert!(html.contains(&format!("href=\"{APP_STORE_URL}\">iPhone</a>")));
+            assert!(!html.contains("Run anyway"));
+        }
+    }
+
+    #[test]
+    fn an_iphone_is_sent_to_the_app_store() {
+        let html = page_for(Visitor::Ios);
+        assert!(!html.contains("/get/"));
+        assert!(!html.contains("TestFlight"));
+        assert!(html.contains(&format!(
+            "href=\"{APP_STORE_URL}\">Get it on the App Store</a>"
+        )));
+        assert!(html.contains("Open in browser</a>"));
+    }
+
+    #[test]
+    fn a_mac_page_carries_the_ipad_answer_for_a_touch_screen() {
+        let html = page_for(Visitor::MacOrIpad);
+        assert!(html.contains("<div class=\"on-mouse\"><a class=\"btn\" href=\"/get/macos\">"));
+        assert!(html.contains(&format!(
+            "<div class=\"on-touch\"><a class=\"btn\" href=\"{APP_STORE_URL}\">"
+        )));
+    }
+
+    #[test]
+    fn an_unknown_system_is_offered_all_by_name() {
+        let html = page_for(Visitor::Unknown);
+        for system in System::ALL {
+            assert!(html.contains(&format!("Download for {}</a>", system.name())));
+        }
+        assert!(html.contains("Download for iPhone</a>"));
     }
 }

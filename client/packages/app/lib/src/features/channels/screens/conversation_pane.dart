@@ -17,6 +17,7 @@ import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart'
     show initialSyncCompleteProvider;
 import '../../../routing/breakpoints.dart';
+import '../../../routing/pane_room.dart';
 import '../../../routing/routes.dart';
 import '../widgets/compact_channel_app_bar.dart';
 import '../widgets/channel_header.dart';
@@ -65,7 +66,14 @@ class ConversationPane extends ConsumerWidget {
   final bool openDetails;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
+    builder: (context, box) => PaneRoom(
+      width: SettledPaneWidth.maybeOf(context) ?? box.maxWidth,
+      child: Consumer(builder: (context, ref, _) => _build(context, ref)),
+    ),
+  );
+
+  Widget _build(BuildContext context, WidgetRef ref) {
     final layout = LayoutClass.of(context);
     final storeAsync = ref.watch(storeProvider);
 
@@ -126,6 +134,8 @@ class ConversationPane extends ConsumerWidget {
       dmCallOpen: dmCallOpen,
     );
     if (stage == 'text' && channel != null) _rememberTextChannel(ref);
+    final forced = ref.read(forcedChannelProvider);
+    if (forced != null && forced != channelId) _forgetForcedMove(ref);
     final body = AppFadeIn(
       key: ValueKey('pane-$stage'),
       child: _pane(
@@ -135,9 +145,10 @@ class ConversationPane extends ConsumerWidget {
         isLobby: isLobby,
         isVoice: isVoice,
         dmCallOpen: dmCallOpen,
-        // Not the first channel shown at launch: only one opened or switched to during the session.
+        // Not the first channel shown at launch or one nobody chose: only one opened or switched to during the session.
         caretOnOpen:
             ref.read(lastTextChannelProvider) != null &&
+            forced != channelId &&
             composerTakesCaretOnOpen(context),
       ),
     );
@@ -218,9 +229,11 @@ class ConversationPane extends ConsumerWidget {
             child: canvas,
           )
         : canvas;
-    if (!canvasChatDocks(context)) return board;
+    // Always the same pane, so a board is not rebuilt when its chat starts or stops docking.
     return VoiceCallWithChatPane(
       channelId: channelId,
+      docks: canvasChatDocks(context),
+      covers: false,
       chatOpen: isCanvasChannel
           ? canvasChannelChatOpenProvider(channelId)
           : voiceChatPaneVisibleProvider,
@@ -256,6 +269,12 @@ class ConversationPane extends ConsumerWidget {
     return ChannelScreen(channelId: channelId, autofocusComposer: caretOnOpen);
   }
 
+  void _forgetForcedMove(WidgetRef ref) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(forcedChannelProvider.notifier).state = null;
+    });
+  }
+
   void _rememberTextChannel(WidgetRef ref) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final last = ref.read(lastTextChannelProvider.notifier);
@@ -268,7 +287,7 @@ class ConversationPane extends ConsumerWidget {
 
 /// A voice channel's one header: [ChannelHeader] with the toggle for
 /// `voice_text_pane.dart`'s chat: docked beside the call where
-/// [LayoutClass.fitsThreadPane] allows it, swapped in over the call below
+/// [PaneRoom.sidePaneDocks] allows it, swapped in over the call below
 /// that, so the toggle is always offered. The chat passes `showHeader: false`,
 /// so this is the only bar. In the call it also toggles the call's details.
 class _VoiceConversationHeader extends ConsumerWidget {
@@ -336,6 +355,8 @@ class _LeaveRemovedRoomState extends ConsumerState<_LeaveRemovedRoom> {
       final notice = widget.notice;
       if (notice != null) ref.read(toastsProvider.notifier).show(notice);
       final fallback = widget.fallback;
+      _dropCaret();
+      ref.read(forcedChannelProvider.notifier).state = fallback;
       // Replaces the dead entry: a push would bounce browser back forward again, so older history could not be reached.
       Router.neglect(
         context,
@@ -344,6 +365,17 @@ class _LeaveRemovedRoomState extends ConsumerState<_LeaveRemovedRoom> {
         ),
       );
     });
+  }
+
+  /// Whoever was typing here types on for a moment: the keys go nowhere rather than to what had
+  /// the focus before, except where a dialog over this screen has them.
+  void _dropCaret() {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    // With nowhere to go back to, this page's own scope goes as well and would hand the keys to the list.
+    final scope = widget.fallback == null
+        ? FocusManager.instance.rootScope
+        : FocusScope.of(context);
+    scope.requestScopeFocus();
   }
 
   @override

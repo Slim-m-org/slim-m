@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""A press on Watch stream counts only once a share stopped offering it."""
+"""A press on Watch counts only once a share stopped offering it."""
 
 import contextlib
 import io
@@ -17,10 +17,11 @@ class _Client:
         self.shares, self.lost, self.presses, self.shots = shares, lost_presses, 0, []
 
     def nodes(self):
-        return [{"t": f"{L.SHOW_STREAM}\nalice", "x": 1, "y": n} for n in range(self.shares)]
+        return [{"t": "Watch Alice's screen", "x": 1, "y": n} for n in range(self.shares)]
 
     def wait_for(self, label):
-        assert self.shares, f"never saw {label}"
+        assert self.shares, f"never saw {L.shown(label)}"
+        return self.nodes()[0]
 
     def click(self, _label, settle):
         self.presses += 1

@@ -81,7 +81,7 @@ class _StatusEditorSheetState extends ConsumerState<_StatusEditorSheet>
     );
     if (!mounted) return ok;
     setState(() => _saving = false);
-    if (ok) Navigator.of(context).pop();
+    if (ok) dismissAppSheet<void>(context);
     return ok;
   }
 

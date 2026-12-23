@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/breakpoints.dart';
+import '../../../routing/pane_room.dart';
 import '../../../widgets/header_icon_action.dart';
 import 'member_pane.dart';
 
@@ -20,8 +21,15 @@ class MemberListToggle extends ConsumerWidget {
   /// Closes the pane the list yielded to; called when the list is asked for while [yielded].
   final VoidCallback? onReveal;
 
-  /// Whether the list can dock at all here; a toggle shown past that would sit lit over a pane that never appears.
-  static bool fits(BuildContext context) =>
+  /// Whether the list docks beside everything open here; a toggle shown past that would sit lit over a pane that never appears.
+  static bool docks(BuildContext context) =>
+      MemberRoom.maybeOf(context)?.docks ?? _windowFits(context);
+
+  /// Whether it would dock with the board's chat closed, which a press can do.
+  static bool fitsAlone(BuildContext context) =>
+      MemberRoom.maybeOf(context)?.fitsAlone ?? _windowFits(context);
+
+  static bool _windowFits(BuildContext context) =>
       LayoutClass.of(context).fitsMemberPane(MediaQuery.sizeOf(context).width);
 
   @override

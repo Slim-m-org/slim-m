@@ -49,14 +49,14 @@ void main() {
           tester
               .widget<FloatingDockCard>(find.bySubtype<FloatingDockCard>())
               .rows,
-          hasLength(size.width == 390 ? 1 : 2),
-          reason:
-              'More fits beside the controls at 390, takes a row above at 360',
+          hasLength(1),
+          reason: 'More never takes a row of its own',
         );
 
         final card = tester.getRect(find.bySubtype<FloatingDockCard>());
         final buttons = find.bySubtype<CallDockButton>();
-        expect(buttons, findsNWidgets(6));
+        // At 360 the camera folds into More to make room.
+        expect(buttons, findsNWidgets(size.width == 390 ? 6 : 5));
         for (final e in buttons.evaluate()) {
           final r = tester.getRect(find.byElementPredicate((x) => x == e));
           expect(r.width, greaterThanOrEqualTo(AppSizes.rowTouch));

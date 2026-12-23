@@ -116,7 +116,7 @@ class _AddSourceSheetState extends ConsumerState<_AddSourceSheet> {
     try {
       await client.addDockSource(_repo.text.trim());
       container.invalidate(dockCatalogProvider);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) dismissAppSheet<void>(context);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'add the module source', e, stack);
       if (!mounted) return;
