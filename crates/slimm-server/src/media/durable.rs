@@ -62,6 +62,11 @@ pub(super) fn place(temp: &Path, dest: &Path, name: Name) -> io::Result<()> {
     replace(temp, dest)
 }
 
+/// Gives the finished file `temp` its name; the caller has it on disk before anything relies on it.
+pub(super) fn name_only(temp: &Path, dest: &Path) -> io::Result<()> {
+    fs::rename(temp, dest)
+}
+
 /// Moves the finished file `temp` to `dest` over whatever is stored there.
 pub(super) fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
     sync_file(temp)?;

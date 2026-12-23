@@ -3,11 +3,14 @@
 //! two roles may do in the whole server, what a channel says about each and about one person,
 //! and what everyone may do in this Space. Nobody ever reads more here.
 
+use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound_space::{Guild, Rule};
 use slimm_discord::permissions::{VIEW_CHANNEL, to_slim};
 use slimm_discord::reach::{READ_MESSAGE_HISTORY, Reach};
+use uuid::Uuid;
 
-use super::*;
+use super::{Here, LostRoles, VIEW};
+use crate::permissions::{Overwrite, Permissions, evaluate};
 
 const EVERYONE: Snowflake = Snowflake(1);
 const ROLES: [Snowflake; 2] = [Snowflake(2), Snowflake(3)];

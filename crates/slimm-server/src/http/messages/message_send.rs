@@ -25,9 +25,9 @@ use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
 use crate::components::layout::covered_files;
 use crate::hub::{CreatedLookups, Event, MessageEvent};
-use crate::ids::{ChannelId, InteractionId, MessageId};
+use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{Interaction, InteractionKind, NewMessage, SendRules};
+use crate::store::{ForwardSource, Interaction, InteractionKind, NewMessage, SendRules};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -129,13 +129,8 @@ pub(super) async fn send(
     let repost_author =
         super::message_reposts::honored(&state, ctx.user_id, req.repost_of_author_id.as_deref())
             .await?;
-    let press = match &req.interaction_id {
-        Some(raw) => {
-            let press = InteractionId(parse_uuid(raw)?);
-            Some(own_interaction(&state, ctx.user_id, channel_id, press).await?)
-        }
-        None => None,
-    };
+    let place = (ctx.user_id, channel_id);
+    let press = answered_press(&state, place, req.interaction_id.as_deref()).await?;
     // A retry must not re-authorize what already succeeded; the authoritative check still runs in the transaction.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     // Never on a retry: see `enforce_slow_mode`'s own doc for why a second attempt at an id that already landed must not be refused.
@@ -143,17 +138,8 @@ pub(super) async fn send(
         true => None,
         false => enforce_slow_mode(&state, channel_id, ctx.user_id).await?,
     };
-    let forward = match &req.forwarded_from_id {
-        // Parsed even on a retry, so a malformed id is still a 400.
-        Some(raw) => {
-            let named = MessageId(parse_uuid(raw)?);
-            match stored_already {
-                true => None,
-                false => Some(super::message_forwards::resolve(&state, ctx.user_id, named).await?),
-            }
-        }
-        None => None,
-    };
+    let forwarded_from = req.forwarded_from_id.as_deref();
+    let forward = forwarded(&state, ctx.user_id, forwarded_from, stored_already).await?;
     // A command typed as text goes to its bot instead of the channel; again, if a crash kept it from there.
     let plain = !carries_more && reply_to_id.is_none() && named(content).is_some();
     let maybe_command = plain && (!stored_already || state.store.command_is_waiting(id).await?);
@@ -224,14 +210,7 @@ pub(super) async fn send(
 
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
-        if let Some(name) = &under {
-            let stored = state.store.set_webhook_message_username(id, name).await;
-            after_commit("its name", stored);
-        }
-        if let Some(url) = &picture {
-            let stored = state.store.set_webhook_message_picture(id, url).await;
-            after_commit("its picture", stored);
-        }
+        keep_webhook_face(&state, id, under.as_deref(), picture.as_deref()).await;
         bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
     }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
@@ -356,6 +335,51 @@ pub(super) async fn send(
         }
     }
     Ok(Json(dto))
+}
+
+/// The press or command this message answers, which must be the sender's own.
+async fn answered_press(
+    state: &AppState,
+    (bot, channel): (UserId, ChannelId),
+    named: Option<&str>,
+) -> Result<Option<Interaction>, ApiError> {
+    let Some(raw) = named else {
+        return Ok(None);
+    };
+    let press = InteractionId(parse_uuid(raw)?);
+    Ok(Some(own_interaction(state, bot, channel, press).await?))
+}
+
+/// What a forward copies; a retry has it already, but a malformed id is still a 400 there.
+async fn forwarded(
+    state: &AppState,
+    sender: UserId,
+    named: Option<&str>,
+    stored_already: bool,
+) -> Result<Option<ForwardSource>, ApiError> {
+    let named = named.map(parse_uuid).transpose()?.map(MessageId);
+    let Some(named) = named.filter(|_| !stored_already) else {
+        return Ok(None);
+    };
+    let source = super::message_forwards::resolve(state, sender, named).await?;
+    Ok(Some(source))
+}
+
+/// The name and picture a webhook's post is shown with.
+async fn keep_webhook_face(
+    state: &AppState,
+    id: MessageId,
+    name: Option<&str>,
+    picture: Option<&str>,
+) {
+    if let Some(name) = name {
+        let stored = state.store.set_webhook_message_username(id, name).await;
+        after_commit("its name", stored);
+    }
+    if let Some(url) = picture {
+        let stored = state.store.set_webhook_message_picture(id, url).await;
+        after_commit("its picture", stored);
+    }
 }
 
 /// Remembers which command message `id` answers, and who ran it, unless the bot told that

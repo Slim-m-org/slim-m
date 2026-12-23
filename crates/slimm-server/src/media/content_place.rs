@@ -264,7 +264,7 @@ async fn settle(
                 blocking(move || durable::replace(&temp, &dest)).await?;
             } else {
                 blocking(move || match is_only_named {
-                    true => std::fs::rename(&temp, &dest),
+                    true => durable::name_only(&temp, &dest),
                     false => durable::replace(&temp, &dest),
                 })
                 .await?;
@@ -279,7 +279,7 @@ async fn settle(
             let temp = fresh.temp;
             let into = plain.clone();
             blocking(move || match is_only_named {
-                true => std::fs::rename(&temp, &into),
+                true => durable::name_only(&temp, &into),
                 false => durable::place(&temp, &into, kind),
             })
             .await?;
