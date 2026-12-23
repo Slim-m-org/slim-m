@@ -178,7 +178,13 @@ pub async fn pins(
     let limit = page.limit.unwrap_or(50).min(50);
     let world = fake.world();
     let chan = &*chan;
-    let mut items = Vec::new();
+    let mut items: Vec<Value> = fake
+        .pinned_since(chan.id)
+        .into_iter()
+        .filter(|(at, _)| *at < before)
+        .filter_map(|(at, id)| Some((at, find(&fake, chan, id)?)))
+        .map(|(at, message)| json!({ "pinned_at": iso(at), "message": message }))
+        .collect();
     let slots = if fake.is_blind(chan) { 0 } else { chan.size };
     for n in (0..slots).rev() {
         let at = ms_of(world.id_at(chan, n)) + 3_600_000;

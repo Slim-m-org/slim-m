@@ -135,9 +135,7 @@ async fn one(job: &Job, channel: &ChannelRow) -> Result<(), Stop> {
         if channel.state != ChannelState::Checking {
             history(job, channel).await?;
         }
-        if has_pins(job, id).await? {
-            pins(job, channel).await?;
-        }
+        pins(job, channel).await?;
         posts::of_loose_threads(job, channel).await
     }
     .await;
@@ -376,10 +374,13 @@ pub(super) fn remember(
 }
 
 /// Pins with the time each was made; a pinned message that was not copied has none here.
-async fn pins(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
+pub(super) async fn pins(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
     let Some(channel_id) = channel.channel_id else {
         return Ok(());
     };
+    if !has_pins(job, channel.snowflake).await? {
+        return Ok(());
+    }
     let mut before: Option<String> = None;
     loop {
         let answer = job

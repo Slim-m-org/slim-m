@@ -30,6 +30,10 @@ pub(super) struct Repairs {
 }
 
 impl Repairs {
+    pub fn has_new(&self) -> bool {
+        self.added + self.restored > 0
+    }
+
     pub fn add(&mut self, more: Self) {
         self.added += more.added;
         self.removed += more.removed;

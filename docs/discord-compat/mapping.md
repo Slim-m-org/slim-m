@@ -223,6 +223,7 @@ So it reads every channel again from the newest message to the oldest and compar
 - What was edited since gets its new text, cards, buttons and files.
 - What was deleted since goes, as described below.
 - Reactions and votes are brought up to date, although they change without an edit.
+- What was pinned since is pinned here too.
 - A message whose time of editing is the same is left alone, so nothing is written for what did not change.
 
 It takes as long as reading takes, about a second for a hundred messages in the largest channel, but files that are here are not loaded again.

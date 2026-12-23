@@ -72,6 +72,12 @@ async fn a_later_copy_brings_everything_that_changed_since() {
             fake.say(place, 4, &format!("since {n}"));
         }
     }
+    // Pinned: something new, something old, and the first pin of a channel.
+    let news = fake.say(general.id, 4, "read this");
+    let first = fake.say(added, 4, "the rules");
+    for (place, message) in [(general.id, news), (general.id, all[5]), (added, first)] {
+        fake.pin(place, message);
+    }
     // Deleted and written in equal numbers, so that no count shows it.
     for id in [all[1], all[700], side.expected(thread)[2]] {
         fake.delete(general.id, id);
@@ -110,8 +116,12 @@ async fn a_later_copy_brings_everything_that_changed_since() {
 
     side.copy(Options::default()).await;
     side.assert_same().await;
-    for (place, messages) in [(added, 3), (opened, 3), (post, 4)] {
+    for (place, messages) in [(added, 4), (opened, 3), (post, 4)] {
         assert_eq!(side.held(place).await.len(), messages, "{place}");
+    }
+    let pinned = "SELECT COUNT(*) FROM pinned_messages WHERE message_id = ?";
+    for message in [news, all[5], first] {
+        assert_eq!(number(&side, pinned, message).await, 1, "{message}");
     }
     assert_eq!(text(&side, all[2]).await, "said otherwise");
     assert_eq!(text(&side, in_thread).await, "said otherwise");

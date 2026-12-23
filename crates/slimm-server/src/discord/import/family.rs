@@ -209,6 +209,10 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     if result.is_ok() {
         let Missed { gone, is_shown } = missed;
         repairs.add(gone::remove(&job, &channel, gone, is_shown).await?);
+        // What came in only now may be pinned, and could not be when the pins were read.
+        if repairs.has_new() {
+            result = super::walk::pins(&job, &channel).await;
+        }
     }
     check::note(&job, &channel, repairs).await?;
     match result {

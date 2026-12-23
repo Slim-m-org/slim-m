@@ -44,6 +44,8 @@ pub(super) struct Changes {
     threads: Vec<Opened>,
     /// Fields of messages that say something else now.
     messages: HashMap<u64, Value>,
+    /// Messages pinned since, by channel, oldest pin first.
+    pins: HashMap<u64, Vec<(u64, u64)>>,
 }
 
 impl Fake {
@@ -68,6 +70,24 @@ impl Fake {
     pub fn rewrite(&self, message: u64, mut fields: Value) {
         fields["edited_timestamp"] = json!(iso(crate::cdn::now_secs() * 1000));
         self.change(message, fields);
+    }
+
+    pub fn pin(&self, channel: u64, message: u64) {
+        let mut changes = self.changes();
+        let pins = changes.pins.entry(channel).or_default();
+        pins.push((crate::cdn::now_secs() * 1000 + pins.len() as u64, message));
+    }
+
+    /// Time and message of what was pinned since, newest first.
+    pub(super) fn pinned_since(&self, channel: u64) -> Vec<(u64, u64)> {
+        let mut pins = self
+            .changes()
+            .pins
+            .get(&channel)
+            .cloned()
+            .unwrap_or_default();
+        pins.reverse();
+        pins
     }
 
     pub(super) fn as_it_is_now(&self, mut message: Value) -> Value {
@@ -237,6 +257,9 @@ impl Fake {
 
     /// The rules of a channel and the roles of the server as they are now.
     pub(super) fn change_channel(&self, value: &mut Value, channel: u64) {
+        if let Some((at, _)) = self.pinned_since(channel).first() {
+            value["last_pin_timestamp"] = json!(iso(*at));
+        }
         if let Some(rules) = self.changes().rules.get(&channel) {
             value["permission_overwrites"] = rules
                 .iter()

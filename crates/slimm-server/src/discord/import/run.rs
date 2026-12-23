@@ -178,7 +178,12 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
             complete.push(channel.snowflake);
             continue;
         }
-        match newer(job, &channel).await {
+        let caught_up = async {
+            newer(job, &channel).await?;
+            // A new message can be pinned already, and is here only now.
+            walk::pins(job, &channel).await
+        };
+        match caught_up.await {
             Ok(()) => complete.push(channel.snowflake),
             Err(Trouble::Read(ReadError::NotFound)) => {
                 let store = &job.state.store;
