@@ -23,7 +23,6 @@ import 'video_label_pill.dart';
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
-        hiddenShareBadgeKey,
         poorConnectionBadgeKey,
         poorConnectionLabel,
         poorConnectionMessage;
@@ -72,7 +71,8 @@ class CallParticipantTile extends StatelessWidget {
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
     this.shareHidden = false,
-    this.hiddenCamera,
+    this.cameraHidden = false,
+    this.marks = const [],
   });
 
   final VoiceParticipant participant;
@@ -83,8 +83,11 @@ class CallParticipantTile extends StatelessWidget {
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
 
-  /// The grey box standing in for a camera the viewer is not watching; null when they are.
-  final Widget? hiddenCamera;
+  /// Whether this person's camera is on and the viewer is not watching it.
+  final bool cameraHidden;
+
+  /// The buttons that start the streams of theirs the viewer is not watching.
+  final List<Widget> marks;
 
   /// How wide this tile renders, video box and avatar included - the name
   /// label and mute badge stay their own fixed size regardless. Callers
@@ -132,6 +135,7 @@ class CallParticipantTile extends StatelessWidget {
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
         shareHidden ? 'sharing their screen, hidden' : 'sharing their screen',
+      if (cameraHidden) 'camera hidden',
     ];
     return parts.join(', ');
   }
@@ -206,15 +210,7 @@ class CallParticipantTile extends StatelessWidget {
           ),
         if (_showsCamera && !feed)
           Positioned.fill(child: ColoredBox(color: fill)),
-        if (hiddenCamera != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: _kCallTileLabelBand,
-            child: hiddenCamera!,
-          )
-        else if (!feed)
+        if (!feed)
           Positioned(
             left: 0,
             right: 0,
@@ -380,6 +376,19 @@ class CallParticipantTile extends StatelessWidget {
             ),
           ),
         ),
+        // Outside the tile's own semantics and tap target, so each is its own button.
+        if (marks.isNotEmpty)
+          Positioned(
+            left: AppSpacing.s8,
+            top: poorConnection && !participant.isLocal
+                ? AppSpacing.s8 * 2 + AppSpacing.s24
+                : AppSpacing.s8,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s4,
+              children: marks,
+            ),
+          ),
       ],
     );
     if (_showsCamera && onExpand != null) {

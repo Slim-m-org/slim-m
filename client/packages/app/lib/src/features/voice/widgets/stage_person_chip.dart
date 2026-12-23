@@ -9,25 +9,36 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
 
+/// The width each watch button takes at a chip's end.
+const double stagePersonMarkWidth = AppSpacing.s24;
+
 class StagePersonChip extends StatelessWidget {
-  const StagePersonChip({super.key, required this.participant, this.onTap})
-    : overflowCount = null;
+  const StagePersonChip({
+    super.key,
+    required this.participant,
+    this.onTap,
+    this.marks = const [],
+  }) : overflowCount = null;
 
   const StagePersonChip.overflow({super.key, required int count})
     : participant = null,
       onTap = null,
+      marks = const [],
       overflowCount = count;
 
   final VoiceParticipant? participant;
   final int? overflowCount;
   final void Function(BuildContext anchor)? onTap;
 
+  /// The buttons that start this person's unwatched streams, at the chip's end.
+  final List<Widget> marks;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final person = participant;
     final label = person?.name ?? '+$overflowCount';
-    return Semantics(
+    final chip = Semantics(
       container: true,
       button: onTap != null,
       label: person == null ? '$overflowCount more in the call' : person.name,
@@ -42,7 +53,12 @@ class StagePersonChip extends StatelessWidget {
               border: Border.all(color: tokens.borderSubtle),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+              padding: EdgeInsets.only(
+                left: AppSpacing.s8,
+                right: marks.isEmpty
+                    ? AppSpacing.s8
+                    : marks.length * stagePersonMarkWidth + AppSpacing.s4,
+              ),
               child: Row(
                 mainAxisAlignment: person == null
                     ? MainAxisAlignment.center
@@ -72,6 +88,18 @@ class StagePersonChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (marks.isEmpty) return chip;
+    return Stack(
+      children: [
+        Positioned.fill(child: chip),
+        Positioned(
+          right: AppSpacing.s4,
+          top: 0,
+          bottom: 0,
+          child: Row(mainAxisSize: MainAxisSize.min, children: marks),
+        ),
+      ],
     );
   }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The grey "Watch stream" box of a share nobody is watching yet, on the call stage and on the canvas at desktop width.
+/// A share nobody is watching yet: the sharer's watch button on the call stage, the grey box on the canvas, at desktop width.
 /// PNGs are written only under SLIMM_UI_SNAPSHOTS=1.
 library;
 
@@ -11,6 +11,7 @@ import 'package:slimm_app/src/features/canvas/screens/canvas_pane.dart';
 import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_join_muted.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_watch_marks.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'features/canvas/canvas_pane_harness.dart';
@@ -48,14 +49,17 @@ const _call = VoiceState(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('the stage shows an unwatched share as a grey box', (
+  testWidgets('the stage shows an unwatched share as a button on its sharer', (
     tester,
   ) async {
     final s = await pumpCallScreen(tester, _desktop, bots: false);
     s.container.read(shareWatchProvider.notifier).stop('jelly');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Watch stream'), findsOneWidget);
+    expect(
+      find.byKey(StreamWatchMark.keyFor('jelly', screenShare: true)),
+      findsOneWidget,
+    );
     await expectSettled(tester, 'unwatched-stream-stage');
     await writeSnapshot(tester, 'unwatched-stream-stage');
     expect(tester.takeException(), isNull);
