@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use serde_json::Value;
 use slimm_discord::component::{
     ACTION_ROW, BUTTON, CHANNEL_SELECT, Component, MENTIONABLE_SELECT, ROLE_SELECT, STRING_SELECT,
     STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY, STYLE_SUCCESS, USER_SELECT,
@@ -17,6 +18,7 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::text::with_standard_emoji;
 
 use super::controls;
+use crate::components::form::{FieldKind, MAX_PICKED};
 use crate::components::{
     Button, ButtonStyle, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_LABEL_CHARS, MAX_ROWS, Select,
     SelectOption,
@@ -24,7 +26,6 @@ use crate::components::{
 use crate::discord::extras::{ControlExtra, Extras};
 use crate::discord::view::View;
 use crate::hidden_chars::{draws_nothing, plain_label};
-use crate::ids::UserId;
 
 const OPTIONS_MAX: usize = 25;
 /// Discord lets an option run longer than a native label or description may.
@@ -136,13 +137,12 @@ pub(super) async fn emoji_for(view: &View, components: &[Component]) -> anyhow::
     }
 }
 
-pub(super) async fn to_rows(
-    view: &View,
-    rows: Vec<Component>,
+pub(super) fn to_rows(
+    rows: &[Component],
     (emoji, extras): (&Emoji, &mut Extras),
-) -> anyhow::Result<Vec<ComponentRow>> {
+) -> Vec<ComponentRow> {
     let mut native = Vec::with_capacity(rows.len());
-    for row in &rows {
+    for row in rows {
         let mut made = ComponentRow {
             buttons: Vec::new(),
             select: None,
@@ -152,17 +152,13 @@ pub(super) async fn to_rows(
                 made.buttons.push(button(one, emoji, extras));
                 continue;
             }
-            let menu = menu(view, one, extras).await?;
-            // The native side refuses an empty menu, and a menu nobody can use is no loss.
-            if !menu.options.is_empty() {
-                made.select = Some(menu);
-            }
+            made.select = Some(menu(one, extras));
         }
         if made.select.is_some() || !made.buttons.is_empty() {
             native.push(made);
         }
     }
-    Ok(native)
+    native
 }
 
 /// The plain text a control shows. A custom emoji has no character of its own, so
@@ -232,33 +228,68 @@ pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Bu
     button
 }
 
-async fn menu(view: &View, sent: &Component, extras: &mut Extras) -> anyhow::Result<Select> {
+fn menu(sent: &Component, extras: &mut Extras) -> Select {
     let id = sent.custom_id.clone().unwrap_or_default();
     let mut kept = ControlExtra::default();
-    let options = if sent.kind == STRING_SELECT {
-        texts_menu(sent, &mut kept)
-    } else {
-        kept.kind = Some(sent.kind);
-        kept.channel_types = sent.extra.get("channel_types").cloned();
-        filled(view, sent.kind).await?
+    let picks = picks(sent.kind);
+    let options = match picks {
+        None => texts_menu(sent, &mut kept),
+        Some(_) => {
+            kept.kind = Some(sent.kind);
+            kept.channel_types = sent.extra.get("channel_types").cloned();
+            Vec::new()
+        }
     };
     if kept != ControlExtra::default() {
         extras.controls.insert(id.clone(), kept);
     }
-    let count = u8::try_from(options.len()).unwrap_or(u8::MAX).max(1);
+    let count = match picks {
+        None => u8::try_from(options.len()).unwrap_or(u8::MAX).max(1),
+        Some(_) => MAX_PICKED,
+    };
     let bound = |value: Option<i64>, low: u8| {
         let value = value.and_then(|value| u8::try_from(value).ok());
         value.unwrap_or(1).clamp(low, count)
     };
     let max_values = bound(sent.max_values, 1);
-    Ok(Select {
+    Select {
         custom_id: id,
         placeholder: small_text(sent.placeholder.as_ref()),
+        picks,
+        channel_kinds: channel_kinds(sent),
         options,
         min_values: bound(sent.min_values, 0).min(max_values),
         max_values,
         disabled: sent.disabled,
-    })
+    }
+}
+
+/// What the menus that Discord's client fills by itself pick from.
+fn picks(kind: u8) -> Option<FieldKind> {
+    match kind {
+        USER_SELECT => Some(FieldKind::Person),
+        ROLE_SELECT => Some(FieldKind::Role),
+        MENTIONABLE_SELECT => Some(FieldKind::PersonOrRole),
+        CHANNEL_SELECT => Some(FieldKind::Channel),
+        _ => None,
+    }
+}
+
+/// Only what slim-m tells apart; a category or a thread cannot be picked.
+pub(crate) fn channel_kinds(input: &Component) -> Vec<String> {
+    let types = input.extra.get("channel_types").and_then(Value::as_array);
+    let types: Vec<u64> = types
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_u64)
+        .collect();
+    let mut kinds = Vec::new();
+    for (kind, theirs) in [("text", [0, 5, 15]), ("voice", [2, 13, 13])] {
+        if types.iter().any(|one| theirs.contains(one)) {
+            kinds.push(kind.to_owned());
+        }
+    }
+    kinds
 }
 
 fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
@@ -283,44 +314,10 @@ fn texts_menu(sent: &Component, kept: &mut ControlExtra) -> Vec<SelectOption> {
     options
 }
 
-/// The first people, roles or channels, for a menu that Discord's client fills itself.
-async fn filled(view: &View, kind: u8) -> anyhow::Result<Vec<SelectOption>> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    if kind == USER_SELECT || kind == MENTIONABLE_SELECT {
-        for person in view.member_people(None, OPTIONS_MAX).await? {
-            let id = view.ids().user(UserId(person.id)).await?;
-            let name = person.nickname.unwrap_or(person.account_display_name);
-            found.push((id.to_string(), name));
-        }
-    }
-    if kind == ROLE_SELECT || kind == MENTIONABLE_SELECT {
-        for role in view.roles().await?.iter().filter(|role| !role.is_everyone) {
-            let id = view.ids().role(role.id).await?;
-            found.push((id.to_string(), role.name.clone()));
-        }
-    }
-    if kind == CHANNEL_SELECT {
-        for (channel, _) in view.visible().await? {
-            if channel.parent_message_id.is_none() && !channel.name.is_empty() {
-                let id = view.ids().channel(channel.id).await?;
-                found.push((id.to_string(), channel.name.clone()));
-            }
-        }
-    }
-    let first = found.into_iter().take(OPTIONS_MAX);
-    Ok(first
-        .map(|(value, name)| SelectOption {
-            label: name.chars().take(MAX_LABEL_CHARS).collect(),
-            value,
-            description: None,
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     fn made(sent: Value) -> (Button, Extras) {
         let mut extras = Extras::default();

@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::form::{FieldKind, MAX_PICKED};
+
 pub const MAX_OPTIONS: usize = 25;
 pub const MAX_PLACEHOLDER_CHARS: usize = 100;
 pub const MAX_DESCRIPTION_CHARS: usize = 100;
@@ -44,6 +46,14 @@ pub struct Select {
     pub custom_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
+    /// People, roles or channels are picked, each from the list the member's own app has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picks: Option<FieldKind>,
+    /// Which kinds of channel can be picked; empty for all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channel_kinds: Vec<String>,
+    /// Where `picks` is set the server's own choice, for apps that know no such menu.
+    #[serde(default)]
     pub options: Vec<SelectOption>,
     /// How few options a choice may hold. Zero lets a member clear the menu.
     #[serde(default = "one")]
@@ -67,8 +77,18 @@ pub(super) fn validate(select: &mut Select, hidden: fn(char) -> bool) -> Result<
             return Err("a select placeholder cannot hold control or invisible characters");
         }
     }
-    validate_options(&mut select.options, hidden)?;
-    let choices = select.options.len();
+    super::check_channel_kinds(&select.channel_kinds)?;
+    let choices = match select.picks {
+        None => {
+            validate_options(&mut select.options, hidden)?;
+            select.options.len()
+        }
+        Some(kind) if kind.is_picked() => {
+            select.options.clear();
+            usize::from(MAX_PICKED)
+        }
+        Some(_) => return Err("a menu picks a person, role, person_or_role or channel"),
+    };
     if select.max_values == 0 || usize::from(select.max_values) > choices {
         return Err("max_values must be between 1 and the number of options");
     }
@@ -104,8 +124,13 @@ fn validate_option(
 }
 
 impl Select {
+    /// Whether so many can be chosen.
+    pub fn takes(&self, count: usize) -> bool {
+        (usize::from(self.min_values)..=usize::from(self.max_values)).contains(&count)
+    }
+
     /// Whether `chosen` is a legal answer: each value offered, none twice, and
-    /// a count inside the menu's bounds.
+    /// a count inside the menu's bounds. Not for a menu with `picks`.
     pub fn accepts(&self, chosen: &[String]) -> bool {
         let count = chosen.len();
         let distinct = chosen
@@ -114,7 +139,7 @@ impl Select {
             .len()
             == count;
         distinct
-            && (usize::from(self.min_values)..=usize::from(self.max_values)).contains(&count)
+            && self.takes(count)
             && chosen
                 .iter()
                 .all(|v| self.options.iter().any(|o| &o.value == v))

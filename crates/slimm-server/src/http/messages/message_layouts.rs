@@ -13,6 +13,7 @@ use super::super::error::ApiError;
 use super::super::hidden_chars::is_hidden_char;
 use super::super::link_preview::LinkPreviews;
 use super::super::module_hooks::Field;
+use super::super::picked::{self, Readers};
 use super::MessageDto;
 use super::message_components::label_fields;
 use crate::components::ComponentRow;
@@ -26,7 +27,7 @@ use crate::store::{Message, NewEmbed};
 /// message out, and nothing may stand beside the layout that says something else.
 pub(in crate::http) async fn honored(
     state: &AppState,
-    caller: UserId,
+    (caller, readers): (UserId, Readers),
     raw: Option<Vec<Piece>>,
     (files, is_alone): (&[String], bool),
 ) -> Result<Option<Vec<Piece>>, ApiError> {
@@ -39,7 +40,9 @@ pub(in crate::http) async fn honored(
             "a message with a layout takes no content, embeds or components beside it",
         ));
     }
-    let layout = layout::validate(raw, files, is_hidden_char).map_err(ApiError::BadRequest)?;
+    let mut layout = layout::validate(raw, files, is_hidden_char).map_err(ApiError::BadRequest)?;
+    let menus = layout::menus_mut(&mut layout).into_iter();
+    picked::fill(&state.store, caller, readers, menus).await?;
     Ok(Some(layout))
 }
 
@@ -131,7 +134,7 @@ pub(super) async fn honored_for_edit(
         .into_iter()
         .flat_map(|(_, files)| files.into_iter().map(|file| file.id))
         .collect();
-    honored(state, author, Some(raw), (&files, is_alone)).await
+    honored(state, (author, Readers::All), Some(raw), (&files, is_alone)).await
 }
 
 /// What an edit made of a message's layout.

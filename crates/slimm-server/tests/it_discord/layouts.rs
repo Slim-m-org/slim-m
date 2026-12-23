@@ -11,14 +11,14 @@ use super::interactions::{button, stage};
 use super::support::ws::read_frame_of_type;
 use super::world::World;
 
-const V2: i64 = 1 << 15;
-const PRIVATE: i64 = 64;
+pub const V2: i64 = 1 << 15;
+pub const PRIVATE: i64 = 64;
 
-fn text(content: &str) -> Value {
+pub fn text(content: &str) -> Value {
     json!({"type": 10, "content": content})
 }
 
-fn laid_out(components: Value) -> Value {
+pub fn laid_out(components: Value) -> Value {
     json!({"flags": V2, "components": components})
 }
 
@@ -40,13 +40,13 @@ fn everything() -> Value {
     ])
 }
 
-fn path_of(world: &World, message: &Value) -> String {
+pub fn path_of(world: &World, message: &Value) -> String {
     let id = message["id"].as_str().unwrap();
     format!("/channels/{}/messages/{id}", world.general)
 }
 
 /// The newest message as the member's app gets it.
-async fn seen(world: &World) -> Value {
+pub async fn seen(world: &World) -> Value {
     let path = format!("/channels/{}/messages?limit=1", world.general_uuid);
     world.member_reads(&path).await[0].clone()
 }

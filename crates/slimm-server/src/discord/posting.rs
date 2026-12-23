@@ -14,7 +14,7 @@ use super::fault::{Answer, OrUnknown};
 use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
-use crate::components::layout;
+use crate::components::layout::{self, Piece};
 use crate::ids::{ChannelId, MessageId};
 
 /// A bot at work: how it acts, and how it sees.
@@ -83,8 +83,12 @@ impl Bot<'_> {
         if before.author_id != Some(self.view.bot().0) {
             return Err(error::EDIT_OTHERS_MESSAGE.into());
         }
-        same_files(&before, &draft)?;
         let store = self.view.store();
+        let laid_out = match &draft.layout {
+            Some(new) => Some(new.clone()),
+            None => store.layout_of_message(id).await?,
+        };
+        same_files(&before, &draft, laid_out.as_deref())?;
         let old = store.discord_extras_for(&[id]).await?.remove(&id);
         let mut extras = old.as_deref().map(Extras::read).unwrap_or_default();
         extras.replace(draft.extras, draft.named);
@@ -128,14 +132,10 @@ impl Bot<'_> {
 }
 
 /// A sent message's files cannot change natively, and saying so beats losing them silently.
-fn same_files(before: &Message, draft: &Draft) -> Answer<()> {
+fn same_files(before: &Message, draft: &Draft, laid_out: Option<&[Piece]>) -> Answer<()> {
     let kept = draft.keep.as_ref().is_none_or(|keep| {
         // A bot does not see a file among the attachments that has its place in the layout.
-        let placed = draft
-            .layout
-            .as_deref()
-            .map(layout::files)
-            .unwrap_or_default();
+        let placed = laid_out.map(layout::files).unwrap_or_default();
         let held = |file: &super::native::dto::Attachment| {
             keep.contains(&file_id(before.id, &file.id)) || placed.contains(&file.id.as_str())
         };

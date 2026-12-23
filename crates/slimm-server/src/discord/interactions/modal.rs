@@ -18,7 +18,7 @@ use crate::components::form::{
     FieldKind, Form, FormField, MAX_DESCRIPTION_CHARS, MAX_FIELD_CHARS, MAX_FIELDS,
     MAX_LABEL_CHARS, MAX_NOTE_CHARS, MAX_PICKED, MAX_PLACEHOLDER_CHARS,
 };
-use crate::discord::compose::{label, small_text};
+use crate::discord::compose::{channel_kinds, label, small_text};
 use crate::hidden_chars::{draws_nothing, plain_label};
 
 const TITLE_MAX: usize = 45;
@@ -245,23 +245,6 @@ fn option(sent: &slimm_discord::component::SelectOption) -> SelectOption {
         value: sent.value.clone(),
         description: small_text(sent.description.as_ref()),
     }
-}
-
-/// Only what slim-m tells apart; a category or a thread cannot be picked.
-fn channel_kinds(input: &Component) -> Vec<String> {
-    let types = input.extra.get("channel_types").and_then(Value::as_array);
-    let types: Vec<u64> = types
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_u64)
-        .collect();
-    let mut kinds = Vec::new();
-    for (kind, theirs) in [("text", [0, 5, 15]), ("voice", [2, 13, 13])] {
-        if types.iter().any(|one| theirs.contains(one)) {
-            kinds.push(kind.to_owned());
-        }
-    }
-    kinds
 }
 
 #[cfg(test)]

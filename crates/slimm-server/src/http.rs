@@ -158,6 +158,7 @@ mod overwrite_changes;
 mod overwrites;
 mod page_shell;
 pub mod panic_guard;
+mod picked;
 mod pins;
 mod polls;
 mod post_commit;

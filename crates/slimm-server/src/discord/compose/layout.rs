@@ -19,7 +19,6 @@ use crate::components::layout::{
 };
 use crate::discord::extras::Extras;
 use crate::discord::fault::Answer;
-use crate::discord::view::View;
 use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
 use crate::http::hidden_chars::is_hidden_char;
 
@@ -143,7 +142,6 @@ pub(super) fn texts(components: &[Component]) -> Vec<&str> {
 
 /// What the pieces are made with.
 pub(super) struct Maker<'a> {
-    pub(super) view: &'a View,
     pub(super) names: &'a NativeNames,
     pub(super) allowed: Option<&'a AllowedMentions>,
     pub(super) files: &'a OwnFiles,
@@ -153,23 +151,19 @@ pub(super) struct Maker<'a> {
 impl Maker<'_> {
     /// `sent` as native pieces. Its addresses of own files are changed to `attachment://`,
     /// since the links a bot reads run out.
-    pub(super) async fn layout(
-        &self,
-        sent: &mut [Component],
-        extras: &mut Extras,
-    ) -> Answer<Vec<Piece>> {
+    pub(super) fn layout(&self, sent: &mut [Component], extras: &mut Extras) -> Answer<Vec<Piece>> {
         let mut wrong = FieldErrors::default();
         let mut pieces = Vec::new();
         for (index, one) in sent.iter_mut().enumerate() {
             let at = format!("components.{index}");
             if one.kind != CONTAINER {
-                pieces.extend(self.piece(one, &at, (extras, &mut wrong)).await?);
+                pieces.extend(self.piece(one, &at, (extras, &mut wrong)));
                 continue;
             }
             let mut inside = Vec::new();
             for (number, child) in one.components.iter_mut().enumerate() {
                 let at = format!("{at}.components.{number}");
-                inside.extend(self.piece(child, &at, (extras, &mut wrong)).await?);
+                inside.extend(self.piece(child, &at, (extras, &mut wrong)));
             }
             if !inside.is_empty() {
                 pieces.push(Piece::Container {
@@ -184,13 +178,13 @@ impl Maker<'_> {
         checked.map_err(|said| FieldErrors::one("components", "BASE_TYPE_BAD_VALUE", said).into())
     }
 
-    async fn piece(
+    fn piece(
         &self,
         one: &mut Component,
         at: &str,
         (extras, wrong): (&mut Extras, &mut FieldErrors),
-    ) -> Answer<Option<Piece>> {
-        Ok(match one.kind {
+    ) -> Option<Piece> {
+        match one.kind {
             // Bots put an invisible character for a gap.
             TEXT_DISPLAY => Some(match self.text(one) {
                 Some(content) => Piece::Text { content },
@@ -222,11 +216,11 @@ impl Maker<'_> {
                 large: one.extra.get("spacing").and_then(Value::as_u64) == Some(LARGE),
             }),
             ACTION_ROW => {
-                let rows = to_rows(self.view, vec![one.clone()], (self.emoji, extras)).await?;
+                let rows = to_rows(std::slice::from_ref(one), (self.emoji, extras));
                 rows.into_iter().next().map(Piece::Row)
             }
             _ => None,
-        })
+        }
     }
 
     fn text(&self, one: &Component) -> Option<String> {

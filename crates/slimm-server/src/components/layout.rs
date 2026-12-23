@@ -10,7 +10,9 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Button, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_ROWS, validate_button, validate_row};
+use super::{
+    Button, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_ROWS, Select, validate_button, validate_row,
+};
 use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
 
 /// Every piece counts, and every text, picture beside a text and control inside one.
@@ -322,6 +324,19 @@ pub fn controls(layout: &[Piece]) -> Vec<ComponentRow> {
         _ => None,
     });
     rows.collect()
+}
+
+/// Every menu, for the server to fill the ones that pick people, roles or channels.
+pub fn menus_mut(layout: &mut [Piece]) -> Vec<&mut Select> {
+    let mut found = Vec::new();
+    for piece in layout {
+        match piece {
+            Piece::Row(row) => found.extend(&mut row.select),
+            Piece::Container { pieces, .. } => found.extend(menus_mut(pieces)),
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Joins short button rows, since an ordinary message takes only five.

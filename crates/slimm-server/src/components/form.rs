@@ -217,10 +217,7 @@ fn validate_field(field: &mut FormField, hidden: fn(char) -> bool) -> Result<(),
 /// The options and bounds of a field that is not typed in.
 fn validate_choice(field: &mut FormField, hidden: fn(char) -> bool) -> Result<(), &'static str> {
     let kind = field.kind;
-    let known = |one: &String| matches!(one.as_str(), "text" | "voice");
-    if !field.channel_kinds.iter().all(known) {
-        return Err("a channel kind is text or voice");
-    }
+    super::check_channel_kinds(&field.channel_kinds)?;
     if kind.has_options() {
         select::validate_options(&mut field.options, hidden)?;
     } else if !field.options.is_empty() {

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::support;
 /// The store calls that write a message's words, and the http helpers that store embeds and buttons for their caller.
-const WRITES: [&str; 14] = [
+const WRITES: [&str; 17] = [
     ".send_message(",
     ".send_message_with_slow_mode(",
     ".send_module_message(",
@@ -25,12 +25,15 @@ const WRITES: [&str; 14] = [
     "embeds::store_and_reload(",
     "embeds::after_edit(",
     "message_components::store_and_reload(",
+    ".set_message_layout(",
+    "message_layouts::store_and_reload(",
+    "message_layouts::replace(",
 ];
 
 const GUARD: &str = "guard_write(";
 
 /// Files that write without [`GUARD`], the call they must still make, and why.
-const EXEMPT: [(&str, Option<&str>, &str); 3] = [
+const EXEMPT: [(&str, Option<&str>, &str); 4] = [
     (
         "http/welcome.rs",
         None,
@@ -40,6 +43,11 @@ const EXEMPT: [(&str, Option<&str>, &str); 3] = [
         "http/embeds.rs",
         None,
         "it stores what its callers already guarded, and every caller is checked here",
+    ),
+    (
+        "http/messages/message_layouts.rs",
+        None,
+        "it stores what the send and edit routes already guarded, and both are checked here",
     ),
     (
         "http/module_host.rs",

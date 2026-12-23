@@ -21796,16 +21796,34 @@ components:
       type: object
       required: [custom_id, options]
       description: >-
-        A menu of 1 to 25 options. Choosing delivers an `interaction.created`
-        of kind `select` carrying the chosen `values`. Its `custom_id` is
-        unique among the message's buttons and menus.
+        A menu of 1 to 25 options, or with `picks` one of people, roles or
+        channels. Choosing delivers an `interaction.created` of kind `select`
+        carrying the chosen `values`, ids where there is `picks`. Its
+        `custom_id` is unique among the message's buttons and menus.
       properties:
         custom_id:
           type: string
         placeholder:
           type: string
           description: Shown while nothing is chosen. At most 100 characters.
+        picks:
+          type: string
+          enum: [person, role, person_or_role, channel]
+          description: >-
+            What is picked, by id, from the list the member's own app has. A
+            member can pick any person or role, and any channel they can see.
+        channel_kinds:
+          type: array
+          items:
+            type: string
+          description: >-
+            With `picks: channel`, which kinds can be picked, `text` or
+            `voice`. Absent means both.
         options:
+          description: >-
+            Ignored when a bot sends it beside `picks`. The server then puts in
+            up to 25 for apps that do not know `picks`, and none that the
+            message's readers could not see; there may be more to pick, or none.
           type: array
           items:
             $ref: "#/components/schemas/SelectOption"
@@ -21819,8 +21837,8 @@ components:
           type: integer
           format: int32
           description: >-
-            How many options a choice may hold, 1 up to the number of options.
-            Absent means 1.
+            How many options a choice may hold, 1 up to the number of options,
+            or up to 25 with `picks`. Absent means 1.
         disabled:
           type: boolean
           description: A disabled menu cannot be used. Absent means false.

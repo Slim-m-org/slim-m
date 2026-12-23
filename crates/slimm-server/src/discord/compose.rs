@@ -26,7 +26,7 @@ mod embeds;
 mod files;
 mod layout;
 
-pub(crate) use components::{label, small_text};
+pub(crate) use components::{channel_kinds, label, small_text};
 pub(crate) use embeds::to_bodies as embed_bodies;
 pub(crate) use files::{OwnFiles, Uploaded, native_ids, read, read_json};
 
@@ -71,23 +71,27 @@ impl Draft {
     }
 }
 
-/// [`draft`] for a change of the message `id`, which stays a layout once it is one.
+/// [`draft`] for a change of the message `id`, which stays a layout once it is one: a body
+/// that names no pieces leaves them alone, and one that names an empty list is refused.
 pub(crate) async fn change(
     view: &View,
     (channel, id): (ChannelId, MessageId),
     mut body: MessageBody,
     files: Vec<Uploaded>,
 ) -> Answer<Draft> {
-    let was_layout = view.extras_of(id).await?.flags & FLAG_COMPONENTS_V2 != 0;
-    let says_more = body.components.is_some()
-        || body.content.is_some()
-        || body.embeds.is_some()
-        || body.embed.is_some();
-    if was_layout && says_more {
-        body.flags = Some(body.flags.unwrap_or(0) | FLAG_COMPONENTS_V2);
+    let flags = view.extras_of(id).await?.flags;
+    let was_layout = flags & FLAG_COMPONENTS_V2 != 0;
+    if was_layout {
+        body.flags = Some(body.flags.unwrap_or(flags) | FLAG_COMPONENTS_V2);
     }
     let own = match body.has_flag(FLAG_COMPONENTS_V2) {
-        true => view.own_files(channel, id).await?,
+        true => {
+            let pieces = body.components.as_ref().map(Vec::len);
+            if pieces == Some(0) || (pieces.is_none() && !was_layout) {
+                return Err(error::EMPTY_MESSAGE.into());
+            }
+            view.own_files(channel, id).await?
+        }
         false => OwnFiles::default(),
     };
     made(view, channel, body, (files, own)).await
@@ -101,7 +105,12 @@ pub(crate) async fn draft(
     files: Vec<Uploaded>,
 ) -> Answer<Draft> {
     let own = OwnFiles::uploaded(&files);
-    made(view, channel, body, (files, own)).await
+    let made = made(view, channel, body, (files, own)).await?;
+    // Its files alone would show without the layout that says where they belong.
+    if made.extras.flags & FLAG_COMPONENTS_V2 != 0 && made.layout.is_none() {
+        return Err(error::EMPTY_MESSAGE.into());
+    }
+    Ok(made)
 }
 
 async fn made(
@@ -116,11 +125,13 @@ async fn made(
     check(&body, embeds.as_deref(), layout, &mut wrong);
     wrong.done()?;
 
+    // Beside a layout a text or an embed can only be named empty, which changes nothing.
+    let with_pieces = layout && body.components.is_some();
     let mut draft = Draft {
         ephemeral: body.has_flag(FLAG_EPHEMERAL),
         named: Named {
-            content: body.content.is_some() || layout,
-            embeds: embeds.is_some() || layout,
+            content: with_pieces || (!layout && body.content.is_some()),
+            embeds: with_pieces || (!layout && embeds.is_some()),
             components: body.components.is_some(),
             flags: body.flags.is_some(),
         },
@@ -138,14 +149,13 @@ async fn made(
     if layout {
         let mut sent = rows.take().unwrap_or_default();
         let maker = layout::Maker {
-            view,
             names: &native_names(view, &layout::texts(&sent)).await?,
             allowed,
             files: &own,
             emoji: &emoji,
         };
         if !sent.is_empty() {
-            let pieces = maker.layout(&mut sent, &mut draft.extras).await?;
+            let pieces = maker.layout(&mut sent, &mut draft.extras)?;
             let spelled_out = flatten(&pieces).text;
             draft.extras.keep_text(&spelled_out, &spelled_out);
             draft.extras.layout = sent;
@@ -171,8 +181,8 @@ async fn made(
         draft.extras.embeds = kept;
     }
     if let Some(sent) = rows {
-        draft.components =
-            Some(components::to_rows(view, sent, (&emoji, &mut draft.extras)).await?);
+        let rows = components::to_rows(&sent, (&emoji, &mut draft.extras));
+        draft.components = Some(rows);
     }
     if let Some(reference) = &body.message_reference {
         draft.reference = pointer(view, channel, reference, allowed).await?;

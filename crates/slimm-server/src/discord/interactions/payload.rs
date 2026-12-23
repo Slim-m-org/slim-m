@@ -124,9 +124,13 @@ async fn data(
         InteractionKind::Select => {
             let kind = menu_kind(view, interaction).await?;
             let mut finder = Finder::new(view, channel.id);
-            finder.menu(kind, &input.values).await?;
+            let values = match kind {
+                STRING_SELECT => input.values.clone(),
+                _ => numbers(view, kind, &input.values).await?,
+            };
+            finder.menu(kind, &values).await?;
             data.component_type = Some(kind);
-            data.values = Some(input.values.clone());
+            data.values = Some(values);
             data.resolved = finder.done();
         }
         _ => data.component_type = Some(BUTTON),
@@ -159,31 +163,35 @@ async fn pick(
     for component in modal {
         component.walk(&mut |one| asked.push(one));
     }
-    let ids = view.ids();
     let mut picked = Picked::new();
     for one in asked
         .into_iter()
         .filter(|one| one.is_select() && one.kind != STRING_SELECT)
     {
         let name = one.custom_id.clone().unwrap_or_default();
-        let mut numbers = Vec::new();
-        for id in input.choices.get(&name).into_iter().flatten() {
-            let Ok(id) = Uuid::parse_str(id) else {
-                continue;
-            };
-            let is_person = view.person(UserId(id)).await?.is_some();
-            let number = match one.kind {
-                USER_SELECT => ids.user(UserId(id)).await?,
-                MENTIONABLE_SELECT if is_person => ids.user(UserId(id)).await?,
-                CHANNEL_SELECT => ids.channel(ChannelId(id)).await?,
-                _ => ids.role(RoleId(id)).await?,
-            };
-            numbers.push(number.to_string());
-        }
+        let chosen = input.choices.get(&name).map_or(&[][..], Vec::as_slice);
+        let numbers = numbers(view, one.kind, chosen).await?;
         finder.menu(one.kind, &numbers).await?;
         picked.insert(name, numbers);
     }
     Ok(picked)
+}
+
+/// The numbers of the people, roles or channels picked in a menu of `kind`.
+async fn numbers(view: &View, kind: u8, picked: &[String]) -> anyhow::Result<Vec<String>> {
+    let ids = view.ids();
+    let mut numbers = Vec::with_capacity(picked.len());
+    for id in picked.iter().filter_map(|id| Uuid::parse_str(id).ok()) {
+        let is_person = view.person(UserId(id)).await?.is_some();
+        let number = match kind {
+            USER_SELECT => ids.user(UserId(id)).await?,
+            MENTIONABLE_SELECT if is_person => ids.user(UserId(id)).await?,
+            CHANNEL_SELECT => ids.channel(ChannelId(id)).await?,
+            _ => ids.role(RoleId(id)).await?,
+        };
+        numbers.push(number.to_string());
+    }
+    Ok(numbers)
 }
 
 /// The form's layout with nothing left but each field and what was entered into it.

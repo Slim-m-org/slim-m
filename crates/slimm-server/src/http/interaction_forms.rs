@@ -22,9 +22,10 @@ use super::interactions::require_live_bot;
 use super::interactions::{InteractionDto, answer, own_interaction, record_and_publish};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use crate::components::form::{self, Answers, FieldKind, Form, FormField};
+use super::picked;
+use crate::components::form::{self, Answers, Form};
 use crate::hub::Event;
-use crate::ids::{ChannelId, InteractionId, UserId};
+use crate::ids::{ChannelId, InteractionId};
 use crate::permissions::Permissions;
 use crate::store::{Interaction, InteractionInput, InteractionKind, SubmissionClaim, now_ms};
 
@@ -84,35 +85,6 @@ async fn open(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Whether `id` names what `field` asks for, and `person` may know of it.
-async fn can_be_picked(
-    state: &AppState,
-    person: UserId,
-    field: &FormField,
-    id: &str,
-) -> Result<bool, ApiError> {
-    let store = &state.store;
-    let id = parse_uuid(id)?;
-    let kind = field.kind;
-    if matches!(kind, FieldKind::Person | FieldKind::PersonOrRole)
-        && store.is_member(UserId(id)).await?
-    {
-        return Ok(true);
-    }
-    if matches!(kind, FieldKind::Role | FieldKind::PersonOrRole) {
-        let roles = store.list_roles().await?;
-        return Ok(roles.iter().any(|role| role.id.0 == id));
-    }
-    let channel = ChannelId(id);
-    let sees = Permissions::VIEW_CHANNEL;
-    if kind != FieldKind::Channel || !store.has_permission(person, channel, sees).await? {
-        return Ok(false);
-    }
-    let kinds = &field.channel_kinds;
-    let found = store.channel(channel).await?;
-    Ok(found.is_some_and(|found| kinds.is_empty() || kinds.contains(&found.kind)))
-}
-
 #[derive(Deserialize)]
 struct SubmitRequest {
     /// Chosen by the client, so a retried submission is the same one.
@@ -156,18 +128,15 @@ async fn submit(
         fields: req.fields,
         choices: req.choices,
     };
-    let answers = form
+    let mut answers = form
         .check_answers(given, is_hidden_char)
         .map_err(ApiError::BadRequest)?;
     for field in form.fields.iter().filter(|field| field.kind.is_picked()) {
-        let picked = answers.choices.get(&field.custom_id);
-        for id in picked.into_iter().flatten() {
-            if !can_be_picked(&state, ctx.user_id, field, id).await? {
-                return Err(ApiError::BadRequest(
-                    "a choice is not one this field offers",
-                ));
-            }
-        }
+        let Some(picked) = answers.choices.get_mut(&field.custom_id) else {
+            continue;
+        };
+        let kinds = (field.kind, field.channel_kinds.as_slice());
+        *picked = picked::checked(&state.store, ctx.user_id, kinds, picked).await?;
     }
     let display_name = state
         .store

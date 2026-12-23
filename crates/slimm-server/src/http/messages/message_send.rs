@@ -15,6 +15,7 @@ use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::interactions::{answer, own_interaction};
 use super::super::module_hooks::{Draft, HookPoint, guard_write};
+use super::super::picked::Readers;
 use super::super::post_commit::after_commit;
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
@@ -74,12 +75,18 @@ pub(super) async fn send(
 
     let id = MessageId(parse_uuid(&req.id)?);
     let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
-    let mut components =
-        super::message_components::honored_for_send(&state, ctx.user_id, req.components).await?;
+    let mut components = super::message_components::honored_for_send(
+        &state,
+        ctx.user_id,
+        req.components,
+        Readers::All,
+    )
+    .await?;
     let is_alone = req.content.is_empty() && embeds.is_empty() && components.is_empty();
     let own_files = (req.attachment_ids.as_slice(), is_alone);
     let mut layout =
-        super::message_layouts::honored(&state, ctx.user_id, req.layout, own_files).await?;
+        super::message_layouts::honored(&state, (ctx.user_id, Readers::All), req.layout, own_files)
+            .await?;
     // Any of these is a complete message without text; the last two only ever come from a bot.
     let carries_more = !attachment_ids.is_empty()
         || req.forwarded_from_id.is_some()

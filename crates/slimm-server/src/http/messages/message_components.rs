@@ -15,6 +15,7 @@ use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::interactions::{answer, own_interaction};
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
+use super::super::picked::{self, Readers};
 use super::parse_uuid;
 use crate::components::{self, ComponentRow};
 use crate::hub::{Event, MessageEvent};
@@ -40,6 +41,7 @@ pub(in crate::http) async fn honored_for_send(
     state: &AppState,
     caller: UserId,
     raw: Vec<ComponentRow>,
+    readers: Readers,
 ) -> Result<Vec<ComponentRow>, ApiError> {
     if raw.is_empty() {
         return Ok(raw);
@@ -47,8 +49,20 @@ pub(in crate::http) async fn honored_for_send(
     if !state.store.is_bot(caller).await? {
         return Err(ApiError::Forbidden);
     }
-    components::validate(raw, super::super::hidden_chars::is_hidden_char)
-        .map_err(ApiError::BadRequest)
+    checked(state, caller, raw, readers).await
+}
+
+async fn checked(
+    state: &AppState,
+    bot: UserId,
+    raw: Vec<ComponentRow>,
+    readers: Readers,
+) -> Result<Vec<ComponentRow>, ApiError> {
+    let mut rows = components::validate(raw, super::super::hidden_chars::is_hidden_char)
+        .map_err(ApiError::BadRequest)?;
+    let menus = rows.iter_mut().filter_map(|row| row.select.as_mut());
+    picked::fill(&state.store, bot, readers, menus).await?;
+    Ok(rows)
 }
 
 /// Every label and placeholder on `rows`, for the interceptor chain to read and rewrite.
@@ -64,6 +78,10 @@ pub(in crate::http) fn label_fields(rows: &mut [ComponentRow]) -> Vec<Field<'_>>
         };
         if let Some(placeholder) = &mut select.placeholder {
             fields.push(Field::new(placeholder, MAX_PLACEHOLDER_CHARS));
+        }
+        // The names in such a menu are the Space's own, and not the bot's words.
+        if select.picks.is_some() {
+            continue;
         }
         for option in &mut select.options {
             fields.push(Field::new(&mut option.label, components::MAX_LABEL_CHARS));
@@ -126,8 +144,7 @@ async fn set_components(
         .as_deref()
         .map(|raw| parse_uuid(raw).map(InteractionId))
         .transpose()?;
-    let mut rows = components::validate(req.components, super::super::hidden_chars::is_hidden_char)
-        .map_err(ApiError::BadRequest)?;
+    let mut rows = checked(&state, ctx.user_id, req.components, Readers::All).await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     if !state.store.is_bot(ctx.user_id).await?
         || !state
