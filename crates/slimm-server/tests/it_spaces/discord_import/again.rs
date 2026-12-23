@@ -114,8 +114,22 @@ async fn a_later_copy_brings_everything_that_changed_since() {
     let thumb = json!([{ "emoji": { "id": null, "name": "\u{1F44D}" }, "count": 77 }]);
     fake.change(reacted, json!({ "reactions": thumb }));
 
+    // The copy itself noted what this one answered, which is deleted on Discord.
+    let answer = old_one(
+        &side,
+        "SELECT m.id FROM messages m JOIN imported_message_extras e ON e.message_id = m.id
+          WHERE m.channel_id = ? AND m.deleted_at IS NULL AND json_extract(e.body, '$.reply_to') IS NOT NULL
+          ORDER BY m.seq LIMIT 1",
+    )
+    .await;
+    fake.rewrite(answer, json!({ "content": "answered otherwise" }));
+
     side.copy(Options::default()).await;
     side.assert_same().await;
+    assert_eq!(text(&side, answer).await, "answered otherwise");
+    let note = "SELECT COUNT(*) FROM imported_message_extras
+                 WHERE message_id = ? AND json_extract(body, '$.reply_to') IS NOT NULL";
+    assert_eq!(number(&side, note, answer).await, 1);
     for (place, messages) in [(added, 4), (opened, 3), (post, 4)] {
         assert_eq!(side.held(place).await.len(), messages, "{place}");
     }

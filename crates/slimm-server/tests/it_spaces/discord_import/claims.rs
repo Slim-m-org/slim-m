@@ -391,6 +391,8 @@ async fn nothing_new_goes_to_somebody_who_took_the_link_back() {
     let said = author("said after the unlink").await.unwrap().unwrap();
     let profile = store.user_profile(said).await.unwrap().unwrap();
     assert_eq!(profile.imported, Some(Imported::Person));
+    // Bots do not take the two for one person either.
+    assert_ne!(number(&side, said).await, number(&side, robin).await);
 
     // Linked again, it is theirs as well.
     links(&side, robin, discord).await;

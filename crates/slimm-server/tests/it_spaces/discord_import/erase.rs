@@ -156,6 +156,8 @@ async fn two_sweeps_at_once_count_each_message_once() {
     let (before, wrote) = (side.count(all).await, written_by(&side, who).await);
     assert!(wrote > 20);
     let more = || import::sweep(&side.state);
+    // Blocked first, so that each of them finds the same messages to delete.
+    assert!(import::erase(&side.state, who).await.unwrap());
     let (_, a, b, c) = tokio::join!(erased(&side, who), more(), more(), more());
     for swept in [a, b, c] {
         swept.unwrap();

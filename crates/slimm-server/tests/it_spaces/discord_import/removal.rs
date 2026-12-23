@@ -209,6 +209,16 @@ async fn taking_one_server_out_leaves_another_alone() {
         "SELECT COUNT(*) FROM discord_objects",
         "SELECT COUNT(*) FROM discord_members",
     ];
+    // Somebody of the first server who has not written a word of what is here.
+    let quiet = side.id(Kind::User, side.fake.world().people.id(12)).await;
+    let other = side.id(Kind::User, side.fake.world().people.id(13)).await;
+    let moved = sqlx::query("UPDATE messages SET author_id = ? WHERE author_id = ?")
+        .bind(other)
+        .bind(quiet)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    assert!(moved.rows_affected() > 0);
     let mut before = Vec::new();
     for sql in tables {
         before.push(side.count(sql).await);
