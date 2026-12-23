@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart'
     show webhooksProvider;
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/webhooks_screen.dart';
 import 'package:slimm_data/data.dart' show MessageStore, SlimmDatabase;
@@ -52,6 +53,7 @@ Future<void> _pump(
 
   final container = ProviderContainer(
     overrides: [
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       if (store != null) storeProvider.overrideWith((ref) async => store),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
