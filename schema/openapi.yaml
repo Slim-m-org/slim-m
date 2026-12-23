@@ -20802,7 +20802,7 @@ components:
             member's message, which is the subject; `webhook_rename`'s
             reason is the new label. `bot_items_revoked` is a removal that
             revoked what the subject, a bot, made while the removed member
-            held a token of it; the bot keeps the token it has now, and the
+            held a token of it; no token was revoked by this, and the
             reason has the counts. `nickname_set`'s reason is the new name,
             and is null once the subject's account is deleted. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from. For a

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The times in which a token of a bot was live that a member was shown.
+//! The times in which a token of a bot was live, and who was shown it.
+
+use crate::ids::UserId;
 
 /// Sorted spans that do not overlap, both ends included. A live token has no end.
 #[derive(Default)]
@@ -55,6 +57,32 @@ impl Held {
     /// on record for that time at all.
     pub(super) fn at(&self, at: i64) -> bool {
         self.theirs.hold(at) || !self.anyones.hold(at)
+    }
+}
+
+/// The tokens of one bot by the time they began, to find whose was live at a given time.
+pub(in crate::store) struct Issued(Vec<(i64, i64, Option<UserId>)>);
+
+impl Issued {
+    /// Each token as when it began, when it ended if it has, and who was shown it.
+    pub(in crate::store) fn new(
+        tokens: impl Iterator<Item = (i64, Option<i64>, Option<UserId>)>,
+    ) -> Self {
+        let span = |(from, to, by): (i64, Option<i64>, _)| (from, to.unwrap_or(i64::MAX), by);
+        let mut spans: Vec<_> = tokens.map(span).collect();
+        spans.sort_unstable_by_key(|&(from, to, _)| (from, to));
+        Self(spans)
+    }
+
+    pub(in crate::store) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Who was shown the token live at `at`, if one is on record.
+    pub(in crate::store) fn author_at(&self, at: i64) -> Option<UserId> {
+        let after = self.0.partition_point(|&(from, ..)| from <= at);
+        let &(_, to, by) = self.0[..after].last()?;
+        by.filter(|_| to >= at)
     }
 }
 
