@@ -17,6 +17,8 @@ const MOD_VOICE_KICK: &str = "moderation_audit_log row (voice_kick)";
 const MOD_OWN_TX: &str = "moderation_audit_log row in the act's own transaction";
 const MOD_PER_MEMBER: &str = "moderation_audit_log row per member";
 const MOD_NOT_AUTHOR: &str = "moderation_audit_log row when the actor is not the author";
+const REACTIONS: &str =
+    "takes away reactions only: no setting, member or message changes, and no list keeps it";
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
 const OWN_DATA: &str = "the caller's own data or content";
@@ -94,6 +96,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}/pin",
         MOD_NOT_AUTHOR,
     ),
+    ("DELETE", "/messages/{message_id}/reactions", REACTIONS),
     ("PATCH", "/reports/{report_id}", REPORT_FEED),
     ("DELETE", "/account", OWN_ACCOUNT),
     ("DELETE", "/devices/{device_id}", OWN_ACCOUNT),

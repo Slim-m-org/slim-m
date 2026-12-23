@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-64 done, 23 partly, 92 missing, 66 not planned.
+67 done, 23 partly, 89 missing, 66 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -132,9 +132,9 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_new_member_welcome | `GET /guilds/{guild_id}/new-member-welcome` | not planned: no welcome screen; 404, code 10069: Unknown Guild Welcome Screen |
 | get_guilds_onboarding | `GET /guilds/{guild_id}/onboarding` | not planned: no welcome screen; `{"default_channel_ids":[],"enabled":false,"guild_id":"...","mode":0,"prompts":[]}` |
 | put_guilds_onboarding | `PUT /guilds/{guild_id}/onboarding` | not planned: no welcome screen; 403, code 0: slim-m has no welcome screen or onboarding. |
-| get_guild_member_permissions | `GET /guilds/{guild_id}/permissions/member/{user_id}` | missing |
-| get_guild_role_permissions | `GET /guilds/{guild_id}/permissions/role/{role_id}` | missing |
-| get_guild_preview | `GET /guilds/{guild_id}/preview` | missing |
+| get_guild_member_permissions | `GET /guilds/{guild_id}/permissions/member/{user_id}` | done |
+| get_guild_role_permissions | `GET /guilds/{guild_id}/permissions/role/{role_id}` | done |
+| get_guild_preview | `GET /guilds/{guild_id}/preview` | done |
 | preview_prune_guild | `GET /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
 | prune_guild | `POST /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
 | list_guild_voice_regions | `GET /guilds/{guild_id}/regions` | done |
@@ -276,6 +276,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **The audit log** is put together from two lists. What moderators did to people and messages needs View Audit Log; changes of the server, its channels and its roles need Manage Server as well, and a bot without it is not told that they are missing.
 - **An audit entry** says which fields changed and, for a name, the new value, but never the old one. Changes of roles and channels carry no reason. Channel overwrites are always shown as an update (14), and an invite by the start of its code.
 - **Bulk deletions in the audit log** are shown as MESSAGE_DELETE (72) with a count, one entry for each author, and not as MESSAGE_BULK_DELETE (73).
+- **Cleared reactions** are in no log, on Discord as here. The bot's own log has to say who asked for it.
 - **GUILD_AUDIT_LOG_ENTRY_CREATE** comes up to a second after the act.
 - **An entry about a channel the bot cannot see** has `0` as the channel's id.
 - **Voice regions.** There is one, the server itself.
