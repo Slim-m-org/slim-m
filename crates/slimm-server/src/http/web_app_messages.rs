@@ -48,6 +48,7 @@ pub async fn sweep_at(state: &AppState, now: i64) -> anyhow::Result<usize> {
             op_seq: outcome.op_seq,
             channel_id: message.channel_id,
             message_id: message.message_id,
+            batch: None,
         }));
         for hex in outcome.freed_attachments {
             crate::blobs::release(&state.store, &state.media, &hex).await;

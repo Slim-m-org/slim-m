@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::components::ComponentRow;
-use crate::hub::event_util::{CastBallot, ReactionMoved, Reactors};
+use crate::hub::event_util::{CastBallot, ReactionChange, Reactors};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{
     AppSurface, AttachmentSummary, CallRecord, CodeRunSummary, Embed, ForwardSummary, Message, Poll,
@@ -132,6 +132,9 @@ pub enum MessageEvent {
         /// This delete's place in the message-op stream, absent when the
         /// delete found nothing to do.
         op_seq: Option<i64>,
+        /// Every message of this channel that one act deleted with it, itself included and in
+        /// the order they are published. Not on the native wire; Discord tells such a delete once.
+        batch: Option<Arc<Vec<MessageId>>>,
     },
     /// A message's reactions changed. The tally itself stays per viewer, since
     /// a reactor the receiver has blocked is not counted for them, so it is
@@ -168,7 +171,7 @@ pub enum MessageEvent {
         /// Who moved and which way, for the module event; `None` when the
         /// request changed nothing. Carried rather than diffed from `reactors`,
         /// which cannot say who moved on a message nobody has seen before.
-        moved: Option<Arc<ReactionMoved>>,
+        moved: Option<Arc<ReactionChange>>,
         /// From [`crate::store::next_tally_version`], taken before `reactors` was read.
         version: i64,
     },

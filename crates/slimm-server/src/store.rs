@@ -243,6 +243,7 @@ pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
 };
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
+pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
 pub use discord::commands::{NewCommand, StoredCommand};
 pub use discord::webhooks::WebhookHolder;
 pub use dms::{DmConversation, GroupDm, OpenDmError};

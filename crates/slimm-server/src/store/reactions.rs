@@ -151,6 +151,30 @@ impl Store {
         Ok(removed > 0)
     }
 
+    /// Takes away other people's reactions: all of them, those with one emoji, or one person's.
+    /// Returns what went, as emoji and reactor.
+    pub async fn clear_reactions(
+        &self,
+        message_id: MessageId,
+        emoji: Option<&str>,
+        user_id: Option<UserId>,
+    ) -> anyhow::Result<Vec<(String, UserId)>> {
+        let gone = sqlx::query!(
+            r#"DELETE FROM reactions
+               WHERE message_id = ?1 AND (?2 IS NULL OR emoji = ?2) AND (?3 IS NULL OR user_id = ?3)
+               RETURNING emoji, user_id AS "user_id: UserId""#,
+            message_id,
+            emoji,
+            user_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(gone
+            .into_iter()
+            .map(|row| (row.emoji, row.user_id))
+            .collect())
+    }
+
     /// Moves every reaction stored under a key `rekey` renames to its new key,
     /// dropping a reactor's row that would then repeat. Returns the rows moved.
     pub async fn rekey_reactions(

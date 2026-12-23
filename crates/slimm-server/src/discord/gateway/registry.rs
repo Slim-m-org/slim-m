@@ -26,6 +26,9 @@ const AT_ONCE: Duration = Duration::from_secs(4);
 /// Discord lists all members to one bot this often.
 const LIST_EVERY: Duration = Duration::from_secs(30);
 
+/// How long one session may take to pass on that the bot left.
+const GOODBYE: Duration = Duration::from_secs(1);
+
 pub(super) struct Entry {
     pub(super) bot: UserId,
     /// Which part of the bot it is, for one that runs in several.
@@ -65,6 +68,8 @@ pub(crate) struct Sessions {
     /// What the sessions hold in memory.
     pub(super) held: Arc<super::ledger::Ledger>,
     pub(super) shared: Arc<super::shared::Shared>,
+    pub(super) leftovers: Arc<super::leftovers::Leftovers>,
+    pub(super) audit: super::audit_feed::AuditFeed,
 }
 
 impl All {
@@ -156,6 +161,34 @@ impl Sessions {
         let ended = over.map(|one| one.orders.clone()).collect();
         all.sessions.insert(id, entry);
         Some(ended)
+    }
+
+    /// The other sessions of the bot, whichever part of it they are.
+    pub(super) fn others(&self, id: &str, bot: UserId) -> Vec<mpsc::Sender<Order>> {
+        let all = self.all();
+        let others = all.sessions.iter();
+        let others = others.filter(|(other, one)| other.as_str() != id && one.bot == bot);
+        others.map(|(_, one)| one.orders.clone()).collect()
+    }
+
+    /// Tells every session of the bot that it left, and waits until they passed it on.
+    pub(crate) async fn say_goodbye(&self, bot: UserId) {
+        for session in self.others("", bot) {
+            let (told, heard) = tokio::sync::oneshot::channel();
+            if session.try_send(Order::Leave(told)).is_ok() {
+                let _ = tokio::time::timeout(GOODBYE, heard).await;
+            }
+        }
+    }
+
+    /// Whether the same part of the bot has started another session since.
+    pub(super) fn is_replaced(&self, id: &str) -> bool {
+        let all = self.all();
+        let Some(own) = all.sessions.get(id) else {
+            return false;
+        };
+        let mut all = all.sessions.values();
+        all.any(|one| one.bot == own.bot && one.shard == own.shard && one.number > own.number)
     }
 
     /// The other sessions of the same part of the bot.

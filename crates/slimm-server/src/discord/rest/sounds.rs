@@ -27,7 +27,6 @@ use crate::ratelimit::Class;
 pub(super) fn routes() -> Router<Discord> {
     let one = get(read).patch(change).delete(remove);
     Router::new()
-        .route("/soundboard-default-sounds", get(defaults))
         .route("/guilds/{guild}/soundboard-sounds", get(list).post(create))
         .route("/guilds/{guild}/soundboard-sounds/{sound}", one)
         .route("/channels/{channel}/send-soundboard-sound", post(play))
@@ -130,11 +129,6 @@ fn refused(refusal: Refusal) -> Fault {
         }
         _ => refusal.into(),
     }
-}
-
-async fn defaults(caller: Caller) -> Answer<Json<Value>> {
-    caller.charge(Class::AuthedRead)?;
-    Ok(Json(json!([])))
 }
 
 async fn list(caller: Caller, At(guild): At<Snowflake>) -> Answer<Json<Value>> {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /** An ordinary discord.js bot. Only the address differs from what one would write for Discord. */
 const {
-  ActionRowBuilder, ApplicationCommandType, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events,
+  ActionRowBuilder, ApplicationCommandType, AuditLogEvent, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events,
   GatewayIntentBits, MessageFlags, ModalBuilder, Partials, SlashCommandBuilder, StringSelectMenuBuilder,
   TextInputBuilder, TextInputStyle, version,
 } = require('discord.js');
@@ -14,7 +14,7 @@ const client = new Client({
   rest: { api: `${process.env.API}/api` },
   partials: [Partials.Message, Partials.Reaction],
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.MessageContent],
+    GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent],
 });
 
 const commands = [
@@ -60,6 +60,31 @@ async function start() {
   say('ready');
 }
 
+/** What a moderation bot does all day, on the person who asked. */
+async function moderate(message) {
+  const { channel, guild, member } = message;
+  const role = await guild.roles.create({ name: 'Helper', color: 0xff0000, reason: 'check' });
+  await role.edit({ name: 'Helpers', hoist: true });
+  await member.roles.add(role);
+  await member.setNickname('Mo');
+  await member.timeout(60_000, 'too loud');
+  await member.timeout(null);
+  await member.roles.remove(role);
+  say('role', { name: role.name, color: role.color, hoist: role.hoist });
+  await role.delete();
+  const lines = [];
+  for (const text of ['one', 'two', 'three']) lines.push(await channel.send(text));
+  await lines[0].react('\u2705');
+  await lines[0].react('\u274c');
+  await lines[0].reactions.removeAll();
+  await lines[1].react('\u2705');
+  await lines[1].reactions.cache.first().remove();
+  say('cleared', (await channel.bulkDelete(lines)).size);
+  say('bans', (await guild.bans.fetch()).size);
+  const log = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberUpdate, limit: 10 });
+  say('audit', log.entries.map((one) => ({ who: one.executor?.id, whom: one.target?.id, why: one.reason })));
+}
+
 async function command(it) {
   switch (it.commandName) {
     case 'roll': {
@@ -94,7 +119,17 @@ async function interaction(it) {
 
 client.once(Events.ClientReady, () => start().catch(failed('start')));
 client.on(Events.InteractionCreate, (it) => interaction(it).catch(failed(`interaction ${it.type}`)));
-client.on(Events.MessageCreate, (m) => { if (!m.author.bot) say('heard', m.content); });
+client.on(Events.MessageCreate, (m) => {
+  if (m.author.bot) return;
+  say('heard', m.content);
+  if (m.content === '!moderate') moderate(m).catch(failed('moderate'));
+  if (m.content === '!leave') m.guild.leave().catch(failed('leave'));
+});
+client.on(Events.MessageBulkDelete, (all) => say('bulk', all.size));
+client.on(Events.MessageReactionRemoveAll, () => say('reactions gone'));
+client.on(Events.MessageReactionRemoveEmoji, (r) => say('emoji gone', r.emoji.name));
+client.on(Events.GuildAuditLogEntryCreate, (one) => say('logged', one.action));
+client.on(Events.GuildDelete, () => say('left'));
 client.on(Events.MessageReactionAdd, (r, user) => { if (user.id !== client.user.id) say('reaction', r.emoji.name); });
 client.on(Events.ShardResume, () => say('resumed'));
 client.on(Events.Error, failed('client'));

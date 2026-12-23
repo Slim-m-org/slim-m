@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use super::description::is_a;
 use super::socket::{EVERYTHING, Live, listen};
@@ -157,6 +158,26 @@ async fn only_what_was_asked_for_is_sent_and_text_only_with_its_intent() {
     world.person_says(member, "as it used to be").await;
     let text = &old.next("MESSAGE_CREATE").await["content"];
     assert_eq!(text, "as it used to be");
+}
+
+/// The line somebody replies to is hidden like any other, also in a reply that names the bot.
+#[tokio::test]
+async fn the_text_replied_to_is_hidden_without_the_intent_too() {
+    let world = World::start("intents-reply").await;
+    let mut live = Live::start(&world, EVERYTHING & !(1 << 15)).await;
+    let member = &world.app.member.token;
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    let mention = format!("<@{}>", world.bot_id);
+    for (first, shown) in [("a secret", ""), ("@helper", mention.as_str())] {
+        let first = world.person_says(member, first).await;
+        live.next("MESSAGE_CREATE").await;
+        let reply =
+            json!({"id": Uuid::now_v7(), "content": "@helper look", "reply_to_id": first["id"]});
+        world.native(member, "POST", &path, reply).await;
+        let told = live.next("MESSAGE_CREATE").await;
+        assert_eq!(told["content"], format!("{mention} look"));
+        assert_eq!(told["referenced_message"]["content"], shown);
+    }
 }
 
 #[tokio::test]

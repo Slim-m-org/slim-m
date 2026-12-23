@@ -5,8 +5,9 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use slimm_discord::error;
+use slimm_discord::ids::Snowflake;
 
-use super::caller::Caller;
+use super::caller::{At, Caller};
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::ratelimit::Class;
@@ -17,7 +18,17 @@ const INTENTS_ALLOWED: u64 = (1 << 13) | (1 << 15) | (1 << 19);
 pub(super) fn routes() -> Router<Discord> {
     Router::new()
         .route("/applications/@me", get(own))
+        .route("/applications/{app}", get(one))
         .route("/oauth2/applications/@me", get(own))
+}
+
+/// A bot sees its own application and no other's.
+async fn one(caller: Caller, At(app): At<Snowflake>) -> Answer<Json<Value>> {
+    if caller.view.ids().user(caller.view.bot()).await? != app {
+        caller.charge(Class::AuthedRead)?;
+        return Err(error::UNKNOWN_APPLICATION.into());
+    }
+    own(caller).await
 }
 
 async fn own(caller: Caller) -> Answer<Json<Value>> {

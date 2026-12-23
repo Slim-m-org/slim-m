@@ -27,9 +27,9 @@ use crate::store::{Store, now_ms};
 
 /// How many numbers are kept in memory, twice over. One that is not is read again.
 const REMEMBERED: usize = 16 * 1024;
-/// How many numbers are tried for an id that needs one of its own. They are random, so the
-/// second try is already rare.
-const TRIES: usize = 16;
+/// How many numbers are tried for an id that needs one of its own, each a millisecond after
+/// the one before. They are random, so the second try is already rare.
+const TRIES: u64 = 16;
 /// How far a sender's clock may be off before the time in an id is not believed.
 const SKEW_MS: u64 = 5 * 60 * 1000;
 /// More ids than this in one millisecond are no accident; the rest get their own numbers.
@@ -139,9 +139,10 @@ async fn override_at(
 }
 
 /// What `number` names. Of rows that share it by the rule, all but one have a number of their
-/// own, since [`settle_number`] gives it to each one stored after the first. Only rows from
-/// before that can be two without one, and there the smaller id has it, for good: no row
-/// stored since can come in below them.
+/// own, since [`settle_number`] gives it to each one stored after the first, and the places
+/// and roles from before that got theirs at the update (`old_twins`). Only messages from
+/// before can be two without one, and there the smaller id has it, for good: no row stored
+/// since can come in below them.
 async fn holder(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -196,17 +197,18 @@ async fn settled(
     Ok(other.is_none_or(|other| other == id).then_some(by_rule))
 }
 
-/// Stores a number of the server's choosing from the moment `unix_ms`.
-async fn assign(
+/// Stores a number of the server's choosing from the moment `unix_ms`, or right after it: in
+/// one millisecond there may be no more to be had.
+pub(super) async fn assign(
     conn: &mut SqliteConnection,
     kind: Kind,
     id: Uuid,
     unix_ms: i64,
 ) -> anyhow::Result<Snowflake> {
     let since = u64::try_from(unix_ms).unwrap_or(0).saturating_sub(EPOCH_MS);
-    for _ in 0..TRIES {
+    for later in 0..TRIES {
         let random = Uuid::now_v7().as_u128() as u64 & 0x3F_FFFF;
-        let number = Snowflake((since << 22) | random);
+        let number = Snowflake(((since + later) << 22) | random);
         if is_free(conn, kind, number, id).await? && add(conn, kind, number, id).await? {
             return Ok(number);
         }
@@ -371,27 +373,37 @@ impl Store {
         Ok(added)
     }
 
-    /// Hands the number of `from` to `to`, in the caller's transaction, for a person who turns
-    /// out to be the one an account was copied for. The number `to` had is given up, and `from`
-    /// has none of its own any more; see [`account_behind`]. `None`, and nothing changes, when `from` never
-    /// had a number. [`Store::forget_discord_numbers`] is due once this is committed.
+    /// Hands the Discord number of a person to `to`, in the caller's transaction, once they say
+    /// that `copy` was made of them. Whoever claimed the same copy before loses it and goes by
+    /// their own id again, and so does `copy`; see [`account_behind`]. The number `to` had is
+    /// given up. Passing it back to `copy` undoes a claim. False, and nothing changes, when the
+    /// number belongs to an account that has nothing to do with this.
+    /// [`Store::forget_discord_numbers`] is due once this is committed.
     pub async fn pass_discord_number(
         conn: &mut SqliteConnection,
-        kind: Kind,
-        from: Uuid,
+        number: Snowflake,
+        copy: Uuid,
         to: Uuid,
-    ) -> anyhow::Result<Option<Snowflake>> {
-        let Some(number) = settled(conn, kind, from).await? else {
-            return Ok(None);
-        };
-        sqlx::query("DELETE FROM discord_id_overrides WHERE kind = ? AND id IN (?, ?)")
-            .bind(kind as i64)
-            .bind(from)
-            .bind(to)
-            .execute(&mut *conn)
-            .await?;
-        anyhow::ensure!(add(conn, kind, number, to).await?, "{number} is taken");
-        Ok(Some(number))
+    ) -> anyhow::Result<bool> {
+        let kind = Kind::User;
+        let claimed_by = override_at(conn, kind, number).await?;
+        if claimed_by.is_none()
+            && let Some(by_rule) = holder(conn, kind, number).await?
+            && by_rule != copy
+            && by_rule != to
+        {
+            return Ok(false);
+        }
+        sqlx::query(
+            "DELETE FROM discord_id_overrides WHERE kind = ? AND (snowflake = ? OR id IN (?, ?))",
+        )
+        .bind(kind as i64)
+        .bind(number.0.cast_signed())
+        .bind(copy)
+        .bind(to)
+        .execute(&mut *conn)
+        .await?;
+        add(conn, kind, number, to).await
     }
 
     /// Reads every number again when it is next asked for.

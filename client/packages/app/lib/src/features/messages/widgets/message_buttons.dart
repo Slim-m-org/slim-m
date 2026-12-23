@@ -20,6 +20,9 @@ const double _errorMaxWidth = 480;
 
 const double _hostMaxWidth = 220;
 
+/// Buttons of one character are a grid in most games, so they are all as wide.
+const double _buttonMinWidth = 40;
+
 AppButtonVariant _variantFor(api.ComponentButtonStyle style) => switch (style) {
   // Soft, not filled: several may share a message and only one action per screen is filled.
   api.ComponentButtonStyle.primary => AppButtonVariant.soft,
@@ -143,14 +146,17 @@ class _ButtonView extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLink = button.style == api.ComponentButtonStyle.link;
     final url = button.url;
-    AppButton build({required bool busy}) => AppButton(
-      label: button.label,
-      variant: _variantFor(button.style),
-      size: AppButtonSize.sm,
-      icon: isLink ? AppIcons.externalLink : null,
-      disabled: disabled,
-      busy: busy,
-      onPressed: isLink ? _linkPressed(url) : onPressed,
+    Widget build({required bool busy}) => ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: _buttonMinWidth),
+      child: AppButton(
+        label: button.label,
+        variant: _variantFor(button.style),
+        size: AppButtonSize.sm,
+        icon: isLink ? AppIcons.externalLink : null,
+        disabled: disabled,
+        busy: busy,
+        onPressed: isLink ? _linkPressed(url) : onPressed,
+      ),
     );
     if (isLink) return _WithHost(url: url, child: build(busy: false));
     if (!pending) return build(busy: false);

@@ -118,10 +118,7 @@ async fn there_are_no_stickers_and_no_sounds_of_discords_own() {
     let made = world
         .form(("POST", &shelf), json!({"name": "wave"}), &form)
         .await;
-    assert_eq!(
-        (made.status.as_u16(), &made.body["code"]),
-        (400, &json!(30039))
-    );
+    assert_eq!((made.status.as_u16(), &made.body["code"]), (403, &json!(0)));
     for (method, path) in [
         ("GET", "/stickers/5".to_owned()),
         ("DELETE", format!("{shelf}/5")),

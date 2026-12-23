@@ -47,6 +47,10 @@ const OPEN: &[(&str, &str)] = &[
         "a bare yes or no; the event was allowed by the native filter",
     ),
     ("is_member", "every member sees the member list"),
+    (
+        "last_audit_rows",
+        "two row numbers, which leave the server in no answer",
+    ),
     ("list_custom_emoji", "every member sees the emoji"),
     ("list_roles", "every member sees the roles"),
     (
@@ -104,6 +108,7 @@ const OPEN: &[(&str, &str)] = &[
 /// decided by then that this bot may see the channel or message the read is about.
 const CHECKED: &[(&str, &str, &str)] = &[
     ("cdn.rs", "user_profile", "picture_hash"),
+    ("gateway/audit_feed.rs", "audit_lines", "tell_audit"),
     ("gateway/events/messages.rs", "message", "show"),
     ("gateway/events/places.rs", "channel", "show"),
     ("interactions/payload.rs", "channel", "show"),
@@ -111,6 +116,7 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("posting.rs", "discord_extras_for", "read_message"),
     ("posting.rs", "embeds_for_messages", "read_message"),
     ("posting.rs", "set_discord_extras", "read_message"),
+    ("rest/audit_log.rs", "audit_lines", "is_blind"),
     ("rest/caller.rs", "channel", "sees"),
     (
         "rest/caller.rs",
@@ -124,6 +130,11 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("rest/users.rs", "channel", "open_private"),
     ("rest/webhooks.rs", "list_webhooks", "listed_webhooks"),
     ("rest/webhooks.rs", "webhook_by_id", "listed_webhooks"),
+    (
+        "view/audit.rs",
+        "viewed_channel_before_delete",
+        "viewed_channel_before_delete",
+    ),
     ("view/channels.rs", "channel", "visible"),
     ("view/channels.rs", "channel_overwrites", "visible"),
     ("view/channels.rs", "list_categories", "visible"),

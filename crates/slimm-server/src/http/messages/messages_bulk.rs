@@ -26,6 +26,8 @@
 //! channel is [`MAX_BULK_DELETE_IDS`], sized against the op stream rather than
 //! against politeness - see its own doc.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -134,11 +136,14 @@ pub(in crate::http) async fn delete_and_publish(
         .await?;
 
     // One event per message, each with its own seq; see this module's doc.
+    let all: Vec<MessageId> = outcome.deleted.iter().map(|one| one.message_id).collect();
+    let batch = (all.len() > 1).then(|| Arc::new(all));
     for deleted in &outcome.deleted {
         state.hub.publish(Event::Message(MessageEvent::Deleted {
             op_seq: Some(deleted.op_seq),
             channel_id,
             message_id: deleted.message_id,
+            batch: batch.clone(),
         }));
         // The DB trigger already dropped the pin row; tell live clients too.
         if deleted.was_pinned {

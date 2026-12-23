@@ -5,6 +5,7 @@
 //! fields take their default) and write what Discord's description requires.
 
 pub mod attachment;
+pub mod audit;
 pub mod channel;
 pub mod command;
 pub mod component;

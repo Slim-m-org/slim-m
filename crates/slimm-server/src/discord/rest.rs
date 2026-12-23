@@ -17,6 +17,7 @@ use crate::http::load_limits::{
 };
 
 mod application;
+mod audit_log;
 mod bans;
 mod caller;
 mod channels;
@@ -34,12 +35,12 @@ mod member_edit;
 mod member_roles;
 mod members;
 mod messages;
+mod never;
 mod pins;
 mod polls;
 mod reactions;
 mod role_edit;
 mod sounds;
-mod stickers;
 mod users;
 mod visit;
 mod voice_states;
@@ -51,6 +52,7 @@ const TIMEOUT: Duration = Duration::from_secs(600);
 fn area() -> Router<Discord> {
     Router::new()
         .merge(application::routes())
+        .merge(audit_log::routes())
         .merge(bans::routes())
         .merge(channels::routes())
         .merge(commands::routes())
@@ -64,12 +66,12 @@ fn area() -> Router<Discord> {
         .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
+        .merge(never::routes())
         .merge(pins::routes())
         .merge(polls::routes())
         .merge(reactions::routes())
         .merge(role_edit::routes())
         .merge(sounds::routes())
-        .merge(stickers::routes())
         .merge(users::routes())
         .merge(voice_states::routes())
         .merge(webhooks::routes())

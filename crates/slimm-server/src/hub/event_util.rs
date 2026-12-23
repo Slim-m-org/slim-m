@@ -7,12 +7,33 @@ use crate::ids::UserId;
 /// Each emoji with who reacted and when, as `ReactionsChanged` carries it.
 pub type Reactors = Vec<(String, Vec<(UserId, i64)>)>;
 
-/// The one reactor a `ReactionsChanged` is about: who, on which emoji, and which way.
+/// One reaction that came or went: whose, which emoji, and which way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReactionMoved {
     pub emoji: String,
     pub user_id: UserId,
     pub added: bool,
+}
+
+/// What a `ReactionsChanged` is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReactionChange {
+    One(ReactionMoved),
+    /// A moderator cleared all of them, or all of one emoji.
+    Cleared {
+        emoji: Option<String>,
+        /// Everybody whose reaction went, once per emoji.
+        gone: Vec<ReactionMoved>,
+    },
+}
+
+impl ReactionChange {
+    pub fn each(&self) -> &[ReactionMoved] {
+        match self {
+            Self::One(moved) => std::slice::from_ref(moved),
+            Self::Cleared { gone, .. } => gone,
+        }
+    }
 }
 
 /// One voter's ballot after a `PollVoted`: their positions, best first (one on an ordinary poll).

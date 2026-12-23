@@ -234,6 +234,7 @@ pub(crate) mod ws;
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use user_avatars::avatar_of;
+pub(crate) use user_banners::banner_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.

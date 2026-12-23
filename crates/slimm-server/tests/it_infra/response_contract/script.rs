@@ -25,6 +25,7 @@ mod content_group_dm_calls;
 mod content_media_slots;
 mod content_messages_window;
 mod content_roles;
+mod content_taken_back;
 mod debug_logs;
 mod discord_link;
 mod dock;

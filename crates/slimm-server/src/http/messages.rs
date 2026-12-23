@@ -175,6 +175,7 @@ async fn delete(
             op_seq: outcome.op_seq,
             channel_id,
             message_id,
+            batch: None,
         }));
         // The DB trigger already dropped the pin row; tell live clients too.
         if outcome.was_pinned {

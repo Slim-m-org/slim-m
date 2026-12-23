@@ -28,7 +28,9 @@ use self::message_module_origins::ModuleStamp;
 use self::message_ops::insert_message_op;
 use self::message_reads::fetch_message;
 use super::attachments::{LinkError, release_message_attachments};
-use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::moderation_audit::{
+    ModerationAction, ModerationAudit, Whereabouts, record_moderation_audit_at,
+};
 use super::{Message, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -338,7 +340,7 @@ impl Store {
         if let (Some(author_id), Some(actor_id)) = (claimed.author_id, actor_id)
             && author_id != actor_id
         {
-            record_moderation_audit(
+            record_moderation_audit_at(
                 &mut tx,
                 ModerationAudit {
                     actor_id,
@@ -347,6 +349,11 @@ impl Store {
                     reason: None,
                     until: None,
                     created_at: now,
+                },
+                Whereabouts {
+                    channel_id: Some(channel_id),
+                    message_id: Some(id),
+                    amount: Some(1),
                 },
             )
             .await?;

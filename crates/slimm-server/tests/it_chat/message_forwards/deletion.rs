@@ -131,6 +131,7 @@ async fn deleting_the_original_follows_into_its_copies() {
                 channel_id,
                 message_id: m,
                 op_seq,
+                ..
             }) if m == message_id(&f.bare) => {
                 assert_eq!(channel_id.to_string(), f.other);
                 assert!(op_seq.is_some());
