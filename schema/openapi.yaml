@@ -8034,7 +8034,8 @@ paths:
         Only the poll's author can, and only while they still see it. Nobody
         can vote afterwards, and `close_at` becomes the moment it ended. A poll
         that is over already answers 204 and is not changed. Live connections
-        are told by a `poll.voted` frame that has `ended_at`.
+        are told by a `poll.voted` frame that has `ended_at`, and so they are
+        when a poll runs out by itself.
       responses:
         "204":
           description: The poll is over.

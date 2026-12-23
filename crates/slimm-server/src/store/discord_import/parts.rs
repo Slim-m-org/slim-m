@@ -8,6 +8,7 @@ use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
 use super::pages::{PlacedMessage, Target};
 use super::to_column;
+use crate::store::now_ms;
 
 type Row<'a> = Separated<'a, Sqlite, &'static str>;
 
@@ -162,15 +163,16 @@ async fn insert_polls(
         .iter()
         .filter_map(|m| Some((*m, m.poll.as_ref()?)))
         .collect();
-    let head =
-        "INSERT INTO polls (message_id, channel_id, question, close_at, created_at, multiple) ";
+    let head = "INSERT INTO polls (message_id, channel_id, question, close_at, created_at, multiple, end_told) ";
+    let now = now_ms();
     insert(conn, (head, ""), &polls, |row, (message, poll)| {
         row.push_bind(message.id)
             .push_bind(target.channel_id)
             .push_bind(&poll.question)
             .push_bind(poll.closes_ms)
             .push_bind(message.created_at)
-            .push_bind(poll.multiple);
+            .push_bind(poll.multiple)
+            .push_bind(poll.closes_ms.is_some_and(|at| at <= now));
     })
     .await?;
     let options: Vec<_> = polls

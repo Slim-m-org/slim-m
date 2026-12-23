@@ -84,7 +84,7 @@ pub enum MessageEvent {
         version: i64,
         /// The ballot that moved it, told only to that voter's own connections.
         cast: Option<Arc<CastBallot>>,
-        /// When the poll ended, if ending it early is what this tells.
+        /// When the poll ended, if its end is what this tells.
         ended_at: Option<i64>,
     },
     /// A bot replaced or cleared the buttons on its message. Carries the whole

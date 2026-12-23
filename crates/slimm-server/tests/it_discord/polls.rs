@@ -4,9 +4,14 @@
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
 
+use slimm_server::hub::Hub;
+use slimm_server::run_poll_end_sweep_pass;
+use uuid::Uuid;
+
 use super::hidden::hide;
 use super::socket::{EVERYTHING, Live};
-use super::world::{World, make_bot};
+use super::world::{PLAIN, World, make_bot, now_ms};
+use crate::support::app::TestApp;
 
 const POLLS: u64 = EVERYTHING | intent::GUILD_MESSAGE_POLLS;
 
@@ -83,6 +88,50 @@ async fn a_bot_asks_people_vote_and_the_bot_ends_it() {
         .ok("POST", &at(&world, &sent, "expire"), Value::Null)
         .await;
     assert_eq!(again["poll"], ended["poll"]);
+}
+
+/// The server was off when all of these ran out; only one is recent and in sight of the bot.
+#[tokio::test]
+async fn a_poll_that_ran_out_is_told_once_with_its_final_counts() {
+    let hub = Hub::new();
+    let app = TestApp::start_with("discord-poll-over", |state| state.hub(hub.clone())).await;
+    let world = World::in_app(app, PLAIN).await;
+    let closed = super::hidden::closed_channel(&world).await;
+    let mut live = Live::start(&world, POLLS).await;
+    let hour = 3_600_000;
+    for (channel, over_for) in [
+        (&world.general_uuid, 48 * hour),
+        (&closed, hour),
+        (&world.general_uuid, hour),
+    ] {
+        let body = json!({"id": Uuid::now_v7(), "question": "Tea?", "options": ["yes", "no"],
+            "close_at": now_ms() + hour});
+        let path = format!("/channels/{channel}/messages/polls");
+        let asked = world
+            .native(&world.app.admin.token, "POST", &path, body)
+            .await;
+        let id = asked["id"].as_str().unwrap();
+        if *channel == world.general_uuid {
+            assert_eq!(votes(&world, id, 1).await, 204);
+            live.next("MESSAGE_CREATE").await;
+        }
+        sqlx::query("UPDATE polls SET close_at = ? WHERE message_id = ?")
+            .bind(now_ms() - over_for)
+            .bind(Uuid::parse_str(id).unwrap())
+            .execute(&world.app.pool)
+            .await
+            .unwrap();
+    }
+    let (_, recent) = native(&world).await;
+
+    run_poll_end_sweep_pass(&world.app.store, &hub).await;
+    let told = live.next("MESSAGE_UPDATE").await;
+    assert_eq!(told["id"], super::world::number(&recent));
+    let results = &told["poll"]["results"];
+    assert_eq!(results["is_finalized"], true);
+    assert_eq!(results["answer_counts"][1]["count"], 1);
+    run_poll_end_sweep_pass(&world.app.store, &hub).await;
+    assert_eq!(live.until_quiet().await, [""; 0]);
 }
 
 /// Ten answers and several votes each, in Discord's form; the bot gets totals and its own votes only.

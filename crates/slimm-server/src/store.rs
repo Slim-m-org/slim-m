@@ -333,8 +333,8 @@ pub use permissions::{ChannelOverwrite, Crowd, OverwritePair, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
-    Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
+    Ballot, CreatePollError, EndedPoll, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS,
+    MIN_OPTIONS, NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::{PoolStats, Turn};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};

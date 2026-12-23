@@ -10,6 +10,7 @@
 //! operator when each last ran and roughly what it reclaimed.
 
 mod canvas_viewers;
+mod poll_ends;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -17,6 +18,8 @@ mod voice_afk;
 pub use canvas_viewers::{
     flush_canvas_viewers, flush_canvas_viewers_at, spawn_canvas_viewer_flush,
 };
+pub use poll_ends::run_poll_end_sweep_pass;
+pub(crate) use poll_ends::{spawn_poll_end_sweep, tell_poll_end};
 pub(crate) use voice::{
     spawn_call_history_sweep, spawn_call_sweep, spawn_ring_sweep, spawn_room_sweep,
 };

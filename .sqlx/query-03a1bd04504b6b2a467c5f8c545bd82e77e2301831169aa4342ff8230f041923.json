@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE polls SET end_told = 1\n             WHERE end_told = 0 AND close_at IS NOT NULL AND close_at < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "03a1bd04504b6b2a467c5f8c545bd82e77e2301831169aa4342ff8230f041923"
+}

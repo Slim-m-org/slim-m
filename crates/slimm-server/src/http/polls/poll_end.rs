@@ -10,9 +10,9 @@ use super::super::extract::WRITE;
 use super::super::messages::{NOT_AUTHOR_CODE, parse_uuid};
 use super::super::participant::Participant;
 use super::super::viewable_message::viewable_message;
-use crate::hub::{Event, MessageEvent};
 use crate::ids::MessageId;
 use crate::store::PollEnd;
+use crate::sweeps::tell_poll_end;
 
 pub(super) async fn end(
     Participant(ctx): Participant<WRITE>,
@@ -31,17 +31,7 @@ pub(super) async fn end(
     match state.store.end_poll(message_id).await? {
         PollEnd::NoPoll => return Err(ApiError::NotFound("no such poll")),
         PollEnd::WasOver => {}
-        PollEnd::Ended { at, outcome } => {
-            state.hub.publish(Event::Message(MessageEvent::PollVoted {
-                channel_id: message.channel_id,
-                message_id,
-                options: outcome.tally,
-                runoff: outcome.runoff,
-                version: outcome.version,
-                cast: None,
-                ended_at: Some(at),
-            }));
-        }
+        PollEnd::Ended(poll) => tell_poll_end(&state.hub, poll),
     }
     Ok(StatusCode::NO_CONTENT)
 }

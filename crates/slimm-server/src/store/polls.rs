@@ -19,7 +19,7 @@
 mod end;
 mod reads;
 
-pub use self::end::PollEnd;
+pub use self::end::{EndedPoll, PollEnd};
 use self::reads::outcome_in;
 use super::messages::message_link_previews::hide_new_previews;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
