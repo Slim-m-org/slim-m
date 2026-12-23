@@ -166,6 +166,26 @@ void main() {
       'cleared a permission override on #general',
     ),
     (
+      _change(
+        'channel.overwrite_clear',
+        target: 'c1',
+        detail: {
+          'params': {'kind': 'member', 'id': 'u1'},
+        },
+      ),
+      'removed the permission override of Ada in #general',
+    ),
+    (
+      _change(
+        'channel.overwrite_set',
+        target: 'c1',
+        detail: {
+          'params': {'kind': 'role', 'id': 'r1'},
+        },
+      ),
+      'set a permission override for role Moderators in #general',
+    ),
+    (
       _change('category.create', target: 'k9', detail: {'name': 'Voice'}),
       'created category Voice',
     ),

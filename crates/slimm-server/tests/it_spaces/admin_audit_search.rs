@@ -396,3 +396,17 @@ async fn a_hidden_row_is_not_findable_by_anything_it_hides() {
         1
     );
 }
+
+#[tokio::test]
+async fn an_old_override_row_is_found_by_whose_it_was() {
+    let d = deployment("slimm-audit-old-override").await;
+    let kit = d.store.create_user("kit", "Kit").await.unwrap().id;
+    let hall = channel(&d, "hall").await.to_string();
+    let params = json!({ "params": { "kind": "member", "id": kit.to_string() } });
+    seed(&d, d.admin, "channel.overwrite_clear", Some(&hall), params).await;
+    let router = app(d.store.clone());
+    for query in [format!("target={kit}"), "q=kit".to_owned()] {
+        let found = get(&router, &d.admin_token, &query).await;
+        assert_eq!(actions(&found), ["channel.overwrite_clear"], "{query}");
+    }
+}
