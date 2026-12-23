@@ -126,6 +126,8 @@ class ConversationPane extends ConsumerWidget {
       dmCallOpen: dmCallOpen,
     );
     if (stage == 'text' && channel != null) _rememberTextChannel(ref);
+    final forced = ref.read(forcedChannelProvider);
+    if (forced != null && forced != channelId) _forgetForcedMove(ref);
     final body = AppFadeIn(
       key: ValueKey('pane-$stage'),
       child: _pane(
@@ -135,9 +137,10 @@ class ConversationPane extends ConsumerWidget {
         isLobby: isLobby,
         isVoice: isVoice,
         dmCallOpen: dmCallOpen,
-        // Not the first channel shown at launch: only one opened or switched to during the session.
+        // Not the first channel shown at launch or one nobody chose: only one opened or switched to during the session.
         caretOnOpen:
             ref.read(lastTextChannelProvider) != null &&
+            forced != channelId &&
             composerTakesCaretOnOpen(context),
       ),
     );
@@ -256,6 +259,12 @@ class ConversationPane extends ConsumerWidget {
     return ChannelScreen(channelId: channelId, autofocusComposer: caretOnOpen);
   }
 
+  void _forgetForcedMove(WidgetRef ref) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(forcedChannelProvider.notifier).state = null;
+    });
+  }
+
   void _rememberTextChannel(WidgetRef ref) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final last = ref.read(lastTextChannelProvider.notifier);
@@ -336,6 +345,8 @@ class _LeaveRemovedRoomState extends ConsumerState<_LeaveRemovedRoom> {
       final notice = widget.notice;
       if (notice != null) ref.read(toastsProvider.notifier).show(notice);
       final fallback = widget.fallback;
+      _dropCaret();
+      ref.read(forcedChannelProvider.notifier).state = fallback;
       // Replaces the dead entry: a push would bounce browser back forward again, so older history could not be reached.
       Router.neglect(
         context,
@@ -344,6 +355,13 @@ class _LeaveRemovedRoomState extends ConsumerState<_LeaveRemovedRoom> {
         ),
       );
     });
+  }
+
+  /// Whoever was typing here types on for a moment: the keys go nowhere rather than to what had
+  /// the focus before, except where a dialog over this screen has them.
+  void _dropCaret() {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    FocusScope.of(context).requestScopeFocus();
   }
 
   @override

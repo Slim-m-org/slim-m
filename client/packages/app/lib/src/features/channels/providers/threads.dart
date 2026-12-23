@@ -13,6 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../sync/providers/sync_status.dart';
+import 'last_text_channel.dart';
 
 /// The local channel row's `name` for a thread: empty, mirroring the
 /// server's own `Store::open_thread`, which inserts `''` for the identical
@@ -63,6 +64,7 @@ void dockThread(
   String threadId, {
   required String? besideChannelId,
 }) {
+  container.read(forcedChannelProvider.notifier).state = null;
   final docked = container.read(dockedThreadsProvider.notifier);
   if (docked.state[besideChannelId] == threadId) {
     container.read(threadComposerFocusRequestProvider.notifier).state++;
