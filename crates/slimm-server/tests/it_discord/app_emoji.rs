@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Emoji of a bot's own application: no right is needed, and nobody else uses them.
 
+use std::io::Cursor;
+
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use image::{DynamicImage, ImageFormat};
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
+use tower::ServiceExt;
 use uuid::Uuid;
 
-use super::emoji::{at, names, native_emoji, own_shelf, shelf, still};
+use super::emoji::{asked, at, names, native_emoji, own_shelf, shelf, still};
 use super::socket::{EVERYTHING, Live};
 use super::world::{PLAIN, World, make_bot, number};
 
@@ -98,6 +104,30 @@ async fn a_bot_keeps_emoji_of_its_own_without_any_right() {
 }
 
 /// Whichever came first, and with the name the other way round too.
+/// Bots bring pictures up to 2048 pixels wide, which Discord takes and makes small.
+#[tokio::test]
+async fn a_wide_picture_is_made_small() {
+    let world = World::start("app-emoji-wide").await;
+    let mut wide = Cursor::new(Vec::new());
+    let picture = DynamicImage::new_rgba8(2048, 1024);
+    picture.write_to(&mut wide, ImageFormat::Png).unwrap();
+    let wide = asked("wide", "png", &wide.into_inner());
+    world.ok("POST", &own_shelf(&world), wide).await;
+    let listed = &world.native_list(true).await[0];
+    let path = format!("/emoji/{}/image", listed["id"].as_str().unwrap());
+    let member = &world.app.member.token;
+    let request = Request::get(path).header("authorization", format!("Bearer {member}"));
+    let reply = world
+        .app
+        .router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap());
+    let body = reply.await.unwrap().into_body();
+    let kept = to_bytes(body, 1 << 20).await.unwrap();
+    let kept = image::load_from_memory(&kept).unwrap();
+    assert_eq!((kept.width(), kept.height()), (256, 128));
+}
+
 #[tokio::test]
 async fn a_name_the_space_has_as_well_changes_nobodys_text() {
     let world = World::start("app-emoji-name").await;

@@ -21,7 +21,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_application_command | `PATCH /applications/{application_id}/commands/{command_id}` | done |
 | delete_application_command | `DELETE /applications/{application_id}/commands/{command_id}` | done |
 | list_application_emojis | `GET /applications/{application_id}/emojis` | done |
-| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: 300 for a bot, not 2000 |
+| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: 300 for a bot, not 2000; a moving picture up to 1024 pixels wide |
 | get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | done |
 | update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | done |
 | delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | done |

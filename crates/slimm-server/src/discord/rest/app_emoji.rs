@@ -53,7 +53,7 @@ fn checked(name: Option<&str>) -> Answer<&str> {
 fn refused(refused: Refused, name: &str) -> Fault {
     let picture = |code, said: &str| FieldErrors::one("image", code, said).into();
     match refused {
-        Refused::NoRoom => error::OVERLOADED.into(),
+        Refused::NoRoom | Refused::Busy => error::OVERLOADED.into(),
         Refused::Picture(AddError::Full) => error::TOO_MANY_EMOJI.into(),
         Refused::Picture(AddError::NameTaken) => {
             let said = format!(

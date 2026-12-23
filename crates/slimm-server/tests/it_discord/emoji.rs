@@ -15,7 +15,7 @@ use super::world::{PLAIN, World};
 
 const MANAGES: i64 = PLAIN | Permissions::MANAGE_SERVER.bits();
 
-fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
+pub fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
     let image = format!("data:image/{kind};base64,{}", STANDARD.encode(bytes));
     json!({"name": name, "image": image, "roles": []})
 }
