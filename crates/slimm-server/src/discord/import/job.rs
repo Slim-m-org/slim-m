@@ -108,6 +108,8 @@ pub(super) struct Job {
     pub rights: Rights,
     /// Channels that let fewer people in on Discord than here; nothing new goes into them.
     pub closed: RwLock<HashSet<Snowflake>>,
+    /// Private threads copied before of which Discord does not say who is in them now.
+    pub unlisted: RwLock<HashSet<Snowflake>>,
 }
 
 const FIRST_WAIT: Duration = Duration::from_secs(2);
@@ -124,8 +126,11 @@ impl Job {
     }
 
     pub fn is_closed(&self, head: Snowflake) -> bool {
-        let closed = self.closed.read().expect("nothing panics under this lock");
-        closed.contains(&head)
+        let has = |set: &RwLock<HashSet<Snowflake>>| {
+            let set = set.read().expect("nothing panics under this lock");
+            set.contains(&head)
+        };
+        has(&self.closed) || has(&self.unlisted)
     }
 
     /// Asks again while Discord is out of reach: 2 s, 4 s and so on, eight minutes in all.

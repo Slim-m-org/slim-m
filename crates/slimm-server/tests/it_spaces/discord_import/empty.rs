@@ -81,11 +81,15 @@ async fn a_large_channel_that_stays_empty_is_a_question_for_the_owner() {
     let (large, _) = two(&side);
     let before = side.held(large).await;
     // Also when its first pages were shown.
-    for answers in [0, 2] {
+    let all_but_a_few = (before.len() as u64 - 1) / 100;
+    assert!(before.len() > 300);
+    for answers in [0, 2, all_but_a_few] {
         side.fake.answer_nothing(large, answers, 1000);
         let report = side.copy(Options::default()).await;
         assert_eq!(side.held(large).await, before);
         assert_eq!(about(&report, "many_gone").len(), 1, "{report:?}");
+        let asked = side.imports().gone(&side.state).await.unwrap();
+        assert_eq!(asked[0].messages, before.len() as i64);
     }
     // Shown again, it is no question any more, whichever reading finds out.
     side.fake.answer_nothing(large, 0, 0);

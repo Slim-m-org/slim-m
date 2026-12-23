@@ -258,6 +258,29 @@ impl Store {
         Ok(())
     }
 
+    /// How many messages would go if the channel is given up now.
+    pub(crate) async fn count_emptied(
+        &self,
+        key: &[u8; 32],
+        (channel, channel_id): (Snowflake, ChannelId),
+    ) -> anyhow::Result<i64> {
+        let going = Going {
+            channel,
+            is_deleted: false,
+            kept_to: self.kept_up_to(channel).await?.unwrap_or(-1),
+            up_to: now_ms(),
+        };
+        let (mut after, mut count) = (i64::MIN, 0);
+        while let Some((last, found)) = self
+            .some_copied_messages(key, (channel_id, &going), after)
+            .await?
+        {
+            after = last;
+            count += found.len() as i64;
+        }
+        Ok(count)
+    }
+
     /// Copied messages of a channel that were said in what `going` is about, after the number `after`, and the last
     /// number looked at; none when that was the end.
     pub(crate) async fn some_copied_messages(

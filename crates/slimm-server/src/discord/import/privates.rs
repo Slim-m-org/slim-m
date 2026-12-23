@@ -157,6 +157,10 @@ async fn of_one(job: &Job, thread: CopiedPrivate) -> Result<Option<&'static str>
         let _turn = job.writing.lock().await;
         store.follow_discord_thread(&thread, &people).await?
     };
+    job.unlisted
+        .write()
+        .expect("nothing panics under this lock")
+        .remove(&thread.snowflake);
     // Nobody is behind a copied account, and there can be thousands.
     moved.added.retain(|user| concerned.contains(user));
     moved.removed.retain(|user| concerned.contains(user));
@@ -192,8 +196,11 @@ async fn unknown(job: &Job, thread: &CopiedPrivate) -> anyhow::Result<&'static s
     if !store.has_discord_thread_members(thread.snowflake).await? {
         return Ok(NEW);
     }
-    let mut closed = job.closed.write().expect("nothing panics under this lock");
-    closed.insert(thread.snowflake);
+    let mut unlisted = job
+        .unlisted
+        .write()
+        .expect("nothing panics under this lock");
+    unlisted.insert(thread.snowflake);
     Ok(COPIED_BEFORE)
 }
 

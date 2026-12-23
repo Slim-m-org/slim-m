@@ -192,6 +192,12 @@ async fn nothing_new_is_copied_when_discord_does_not_say_who_is_in_it() {
         .fake
         .open_private(talk.general, "a new talk", &[talk.person(12)]);
     let first = side.fake.say(late, 12, "hello");
+    // Also when an earlier copy left it half read.
+    sqlx::query("UPDATE discord_channels SET state = 'reading', before = NULL WHERE snowflake = ?")
+        .bind(talk.thread as i64)
+        .execute(&side.pool)
+        .await
+        .unwrap();
     let report = side.copy(Options::default()).await;
     assert_eq!(side.held(talk.thread).await, [talk.said]);
     assert_eq!(about(&report, "thread_members").len(), 2, "{report:?}");

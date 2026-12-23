@@ -428,6 +428,7 @@ impl Imports {
             new_files: Notify::new(),
             rights: rights::Rights::default(),
             closed: RwLock::default(),
+            unlisted: RwLock::default(),
         });
         let (imports, state) = (self.clone(), state.clone());
         let work = tokio::spawn(async move {

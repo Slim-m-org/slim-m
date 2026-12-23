@@ -44,8 +44,12 @@ pub(super) async fn remove(
         return Ok(repairs);
     }
     if !is_shown {
+        // All of it would go, also what this reading was still shown.
+        let messages = store
+            .count_emptied(&job.key, (channel.snowflake, channel_id))
+            .await?;
         store
-            .note_emptied(job.guild_column(), channel.snowflake, gone.len() as i64)
+            .note_emptied(job.guild_column(), channel.snowflake, messages)
             .await?;
         return Ok(repairs);
     }

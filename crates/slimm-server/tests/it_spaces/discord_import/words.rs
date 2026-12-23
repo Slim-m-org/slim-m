@@ -110,15 +110,20 @@ async fn a_message_that_came_without_words_gets_them_from_the_next_copy() {
     let side = Side::new("import-words-healed", small()).await;
     side.copy(Options::default()).await;
     let before = everything(&side).await;
-    // As a copy leaves them that was told the switch is on when it was not.
-    for sql in [
-        "DELETE FROM message_attachments",
-        "DELETE FROM message_embeds",
-        "DELETE FROM message_components",
-        "DELETE FROM discord_import_files",
-        // Lines that were made here for a post or thread begin with one.
-        "UPDATE messages SET content = '' WHERE content NOT LIKE '*%'",
+    // As a copy leaves them that was told the switch is on. Titles and lines to threads are made here.
+    let blank = "UPDATE messages SET content = '' WHERE content NOT LIKE '**%**' || char(10) || '%'
+                    AND content NOT LIKE '*started a thread%'";
+    sqlx::query(blank).execute(&side.pool).await.unwrap();
+    for table in [
+        "message_attachments",
+        "message_embeds",
+        "message_components",
+        "discord_import_files",
     ] {
+        let sql = format!(
+            "DELETE FROM {table} WHERE message_id IN (SELECT id FROM messages WHERE content = '')"
+        );
+        let sql = sqlx::AssertSqlSafe(sql);
         sqlx::query(sql).execute(&side.pool).await.unwrap();
     }
     side.copy(Options::default()).await;
