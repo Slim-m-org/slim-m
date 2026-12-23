@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Discord's REST addresses. Each area has its own file with its own `routes`.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::DefaultBodyLimit;
-use axum::middleware::{from_fn, from_fn_with_state};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use slimm_discord::error;
+use tower::ServiceExt;
 use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 
 use super::Discord;
@@ -97,10 +100,34 @@ pub(crate) fn router(discord: &Discord) -> Router {
     let all = VERSIONS
         .into_iter()
         .fold(Router::new(), |all, at| all.nest(at, area()));
-    let all = all
+    let all: Router = all
         .layer(from_fn_with_state(discord.clone(), limits::headers))
         .with_state(discord.clone());
+    let all = all.clone().layer(from_fn_with_state(all, own_address));
     guarded(all, MAX_INFLIGHT_REQUESTS)
+}
+
+/// discord.js writes `@me` as `%40me`, which a route takes for the id of somebody.
+async fn own_address(State(all): State<Router>, mut request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    if !path.split('/').any(|part| part == "%40me") {
+        return next.run(request).await;
+    }
+    let mut address = path.replace("/%40me", "/@me");
+    if let Some(query) = request.uri().query() {
+        address = format!("{address}?{query}");
+    }
+    match address.parse() {
+        Ok(uri) => *request.uri_mut() = uri,
+        Err(_) => return Fault::from(error::NOT_FOUND).into_response(),
+    }
+    // The first look left its own parameters behind; the limits still have to know who calls.
+    let peer = request.extensions_mut().remove::<ConnectInfo<SocketAddr>>();
+    request.extensions_mut().clear();
+    if let Some(peer) = peer {
+        request.extensions_mut().insert(peer);
+    }
+    all.oneshot(request).await.into_response()
 }
 
 /// Bounds how many calls run at once and how long each may. A call goes on without the one who
@@ -122,9 +149,9 @@ mod tests {
     use std::sync::Arc;
 
     use axum::body::{Body, Bytes};
-    use axum::http::Request;
+    use axum::extract::Path;
+    use axum::http::{Request, Uri};
     use tokio::sync::Notify;
-    use tower::ServiceExt;
 
     use super::*;
 
@@ -165,5 +192,31 @@ mod tests {
         let body = Body::from_stream(futures_util::StreamExt::chain(first, never));
         assert_eq!(app.oneshot(call(body)).await.unwrap().status(), 408);
         assert!(begin.elapsed() < 2 * BODY_READ_TIMEOUT);
+    }
+
+    #[tokio::test]
+    async fn an_escaped_own_address_is_found_and_still_says_who_calls() {
+        let own = any(
+            |Path(id): Path<u8>, ConnectInfo(peer): ConnectInfo<SocketAddr>, uri: Uri| async move {
+                format!("{id} {peer} {}", uri.query().unwrap_or_default())
+            },
+        );
+        let app = Router::new()
+            .route("/of/{id}/{user}", any(|| async { "somebody" }))
+            .route("/of/{id}/@me", own);
+        let app: Router = Router::new().nest("/api", app);
+        let app = app.clone().layer(from_fn_with_state(app, own_address));
+        for (path, said) in [
+            ("/api/of/7/@me?a=1", "7 1.2.3.4:5 a=1"),
+            ("/api/of/7/%40me?a=1", "7 1.2.3.4:5 a=1"),
+            ("/api/of/7/%40me2", "somebody"),
+        ] {
+            let mut asked = Request::get(path).body(Body::empty()).unwrap();
+            let peer = SocketAddr::from(([1, 2, 3, 4], 5));
+            asked.extensions_mut().insert(ConnectInfo(peer));
+            let reply = app.clone().oneshot(asked).await.unwrap();
+            let body = axum::body::to_bytes(reply.into_body(), 100).await.unwrap();
+            assert_eq!(body, said, "{path}");
+        }
     }
 }

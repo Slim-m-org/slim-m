@@ -283,7 +283,7 @@ async fn people_come_and_go() {
     let told = live.next("THREAD_MEMBERS_UPDATE").await;
     assert_eq!(told["removed_member_ids"], json!([world.member_number()]));
     world
-        .ok("DELETE", &format!("{path}/@me"), Value::Null)
+        .ok("DELETE", &format!("{path}/%40me"), Value::Null)
         .await;
     assert_eq!(world.get(&path).await, json!([]));
     world
