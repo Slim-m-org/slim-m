@@ -143,7 +143,8 @@ fn embed_fingerprint(embed: &Embed) -> String {
     let fields = embed
         .fields
         .iter()
-        .flat_map(|field| [&field.name, &field.value]);
+        .flat_map(|field| [field.name.as_ref(), field.value.as_ref()])
+        .flatten();
     let heads = [
         embed.title.as_ref(),
         embed.description.as_ref(),

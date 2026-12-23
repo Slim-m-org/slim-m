@@ -88,7 +88,9 @@ pub struct Reference {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MessageBody {
+    #[serde(deserialize_with = "crate::loose::maybe_text")]
     pub content: Option<String>,
+    #[serde(deserialize_with = "crate::loose::maybe_flag")]
     pub tts: Option<bool>,
     pub nonce: Option<Value>,
     pub enforce_nonce: Option<bool>,
@@ -99,6 +101,7 @@ pub struct MessageBody {
     pub attachments: Option<Vec<AttachmentRequest>>,
     pub allowed_mentions: Option<AllowedMentions>,
     pub message_reference: Option<ReferenceBody>,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub flags: Option<i64>,
     #[serde(deserialize_with = "null_is_empty")]
     pub sticker_ids: Vec<Snowflake>,

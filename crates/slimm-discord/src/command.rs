@@ -8,10 +8,12 @@ use crate::embed::null_is_empty;
 use crate::ids::Snowflake;
 
 mod input;
+mod loose;
 mod typed;
 mod validate;
 
 pub use input::{Refused, check, literal};
+pub use loose::suggested;
 pub use typed::{Typed, named, split};
 pub use validate::validate;
 
@@ -53,10 +55,16 @@ pub struct CommandBody {
     /// Absent leaves an edit alone; null means everybody.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub default_member_permissions: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_flag"
+    )]
     pub dm_permission: Option<bool>,
     /// The old name for "everybody may use it".
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_flag"
+    )]
     pub default_permission: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Value>,
@@ -64,7 +72,10 @@ pub struct CommandBody {
     pub integration_types: Option<Value>,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_flag"
+    )]
     pub nsfw: Option<bool>,
 }
 
@@ -86,12 +97,12 @@ pub struct CommandOption {
     pub description_localizations: Option<Value>,
     #[serde(
         skip_serializing_if = "std::ops::Not::not",
-        deserialize_with = "null_is_false"
+        deserialize_with = "crate::loose::flag"
     )]
     pub required: bool,
     #[serde(
         skip_serializing_if = "std::ops::Not::not",
-        deserialize_with = "null_is_false"
+        deserialize_with = "crate::loose::flag"
     )]
     pub autocomplete: bool,
     #[serde(
@@ -113,14 +124,16 @@ pub struct CommandOption {
     pub min_value: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_value: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_number"
+    )]
     pub min_length: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_number"
+    )]
     pub max_length: Option<i64>,
-}
-
-fn null_is_false<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
-    Ok(Option::<bool>::deserialize(from)?.unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

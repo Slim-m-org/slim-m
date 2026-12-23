@@ -3,7 +3,9 @@
 //! webhook and send routes. Caps are Discord's own limits; see
 //! `docs/decisions/0030-incoming-webhooks.md`.
 
-use crate::hidden_chars::{draws_nothing, hides_text_outside_emoji, strip_reading_rewrites};
+use crate::hidden_chars::{
+    SPACER, draws_nothing, hides_text_outside_emoji, strip_reading_rewrites,
+};
 use serde::Deserialize;
 
 use super::super::error::ApiError;
@@ -107,9 +109,6 @@ fn check_visible(value: &str, label: &str) -> Result<(), ApiError> {
     }
     Ok(())
 }
-
-/// What a field part that draws nothing is stored as.
-const SPACER: &str = "\u{200B}";
 
 /// Bots leave a field's name or value blank on purpose, with an invisible character, to
 /// arrange a card. Blank all through it can pretend nothing, so any such text is one spacer.
