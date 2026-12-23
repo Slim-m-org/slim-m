@@ -161,7 +161,7 @@ func (r *Room) adopt(made voice) {
 func (r *Room) give() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.speak && r.voice != nil {
+	if r.speak {
 		r.call.mouth.into(r.voice)
 	}
 }
