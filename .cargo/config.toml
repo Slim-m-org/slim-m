@@ -2,6 +2,6 @@
 [env]
 LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
 
-# Packs the relocations of a position-independent binary, 1 MB of it otherwise; musl 1.2.4 and glibc 2.36 read this form.
-[target.'cfg(target_os = "linux")']
+# Packs the relocations of the shipped binary, 1 MB of it otherwise. Musl only: glibc before 2.36 does not start such a program.
+[target.'cfg(all(target_os = "linux", target_env = "musl"))']
 rustflags = ["-C", "link-arg=-Wl,-z,pack-relative-relocs"]
