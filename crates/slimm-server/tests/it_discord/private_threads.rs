@@ -65,8 +65,11 @@ async fn only_who_is_let_in_sees_a_private_thread() {
     world.ok("PATCH", &path, json!({"locked": false})).await;
     world.ok("DELETE", &member, Value::Null).await;
     assert_eq!(world.member_gets_to("Ticket of Mia").await, (false, false));
+    world.ok("DELETE", &member, Value::Null).await;
+    let owner = number(&world.app.admin.id.to_string());
+    let never_in = format!("{path}/thread-members/{owner}");
     world
-        .refused(("DELETE", &member), Value::Null, 404, 10007)
+        .refused(("DELETE", &never_in), Value::Null, 404, 10007)
         .await;
 }
 

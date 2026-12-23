@@ -148,6 +148,24 @@ async fn who_manages_channels_above_sees_it_and_who_does_not_see_the_channel_nev
 }
 
 #[tokio::test]
+async fn leaving_twice_answers_the_same_and_only_who_was_in_it() {
+    let desk = Desk::open("private-thread-leave").await;
+    let (admin, member) = (&desk.app.admin.token, &desk.app.member);
+    assert_eq!(desk.member(&member.token, "DELETE", member.id).await, 403);
+    assert_eq!(desk.member(admin, "PUT", member.id).await, 204);
+    for _ in 0..2 {
+        assert_eq!(desk.member(&member.token, "DELETE", member.id).await, 204);
+    }
+    assert_eq!(desk.held(member.id).await, Permissions::NONE);
+    assert_eq!(desk.member(admin, "PUT", member.id).await, 204);
+    assert!(
+        desk.held(member.id)
+            .await
+            .contains(Permissions::VIEW_CHANNEL)
+    );
+}
+
+#[tokio::test]
 async fn it_goes_with_the_channel_above() {
     let desk = Desk::open("private-thread-parent").await;
     let (admin, member) = (&desk.app.admin.token, &desk.app.member);

@@ -125,6 +125,19 @@ impl Store {
         Ok(done.execute(&self.pool).await?.rows_affected() > 0)
     }
 
+    /// Whether they were in it and left or were taken out, and nothing let them in since.
+    pub async fn has_left_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<bool> {
+        let found: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM thread_members
+             WHERE channel_id = ? AND user_id = ? AND left_at IS NOT NULL",
+        )
+        .bind(thread)
+        .bind(user)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(found.is_some())
+    }
+
     pub async fn leave_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO thread_members (channel_id, user_id, joined_at, left_at)

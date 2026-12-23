@@ -207,19 +207,33 @@ async fn add(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Leaves, or takes somebody out, for which one has to manage channels here.
+/// Leaves, or takes somebody out, for which one has to manage channels here. Asked again, as the
+/// app does after a dropped connection, it answers the same.
 async fn remove(
     Participant(ctx): Participant<WRITE>,
     Path((channel_id, user_id)): Path<(String, String)>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    let thread = thread(&state, ctx.user_id, &channel_id).await?;
     let user = UserId(parse_uuid(&user_id)?);
+    let thread = match thread(&state, ctx.user_id, &channel_id).await {
+        // Whoever left a private one sees it no more, and learns only that they are out.
+        Err(ApiError::Forbidden) if user == ctx.user_id => {
+            let id = ChannelId(parse_uuid(&channel_id)?);
+            return match state.store.has_left_thread(id, user).await? {
+                true => Ok(StatusCode::NO_CONTENT),
+                false => Err(ApiError::Forbidden),
+            };
+        }
+        thread => thread?,
+    };
     if user != ctx.user_id && !thread.held.contains(Permissions::MANAGE_CHANNELS) {
         return Err(ApiError::Forbidden);
     }
     if !thread.has(&state, user).await? {
-        return Err(ApiError::NotFound("member not found"));
+        return match state.store.has_left_thread(thread.id, user).await? {
+            true => Ok(StatusCode::NO_CONTENT),
+            false => Err(ApiError::NotFound("member not found")),
+        };
     }
     let before = state.store.viewers_among(thread.id, &[user]).await?;
     state.store.leave_thread(thread.id, user).await?;

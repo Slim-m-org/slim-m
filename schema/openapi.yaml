@@ -3361,6 +3361,8 @@ paths:
       description: >
         Taking out somebody else needs MANAGE_CHANNELS. Whoever is out is not
         told of replies until they write in the thread or are brought back.
+        Asked again it answers the same; for somebody who never was in the
+        thread it answers 404.
       responses:
         "204":
           description: They are out of the thread.

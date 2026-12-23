@@ -101,12 +101,13 @@ async fn people_come_into_a_thread_and_leave_it() {
     assert_eq!(thread.ask(&member.token, "DELETE", &other, None).await, 403);
     assert_eq!(thread.ask(&member.token, "DELETE", &own, None).await, 204);
     assert_eq!(thread.people().await, [admin.id.to_string()]);
-    assert_eq!(thread.ask(&member.token, "DELETE", &own, None).await, 404);
+    assert_eq!(thread.ask(&member.token, "DELETE", &own, None).await, 204);
     tokio::time::sleep(std::time::Duration::from_millis(3)).await;
     assert_eq!(thread.write(&member.token).await, 200);
     assert_eq!(thread.people().await.len(), 2);
     let nobody = format!("thread-members/{}", Uuid::now_v7());
     assert_eq!(thread.ask(&member.token, "PUT", &nobody, None).await, 404);
+    assert_eq!(thread.ask(&admin.token, "DELETE", &nobody, None).await, 404);
 }
 
 #[tokio::test]
