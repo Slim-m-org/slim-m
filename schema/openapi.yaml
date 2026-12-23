@@ -12237,6 +12237,166 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /bots/{botId}/avatar:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: uploadBotAvatar
+      tags: [bots]
+      summary: Upload (or replace) a bot's picture.
+      description: >-
+        For somebody who manages the bot. A still image only, at most 2 MiB and 4096 pixels on a side, as for `uploadAvatar`. Needs MANAGE_SERVER, a
+        person's account, every permission the bot's roles grant and a rank
+        strictly above the bot, like `setBotPrefix`. The bot can still set its
+        own through `/me/avatar`; the last upload wins. Recorded in the admin
+        audit log as `bot.avatar`.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The bot's updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteBotAvatar
+      tags: [bots]
+      summary: Remove a bot's picture.
+      description: >-
+        Same callers as the upload. Recorded in the admin audit log as
+        `bot.avatar_remove`.
+      responses:
+        "204":
+          description: The picture was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /bots/{botId}/banner:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: uploadBotBanner
+      tags: [bots]
+      summary: Upload (or replace) a bot's banner.
+      description: >-
+        For somebody who manages the bot. An image or a gif, at most 2 MiB and 4096 pixels on a side, as for `uploadBanner`. Needs MANAGE_SERVER, a
+        person's account, every permission the bot's roles grant and a rank
+        strictly above the bot, like `setBotPrefix`. The bot can still set its
+        own through `/me/banner`; the last upload wins. Recorded in the admin
+        audit log as `bot.banner`.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The bot's updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteBotBanner
+      tags: [bots]
+      summary: Remove a bot's banner.
+      description: >-
+        Same callers as the upload. Recorded in the admin audit log as
+        `bot.banner_remove`.
+      responses:
+        "204":
+          description: The banner was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The bot has been removed from the Space.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /webhooks/{webhookId}/{token}:
     parameters:
       - name: webhookId
