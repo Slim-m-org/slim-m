@@ -19,6 +19,9 @@ typedef PaletteBuildInputs = ({
   PaletteResultInputs inputs,
   String query,
   PaletteField field,
+
+  /// Who `from:` and `mentions:` offer.
+  List<api.UserProfile> authors,
   bool fullResults,
   PaletteMessageSearch messages,
   List<api.TranscriptHit> transcriptHits,
@@ -46,7 +49,7 @@ List<PaletteSection> buildPaletteSections(PaletteBuildInputs b) {
         : fieldSuggestions(
             b.field,
             filtering: filtering,
-            members: inputs.members,
+            members: b.authors,
             channels: inputs.channels,
           ),
     seeAll: b.messages.results.isEmpty

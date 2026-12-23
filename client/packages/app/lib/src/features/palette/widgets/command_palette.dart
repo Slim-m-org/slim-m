@@ -39,9 +39,11 @@ import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../channels/widgets/category_tree.dart' show categoryPaths;
 import '../../modules/providers/app_launch.dart' show appLaunchProvider;
 import '../providers/conversation_search_memory.dart';
+import '../providers/palette_copied_people.dart';
 import '../providers/palette_message_search.dart';
 import '../providers/palette_transcript_search.dart';
 import '../providers/palette_query.dart';
+import '../providers/person_names.dart';
 import 'command_palette_compact.dart';
 import 'command_palette_items.dart';
 import 'command_palette_results.dart';
@@ -120,12 +122,22 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     final id? => ref.read(conversationSearchMemoryProvider).recall(id),
     null => null,
   };
-  late final _field = PaletteField(
+  late final PaletteField _field = PaletteField(
     filters: _remembered?.filters ?? [?widget.scope],
     text: _remembered?.text ?? '',
     onEdited: _onEdited,
     onLeftAtStart: () => _chips.currentState?.focusLast(),
+    names: () => PersonNames(_authors, isUndecided: _copiedPeople.isUndecided),
   );
+  late final PaletteCopiedPeople _copiedPeople = PaletteCopiedPeople(
+    ref.read,
+    pause: paletteSearchDebounce,
+  )..addListener(_nameLookedUp);
+
+  void _nameLookedUp() {
+    if (_field.typingName != null) _field.typed();
+  }
+
   final _chips = GlobalKey<PaletteFilterChipsState>();
   final _channels = StoreStream<List<Channel>>((s) => s.watchChannels());
   final _categories = StoreStream<List<ChannelCategoryRow>>(
@@ -152,8 +164,15 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   bool _running = false;
   final _menu = PaletteMenuHandle();
 
+  /// Whoever can have written a message: the members and the copied people.
+  List<api.UserProfile> get _authors => [
+    ...?ref.read(membersProvider).valueOrNull,
+    ..._copiedPeople.people,
+  ];
+
   @override
   void dispose() {
+    _copiedPeople.dispose();
     _transcripts.dispose();
     _messages.dispose();
     _field.dispose();
@@ -192,6 +211,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   }
 
   void _onEdited() {
+    if (_field.typingName case final name?) _copiedPeople.look(name);
     setState(() {
       _query = _field.text;
       _highlighted = 0;
@@ -447,6 +467,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         inputs: inputs,
         query: _query,
         field: _field,
+        authors: _authors,
         fullResults: _fullResults,
         messages: _messages,
         transcriptHits: _transcripts.results,

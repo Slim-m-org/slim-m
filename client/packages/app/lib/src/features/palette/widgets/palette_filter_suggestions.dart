@@ -138,7 +138,7 @@ List<PaletteResultItem> _values(
   FilterSuggestionSources sources,
   FilterSuggestionActions actions,
 ) {
-  final typed = _openUnquoted(rawValue);
+  final typed = _openUnquoted(rawValue.trimLeft());
   final lower = typed.toLowerCase();
   final List<_Option> options = switch (key) {
     SearchKey.from || SearchKey.mentions => [
