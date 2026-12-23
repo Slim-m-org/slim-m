@@ -15,6 +15,10 @@ use super::{
 };
 use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
 
+mod covers;
+
+pub use covers::{cover, covered_files, files};
+
 /// Every piece counts, and every text, picture beside a text and control inside one.
 pub const MAX_PIECES: usize = 40;
 /// In all texts of a layout together.
@@ -70,6 +74,24 @@ pub enum Piece {
         spoiler: bool,
     },
     Row(ComponentRow),
+}
+
+impl Piece {
+    fn pictures(&self) -> &[Picture] {
+        match self {
+            Self::Section { thumbnail, .. } => thumbnail.as_slice(),
+            Self::Gallery { items } => items,
+            _ => &[],
+        }
+    }
+
+    fn texts(&self) -> &[String] {
+        match self {
+            Self::Text { content } => std::slice::from_ref(content),
+            Self::Section { texts, .. } => texts,
+            _ => &[],
+        }
+    }
 }
 
 /// One of the message's own files, or a picture elsewhere, which a client only ever
@@ -242,39 +264,36 @@ impl Check<'_> {
 }
 
 /// The layout in reading order: its texts, its pictures, and its controls in five rows at most.
-/// What is behind a spoiler stays there: a text in the marks of one, a picture left out.
+/// What is behind a spoiler stays there: a text in the marks of one, a picture or a control
+/// left out.
 pub fn flatten(layout: &[Piece]) -> Flat {
+    let open = layout.iter().filter(|piece| !covers::is_covered(piece));
+    let rows = open.flat_map(|piece| controls(std::slice::from_ref(piece)));
     let mut flat = Flat {
-        rows: packed(controls(layout)),
+        rows: packed(rows.collect()),
         ..Flat::default()
     };
     let mut texts = Vec::new();
     for piece in layout {
-        let covered = matches!(piece, Piece::Container { spoiler: true, .. });
+        let covered = covers::is_covered(piece);
         for piece in in_order(std::slice::from_ref(piece)) {
-            let (said, shown) = said_and_shown(piece);
-            texts.extend(said.iter().map(|text| match covered {
+            texts.extend(piece.texts().iter().map(|text| match covered {
                 true => behind_marks(text),
                 false => text.clone(),
             }));
-            let open = shown.iter().filter(|one| !covered && !one.spoiler);
+            let open = piece
+                .pictures()
+                .iter()
+                .filter(|one| !covered && !one.spoiler);
             flat.pictures.extend(open.filter_map(|one| one.url.clone()));
         }
     }
     flat.text = texts.join("\n");
+    if flat.text.is_empty() && flat.rows.is_empty() {
+        flat.text = covers::stand_in(layout).to_owned();
+    }
     flat.pictures.truncate(MAX_FLAT_PICTURES);
     flat
-}
-
-fn said_and_shown(piece: &Piece) -> (&[String], &[Picture]) {
-    match piece {
-        Piece::Text { content } => (std::slice::from_ref(content), &[]),
-        Piece::Section {
-            texts, thumbnail, ..
-        } => (texts, thumbnail.as_slice()),
-        Piece::Gallery { items } => (&[], items),
-        _ => (&[], &[]),
-    }
 }
 
 /// `text` as one spoiler: on one line, because a spoiler ends with its line, and without the
@@ -292,25 +311,7 @@ fn in_order(layout: &[Piece]) -> impl Iterator<Item = &Piece> {
     })
 }
 
-/// The message's own files that have their place in the layout.
-pub fn files(layout: &[Piece]) -> Vec<&str> {
-    let mut found = Vec::new();
-    for piece in in_order(layout) {
-        match piece {
-            Piece::File { attachment_id, .. } => found.push(attachment_id.as_str()),
-            Piece::Section { thumbnail, .. } => {
-                found.extend(thumbnail.iter().filter_map(|p| p.attachment_id.as_deref()));
-            }
-            Piece::Gallery { items } => {
-                found.extend(items.iter().filter_map(|p| p.attachment_id.as_deref()));
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-/// All controls a person can use, a button beside a text in a row of its own.
+/// All controls a person can use, also the covered ones, a button beside a text in a row of its own.
 pub fn controls(layout: &[Piece]) -> Vec<ComponentRow> {
     let rows = in_order(layout).filter_map(|piece| match piece {
         Piece::Row(row) => Some(row.clone()),

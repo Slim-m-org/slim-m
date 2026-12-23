@@ -23,24 +23,36 @@ use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Message, NewEmbed};
 
-/// `raw` checked against the caps, for a message with these `files`. Only a bot may lay a
+/// The message a layout is for.
+pub(in crate::http) struct Own<'a> {
+    /// The ids of its files.
+    pub(in crate::http) files: &'a [String],
+    /// Those of them the sender hides, wherever the layout shows them.
+    pub(in crate::http) spoilers: &'a [String],
+    /// Whether nothing stands beside the layout.
+    pub(in crate::http) is_alone: bool,
+}
+
+/// `raw` checked against the caps, for the message `own`. Only a bot may lay a
 /// message out, and nothing may stand beside the layout that says something else.
 pub(in crate::http) async fn honored(
     state: &AppState,
     (caller, readers): (UserId, Readers),
     raw: Option<Vec<Piece>>,
-    (files, is_alone): (&[String], bool),
+    own: Own<'_>,
 ) -> Result<Option<Vec<Piece>>, ApiError> {
     let Some(raw) = raw else { return Ok(None) };
     if !state.store.is_bot(caller).await? {
         return Err(ApiError::Forbidden);
     }
-    if !is_alone {
+    if !own.is_alone {
         return Err(ApiError::BadRequest(
             "a message with a layout takes no content, embeds or components beside it",
         ));
     }
-    let mut layout = layout::validate(raw, files, is_hidden_char).map_err(ApiError::BadRequest)?;
+    let mut layout =
+        layout::validate(raw, own.files, is_hidden_char).map_err(ApiError::BadRequest)?;
+    layout::cover(&mut layout, own.spoilers);
     let menus = layout::menus_mut(&mut layout).into_iter();
     picked::fill(&state.store, caller, readers, menus).await?;
     Ok(Some(layout))
@@ -134,7 +146,13 @@ pub(super) async fn honored_for_edit(
         .into_iter()
         .flat_map(|(_, files)| files.into_iter().map(|file| file.id))
         .collect();
-    honored(state, (author, Readers::All), Some(raw), (&files, is_alone)).await
+    let own = Own {
+        files: &files,
+        // Only the new layout says what is hidden: it may show what the old one hid.
+        spoilers: &[],
+        is_alone,
+    };
+    honored(state, (author, Readers::All), Some(raw), own).await
 }
 
 /// What an edit made of a message's layout.
@@ -156,6 +174,9 @@ pub(super) async fn replace(
             let spread = spread(state, layout)?;
             let rows = &spread.components;
             state.store.set_message_components(id, rows).await?;
+            let (placed, covered) = (layout::files(layout), layout::covered_files(layout));
+            let spoilers = state.store.set_attachment_spoilers(id, &placed, &covered);
+            spoilers.await?;
             Some(spread)
         }
         None if state.store.layout_of_message(id).await?.is_none() => return Ok(None),

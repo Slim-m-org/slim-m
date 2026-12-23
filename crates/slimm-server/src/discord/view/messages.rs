@@ -442,7 +442,7 @@ impl View {
         (page, extras): (&Page, &Extras),
     ) -> Attachment {
         let id = cdn::file_id(message, &file.id);
-        let shown = match file.spoiler {
+        let shown = match super::layout::is_named_spoiler(file, extras) {
             true => format!("SPOILER_{}", file.filename),
             false => file.filename.clone(),
         };

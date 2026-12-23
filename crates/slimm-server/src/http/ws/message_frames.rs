@@ -18,8 +18,8 @@ use super::{AttachmentDto, MessageDto, frames::ServerFrame};
 use crate::hub::{CreatedFacts, CreatedLookups, Event, MessageEvent};
 use crate::ids::UserId;
 use crate::store::{
-    AppSurface, AttachmentSummary, CallRecord, CodeRunSummary, Embed, ForwardSummary, Message,
-    Poll, Store,
+    AppSurface, AttachmentSummary, CallRecord, CodeRunSummary, CommandCause, Embed, ForwardSummary,
+    Message, Poll, Store,
 };
 
 /// Everything about a freshly created message that the bare row cannot
@@ -79,7 +79,8 @@ pub(super) async fn created_from_event(
         .await
         .map_err(|_| ())?;
     let mentions_me = facts.mentioned.contains(&viewer);
-    let of_viewer = (mentions_me, repost_author);
+    let command = command_for(store, viewer, facts).await?;
+    let of_viewer = (mentions_me, repost_author, command);
     Ok(created(
         link_previews,
         (*message).clone(),
@@ -97,7 +98,7 @@ fn created(
     message: Message,
     extras: MessageExtras,
     facts: &CreatedFacts,
-    (mentions_me, repost_author): (bool, Option<UserId>),
+    (mentions_me, repost_author, command): (bool, Option<UserId>, Option<CommandCause>),
 ) -> ServerFrame {
     let channel_id = message.channel_id.to_string();
     let seq = message.seq.0;
@@ -126,6 +127,7 @@ fn created(
     }
     dto.mentions_me = mentions_me;
     with_facts(&mut dto, link_previews, facts);
+    dto.via_command = command.map(Into::into);
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     // Without this a call arrives blank until the next cold read.
     dto.call = extras.call.map(CallDto::from);
@@ -140,9 +142,21 @@ fn created(
 fn with_facts(dto: &mut MessageDto, link_previews: &LinkPreviews, facts: &CreatedFacts) {
     dto.webhook_username = facts.webhook_username.clone();
     dto.via_module = facts.module_origin.clone().map(ViaModuleDto::from);
-    dto.via_command = facts.command.clone().map(Into::into);
     let layout = facts.layout.clone();
     dto.layout = layout.map(|layout| message_layouts::dtos(link_previews, layout));
+}
+
+/// Which command the message answers and who ran it, for a person; a bot is not told.
+async fn command_for(
+    store: &Store,
+    viewer: UserId,
+    facts: &CreatedFacts,
+) -> Result<Option<CommandCause>, ()> {
+    let Some(command) = &facts.command else {
+        return Ok(None);
+    };
+    let is_bot = store.is_bot(viewer).await.map_err(|_| ())?;
+    Ok((!is_bot).then(|| command.clone()))
 }
 
 /// [`created`]'s own sibling for an edit, sharing its lookups, which carries the message-op
@@ -162,6 +176,8 @@ pub(super) async fn edited(
     dto.call = call.map(CallDto::from);
     let facts = lookups.get(store, message_id).await.map_err(|_| ())?;
     with_facts(&mut dto, link_previews, facts);
+    let command = command_for(store, viewer, facts).await?;
+    dto.via_command = command.map(Into::into);
     dto.repost_of_author_id = store
         .repost_author_for_viewer(viewer, facts.repost_author)
         .await

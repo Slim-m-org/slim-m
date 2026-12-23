@@ -8,6 +8,9 @@ use slimm_discord::component::{
     CONTAINER, Component, FILE, MEDIA_GALLERY, SEPARATOR, THUMBNAIL, numbered,
 };
 
+use crate::discord::extras::Extras;
+use crate::discord::native::dto::Attachment as NativeFile;
+
 /// What Discord says of a picture it has loaded, and of one it has not.
 const LOADED: u8 = 2;
 const LOADING: u8 = 1;
@@ -104,6 +107,12 @@ pub(super) fn placed(sent: &[Component]) -> Vec<String> {
         });
     }
     found
+}
+
+/// Whether the bot sent `file` under the name of a spoiler. One that only the layout hides
+/// keeps the name it came with.
+pub(super) fn is_named_spoiler(file: &NativeFile, extras: &Extras) -> bool {
+    file.spoiler && !placed(&extras.layout).contains(&file.filename)
 }
 
 #[cfg(test)]

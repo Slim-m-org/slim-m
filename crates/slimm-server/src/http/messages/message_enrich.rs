@@ -72,6 +72,10 @@ pub(crate) async fn with_reactions(
         state.store.layouts_for_messages(&ids),
         state.store.command_causes_for_messages(&ids),
     )?;
+    // Who ran a command is for people to read; a bot learns it only of its own commands.
+    if !commands.is_empty() && state.store.is_bot(viewer).await? {
+        commands.clear();
+    }
     let previews_removed = state.store.link_preview_suppressed_among(&ids).await?;
     let mut repost_authors = state.store.repost_authors_for_messages(&ids).await?;
     state

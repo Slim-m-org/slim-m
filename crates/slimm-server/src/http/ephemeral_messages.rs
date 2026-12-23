@@ -17,11 +17,11 @@ use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::message_dto::AttachmentDto;
 use super::messages::message_components::honored_for_send;
-use super::messages::message_layouts::{self, PieceDto};
+use super::messages::message_layouts::{self, Own, PieceDto};
 use super::messages::{parse_uuid, validate_content};
 use super::picked::Readers;
 use crate::components::ComponentRow;
-use crate::components::layout::Piece;
+use crate::components::layout::{Piece, covered_files};
 use crate::ephemeral::{EphemeralEmbed, EphemeralLayout, EphemeralMessage};
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
@@ -143,21 +143,21 @@ impl Shown {
         state: &AppState,
         (bot, reader): (UserId, UserId),
         sent: Sent,
-        (files, has_files): (&[String], bool),
+        files: &[String],
     ) -> Result<Self, ApiError> {
-        let is_alone =
-            sent.content.is_empty() && sent.embeds.is_empty() && sent.components.is_empty();
+        let own = Own {
+            files,
+            spoilers: &[],
+            is_alone: sent.content.is_empty()
+                && sent.embeds.is_empty()
+                && sent.components.is_empty(),
+        };
         let resolved = |embeds: Vec<NewEmbed>| {
             let embeds = embeds.into_iter().map(Embed::from).collect();
             resolve_tokens(&state.link_previews, embeds)
         };
-        let layout = message_layouts::honored(
-            state,
-            (bot, Readers::Only(reader)),
-            sent.layout,
-            (files, is_alone),
-        )
-        .await?;
+        let readers = Readers::Only(reader);
+        let layout = message_layouts::honored(state, (bot, readers), sent.layout, own).await?;
         if let Some(pieces) = layout {
             let spread = message_layouts::spread(state, &pieces)?;
             let shown = message_layouts::dtos(&state.link_previews, pieces.clone());
@@ -171,13 +171,23 @@ impl Shown {
         let embeds = build_embeds(sent.embeds, &state.link_previews)?;
         let components =
             honored_for_send(state, bot, sent.components, Readers::Only(reader)).await?;
-        let carries_more = has_files || any_visible(&embeds) || !components.is_empty();
+        let carries_more = !files.is_empty() || any_visible(&embeds) || !components.is_empty();
         Ok(Self {
             content: validate_content(&sent.content, carries_more)?.into_owned(),
             embeds: resolved(embeds),
             components,
             layout: None,
         })
+    }
+
+    /// Hides the files that the layout hides, for an app that shows them without it.
+    fn cover(&self, mut files: Vec<AttachmentSummary>) -> Vec<AttachmentSummary> {
+        let pieces = self.layout.iter().flat_map(|layout| &layout.pieces);
+        let covered = covered_files(&pieces.cloned().collect::<Vec<_>>());
+        for file in &mut files {
+            file.spoiler = covered.contains(&file.id);
+        }
+        files
     }
 }
 
@@ -230,8 +240,8 @@ async fn send_ephemeral(
     {
         return Err(ApiError::Forbidden);
     }
-    let files = (req.attachment_ids.as_slice(), !attachment_ids.is_empty());
-    let shown = Shown::of(&state, (ctx.user_id, recipient_id), sent, files).await?;
+    let between = (ctx.user_id, recipient_id);
+    let shown = Shown::of(&state, between, sent, &req.attachment_ids).await?;
     let attachments = fetchable_by_both(&state, ctx.user_id, recipient_id, &attachment_ids).await?;
     let now = crate::store::now_ms();
     let charged =
@@ -252,10 +262,10 @@ async fn send_ephemeral(
         channel_id,
         author_id: ctx.user_id,
         author_display_name: author.display_name,
-        content: shown.content,
         in_reply_to_id: anchor.in_reply_to_id,
         created_at: now,
-        attachments,
+        attachments: shown.cover(attachments),
+        content: shown.content,
         embeds: shown.embeds,
         components: shown.components,
         layout: shown.layout,
@@ -308,8 +318,9 @@ async fn replace_ephemeral(
     let between = (ctx.user_id, before.recipient_id);
     let files = before.message.attachments.iter();
     let files: Vec<String> = files.map(|file| file.id.clone()).collect();
-    let shown = Shown::of(&state, between, sent, (&files, !files.is_empty())).await?;
+    let shown = Shown::of(&state, between, sent, &files).await?;
     let message = Arc::new(EphemeralMessage {
+        attachments: shown.cover(before.message.attachments.clone()),
         content: shown.content,
         embeds: shown.embeds,
         components: shown.components,

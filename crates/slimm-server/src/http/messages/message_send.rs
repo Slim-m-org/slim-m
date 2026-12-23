@@ -19,6 +19,7 @@ use super::super::picked::Readers;
 use super::super::post_commit::after_commit;
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
+use crate::components::layout::covered_files;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, InteractionId, MessageId};
 use crate::permissions::Permissions;
@@ -59,7 +60,7 @@ pub(super) async fn send(
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let attachment_ids = parse_attachment_ids(&req.attachment_ids)?;
-    let spoiler_ids = parse_attachment_ids(&req.spoiler_attachment_ids)?;
+    let mut spoiler_ids = parse_attachment_ids(&req.spoiler_attachment_ids)?;
     if spoiler_ids.iter().any(|id| !attachment_ids.contains(id)) {
         return Err(ApiError::BadRequest(
             "spoiler_attachment_ids must be among attachment_ids",
@@ -82,11 +83,18 @@ pub(super) async fn send(
         Readers::All,
     )
     .await?;
-    let is_alone = req.content.is_empty() && embeds.is_empty() && components.is_empty();
-    let own_files = (req.attachment_ids.as_slice(), is_alone);
+    let own = super::message_layouts::Own {
+        files: &req.attachment_ids,
+        spoilers: &req.spoiler_attachment_ids,
+        is_alone: req.content.is_empty() && embeds.is_empty() && components.is_empty(),
+    };
     let mut layout =
-        super::message_layouts::honored(&state, (ctx.user_id, Readers::All), req.layout, own_files)
+        super::message_layouts::honored(&state, (ctx.user_id, Readers::All), req.layout, own)
             .await?;
+    // Everything that shows a file without the layout asks the file whether it is hidden.
+    if let Some(layout) = &layout {
+        spoiler_ids.extend(parse_attachment_ids(&covered_files(layout))?);
+    }
     // Any of these is a complete message without text; the last two only ever come from a bot.
     let carries_more = !attachment_ids.is_empty()
         || req.forwarded_from_id.is_some()
@@ -208,13 +216,19 @@ pub(super) async fn send(
         );
     }
 
+    // A retry whose words are not the stored ones would lay out something else than was sent.
+    if layout.is_some() && sent.message.content != content {
+        (layout, embeds, components) = (None, Vec::new(), Vec::new());
+    }
     // Before the live frame, which reads both.
     let layout =
         super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
     let layout = after_commit("its layout", layout.await);
     let command = press
         .as_ref()
-        .filter(|press| press.kind == InteractionKind::Command);
+        .filter(|press| press.kind == InteractionKind::Command)
+        // Nor does a message from before the press answer it, whatever a retry says.
+        .filter(|press| sent.message.created_at >= press.created_at);
     if let Some(command) = command {
         after_commit("its command", store_cause(&state, id, command).await);
     }
@@ -314,8 +328,12 @@ pub(super) async fn send(
     Ok(Json(dto))
 }
 
-/// Remembers which command message `id` answers, and who ran it.
+/// Remembers which command message `id` answers, and who ran it, unless the bot told that
+/// person in private first: then nobody else is to learn of it.
 async fn store_cause(state: &AppState, id: MessageId, command: &Interaction) -> anyhow::Result<()> {
+    if answered_privately(state, command).await? {
+        return Ok(());
+    }
     let kind = match command.command_kind {
         Some(USER) => "user",
         Some(MESSAGE) => "message",
@@ -324,4 +342,18 @@ async fn store_cause(state: &AppState, id: MessageId, command: &Interaction) -> 
     let named = (command.custom_id.as_str(), kind);
     let person = command.clicker_id;
     state.store.set_command_cause(id, person, named).await
+}
+
+async fn answered_privately(state: &AppState, command: &Interaction) -> anyhow::Result<bool> {
+    let answer = state.store.discord_answer(command.id).await?;
+    if answer.is_some_and(|answer| answer.ephemeral) {
+        return Ok(true);
+    }
+    let held = state.hub.private_messages();
+    let anchor = MessageId(command.id.0);
+    let mut told = held.of(command.bot_id).into_iter();
+    Ok(told.any(|id| {
+        held.get(id)
+            .is_some_and(|held| held.message.in_reply_to_id == anchor)
+    }))
 }

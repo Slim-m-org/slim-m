@@ -22463,7 +22463,8 @@ components:
         caller here is somebody else's program and a loud refusal would hide
         their bug rather than ours. Only `content`, `username`, `embeds` and `allowed_mentions`
         are honoured; every other property below is accepted and silently
-        discarded, field by field, rather than refused.
+        discarded, field by field, rather than refused. The one exception is
+        a message made only of components, which would lose all it says.
       properties:
         content:
           type: string
@@ -22526,7 +22527,9 @@ components:
         tts:
           description: Accepted and discarded.
         flags:
-          description: Accepted and discarded.
+          description: >-
+            Accepted and discarded, except that Discord's flag for a message
+            made of components (32768) is a 400.
         components:
           description: Accepted and discarded.
         thread_name:
@@ -24248,7 +24251,8 @@ components:
           description: >-
             The command this message of a bot answers, as the server recorded
             it when it was run; a bot cannot name a person or a command here
-            itself. Absent when there is none or its person is gone.
+            itself. Absent when there is none or its person is gone, when the
+            bot answered in private first, and always for a bot that reads it.
           properties:
             name:
               type: string

@@ -12,7 +12,7 @@ use slimm_discord::error::FieldErrors;
 use slimm_discord::text::{AllowedMentions, NativeNames, to_native, with_standard_emoji};
 
 use super::components::{Emoji, button, check_control, to_rows};
-use super::files::OwnFiles;
+use super::files::{OwnFile, OwnFiles};
 use crate::components::layout::{
     self, MAX_ALT_CHARS, MAX_GALLERY_ITEMS, MAX_PIECES, MAX_SECTION_TEXTS, MAX_TEXT_CHARS, Picture,
     Piece,
@@ -205,10 +205,10 @@ impl Maker<'_> {
             }
             FILE => {
                 let spoiler = is_set(&one.extra, "spoiler");
-                let id = self.own(one.extra.get_mut("file"), &format!("{at}.file"), wrong);
-                id.map(|attachment_id| Piece::File {
-                    attachment_id,
-                    spoiler,
+                let file = self.own(one.extra.get_mut("file"), &format!("{at}.file"), wrong);
+                file.map(|file| Piece::File {
+                    attachment_id: file.hash.clone(),
+                    spoiler: spoiler || file.is_spoiler(),
                 })
             }
             SEPARATOR => Some(Piece::Divider {
@@ -283,20 +283,25 @@ impl Maker<'_> {
         let elsewhere = address
             .filter(|url| url.starts_with("http") && self.files.find(url).is_none())
             .map(str::to_owned);
-        let attachment_id = match elsewhere {
+        let file = match elsewhere {
             Some(_) => None,
             None => Some(self.own(item.get_mut("media"), &at, wrong)?),
         };
         Some(Picture {
-            attachment_id,
+            attachment_id: file.map(|file| file.hash.clone()),
             url: elsewhere,
             description,
-            spoiler,
+            spoiler: spoiler || file.is_some_and(OwnFile::is_spoiler),
         })
     }
 
-    /// The id of the message's own file that `media` names, which is then named by its name.
-    fn own(&self, media: Option<&mut Value>, at: &str, wrong: &mut FieldErrors) -> Option<String> {
+    /// The message's own file that `media` names, which is then named by its name.
+    fn own(
+        &self,
+        media: Option<&mut Value>,
+        at: &str,
+        wrong: &mut FieldErrors,
+    ) -> Option<&OwnFile> {
         let at = format!("{at}.url");
         let Some(media) = media else {
             wrong.required(&at);
@@ -313,7 +318,7 @@ impl Maker<'_> {
             return None;
         };
         *media = serde_json::json!({"url": format!("attachment://{}", file.name)});
-        Some(file.hash.clone())
+        Some(file)
     }
 }
 

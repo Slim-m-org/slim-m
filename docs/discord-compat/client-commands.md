@@ -59,7 +59,8 @@ The code is `client/packages/app/lib/src/features/app_commands/`.
 - `via_command` on a message, `{ "name", "kind", "user_id", "display_name" }`, for "name used /command" above an answer.
   `kind` is `chat`, `user` or `message`; the two last are shown without a slash.
   The server writes it down when a bot answers its own interaction (`interaction_id` on the send) and checks that it is, so no bot can put a command in somebody's mouth.
-  It is for people to see; bots get `interaction_metadata` as before.
+  It is for people to see: a bot on the native API gets none, and one on the compatible API gets `interaction_metadata` as before.
+  There is none where the bot answered in private first, so that a private use never becomes public.
   A private answer needs nothing: the app remembers the commands it ran, by the id the answer names.
 - `style: "success"` on a button, for Discord's green ones.
 - `emoji` on a button, the name of a custom emoji beside or instead of the label.
@@ -99,8 +100,13 @@ A message keeps its layout in a table of its own (`message_layouts`), beside the
 - A message has at most 40 pieces, counted with those inside others, 4000 characters in all its texts, and 40 pictures.
 - A picture is one of the message's own files (`attachment_id`) or one elsewhere.
   A client only gets a token for the latter (`image_token`), so no reader's address reaches the other server, and one the server would not load comes without a token.
-- An edit replaces the whole layout; an edit without one takes it away.
+- Over the native API an edit replaces the whole layout, and one without a layout takes it away.
+  Over the compatible API an edit that names no pieces leaves them, and an empty list of them is refused, as on Discord.
   The `message.components` frame carries the new layout with the new controls.
+- What a layout covers is covered everywhere: its files are spoilers for older apps and notifications, its texts stand between the marks of one, and its controls are left out of the flat rows.
+  A file named `SPOILER_` is covered wherever the layout shows it.
+- A layout without a word in it says "Picture", "Hidden picture" or "Message without text" in its flat form.
+- A retry with the id of a message that says something else changes nothing.
 - An answer that only one person sees takes a layout too.
 - The bot reads back what it sent, with the numbers and defaults Discord adds.
   Once a message is laid out, Discord never lets it become plain text again, and neither does the compatible API.
@@ -120,9 +126,19 @@ A message keeps its layout in a table of its own (`message_layouts`), beside the
 ### Not there
 
 - A picture from elsewhere does not open in the viewer, as in an embed.
-- Webhooks cannot send layouts.
-- An older client shows a message's own picture openly although the layout covers it, unless the bot named the file `SPOILER_`.
-- A menu of people, roles or channels on a message offers the first 25; the ones in a form offer all.
+- Webhooks cannot send layouts; one that tries is refused, also with content beside it.
+- An older app has no picker for a menu of people, roles or channels, and offers at most 25 of them.
+
+## Menus of people, roles and channels
+
+Discord's menus 5 to 8 carry no options: whoever opens one picks from what they can see.
+Such a menu has `picks`, with the kinds of the form fields below, and `channel_kinds` where only some channels are taken.
+
+- The app opens the picker of a form with the reader's own list, so nobody reads the name of a channel that is hidden from them, and everybody can be found.
+- The values of the press are ids.
+  The server checks that each exists, that the person who pressed may see it, and that its kind is one the menu takes.
+- `options` is for apps that do not know `picks`, and holds at most 25.
+  In a public message these are the channels that everyone may view, in a private answer those its reader may view, and only roles that somebody has.
 
 ## Forms with more than text fields
 

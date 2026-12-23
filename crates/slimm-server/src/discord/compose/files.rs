@@ -56,6 +56,13 @@ pub(crate) struct OwnFile {
     number: Option<Snowflake>,
 }
 
+impl OwnFile {
+    /// Its name asks for a cover wherever it is shown.
+    pub(super) fn is_spoiler(&self) -> bool {
+        self.name.starts_with(SPOILER)
+    }
+}
+
 /// The files a layout can show at a place of its own.
 #[derive(Default)]
 pub(crate) struct OwnFiles(Vec<OwnFile>);

@@ -9,9 +9,10 @@ use slimm_discord::text::NativeNames;
 use super::View;
 use crate::discord::compose::OwnFiles;
 use crate::discord::extras::Extras;
-use crate::discord::native::dto::Message;
+use crate::discord::native::dto::{Attachment as NativeFile, Message};
 use crate::ids::{ChannelId, MessageId};
 use crate::private_messages::Held;
+use crate::store::AttachmentSummary;
 
 impl View {
     /// A private message this bot sent, while it can still be used.
@@ -37,18 +38,18 @@ impl View {
         channel: ChannelId,
         id: MessageId,
     ) -> anyhow::Result<OwnFiles> {
-        if let Some(held) = self.held(id) {
-            let files = held.message.attachments.iter();
-            let files = files.map(|f| (f.id.as_str(), f.filename.as_str(), f.spoiler));
-            return Ok(OwnFiles::of_sent(id.0, files));
-        }
-        let message = self.read_message(channel.0, id.0).await?;
-        let files = message
-            .map(|message| message.attachments)
-            .unwrap_or_default();
-        let files = files
-            .iter()
-            .map(|f| (f.id.as_str(), f.filename.as_str(), f.spoiler));
+        let files = match self.held(id) {
+            Some(held) => held.message.attachments.iter().map(native_file).collect(),
+            None => {
+                let message = self.read_message(channel.0, id.0).await?;
+                message.map(|sent| sent.attachments).unwrap_or_default()
+            }
+        };
+        let extras = self.extras_of(id).await?;
+        let files = files.iter().map(|file| {
+            let is_spoiler = super::layout::is_named_spoiler(file, &extras);
+            (file.id.as_str(), file.filename.as_str(), is_spoiler)
+        });
         Ok(OwnFiles::of_sent(id.0, files))
     }
 
@@ -90,19 +91,6 @@ impl View {
 
     pub(crate) async fn private_message(&self, held: &Held) -> anyhow::Result<WireMessage> {
         let sent = &held.message;
-        let files = sent
-            .attachments
-            .iter()
-            .map(|file| crate::discord::native::dto::Attachment {
-                id: file.id.clone(),
-                filename: file.filename.clone(),
-                content_type: file.content_type.clone(),
-                size: file.size,
-                spoiler: file.spoiler,
-                voice: false,
-                duration_ms: None,
-                waveform: None,
-            });
         let message = Message {
             id: sent.id.0,
             channel_id: sent.channel_id.0,
@@ -110,7 +98,7 @@ impl View {
             author_display_name: Some(sent.author_display_name.clone()),
             content: sent.content.clone(),
             created_at: sent.created_at,
-            attachments: files.collect(),
+            attachments: sent.attachments.iter().map(native_file).collect(),
             components: sent.components.clone(),
             ..Message::default()
         };
@@ -122,5 +110,19 @@ impl View {
         let mut wire = self.one(&message, &page).await?;
         wire.flags |= FLAG_EPHEMERAL;
         Ok(wire)
+    }
+}
+
+/// A file of a private message, as the native routes would tell of it.
+fn native_file(file: &AttachmentSummary) -> NativeFile {
+    NativeFile {
+        id: file.id.clone(),
+        filename: file.filename.clone(),
+        content_type: file.content_type.clone(),
+        size: file.size,
+        spoiler: file.spoiler,
+        voice: false,
+        duration_ms: None,
+        waveform: None,
     }
 }
