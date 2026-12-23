@@ -178,7 +178,7 @@ async fn made(
     let emoji = components::emoji_for(view, rows.as_deref().unwrap_or_default()).await?;
     if layout {
         let mut sent = rows.take().unwrap_or_default();
-        draft.mentioned = mentioned(view, &layout::texts(&sent).join("\n")).await?;
+        draft.mentioned = mentioned(view, &layout::texts(&sent).join("\n"), allowed).await?;
         let maker = layout::Maker {
             names: &native_names(view, &layout::texts(&sent)).await?,
             allowed,
@@ -205,7 +205,7 @@ async fn made(
             draft.extras.keep_text(&sent, &native);
         }
         draft.content = Some(native);
-        draft.mentioned = mentioned(view, &sent).await?;
+        draft.mentioned = mentioned(view, &sent, allowed).await?;
     }
     if let Some(sent) = embeds {
         let (native, kept) = embeds::to_bodies(sent, &names);
@@ -251,10 +251,16 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
     }
 }
 
-async fn mentioned(view: &View, sent: &str) -> anyhow::Result<Vec<UserId>> {
+/// Those whom `sent` may ping, by name.
+async fn mentioned(
+    view: &View,
+    sent: &str,
+    allowed: Option<&AllowedMentions>,
+) -> anyhow::Result<Vec<UserId>> {
     let mut people = Vec::new();
     for (_, token) in scan_discord(sent) {
         if let DiscordToken::User(id) = token
+            && allowed.is_none_or(|allowed| allowed.user(id))
             && let Some(user) = view.ids().find_user(id).await?
             && !people.contains(&user)
         {

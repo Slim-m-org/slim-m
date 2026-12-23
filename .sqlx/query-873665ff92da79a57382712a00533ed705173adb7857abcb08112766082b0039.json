@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE channels SET category_id = ?, permissions_synced = 0,\n             position = COALESCE(\n                 (SELECT l.position FROM channels l \n                  WHERE l.id = COALESCE(channels.room_lobby_id, channels.private_under)),\n                 position)\n         WHERE category_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "873665ff92da79a57382712a00533ed705173adb7857abcb08112766082b0039"
+}

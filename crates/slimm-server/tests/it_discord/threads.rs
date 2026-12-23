@@ -25,7 +25,7 @@ impl World {
         (message, thread)
     }
 
-    async fn member_writes_in(&self, thread: &Value) -> axum::http::StatusCode {
+    pub async fn member_writes_in(&self, thread: &Value) -> axum::http::StatusCode {
         let id = self.native_thread(thread).await;
         let path = format!("/channels/{id}/messages");
         let body = json!({"id": uuid::Uuid::now_v7(), "content": "hello"});
@@ -33,7 +33,7 @@ impl World {
         self.app.call("POST", &path, member, Some(body)).await.0
     }
 
-    async fn native_thread(&self, thread: &Value) -> String {
+    pub async fn native_thread(&self, thread: &Value) -> String {
         let number = thread["id"].as_str().unwrap().parse().unwrap();
         let kind = slimm_discord::ids::Kind::Message;
         let number = slimm_discord::ids::Snowflake(number);

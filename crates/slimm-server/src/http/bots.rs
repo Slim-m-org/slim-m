@@ -28,12 +28,12 @@ use super::role_ladder::Ladder;
 use super::roles::grantable;
 use crate::discord::sign_in::discord_shape;
 use crate::hub::Event;
-use crate::ids::UserId;
+use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
-    Bot, CreateBotError, ReissueError, Role, SetBotPrefixError, UpdateBotPermissionsError,
-    validate_bot_prefix,
+    Bot, CreateBotError, DiscordRight, DiscordRights, ReissueError, Role, SetBotPrefixError,
+    UpdateBotPermissionsError, validate_bot_prefix,
 };
 
 const BODY_LIMIT: usize = 1024;
@@ -65,6 +65,9 @@ struct CreateBotDto {
     /// The bot's managed-role grant. Defaults to none.
     #[serde(default)]
     permissions: i64,
+    /// Rights Discord has and this server has not, which its Discord-compatible API honours.
+    #[serde(default)]
+    discord_rights: Vec<DiscordRight>,
     /// The prefix this bot answers to; a free one is picked when absent.
     prefix: Option<String>,
     /// The caller's own password, needed only for a bot that will hold ADMINISTRATOR.
@@ -80,6 +83,9 @@ struct SuggestedPrefixDto {
 #[derive(Deserialize)]
 struct SetBotPermissionsRequest {
     permissions: i64,
+    /// As on [`CreateBotDto`]; absent leaves them as they are.
+    #[serde(default)]
+    discord_rights: Option<Vec<DiscordRight>>,
     /// As on [`CreateBotDto`]: needed only when the bot will hold ADMINISTRATOR.
     #[serde(default)]
     password: Option<String>,
@@ -113,6 +119,8 @@ struct BotDto {
     /// The prefix assigned to this bot; absent until one is assigned or adopted.
     #[serde(skip_serializing_if = "Option::is_none")]
     prefix: Option<String>,
+    /// What it may do through the Discord-compatible API beside its role.
+    discord_rights: Vec<DiscordRight>,
     /// The bot has a live WebSocket right now; a hidden bot still counts.
     online: bool,
 }
@@ -130,6 +138,7 @@ impl BotDto {
             role_id: bot.role_id.map(|id| id.to_string()),
             permissions: bot.permissions.bits(),
             prefix: bot.prefix,
+            discord_rights: bot.discord_rights.list(),
         }
     }
 }
@@ -242,6 +251,11 @@ async fn create(
     // Effective, like `http::roles::create`'s identical read; see this file's own doc.
     let caller_effective = state.store.base_permissions(ctx.user_id).await?;
     let permissions = grantable(caller_effective, body.permissions)?;
+    let rights = given(
+        caller_effective,
+        DiscordRights::default(),
+        body.discord_rights,
+    )?;
     let shared = state
         .store
         .list_roles()
@@ -276,6 +290,7 @@ async fn create(
             username,
             display_name,
             permissions,
+            rights,
             ctx.user_id,
             Some(&prefix),
         )
@@ -344,7 +359,26 @@ async fn reissue_token(
     }
 }
 
-/// Changes what a bot's managed role grants; see
+/// What a bot is to hold beside its role. As with [`grantable`], nobody gives what they lack, but
+/// what it has already may stay or go.
+fn given(
+    caller: Permissions,
+    before: DiscordRights,
+    asked: Vec<DiscordRight>,
+) -> Result<DiscordRights, ApiError> {
+    let may = |right: &DiscordRight| before.has(*right) || caller.contains(right.covered_by());
+    match asked.iter().all(may) {
+        true => Ok(asked.into_iter().collect()),
+        false => Err(ApiError::Forbidden),
+    }
+}
+
+async fn bots_role(state: &AppState) -> Option<RoleId> {
+    let roles = state.store.list_roles().await.unwrap_or_default();
+    roles.iter().find(|role| role.is_bots_role).map(|r| r.id)
+}
+
+/// Changes what a bot's managed role grants, and its rights beside it; see
 /// `docs/decisions/0028-bot-accounts.md`.
 async fn set_permissions(
     State(state): State<AppState>,
@@ -365,13 +399,25 @@ async fn set_permissions(
     require_password_for_admin_token(&state, ctx.user_id, permissions, req.password.as_deref())
         .await?;
 
+    let rights = match req.discord_rights {
+        Some(asked) => {
+            let before = state.store.discord_rights(bot_id).await?;
+            Some(given(caller_effective, before, asked)?)
+        }
+        None => None,
+    };
     match state
         .store
-        .update_bot_permissions(bot_id, ctx.user_id, permissions)
+        .update_bot_permissions(bot_id, ctx.user_id, permissions, rights)
         .await
     {
         Ok(bot) => {
-            for role_id in current.iter().map(|r| r.id).chain(bot.role_id) {
+            let shown_on = match bot.role_id {
+                Some(own) => Some(own),
+                // Without a role of its own, what it may do shows on the one all bots share.
+                None => bots_role(&state).await,
+            };
+            for role_id in current.iter().map(|r| r.id).chain(shown_on) {
                 state.hub.publish(Event::RoleChanged {
                     role_id,
                     change: None,

@@ -19,6 +19,24 @@ void main() {
     expect(bot.permissions, 0);
   });
 
+  test(
+      'what a bot may do on the Discord-compatible API is read, and none from an older server',
+      () {
+    const base = {
+      'user_id': 'b1',
+      'username': 'helper',
+      'display_name': 'helper',
+      'created_at': 1,
+      'permissions': 0,
+    };
+    final rights = [Bot.manageWebhooks, 'later_right'];
+    expect(
+      Bot.fromJson({...base, 'discord_rights': rights}).discordRights,
+      rights,
+    );
+    expect(Bot.fromJson(base).discordRights, isEmpty);
+  });
+
   test('the Bots role is marked, and a role from an older server is not', () {
     const base = {
       'id': 'r1',

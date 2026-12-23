@@ -26,7 +26,7 @@ use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
-use super::in_process::PostedUnder;
+use super::in_process::{Mentioned, PostedUnder};
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
@@ -261,6 +261,7 @@ async fn create(
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     under: Option<Extension<PostedUnder>>,
+    mentioned: Option<Extension<Mentioned>>,
     Json(req): Json<CreatePollMessageRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -361,6 +362,9 @@ async fn create(
         if let Some(name) = &under {
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
+        }
+        if let Some(Extension(Mentioned(people))) = &mentioned {
+            super::thread_care::bring_in(&state, ctx.user_id, channel_id, people).await;
         }
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(

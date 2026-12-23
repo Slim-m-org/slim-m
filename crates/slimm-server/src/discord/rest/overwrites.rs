@@ -129,6 +129,17 @@ async fn whose(caller: &Caller, id: Snowflake, kind: Option<&Value>) -> Answer<W
     Err(missing.into())
 }
 
+async fn is_stranger(caller: &Caller, id: Snowflake) -> anyhow::Result<bool> {
+    let ids = caller.view.ids();
+    if let Some(role) = ids.find_role(id).await? {
+        return Ok(!caller.view.roles().await?.iter().any(|one| one.id == role));
+    }
+    Ok(match ids.find_user(id).await? {
+        Some(user) => caller.view.user(user).await?.is_none(),
+        None => true,
+    })
+}
+
 /// What a bot may give itself in one place: a look inside and what everybody has. The rest it
 /// holds by its roles, and natively nobody may turn that into something that outlasts them.
 async fn own_limit(caller: &Caller) -> Answer<i64> {
@@ -138,7 +149,19 @@ async fn own_limit(caller: &Caller) -> Answer<i64> {
     Ok(everyone.union(Permissions::VIEW_CHANNEL).bits())
 }
 
-async fn translate(caller: &Caller, asked: &[Asked], before: &Rows) -> Answer<Rows> {
+/// What becomes of an overwrite on nobody this server knows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Strangers {
+    LeftOut,
+    Refused,
+}
+
+async fn translate(
+    caller: &Caller,
+    asked: &[Asked],
+    before: &Rows,
+    strangers: Strangers,
+) -> Answer<Rows> {
     if asked.len() > MOST {
         let said = format!("Must be {MOST} or fewer in length.");
         let wrong = FieldErrors::one("permission_overwrites", "BASE_TYPE_MAX_LENGTH", said);
@@ -153,9 +176,12 @@ async fn translate(caller: &Caller, asked: &[Asked], before: &Rows) -> Answer<Ro
             wrong.required(&path("id"));
             return Err(wrong.into());
         };
-        let whose = whose(caller, id, one.kind.as_ref()).await?;
         let allow = rights(one.allow.as_ref(), &path("allow"))?;
         let deny = rights(one.deny.as_ref(), &path("deny"))?;
+        if strangers == Strangers::LeftOut && is_stranger(caller, id).await? {
+            continue;
+        }
+        let whose = whose(caller, id, one.kind.as_ref()).await?;
         let old = before.get(&whose).copied().unwrap_or_default();
         let mut bits = Bits::asked(allow, deny, old);
         if whose == Whose::Member(caller.view.bot().0) {
@@ -167,8 +193,12 @@ async fn translate(caller: &Caller, asked: &[Asked], before: &Rows) -> Answer<Ro
 }
 
 /// The native body for the overwrites a new channel or category is made with.
+///
+/// Those on a number that is neither a role's nor a person's are left out, as there: bots keep
+/// such numbers in their settings long after the role is gone. One that is the other of the two
+/// than it says is still refused, for leaving it out could open the channel to somebody.
 pub(super) async fn first(caller: &Caller, asked: &[Asked]) -> Answer<Vec<Value>> {
-    let rows = translate(caller, asked, &Rows::new()).await?;
+    let rows = translate(caller, asked, &Rows::new(), Strangers::LeftOut).await?;
     Ok(rows
         .into_iter()
         .map(|(who, bits)| entry(who, bits))
@@ -221,7 +251,7 @@ pub(super) async fn replace(
 ) -> Answer<()> {
     let address = spot.overwrites();
     let before = current(native, &address).await?;
-    let after = translate(caller, asked, &before).await?;
+    let after = translate(caller, asked, &before, Strangers::Refused).await?;
     let changes: Vec<Value> = changes(&before, &after);
     let free = caller.native.lookup();
     for some in changes.chunks(MOST) {
@@ -260,7 +290,7 @@ async fn set(caller: Caller, At((channel, id)): At<Place>, request: Request) -> 
         id: Some(id),
         ..asked
     }];
-    let after = translate(&caller, &asked, &before).await?;
+    let after = translate(&caller, &asked, &before, Strangers::Refused).await?;
     write(&native, &address, &after[&whose], whose).await?;
     Ok(StatusCode::NO_CONTENT)
 }

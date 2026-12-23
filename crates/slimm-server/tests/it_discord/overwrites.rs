@@ -9,6 +9,7 @@ use super::world::{PLAIN, World, number};
 
 const VIEW: u64 = 1 << 10;
 const SEND: u64 = 1 << 11;
+const VIEW_AND_MORE: i64 = PLAIN;
 
 fn row(id: &str, kind: u8, allow: u64, deny: u64) -> Value {
     json!({"id": id, "type": kind, "allow": allow.to_string(), "deny": deny.to_string()})
@@ -140,6 +141,103 @@ async fn an_unknown_person_or_role_is_named() {
     world.refused(("PUT", &path), role, 404, 10011).await;
     let person = json!({"type": 1, "allow": "1024"});
     world.refused(("PUT", &path), person, 404, 10013).await;
+}
+
+/// What bots with a list of roles in their settings send long after one of them is gone.
+#[tokio::test]
+async fn a_new_channel_is_made_without_the_overwrites_of_nobody() {
+    let world = World::with("overwrite-stranger", KEEPER).await;
+    let old = world.app.create_role("old", 0).await;
+    let old_number = number(&old);
+    let roles = format!("/guilds/{}/roles/{old_number}", world.guild);
+    world.ok("DELETE", &roles, Value::Null).await;
+    let nobody = "999999999999999999";
+    for kind in [0, 4] {
+        let rows = [
+            row(&world.guild, 0, 0, VIEW),
+            row(nobody, 0, VIEW, 0),
+            row("999999999999999998", 1, VIEW, 0),
+            row(&old_number, 0, VIEW, 0),
+            row(&world.bot_id, 1, VIEW, 0),
+        ];
+        let asked = json!({"name": "x", "type": kind, "permission_overwrites": rows});
+        let made = world.make_channel(asked).await;
+        assert_eq!(made["permission_overwrites"].as_array().unwrap().len(), 2);
+        let (_, denied) = held(&made, &world.guild).unwrap();
+        let (allowed, _) = held(&made, &world.bot_id).unwrap();
+        assert_eq!((denied & VIEW, allowed & VIEW), (VIEW, VIEW));
+    }
+    let before = world.get(&world.channels()).await;
+    // The rest of the row is read as before, and one that is somebody is never left out.
+    let mut wrong = row(nobody, 0, 0, 0);
+    wrong["allow"] = json!("much");
+    let asked = json!({"name": "x", "permission_overwrites": [wrong]});
+    world
+        .refused(("POST", &world.channels()), asked, 400, 50035)
+        .await;
+    let as_person = json!({"name": "x", "permission_overwrites": [row(&world.guild, 1, 0, VIEW)]});
+    world
+        .refused(("POST", &world.channels()), as_person, 404, 10013)
+        .await;
+    assert_eq!(world.get(&world.channels()).await, before);
+    // A change of a channel names it as before.
+    let general = format!("/channels/{}", world.general);
+    let asked = json!({"permission_overwrites": [row(nobody, 0, VIEW, 0)]});
+    world.refused(("PATCH", &general), asked, 404, 10011).await;
+}
+
+/// A ticket bot lets in whoever asked, the owner of the server too.
+#[tokio::test]
+async fn a_bot_lets_somebody_above_it_in_and_takes_nothing_from_them() {
+    let world = World::with("overwrite-above", KEEPER).await;
+    let owner = number(&world.app.admin.id.to_string());
+    let path = format!("/channels/{}/permissions/{owner}", world.general);
+    let set = |allow: u64, deny: u64| json!({"type": 1, "allow": allow.to_string(), "deny": deny.to_string()});
+    let general = format!("/channels/{}", world.general);
+    for allow in [VIEW, VIEW | SEND] {
+        world.ok("PUT", &path, set(allow, 0)).await;
+        let now = world.get(&general).await;
+        let (now, denied) = held(&now, &owner).unwrap();
+        assert_eq!((now & (VIEW | SEND), denied), (allow, 0));
+    }
+    let ban = 1 << 2;
+    for (allow, deny) in [(VIEW | SEND, 1 << 13), (0, VIEW), (VIEW, 0), (0, 0)] {
+        world
+            .refused(("PUT", &path), set(allow, deny), 403, 50013)
+            .await;
+    }
+    let much = world.call("PUT", &path, set(VIEW | SEND | ban, 0)).await;
+    assert_eq!(much.body["code"], 50013, "more than the bot holds");
+    world
+        .refused(("DELETE", &path), Value::Null, 403, 50013)
+        .await;
+    let (still, denied) = held(&world.get(&general).await, &owner).unwrap();
+    assert_eq!((still & (VIEW | SEND), denied), (VIEW | SEND, 0));
+
+    // Over the app's own API the rank counts as before.
+    let native = format!("/channels/{}/overwrites", world.general_uuid);
+    let row =
+        json!({"kind": "member", "id": world.app.admin.id.to_string(), "allow": VIEW_AND_MORE});
+    let body = Some(json!({"overwrites": [row]}));
+    let (status, said) = world.app.call("PUT", &native, &world.bot, body).await;
+    assert_eq!(status, 403, "{said}");
+    assert_eq!(said["code"], "role_hierarchy");
+}
+
+#[tokio::test]
+async fn a_role_above_the_bot_is_not_let_in_by_it() {
+    let world = World::with("overwrite-role-above", KEEPER).await;
+    let roles = world.native(&world.app.admin.token, "GET", "/roles", Value::Null);
+    let roles = roles.await;
+    let top = roles.as_array().unwrap().iter();
+    let top = top.max_by_key(|role| role["position"].as_i64()).unwrap();
+    let path = format!(
+        "/channels/{}/permissions/{}",
+        world.general,
+        number(top["id"].as_str().unwrap())
+    );
+    let asked = json!({"type": 0, "allow": VIEW.to_string()});
+    world.refused(("PUT", &path), asked, 403, 50013).await;
 }
 
 #[tokio::test]

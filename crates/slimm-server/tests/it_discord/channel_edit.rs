@@ -6,7 +6,7 @@ use slimm_server::permissions::Permissions;
 
 use super::hidden::hide;
 use super::socket::{EVERYTHING, Live};
-use super::world::{PLAIN, World, number};
+use super::world::{PLAIN, World, make_bot, number};
 
 /// What a ticket bot is invited with.
 pub const KEEPER: i64 =
@@ -223,7 +223,7 @@ async fn a_channel_is_changed_in_part() {
         .await;
     assert_eq!(
         (&changed["nsfw"], &changed["topic"]),
-        (&Value::Null, &Value::Null)
+        (&json!(false), &Value::Null)
     );
     let changed = world
         .ok("PATCH", &path, json!({"topic": "a\nb", "type": 0}))
@@ -384,4 +384,38 @@ async fn channels_come_and_go_live() {
     assert_eq!(live.next("CHANNEL_DELETE").await["id"], made["id"]);
     world.ok("DELETE", &at(&category), Value::Null).await;
     assert_eq!(live.next("CHANNEL_DELETE").await["id"], category["id"]);
+}
+
+#[tokio::test]
+async fn a_list_of_places_is_bounded_and_read_only_for_a_manager() {
+    let world = World::with("order-bounds", KEEPER).await;
+    let channels = world.channels();
+    let one = |n: usize| json!({"id": n.to_string(), "position": 0});
+    let twice = json!([{"id": world.general}, {"id": world.general, "position": 0}]);
+    world.refused(("PATCH", &channels), twice, 400, 50035).await;
+    let long: Value = (1..=1001).map(one).collect();
+    world.refused(("PATCH", &channels), long, 400, 50035).await;
+    let unknown = json!([one(1)]);
+    world
+        .refused(("PATCH", &channels), unknown.clone(), 403, 50001)
+        .await;
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let asked = world.call_as(&other, "PATCH", &channels, unknown).await;
+    assert_eq!(asked.body["code"], 50013, "not even whether it is there");
+}
+
+/// Some libraries read these without asking whether they are there.
+#[tokio::test]
+async fn what_is_not_set_is_named_the_way_discord_names_it() {
+    let world = World::with("channel-keys", KEEPER).await;
+    let text = world.make_channel(json!({"name": "a"})).await;
+    let voice = world.make_channel(json!({"name": "b", "type": 2})).await;
+    let category = world.make_channel(json!({"name": "c", "type": 4})).await;
+    let has = |one: &Value, key: &str| one.as_object().unwrap().get(key).cloned();
+    let shown = [&text, &voice, &category]
+        .map(|one| ["topic", "nsfw", "rtc_region"].map(|key| has(one, key)));
+    let (null, no) = (Some(Value::Null), Some(json!(false)));
+    assert_eq!(shown[0], [null.clone(), no.clone(), None]);
+    assert_eq!(shown[1], [None, no, null]);
+    assert_eq!(shown[2], [None, None, None]);
 }

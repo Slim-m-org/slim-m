@@ -25,6 +25,24 @@ pub(super) fn lock_deny(held: Permissions, locked: bool) -> Permissions {
     }
 }
 
+/// As many as on Discord.
+const MAX_MEMBERS_PER_THREAD: i64 = 1000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Joined {
+    New,
+    /// By a row of their own; whoever wrote in a thread of a message is in it without one.
+    Already,
+    Full,
+}
+
+/// Whom a message in a thread is for, whether or not they still see it.
+pub struct ThreadPeople {
+    /// The channel it belongs to, whose notification settings hold for it.
+    pub under: ChannelId,
+    pub people: HashSet<UserId>,
+}
+
 impl Store {
     /// Whether anything changed.
     pub async fn set_thread_lock(&self, thread: ChannelId, locked: bool) -> anyhow::Result<bool> {
@@ -114,15 +132,54 @@ impl Store {
         Ok(members)
     }
 
-    /// Whether they were not in it by such a row before.
-    pub async fn join_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<bool> {
-        let done = sqlx::query(
+    /// `None` for a channel that is no thread, or whose own channel is gone.
+    pub async fn thread_people(&self, thread: ChannelId) -> anyhow::Result<Option<ThreadPeople>> {
+        if let Some(parent) = self.thread_parent(thread).await? {
+            let people = self.thread_participants(thread, parent.parent_message_id);
+            return Ok(Some(ThreadPeople {
+                under: parent.parent_channel_id,
+                people: people.await?,
+            }));
+        }
+        let channel = self.channel(thread).await?;
+        let Some(under) = channel.and_then(|channel| channel.private_under) else {
+            return Ok(None);
+        };
+        let mut members = self.members_of_threads(&[thread]).await?;
+        Ok(Some(ThreadPeople {
+            under,
+            people: members.remove(&thread).unwrap_or_default(),
+        }))
+    }
+
+    pub async fn join_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<Joined> {
+        let mut tx = self.begin_write().await?;
+        let (members, is_in): (i64, bool) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(MAX(user_id = ?), 0) FROM thread_members
+             WHERE channel_id = ? AND left_at IS NULL",
+        )
+        .bind(user)
+        .bind(thread)
+        .fetch_one(&mut *tx)
+        .await?;
+        if is_in {
+            return Ok(Joined::Already);
+        }
+        if members >= MAX_MEMBERS_PER_THREAD {
+            return Ok(Joined::Full);
+        }
+        sqlx::query(
             "INSERT INTO thread_members (channel_id, user_id, joined_at) VALUES (?, ?, ?)
              ON CONFLICT(channel_id, user_id) DO UPDATE SET
-                 joined_at = excluded.joined_at, left_at = NULL WHERE left_at IS NOT NULL",
-        );
-        let done = done.bind(thread).bind(user).bind(now_ms());
-        Ok(done.execute(&self.pool).await?.rows_affected() > 0)
+                 joined_at = excluded.joined_at, left_at = NULL",
+        )
+        .bind(thread)
+        .bind(user)
+        .bind(now_ms())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Joined::New)
     }
 
     /// Whether they were in it and left or were taken out, and nothing let them in since.

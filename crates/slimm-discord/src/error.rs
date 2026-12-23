@@ -117,6 +117,11 @@ pub const REQUIRED_CHANNEL: Code = code(
 pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);
 pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
 pub const BULK_BAN_FAILED: Code = code(500_000, "Failed to ban users", 400);
+pub const THREAD_FULL: Code = code(
+    30_033,
+    "Maximum number of thread participants has been reached (1000)",
+    400,
+);
 pub const THREAD_ARCHIVED: Code = code(50_083, "Thread is archived", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
 pub const EDIT_POLL: Code = code(520_004, "Cannot edit a poll message", 400);

@@ -19,6 +19,7 @@ use super::super::private_threads::narrowed;
 use super::super::thread_care::lock_deny;
 use super::super::timeouts::TIMEOUT_DENY;
 use super::connector_cap::{CAP_COLUMN, TRIAL_COLUMN, effective_for};
+use super::permissions_shared::judging;
 use super::{ChannelOverwrite, RoleContext};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::{Permissions, evaluate, mask_unless_viewable};
@@ -302,9 +303,7 @@ impl Store {
         deny_in: impl Fn(ChannelId) -> Permissions,
     ) -> anyhow::Result<Vec<(super::super::Channel, Permissions, bool)>> {
         let private = Self::private_among(&channels);
-        let ids = channels.iter().map(|channel| channel.id);
-        let ids = ids.chain(private.iter().map(|(_, under)| *under));
-        let by_channel = self.overwrites_by_channel(ids).await?;
+        let by_channel = self.overwrites_by_channel(judging(&channels)).await?;
         let private: Vec<ChannelId> = private.into_iter().map(|(id, _)| id).collect();
         let locked = self.locked_among(&private).await?;
         let own = match member_id {
@@ -340,35 +339,39 @@ impl Store {
             .collect())
     }
 
-    /// Every overwrite on `channel_ids` in one built query (no array binding
-    /// in SQLite), grouped by channel.
+    /// Every overwrite on `channel_ids`, grouped by channel, in one built query (no array
+    /// binding in SQLite) for as many as one can take.
     pub(super) async fn overwrites_by_channel(
         &self,
         channel_ids: impl Iterator<Item = ChannelId>,
     ) -> anyhow::Result<std::collections::HashMap<Uuid, Vec<ChannelOverwrite>>> {
         use sqlx::Row;
-        let mut builder = sqlx::QueryBuilder::new(
-            "SELECT channel_id, target_type, target_id, allow, deny \
-             FROM channel_overwrites WHERE channel_id IN (",
-        );
-        let mut separated = builder.separated(", ");
-        for id in channel_ids {
-            separated.push_bind(id);
-        }
-        builder.push(")");
-
         let mut by_channel: std::collections::HashMap<Uuid, Vec<ChannelOverwrite>> =
             std::collections::HashMap::new();
-        for row in builder.build().fetch_all(&self.pool).await? {
-            by_channel
-                .entry(row.try_get("channel_id")?)
-                .or_default()
-                .push(ChannelOverwrite {
-                    target_type: row.try_get("target_type")?,
-                    target_id: row.try_get("target_id")?,
-                    allow: row.try_get("allow")?,
-                    deny: row.try_get("deny")?,
-                });
+        // Distinct, or the rows of one named in two chunks would be there twice.
+        let ids: std::collections::HashSet<ChannelId> = channel_ids.collect();
+        let ids: Vec<ChannelId> = ids.into_iter().collect();
+        for chunk in ids.chunks(crate::store::MAX_IDS_PER_QUERY) {
+            let mut builder = sqlx::QueryBuilder::new(
+                "SELECT channel_id, target_type, target_id, allow, deny \
+                 FROM channel_overwrites WHERE channel_id IN (",
+            );
+            let mut separated = builder.separated(", ");
+            for id in chunk {
+                separated.push_bind(*id);
+            }
+            builder.push(")");
+            for row in builder.build().fetch_all(&self.pool).await? {
+                by_channel
+                    .entry(row.try_get("channel_id")?)
+                    .or_default()
+                    .push(ChannelOverwrite {
+                        target_type: row.try_get("target_type")?,
+                        target_id: row.try_get("target_id")?,
+                        allow: row.try_get("allow")?,
+                        deny: row.try_get("deny")?,
+                    });
+            }
         }
         Ok(by_channel)
     }

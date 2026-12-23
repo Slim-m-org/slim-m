@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT obj.id AS \"id!: CanvasObjectId\", obj.channel_id AS \"channel_id!: ChannelId\"\n                   FROM canvas_objects obj\n                   JOIN channels c ON c.id = obj.channel_id\n                   LEFT JOIN messages pm ON pm.id = c.parent_message_id\n                   LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)\n                   WHERE obj.deleted_at IS NOT NULL\n                     AND COALESCE(cr.retention_days, ?1) > 0\n                     AND obj.deleted_at < ?2 - COALESCE(cr.retention_days, ?1) * ?3\n                   ORDER BY obj.deleted_at LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: CanvasObjectId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_objects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "canvas_objects",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ad33d4a7a4eb3b8b66bdf6f486151f52345f24fc5db18b8d4fcba077d6b44b68"
+}

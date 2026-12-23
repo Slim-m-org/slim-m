@@ -85,6 +85,20 @@ impl RemovalRequest {
         }
     }
 
+    /// The invites that go with `targets`, asked before they are gone. A kick leaves them.
+    pub(super) async fn invites_lost(
+        &self,
+        state: &AppState,
+        targets: &[UserId],
+    ) -> Result<Vec<Event>, ApiError> {
+        if self.may_return {
+            return Ok(Vec::new());
+        }
+        let codes = state.store.invites_made_by(targets).await?;
+        let ended = codes.into_iter().map(|code| Event::InviteEnded { code });
+        Ok(ended.collect())
+    }
+
     /// Deletes what `target` wrote within the time asked for.
     pub(super) async fn clear_messages(
         &self,
@@ -174,6 +188,7 @@ async fn remove_member(
     authorize(&state, ctx.user_id, target, req.needed()).await?;
 
     let req = req.checked()?;
+    let invites = req.invites_lost(&state, &[target]).await?;
     match state.store.apply_removal(target, req.by(ctx.user_id)).await {
         Ok(Some(revoked)) => session_revocation::sessions_revoked_by_id(&state, revoked),
         // A replay repeats the side effects that may not have finished the first time.
@@ -189,6 +204,9 @@ async fn remove_member(
 
     session_revocation::account_sessions_revoked(&state, target, None);
     announce_member_gone(&state, target, false).await;
+    for ended in invites {
+        state.hub.publish(ended);
+    }
     req.clear_messages(&state, ctx.user_id, target).await?;
     Ok(StatusCode::NO_CONTENT)
 }

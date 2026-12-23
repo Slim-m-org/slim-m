@@ -10,7 +10,6 @@ use slimm_discord::component::{
 };
 use slimm_discord::ids::Kind;
 use slimm_discord::interaction::{Interaction as Wire, InteractionData, Modal, Resolved};
-use slimm_discord::permissions;
 use uuid::Uuid;
 
 use super::resolved::Finder;
@@ -44,7 +43,11 @@ pub(crate) async fn payload(
     let store = view.store();
     let theirs = store.permissions_in_channel(person, channel.id).await?;
     let ours = store.permissions_in_channel(view.bot(), channel.id).await?;
-    let theirs = permissions::resolved(theirs.bits()).to_string();
+    let theirs = view.rights_shown(person, theirs, Some(channel.id)).await?;
+    let theirs = theirs.to_string();
+    let ours = view
+        .rights_shown(view.bot(), ours, Some(channel.id))
+        .await?;
 
     let mut shown = serde_json::to_value(&place)?;
     shown["permissions"] = Value::from(theirs.clone());
@@ -57,7 +60,7 @@ pub(crate) async fn payload(
         guild_id: place.guild_id,
         channel_id: Some(place.id),
         channel: Some(shown),
-        app_permissions: permissions::resolved(ours.bits()).to_string(),
+        app_permissions: ours.to_string(),
         locale: "en-US".to_owned(),
         context: IN_BOT_DM,
         attachment_size_limit: ATTACHMENT_LIMIT,

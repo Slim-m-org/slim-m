@@ -397,6 +397,12 @@ classes! {
     /// A call that answers one interaction, by interaction. Discord does not count those against
     /// the bot either, so a busy bot still answers the person who is waiting.
     BotAnswer,
+    /// An emoji added over the Discord-compatible API, by bot, in place of [`Class::Upload`].
+    ///
+    /// A bot puts up its own set when it starts. Discord has fifteen at once and is soon ready
+    /// again; here a picture is at most a megabyte and nothing is drawn anew, so fifteen at once
+    /// and then thirty a minute keep a bot to 45 MB in its worst minute.
+    BotEmoji,
     /// A file, picture or emoji asked for at the addresses of the Discord-compatible API, by
     /// address: there is no token, and every one of them costs a look into the database.
     BotFile,
@@ -434,6 +440,11 @@ classes! {
     /// Each group lands in every invitee's DM list, so a loop of creates is unwanted mail to chosen
     /// people. Five at once, then one a minute.
     GroupDmCreate,
+    /// Starting a private thread, charged per account on top of [`Class::Write`].
+    ///
+    /// Every one is a line in the channel list of whoever manages channels there. Twenty at once
+    /// for a rush at a help desk, then ten a minute.
+    PrivateThread,
     /// `canvas.watch` declarations that add a board over the WebSocket, charged per account.
     ///
     /// A person opens and closes boards a few times a minute, and a reconnect re-declares once, so
@@ -481,6 +492,7 @@ impl Class {
             Class::Tts => (2.0, 1.0 / 5.0),
             Class::ScreenStamp => (3.0, 0.5),
             Class::GroupDmCreate => (5.0, 1.0 / 60.0),
+            Class::PrivateThread => (20.0, 1.0 / 6.0),
             // See this variant's own doc comment for how these were sized.
             Class::CanvasWatch => (20.0, 2.0),
             // See this variant's own doc comment for how these were sized.
@@ -521,6 +533,7 @@ impl Class {
             Class::HelloFailure => (10.0, 1.0 / 2.0),
             Class::BotCall => (100.0, 50.0),
             Class::BotAnswer => (15.0, 5.0),
+            Class::BotEmoji => (15.0, 0.5),
             // As wide as [`Class::Asset`] and more, for a bot that draws a whole ranking at once.
             Class::BotFile => (300.0, 50.0),
             Class::BotRefusal => (100.0, 5.0),

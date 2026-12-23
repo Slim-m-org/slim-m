@@ -14,6 +14,7 @@
 
 use sqlx::SqliteConnection;
 
+use super::discord::rights::{DiscordRights, keep_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::roles::administrator_count;
 use super::sessions::revoke_session_rows;
@@ -400,6 +401,8 @@ pub(super) async fn remove_one(
     )
     .execute(&mut *tx)
     .await?;
+    // A bot that is let in again is asked for these again.
+    keep_discord_rights(tx, user_id, DiscordRights::default()).await?;
 
     if administrator_count(tx).await? == 0 {
         return Err(RemoveMemberError::LastAdministrator);
@@ -419,9 +422,9 @@ pub(super) async fn remove_one(
         revoke_session_rows(tx, *session_id, now).await?;
     }
 
+    drop_private_threads(tx, user_id).await?;
     if removal.may_return {
         drop_roles(tx, user_id).await?;
-        drop_private_threads(tx, user_id).await?;
         record_removal(tx, user_id, removal, now).await?;
         return Ok(Some(revoked));
     }

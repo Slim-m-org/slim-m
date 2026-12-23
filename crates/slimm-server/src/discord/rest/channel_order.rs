@@ -3,7 +3,7 @@
 //! from its voice channels; natively they share one order, so each kind is put in its order
 //! within the places its kind holds.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axum::Router;
 use axum::extract::Request;
@@ -15,11 +15,12 @@ use slimm_discord::error;
 use slimm_discord::ids::Snowflake;
 
 use super::caller::{At, Caller, present};
+use super::channel_edit::manages_channels;
 use super::spot::Spot;
 use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, OrUnknown};
-use crate::discord::native::Native;
+use crate::discord::native::{Native, Refusal};
 use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::ratelimit::Class;
 use crate::store::VOICE_CHANNEL_KIND;
@@ -36,6 +37,12 @@ pub(super) struct Move {
     /// Take over the new category's overwrites.
     pub(super) sync: bool,
 }
+
+/// How often a list of channels is read again that no longer holds when it arrives.
+const TRIES: usize = 8;
+
+/// Discord has no more channels in a server than half of this.
+const MOVES_MAX: usize = 1000;
 
 type Moves<Id> = HashMap<Id, Move>;
 
@@ -95,15 +102,40 @@ fn arrange<Id: Copy + Eq + std::hash::Hash>(
     arranged.collect()
 }
 
-/// Moves channels. `native` pays for it or not, as the caller decided.
-pub(super) async fn move_channels(
-    caller: &Caller,
-    native: &Native,
-    moves: &Moves<ChannelId>,
-) -> Answer<()> {
+/// Whether the list is to be read and written once more: another place came or went since it was
+/// read, as when a bot makes many at once.
+fn again(refused: Refusal, tries: &mut usize) -> Answer<()> {
+    *tries += 1;
+    match refused.status == StatusCode::BAD_REQUEST && *tries < TRIES {
+        true => Ok(()),
+        false => Err(refused.into()),
+    }
+}
+
+/// Moves channels, which the caller has paid for.
+pub(super) async fn move_channels(caller: &Caller, moves: &Moves<ChannelId>) -> Answer<()> {
     if moves.is_empty() {
         return Ok(());
     }
+    let free = caller.native.lookup();
+    let mut tries = 0;
+    while let Err(refused) = put_channels(caller, &free, moves).await? {
+        again(refused, &mut tries)?;
+    }
+    for (id, _) in moves.iter().filter(|(_, to)| to.sync) {
+        let address = format!("/channels/{id}/overwrites/sync");
+        let done = free.done(Method::POST, &address, None::<&()>).await;
+        done.or_unknown(error::UNKNOWN_CHANNEL)?;
+    }
+    Ok(())
+}
+
+/// Reads where the channels are and says where all of them go.
+async fn put_channels(
+    caller: &Caller,
+    native: &Native,
+    moves: &Moves<ChannelId>,
+) -> Answer<Result<(), Refusal>> {
     let view = caller.look_again();
     let mut rows = Vec::new();
     for channel in view.server_channels().await? {
@@ -119,16 +151,8 @@ pub(super) async fn move_channels(
         json!({"category_id": category.map(|id| id.to_string()), "channel_ids": ids})
     });
     let body = json!({"categories": groups.collect::<Vec<_>>()});
-    native
-        .done(Method::PUT, "/channels/order", Some(&body))
-        .await?;
-    let free = caller.native.lookup();
-    for (id, _) in moves.iter().filter(|(_, to)| to.sync) {
-        let address = format!("/channels/{id}/overwrites/sync");
-        let done = free.done(Method::POST, &address, None::<&()>).await;
-        done.or_unknown(error::UNKNOWN_CHANNEL)?;
-    }
-    Ok(())
+    let done = native.done(Method::PUT, "/channels/order", Some(&body));
+    Ok(done.await)
 }
 
 #[derive(Deserialize)]
@@ -138,16 +162,28 @@ struct Known {
     position: i64,
 }
 
-/// Moves categories among those beside them; on Discord none holds another.
+/// Moves categories, which the caller has paid for, among those beside them; on Discord none
+/// holds another.
 pub(super) async fn move_categories(
     caller: &Caller,
-    native: &Native,
     moves: &Moves<ChannelCategoryId>,
 ) -> Answer<()> {
     if moves.is_empty() {
         return Ok(());
     }
-    let known: Vec<Known> = caller.native.lookup().get("/categories").await?;
+    let free = caller.native.lookup();
+    let mut tries = 0;
+    while let Err(refused) = put_categories(&free, moves).await? {
+        again(refused, &mut tries)?;
+    }
+    Ok(())
+}
+
+async fn put_categories(
+    native: &Native,
+    moves: &Moves<ChannelCategoryId>,
+) -> Answer<Result<(), Refusal>> {
+    let known: Vec<Known> = native.get("/categories").await?;
     let rows: Vec<Row<ChannelCategoryId>> = known
         .iter()
         .map(|one| Row {
@@ -163,7 +199,7 @@ pub(super) async fn move_categories(
     });
     let body = json!({"groups": groups.collect::<Vec<_>>()});
     let done = native.done(Method::PUT, "/categories/order", Some(&body));
-    Ok(done.await?)
+    Ok(done.await)
 }
 
 /// The category a channel shall go into.
@@ -196,7 +232,13 @@ struct Asked {
 async fn reorder(caller: Caller, At(guild): At<Snowflake>, request: Request) -> Answer<StatusCode> {
     caller.charge(Class::Write)?;
     caller.guild(guild).await?;
+    manages_channels(&caller).await?;
     let asked: Vec<Asked> = read_json(request).await?;
+    let named: HashSet<Snowflake> = asked.iter().map(|one| one.id).collect();
+    if asked.len() > MOVES_MAX || named.len() < asked.len() {
+        let said = format!("Must name at most {MOVES_MAX} channels, each of them once.");
+        return Err(error::FieldErrors::one("", "BASE_TYPE_BAD_VALUE", said).into());
+    }
     let (mut channels, mut categories) = (Moves::new(), Moves::new());
     for one in asked {
         let mut to = Move {
@@ -217,9 +259,8 @@ async fn reorder(caller: Caller, At(guild): At<Snowflake>, request: Request) -> 
             Spot::Thread(_) | Spot::Private(_) => return Err(error::WRONG_CHANNEL_TYPE.into()),
         }
     }
-    let native = caller.native.lookup();
-    move_categories(&caller, &native, &categories).await?;
-    move_channels(&caller, &native, &channels).await?;
+    move_categories(&caller, &categories).await?;
+    move_channels(&caller, &channels).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

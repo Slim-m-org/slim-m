@@ -201,7 +201,15 @@ impl World {
 }
 
 pub async fn make_bot(app: &TestApp, name: &str, permissions: i64) -> (String, String) {
-    let body = json!({"username": name, "permissions": permissions});
+    let held = Permissions::from_bits(permissions);
+    // An invite that asks for all of this asks for what goes with it on Discord.
+    let with = [
+        (Permissions::MANAGE_SERVER, "manage_webhooks"),
+        (Permissions::MANAGE_CHANNELS, "manage_threads"),
+    ];
+    let rights = with.iter().filter(|(bit, _)| held.contains(*bit));
+    let rights: Vec<&str> = rights.map(|(_, name)| *name).collect();
+    let body = json!({"username": name, "permissions": permissions, "discord_rights": rights});
     let (status, made) = app
         .call("POST", "/bots", &app.admin.token, Some(body))
         .await;

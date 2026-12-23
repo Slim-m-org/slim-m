@@ -15,7 +15,7 @@ use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
 use crate::components::layout::{self, Piece};
-use crate::ids::{ChannelId, MessageId, UserId};
+use crate::ids::{ChannelId, MessageId};
 use crate::store::now_ms;
 
 /// How the native routes refuse a message with nothing in it.
@@ -40,10 +40,7 @@ impl Bot<'_> {
             return Err(error::EMPTY_MESSAGE.into());
         }
         let id = id.unwrap_or_else(Uuid::now_v7);
-        // The token of a webhook may be in other hands than the bot's.
-        if draft.extras.webhook.is_none() {
-            self.bring_in(channel, &draft.mentioned).await?;
-        }
+        let by_webhook = draft.extras.webhook.is_some();
         let mut extras = draft.extras;
         let mut path = format!("/channels/{channel}/messages");
         let (mut reply, mut ping, mut forward) = (None, false, None);
@@ -80,7 +77,13 @@ impl Bot<'_> {
         store
             .set_discord_extras(MessageId(id), extras.as_deref())
             .await?;
-        let sent: Result<Message, _> = self.native.post(&path, &body).await;
+        // The token of a webhook may be in other hands than the bot's.
+        let mentioned = match by_webhook {
+            true => Vec::new(),
+            false => draft.mentioned,
+        };
+        let native = self.native.mentioning(mentioned);
+        let sent: Result<Message, _> = native.post(&path, &body).await;
         if sent.is_err() {
             store.set_discord_extras(MessageId(id), None).await?;
         }
@@ -91,27 +94,6 @@ impl Bot<'_> {
             sent.link_previews_removed = true;
         }
         Ok(sent)
-    }
-
-    /// Whoever is mentioned in a private thread comes into it, as there, if they may and the bot
-    /// may bring them. Before the message, or they would not hear of it.
-    async fn bring_in(self, channel: ChannelId, people: &[UserId]) -> Answer<()> {
-        if people.is_empty() {
-            return Ok(());
-        }
-        let thread = self.view.store().channel(channel).await?;
-        if !thread.is_some_and(|thread| thread.private_under.is_some()) {
-            return Ok(());
-        }
-        let native = self.native.lookup();
-        for person in people {
-            let path = format!("/channels/{channel}/thread-members/{person}");
-            let brought = native.done(Method::PUT, &path, None::<&()>).await;
-            if let Err(refused) = brought {
-                tracing::debug!(status = %refused.status, "a mentioned member stays out");
-            }
-        }
-        Ok(())
     }
 
     /// Changes only what `draft` names. `press` is the click the change answers.

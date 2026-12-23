@@ -264,3 +264,30 @@ async fn an_invite_never_names_a_channel_the_bot_does_not_see() {
     let made = world.app.call("POST", "/invites", member, Some(body)).await;
     assert_eq!(made.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_ban_ends_the_persons_invites_and_says_so() {
+    let world = World::with("invite-ban", HOST | Permissions::BAN_MEMBERS.bits()).await;
+    let made = world
+        .native(&world.app.admin.token, "POST", "/invites", json!({}))
+        .await;
+    let row = sqlx::query("UPDATE invites SET created_by = ? WHERE code = ?")
+        .bind(world.app.member.id)
+        .bind(made["code"].as_str().unwrap());
+    assert_eq!(
+        row.execute(&world.app.pool).await.unwrap().rows_affected(),
+        1
+    );
+    let mut live = Live::start(&world, EVERYTHING).await;
+    let removal = format!("/members/{}/removal", world.app.member.id);
+    let admin = &world.app.admin.token;
+    // They go on working after a kick, so nothing is told of them.
+    world
+        .native(admin, "PUT", &removal, json!({"may_return": true}))
+        .await;
+    live.next("GUILD_MEMBER_REMOVE").await;
+    assert!(!live.until_quiet().await.contains(&"INVITE_DELETE".into()));
+    world.native(admin, "PUT", &removal, json!({})).await;
+    let told = live.next("INVITE_DELETE").await;
+    assert_eq!(told["code"], made["code"]);
+}

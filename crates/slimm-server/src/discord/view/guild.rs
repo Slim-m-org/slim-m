@@ -7,7 +7,6 @@ use slimm_discord::channel::Channel;
 use slimm_discord::guild::{Guild, GuildCreate, SUPPRESS_JOINS, SUPPRESS_THE_REST};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::member::Member;
-use slimm_discord::permissions;
 use slimm_discord::time::iso;
 use uuid::Uuid;
 
@@ -188,6 +187,6 @@ impl View {
     /// The bot's own rights in the whole server.
     pub(crate) async fn own_permissions(&self) -> anyhow::Result<u64> {
         let bits = self.store().base_permissions(self.bot()).await?;
-        Ok(permissions::resolved(bits.bits()))
+        self.rights_shown(self.bot(), bits, None).await
     }
 }
