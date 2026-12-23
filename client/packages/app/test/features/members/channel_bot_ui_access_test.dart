@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/bot_commands.dart';
+import 'package:slimm_app/src/features/members/providers/bot_presence_refetch.dart';
 import 'package:slimm_app/src/features/members/providers/bot_ui_uses.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -34,6 +35,7 @@ class _Channel {
   bool botAllowed = false;
   var uiFetches = 0;
   var commandFetches = 0;
+  var profileAsks = 0;
   final events = StreamController<api.ServerEvent>.broadcast();
 
   late final container = ProviderContainer(
@@ -41,6 +43,23 @@ class _Channel {
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       liveEventsProvider.overrideWithValue(events.stream),
       mockApiOverride((request) async {
+        if (request.url.path == '/users') {
+          profileAsks++;
+          return http.Response(
+            jsonEncode([
+              for (final id in request.url.queryParameters['ids']!.split(','))
+                {
+                  'id': id,
+                  'username': id,
+                  'display_name': id,
+                  'created_at': 0,
+                  'is_bot': id.startsWith('bot-'),
+                },
+            ]),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
         final ui = request.url.path == '/channels/c1/bot-ui';
         ui ? uiFetches++ : commandFetches++;
         return http.Response(
@@ -95,6 +114,10 @@ const _changes = <String, api.ServerEvent>{
     api.Channel(id: 'c1', name: 'c', kind: 'voice', createdAt: 0),
   ),
   'a bot joining': api.MemberJoined(userId: 'bot-1'),
+  'a bot let back in': api.MemberRestored(userId: 'bot-1'),
+  'a bot timed out': api.MemberTimeoutChanged(userId: 'bot-1'),
+  'my own timeout': api.MemberTimeoutChanged(userId: 'u-me'),
+  'ownership moving': api.OwnerChanged(userId: 'u-other'),
 };
 
 void main() {
@@ -146,5 +169,67 @@ void main() {
       isFalse,
       reason: 'nothing is loaded for a channel nobody opened',
     );
+  });
+
+  test('a listed bot being removed refetches', () async {
+    final channel = _Channel()
+      ..botAllowed = true
+      ..open();
+    expect(await channel.bots(), (1, 1));
+
+    channel.botAllowed = false;
+    channel.events.add(const api.MemberRemoved(userId: 'bot-1'));
+    await _settle();
+    expect(await channel.bots(), (0, 0));
+  });
+
+  test('what happens to other people asks for no bot list', () async {
+    final channel = _Channel()..open();
+    await channel.bots();
+
+    for (final event in const <api.ServerEvent>[
+      api.MemberJoined(userId: 'u-new'),
+      api.MemberRoleChanged(userId: 'u-other', roleId: 'r1'),
+      api.MemberTimeoutChanged(userId: 'u-other'),
+      api.MemberRestored(userId: 'u-other'),
+      api.MemberRemoved(userId: 'u-other'),
+      api.JoinGateChanged(userId: 'u-other'),
+    ]) {
+      channel.events.add(event);
+    }
+    await _settle();
+    await channel.bots();
+
+    expect((channel.uiFetches, channel.commandFetches), (1, 1));
+  });
+
+  test('changes that never settle still refetch within the limit', () async {
+    final channel = _Channel()..open();
+    await channel.bots();
+    channel.botAllowed = true;
+
+    final started = DateTime.now();
+    while (DateTime.now().difference(started) <
+        botAccessRefetchLimit + const Duration(milliseconds: 500)) {
+      channel.events.add(const api.RoleChanged(roleId: 'r1'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+
+    expect(channel.uiFetches, greaterThan(1));
+    expect(await channel.bots(), (1, 1));
+  });
+
+  test('a list closed while a change settles asks nothing more', () async {
+    final channel = _Channel();
+    addTearDown(channel.events.close);
+    final ui = channel.container.listen(channelBotUiProvider('c1'), (_, _) {});
+    await channel.container.read(channelBotUiProvider('c1').future);
+
+    channel.events.add(const api.RoleChanged(roleId: 'r1'));
+    ui.close();
+    channel.container.dispose();
+    await _settle();
+
+    expect(channel.uiFetches, 1);
   });
 }
