@@ -101,6 +101,8 @@ Points marked "owner" are built under the recommended answer and stay switchable
   A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
 - Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` for a boolean.
   JDA, for one, sends the places of a command as `["0"]`.
+- A call that is refused before its body was read is answered once up to 1 MiB of the rest has arrived (`rest/leftover.rs`).
+  A connection that closes under an upload hides the reason: discord.py sees only that it could not send.
 - A link button may lead to `http`, `https` or `discord`, as there. The app opens only what a native link button may hold; any other becomes a greyed-out button, and the bot reads its address back.
 - READY carries `private_channels` and `relationships` (Discord.Net).
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
