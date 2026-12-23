@@ -477,6 +477,7 @@ pub struct Store {
     module_senders: Arc<modules::module_senders::ModuleSenders>,
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
+    seen_bot_marks: Arc<messages::SeenBotMarks>,
 }
 
 impl Store {
@@ -496,6 +497,7 @@ impl Store {
             module_senders: Arc::default(),
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
+            seen_bot_marks: Arc::default(),
         }
     }
 

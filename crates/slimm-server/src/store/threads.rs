@@ -220,9 +220,17 @@ impl Store {
         &self,
         channel_id: ChannelId,
     ) -> anyhow::Result<Option<ThreadParent>> {
-        let Some(channel) = self.channel(channel_id).await? else {
-            return Ok(None);
-        };
+        match self.channel(channel_id).await? {
+            Some(channel) => self.parent_of_thread(channel).await,
+            None => Ok(None),
+        }
+    }
+
+    /// [`Store::thread_parent`] of a channel that was already read.
+    pub(super) async fn parent_of_thread(
+        &self,
+        channel: Channel,
+    ) -> anyhow::Result<Option<ThreadParent>> {
         let Some(parent_message_id) = channel.parent_message_id else {
             return Ok(None);
         };

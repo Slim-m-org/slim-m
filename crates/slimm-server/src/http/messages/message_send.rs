@@ -244,6 +244,11 @@ pub(super) async fn send(
     let layout =
         super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
     let layout = after_commit("its layout", layout.await);
+    let is_plain = under.is_none()
+        && picture.is_none()
+        && layout.is_none()
+        && press.is_none()
+        && repost_author.is_none();
     let command = press
         .as_ref()
         .filter(|press| press.kind == InteractionKind::Command)
@@ -308,7 +313,10 @@ pub(super) async fn send(
             embeds: Arc::new(stored_embeds.clone()),
             call: None,
             components: Arc::new(stored_components.clone()),
-            lookups: Arc::new(CreatedLookups::of_new(sent_as.hides_previews)),
+            lookups: Arc::new(match is_plain {
+                true => CreatedLookups::of_plain(sent_as.hides_previews),
+                false => CreatedLookups::of_new(sent_as.hides_previews),
+            }),
         }));
 
         // Cheap in-memory decision only, real work detached; see this function's note.
