@@ -1430,6 +1430,7 @@
 "test/features/messages/message_transcript_start_header_test.dart": 1.8,
 "test/features/messages/message_transcript_top_slot_test.dart": 2.0,
 "test/features/messages/module_marker_test.dart": 2.2,
+"test/features/messages/new_messages_divider_test.dart": 1.2,
 "test/features/messages/per_message_providers_released_test.dart": 1.7,
 "test/features/messages/phone_touch_targets_test.dart": 2.3,
 "test/features/messages/picked_copies_test.dart": 1.1,
