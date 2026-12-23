@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""What an ordinary discord.py bot does with webhooks and with the files of its messages."""
+"""What an ordinary discord.py bot does with webhooks, the files of its messages, emoji, polls and sounds."""
 
+import base64
+import datetime
 import io
 import json
 import os
@@ -27,6 +29,8 @@ def names(message):
     return [one.filename for one in message.attachments]
 
 
+PIXEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
 intents = discord.Intents.default()
 intents.message_content = True
 bot = discord.Client(intents=intents)
@@ -63,12 +67,72 @@ async def files(channel):
     say("hidden", (await linked.edit(suppress=True)).flags.suppress_embeds)
 
 
+async def emoji(guild, channel):
+    made = await guild.create_custom_emoji(name="blob", image=PIXEL)
+    sent = await channel.send(f"emoji {made}")
+    await sent.add_reaction(made)
+    renamed = await made.edit(name="drop")
+    read = await channel.fetch_message(sent.id)
+    say("emoji", [sent.content == f"emoji <:blob:{made.id}>", renamed.name, read.reactions[0].emoji.name])
+    await made.delete()
+    say("emoji left", len(await guild.fetch_emojis()))
+    own = await bot.create_application_emoji(name="own", image=PIXEL)
+    listed = await bot.fetch_application_emojis()
+    await own.delete()
+    say("own emoji", [one.name for one in listed])
+
+
+async def poll(channel):
+    asked = discord.Poll(question="Lunch?", duration=datetime.timedelta(hours=2))
+    asked.add_answer(text="Pizza", emoji="\N{SLICE OF PIZZA}").add_answer(text="Soup")
+    sent = await channel.send(poll=asked)
+    say("poll", [sent.poll.question] + [f"{one.emoji or ''}{one.text}" for one in sent.poll.answers])
+    try:
+        refused = [one async for one in sent.poll.answers[0].voters()]
+    except discord.HTTPException as error:
+        refused = error.code
+    ended = await sent.end_poll()
+    say("poll ended", [refused, ended.poll.is_finalized()])
+
+
+# Ten silent frames of 128 kbit/s at 44.1 kHz.
+MP3 = (b"\xff\xfb\x90\x00" + bytes(413)) * 10
+
+
+async def sounds(guild):
+    # The server starts with some of its own.
+    before = len(await guild.fetch_soundboard_sounds())
+    made = await guild.create_soundboard_sound(name="Horn", sound=MP3)
+    renamed = await made.edit(name="Trumpet")
+    more = len(await guild.fetch_soundboard_sounds())
+    await made.delete()
+    left = len(await guild.fetch_soundboard_sounds())
+    say("sound", [made.name, renamed.name, more - before, left - before])
+
+
+async def stickers(guild):
+    try:
+        refused = await guild.create_sticker(name="wave", description="", emoji="wave", file=file("wave.png", "wave"))
+    except discord.HTTPException as error:
+        refused = error.code
+    say("stickers", [len(await guild.fetch_stickers()), refused])
+
+
+@bot.event
+async def on_guild_emojis_update(_guild, before, after):
+    names = {one.id: one.name for one in before}, {one.id: one.name for one in after}
+    kind = (len(after) > len(before)) - (len(after) < len(before))
+    if kind or names[0] != names[1]:
+        say("emoji " + {1: "added", 0: "renamed", -1: "removed"}[kind])
+
+
 @bot.event
 async def on_ready():
     guild = bot.guilds[0]
     channel = discord.utils.get(guild.text_channels, name="general")
     say("version", discord.__version__)
-    for step in (webhooks(guild, channel), files(channel)):
+    for step in (webhooks(guild, channel), files(channel), emoji(guild, channel), poll(channel),
+                 sounds(guild), stickers(guild)):
         try:
             await step
         except Exception as error:

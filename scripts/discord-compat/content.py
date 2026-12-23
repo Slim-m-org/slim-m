@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""The person's side of the second check: webhooks and the files of a message. Arguments as person.py."""
+"""The person's side of the second check: webhooks, the files of a message, emoji, polls and sounds. Arguments as person.py."""
 
 import json
 import pathlib
@@ -21,6 +21,16 @@ SAID = {
     "files join, stay and are swapped by an edit": (
         "files", [["a.txt", "b.txt", "c.txt"], ["b.txt", "c.txt"], ["d.txt"]]),
     "the embeds of a link are hidden": ("hidden", True),
+    "an emoji in text and as a reaction, under its new name": ("emoji", [True, "drop", "drop"]),
+    "a deleted emoji is gone": ("emoji left", 0),
+    "its own emoji": ("own emoji", ["own"]),
+    "hears of a new emoji": ("emoji added", True),
+    "hears of its new name": ("emoji renamed", True),
+    "hears of its end": ("emoji removed", True),
+    "a poll with an emoji": ("poll", ["Lunch?", "\U0001F355Pizza", "Soup"]),
+    "who voted stays secret, and the poll ends early": ("poll ended", [50001, True]),
+    "a sound, renamed and removed": ("sound", ["Horn", "Trumpet", 1, 0]),
+    "no stickers, and none can be added": ("stickers", [0, 0]),
     "hears of webhooks": ("webhook events", 5),
 }
 
