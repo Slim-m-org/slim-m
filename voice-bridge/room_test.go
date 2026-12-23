@@ -34,6 +34,8 @@ type played struct {
 	stage *stage
 	sent  int
 	gone  bool
+	// dropped is what LiveKit did without the SDK noticing.
+	dropped bool
 }
 
 func (s *stage) mayPublish() bool {
@@ -53,6 +55,9 @@ func (s *stage) publish() (voice, error) {
 	}
 	return mine, nil
 }
+
+// tidy is for the real thing alone, see TestLiveFullReconnect.
+func (s *stage) tidy(voice) {}
 
 func (s *stage) guests() []guest {
 	s.mu.Lock()
@@ -105,6 +110,12 @@ func (p *played) WriteRTP(*rtp.Packet, *lksdk.SampleWriteOptions) error {
 	defer p.stage.mu.Unlock()
 	p.sent++
 	return nil
+}
+
+func (p *played) isLost() bool {
+	p.stage.mu.Lock()
+	defer p.stage.mu.Unlock()
+	return p.gone || p.dropped
 }
 
 func (p *played) unpublish() {
@@ -201,7 +212,7 @@ func TestAVoiceThatComesAfterTheRightWentIsNotUsed(t *testing.T) {
 	s.mu.Lock()
 	s.voices = append(s.voices, late)
 	s.mu.Unlock()
-	call.room.give(late)
+	call.room.adopt(late)
 	if speaks(call, s) {
 		t.Fatal("a bot without the right was heard")
 	}

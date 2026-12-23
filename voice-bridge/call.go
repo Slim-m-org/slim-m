@@ -45,7 +45,7 @@ func newCall(bridge *Bridge, server *Line, start Order) *Call {
 	c := &Call{bridge: bridge, start: start, server: server, ctx: ctx, cancel: cancel, mouth: &Mouth{}}
 	c.ears = newEars(c, !start.Deaf)
 	c.room = newRoom(c, start.Speak)
-	c.missing = time.AfterFunc(waitForBot, c.lost)
+	c.missing = time.AfterFunc(waitForBot, func() { c.safely(c.lost) })
 	return c
 }
 
@@ -152,10 +152,12 @@ func (c *Call) end(how ending) {
 			wait = lingerFor
 		}
 		time.AfterFunc(wait, func() {
-			if media != nil {
-				media.nudge()
-			}
-			line.close(how.code, "Disconnected.")
+			c.safely(func() {
+				if media != nil {
+					media.nudge()
+				}
+				line.close(how.code, "Disconnected.")
+			})
 		})
 	}
 	c.server.send(Notice{Op: "ended", Why: how.why, Again: how.again})

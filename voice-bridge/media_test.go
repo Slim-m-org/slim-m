@@ -4,6 +4,7 @@ package main
 
 import (
 	"net"
+	"net/netip"
 	"testing"
 	"time"
 )
@@ -158,5 +159,26 @@ func TestNothingIsSentToABotOnceItsCallEnded(t *testing.T) {
 	call.play(Said{SSRC: 5, Seq: 1, Payload: []byte("what was said after the bot had left the room")})
 	if got := b.packet(t); got[1] != receiverReport {
 		t.Fatal("a bot heard on after its call had ended")
+	}
+}
+
+// A key that was given up must not come back into use, however far the bot is with its handshake.
+func TestAKeyThatWasGivenUpStaysUnused(t *testing.T) {
+	r := newRig(t, 9)
+	lost := make(chan string, 9)
+	media := newMedia(r.bridge.port, func(Heard) {}, func(why string) { lost <- why })
+	here := netip.MustParseAddrPort("127.0.0.1:9")
+	if media.asked(here) == nil {
+		t.Fatal("no answer to a discovery")
+	}
+	code := media.discovery.code(here)
+	media.mu.Lock()
+	media.discard("given up")
+	media.mu.Unlock()
+	if why := <-lost; why != "given up" {
+		t.Fatal(why)
+	}
+	if media.asked(here) != nil || media.settle(code, modeAES) || media.seal != nil {
+		t.Fatal("the key was used again")
 	}
 }

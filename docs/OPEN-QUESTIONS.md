@@ -48,6 +48,7 @@ This was deliberately not fixed autonomously. Constructing it turns a dormant pa
 - **Play internal testers.** There is no Play Developer API credential anywhere on this box; `~/.secrets/slim-m/` holds only the Firebase service account, which is scoped to messaging. Tester lists live in Play Console and each tester must accept an opt-in link.
 - **Reviewer protection on the `release` and `testflight` GitHub Environments.** They exist and are ungated.
 - **An optional GPG signing secret** for the Linux client checksums.
+- **Making the `slim-m-voice-bridge` package public on GHCR**, once, after its first publish. Until then self-hosters cannot pull the image. The steps are in [RELEASING.md](RELEASING.md#server-server-vversion).
 
 ## 5. Continuous deployment now reaches production without a human
 

@@ -5,6 +5,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod audit_hidden;
 mod audit_log;
 mod bans;
 mod calls;

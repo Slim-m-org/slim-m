@@ -40,8 +40,14 @@ The sound is readable inside the bridge, as it already is inside LiveKit; v1 pro
 
 JDA 4 and @discordjs/voice up to 0.17 know only the `xsalsa20_poly1305` modes that Discord ended on 2024-11-18, so bots such as JMusicBot 0.4.3 are silent on Discord until somebody updates them.
 The bridge still takes `xsalsa20_poly1305_lite`, listed last, so a library that knows a newer mode never picks it.
-The sound is sealed as well as with the others; what it does not protect is the packet's header, its sequence number, time and SSRC.
-Somebody between the bot and the bridge could therefore put packets in a wrong order, and no more than that: which bot a packet belongs to is decided by its key, and each number after the packet counts once.
+The sound is sealed as well as with the others, but the packet's header is not protected at all.
+Somebody between the bot and the bridge, who can change packets on their way, cannot read the sound or make up any. They can:
+
+- put packets in a wrong order or time, or change bits of the header that say how the packet is to be read, so that sound is damaged or lost;
+- make a person's sound look to the bot like another person's, by changing the SSRC;
+- send a packet of the bridge back to it with the bot's SSRC. It is not played, but it can cost the call its key, and the call is then set up anew.
+
+The bridge logs a line when a bot uses this mode. An update of the bot's library is the way out of it.
 
 ## Where it runs: a process of its own
 
@@ -82,6 +88,8 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - The room token carries the native grants. LiveKit itself drops a track that may not be published.
 - The server calls the native heartbeat for the bot every 15 seconds; it refuses and evicts when View or Connect is gone.
 - A change during the call (role, overwrite, server mute, AFK room) is pushed to LiveKit by the native code. The same push goes to the bridge, which stops the bot's sound at once, publishes again when the right returns, and goes by the stricter of the two until both agree.
+- When a right goes in the moment in which the bridge asks LiveKit to publish, LiveKit gives no answer. The bridge waits two seconds for one and then asks again, so after a very quick mute and unmute a bot can be silent for a little over two seconds.
+- LiveKit reports every second on sound that it receives. When sound has gone out for four seconds without a report, the bridge takes it for lost and publishes anew, and less often if that does not help either.
 - The server keeps one connection to the bridge per call. When it drops, the bridge ends that call at once, because nobody could tell it of a change any more.
 - A call that broke, because the bridge or LiveKit went away, is not over for the bot. Its voice connection closes with 4014, the server sets the call up again with a new token, pausing 0.25 to 8 seconds between six attempts, and sends a new `VOICE_SERVER_UPDATE`. That is what Discord does when it moves a call to another voice server, so libraries follow it.
 
@@ -114,13 +122,15 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - **No nonce twice, as far as Discord's protocol allows.** One key serves both directions, each side chooses its own numbers, and nothing lets the two agree on halves. So the bridge keeps away from the bot's counter. How that works, and what it leaves, is below.
 - **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 32 signalling connections per call and 240 frames a minute on each, 25 people sent to one bot at the same time. In a call with 300 people a bot is told of all of them and hears 25.
 - **Keys** live only in memory and are never logged.
-- **One call's mistake is its own.** A panic while a call is served ends that call and is logged; the others go on.
+- **One call's mistake is its own.** A panic in the bridge's own code, on any of its goroutines, ends that call and is logged; the others go on. A panic on a goroutine that LiveKit's SDK or its WebRTC library started for itself cannot be caught, and ends the bridge.
+- **A bot that breaks its call on purpose** makes the server set it up anew, six times in about 40 seconds and then no more, or once a minute if it lets the call hold that long. There is no limit of its own for that, because it buys nothing: a bot has one call at a time, and may ask for a new one with opcode 4 far more often, held only by the write limit of its account and 120 gateway frames a minute.
 - **No foreign names.** The bridge looks up one name only, the one the operator set.
 
 What is left:
 
 - Somebody who can send with a bot's own source address, and knows its random SSRC, can use up its allowance of 110 packets a second and so disturb its sound. They cannot be heard.
-- One packet of a bot can carry a nonce that the bridge used before, see below.
+- A few packets of a bot can carry nonces that the bridge used before, see below.
+- With the old encryption the header of a packet is not protected, see above.
 - A right that goes is enforced in two places, LiveKit and the bridge, each told separately. The bridge drops sound in both directions from the moment it is told, whatever LiveKit is doing then. LiveKit enforces Speak, a server mute and the eviction from a call by itself as well. That a bot deafened itself is known to the bridge alone.
 - Both are told by the server. When its connection to the bridge falls silent, the bridge ends the call after 15 seconds; until then the last rights it heard of count.
 
@@ -129,7 +139,7 @@ What is left:
 - Most libraries count from a small number, songbird (serenity, poise) from a random one, and some write it in the other byte order. The bridge knows neither before it has two packets from the bot.
 - Until then it uses numbers that no counter from a small one reaches in more than a year, in either byte order. After that it begins 2^31 away from where the bot began.
 - A bot whose counter comes to lie on those early numbers, or within a million below them, costs the call its key: the call ends, and the server sets it up anew with another, as after any break. For a random start that happens in about one call of a thousand, after an hour of listening to ten people before the bot's first own packet; less listening makes it rarer.
-- What is left is the one packet that shows the clash. The bot has sent it already, so somebody who recorded the whole call can have one packet each way under the same nonce, and learn from the two what they have in common. The bridge does not use its sound, and seals nothing with that key any more.
+- What is left is the packet that shows the clash, and those that the bot sends before it hears that its call ended. Somebody who recorded the whole call can have packets of both sides under the same nonces, and learn from each pair what the two have in common. In a simulation one call shared up to 6 nonces when the bot sent 5 more packets, and up to 16 when it sent 15 more, which is 0.3 seconds of sound. The bridge uses the sound of none of them, and seals nothing with that key any more.
 - The key is also given up after a billion packets in one direction, or when a bot's counter leaps by more than a million.
 
 ## What was measured

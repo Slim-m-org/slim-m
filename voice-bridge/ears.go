@@ -111,12 +111,12 @@ func (e *Ears) wishes(identity string) bool {
 
 // settled says that the bot finished a handshake. It may be called with the call's lock held.
 func (e *Ears) settled() {
-	go func() {
+	go e.call.safely(func() {
 		e.mu.Lock()
 		e.fresh = true
 		e.mu.Unlock()
 		e.call.room.again()
-	}()
+	})
 }
 
 // settle tells the bot who came and who left.
@@ -198,7 +198,6 @@ func levelExtension(receiver *webrtc.RTPReceiver) uint8 {
 
 // listen passes one track on until it ends.
 func (e *Ears) listen(track *webrtc.TrackRemote, levelID uint8, identity string) {
-	defer guarded(e.call.lose)
 	for {
 		packet, _, err := track.ReadRTP()
 		if err != nil {

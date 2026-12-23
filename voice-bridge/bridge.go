@@ -40,6 +40,10 @@ func newBridge(config Config, port *Port) *Bridge {
 	return &Bridge{config: config, port: port, calls: map[string]*Call{}, join: func(c *Call) { c.room.run() }}
 }
 
+func (b *Bridge) server() *http.Server {
+	return &http.Server{Addr: b.config.Listen, Handler: b.routes(), ReadHeaderTimeout: startTime, IdleTimeout: serverQuiet}
+}
+
 func (b *Bridge) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
@@ -85,7 +89,7 @@ func (b *Bridge) takeCall(w http.ResponseWriter, r *http.Request) {
 	}
 	defer guarded(call.lose)
 	line.send(Notice{Op: "waiting"})
-	go b.join(call)
+	go call.safely(func() { b.join(call) })
 	for {
 		var order Order
 		if err := line.read(serverQuiet, &order); err != nil {

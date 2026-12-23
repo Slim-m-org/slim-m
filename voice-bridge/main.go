@@ -58,7 +58,7 @@ func run() error {
 	}
 	lksdk.SetLogger(logger.GetDiscardLogger())
 	bridge := newBridge(config, port)
-	server := &http.Server{Addr: config.Listen, Handler: bridge.routes(), ReadHeaderTimeout: startTime, IdleTimeout: serverQuiet}
+	server := bridge.server()
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	failed := make(chan error, 2)
