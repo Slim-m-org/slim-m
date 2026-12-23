@@ -59,6 +59,7 @@ void main() {
     await settle(tester);
     expect(find.text('staff-only'), findsOneWidget);
     expect(find.text('Copy again'), findsOneWidget);
+    expect(find.text(botAfterwards), findsOneWidget);
   });
 
   testWidgets('copying again names the bot instead of asking for a new one', (
@@ -127,6 +128,7 @@ void main() {
     );
     expect(find.text('The owner ended it.'), findsOneWidget);
     expect(find.text('Copy again'), findsOneWidget);
+    expect(find.text(botAfterwards), findsOneWidget);
   });
 
   testWidgets('a role held back is given after a question', (tester) async {
