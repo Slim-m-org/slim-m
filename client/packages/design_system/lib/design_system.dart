@@ -30,6 +30,7 @@ export 'src/on_screen_keyboard.dart';
 export 'src/row_hover.dart';
 export 'src/theme_backdrop.dart';
 export 'src/stable_index.dart';
+export 'src/system_fonts_builder.dart';
 export 'src/text_context_menu.dart';
 export 'src/touch_hit_area.dart';
 export 'src/touch_targets.dart';
