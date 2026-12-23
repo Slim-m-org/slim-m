@@ -60,6 +60,16 @@ pub(crate) struct RawEmbed {
     pub(crate) thumbnail: Option<RawEmbedMedia>,
 }
 
+impl RawEmbed {
+    /// An embed that is nothing but the picture at `url`.
+    pub(crate) fn picture(url: String) -> Self {
+        Self {
+            image: Some(RawEmbedMedia { url }),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct RawEmbedAuthor {
     pub(crate) name: String,

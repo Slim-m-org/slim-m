@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::caller::At;
 use super::visit::Visit;
 use crate::discord::Discord;
-use crate::discord::compose::{Draft, draft, read};
+use crate::discord::compose::{Draft, Uploaded, change, draft, read};
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::ids::MessageId;
 use crate::ratelimit::Class;
@@ -33,11 +33,14 @@ pub(super) fn routes() -> Router<Discord> {
 type Place = At<(Snowflake, String, String)>;
 
 impl Visit {
-    async fn draft(&self, request: Request) -> Answer<Draft> {
+    async fn read(&self, request: Request) -> Answer<(MessageBody, Vec<Uploaded>)> {
         let channel = self.interaction.channel_id;
-        let (body, files) =
-            read::<MessageBody>(request, (&self.discord, &self.native), channel).await?;
-        draft(&self.view, channel, body, files).await
+        read(request, (&self.discord, &self.native), channel).await
+    }
+
+    async fn draft(&self, request: Request) -> Answer<Draft> {
+        let (body, files) = self.read(request).await?;
+        draft(&self.view, self.interaction.channel_id, body, files).await
     }
 
     /// The deferred answer whose message is still to come.
@@ -118,13 +121,15 @@ async fn one(At((_, _, name)): Place, visit: Visit) -> Answer<Json<Message>> {
 }
 
 async fn edit(At((_, _, name)): Place, visit: Visit, request: Request) -> Answer<Json<Message>> {
-    let draft = visit.draft(request).await?;
     if name == ORIGINAL
         && let Some(promise) = visit.promise().await?
     {
-        return visit.keep(promise, draft).await;
+        return visit.keep(promise, visit.draft(request).await?).await;
     }
     let id = visit.find(&name).await?;
+    let (body, files) = visit.read(request).await?;
+    let place = (visit.interaction.channel_id, id);
+    let draft = change(&visit.view, place, body, files).await?;
     visit.answering().edit(id, draft, false).await.map(Json)
 }
 

@@ -62,11 +62,8 @@ impl<'a> Answering<'a> {
         if draft.ephemeral {
             return self.send_private(draft).await;
         }
+        draft.press = Some(self.interaction.id);
         let sent = self.bot.send(self.channel(), draft, promised).await?;
-        // Sent is sent: only the wait of the person's control depends on this.
-        if self.acknowledge().await.is_err() {
-            tracing::warn!("an interaction was answered but not marked so");
-        }
         let id = MessageId(sent.id);
         let shown = self.view().message(sent).await.map_err(Fault::from);
         Ok(Posted { id, shown })
@@ -87,6 +84,7 @@ impl<'a> Answering<'a> {
             "embeds": draft.embeds.unwrap_or_default(),
             "components": draft.components.unwrap_or_default(),
             "attachment_ids": ids,
+            "layout": draft.layout,
         });
         let path = format!("/channels/{}/ephemeral-messages", self.channel());
         let made = match self.bot.native.post::<Made>(&path, &body).await {
@@ -138,16 +136,23 @@ impl<'a> Answering<'a> {
         }
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;
+        let press = press.then_some(self.interaction.id.0);
         let kept = match draft.embeds {
             Some(embeds) => serde_json::Value::from(embeds),
             None => self.view().native_embeds(&before)?,
         };
-        let body = json!({
-            "content": draft.content.unwrap_or_else(|| before.message.content.clone()),
-            "embeds": kept,
-            "components": draft.components.unwrap_or_else(|| before.message.components.clone()),
-            "interaction_id": press.then_some(self.interaction.id.0),
-        });
+        let stays = !(draft.named.content || draft.named.embeds || draft.named.components);
+        let before_layout = before.message.layout.as_ref().map(|layout| &layout.pieces);
+        let layout = draft.layout.as_ref().or(before_layout.filter(|_| stays));
+        let body = match layout {
+            Some(layout) => json!({"content": "", "layout": layout, "interaction_id": press}),
+            None => json!({
+                "content": draft.content.unwrap_or_else(|| before.message.content.clone()),
+                "embeds": kept,
+                "components": draft.components.unwrap_or_else(|| before.message.components.clone()),
+                "interaction_id": press,
+            }),
+        };
         let path = format!("/channels/{}/ephemeral-messages/{id}", self.channel());
         let done = self.bot.native.done(Method::PUT, &path, Some(&body)).await;
         done.or_unknown(error::UNKNOWN_MESSAGE)?;

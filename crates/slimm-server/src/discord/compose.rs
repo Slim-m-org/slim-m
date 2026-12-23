@@ -18,15 +18,17 @@ use super::extras::{Extras, Named};
 use super::fault::{Answer, Fault};
 use super::view::View;
 use crate::components::ComponentRow;
-use crate::ids::ChannelId;
+use crate::components::layout::{Piece, flatten};
+use crate::ids::{ChannelId, InteractionId, MessageId};
 
 mod components;
 mod embeds;
 mod files;
 mod layout;
 
+pub(crate) use components::{label, small_text};
 pub(crate) use embeds::to_bodies as embed_bodies;
-pub(crate) use files::{Uploaded, native_ids, read, read_json};
+pub(crate) use files::{OwnFiles, Uploaded, native_ids, read, read_json};
 
 /// Discord's own limit for a bot's text.
 const CONTENT_MAX: usize = 2000;
@@ -38,6 +40,10 @@ pub(crate) struct Draft {
     pub(crate) content: Option<String>,
     pub(crate) embeds: Option<Vec<serde_json::Value>>,
     pub(crate) components: Option<Vec<ComponentRow>>,
+    /// The whole message as a layout, which is then all it is.
+    pub(crate) layout: Option<Vec<Piece>>,
+    /// The press or command the message answers.
+    pub(crate) press: Option<InteractionId>,
     pub(crate) files: Vec<Uploaded>,
     /// The files an edit keeps, when it says.
     pub(crate) keep: Option<Vec<Snowflake>>,
@@ -59,20 +65,53 @@ impl Draft {
         self.content.as_deref().unwrap_or("").trim().is_empty()
             && none(self.embeds.as_ref().map(Vec::len))
             && none(self.components.as_ref().map(Vec::len))
+            && self.layout.is_none()
             && self.files.is_empty()
             && !matches!(self.reference, Some(Pointer::Forward(_)))
     }
+}
+
+/// [`draft`] for a change of the message `id`, which stays a layout once it is one.
+pub(crate) async fn change(
+    view: &View,
+    (channel, id): (ChannelId, MessageId),
+    mut body: MessageBody,
+    files: Vec<Uploaded>,
+) -> Answer<Draft> {
+    let was_layout = view.extras_of(id).await?.flags & FLAG_COMPONENTS_V2 != 0;
+    let says_more = body.components.is_some()
+        || body.content.is_some()
+        || body.embeds.is_some()
+        || body.embed.is_some();
+    if was_layout && says_more {
+        body.flags = Some(body.flags.unwrap_or(0) | FLAG_COMPONENTS_V2);
+    }
+    let own = match body.has_flag(FLAG_COMPONENTS_V2) {
+        true => view.own_files(channel, id).await?,
+        false => OwnFiles::default(),
+    };
+    made(view, channel, body, (files, own)).await
 }
 
 /// Reads `body` for `channel`, with the files that came with it already uploaded.
 pub(crate) async fn draft(
     view: &View,
     channel: ChannelId,
-    mut body: MessageBody,
+    body: MessageBody,
     files: Vec<Uploaded>,
 ) -> Answer<Draft> {
+    let own = OwnFiles::uploaded(&files);
+    made(view, channel, body, (files, own)).await
+}
+
+async fn made(
+    view: &View,
+    channel: ChannelId,
+    mut body: MessageBody,
+    (files, own): (Vec<Uploaded>, OwnFiles),
+) -> Answer<Draft> {
     let mut wrong = FieldErrors::default();
-    let mut embeds = body.take_embeds();
+    let embeds = body.take_embeds();
     let layout = body.has_flag(FLAG_COMPONENTS_V2);
     check(&body, embeds.as_deref(), layout, &mut wrong);
     wrong.done()?;
@@ -92,21 +131,36 @@ pub(crate) async fn draft(
     draft.keep = files::describe(&mut draft.extras, &files, body.attachments.as_deref());
     draft.files = files;
 
-    let mut content = body.content.take();
+    let content = body.content.take();
     let mut rows = body.components.take();
-    if layout && let Some(sent) = rows.take() {
-        let flat = layout::flatten(&sent);
-        draft.extras.layout = sent;
-        content = Some(flat.text);
-        embeds = Some(flat.pictures);
-        rows = Some(flat.rows);
-    }
     let allowed = body.allowed_mentions.as_ref();
+    let emoji = components::emoji_for(view, rows.as_deref().unwrap_or_default()).await?;
+    if layout {
+        let mut sent = rows.take().unwrap_or_default();
+        let maker = layout::Maker {
+            view,
+            names: &native_names(view, &layout::texts(&sent)).await?,
+            allowed,
+            files: &own,
+            emoji: &emoji,
+        };
+        if !sent.is_empty() {
+            let pieces = maker.layout(&mut sent, &mut draft.extras).await?;
+            let spelled_out = flatten(&pieces).text;
+            draft.extras.keep_text(&spelled_out, &spelled_out);
+            draft.extras.layout = sent;
+            draft.layout = Some(pieces);
+        }
+        if let Some(reference) = &body.message_reference {
+            draft.reference = pointer(view, channel, reference, allowed).await?;
+        }
+        return Ok(draft);
+    }
     let names = names_for(view, content.as_deref(), embeds.as_deref()).await?;
     if let Some(sent) = content {
         let native = with_standard_emoji(&to_native(&sent, &names, allowed));
         let back = view.names_in(std::iter::once(native.as_str())).await?;
-        if layout || to_discord(&native, &back) != sent {
+        if to_discord(&native, &back) != sent {
             draft.extras.keep_text(&sent, &native);
         }
         draft.content = Some(native);
@@ -117,7 +171,8 @@ pub(crate) async fn draft(
         draft.extras.embeds = kept;
     }
     if let Some(sent) = rows {
-        draft.components = Some(components::to_rows(view, sent, &mut draft.extras).await?);
+        draft.components =
+            Some(components::to_rows(view, sent, (&emoji, &mut draft.extras)).await?);
     }
     if let Some(reference) = &body.message_reference {
         draft.reference = pointer(view, channel, reference, allowed).await?;
@@ -135,11 +190,15 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
         let said = "This server does not take polls from bots yet.";
         wrong.add("poll", "BASE_TYPE_BAD_VALUE", said);
     }
-    let old_fields = !embeds.is_empty() || body.content.as_ref().is_some_and(|c| !c.is_empty());
-    if layout && old_fields {
-        let said = "The 'content' and 'embeds' fields cannot be used when using MessageFlags.IS_COMPONENTS_V2";
-        let code = "MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2";
-        wrong.add("", code, said);
+    let has_text = body.content.as_ref().is_some_and(|c| !c.is_empty());
+    for (field, used) in [("content", has_text), ("embeds", !embeds.is_empty())] {
+        if layout && used {
+            let said = format!(
+                "The '{field}' field cannot be used when using MessageFlags.IS_COMPONENTS_V2"
+            );
+            let code = "MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2";
+            wrong.add(field, code, said);
+        }
     }
     embeds::check(embeds, wrong);
     if let Some(components) = body.components.as_deref() {
@@ -163,7 +222,7 @@ async fn names_for(
     native_names(view, &texts).await
 }
 
-async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<NativeNames> {
+pub(crate) async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<NativeNames> {
     let mut names = NativeNames::default();
     let ids = view.ids();
     for (_, token) in texts.iter().flat_map(|text| scan_discord(text)) {

@@ -24,7 +24,7 @@ use super::participant::Participant;
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{CommandRun, Interaction, InteractionInput, InteractionKind, now_ms};
+use crate::store::{Interaction, InteractionInput, InteractionKind, now_ms};
 
 mod discovery;
 mod offers;
@@ -113,8 +113,12 @@ struct RunRequest {
     /// The person or message a context menu command was used on.
     #[serde(default)]
     target_id: Option<String>,
+    /// Whether this client can draw every kind of form field.
+    #[serde(default)]
+    rich_forms: bool,
 }
 
+/// Hands a command to its bot as one interaction, once however often it is sent.
 async fn run(
     Participant(ctx): Participant<INTERACTION>,
     Path((channel_id, command_id)): Path<(String, String)>,
@@ -140,7 +144,18 @@ async fn run(
         }
         _ => return Err(ApiError::BadRequest("target_id does not fit this command")),
     }
-    start(&state, (ctx.user_id, channel_id, id), &offer, run).await
+    reachable(&state, &offer)?;
+    let display_name = name_of(&state, ctx.user_id).await?;
+    let place = (ctx.user_id, channel_id, id);
+    let fresh = Interaction {
+        rich_forms: req.rich_forms,
+        ..interaction(&offer, place, InteractionKind::Command)
+    };
+    let input = InteractionInput {
+        command: Some(run),
+        ..InteractionInput::default()
+    };
+    record_and_publish(&state, fresh, display_name, input).await
 }
 
 fn refused(said: slimm_discord::command::Refused) -> ApiError {
@@ -164,23 +179,6 @@ fn reachable(state: &AppState, offer: &Offer) -> Result<(), ApiError> {
     })
 }
 
-/// Hands a command to its bot as one interaction, once however often it is sent.
-async fn start(
-    state: &AppState,
-    (person, channel_id, id): (UserId, ChannelId, InteractionId),
-    offer: &Offer,
-    run: CommandRun,
-) -> Result<Json<InteractionDto>, ApiError> {
-    reachable(state, offer)?;
-    let display_name = name_of(state, person).await?;
-    let fresh = interaction(offer, (person, channel_id, id), InteractionKind::Command);
-    let input = InteractionInput {
-        command: Some(run),
-        ..InteractionInput::default()
-    };
-    record_and_publish(state, fresh, display_name, input).await
-}
-
 fn interaction(
     offer: &Offer,
     (clicker_id, channel_id, id): (UserId, ChannelId, InteractionId),
@@ -198,6 +196,8 @@ fn interaction(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
+        rich_forms: false,
+        command_kind: Some(offer.command.kind),
     }
 }
 

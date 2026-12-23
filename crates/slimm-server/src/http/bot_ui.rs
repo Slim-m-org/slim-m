@@ -256,6 +256,8 @@ async fn perform_use(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
+        rich_forms: false,
+        command_kind: None,
     };
     record_and_publish(state, fresh, display_name, InteractionInput::default()).await
 }

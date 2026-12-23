@@ -3,7 +3,7 @@
 
 use slimm_discord::component::{
     BUTTON, Component, STRING_SELECT, STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY,
-    SelectOption, numbered,
+    STYLE_SUCCESS, SelectOption, numbered,
 };
 
 use crate::components::select::Select;
@@ -11,10 +11,7 @@ use crate::components::{Button, ButtonStyle, ComponentRow};
 use crate::discord::extras::{ControlExtra, Extras};
 
 /// The stored rows with styles, emoji and menu kinds put back in.
-pub(super) fn components(rows: Vec<ComponentRow>, extras: &Extras, text: &str) -> Vec<Component> {
-    if !extras.layout.is_empty() && extras.text_of(text).is_some() {
-        return numbered(extras.layout.clone());
-    }
+pub(super) fn components(rows: Vec<ComponentRow>, extras: &Extras) -> Vec<Component> {
     let rows = rows.into_iter().map(|row| {
         let menu = row.select.map(|select| menu(select, extras));
         let buttons = row.buttons.into_iter().map(|one| button(one, extras));
@@ -36,6 +33,7 @@ fn button(button: Button, extras: &Extras) -> Component {
     let native = match button.style {
         ButtonStyle::Primary => STYLE_PRIMARY,
         ButtonStyle::Secondary => STYLE_SECONDARY,
+        ButtonStyle::Success => STYLE_SUCCESS,
         ButtonStyle::Danger => STYLE_DANGER,
         ButtonStyle::Link => STYLE_LINK,
     };

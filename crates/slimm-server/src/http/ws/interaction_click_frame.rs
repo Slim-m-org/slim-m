@@ -29,6 +29,10 @@ pub(super) struct InteractionClickFrame {
     /// A submitted form's answers by field `custom_id`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     fields: BTreeMap<String, String>,
+    /// What was chosen in a submitted form, by field `custom_id`: option values, or the ids
+    /// of people, roles and channels.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    choices: BTreeMap<String, Vec<String>>,
     /// The press the form was opened on, on a submitted form.
     #[serde(skip_serializing_if = "Option::is_none")]
     origin_interaction_id: Option<String>,
@@ -52,6 +56,7 @@ impl InteractionClickFrame {
             created_at: interaction.created_at,
             values: input.values.clone(),
             fields: input.fields.clone(),
+            choices: input.choices.clone(),
             origin_interaction_id: input.origin_id.map(|id| id.to_string()),
         }
     }

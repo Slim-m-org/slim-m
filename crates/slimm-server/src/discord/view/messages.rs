@@ -222,11 +222,7 @@ impl View {
             attachments: files,
             reactions: self.reactions(message).await?,
             pinned: page.pinned.contains(&id),
-            components: super::components::components(
-                message.components.clone(),
-                &extras,
-                &message.content,
-            ),
+            components: super::components::components(message.components.clone(), &extras),
             flags: extras.flags,
             poll: message.poll.as_ref().map(super::polls::poll),
             nonce: extras.nonce.clone(),
@@ -237,7 +233,15 @@ impl View {
         };
         if wire.flags & FLAG_COMPONENTS_V2 != 0 {
             match extras.text_of(&message.content) {
-                Some(_) => wire.embeds.clear(),
+                Some(_) => {
+                    wire.embeds.clear();
+                    wire.content.clear();
+                    wire.components =
+                        super::layout::received(extras.layout.clone(), &wire.attachments);
+                    let placed = super::layout::placed(&extras.layout);
+                    wire.attachments
+                        .retain(|file| !placed.contains(&file.filename));
+                }
                 None => wire.flags &= !FLAG_COMPONENTS_V2,
             }
         }

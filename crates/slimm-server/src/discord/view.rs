@@ -25,6 +25,7 @@ mod components;
 mod embeds;
 mod emoji;
 mod guild;
+mod layout;
 mod messages;
 mod people;
 mod places;

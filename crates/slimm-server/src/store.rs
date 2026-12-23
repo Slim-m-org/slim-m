@@ -75,8 +75,9 @@ mod sealed_secrets;
 mod soundboard;
 mod trial_accounts;
 use messages::{
-    message_embeds, message_forwards, message_history, message_module_origins, message_ops,
-    message_retention, message_search, message_search_filters, messages_bulk,
+    message_command_causes, message_embeds, message_forwards, message_history,
+    message_module_origins, message_ops, message_retention, message_search, message_search_filters,
+    messages_bulk,
 };
 mod models;
 mod moderation_audit;
@@ -269,6 +270,7 @@ pub use login_throttle::{
 pub use lost_blobs::LedgerReconcile;
 pub use media_compression::{MediaCompression, MediaCompressionUpdate, default_extensions};
 pub use member_gate::{JoinGate, MAX_RULES_CHARS, MemberGate};
+pub use message_command_causes::CommandCause;
 pub use message_embeds::{Embed, EmbedField, NewEmbed, NewEmbedField};
 pub use message_forwards::{ForwardOrigin, ForwardSource, ForwardSummary};
 pub use message_history::{MAX_EDIT_REVISIONS, MessageRevision};

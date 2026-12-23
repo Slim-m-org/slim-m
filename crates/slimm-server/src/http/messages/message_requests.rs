@@ -4,6 +4,7 @@
 use serde::Deserialize;
 
 use super::embeds;
+use crate::components::layout::Piece;
 
 #[derive(Deserialize)]
 pub(super) struct SendRequest {
@@ -43,6 +44,17 @@ pub(super) struct SendRequest {
     /// Buttons, honoured only from a bot; see decision 0039.
     #[serde(default)]
     pub(super) components: Vec<crate::components::ComponentRow>,
+    /// The whole message as a layout, from a bot, instead of `content`, `embeds` and
+    /// `components`; see [`super::message_layouts`].
+    #[serde(default)]
+    pub(super) layout: Option<Vec<Piece>>,
+    /// The press or command this message answers. Its person stops waiting, and for a
+    /// command everybody sees who ran it.
+    #[serde(default)]
+    pub(super) interaction_id: Option<String>,
+    /// Whether this client can draw every kind of form field, should the text be a command.
+    #[serde(default)]
+    pub(super) rich_forms: bool,
     /// The member whose words a bot is re-posting, so a viewer who blocked them
     /// does not see the repost. Honoured only from a bot; discarded otherwise.
     #[serde(default)]
@@ -56,6 +68,10 @@ pub(super) struct EditRequest {
     /// that wrote it; see [`embeds::honored_for_edit`].
     #[serde(default)]
     pub(super) embeds: Option<Vec<embeds::RawEmbed>>,
+    /// The whole new message as a layout, from the bot that wrote it; `content` is then
+    /// empty and `embeds` absent. An edit without one makes it an ordinary message.
+    #[serde(default)]
+    pub(super) layout: Option<Vec<Piece>>,
 }
 
 #[derive(Deserialize)]

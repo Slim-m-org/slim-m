@@ -11,8 +11,10 @@ use super::super::apps::AppSurfaceDto;
 use super::super::embeds::EmbedDto;
 use super::super::polls::PollDto;
 use super::message_forwards::ForwardedDto;
+use super::message_layouts::PieceDto;
 use crate::store::{
-    AttachmentSummary, CallRecord as StoreCallRecord, Message, MessageRevision, ModuleOrigin,
+    AttachmentSummary, CallRecord as StoreCallRecord, CommandCause, Message, MessageRevision,
+    ModuleOrigin,
 };
 
 /// Which module posted a message; see [`MessageDto::via_module`].
@@ -30,6 +32,26 @@ impl From<ModuleOrigin> for ViaModuleDto {
             id: origin.module_id,
             name: origin.module_name,
             background: origin.background,
+        }
+    }
+}
+
+/// Who ran the command a bot's message answers; see [`MessageDto::via_command`].
+#[derive(Serialize, Clone)]
+pub(crate) struct ViaCommandDto {
+    name: String,
+    kind: String,
+    user_id: String,
+    display_name: String,
+}
+
+impl From<CommandCause> for ViaCommandDto {
+    fn from(cause: CommandCause) -> Self {
+        Self {
+            name: cause.name,
+            kind: cause.kind,
+            user_id: cause.user_id.to_string(),
+            display_name: cause.display_name,
         }
     }
 }
@@ -177,6 +199,13 @@ pub(crate) struct MessageDto {
     /// Buttons a bot attached; see decision 0039. A bot may replace them.
     #[serde(default)]
     pub(crate) components: Vec<crate::components::ComponentRow>,
+    /// The message as its bot laid it out; a client that draws it shows no `content`,
+    /// `embeds` or `components`. Set by the read enrichment and the live frames.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) layout: Option<Vec<PieceDto>>,
+    /// The command this message answers, for the line above it. Set like `layout`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) via_command: Option<ViaCommandDto>,
     /// The message is not in the channel: it was deleted since it was first sent, or its text
     /// was a command and went to a bot. Only ever set on the answer to a send.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -360,6 +389,8 @@ impl From<Message> for MessageDto {
             via_module: None,
             repost_of_author_id: None,
             components: Vec::new(),
+            layout: None,
+            via_command: None,
             deleted: false,
         }
     }

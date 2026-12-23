@@ -22,14 +22,17 @@ use super::interactions::require_live_bot;
 use super::interactions::{InteractionDto, answer, own_interaction, record_and_publish};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use crate::components::form::{self, Form};
+use crate::components::form::{self, Answers, FieldKind, Form, FormField};
 use crate::hub::Event;
-use crate::ids::{ChannelId, InteractionId};
+use crate::ids::{ChannelId, InteractionId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{Interaction, InteractionInput, InteractionKind, SubmissionClaim, now_ms};
 
 /// Both bodies are a few short fields; refused well before axum's 2 MB default.
 const BODY_LIMIT: usize = 64 * 1024;
+
+/// The bot can still ask in another way, so it is told apart from a form that is wrong.
+pub(crate) const FORM_NEEDS_NEWER_APP: &str = "form_needs_newer_app";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -56,6 +59,13 @@ async fn open(
     let id = InteractionId(parse_uuid(&interaction_id)?);
     form::validate(&mut form, is_hidden_char).map_err(ApiError::BadRequest)?;
     let interaction = own_interaction(&state, ctx.user_id, channel_id, id).await?;
+    if form.needs_rich_app() && !interaction.rich_forms {
+        return Err(ApiError::Coded {
+            status: StatusCode::CONFLICT,
+            message: "this member's app can only show text fields in a form",
+            code: FORM_NEEDS_NEWER_APP,
+        });
+    }
     if !state.store.set_interaction_form(id, &form).await? {
         // A retry of an open whose reply was lost finishes the job instead of failing.
         let same = state.store.interaction_form(id).await?.as_ref() == Some(&form);
@@ -74,12 +84,44 @@ async fn open(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Whether `id` names what `field` asks for, and `person` may know of it.
+async fn can_be_picked(
+    state: &AppState,
+    person: UserId,
+    field: &FormField,
+    id: &str,
+) -> Result<bool, ApiError> {
+    let store = &state.store;
+    let id = parse_uuid(id)?;
+    let kind = field.kind;
+    if matches!(kind, FieldKind::Person | FieldKind::PersonOrRole)
+        && store.is_member(UserId(id)).await?
+    {
+        return Ok(true);
+    }
+    if matches!(kind, FieldKind::Role | FieldKind::PersonOrRole) {
+        let roles = store.list_roles().await?;
+        return Ok(roles.iter().any(|role| role.id.0 == id));
+    }
+    let channel = ChannelId(id);
+    let sees = Permissions::VIEW_CHANNEL;
+    if kind != FieldKind::Channel || !store.has_permission(person, channel, sees).await? {
+        return Ok(false);
+    }
+    let kinds = &field.channel_kinds;
+    let found = store.channel(channel).await?;
+    Ok(found.is_some_and(|found| kinds.is_empty() || kinds.contains(&found.kind)))
+}
+
 #[derive(Deserialize)]
 struct SubmitRequest {
     /// Chosen by the client, so a retried submission is the same one.
     id: String,
     #[serde(default)]
     fields: BTreeMap<String, String>,
+    /// What was chosen in the fields that are not typed in, by their `custom_id`.
+    #[serde(default)]
+    choices: BTreeMap<String, Vec<String>>,
 }
 
 /// The member sends their answers to the form the bot opened for them. Any
@@ -110,9 +152,23 @@ async fn submit(
         .ok_or(GONE)?;
     let form = state.store.interaction_form(origin_id).await?.ok_or(GONE)?;
     require_live_bot(&state, origin.bot_id, channel_id).await?;
-    let fields = form
-        .check_answers(req.fields, is_hidden_char)
+    let given = Answers {
+        fields: req.fields,
+        choices: req.choices,
+    };
+    let answers = form
+        .check_answers(given, is_hidden_char)
         .map_err(ApiError::BadRequest)?;
+    for field in form.fields.iter().filter(|field| field.kind.is_picked()) {
+        let picked = answers.choices.get(&field.custom_id);
+        for id in picked.into_iter().flatten() {
+            if !can_be_picked(&state, ctx.user_id, field, id).await? {
+                return Err(ApiError::BadRequest(
+                    "a choice is not one this field offers",
+                ));
+            }
+        }
+    }
     let display_name = state
         .store
         .user_profile(ctx.user_id)
@@ -131,10 +187,12 @@ async fn submit(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
+        rich_forms: false,
+        command_kind: None,
     };
     match state
         .store
-        .claim_form_submission(origin_id, id, &fields)
+        .claim_form_submission(origin_id, id, &answers)
         .await?
     {
         SubmissionClaim::Taken => {
@@ -143,7 +201,8 @@ async fn submit(
         SubmissionClaim::Fresh | SubmissionClaim::Replay => {}
     }
     let input = InteractionInput {
-        fields,
+        fields: answers.fields,
+        choices: answers.choices,
         origin_id: Some(origin_id),
         ..InteractionInput::default()
     };

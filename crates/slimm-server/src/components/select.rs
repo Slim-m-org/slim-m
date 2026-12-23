@@ -21,6 +21,24 @@ pub struct SelectOption {
     pub description: Option<String>,
 }
 
+/// Checks a list of 1 to 25 options, no value twice, and trims its texts.
+pub(super) fn validate_options(
+    options: &mut [SelectOption],
+    hidden: fn(char) -> bool,
+) -> Result<(), &'static str> {
+    if options.is_empty() || options.len() > MAX_OPTIONS {
+        return Err("a select needs 1 to 25 options");
+    }
+    let mut values = std::collections::HashSet::new();
+    for option in options {
+        validate_option(option, hidden)?;
+        if !values.insert(option.value.clone()) {
+            return Err("select option values must be unique");
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Select {
     pub custom_id: String,
@@ -49,16 +67,7 @@ pub(super) fn validate(select: &mut Select, hidden: fn(char) -> bool) -> Result<
             return Err("a select placeholder cannot hold control or invisible characters");
         }
     }
-    if select.options.is_empty() || select.options.len() > MAX_OPTIONS {
-        return Err("a select needs 1 to 25 options");
-    }
-    let mut values = std::collections::HashSet::new();
-    for option in &mut select.options {
-        validate_option(option, hidden)?;
-        if !values.insert(option.value.clone()) {
-            return Err("select option values must be unique");
-        }
-    }
+    validate_options(&mut select.options, hidden)?;
     let choices = select.options.len();
     if select.max_values == 0 || usize::from(select.max_values) > choices {
         return Err("max_values must be between 1 and the number of options");

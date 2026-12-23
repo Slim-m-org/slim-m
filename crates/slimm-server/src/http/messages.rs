@@ -45,6 +45,7 @@ pub(super) mod message_forwards;
 pub(super) mod message_get;
 pub(super) mod message_history;
 mod message_kind;
+pub(super) mod message_layouts;
 pub(super) mod message_mentions;
 mod message_reposts;
 pub(super) mod message_requests;
@@ -255,7 +256,11 @@ async fn edit(
 
     // Built before the text changes, so a refused embed leaves the edit undone rather than half done.
     let mut replacement = embeds::honored_for_edit(&state, ctx.user_id, req.embeds).await?;
-    let carries_more = forwarded.is_some()
+    let is_alone = req.content.is_empty() && replacement.is_none();
+    let mut layout =
+        message_layouts::honored_for_edit(&state, &message, req.layout, is_alone).await?;
+    let carries_more = layout.is_some()
+        || forwarded.is_some()
         || self::message_kind::stands_without_text(
             &state,
             ctx.user_id,
@@ -277,11 +282,19 @@ async fn edit(
         .as_mut()
         .map(|list| embeds::text_fields(list))
         .unwrap_or_default();
+    if let Some(layout) = &mut layout {
+        fields.extend(message_layouts::text_fields(layout));
+    }
     let intercepted = guard_write(&state, &draft, &mut fields).await?;
-    let content = intercepted.text(content);
+    let relaid = message_layouts::replace(&state, message_id, layout).await?;
+    let mut content = std::borrow::Cow::Borrowed(intercepted.text(content));
+    if let Some(spread) = relaid.as_ref().and_then(|new| new.spread.as_ref()) {
+        content = spread.content.as_str().into();
+        replacement = Some(spread.embeds.clone());
+    }
     let updated = match state
         .store
-        .edit_message(message_id, content, ctx.user_id)
+        .edit_message(message_id, &content, ctx.user_id)
         .await?
     {
         Edited::Gone => return Err(ApiError::NotFound("message not found")),
@@ -329,5 +342,8 @@ async fn edit(
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
     dto.embeds =
         embeds::after_edit(&state, channel_id, message_id, ctx.user_id, replacement).await?;
+    if let Some(new) = relaid {
+        message_layouts::announce(&state, (channel_id, message_id), &mut dto, new).await?;
+    }
     Ok(Json(dto))
 }

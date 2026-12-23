@@ -22,7 +22,7 @@ A 404 there reads as "This server cannot copy from Discord yet", unless a copy w
 
 ## Claim codes
 
-A proposal: whether they exist at all is the owner's open decision, and the server has no routes for them.
+The owner approved them on 2026-12-22; this section is the contract the server's routes are built to.
 The app hides both ends until `capabilities` in `GET /version` holds `discord_claim_codes`.
 
 They are for somebody who cannot link their Discord account, or for a server without Discord sign-in.

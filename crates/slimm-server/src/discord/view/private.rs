@@ -7,6 +7,7 @@ use slimm_discord::message::{FLAG_EPHEMERAL, Message as WireMessage};
 use slimm_discord::text::NativeNames;
 
 use super::View;
+use crate::discord::compose::OwnFiles;
 use crate::discord::extras::Extras;
 use crate::discord::native::dto::Message;
 use crate::ids::{ChannelId, MessageId};
@@ -28,6 +29,27 @@ impl View {
             }
         }
         Ok(None)
+    }
+
+    /// The files of a message this bot sent, for a new layout of it.
+    pub(crate) async fn own_files(
+        &self,
+        channel: ChannelId,
+        id: MessageId,
+    ) -> anyhow::Result<OwnFiles> {
+        if let Some(held) = self.held(id) {
+            let files = held.message.attachments.iter();
+            let files = files.map(|f| (f.id.as_str(), f.filename.as_str(), f.spoiler));
+            return Ok(OwnFiles::of_sent(id.0, files));
+        }
+        let message = self.read_message(channel.0, id.0).await?;
+        let files = message
+            .map(|message| message.attachments)
+            .unwrap_or_default();
+        let files = files
+            .iter()
+            .map(|f| (f.id.as_str(), f.filename.as_str(), f.spoiler));
+        Ok(OwnFiles::of_sent(id.0, files))
     }
 
     /// Its embeds, in the form the native route takes them back in.

@@ -54,17 +54,15 @@ The code is `client/packages/app/lib/src/features/app_commands/`.
 }
 ```
 
-## What the client shows once the server sends it
-
-The app reads these fields already; until they are in the message it draws what it did before.
+## What an answer shows of its command
 
 - `via_command` on a message, `{ "name", "kind", "user_id", "display_name" }`, for "name used /command" above an answer.
   `kind` is `chat`, `user` or `message`; the two last are shown without a slash.
-  Bots receive the same facts in `interaction_metadata`.
+  The server writes it down when a bot answers its own interaction (`interaction_id` on the send) and checks that it is, so no bot can put a command in somebody's mouth.
+  It is for people to see; bots get `interaction_metadata` as before.
   A private answer needs nothing: the app remembers the commands it ran, by the id the answer names.
-- `style: "success"` on a button, for Discord's green ones, which arrive as `primary` today.
+- `style: "success"` on a button, for Discord's green ones.
 - `emoji` on a button, the name of a custom emoji beside or instead of the label.
-  Today a picture alone arrives as the label `:name:`, which the app draws as the picture, and one beside words is lost.
 
 ## Known gaps on the client side
 
@@ -79,74 +77,78 @@ The app reads these fields already; until they are in the message it draws what 
 Some bots send a message as a layout instead of a text with embeds.
 12 of the 40 bots looked at do, among them ticket and music bots.
 
-### What a person sees today
+### On the wire
 
-The server flattens the layout, in reading order: all texts become the message's text, pictures become picture embeds below it, and buttons and menus become rows at the bottom.
-Everything can be read and pressed, but what belongs together is torn apart: a button beside a text ends up under the whole message, the coloured frame and the dividers are gone, and there are at most five rows of controls.
-A picture that the bot uploaded with the message is shown among the attachments, not at its place.
-The bot reads its own message back as it sent it.
+Only a bot can send a `layout`: a list of pieces, in the order they are read, with `content`, `embeds` and `components` left empty.
+The server fills those three itself from the layout, so an older client, search, notifications and replies show the same words, pictures and controls, and a layout cannot say something else to a new client than to an old one.
+A text behind a spoiler is one there too, so a notification does not give it away, and a picture behind one is left out.
+A message keeps its layout in a table of its own (`message_layouts`), beside the flat form.
 
-### What the server has to send for it
-
-Nothing yet: the native message has no field for a layout.
-Proposal: an optional `layout` on the message, a list of the pieces below, with people, channels, roles and emoji already in the native spelling, and controls in the shape that `components` has today.
-Text, embeds and rows stay filled as now, so that an older client, search, notifications and replies need no change.
-A client that knows `layout` draws it instead of the text, the embeds and the rows.
-Server and client are done together, in one change with its own entry in `schema/openapi.yaml`.
-
-### What the app must draw
-
-| Type | Piece | How it looks |
+| Piece | Discord's type | Holds |
 | --- | --- | --- |
-| 10 | text | A block of message text with the usual Markdown. Blocks stand below each other with the space between paragraphs. |
-| 9 | section | One to three texts on the left, and one thing on the right at the top: a picture (11) or a button (2). In a narrow window the picture stays on the right and gets smaller; a button goes below the texts. |
-| 11 | small picture | About 80 by 80, cropped to fill, rounded like an attachment. It opens like any picture. `description` is its text for screen readers. |
-| 12 | gallery | One to ten pictures or videos in the grid that several attachments already use. Each has a `description` and may be a spoiler. |
-| 13 | file | One attachment of the message, drawn as the usual file row at this place, and then not a second time below the message. |
-| 14 | divider | Space above and below, small (1) or large (2), with a thin line unless `divider` is false. |
-| 17 | container | A frame on the raised surface with the other pieces inside, at most as wide as an embed. `accent_color` is a bar at its left edge like that of an embed; without it there is no bar. `spoiler` hides all of it until it is clicked. |
-| 1 | row | Buttons or one menu, as today, at its place in the layout. |
+| `text` | 10 | message text |
+| `section` | 9, with 11 or 2 beside it | one to three texts, and a `thumbnail` or a `button` |
+| `gallery` | 12 | one to ten pictures |
+| `file` | 13 | one of the message's own files |
+| `divider` | 14 | `line` and `large` |
+| `container` | 17 | other pieces, but no container; `accent` and `spoiler` |
+| `row` | 1 | buttons, or one menu |
 
-- A container holds rows, texts, sections, galleries, dividers and files, never another container.
-- A message has at most 40 pieces, counted with those inside others, and 4000 characters of text in all of them.
-- An unknown type is left out, and the rest is drawn.
-- Pictures from other servers go through the same path as embed pictures, so that no reader's address reaches the other server.
-- Pressing works as today: the control's `custom_id` goes to the server, and pending and disabled look the same inside a container.
-- "Copy text" and quoting a message take the texts in reading order.
-- An edit can replace the whole layout, which music panels do every few seconds. A picture that stays the same must not flicker, and the message must not jump while it is read.
+- A message has at most 40 pieces, counted with those inside others, 4000 characters in all its texts, and 40 pictures.
+- A picture is one of the message's own files (`attachment_id`) or one elsewhere.
+  A client only gets a token for the latter (`image_token`), so no reader's address reaches the other server, and one the server would not load comes without a token.
+- An edit replaces the whole layout; an edit without one takes it away.
+  The `message.components` frame carries the new layout with the new controls.
+- An answer that only one person sees takes a layout too.
+- The bot reads back what it sent, with the numbers and defaults Discord adds.
+  Once a message is laid out, Discord never lets it become plain text again, and neither does the compatible API.
+
+### What the app draws
+
+- A client that knows layouts draws one instead of the text, the embeds and the rows.
+  If any piece is of a kind it does not know, it draws the flat form, which says all of it.
+- Text is ordinary message text: a link shows where it leads, a link button has its host below it, and a name is only a mention where it names somebody.
+- A section keeps its picture (80 by 80) on the right; a button goes below the texts where the column is narrower than 300.
+- A gallery is a grid of two or three columns that shows all its pictures.
+- A file is a file row at its place and is not listed a second time below the message.
+- A container is a frame like that of an embed, with the bar at its left edge only where it has an `accent`.
+- Never more than 40 pieces and ten pictures in a gallery are drawn, whatever a server sends.
+- Copying and quoting take the flat text, which is in reading order.
+
+### Not there
+
+- A picture from elsewhere does not open in the viewer, as in an embed.
+- Webhooks cannot send layouts.
+- An older client shows a message's own picture openly although the layout covers it, unless the bot named the file `SPOILER_`.
+- A menu of people, roles or channels on a message offers the first 25; the ones in a form offer all.
 
 ## Forms with more than text fields
 
 7 of the 40 bots wrap their fields in labels (18), and some of those put something else than a text field inside; 2 use the newest kinds.
 
-### What a person sees today
+### On the wire
 
-A label with a text field works: its label is the field's label, and its description is shown as the placeholder when there is none.
-Plain text between the fields is left out.
-A form with anything else in it is refused as a whole; the bot gets an error that names the field (`This server only shows text inputs in a modal.`), and no form opens for the person.
+A field has a `kind`; without one it is a text field.
+A client says `rich_forms: true` when it presses, runs a command or sends a message that starts one.
+Without that the server refuses to open a form an older client would show wrongly, with the code `form_needs_newer_app`, and the bot can still answer in another way.
+What is typed or ticked goes back in `fields`, what is picked in `choices`.
+The server checks each answer against the form, and that a person, role or channel exists and may be picked.
 
-### What the server has to send for it
-
-The native form holds only text fields, and its answers are one text for each field.
-Proposal: a `kind` on `BotFormField` (absent means text), with `options`, `min_values` and `max_values` as a menu on a message has them and a `description` of its own, and answers that may be a list of texts as well as one text.
-An older client would show an empty text field for such a control, so the client has to say that it can draw them; without that the server refuses the form as today.
-
-### What the app must draw
-
-Each field is its label, the description in small text below it, and then the control.
-
-| Type | Control | How it looks | Answer |
+| Kind | Discord's type | How it looks | Answer |
 | --- | --- | --- | --- |
-| 4 | text | As today. | the text |
-| 3 | menu of up to 25 texts | The menu of a message, at full width. With `max_values` over 1 it stays open and shows a tick at each choice. | the chosen values |
-| 5, 6, 7, 8 | person, role, both, channel | A search field with the results below it, like the member search, and the chosen ones as chips. `default_values` are chosen at the start, `channel_types` limits the channels. | their ids |
-| 19 | files | The attachment picker with the chosen files as rows, up to `max_values` (at most 10). `file_types` limits what can be picked. | the uploaded files |
-| 21 | one of two to ten | Radio buttons, with an optional description for each. | the chosen value, or nothing |
-| 22 | any of one to ten | Checkboxes, with `min_values` and `max_values`. | the chosen values |
-| 23 | yes or no | One checkbox beside the label. | true or false |
-| 10 | text between the fields | Message text, with no answer. | none |
+| `text` | 4 | a text field | `fields`: the text |
+| `select` | 3 | a search field with the options below it; what is chosen stands above | `choices`: the values |
+| `person`, `role`, `person_or_role`, `channel` | 5, 6, 7, 8 | the same, with the pickers of a command | `choices`: ids |
+| `radio` | 21 | every option in a list, one ticked | `choices`: the value |
+| `checkboxes` | 22 | every option in a list, several ticked | `choices`: the values |
+| `checkbox` | 23 | a switch beside the label | `fields`: `true` or `false` |
+| `note` | 10 | message text | none |
 
-- `required` is true when it is absent. "Send" stays off until every required field is filled and each choice has at least `min_values`.
-- What was entered stays when the form is refused, and the reason stands at the field.
-- Five fields are the most, so the dialog scrolls in a small window and "Send" stays visible.
-- Order of work, by use: menus of texts, then people, roles and channels, then the rest.
+- The form can be sent once every required field is filled and each choice has at least `min_values`.
+- What was entered stays when sending fails.
+- The lists open inside the form, never as a second dialog over it.
+
+### Not there
+
+- Asking for files (19) is refused, naming the field.
+- A role is only offered if somebody holds it, since only a role manager may read the whole list.

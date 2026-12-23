@@ -14,6 +14,7 @@ use super::fault::{Answer, OrUnknown};
 use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
+use crate::components::layout;
 use crate::ids::{ChannelId, MessageId};
 
 /// A bot at work: how it acts, and how it sees.
@@ -51,6 +52,8 @@ impl Bot<'_> {
             "reply_to_id": reply,
             "mention_reply": ping,
             "forwarded_from_id": forward,
+            "layout": draft.layout,
+            "interaction_id": draft.press.map(|press| press.0),
         });
         // Before the message, so the live event already finds it.
         let store = self.view.store();
@@ -92,12 +95,17 @@ impl Bot<'_> {
         let path = format!("/channels/{channel}/messages/{id}");
         let mut changed = Ok(());
         // First, so that a message losing its text still has the controls that stand in for it.
+        if let Some(layout) = &draft.layout {
+            let body = json!({"content": "", "layout": layout});
+            changed = self.native.done(Method::PATCH, &path, Some(&body)).await;
+        }
         if let Some(rows) = &draft.components {
             let body = json!({"components": rows, "interaction_id": press});
             let path = format!("{path}/components");
             changed = self.native.done(Method::PUT, &path, Some(&body)).await;
         }
-        if changed.is_ok() && (draft.named.content || draft.named.embeds) {
+        let texts = draft.named.content || draft.named.embeds;
+        if changed.is_ok() && texts && draft.layout.is_none() {
             let mut body = json!({"content": draft.content.as_ref().unwrap_or(&before.content)});
             if let Some(embeds) = draft.embeds {
                 body["embeds"] = Value::from(embeds);
@@ -122,8 +130,15 @@ impl Bot<'_> {
 /// A sent message's files cannot change natively, and saying so beats losing them silently.
 fn same_files(before: &Message, draft: &Draft) -> Answer<()> {
     let kept = draft.keep.as_ref().is_none_or(|keep| {
-        let held =
-            |file: &super::native::dto::Attachment| keep.contains(&file_id(before.id, &file.id));
+        // A bot does not see a file among the attachments that has its place in the layout.
+        let placed = draft
+            .layout
+            .as_deref()
+            .map(layout::files)
+            .unwrap_or_default();
+        let held = |file: &super::native::dto::Attachment| {
+            keep.contains(&file_id(before.id, &file.id)) || placed.contains(&file.id.as_str())
+        };
         before.attachments.iter().all(held)
     });
     if draft.files.is_empty() && kept {

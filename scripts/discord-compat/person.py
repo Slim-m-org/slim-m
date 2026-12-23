@@ -29,7 +29,11 @@ def call(method, path, body=None, token=None):
         with urllib.request.urlopen(request, timeout=20) as reply:
             text = reply.read()
     except urllib.error.HTTPError as error:
-        raise SystemExit(f"{method} {path}: {error.code} {error.read().decode()}") from error
+        said = error.read().decode()
+        if error.code == 429:
+            time.sleep(json.loads(said)["retry_after_seconds"])
+            return call(method, path, body, token)
+        raise SystemExit(f"{method} {path}: {error.code} {said}") from error
     return json.loads(text) if text else None
 
 
@@ -122,8 +126,8 @@ def main():
 
     try:
         check("connects, registers commands and does its opening round", lambda: bot.step("ready"))
-        check("sees six commands, three people or more and one pin", lambda: (
-            bot.step("commands") == 6 and (bot.step("members") or 0) >= 3 and (bot.step("pins") or 0) >= 1))
+        check("sees nine commands, three people or more and one pin", lambda: (
+            bot.step("commands") == 9 and (bot.step("members") or 0) >= 3 and (bot.step("pins") or 0) >= 1))
         card = check("a message of nothing but an embed and controls", lambda: next(
             (m for m in messages() if not m["content"] and m["embeds"] and m["components"]
              and m["author_id"] == made["bot"]["user_id"]), None))
@@ -155,6 +159,8 @@ def main():
         opened = new_id()
         call("POST", f"{base}/{offered['report']}/run", {"id": opened}, member)
         check("a form, filled in", lambda: submit(general, opened, member) and shows("Reported: a leak"))
+        layouts(check, shows, lambda name: run(f"{base}/{offered[name]}/run", member),
+                lambda opened, body: submit(general, opened, member, body), bot, press, me)
         write("/hand")
         time.sleep(2)
         check("a private answer stays out of the channel", lambda: not shows("Your hand"))
@@ -180,10 +186,45 @@ def main():
     sys.exit(0 if all(results) else 1)
 
 
-def submit(channel, opened, token, done=set()):
+def run(path, token):
+    """Runs a command the way an app that draws every form does."""
+    opened = new_id()
+    call("POST", path, {"id": opened, "rich_forms": True}, token)
+    return opened
+
+
+def layouts(check, shows, start, fill, bot, press, me):
+    """A laid-out message, pressed and redrawn, and two forms with fields that are not typed in."""
+    start("panel")
+    laid = check("a laid-out message", lambda: shows("Now playing"))
+    pieces = [one["type"] for one in laid.get("layout") or []]
+    check("each piece in its place", lambda: pieces == ["text", "container", "gallery", "file"])
+    inside = [one["type"] for one in laid["layout"][1]["pieces"]]
+    check("a frame with what is in it", lambda: inside == ["section", "divider", "section", "row", "row"])
+    check("its own files behind the pictures", lambda: len(laid["attachments"]) == 4
+          and laid["layout"][1]["pieces"][0]["thumbnail"]["attachment_id"]
+          and laid["layout"][3]["attachment_id"])
+    check("an older app sees the same words and controls", lambda: "Take the next round" in laid["content"]
+          and all(one in json.dumps(laid["components"]) for one in ("next", "stop", "speed")))
+    check("who ran the command", lambda: laid["via_command"]["user_id"] == me and laid["via_command"]["name"] == "panel")
+    check("the bot reads its layout back", lambda: bot.step("panel") == [10, 17, 12, 13])
+    press(laid["id"], "next")
+    check("a button beside a text redraws the layout", lambda: shows("Round 2, by member")
+          and len(shows("Round 2")["layout"]) == 4)
+    opened = start("survey")
+    picked = {"days": ["mon", "sun"], "with": [me], "size": ["l"]}
+    check("a form with every kind of field", lambda: fill(
+        opened, {"fields": {"why": "fun", "sure": "true"}, "choices": picked})
+        and shows("Survey: fun mon,sun member l true"))
+    asked = start("places")
+    check("a channel and ticks", lambda: fill(asked, {"fields": {}, "choices": {
+        "where": [laid["channel_id"]], "extras": ["music", "food"]}}) and shows("Places: general music,food"))
+
+
+def submit(channel, opened, token, body=None, done=set()):
     """Fills in the form once it is there; a form that is not open yet is a 404."""
     if opened not in done:
-        body = {"id": new_id(), "fields": {"what": "a leak"}}
+        body = {"id": new_id(), **(body or {"fields": {"what": "a leak"}})}
         try:
             call("POST", f"/channels/{channel}/interactions/{opened}/submit", body, token)
         except SystemExit:

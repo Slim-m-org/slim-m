@@ -146,6 +146,11 @@ async fn set_components(
     if message.author_id != Some(ctx.user_id) {
         return Err(ApiError::Forbidden);
     }
+    if state.store.layout_of_message(message_id).await?.is_some() {
+        return Err(ApiError::BadRequest(
+            "this message is a layout, so edit it with a new layout",
+        ));
+    }
     // Checked before anything changes: a bad press id must not leave the buttons half-updated.
     let press = match interaction_id {
         Some(id) => Some(own_interaction(&state, ctx.user_id, channel_id, id).await?),
@@ -177,6 +182,7 @@ async fn set_components(
             channel_id,
             message_id,
             components: Arc::new(rows.clone()),
+            layout: None,
         }));
     if let Some(press) = &press {
         answer(&state, press).await?;

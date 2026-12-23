@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Buttons and menus a bot sends, made into the native ones.
 //!
-//! Native buttons have no green, no emoji and always a label; native menus hold
-//! texts only. The nearest native control is shown, and what the bot asked for
+//! Native buttons draw only the Space's own emoji and always have a label; native
+//! menus hold texts only. The nearest native control is shown, and what the bot asked for
 //! is kept so that it reads its own message back unchanged.
+
+use std::collections::HashMap;
 
 use slimm_discord::component::{
     ACTION_ROW, BUTTON, CHANNEL_SELECT, Component, MENTIONABLE_SELECT, ROLE_SELECT, STRING_SELECT,
@@ -11,6 +13,7 @@ use slimm_discord::component::{
 };
 use slimm_discord::emoji::PartialEmoji;
 use slimm_discord::error::FieldErrors;
+use slimm_discord::ids::Snowflake;
 use slimm_discord::text::with_standard_emoji;
 
 use super::controls;
@@ -118,10 +121,25 @@ fn check_button(one: &Component, at: &str, wrong: &mut FieldErrors) {
     wrong.length(&format!("{at}.label"), label, 0, MAX_LABEL_CHARS);
 }
 
+/// The names of the Space's own emoji that some controls use, by their number.
+pub(super) type Emoji = HashMap<Snowflake, String>;
+
+/// Looked up only when a control names one.
+pub(super) async fn emoji_for(view: &View, components: &[Component]) -> anyhow::Result<Emoji> {
+    let mut wanted = false;
+    for component in components {
+        component.walk(&mut |one| wanted |= one.emoji.as_ref().is_some_and(|e| e.id.is_some()));
+    }
+    match wanted {
+        true => Ok(view.emoji_names().await?.into_iter().collect()),
+        false => Ok(Emoji::new()),
+    }
+}
+
 pub(super) async fn to_rows(
     view: &View,
     rows: Vec<Component>,
-    extras: &mut Extras,
+    (emoji, extras): (&Emoji, &mut Extras),
 ) -> anyhow::Result<Vec<ComponentRow>> {
     let mut native = Vec::with_capacity(rows.len());
     for row in &rows {
@@ -131,7 +149,7 @@ pub(super) async fn to_rows(
         };
         for one in controls(row) {
             if one.kind == BUTTON {
-                made.buttons.push(button(one, extras));
+                made.buttons.push(button(one, emoji, extras));
                 continue;
             }
             let menu = menu(view, one, extras).await?;
@@ -149,7 +167,7 @@ pub(super) async fn to_rows(
 
 /// The plain text a control shows. A custom emoji has no character of its own, so
 /// beside a text it is left out and alone it is written by name.
-fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
+pub(crate) fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
     let text = text
         .map(str::trim)
         .filter(|text| !text.is_empty())
@@ -169,16 +187,24 @@ fn label(text: Option<&str>, emoji: Option<&PartialEmoji>) -> String {
 }
 
 /// Smaller text on a control, left out when there is nothing to see.
-fn small_text(text: Option<&String>) -> Option<String> {
+pub(crate) fn small_text(text: Option<&String>) -> Option<String> {
     let plain = plain_label(&with_standard_emoji(text?));
     (!draws_nothing(&plain)).then_some(plain)
 }
 
-fn button(sent: &Component, extras: &mut Extras) -> Button {
-    let shown = label(sent.label.as_deref(), sent.emoji.as_ref());
+pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Button {
+    let number = sent.emoji.as_ref().and_then(|emoji| emoji.id);
+    let ours = number.and_then(|number| emoji.get(&number)).cloned();
+    let named = match (&sent.emoji, &ours) {
+        (Some(sent), Some(name)) => Some(PartialEmoji {
+            name: Some(name.clone()),
+            ..sent.clone()
+        }),
+        (sent, _) => sent.clone(),
+    };
+    let shown = label(sent.label.as_deref(), named.as_ref());
     let link = sent.style == Some(STYLE_LINK);
     let kept = ControlExtra {
-        style: sent.style.filter(|style| *style == STYLE_SUCCESS),
         no_label: sent.label.is_none(),
         label: sent.label.clone().filter(|label| *label != shown),
         emoji: sent.emoji.clone(),
@@ -189,11 +215,13 @@ fn button(sent: &Component, extras: &mut Extras) -> Button {
         style: match sent.style {
             Some(STYLE_LINK) => ButtonStyle::Link,
             Some(STYLE_SECONDARY) => ButtonStyle::Secondary,
+            Some(STYLE_SUCCESS) => ButtonStyle::Success,
             Some(STYLE_DANGER) => ButtonStyle::Danger,
             _ => ButtonStyle::Primary,
         },
         custom_id: sent.custom_id.clone().filter(|_| !link),
         url: sent.url.clone().filter(|_| link),
+        emoji: ours,
         disabled: sent.disabled,
     };
     if kept != ControlExtra::default()
@@ -296,7 +324,11 @@ mod tests {
 
     fn made(sent: Value) -> (Button, Extras) {
         let mut extras = Extras::default();
-        let button = button(&serde_json::from_value(sent).unwrap(), &mut extras);
+        let button = button(
+            &serde_json::from_value(sent).unwrap(),
+            &Emoji::from([(Snowflake(7), "ours".to_owned())]),
+            &mut extras,
+        );
         (button, extras)
     }
 
@@ -307,9 +339,8 @@ mod tests {
             made(json!({"type": 2, "style": 3, "custom_id": "ok", "emoji": emoji}));
         assert_eq!(
             (made.label.as_str(), made.style),
-            ("\u{2705}", ButtonStyle::Primary)
+            ("\u{2705}", ButtonStyle::Success)
         );
-        assert_eq!(extras.controls["ok"].style, Some(STYLE_SUCCESS));
         assert!(extras.controls["ok"].no_label);
     }
 
@@ -322,6 +353,21 @@ mod tests {
         let (shown, extras) = made(inside);
         assert_eq!(shown.label, "\u{1f389} Go");
         assert_eq!(extras.controls["a"].label.as_deref(), Some(":tada: Go"));
+    }
+
+    #[test]
+    fn only_an_emoji_this_space_has_is_drawn_and_it_goes_by_its_name_here() {
+        let sent = |id: &str| {
+            json!({"type": 2, "style": 1, "custom_id": "a",
+                "emoji": {"id": id, "name": "Theirs"}})
+        };
+        let ours = made(sent("7")).0;
+        assert_eq!(
+            (ours.emoji.as_deref(), ours.label.as_str()),
+            (Some("ours"), ":ours:")
+        );
+        let unknown = made(sent("8")).0;
+        assert_eq!((unknown.emoji, unknown.label.as_str()), (None, ":Theirs:"));
     }
 
     #[test]

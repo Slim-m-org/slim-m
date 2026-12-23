@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::caller::{Ask, At, Caller};
 use crate::discord::Discord;
-use crate::discord::compose::{draft, read, read_json};
+use crate::discord::compose::{change, draft, read, read_json};
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::native::dto;
 use crate::ids::ChannelId;
@@ -136,7 +136,7 @@ async fn edit(
     let place = caller.place(channel, message).await?;
     let (body, files) =
         read::<MessageBody>(request, (&caller.discord, &caller.native), place.0).await?;
-    let draft = draft(&caller.view, place.0, body, files).await?;
+    let draft = change(&caller.view, place, body, files).await?;
     let changed = caller.bot().edit(place, draft, None).await?;
     Ok(Json(caller.view.message(changed).await?))
 }

@@ -104,6 +104,9 @@ pub(super) enum ServerFrame {
         channel_id: String,
         message_id: String,
         components: Vec<crate::components::ComponentRow>,
+        /// The layout they stand in now; absent when the message has none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layout: Option<Vec<crate::http::messages::message_layouts::PieceDto>>,
     },
     #[serde(rename = "message.link_previews_removed")]
     MessageLinkPreviewsRemoved {

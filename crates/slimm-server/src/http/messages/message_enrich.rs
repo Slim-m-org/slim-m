@@ -68,6 +68,10 @@ pub(crate) async fn with_reactions(
             .store
             .thread_unread_counts(&thread_channel_ids, viewer),
     )?;
+    let (mut layouts, mut commands) = tokio::try_join!(
+        state.store.layouts_for_messages(&ids),
+        state.store.command_causes_for_messages(&ids),
+    )?;
     let previews_removed = state.store.link_preview_suppressed_among(&ids).await?;
     let mut repost_authors = state.store.repost_authors_for_messages(&ids).await?;
     state
@@ -130,6 +134,10 @@ pub(crate) async fn with_reactions(
                 .collect();
         }
         dto.forwarded = forwards_by_message.remove(&id);
+        dto.layout = layouts
+            .remove(&id)
+            .map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
+        dto.via_command = commands.remove(&id).map(Into::into);
         dto.mentions_me = mentioned.contains(&id);
         dto.link_previews_removed = previews_removed.contains(&id);
         dto.webhook_username = webhook_usernames.remove(&id);

@@ -18,6 +18,7 @@ use super::AppState;
 use super::ephemeral_anchor::Anchor;
 use super::error::ApiError;
 use super::extract::{Authed, INTERACTION, Json, enforce};
+use super::messages::message_layouts::controls_of;
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::components::{self, INTERACTION_WINDOW_MS};
@@ -51,6 +52,9 @@ struct ClickRequest {
     /// The options chosen when `custom_id` names a select menu.
     #[serde(default)]
     values: Option<Vec<String>>,
+    /// Whether this client can draw every kind of form field.
+    #[serde(default)]
+    rich_forms: bool,
 }
 
 #[derive(Serialize)]
@@ -100,6 +104,8 @@ async fn click(
         created_at: now_ms(),
         wire_id: Uuid::now_v7(),
         answered: false,
+        rich_forms: req.rich_forms,
+        command_kind: None,
     };
     record_and_publish(&state, fresh, display_name, input).await
 }
@@ -120,7 +126,7 @@ async fn pressable(
     if message.channel_id != channel_id {
         return Err(GONE);
     }
-    let rows = state.store.components_for_message(message_id).await?;
+    let rows = controls_of(state, message_id).await?;
     Ok((message.author_id.ok_or(GONE)?, rows))
 }
 

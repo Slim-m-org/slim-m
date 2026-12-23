@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::components::ComponentRow;
+use crate::components::layout::Piece;
 use crate::hub::event_util::{CastBallot, ReactionChange, Reactors};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{
@@ -90,6 +91,8 @@ pub enum MessageEvent {
         channel_id: ChannelId,
         message_id: MessageId,
         components: Arc<Vec<ComponentRow>>,
+        /// The layout these controls stand in, on a message that has one.
+        layout: Option<Arc<Vec<Piece>>>,
     },
     /// A bot replaced or cleared the embeds on its message, by editing it.
     /// The whole list, like `MessageComponentsChanged`.

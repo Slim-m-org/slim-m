@@ -21360,6 +21360,15 @@ components:
           items:
             $ref: "#/components/schemas/ComponentRow"
           description: Buttons and menus only the recipient can use.
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. Its files are named in `attachment_ids`.
     ReplaceEphemeralMessageRequest:
       type: object
       required: [content]
@@ -21379,6 +21388,15 @@ components:
           type: string
           format: uuid
           description: The press on this message that the change answers.
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. Leaving it out makes it an ordinary message.
     EphemeralMessage:
       type: object
       required:
@@ -21434,6 +21452,14 @@ components:
           items:
             $ref: "#/components/schemas/ComponentRow"
           description: Pressed like a message's own, with this message's id.
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: >-
+            Present when the bot laid the message out. A client that draws it
+            shows none of `content`, `embeds` and `components`, which the server
+            made from the layout for clients that do not.
     AppCommand:
       type: object
       required:
@@ -21578,6 +21604,11 @@ components:
           description: >-
             The person or message a menu command was used on; not for a typed
             command.
+        rich_forms:
+          type: boolean
+          description: >-
+            Whether this client can draw every `kind` of `BotFormField`. Absent
+            means false: a bot then cannot open a form that needs more than text.
     SuggestAppCommandRequest:
       type: object
       required: [options]
@@ -21626,6 +21657,141 @@ components:
             $ref: "#/components/schemas/Button"
         select:
           $ref: "#/components/schemas/SelectMenu"
+    RequestLayoutPiece:
+      type: object
+      required: [type]
+      description: >-
+        One piece of a bot's laid-out message, by `type`: `text` (`content`),
+        `section` (`texts` with a `thumbnail` or a `button` beside them),
+        `gallery` (`items`), `file` (`attachment_id`), `divider`, `container`
+        (`pieces`, never another container) and `row` (`buttons` or `select`).
+        At most 40 pieces with everything inside them, 4000 characters in all
+        texts and 40 pictures; every `custom_id` is unique within the message.
+        Any overrun is a 400 naming the rule.
+      properties:
+        type:
+          type: string
+          enum: [text, section, gallery, file, divider, container, row]
+        content:
+          type: string
+        texts:
+          type: array
+          items:
+            type: string
+          description: 1 to 3.
+        thumbnail:
+          $ref: "#/components/schemas/RequestLayoutPicture"
+        button:
+          $ref: "#/components/schemas/Button"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLayoutPicture"
+          description: 1 to 10.
+        attachment_id:
+          type: string
+          description: >-
+            One of the message's own files, shown here instead of below the
+            message.
+        spoiler:
+          type: boolean
+        line:
+          type: boolean
+          description: Whether a divider draws a line. Absent means true.
+        large:
+          type: boolean
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+        accent_color:
+          type: integer
+          format: int64
+          description: A 24-bit RGB integer; see `accent` on `LayoutPiece`.
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Button"
+        select:
+          $ref: "#/components/schemas/SelectMenu"
+    RequestLayoutPicture:
+      type: object
+      description: One of the message's own files, or a picture elsewhere, never both.
+      properties:
+        attachment_id:
+          type: string
+        url:
+          type: string
+          description: http or https, at most 2048 characters.
+        description:
+          type: string
+          description: Read out by a screen reader. At most 1024 characters.
+        spoiler:
+          type: boolean
+    LayoutPiece:
+      type: object
+      required: [type]
+      description: >-
+        `RequestLayoutPiece` as a client gets it. A client that does not know a
+        `type` in a layout draws `content`, `embeds` and `components` instead.
+      properties:
+        type:
+          type: string
+          enum: [text, section, gallery, file, divider, container, row]
+        content:
+          type: string
+        texts:
+          type: array
+          items:
+            type: string
+        thumbnail:
+          $ref: "#/components/schemas/LayoutPicture"
+        button:
+          $ref: "#/components/schemas/Button"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPicture"
+        attachment_id:
+          type: string
+        spoiler:
+          type: boolean
+        line:
+          type: boolean
+        large:
+          type: boolean
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+        accent:
+          type: [string, "null"]
+          enum: [red, orange, yellow, green, blue, purple, null]
+          description: The same few colours as `Embed.accent`.
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Button"
+        select:
+          $ref: "#/components/schemas/SelectMenu"
+    LayoutPicture:
+      type: object
+      required: [spoiler]
+      description: >-
+        With neither `attachment_id` nor `image_token` the server does not load
+        the picture, and only its `description` is left to show.
+      properties:
+        attachment_id:
+          type: string
+        image_token:
+          type: string
+          description: >-
+            Loaded like `Embed.image_token`. The address itself is never given,
+            so that a bot cannot learn who looks at its message.
+        description:
+          type: string
+        spoiler:
+          type: boolean
     SelectMenu:
       type: object
       required: [custom_id, options]
@@ -21682,7 +21848,8 @@ components:
           type: string
         style:
           type: string
-          enum: [primary, secondary, danger, link]
+          enum: [primary, secondary, danger, link, success]
+          description: Read a style this client does not know as `secondary`.
         custom_id:
           type: string
           description: Absent on a link button.
@@ -21692,6 +21859,11 @@ components:
         disabled:
           type: boolean
           description: A disabled button cannot be pressed. Absent means false.
+        emoji:
+          type: string
+          description: >-
+            The name of one of this deployment's custom emoji, drawn before the
+            label. A client that has no such emoji shows the label alone.
     PressButtonRequest:
       type: object
       required: [id, custom_id]
@@ -21710,6 +21882,11 @@ components:
             Required when `custom_id` names a select menu, and refused for a
             button. Each value must be one the menu offers, none twice, within
             its `min_values` and `max_values`.
+        rich_forms:
+          type: boolean
+          description: >-
+            Whether this client can draw every `kind` of `BotFormField`. Absent
+            means false: a bot then cannot open a form that needs more than text.
     BotForm:
       type: object
       required: [custom_id, title, fields]
@@ -21728,7 +21905,11 @@ components:
           description: The submit button's text. Absent means the client's own.
         fields:
           type: array
-          description: One to five fields, each `custom_id` unique within the form.
+          description: >-
+            One to five fields and up to five `note`s, each `custom_id` unique
+            within the form. A `kind` other than `text` needs a member whose
+            client sent `rich_forms`; for any other the form is refused with a
+            409 and the code `form_needs_newer_app`.
           items:
             $ref: "#/components/schemas/BotFormField"
     BotFormField:
@@ -21754,6 +21935,56 @@ components:
           type: integer
           format: int64
           description: 1 to 1000. Absent means 200.
+        kind:
+          type: string
+          enum:
+            [
+              text,
+              note,
+              select,
+              radio,
+              checkboxes,
+              checkbox,
+              person,
+              role,
+              person_or_role,
+              channel,
+            ]
+          description: >-
+            Absent means `text`. A `note` is `description` to read, with an
+            empty `label` and no answer.
+        description:
+          type: string
+          description: >-
+            Smaller text below the label, at most 100 characters; at most 4000
+            on a `note`.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/SelectOption"
+          description: 1 to 25, for `select`, `radio` and `checkboxes` only.
+        min_values:
+          type: integer
+          format: int32
+          description: >-
+            How few choices an answer may hold. Absent means 1. An optional
+            field may always be left empty.
+        max_values:
+          type: integer
+          format: int32
+          description: >-
+            How many choices an answer may hold, up to the number of options,
+            1 on a `radio` and 25 for people, roles and channels. Absent means 1.
+        chosen:
+          type: array
+          items:
+            type: string
+          description: What is chosen when the form opens, option values or ids.
+        channel_kinds:
+          type: array
+          items:
+            type: string
+          description: The kinds a `channel` field takes, `text` or `voice`. Absent means all.
     SubmitBotFormRequest:
       type: object
       required: [id, fields]
@@ -21770,6 +22001,16 @@ components:
             and no key may be a field the form lacks.
           additionalProperties:
             type: string
+        choices:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: >-
+            Answers of the fields that are not typed in, by field `custom_id`:
+            option values, or the ids of people, roles and channels. A
+            `checkbox` answers `true` or `false` in `fields`.
     Interaction:
       type: object
       required: [id, created_at]
@@ -21813,6 +22054,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: The message's whole layout now. Absent when it has none.
     MessageEmbeds:
       type: object
       required: [type, channel_id, message_id, embeds]
@@ -22074,6 +22320,15 @@ components:
         created_at:
           type: integer
           format: int64
+        choices:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: >-
+            What was chosen in the form's menus and pickers by field
+            `custom_id`, on kind `form_submit`. Absent when it has none.
     InteractionForm:
       type: object
       required: [type, interaction_id, channel_id, form]
@@ -23960,6 +24215,33 @@ components:
             them.
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: >-
+            Present when the bot laid the message out. A client that draws it
+            shows none of `content`, `embeds` and `components`, which the server
+            made from the layout for clients that do not. A live
+            `message.components` frame carries the new one after an edit.
+        via_command:
+          type: object
+          required: [name, kind, user_id, display_name]
+          description: >-
+            The command this message of a bot answers, as the server recorded
+            it when it was run; a bot cannot name a person or a command here
+            itself. Absent when there is none or its person is gone.
+          properties:
+            name:
+              type: string
+            kind:
+              type: string
+              enum: [chat, user, message]
+            user_id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
 
     Embed:
       type: object
@@ -24928,6 +25210,29 @@ components:
             is a 400 naming the rule.
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. What clients without layouts, search and
+            notifications see is made from it by the server.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this message of a bot answers. Its person stops
+            waiting, and for a command the message carries `via_command`. One
+            that is not this bot's, or is in another channel, is a 404.
+        rich_forms:
+          type: boolean
+          description: >-
+            Whether this client can draw every `kind` of `BotFormField`. Absent
+            means false: a bot then cannot open a form that needs more than text,
+            should `content` be a command.
 
     RequestEmbed:
       type: object
@@ -24999,7 +25304,7 @@ components:
       properties:
         content:
           type: string
-          minLength: 1
+          minLength: 0
           maxLength: 4000
           description: >
             Held to `SendMessageRequest.content`'s rules: blank text is a 400,
@@ -25014,6 +25319,15 @@ components:
             `message.embeds` frame.
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. An edit without one makes a laid-out message an ordinary one.
 
     RegisterPushRequest:
       type: object

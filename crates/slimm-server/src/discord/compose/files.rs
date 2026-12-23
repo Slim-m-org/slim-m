@@ -15,9 +15,11 @@ use serde::de::DeserializeOwned;
 use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
+use uuid::Uuid;
 
 use super::FILES_MAX;
 use crate::discord::Discord;
+use crate::discord::cdn::file_id;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::dto::Attachment;
@@ -44,6 +46,70 @@ pub(crate) struct Uploaded {
 pub(crate) fn native_ids(files: &[Uploaded], spoilers: bool) -> Vec<&str> {
     let wanted = files.iter().filter(|file| !spoilers || file.spoiler);
     wanted.map(|file| file.stored.id.as_str()).collect()
+}
+
+/// A file of the message at hand, as a bot may name it.
+pub(crate) struct OwnFile {
+    pub(super) name: String,
+    pub(super) hash: String,
+    /// Its number on a message that was sent already, which its address holds.
+    number: Option<Snowflake>,
+}
+
+/// The files a layout can show at a place of its own.
+#[derive(Default)]
+pub(crate) struct OwnFiles(Vec<OwnFile>);
+
+impl OwnFiles {
+    pub(super) fn uploaded(files: &[Uploaded]) -> Self {
+        let own = |file: &Uploaded| OwnFile {
+            name: as_sent(&file.stored.filename, file.spoiler),
+            hash: file.stored.id.clone(),
+            number: None,
+        };
+        Self(files.iter().map(own).collect())
+    }
+
+    /// `files` are the hash, name and spoiler mark of each file of `message`.
+    pub(crate) fn of_sent<'a>(
+        message: Uuid,
+        files: impl Iterator<Item = (&'a str, &'a str, bool)>,
+    ) -> Self {
+        let own = |(hash, name, spoiler): (&str, &str, bool)| OwnFile {
+            name: as_sent(name, spoiler),
+            hash: hash.to_owned(),
+            number: Some(file_id(message, hash)),
+        };
+        Self(files.map(own).collect())
+    }
+
+    /// The file at `address`: `attachment://` and its name, or the link a bot read for it.
+    pub(super) fn find(&self, address: &str) -> Option<&OwnFile> {
+        if let Some(name) = address.strip_prefix("attachment://") {
+            let bare = name.strip_prefix(SPOILER).unwrap_or(name);
+            let named = |file: &&OwnFile| {
+                file.name == name || file.name.strip_prefix(SPOILER).unwrap_or(&file.name) == bare
+            };
+            return self.0.iter().find(named);
+        }
+        let parts: Vec<&str> = address.split('/').collect();
+        let same = |file: &&OwnFile| {
+            let number = file.number.map(|number| number.to_string());
+            number.is_some_and(|number| parts.contains(&number.as_str()))
+        };
+        self.0.iter().find(same)
+    }
+
+    pub(super) fn ids(&self) -> Vec<String> {
+        self.0.iter().map(|file| file.hash.clone()).collect()
+    }
+}
+
+fn as_sent(name: &str, spoiler: bool) -> String {
+    match spoiler {
+        true => format!("{SPOILER}{name}"),
+        false => name.to_owned(),
+    }
 }
 
 fn boundary(headers: &HeaderMap) -> Option<String> {

@@ -114,10 +114,14 @@ pub(super) fn to_frame(
             channel_id,
             message_id,
             components,
+            layout,
         }) => ServerFrame::MessageComponentsChanged {
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),
             components: (*components).clone(),
+            layout: layout.map(|layout| {
+                crate::http::messages::message_layouts::dtos(link_previews, (*layout).clone())
+            }),
         },
         Event::Message(MessageEvent::EmbedsChanged {
             channel_id,

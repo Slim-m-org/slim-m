@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use slimm_discord::command::named;
+use slimm_discord::command::{MESSAGE, USER, named};
 
 use super::super::AppState;
 use super::super::attachment_ids::parse_attachment_ids;
@@ -13,14 +13,15 @@ use super::super::channel_slow_mode::enforce_slow_mode;
 use super::super::embeds;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
+use super::super::interactions::{answer, own_interaction};
 use super::super::module_hooks::{Draft, HookPoint, guard_write};
 use super::super::post_commit::after_commit;
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
 use crate::hub::{Event, MessageEvent};
-use crate::ids::{ChannelId, MessageId};
+use crate::ids::{ChannelId, InteractionId, MessageId};
 use crate::permissions::Permissions;
-use crate::store::NewMessage;
+use crate::store::{Interaction, InteractionKind, NewMessage};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -75,11 +76,16 @@ pub(super) async fn send(
     let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
     let mut components =
         super::message_components::honored_for_send(&state, ctx.user_id, req.components).await?;
+    let is_alone = req.content.is_empty() && embeds.is_empty() && components.is_empty();
+    let own_files = (req.attachment_ids.as_slice(), is_alone);
+    let mut layout =
+        super::message_layouts::honored(&state, ctx.user_id, req.layout, own_files).await?;
     // Any of these is a complete message without text; the last two only ever come from a bot.
     let carries_more = !attachment_ids.is_empty()
         || req.forwarded_from_id.is_some()
         || embeds::any_visible(&embeds)
-        || !components.is_empty();
+        || !components.is_empty()
+        || layout.is_some();
     let content = &*validate_content(&req.content, carries_more)?;
     let reply_to_id = req
         .reply_to_id
@@ -90,6 +96,13 @@ pub(super) async fn send(
     let repost_author =
         super::message_reposts::honored(&state, ctx.user_id, req.repost_of_author_id.as_deref())
             .await?;
+    let press = match &req.interaction_id {
+        Some(raw) => {
+            let press = InteractionId(parse_uuid(raw)?);
+            Some(own_interaction(&state, ctx.user_id, channel_id, press).await?)
+        }
+        None => None,
+    };
     // A retry must not re-authorize what already succeeded; the authoritative check still runs in the transaction.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     // Never on a retry: see `enforce_slow_mode`'s own doc for why a second attempt at an id that already landed must not be refused.
@@ -124,13 +137,34 @@ pub(super) async fn send(
     let intercepted = {
         let mut fields = embeds::text_fields(&mut embeds);
         fields.extend(super::message_components::label_fields(&mut components));
+        if let Some(layout) = &mut layout {
+            fields.extend(super::message_layouts::text_fields(layout));
+        }
         guard_write(&state, &draft, &mut fields).await?
     };
-    let content = intercepted.text(content);
+    // Spelled out only now, so that it holds what the hooks made of it.
+    let spread = match &layout {
+        Some(layout) => Some(super::message_layouts::spread(&state, layout)?),
+        None => None,
+    };
+    let content = match spread {
+        Some(spread) => {
+            (embeds, components) = (spread.embeds, spread.components);
+            std::borrow::Cow::Owned(spread.content)
+        }
+        None => std::borrow::Cow::Borrowed(intercepted.text(content)),
+    };
+    let content = content.as_ref();
     // After the hook, so that what it changed is also what the bot is given.
     if maybe_command {
         let place = (ctx.user_id, channel_id, id);
-        let taken = super::message_commands::run(&state, place, content, slow_mode_window_ms);
+        let taken = super::message_commands::run(
+            &state,
+            place,
+            content,
+            slow_mode_window_ms,
+            req.rich_forms,
+        );
         if let Some(taken) = taken.await? {
             return Ok(Json(taken));
         }
@@ -165,6 +199,17 @@ pub(super) async fn send(
             "its repost author",
             state.store.set_repost_author(id, author).await,
         );
+    }
+
+    // Before the live frame, which reads both.
+    let layout =
+        super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
+    let layout = after_commit("its layout", layout.await);
+    let command = press
+        .as_ref()
+        .filter(|press| press.kind == InteractionKind::Command);
+    if let Some(command) = command {
+        after_commit("its command", store_cause(&state, id, command).await);
     }
 
     // Read once and used twice: the live frame and this response need the same summaries, and a fresh message can already have them.
@@ -252,5 +297,24 @@ pub(super) async fn send(
     dto.embeds = embeds::dtos_from_stored(&state.link_previews, stored_embeds);
     dto.components = stored_components;
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
+    dto.layout = layout.map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
+    if let Some(press) = &press {
+        // Sent is sent: only the wait of the person's control depends on this.
+        if answer(&state, press).await.is_err() {
+            tracing::warn!("a press was answered but not marked so");
+        }
+    }
     Ok(Json(dto))
+}
+
+/// Remembers which command message `id` answers, and who ran it.
+async fn store_cause(state: &AppState, id: MessageId, command: &Interaction) -> anyhow::Result<()> {
+    let kind = match command.command_kind {
+        Some(USER) => "user",
+        Some(MESSAGE) => "message",
+        _ => "chat",
+    };
+    let named = (command.custom_id.as_str(), kind);
+    let person = command.clicker_id;
+    state.store.set_command_cause(id, person, named).await
 }

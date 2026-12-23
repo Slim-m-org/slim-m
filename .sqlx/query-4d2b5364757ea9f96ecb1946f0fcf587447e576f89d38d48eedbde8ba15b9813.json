@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM message_command_causes WHERE message_id IN\n           (SELECT message_id FROM message_command_causes WHERE user_id = ? LIMIT 500)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "4d2b5364757ea9f96ecb1946f0fcf587447e576f89d38d48eedbde8ba15b9813"
+}
