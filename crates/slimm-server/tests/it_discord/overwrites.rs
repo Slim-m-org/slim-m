@@ -214,6 +214,24 @@ async fn a_bot_lets_somebody_above_it_in_and_takes_nothing_from_them() {
     let (still, denied) = held(&world.get(&general).await, &owner).unwrap();
     assert_eq!((still & (VIEW | SEND), denied), (VIEW | SEND, 0));
 
+    // What a person denied stands until somebody above them lifts it, by either way.
+    let admin = &world.app.admin.token;
+    let here = format!(
+        "/channels/{}/overwrites/member/{}",
+        world.general_uuid, world.app.admin.id
+    );
+    let row = json!({"allow": Permissions::VIEW_CHANNEL.bits(), "deny": Permissions::SEND_MESSAGES.bits()});
+    world.native(admin, "PUT", &here, row).await;
+    for (method, body) in [
+        ("PUT", set(VIEW, 0)),
+        ("PUT", set(VIEW | SEND, 0)),
+        ("DELETE", Value::Null),
+    ] {
+        world.refused((method, &path), body, 403, 50013).await;
+    }
+    let (still, denied) = held(&world.get(&general).await, &owner).unwrap();
+    assert_eq!((still & (VIEW | SEND), denied & SEND), (VIEW, SEND));
+
     // Over the app's own API the rank counts as before.
     let native = format!("/channels/{}/overwrites", world.general_uuid);
     let row =

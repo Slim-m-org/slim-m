@@ -20,9 +20,11 @@ pub(super) struct Rows {
 }
 
 impl Rows {
-    /// Whether the new one denies nothing and keeps all that the old one allowed.
+    /// Whether nothing is denied before or after, and all that was allowed still is. Lifting what
+    /// somebody denied is taking their row away, which needs the rank too.
     fn only_give(self) -> bool {
-        self.after.1 == Permissions::NONE && self.after.0.contains(self.before.0)
+        self.before.1.union(self.after.1) == Permissions::NONE
+            && self.after.0.contains(self.before.0)
     }
 }
 
@@ -75,10 +77,10 @@ mod tests {
     fn an_overwrite_only_gives_when_it_denies_and_drops_nothing() {
         let gives = |before, after| Rows { before, after }.only_give();
         assert!(gives((NONE, NONE), (VIEW, NONE)));
-        assert!(gives((VIEW, SEND), (VIEW, NONE)));
         assert!(gives((VIEW, NONE), (VIEW.union(SEND), NONE)));
         assert!(!gives((NONE, NONE), (VIEW, SEND)));
         assert!(!gives((NONE, SEND), (VIEW, SEND)));
+        assert!(!gives((VIEW, SEND), (VIEW, NONE)));
         assert!(!gives((VIEW.union(SEND), NONE), (VIEW, NONE)));
     }
 }
