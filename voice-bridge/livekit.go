@@ -147,24 +147,28 @@ func (h liveHall) withdraw(track *lksdk.LocalTrack) {
 
 func (h liveHall) answered() time.Time {
 	me := h.room.LocalParticipant
-	answers, ok := answersOn(me.GetPublisherPeerConnection())
-	if !ok {
+	at := me.GetPublisherPeerConnection()
+	if at == nil || at != h.pulse.on && !isConnected(at) {
 		// Before a bot's first sound there is only the connection on which it hears.
-		answers, ok = answersOn(me.GetSubscriberPeerConnection())
+		at = me.GetSubscriberPeerConnection()
 	}
-	if ok {
-		h.pulse.look(answers, time.Now())
+	if isConnected(at) {
+		// ICE asks every two seconds.
+		pair, _ := at.SCTP().Transport().ICETransport().GetSelectedCandidatePairStats()
+		h.pulse.on = at
+		h.pulse.look(pair.ResponsesReceived, time.Now())
 	}
 	return h.pulse.last
 }
 
-// answersOn counts LiveKit's answers to ICE, which asks every two seconds.
-func answersOn(at *webrtc.PeerConnection) (uint64, bool) {
+// isConnected must come before a look at the connection's numbers: while a connection starts, pion
+// writes there without a lock.
+func isConnected(at *webrtc.PeerConnection) bool {
 	if at == nil {
-		return 0, false
+		return false
 	}
-	pair, ok := at.SCTP().Transport().ICETransport().GetSelectedCandidatePairStats()
-	return pair.ResponsesReceived, ok
+	state := at.ICEConnectionState()
+	return state == webrtc.ICEConnectionStateConnected || state == webrtc.ICEConnectionStateCompleted
 }
 
 // tidy matters after LiveKit went and came back: the SDK then publishes its old track once more.

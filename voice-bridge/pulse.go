@@ -2,7 +2,11 @@
 
 package main
 
-import "time"
+import (
+	"time"
+
+	"github.com/pion/webrtc/v4"
+)
 
 // quietAfter is longer than the two seconds after which ICE asks the other side again, and the
 // half second between two looks.
@@ -11,6 +15,8 @@ const quietAfter = 3 * time.Second
 // Pulse is when LiveKit last answered on the connection, whatever it does about the sound. While
 // it stands still nothing answers, and then nothing that is missing says anything.
 type Pulse struct {
+	// on is the connection whose answers count.
+	on      *webrtc.PeerConnection
 	answers uint64
 	last    time.Time
 	// steady is since when it answers without a gap.
