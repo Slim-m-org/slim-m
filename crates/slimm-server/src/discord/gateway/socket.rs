@@ -23,6 +23,7 @@ use crate::discord::Discord;
 use crate::discord::ids::Ids;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
+use crate::discord::sign_in::sign_in;
 use crate::http::in_process::Meter;
 use crate::http::ws::bridge::Online;
 use crate::hub::PendingGuard;
@@ -31,8 +32,6 @@ use crate::store::SessionContext;
 
 /// Discord's own, and well inside the time after which a silent connection is dropped.
 const HEARTBEAT_MS: u64 = 41_250;
-/// Keeps a proxy in between from closing a connection on which nothing happens.
-const PING_EVERY: Duration = Duration::from_secs(25);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Frames a bot may send a minute, as on Discord.
 const FRAMES_A_MINUTE: u32 = 120;
@@ -146,11 +145,11 @@ async fn converse(
     done
 }
 
-/// Both directions until one side ends.
+/// Both directions until one side ends. As on Discord, only the bot's heartbeats say that it
+/// is alive: a library with a WebSocket reader of its own may not know what a ping is.
 async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
     let liveness = attached.discord.app.hub.liveness_deadline();
     let mut heard = Instant::now();
-    let mut ping = tokio::time::interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     loop {
         tokio::select! {
             out = attached.out.recv() => match out {
@@ -164,11 +163,8 @@ async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
                 heard = Instant::now();
                 incoming(wire, attached, frame?).await?;
             }
-            _ = ping.tick() => {
-                if heard.elapsed() > liveness {
-                    return Err(End::Code(Close::SessionTimedOut));
-                }
-                wire.message(Message::Ping(Vec::new().into())).await?;
+            () = tokio::time::sleep_until(heard + liveness) => {
+                return Err(End::Code(Close::SessionTimedOut));
             }
         }
     }
@@ -215,9 +211,9 @@ async fn admit(
     token: &str,
 ) -> Step<(SessionContext, Native, Online)> {
     let token = token.strip_prefix("Bot ").unwrap_or(token).trim();
-    let found = discord.app.store.authenticate_bot(token).await;
+    let found = sign_in(&discord.app.store, token).await;
     let found = found.map_err(|_| End::Code(Close::UnknownError))?;
-    let Some(ctx) = found.filter(|ctx| ctx.connector.is_none()) else {
+    let Some(ctx) = found else {
         discord
             .app
             .limiter

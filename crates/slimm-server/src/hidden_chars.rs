@@ -48,6 +48,9 @@ pub(crate) fn is_variation_selector(c: char) -> bool {
         | '\u{E0100}'..='\u{E01EF}')
 }
 
+/// What a part of an embed that draws nothing is stored as.
+pub(crate) const SPACER: &str = "\u{200B}";
+
 /// True when `text` draws nothing at all: only whitespace, hidden characters and variation selectors.
 pub(crate) fn draws_nothing(text: &str) -> bool {
     text.chars()

@@ -38,8 +38,8 @@ pub(crate) fn embed(stored: StoredEmbed) -> Embed {
             .fields
             .into_iter()
             .map(|field| EmbedField {
-                name: field.name,
-                value: field.value,
+                name: Some(field.name),
+                value: Some(field.value),
                 inline: field.inline,
             })
             .collect(),

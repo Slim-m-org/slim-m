@@ -6,6 +6,8 @@
 //! bot that lost sight of the channel gets nothing. Pictures carry a keyed hash
 //! in their address, so only somebody who was shown the person can load them.
 
+mod default_avatar;
+
 use std::sync::Arc;
 
 use axum::Router;
@@ -37,6 +39,7 @@ pub(crate) fn router(discord: &Discord) -> Router {
     Router::new()
         .route("/cdn/attachments/{channel}/{file}/{name}", get(attachment))
         .route("/cdn/avatars/{user}/{picture}", get(avatar))
+        .route("/cdn/embed/avatars/{picture}", get(default_avatar::picture))
         .route("/cdn/emojis/{picture}", get(emoji))
         .route("/cdn/icons/{guild}/{picture}", get(icon))
         .route("/cdn/banners/{id}/{picture}", get(banner))

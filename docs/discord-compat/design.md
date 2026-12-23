@@ -15,7 +15,10 @@ Points marked "owner" are built under the recommended answer and stay switchable
 ## Address
 
 - REST answers at `/api` and `/api/v6` to `/api/v10` (older libraries still ask for 8), all alike, the gateway at `/gateway`, files under `/cdn`. Replacing `https://discord.com` by the Space's address is the whole change.
-- The bot token is the slim-m bot token (`Authorization: Bot <token>`).
+- The bot token is the slim-m bot token (`Authorization: Bot <token>`), in either of two shapes.
+  Some bots read their number out of the token and some libraries check its length, so the same secret also comes as `base64(number).6.38`, the shape of a Discord token.
+  It is shown beside the other when a token is made (`discord_token`), nothing more is stored for it, and it works at the Discord addresses only.
+  The number in it is public; a right secret under a wrong number is refused.
 - Most bots take the address from their library, not from a setting. A small launcher points an unchanged bot here from outside (environment, host names and a local certificate), so the bot's own files stay as they are.
 
 ## Only the server's owner can start a copy
@@ -94,10 +97,15 @@ Points marked "owner" are built under the recommended answer and stay switchable
   Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
   Of the files of one message only the first can be refused; the others are counted as far as the budget goes.
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
-- Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
+- Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent.
+  A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
+- Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` for a boolean.
+  JDA, for one, sends the places of a command as `["0"]`.
+- A link button may lead to `http`, `https` or `discord`, as there. The app opens only what a native link button may hold; any other becomes a greyed-out button, and the bot reads its address back.
 - READY carries `private_channels` and `relationships` (Discord.Net).
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
-- The server pings every connection, because a bot's own heartbeat does not keep every proxy in between awake.
+- The server sends no WebSocket pings, as Discord sends none: a library with a reader of its own may not know what one is.
+  A connection from which no frame came for the liveness deadline (90 seconds) is closed with 4009, and a bot's heartbeats, asked for every 41 seconds, keep it and the proxies in between awake.
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
 - A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
   A bot that needs the file later reads the message again, as on Discord.

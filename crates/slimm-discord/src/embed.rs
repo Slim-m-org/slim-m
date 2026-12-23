@@ -9,13 +9,22 @@ use serde_json::Value;
 pub struct Embed {
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_text"
+    )]
     pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_text"
+    )]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_number"
+    )]
     pub color: Option<i64>,
     /// ISO 8601 text; some libraries send epoch milliseconds instead.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -42,14 +51,19 @@ pub struct Embed {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmbedField {
-    pub name: String,
-    pub value: String,
+    /// Discord takes an empty name or value, and refuses an absent one.
+    #[serde(deserialize_with = "crate::loose::maybe_text")]
+    pub name: Option<String>,
+    #[serde(deserialize_with = "crate::loose::maybe_text")]
+    pub value: Option<String>,
+    #[serde(deserialize_with = "crate::loose::flag")]
     pub inline: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmbedAuthor {
+    #[serde(deserialize_with = "crate::loose::text")]
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -62,6 +76,7 @@ pub struct EmbedAuthor {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmbedFooter {
+    #[serde(deserialize_with = "crate::loose::text")]
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
