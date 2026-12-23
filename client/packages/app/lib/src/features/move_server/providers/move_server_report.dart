@@ -6,6 +6,7 @@ library;
 import 'package:slimm_api/api.dart';
 
 import '../../../api_failure.dart';
+import 'move_server_rights.dart';
 
 /// Groups in the order they are shown: what somebody should do first.
 enum ReportGroup {
@@ -115,10 +116,7 @@ Map<ReportGroup, List<DiscordImportDifference>> groupedReport(
     'same_file_twice' ||
     'time_moved' => (title: said, detail: null),
     'picture' => (title: thing, detail: said),
-    'role_rights' => (
-      title: d.subject,
-      detail: 'Does not exist here: ${d.detail}.',
-    ),
+    'role_rights' => (title: d.subject, detail: rightsWithoutAPlace(d.detail)),
     _ when d.subject.isEmpty => (title: said, detail: null),
     _ => (title: d.subject, detail: said.isEmpty ? null : said),
   };

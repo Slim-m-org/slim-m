@@ -180,10 +180,22 @@ void main() {
       title: '2 banned people cannot claim.',
       detail: null,
     ));
-    expect(line('role_rights', 'Helpers', 'time out members'), (
+    expect(line('role_rights', 'Helpers', 'read message history'), (
       title: 'Helpers',
-      detail: 'Does not exist here: time out members.',
+      detail:
+          'slim-m has no separate right for this. '
+          'Everyone who sees a channel reads its history.',
     ));
+    const many =
+        'priority speaker, embed links, mute members, send polls, '
+        'time out members, something new';
+    expect(
+      line('role_rights', 'Helpers', many).detail,
+      'slim-m has no separate right for these. '
+      'Embed links and send polls come with "Send messages". '
+      'Mute members and time out members come with "Remove members". '
+      'Nothing here answers to: priority speaker, something new.',
+    );
     expect(line('channel_left_out', 'hub', 'slim-m has no such channel'), (
       title: 'hub',
       detail: 'slim-m has no such channel.',
