@@ -210,9 +210,9 @@ async fn what_a_poll_here_cannot_be_is_refused_at_its_field() {
     let longest = world.say(with("duration", json!(768))).await;
     assert_eq!(longest["poll"]["results"]["is_finalized"], false);
     let path = format!("{}/{}", place(&world), longest["id"].as_str().unwrap());
-    world
-        .refused(("PATCH", &path), json!({"poll": lunch()}), 400, 520_004)
-        .await;
+    for change in [json!({"poll": lunch()}), json!({"content": "changed"})] {
+        world.refused(("PATCH", &path), change, 400, 520_004).await;
+    }
 }
 
 #[tokio::test]

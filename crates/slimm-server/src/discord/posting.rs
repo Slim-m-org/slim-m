@@ -108,6 +108,9 @@ impl Bot<'_> {
         if !is_own && !draft.is_only_flags() {
             return Err(error::EDIT_OTHERS_MESSAGE.into());
         }
+        if before.poll.is_some() && !draft.is_only_flags() {
+            return Err(error::EDIT_POLL.into());
+        }
         let free = self.native.lookup();
         let mut native = self.native;
         let laid_out = self.view.store().layout_of_message(id).await?;
