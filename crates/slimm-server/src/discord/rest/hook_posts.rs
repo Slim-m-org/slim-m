@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use slimm_discord::channel::FORUM;
 use slimm_discord::embed::Embed;
 use slimm_discord::error::{self, FieldErrors};
@@ -225,9 +225,8 @@ impl PlainHook {
     /// Hands the body to the native address, which takes the same shape and leaves out what a
     /// webhook of a person cannot do.
     pub(super) async fn post(&self, asked: Asked, request: Request) -> Answer<Response> {
-        let mut body: Value = read_body::<Option<Value>>(request)
-            .await?
-            .unwrap_or(json!({}));
+        let body = read_body::<Option<Map<String, Value>>>(request).await?;
+        let mut body = Value::Object(body.unwrap_or_default());
         if asked.thread_id.is_some() || !body["thread_name"].is_null() {
             let said = "A webhook a person made posts into its own channel only.";
             return Err(FieldErrors::one("thread_id", "BASE_TYPE_BAD_VALUE", said).into());

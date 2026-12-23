@@ -211,17 +211,20 @@ impl PrivateMessages {
         std::mem::take(&mut shelf.ended)
     }
 
-    /// The channel and the name of a bot's own file, if a message shows it to `person`.
-    pub(crate) fn file_for(&self, person: UserId, id: &str) -> Option<(ChannelId, String)> {
-        let (shelf, now) = (self.shelf(), now_ms());
+    /// The channels in which a message shows a bot's own file to `person`, and its name there.
+    pub(crate) fn file_for(&self, person: UserId, id: &str, now: i64) -> Vec<(ChannelId, String)> {
+        let shelf = self.shelf();
         let shows = |held: &&Held| {
             held.recipient_id == person
                 && held.expires_at > now
                 && held.own_files.iter().any(|own| own == id)
         };
-        let message = &shelf.held.values().find(shows)?.message;
-        let file = message.attachments.iter().find(|file| file.id == id)?;
-        Some((message.channel_id, file.filename.clone()))
+        let shown = shelf.held.values().filter(shows).filter_map(|held| {
+            let message = &held.message;
+            let file = message.attachments.iter().find(|file| file.id == id)?;
+            Some((message.channel_id, file.filename.clone()))
+        });
+        shown.collect()
     }
 
     pub fn get(&self, id: MessageId) -> Option<Held> {
@@ -265,6 +268,7 @@ impl PrivateMessages {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::AttachmentSummary;
     use uuid::Uuid;
 
     fn message(bot: u128, text: usize) -> Arc<EphemeralMessage> {
@@ -320,6 +324,29 @@ mod tests {
     fn ended(held: &PrivateMessages, now: i64) -> Vec<String> {
         let ended = held.take_ended(now).into_iter();
         ended.map(|file| file.id).collect()
+    }
+
+    #[test]
+    fn a_file_is_shown_until_its_message_runs_out() {
+        let held = PrivateMessages::default();
+        let person = UserId(Uuid::from_u128(9));
+        let file = AttachmentSummary {
+            id: "a".to_owned(),
+            filename: "a.txt".to_owned(),
+            content_type: "text/plain".to_owned(),
+            size: 1,
+            spoiler: false,
+            original: None,
+            voice: None,
+            transcript: None,
+        };
+        let mut with_file = EphemeralMessage::clone(&message(2, 1));
+        with_file.attachments = vec![file];
+        held.hold(person, Arc::new(with_file), own(&["a"]));
+        let shown = |person, after| held.file_for(person, "a", now_ms() + after).len();
+        assert_eq!(shown(person, INTERACTION_WINDOW_MS - 60_000), 1);
+        assert_eq!(shown(person, INTERACTION_WINDOW_MS + 1), 0);
+        assert_eq!(shown(UserId(Uuid::from_u128(8)), 0), 0);
     }
 
     #[test]

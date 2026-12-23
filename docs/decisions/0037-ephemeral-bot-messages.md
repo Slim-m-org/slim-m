@@ -134,7 +134,8 @@ The bot's own upload is there for the message only (added 2026-12, see `private_
 
 - The recipient may fetch it while the server holds the message, which is 15 minutes from its last change, and while they can view the channel. Nobody else may, administrators included. The bot may, as its uploader.
 - It is a grant to fetch and no more: the recipient cannot attach the file to a message, put it on a canvas or stamp it.
-- Which files those are is kept in memory with the message. No table names them, so the message is still stored nowhere.
+- Which files those are is kept in memory with the message. The database only holds until when an upload is on such a message (`attachment_uploaders.private_until`), not on which or for whom, so that deleting another message with the same bytes leaves the file.
+  The message is still stored nowhere.
 - When the message is deleted, runs out or drops the file in an edit, the upload is deleted too, unless a message, an emoji or another private message has the same bytes, or somebody else uploaded them.
 - After a restart the server no longer knows the message. The recipient cannot fetch the file from then on, and the sweep of uploads on no message deletes it within a day.
 - It is an ordinary upload before that, so it needs `ATTACH_FILES` and counts towards the same size, rate and storage limits.

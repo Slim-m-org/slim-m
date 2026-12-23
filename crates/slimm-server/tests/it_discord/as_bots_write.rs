@@ -2,7 +2,10 @@
 //! What bots send that is not quite what Discord's description says, and that Discord takes
 //! all the same. Each case is what a real bot sent, tried against Discord on 2026-12-22.
 
+use axum::body::Body;
+use axum::http::Request;
 use serde_json::{Value, json};
+use tower::ServiceExt;
 
 use super::interactions::{Stage, stage, stage_in};
 use super::world::World;
@@ -414,9 +417,51 @@ async fn a_deferred_answer_belongs_to_whoever_took_it_first() {
     world.refused(late, Value::Null, 404, 10008).await;
     let (promised, is_private) = taken.into_iter().flatten().next().unwrap();
     assert!(is_private);
+    for _ in 0..20 {
+        store.promise_discord_original(id, promised).await.unwrap();
+        let many = (0..8).map(|_| store.take_discord_promise(id));
+        let many = futures_util::future::join_all(many).await;
+        let taken = many.into_iter().filter_map(|one| one.unwrap());
+        assert_eq!(taken.count(), 1);
+    }
     store.promise_discord_original(id, promised).await.unwrap();
     let kept = world
         .ok("PATCH", &original, json!({"content": "psst"}))
         .await;
     assert_eq!(kept["content"], "psst");
+}
+
+/// A caller that hangs up while its message is on the way does not take the answer with it.
+#[tokio::test]
+async fn a_deferred_answer_is_given_to_a_caller_who_hangs_up_too() {
+    let mut stage = stage("defer-gone", json!({"name": "slow", "description": "x"})).await;
+    let sent = stage.run(json!([]), None).await;
+    stage.answer(&sent, json!({"type": 5})).await;
+    let original = format!("{}/messages/@original", stage.webhook(&sent));
+    let world = &stage.world;
+    // Long enough to hang up in the middle of it.
+    let slow = "CREATE TRIGGER slow AFTER INSERT ON messages BEGIN
+        SELECT COUNT(*) FROM sqlite_master a, sqlite_master b, (SELECT 1 FROM sqlite_master LIMIT 8)
+        WHERE a.name || b.name <> ''; END";
+    sqlx::query(slow).execute(&world.app.pool).await.unwrap();
+    let request = Request::patch(format!("/api/v10{original}"))
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"content": "Done"}"#));
+    let asking = tokio::spawn(world.app.router.clone().oneshot(request.unwrap()));
+    let waiting = "SELECT COUNT(*) FROM discord_interactions WHERE promised_id IS NOT NULL";
+    let mut is_taken = false;
+    while !is_taken {
+        let left = sqlx::query_scalar::<_, i64>(waiting).fetch_one(&world.app.pool);
+        is_taken = left.await.unwrap() == 0;
+    }
+    asking.abort();
+    let mut said = Value::Null;
+    for _ in 0..100 {
+        said = world.call("GET", &original, Value::Null).await.body;
+        if said["content"] == "Done" {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the answer is lost: {said}");
 }

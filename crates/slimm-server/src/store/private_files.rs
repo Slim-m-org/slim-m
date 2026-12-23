@@ -23,6 +23,15 @@ impl Store {
             .fetch_one(&mut *tx)
             .await?;
         if held {
+            sqlx::query!(
+                "UPDATE attachment_uploaders SET private_until = 0
+                 WHERE sha256 = ? AND uploaded_by = ?",
+                sha256,
+                bot
+            )
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
             return Ok(false);
         }
         let taken = sqlx::query!(
@@ -48,16 +57,33 @@ impl Store {
         Ok(deleted.rows_affected() > 0)
     }
 
-    /// Starts the day anew after which an upload on no message is deleted.
-    pub(crate) async fn keep_upload(&self, sha256: &[u8]) -> anyhow::Result<()> {
+    /// Keeps what `bot` uploaded for as long as an answer has it: no message that is deleted
+    /// takes it along until `until`, and the day after which an upload on no message goes starts
+    /// anew. False when it is gone already.
+    pub(crate) async fn keep_private_file(
+        &self,
+        sha256: &[u8],
+        bot: UserId,
+        until: i64,
+    ) -> anyhow::Result<bool> {
+        let mut tx = self.begin_write().await?;
+        let kept = sqlx::query!(
+            "UPDATE attachment_uploaders SET private_until = ? WHERE sha256 = ? AND uploaded_by = ?",
+            until,
+            sha256,
+            bot
+        )
+        .execute(&mut *tx)
+        .await?;
         let now = now_ms();
         sqlx::query!(
             "UPDATE attachments SET created_at = ? WHERE sha256 = ?",
             now,
             sha256
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(())
+        tx.commit().await?;
+        Ok(kept.rows_affected() > 0)
     }
 }

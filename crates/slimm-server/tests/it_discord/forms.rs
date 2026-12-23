@@ -12,7 +12,7 @@ use url::form_urlencoded::byte_serialize;
 
 use super::description::judge;
 use super::interactions::stage;
-use super::webhooks::{MANAGES, address, make};
+use super::webhooks::{MANAGES, address, make, native_webhook};
 use super::world::{Reply, World};
 
 fn field(name: &str, value: &str) -> String {
@@ -115,4 +115,29 @@ async fn an_urlencoded_form_meets_the_rules_of_the_other_one() {
     assert_eq!(send(&world, asked, endless).await.status, 413);
     let read = read.load(Ordering::Relaxed);
     assert!(read < 8, "{read} MiB were read first");
+}
+
+#[tokio::test]
+async fn a_body_that_is_no_object_is_refused_at_any_webhook() {
+    let world = World::with("form-odd", MANAGES).await;
+    let (id, token) = native_webhook(&world).await;
+    let person = format!("/webhooks/{id}/{token}");
+    let bots = address(&make(&world, "h").await);
+    for path in [person, bots] {
+        for odd in ["[]", "\"x\"", "5", "true", "null"] {
+            for (kind, body) in [
+                ("application/json", odd.to_owned()),
+                (
+                    "application/x-www-form-urlencoded",
+                    field("payload_json", odd),
+                ),
+            ] {
+                let request = Request::post(format!("/api/v10{path}"))
+                    .header("content-type", kind)
+                    .body(Body::from(body));
+                let reply = world.raw(request.unwrap()).await;
+                assert_eq!(reply.status, 400, "{path} {kind} {odd}: {}", reply.body);
+            }
+        }
+    }
 }

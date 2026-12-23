@@ -243,5 +243,6 @@
   "0331_private_threads.sql": "1310f5b184ed6f3fdb8d7b5d836afff1d0128f7a571cfca9043670b3d0ecc88715053f4412aacc7630d6a6bb27ce16bc",
   "0332_retired_webhooks.sql": "9fb22dacddeb1b91d0a0434ef0ebaa087c8de5d08ef13853c1dc463e3aa7ca4567f0f1c967dba01be203c0acf4559bce",
   "0333_webhooks_of_bots.sql": "bab9635aea697296dccde9d7f3f464c7ca783a1ebed53f0712512ea6a5f7588ba90bbcbec18946e43053780ae020ac56",
-  "0334_reactions_by_emoji.sql": "d3774bdce2ec39c78d9f680fa2f62cdbe416aa35ea00712e45bbc5fe16f562722989e08f9c649a81ec241cd8e0a62f9c"
+  "0334_reactions_by_emoji.sql": "d3774bdce2ec39c78d9f680fa2f62cdbe416aa35ea00712e45bbc5fe16f562722989e08f9c649a81ec241cd8e0a62f9c",
+  "0335_private_files.sql": "c574166459ac10375658d55b67a981eb8f165510dfedcc6bea4fd27c60b697af465dbc55e9113eb99a637f90058ee1a5"
 }

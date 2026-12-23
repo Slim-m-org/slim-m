@@ -5,16 +5,18 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::hub::Hub;
+use slimm_server::ids::UserId;
 use slimm_server::media::Media;
+use slimm_server::permissions::Permissions;
 use slimm_server::release_private_files;
 use slimm_server::state::AppState;
 use tower::ServiceExt;
 
-use super::hidden::hide;
+use super::hidden::{deny, hide};
 use super::interactions::{Stage, stage_in};
 use super::support::app::{TestApp, builder};
 use super::support::ws::{Client, read_frame_of_type};
-use super::world::{PLAIN, Reply, World, make_bot};
+use super::world::{PLAIN, Reply, World, make_bot, number};
 
 const PRIVATE: i64 = 64;
 
@@ -270,6 +272,10 @@ async fn a_file_that_was_on_a_message_before_stays_there() {
     assert_eq!(open.status, 200, "{}", open.body);
     let reply = answer(&stage, &asked, json!({"flags": PRIVATE}), &files).await;
     assert_eq!(reply.status, 200, "{}", reply.body);
+    let too = "INSERT INTO attachment_uploaders (sha256, uploaded_by, uploaded_at)
+        SELECT sha256, ?, 1 FROM attachments";
+    let too = sqlx::query(too).bind(world.app.member.id);
+    too.execute(&world.app.pool).await.unwrap();
     let original = format!("{}/messages/@original", stage.webhook(&asked));
     let gone = world.call("DELETE", &original, Value::Null).await;
     assert_eq!(gone.status, 204, "{}", gone.body);
@@ -278,4 +284,122 @@ async fn a_file_that_was_on_a_message_before_stays_there() {
     let address = &url[url.find("/cdn/").unwrap()..];
     let kept = fetch(world, address, None).await;
     assert_eq!(kept, (200, "your card".to_owned()));
+    let own = "SELECT COUNT(*) FROM attachment_uploaders WHERE uploaded_by <> ?";
+    let own = sqlx::query_scalar::<_, i64>(own).bind(world.app.member.id);
+    let own = own.fetch_one(&world.app.pool).await.unwrap();
+    assert_eq!(
+        own, 1,
+        "the bot may still post the file it has on a message"
+    );
+}
+
+/// The app's own route for these messages, which a bot may use as well.
+async fn native(world: &World, method: &str, path: &str, body: Value) -> (u16, Value) {
+    let (status, said) = world.app.call(method, path, &world.bot, Some(body)).await;
+    (status.as_u16(), said)
+}
+
+#[tokio::test]
+async fn a_message_that_is_deleted_leaves_the_file_to_the_answer() {
+    let scene = scene("private-file-left").await;
+    let world = &scene.stage.world;
+    let path = format!("/channels/{}/messages", world.general);
+    let files = [("files[0]", "card.txt", "your card")];
+    let open = world.form(("POST", &path), json!({}), &files).await;
+    let one = format!("{path}/{}", open.body["id"].as_str().unwrap());
+    let gone = world.call("DELETE", &one, Value::Null).await;
+    assert_eq!(gone.status, 204, "{}", gone.body);
+    let member = &world.app.member.token;
+    let card = (200, "your card".to_owned());
+    assert_eq!(scene.as_person(member).await, card);
+
+    // Sent on a second answer, the file is this one's for good.
+    let more = json!({"flags": PRIVATE});
+    let path = scene.stage.webhook(&scene.asked);
+    let second = world.form(("POST", &path), more, &files).await;
+    assert_eq!(second.status, 200, "{}", second.body);
+    let second = second.body["id"].as_str().unwrap();
+    let gone = format!("{path}/messages/{second}");
+    for gone in [scene.original(), gone] {
+        scene.release().await;
+        assert_eq!(scene.as_person(member).await, card);
+        world.call("DELETE", &gone, Value::Null).await;
+    }
+    scene.release().await;
+    assert!(!scene.is_stored().await, "nothing has it any more");
+}
+
+#[tokio::test]
+async fn an_answer_that_ended_keeps_the_file_of_no_message() {
+    let scene = scene("private-file-after").await;
+    let world = &scene.stage.world;
+    let path = format!("/channels/{}/messages", world.general);
+    let files = [("files[0]", "card.txt", "your card")];
+    let open = world.form(("POST", &path), json!({}), &files).await;
+    let one = format!("{path}/{}", open.body["id"].as_str().unwrap());
+    // The answer has the file from before the message, and is told again.
+    let more = json!({"content": "more"});
+    world.ok("PATCH", &scene.original(), more).await;
+    world.call("DELETE", &scene.original(), Value::Null).await;
+    scene.release().await;
+    assert!(scene.is_stored().await, "the message has it");
+    world.call("DELETE", &one, Value::Null).await;
+    assert!(!scene.is_stored().await);
+}
+
+#[tokio::test]
+async fn either_channel_that_shows_the_file_will_do() {
+    let mut scene = scene("private-file-two").await;
+    let first = scene.stage.world.general_uuid.clone();
+    let second = scene.stage.world.app.create_channel("second").await;
+    scene.stage.world.general_uuid = second.clone();
+    scene.stage.world.general = number(&second);
+    let asked = scene.stage.run(json!([]), None).await;
+    let files = [("files[0]", "same.txt", "your card")];
+    let reply = answer(&scene.stage, &asked, json!({"flags": PRIVATE}), &files).await;
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let world = &scene.stage.world;
+    let member = &world.app.member.token;
+    hide(world, &first).await;
+    assert_eq!(scene.as_person(member).await.0, 200);
+    hide(world, &second).await;
+    assert_eq!(scene.as_person(member).await.0, 404);
+}
+
+#[tokio::test]
+async fn an_old_upload_lasts_as_long_as_the_answer_and_an_edit_needs_the_right_to_attach() {
+    let (stage, _state, _client, _asked) = asked("private-file-old").await;
+    let world = &stage.world;
+    let store = &world.app.store;
+    let bot = Some(UserId(world.bot_uuid.parse().unwrap()));
+    for sha256 in [[7; 32], [8; 32]] {
+        let kept = store.store_attachment(&sha256, 3, "text/plain", "a.txt", bot);
+        kept.await.unwrap();
+    }
+    let post = format!("/channels/{}/messages", world.general_uuid);
+    let anchor = uuid::Uuid::now_v7();
+    let body = json!({"id": anchor, "content": "@helper hi"});
+    world
+        .native(&world.app.member.token, "POST", &post, body)
+        .await;
+    let old = "UPDATE attachments SET created_at = 1";
+    sqlx::query(old).execute(&world.app.pool).await.unwrap();
+
+    let path = format!("/channels/{}/ephemeral-messages", world.general_uuid);
+    let files = |bytes: &[&str]| bytes.iter().map(|byte| byte.repeat(32)).collect::<Vec<_>>();
+    let body = json!({"in_reply_to_id": anchor, "content": "x", "attachment_ids": files(&["07"])});
+    let (status, sent) = native(world, "POST", &path, body).await;
+    assert_eq!(status, 200, "{sent}");
+    let swept = store.sweep_orphaned_attachments().await.unwrap();
+    assert_eq!(swept, files(&["08"]), "not the one the answer has");
+
+    let sha256 = [8; 32];
+    let kept = store.store_attachment(&sha256, 3, "text/plain", "a.txt", bot);
+    kept.await.unwrap();
+    let one = format!("{path}/{}", sent["id"].as_str().unwrap());
+    let both = json!({"content": "x", "attachment_ids": files(&["07", "08"])});
+    deny(world, &world.general_uuid, Permissions::ATTACH_FILES).await;
+    assert_eq!(native(world, "PUT", &one, both.clone()).await.0, 403);
+    let same = json!({"content": "y", "attachment_ids": files(&["07"])});
+    assert_eq!(native(world, "PUT", &one, same).await.0, 200);
 }

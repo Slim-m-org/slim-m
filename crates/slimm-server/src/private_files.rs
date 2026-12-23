@@ -17,10 +17,15 @@ const EVERY: Duration = Duration::from_secs(30);
 /// The name of a file an answer shows to `person`, who may fetch it for that. A failed lookup
 /// grants nothing.
 pub(crate) async fn name_for(state: &AppState, person: UserId, id: &str) -> Option<String> {
-    let (channel, name) = state.hub.private_messages().file_for(person, id)?;
-    let needed = Permissions::VIEW_CHANNEL;
-    let sees = state.store.has_permission(person, channel, needed).await;
-    sees.unwrap_or(false).then_some(name)
+    let held = state.hub.private_messages();
+    for (channel, name) in held.file_for(person, id, now_ms()) {
+        let needed = Permissions::VIEW_CHANNEL;
+        let sees = state.store.has_permission(person, channel, needed).await;
+        if sees.unwrap_or(false) {
+            return Some(name);
+        }
+    }
+    None
 }
 
 pub(crate) fn spawn_release(state: AppState) {

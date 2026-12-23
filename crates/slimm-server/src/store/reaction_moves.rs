@@ -5,7 +5,9 @@
 //! every other write waiting. So a rename is written down (migration 0334) and carried out in
 //! short transactions, the newest messages first. A reader in between finds some messages under
 //! the old key, which draws as its text. One order is finished before the next begins, and the
-//! old name is not free until then, so no reaction ever goes to a wrong emoji.
+//! old name is not free until then, so nothing new gets a reaction that is still on its way.
+//! What an emoji that was deleted leaves under its name is another matter: that joins the next
+//! emoji of the name, as it did before there were such moves.
 
 use std::time::Duration;
 

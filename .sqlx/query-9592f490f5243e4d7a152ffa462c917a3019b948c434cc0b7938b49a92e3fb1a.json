@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE attachment_uploaders SET private_until = ? WHERE sha256 = ? AND uploaded_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "9592f490f5243e4d7a152ffa462c917a3019b948c434cc0b7938b49a92e3fb1a"
+}

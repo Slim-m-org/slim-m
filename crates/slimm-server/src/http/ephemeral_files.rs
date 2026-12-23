@@ -4,13 +4,14 @@
 use super::AppState;
 use super::attachment_ids::parse_attachment_ids;
 use super::error::ApiError;
+use crate::components::INTERACTION_WINDOW_MS;
 use crate::ids::{ChannelId, UserId};
 use crate::media::{from_hex, to_hex};
 use crate::permissions::Permissions;
 use crate::private_messages::Held;
-use crate::store::AttachmentSummary;
+use crate::store::{AttachmentSummary, now_ms};
 
-const NOT_THEIRS: ApiError = ApiError::BadRequest(
+pub(super) const NOT_THEIRS: ApiError = ApiError::BadRequest(
     "an attachment must be the bot's own upload or already visible to the member",
 );
 
@@ -118,10 +119,12 @@ async fn may_attach(state: &AppState, bot: UserId, channel: ChannelId) -> Result
     }
 }
 
-/// An edit gives the message another quarter of an hour, and its files with it.
-pub(super) async fn keep(state: &AppState, own: &[String]) -> Result<(), ApiError> {
+/// A message has a quarter of an hour, which every edit gives it anew, and its files with it.
+/// Answers whether they are all still there.
+pub(super) async fn keep(state: &AppState, bot: UserId, own: &[String]) -> anyhow::Result<bool> {
+    let (until, mut all) = (now_ms() + INTERACTION_WINDOW_MS, true);
     for sha256 in own.iter().filter_map(|id| from_hex(id)) {
-        state.store.keep_upload(&sha256).await?;
+        all &= state.store.keep_private_file(&sha256, bot, until).await?;
     }
-    Ok(())
+    Ok(all)
 }

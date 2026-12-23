@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::AppState;
 use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds, resolve_tokens};
 use super::ephemeral_anchor::{Target, resolve};
-use super::ephemeral_files::{Asked, files_after, files_for, keep};
+use super::ephemeral_files::{Asked, NOT_THEIRS, files_after, files_for, keep};
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::message_dto::AttachmentDto;
@@ -179,6 +179,9 @@ async fn send_ephemeral(
         .user_profile(ctx.user_id)
         .await?
         .ok_or(ApiError::Forbidden)?;
+    if !keep(&state, ctx.user_id, &files.own).await? {
+        return Err(NOT_THEIRS);
+    }
     let message = Arc::new(EphemeralMessage {
         id: MessageId(Uuid::now_v7()),
         channel_id,
@@ -242,7 +245,7 @@ async fn replace_ephemeral(
     let files = files_after(&state, &before, asked).await?;
     let carries_more = !files.shown.is_empty() || any_visible(&embeds) || !components.is_empty();
     let content = validate_content(&req.content, carries_more)?.to_string();
-    keep(&state, &files.own).await?;
+    keep(&state, ctx.user_id, &files.own).await?;
     let message = Arc::new(EphemeralMessage {
         content,
         attachments: files.shown,
