@@ -10,7 +10,7 @@ use slimm_discord::error::{self, Code, ErrorBody, FieldErrors};
 
 use super::native::Refusal;
 use crate::http::private_threads::{TOO_MANY, TOO_MANY_OPEN};
-use crate::store::Whose;
+use crate::store::{PutOut, Whose};
 
 /// Whose limit was reached: always the bot's own, never a shared one.
 const SCOPE: HeaderName = HeaderName::from_static("x-ratelimit-scope");
@@ -49,6 +49,7 @@ impl From<anyhow::Error> for Fault {
     fn from(error: anyhow::Error) -> Self {
         match error.downcast::<Refusal>() {
             Ok(refused) => refused.into(),
+            Err(error) if error.is::<PutOut>() => error::UNAUTHORIZED.into(),
             Err(error) => Self::Broken(error),
         }
     }

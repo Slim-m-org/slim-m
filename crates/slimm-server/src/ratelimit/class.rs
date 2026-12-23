@@ -412,6 +412,9 @@ classes! {
     BotOwnEmojiHourly,
     /// Telling a bot of the Space once more, by bot: it sets the server up anew each time.
     BotAnnounce,
+    /// A private conversation that a bot starts with somebody it has none with yet, by bot. It
+    /// shows up with that person at once, and the bot may know every member.
+    BotNewDm,
     /// A file, picture or emoji asked for at the addresses of the Discord-compatible API, by
     /// address: there is no token, and every one of them costs a look into the database.
     BotFile,
@@ -546,6 +549,7 @@ impl Class {
             Class::BotOwnEmoji => (15.0, 5.0),
             Class::BotOwnEmojiHourly => (300.0, 300.0 / 3600.0),
             Class::BotAnnounce => (3.0, 1.0 / 1200.0),
+            Class::BotNewDm => (20.0, 1.0 / 5.0),
             // As wide as [`Class::Asset`] and more, for a bot that draws a whole ranking at once.
             Class::BotFile => (300.0, 50.0),
             Class::BotRefusal => (100.0, 5.0),

@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::auth::HashError;
 use crate::permissions::Permissions;
 use crate::store::{
-    CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError, SendError,
+    CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError, PutOut, SendError,
 };
 
 /// The fixed body a 500 always carries, never a stack trace or type path.
@@ -371,6 +371,9 @@ impl From<anyhow::Error> for ApiError {
         if let Some(NoPlaceToReopen(whose)) = err.downcast_ref() {
             return super::private_threads::too_many(*whose);
         }
+        if err.is::<PutOut>() {
+            return ApiError::Unauthorized;
+        }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal
     }
@@ -422,10 +425,7 @@ impl From<CreateChannelError> for ApiError {
                 tracing::error!("private channel create found no @everyone role");
                 ApiError::Internal
             }
-            CreateChannelError::Internal(e) => {
-                tracing::error!(error = %e, "channel create failed");
-                ApiError::Internal
-            }
+            CreateChannelError::Internal(e) => e.into(),
         }
     }
 }

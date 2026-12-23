@@ -14,8 +14,8 @@ use super::files::form;
 use super::interactions::stage_in;
 use super::member_edit::MODERATOR;
 use super::socket::{EVERYTHING, Live};
-use super::support::app::{TestApp, register_account};
-use super::world::{PLAIN, Reply, World, now_ms};
+use super::support::app::{TestApp, register_account, register_id};
+use super::world::{PLAIN, Reply, World, now_ms, number};
 
 #[tokio::test]
 async fn only_a_bots_own_token_opens_the_door() {
@@ -415,4 +415,25 @@ async fn a_long_list_of_who_reacted_takes_the_last_read_left() {
     leave(&limiter, Class::AuthedRead, &key, 1.0);
     let people = world.get(&format!("{path}?limit=100")).await;
     assert_eq!(people.as_array().unwrap().len(), 100);
+}
+
+/// It shows up with that person at once, and a bot may know everybody.
+#[tokio::test]
+async fn new_private_conversations_have_a_limit_and_old_ones_none() {
+    let (world, limiter, key) = limited("new-dm").await;
+    let other = register_id(&world.app.store, "other").await;
+    let open = async |to: &str| {
+        let body = json!({"recipient_id": to});
+        world.call("POST", "/users/@me/channels", body).await
+    };
+    leave(&limiter, Class::BotNewDm, &key, 1.0);
+    assert_eq!(open(&world.member_number()).await.status, 200);
+    let late = open(&number(&other.to_string())).await;
+    assert_eq!(late.status, 429);
+    assert!(late.body["retry_after"].as_f64().unwrap() > 0.0);
+    assert_eq!(open(&world.member_number()).await.status, 200);
+    let path = format!("/dms/{other}");
+    let member = &world.app.member.token;
+    let (status, _) = world.app.call("POST", &path, member, None).await;
+    assert_eq!(status, 200, "people are not counted");
 }

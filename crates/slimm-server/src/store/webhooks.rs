@@ -24,6 +24,7 @@ use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{ChannelId, MessageId, UserId, WebhookId};
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::removals::must_be_here;
 use super::{Store, now_ms};
 
 /// A webhook, as an operator will see it once the admin surface exists.
@@ -337,6 +338,7 @@ impl Store {
         let token = generate_secret();
         let token_hash = hash_secret(&token);
         let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, rotated_by).await?;
         let user_id = sqlx::query_scalar!(
             r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ? WHERE id = ?
                RETURNING user_id AS "user_id!: UserId""#,
@@ -410,6 +412,7 @@ pub(super) async fn mint_webhook(
     tx: &mut sqlx::SqliteConnection,
     mint: Mint<'_>,
 ) -> anyhow::Result<Webhook> {
+    must_be_here(&mut *tx, mint.created_by).await?;
     let user_id = UserId::generate();
     let token_hash = hash_secret(mint.token);
     let now = now_ms();

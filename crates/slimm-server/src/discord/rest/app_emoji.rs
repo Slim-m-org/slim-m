@@ -66,7 +66,7 @@ fn refused(refused: Refused, name: &str) -> Fault {
             "BINARY_TYPE_MAX_SIZE",
             "File cannot be larger than 1024.0 kb.",
         ),
-        Refused::Picture(AddError::Storage(error)) => Fault::Broken(error),
+        Refused::Picture(AddError::Storage(error)) => error.into(),
         Refused::Picture(_) => picture("IMAGE_INVALID", "Invalid image data"),
     }
 }
