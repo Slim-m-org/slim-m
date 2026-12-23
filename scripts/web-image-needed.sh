@@ -9,4 +9,5 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # One list, shared with release-latest-allowed.sh, so the two never disagree about what makes a web image.
 mapfile -t web_paths < "$here/web-image-paths.txt"
 
-exec "$here/image-needed.sh" web "web-image / merge" "$current_sha" "${web_paths[@]}"
+# A client release publishes this image from release.yml, so the package says what is out, not main-builds' history.
+GHCR_PACKAGE=slim-m-web NEEDED_IF_UNKNOWN=1 exec "$here/image-needed.sh" web "web-image / merge" "$current_sha" "${web_paths[@]}"

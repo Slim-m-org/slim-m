@@ -334,6 +334,8 @@ jobs:
           cache: true
 
       - uses: ./.github/actions/native-hooks-cache
+        with:
+          sqlite: 'false'
 
       - name: resolve workspace dependencies
         working-directory: client

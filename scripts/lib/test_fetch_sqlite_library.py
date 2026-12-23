@@ -2,12 +2,16 @@
 """A damaged sqlite3mc download is fetched again, and a wrong hash is never kept."""
 import contextlib
 import hashlib
+import http.server
 import importlib.util
 import io
+import os
 import re
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 ACTION = ROOT / ".github" / "actions" / "native-hooks-cache"
@@ -63,6 +67,38 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(source.urls), fetch_sqlite.ATTEMPTS)
         self.assertEqual(list(self.shared.rglob("*")), [])
 
+    def test_a_download_that_never_arrives_is_not_a_wrong_hash(self):
+        with self.assertRaises(fetch_sqlite.DownloadUnavailable):
+            self.install(Source(OSError("reset")))
+
+    def test_a_wrong_hash_among_failures_stays_a_wrong_hash(self):
+        with self.assertRaises(fetch_sqlite.DownloadFailed) as raised:
+            self.install(Source(b"damaged", OSError("reset")))
+        self.assertNotIsInstance(raised.exception, fetch_sqlite.DownloadUnavailable)
+
+    def test_a_body_shorter_than_its_content_length_is_tried_again(self):
+        bodies = [GOOD[:3], GOOD]
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(GOOD)))
+                self.end_headers()
+                self.wfile.write(bodies.pop(0))
+
+            def log_message(self, *_args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/lib"
+        with contextlib.redirect_stdout(io.StringIO()), patch.dict(os.environ, {"no_proxy": "127.0.0.1"}):
+            fetch_sqlite.install(url, GOOD_HASH, self.target, sleep=lambda _: None)
+        self.assertEqual(self.target.read_bytes(), GOOD)
+        self.assertEqual(bodies, [])
+
     def test_a_restored_file_that_matches_is_not_fetched(self):
         self.install(Source(GOOD))
         source = Source(GOOD)
@@ -74,6 +110,27 @@ class InstallTest(unittest.TestCase):
         self.target.write_bytes(b"stale")
         self.install(Source(GOOD))
         self.assertEqual(self.target.read_bytes(), GOOD)
+
+
+class MainTest(unittest.TestCase):
+    def run_main(self, error):
+        with patch.object(fetch_sqlite.subprocess, "run"), \
+                patch.object(fetch_sqlite, "package_dir"), \
+                patch.object(fetch_sqlite.Path, "read_text", return_value=""), \
+                patch.object(fetch_sqlite, "install_all", side_effect=error), \
+                patch.dict(os.environ, {"RUNNER_OS": "Linux"}), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            return fetch_sqlite.main(), out.getvalue()
+
+    def test_an_unreachable_download_warns_and_lets_the_build_go_on(self):
+        code, log = self.run_main(fetch_sqlite.DownloadUnavailable("gone"))
+        self.assertEqual(code, 0)
+        self.assertIn("::warning::gone", log)
+
+    def test_a_wrong_hash_fails_the_step(self):
+        code, log = self.run_main(fetch_sqlite.DownloadFailed("bad"))
+        self.assertEqual(code, 1)
+        self.assertIn("::error::bad", log)
 
 
 class LayoutTest(unittest.TestCase):
@@ -100,7 +157,11 @@ class LayoutTest(unittest.TestCase):
     def test_the_cache_action_runs_it_even_with_the_cache_off(self):
         steps = (ACTION / "action.yml").read_text().split("\n    - ")
         step = next(s for s in steps if "fetch_sqlite.py" in s)
-        self.assertNotIn("if:", step)
+        self.assertNotIn("inputs.cache", step)
+
+    def test_only_the_web_build_skips_it(self):
+        skipped = [p.name for p in ROOT.glob(".github/workflows/*.yml") if "sqlite: 'false'" in p.read_text()]
+        self.assertEqual(skipped, ["client-ci.yml"])
 
     def test_every_caller_sets_up_flutter_first(self):
         callers = 0

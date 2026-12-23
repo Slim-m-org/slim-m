@@ -115,7 +115,9 @@ With `shared` restored and no network, the hook finishes and the tests pass, whi
 
 The action also fetches the libraries itself, before the build, with `fetch_sqlite.py`.
 The hook downloads once and fails the job when a file arrives damaged, so the script tries each one up to three times and keeps only a file whose hash matches the list in the pinned package.
-The hook hashes the file again before using it, and a hash that is wrong on all three attempts fails the step.
+The hook hashes the file again before using it, and a file that only ever arrived with a wrong hash fails the step.
+A download that fails all three times only warns, and the hook tries for itself.
+The web build links none of these libraries, so it passes `sqlite: 'false'`.
 It runs with the cache off too, and resolves the workspace (`flutter pub get --enforce-lockfile`) to find that list, so the action has to come after the Flutter setup.
 No build or test run is retried.
 
@@ -1205,6 +1207,7 @@ What it does not trade away is the direction `latest` moves.
 Re-running an older run's failed `server-image` job rebuilds that run's own commit, and without a check it pushed `main` and `latest` back onto it.
 A database that had already applied a later migration then refused to start the older server, the same incident `release-latest-allowed.sh` guards on the release path.
 So the job asks `scripts/main-latest-allowed.sh` first: it reads the commit `latest` holds from the `sha-<commit>` tag on that version in GHCR, compares it with this commit through the compare API (the build checkout is shallow), and tags `main` and `latest` only when this commit is not behind it.
+The web image asks again in its merge job, right before tagging (`scripts/drop-stale-latest-tags.sh`), because the first answer is a whole build old and a re-run of failed jobs reuses it.
 A refused commit still gets its `sha-<commit>` tag, with a `::warning::` saying why.
 It deliberately does not require this commit to be the tip of `main`: a docs-only merge after a server merge triggers no `main-builds` run, and would otherwise strand the server build that is still running.
 If GHCR or the compare API cannot be read it lets the move through, since a refused move is a server change nobody deploys (the failure in the concurrency section) and the stale re-run it exists for would also need the API down.
@@ -1264,7 +1267,7 @@ That is the old behaviour, and it is the safe direction: an extra image costs mi
 `scripts/lib/test_server_image_base.py` pins the decision itself, including the cancelled-then-skipped shape this was built for, and that malformed API output degrades rather than fails.
 
 The web image closed the same hole later, because Watchtower follows it and a cancelled build left the live web client stale for a median of about 1.7 hours and once for 23.
-The `web_undeployed` step runs `scripts/web-image-needed.sh`, which asks the same question of the newest run whose `web-image / merge` job succeeded and reports `web: true` when `client/**`, the web Dockerfiles or `web-image.yml` moved since; the web image calls no local action.
+The `web_undeployed` step runs `scripts/web-image-needed.sh`, which asks the same question of the published `slim-m-web` package (a client release publishes it from `release`, which `main-builds`' history does not show) and reports `web: true` when `client/**`, the web Dockerfiles or `web-image.yml` moved since; the web image calls no local action.
 The listener and backup images ask the same of `scripts/listener-image-needed.sh` and `scripts/backup-image-needed.sh`, and `server-image-needed.sh` also watches the supervisor image's Dockerfile and action, which the release guard's shared path list leaves out.
 Those two are built rarely enough that 25 runs of history can hold no success, as the listener showed (its `latest` was 93 runs old), so they read the base commit from the `sha-<commit>` tag on the GHCR version that holds `latest`, which is why `changes` has `packages: read`.
 When neither GHCR nor the history names a base they count as needed rather than leaving the push diff alone.

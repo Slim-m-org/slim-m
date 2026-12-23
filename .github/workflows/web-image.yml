@@ -106,11 +106,12 @@ jobs:
       TAGS: ${{ inputs.tags }}
       VERSION: ${{ inputs.version }}
       RELEASE_LATEST: ${{ inputs.release_latest }}
+      COMMIT: ${{ inputs.ref || github.sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: name the image after this repo's owner, lowercased for GHCR
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/slim-m-web" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: inputs.release_latest
         with:
           ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -142,6 +143,7 @@ jobs:
               TAGS="${TAGS}"$'\nmain\nlatest'
             fi
           fi
+          TAGS="$(bash scripts/drop-stale-latest-tags.sh "$IMAGE" "$COMMIT" <<< "$TAGS")"
           while IFS= read -r tag; do
             [ -n "$tag" ] || continue
             args+=(-t "${IMAGE}:${tag}")

@@ -6,11 +6,14 @@ The hook downloads once and fails the build when the bytes arrive damaged.
 This fetches again a bounded number of times and keeps only a file whose
 hash matches the list the pinned package ships. The hook hashes the file
 again before it uses it, so nothing here can get a wrong one accepted.
-A hash that is wrong on every attempt fails the step.
+A file that arrived with a wrong hash, and never a right one, fails the step.
+A download that never arrives only warns: the hook tries for itself, and some
+builds do not need the library at all.
 """
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -37,6 +40,10 @@ ASSETS = {
 
 class DownloadFailed(Exception):
     pass
+
+
+class DownloadUnavailable(DownloadFailed):
+    """Nothing arrived whole, so there is no wrong file to refuse and the hook may try for itself."""
 
 
 def asset_name(target: str) -> str:
@@ -72,10 +79,11 @@ def install(url: str, expected: str, target: Path, fetch=download, sleep=time.sl
     if target.is_file() and sha256(target.read_bytes()) == expected:
         return
     problem = ""
+    wrong_hash = False
     for attempt in range(1, ATTEMPTS + 1):
         try:
             data = fetch(url)
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             problem = f"download failed: {error}"
         else:
             actual = sha256(data)
@@ -85,11 +93,13 @@ def install(url: str, expected: str, target: Path, fetch=download, sleep=time.sl
                 part.write_bytes(data)
                 part.replace(target)
                 return
+            wrong_hash = True
             problem = f"hash is {actual}, expected {expected}"
         print(f"::warning::{url} attempt {attempt} of {ATTEMPTS}: {problem}", flush=True)
         if attempt < ATTEMPTS:
             sleep(5 * attempt)
-    raise DownloadFailed(f"{url} failed {ATTEMPTS} times, last: {problem}")
+    failure = DownloadFailed if wrong_hash else DownloadUnavailable
+    raise failure(f"{url} failed {ATTEMPTS} times, last: {problem}")
 
 
 def install_all(os_name: str, source: str, shared: Path, fetch=download, sleep=time.sleep) -> None:
@@ -119,6 +129,8 @@ def main() -> int:
     source = (package / "lib" / "src" / "hook" / "asset_hashes.dart").read_text()
     try:
         install_all(os.environ["RUNNER_OS"], source, CLIENT / ".dart_tool/hooks_runner/shared/sqlite3/build")
+    except DownloadUnavailable as error:
+        print(f"::warning::{error}; leaving the download to the build hook")
     except DownloadFailed as error:
         print(f"::error::{error}")
         return 1
