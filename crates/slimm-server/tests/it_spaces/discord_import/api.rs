@@ -74,7 +74,7 @@ async fn only_administrators_reach_any_of_it() {
         ("POST", code.as_str()),
         ("POST", gone.as_str()),
     ] {
-        let body = json!({ "token": TOKEN, "shown": true, "guild_name": "x", "delete": true });
+        let body = json!({ "token": TOKEN, "shown": true, "guild_name": "x", "question": 1, "delete": true });
         let (status, _) = ask(&side, &token, route, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");
     }
@@ -161,7 +161,9 @@ async fn moving_a_server_is_for_the_owner_of_the_space_alone() {
     ] {
         let body = match route.0 {
             "GET" | "DELETE" => Value::Null,
-            _ => json!({ "token": TOKEN, "guild_name": "x", "shown": true, "delete": true }),
+            _ => {
+                json!({ "token": TOKEN, "guild_name": "x", "shown": true, "question": 1, "delete": true })
+            }
         };
         let (status, _) = ask(&side, &administrator, route, body.clone()).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");

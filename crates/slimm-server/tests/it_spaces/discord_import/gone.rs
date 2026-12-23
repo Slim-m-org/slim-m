@@ -43,7 +43,7 @@ async fn asked(side: &Side) -> Vec<Gone> {
 async fn answer(side: &Side, gone: &Gone, delete: bool) {
     let imports = side.imports();
     imports
-        .answer_gone(&side.state, gone.channel, delete)
+        .answer_gone(&side.state, (gone.channel, gone.question), delete)
         .await
         .unwrap();
 }
@@ -151,7 +151,8 @@ async fn a_large_channel_that_is_suddenly_empty_waits_for_an_administrator() {
     assert_eq!((held.len(), held.last()), (all + 1, Some(&new)));
     assert_eq!(asked(&side).await, []);
     let again = side.imports();
-    let again = again.answer_gone(&side.state, question.channel, true).await;
+    let old = (question.channel, question.question);
+    let again = again.answer_gone(&side.state, old, true).await;
     assert!(matches!(again, Err(Refusal::Conflict(_))));
     for thread in threads {
         let held = side.held(thread.id).await;

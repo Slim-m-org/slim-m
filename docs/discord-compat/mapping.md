@@ -277,6 +277,7 @@ It is deleted here as well:
   When three quarters or more of everything copied would go that way, Discord is not believed: the copy pauses and says why, and going on reads those channels once more.
   When Discord shows nothing there again, the copy does not pause a second time. The report says `nearly_all_gone`, each of those channels is a question to the owner with the number of its messages, and nothing goes without an answer, however little it is.
 - A channel or thread that is gone on Discord stays here, the report says `channel_gone`, and the owner decides whether it goes as well.
+- What went because Discord showed nothing comes back with the next copy when Discord shows it after all, and the report counts it under `repaired`. A message that its author deleted on Discord or that somebody deleted here stays deleted.
 - When a reading stops halfway, it deletes nothing.
 
 The owner answers each of these questions once, with delete or keep.

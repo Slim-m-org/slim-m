@@ -144,7 +144,7 @@ async fn keep_a_channel_that_is_gone(c: &mut Contract, root: &str) {
         "POST",
         &format!("/discord-import/gone/{channel}"),
         root,
-        json!({ "delete": false }),
+        json!({ "question": shown["gone"][0]["question"], "delete": false }),
     )
     .await;
 }

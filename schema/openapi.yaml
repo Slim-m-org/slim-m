@@ -25563,12 +25563,16 @@ components:
 
     DiscordImportGone:
       type: object
-      required: [channel_id, name, is_deleted, messages, is_deleting]
+      required: [channel_id, question, name, is_deleted, messages, is_deleting]
       properties:
         channel_id:
           type: string
           format: uuid
           description: The copy here, a channel or a thread.
+        question:
+          type: integer
+          format: int64
+          description: Which question about it this is. It goes back with the answer.
         name:
           type: string
         is_deleted:
@@ -25584,8 +25588,14 @@ components:
 
     DiscordImportGoneRequest:
       type: object
-      required: [delete]
+      required: [question, delete]
       properties:
+        question:
+          type: integer
+          format: int64
+          description: >
+            `question` of the entry in `gone` that was answered. When another question about
+            this channel is open by now, or none, the answer is refused with 409.
         delete:
           type: boolean
 

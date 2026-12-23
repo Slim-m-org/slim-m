@@ -23,6 +23,8 @@ const NEARLY_ALL_GONE: &str = "nearly_all_gone";
 pub struct Gone {
     /// The channel or thread here.
     pub channel: ChannelId,
+    /// Which question about it this is. An answer to an earlier one does not count.
+    pub question: i64,
     pub name: String,
     /// Deleted on Discord, and not only empty.
     pub is_deleted: bool,
@@ -219,8 +221,8 @@ impl Store {
 
     /// Everything that waits for an answer or is being deleted, the largest first.
     pub(crate) async fn discord_gone(&self) -> anyhow::Result<Vec<Gone>> {
-        let rows: Vec<(ChannelId, String, bool, i64, bool)> = sqlx::query_as(
-            "SELECT d.channel_id, d.name, g.is_deleted != 0, g.messages, g.state = 'deleting'
+        let rows: Vec<(ChannelId, i64, String, bool, i64, bool)> = sqlx::query_as(
+            "SELECT d.channel_id, g.up_to, d.name, g.is_deleted != 0, g.messages, g.state = 'deleting'
                FROM discord_gone g JOIN discord_channels d ON d.snowflake = g.channel
               WHERE g.state IN ('open', 'deleting') AND g.is_asked = 1 AND d.channel_id IS NOT NULL
               ORDER BY g.messages DESC, g.channel",
@@ -229,27 +231,31 @@ impl Store {
         .await?;
         let rows = rows.into_iter();
         Ok(rows
-            .map(|(channel, name, is_deleted, messages, is_going)| Gone {
-                channel,
-                name,
-                is_deleted,
-                messages,
-                is_going,
-            })
+            .map(
+                |(channel, question, name, is_deleted, messages, is_going)| Gone {
+                    channel,
+                    question,
+                    name,
+                    is_deleted,
+                    messages,
+                    is_going,
+                },
+            )
             .collect())
     }
 
-    /// Writes an administrator's answer down. False when nobody asked about this channel.
+    /// Writes an administrator's answer down. False when this question is not the open one.
     pub(crate) async fn answer_gone(
         &self,
-        channel: ChannelId,
+        (channel, question): (ChannelId, i64),
         delete: bool,
     ) -> anyhow::Result<bool> {
         let done = sqlx::query(
-            "UPDATE discord_gone SET state = ? WHERE state = 'open' AND is_asked = 1
+            "UPDATE discord_gone SET state = ? WHERE state = 'open' AND is_asked = 1 AND up_to = ?
                 AND channel = (SELECT snowflake FROM discord_channels WHERE channel_id = ?)",
         )
         .bind(if delete { "deleting" } else { "kept" })
+        .bind(question)
         .bind(channel)
         .execute(&self.pool)
         .await?;
@@ -270,13 +276,36 @@ impl Store {
         }))
     }
 
-    pub(crate) async fn end_going(&self, channel: Snowflake) -> anyhow::Result<()> {
+    pub(crate) async fn end_going(&self, going: &Going) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        sqlx::query(
+            "UPDATE discord_channels SET given_up = 1 WHERE snowflake = ?1 OR (?2 AND parent = ?1)",
+        )
+        .bind(to_column(going.channel))
+        .bind(going.is_deleted)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "UPDATE discord_gone SET state = IIF(kept_to IS NULL, 'deleted', 'kept') WHERE channel = ? AND state = 'deleting'",
         )
-        .bind(to_column(channel))
-        .execute(&self.pool)
+        .bind(to_column(going.channel))
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Discord showed a channel whose messages were given up, and all of it was read: it is like any other again.
+    pub(crate) async fn is_shown_again(&self, channel: Snowflake) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        for sql in [
+            "UPDATE discord_channels SET given_up = 0 WHERE snowflake = ?",
+            "DELETE FROM discord_gone WHERE channel = ? AND state = 'deleted'",
+        ] {
+            let done = sqlx::query(sql).bind(to_column(channel));
+            done.execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

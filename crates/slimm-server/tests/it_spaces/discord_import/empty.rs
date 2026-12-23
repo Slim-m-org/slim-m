@@ -194,7 +194,7 @@ async fn what_the_owner_kept_stays_when_more_is_gone_later() {
     side.copy(Options::default()).await;
     let question = side.imports().gone(&side.state).await.unwrap().remove(0);
     let imports = side.imports();
-    let answer = imports.answer_gone(&side.state, question.channel, false);
+    let answer = imports.answer_gone(&side.state, (question.channel, question.question), false);
     answer.await.unwrap();
     for id in &kept {
         side.fake.delete(large, *id);

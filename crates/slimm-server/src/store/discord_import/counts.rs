@@ -2,8 +2,10 @@
 //! How much of a channel is here, counted the way Discord counts: a channel together
 //! with its threads, for any stretch of time.
 
+use std::collections::HashSet;
+
 use slimm_discord::ids::{Kind, Snowflake};
-use sqlx::SqliteConnection;
+use sqlx::{QueryBuilder, SqliteConnection};
 
 use super::{from_column, to_column, written_at};
 use crate::ids::ChannelId;
@@ -77,6 +79,28 @@ impl Store {
         write_uneven(&mut tx, key, channel, items).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Which of these a copy deleted because Discord did not show them.
+    pub(crate) async fn discord_messages_taken_for_gone(
+        &self,
+        channel: Snowflake,
+        messages: &[Snowflake],
+    ) -> anyhow::Result<HashSet<Snowflake>> {
+        if messages.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut query = QueryBuilder::new(
+            "SELECT item FROM discord_count_offsets WHERE reason = 'gone' AND channel = ",
+        );
+        query.push_bind(to_column(channel)).push(" AND item IN (");
+        let mut list = query.separated(", ");
+        for message in messages {
+            list.push_bind(to_column(*message));
+        }
+        query.push(")");
+        let found: Vec<i64> = query.build_query_scalar().fetch_all(&self.pool).await?;
+        Ok(found.into_iter().map(from_column).collect())
     }
 
     /// What Discord should count for a channel and its threads from one moment until another.

@@ -18,6 +18,7 @@ mod readers;
 mod removal;
 mod resume;
 mod rights;
+mod shown_again;
 mod space;
 mod whole;
 mod words;

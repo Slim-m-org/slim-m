@@ -163,7 +163,11 @@ pub(super) async fn read_again(
             None => words::page(job, (id, Cursor::Before(below.0)), 0).await?,
         };
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
-        pass.missed.is_shown |= !page.is_empty();
+        if !page.is_empty() && !pass.missed.is_shown {
+            // At once: an answer to the old question would delete what is being shown.
+            store.is_not_gone(id).await?;
+            pass.missed.is_shown = true;
+        }
         pass.page(&page).await?;
         pass.fill_some().await?;
         seen = oldest.or(seen);
@@ -259,6 +263,15 @@ impl Pass<'_> {
         walk::remember(self.job, &new, &saved);
         let known: HashMap<_, _> = known.into_iter().chain(saved).collect();
         let author_of = |m: &PlacedMessage| m.author.and_then(|id| known.get(&id).copied());
+        let deleted = read.messages.iter().filter(|m| {
+            let here = held.get(&m.id);
+            here.is_some_and(|here| here.deleted_at.is_some())
+        });
+        let deleted: Vec<_> = deleted.map(|m| m.snowflake).collect();
+        // Deleted by a copy that Discord did not show them to, and by nobody else.
+        let taken_for_gone = store
+            .discord_messages_taken_for_gone(self.channel.snowflake, &deleted)
+            .await?;
         let mut back = Vec::new();
         let mut stay = Vec::new();
         for message in read.messages {
@@ -270,7 +283,9 @@ impl Pass<'_> {
             self.remove_between(here.seq).await?;
             self.fill(Some(here.seq)).await?;
             (self.above, self.roof) = (here.seq, here.seq);
-            if self.went_with_channel(here.deleted_at) {
+            if self.went_with_channel(here.deleted_at)
+                || taken_for_gone.contains(&message.snowflake)
+            {
                 let author = author_of(&message);
                 back.push((message, author));
                 continue;

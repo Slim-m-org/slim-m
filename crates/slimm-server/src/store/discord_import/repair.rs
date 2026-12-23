@@ -237,10 +237,9 @@ impl Store {
                 .execute(&self.pool)
                 .await?;
         }
-        if let (Some(number), Some(of)) = (
-            Snowflake::from_uuid(id.0),
-            self.discord_number_of(channel).await?,
-        ) {
+        let number = Snowflake::from_uuid(id.0);
+        let of = self.discord_number_of(channel).await?;
+        if let (Some(number), Some(of)) = (number, of) {
             self.note_uneven_discord_messages(key, of, &[(number, Uneven::Gone)])
                 .await?;
         }
@@ -254,7 +253,20 @@ impl Store {
         .bind(id)
         .execute(&self.pool)
         .await?;
-        self.erase_discord_message(channel, id).await
+        let gone = self.erase_discord_message(channel, id).await?;
+        if !gone.deleted {
+            // Somebody here deleted it first, and then it must not come back.
+            sqlx::query(
+                "DELETE FROM discord_count_offsets WHERE channel = ? AND reason = 'gone' AND item = ?
+                    AND EXISTS (SELECT 1 FROM message_ops WHERE message_id = ? AND kind = 'delete' AND actor_id IS NOT NULL)",
+            )
+                .bind(of.map(to_column))
+                .bind(number.map(to_column))
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(gone)
     }
 
     /// A copied message removed as nobody's doing, with the forwards of it.
