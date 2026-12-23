@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Discord's REST addresses. Each area has its own file with its own `routes`.
 
-use std::net::SocketAddr;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
-use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use slimm_discord::error;
@@ -108,29 +108,49 @@ fn area() -> Router<Discord> {
 }
 
 /// Older ones than Discord still documents: JDA 4 and discordgo 0.24 ask for 8.
-const VERSIONS: [&str; 6] = [
-    "/api/v10", "/api/v9", "/api/v8", "/api/v7", "/api/v6", "/api",
-];
+const VERSIONS: [&str; 5] = ["v10", "v9", "v8", "v7", "v6"];
 
 /// The same routes under every version libraries ask for, and under none.
 pub(crate) fn router(discord: &Discord) -> Router {
-    let all = VERSIONS
-        .into_iter()
-        .fold(Router::new(), |all, at| all.nest(at, area()));
-    let all: Router = all
-        .layer(from_fn_with_state(discord.clone(), limits::headers))
-        .with_state(discord.clone());
-    let all = all.clone().layer(from_fn_with_state(all, own_address));
-    guarded(all, MAX_INFLIGHT_REQUESTS)
+    let discord = discord.clone();
+    let all = OnFirstCall::new(move || {
+        area()
+            .layer(from_fn_with_state(discord.clone(), limits::headers))
+            .with_state(discord.clone())
+    });
+    guarded(under_api(all), MAX_INFLIGHT_REQUESTS)
 }
 
-/// discord.js writes `@me` as `%40me`, which a route takes for the id of somebody.
-async fn own_address(State(all): State<Router>, mut request: Request, next: Next) -> Response {
-    let path = request.uri().path();
-    if !path.split('/').any(|part| part == "%40me") {
-        return next.run(request).await;
+/// Routes that are only made when somebody asks for one, and once for all versions: made at the
+/// start for each of them they took 2 MiB, and most servers never have a Discord bot.
+#[derive(Clone)]
+struct OnFirstCall(Arc<LazyLock<Router, Box<dyn FnOnce() -> Router + Send>>>);
+
+impl OnFirstCall {
+    fn new(make: impl FnOnce() -> Router + Send + 'static) -> Self {
+        Self(Arc::new(LazyLock::new(Box::new(make))))
     }
-    let mut address = path.replace("/%40me", "/@me");
+}
+
+fn under_api(all: OnFirstCall) -> Router {
+    Router::new().nest_service("/api", any(plainly_addressed).with_state(all))
+}
+
+/// Takes the version off the address, and puts right what discord.js makes of `@me`: `%40me`,
+/// which a route takes for the id of somebody.
+async fn plainly_addressed(State(all): State<OnFirstCall>, mut request: Request) -> Response {
+    let path = request.uri().path();
+    let path = path.strip_prefix('/').unwrap_or(path);
+    let (first, rest) = path.split_once('/').unwrap_or((path, ""));
+    let path = if VERSIONS.contains(&first) {
+        rest
+    } else {
+        path
+    };
+    let parts = path
+        .split('/')
+        .map(|part| if part == "%40me" { "@me" } else { part });
+    let mut address = format!("/{}", parts.collect::<Vec<_>>().join("/"));
     if let Some(query) = request.uri().query() {
         address = format!("{address}?{query}");
     }
@@ -138,13 +158,7 @@ async fn own_address(State(all): State<Router>, mut request: Request, next: Next
         Ok(uri) => *request.uri_mut() = uri,
         Err(_) => return Fault::from(error::NOT_FOUND).into_response(),
     }
-    // The first look left its own parameters behind; the limits still have to know who calls.
-    let peer = request.extensions_mut().remove::<ConnectInfo<SocketAddr>>();
-    request.extensions_mut().clear();
-    if let Some(peer) = peer {
-        request.extensions_mut().insert(peer);
-    }
-    all.oneshot(request).await.into_response()
+    (**all.0).clone().oneshot(request).await.into_response()
 }
 
 /// Bounds how many calls run at once and how long each may. A call goes on without the one who
@@ -164,10 +178,10 @@ fn guarded(all: Router, at_once: usize) -> Router {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::net::SocketAddr;
 
     use axum::body::{Body, Bytes};
-    use axum::extract::Path;
+    use axum::extract::{ConnectInfo, Path};
     use axum::http::{Request, Uri};
     use tokio::sync::Notify;
 
@@ -222,10 +236,12 @@ mod tests {
         let app = Router::new()
             .route("/of/{id}/{user}", any(|| async { "somebody" }))
             .route("/of/{id}/@me", own);
-        let app: Router = Router::new().nest("/api", app);
-        let app = app.clone().layer(from_fn_with_state(app, own_address));
+        let app = under_api(OnFirstCall::new(move || app));
         for (path, said) in [
             ("/api/of/7/@me?a=1", "7 1.2.3.4:5 a=1"),
+            ("/api/v10/of/7/@me?a=1", "7 1.2.3.4:5 a=1"),
+            ("/api/v6/of/7/%40me", "7 1.2.3.4:5 "),
+            ("/api/v5/of/7/@me", ""),
             ("/api/of/7/%40me?a=1", "7 1.2.3.4:5 a=1"),
             ("/api/of/7/%40me2", "somebody"),
         ] {
