@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::request::Parts;
 
-use crate::ids::UserId;
+use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::ratelimit::Class;
-use crate::store::SessionContext;
+use crate::store::{Moves, SessionContext};
 
 /// Put on a request in place of an `Authorization` header.
 #[derive(Clone)]
@@ -28,6 +28,13 @@ pub(crate) struct PostedUnder(pub(crate) String);
 /// Whom a bot's message mentions, who come into the private thread it is posted in.
 #[derive(Clone)]
 pub(crate) struct Mentioned(pub(crate) Vec<UserId>);
+
+/// The few that a request for a new order moves, in place of the whole order it would name.
+#[derive(Clone)]
+pub(crate) enum Moving {
+    Channels(Moves<ChannelId>),
+    Categories(Moves<ChannelCategoryId>),
+}
 
 /// Which budgets one outer call was charged to.
 #[derive(Default)]

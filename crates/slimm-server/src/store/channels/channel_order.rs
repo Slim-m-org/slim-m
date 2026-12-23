@@ -14,6 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::{Channel, Store, bootstrap};
 use crate::ids::{ChannelCategoryId, ChannelId};
+use crate::store::VOICE_CHANNEL_KIND;
+use crate::store::discord::moves::{Moves, Row, arrange};
 
 /// One rail section's ordered contents, as submitted by a drag: the category
 /// it names (`None` for the implicit uncategorised section) and every
@@ -92,6 +94,41 @@ async fn live_channels(
         .into_iter()
         .map(|r| (r.id, r.category_id, r.position))
         .collect())
+}
+
+/// What an order is made of: all of it, or the few that move in the order of now.
+enum Order<'a> {
+    Groups(&'a [ChannelOrderGroup]),
+    Moves(&'a Moves<ChannelId>),
+}
+
+async fn voice_ids(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+) -> Result<HashSet<ChannelId>, sqlx::Error> {
+    let ids = sqlx::query_scalar!(
+        r#"SELECT id AS "id!: ChannelId" FROM channels WHERE kind = ? AND deleted_at IS NULL"#,
+        VOICE_CHANNEL_KIND
+    );
+    Ok(ids.fetch_all(&mut **tx).await?.into_iter().collect())
+}
+
+fn arranged(
+    live: Vec<(ChannelId, Option<ChannelCategoryId>, i64)>,
+    voice: &HashSet<ChannelId>,
+    moves: &Moves<ChannelId>,
+) -> Vec<ChannelOrderGroup> {
+    let rows = live.into_iter().map(|(id, parent, position)| Row {
+        id,
+        parent,
+        position,
+        voice: voice.contains(&id),
+    });
+    let groups = arrange(rows.collect(), moves).into_iter();
+    let group = |(category_id, channel_ids)| ChannelOrderGroup {
+        category_id,
+        channel_ids,
+    };
+    groups.map(group).collect()
 }
 
 /// The id of everything whose place is that of another channel, a temporary room's lobby or a
@@ -310,8 +347,37 @@ impl Store {
         hidden: &HashSet<ChannelId>,
         reach: &CategoryReach,
     ) -> Result<ReorderOutcome, ReorderChannelsError> {
+        self.arrange_channels(Order::Groups(groups), hidden, reach)
+            .await
+    }
+
+    /// The same for a few that move, among the places the others have as this is written.
+    pub async fn move_channels_around(
+        &self,
+        moves: &Moves<ChannelId>,
+        hidden: &HashSet<ChannelId>,
+        reach: &CategoryReach,
+    ) -> Result<ReorderOutcome, ReorderChannelsError> {
+        self.arrange_channels(Order::Moves(moves), hidden, reach)
+            .await
+    }
+
+    async fn arrange_channels(
+        &self,
+        order: Order<'_>,
+        hidden: &HashSet<ChannelId>,
+        reach: &CategoryReach,
+    ) -> Result<ReorderOutcome, ReorderChannelsError> {
         let mut tx = self.begin_write().await?;
         let live = live_channels(&mut tx).await?;
+
+        let groups = match order {
+            Order::Groups(groups) => groups.to_vec(),
+            Order::Moves(moves) => {
+                let voice = voice_ids(&mut tx).await?;
+                arranged(visible_part(&live, hidden), &voice, moves)
+            }
+        };
 
         let followers = follower_ids(&mut tx).await?;
         let ordered: Vec<ChannelId> = groups

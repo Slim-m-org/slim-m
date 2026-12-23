@@ -53,7 +53,7 @@ pub fn at(channel: &Value) -> String {
 }
 
 /// The names in one category, in their order.
-async fn order(world: &World, parent: &Value) -> Vec<String> {
+pub async fn order(world: &World, parent: &Value) -> Vec<String> {
     let listed = world.get(&world.channels()).await;
     let mut inside: Vec<&Value> = listed.as_array().unwrap().iter().collect();
     inside.retain(|one| one["parent_id"] == *parent && one["type"] != 4);
