@@ -289,7 +289,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
     let tts = tts::TtsService::of(&call_audio, voice.clone(), hub.clone());
     let discord_imports = discord::import::Imports::new(&config);
-    let state = state::AppState {
+    let state = state::Services {
         store,
         auth,
         hub,
@@ -306,6 +306,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
     };
+    let state = state::AppState::from(state);
     http::module_compat::disable_incompatible(&state).await;
     jobs::spawn_promised_deletions(&state);
     let _module_events = jobs::spawn_unless_read_only(&state, &config);
