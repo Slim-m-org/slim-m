@@ -120,6 +120,9 @@ class MoveWorld {
   /// Each write's method and path with its body, in order.
   final List<(String, Map<String, dynamic>)> writes = [];
 
+  /// Answers a write by itself when it is not null.
+  http.Response? Function(String call)? onWriteAnswer;
+
   /// What a write does to the copy.
   void Function(String call)? onWrite;
 
@@ -174,6 +177,7 @@ class MoveWorld {
     if (refusal case (final status, final sentence)) {
       return jsonHttpResponse({'error': sentence}, status);
     }
+    if (onWriteAnswer?.call(call) case final answer?) return answer;
     onWrite?.call(call);
     final empty =
         path.contains('/roles') ||
@@ -187,6 +191,7 @@ class MoveWorld {
 
 const members = [
   api.UserProfile(id: 'u1', username: 'ana', displayName: 'Ana', createdAt: 1),
+  api.UserProfile(id: 'u2', username: 'ben', displayName: 'Ben', createdAt: 1),
 ];
 
 final helpers = api.Role.fromJson(const {

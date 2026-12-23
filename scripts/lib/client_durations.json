@@ -1619,6 +1619,7 @@
 "test/features/move_server/move_server_after_test.dart": 1.5,
 "test/features/move_server/move_server_choose_test.dart": 1.5,
 "test/features/move_server/move_server_pane_test.dart": 1.5,
+"test/features/move_server/move_server_people_test.dart": 1.5,
 "test/features/palette/palette_message_menu_test.dart": 3.0,
 "test/features/palette/command_palette_async_test.dart": 5.1,
 "test/features/palette/command_palette_enter_test.dart": 6.5,

@@ -131,45 +131,6 @@ void main() {
     expect(find.text(botAfterwards), findsOneWidget);
   });
 
-  testWidgets('a role held back is given after a question', (tester) async {
-    final world = await pumpMoveServer(tester, (world) {
-      world
-        ..import = _done()
-        ..heldBack = [
-          {
-            'user_id': 'u1',
-            'role_ids': ['r1', 'gone'],
-          },
-        ];
-    });
-    expect(find.text('Helpers'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Give Helpers to Ana'));
-    await settle(tester);
-    expect(world.writes, isEmpty);
-    world.onWrite = (_) => world.heldBack = [];
-    await tester.tap(find.text('Give role').last);
-    await settle(tester);
-    expect(world.writes.single.$1, contains('r1'));
-    expect(find.text('Roles held back'), findsNothing);
-  });
-
-  testWidgets('a refused change of names puts the switch back', (tester) async {
-    final world = await pumpMoveServer(tester, (world) {
-      world
-        ..import = _done()
-        ..copied = copiedJson()
-        ..refusal = (500, 'no');
-    });
-    final names = find.bySemanticsLabel(
-      'Show names of people who have not joined',
-    );
-    await tester.tap(names);
-    await settle(tester);
-    expectWrite(world, 'PUT /discord-import/names', {'shown': false});
-    expect(find.text('Could not change the names.'), findsOneWidget);
-    expect(tester.getSemantics(names), isSemantics(isToggled: true));
-  });
-
   testWidgets('a copy goes only after its name is typed', (tester) async {
     final world = await pumpMoveServer(
       tester,

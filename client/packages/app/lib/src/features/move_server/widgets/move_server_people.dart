@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../api_failure.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
@@ -18,16 +19,61 @@ import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/move_server.dart';
+import '../providers/move_server_words.dart';
 
 /// Members who claimed their account and the roles they had on Discord that
 /// hold power over others.
-class MoveServerHeldBack extends ConsumerWidget {
+class MoveServerHeldBack extends ConsumerStatefulWidget {
   const MoveServerHeldBack(this.overview, {super.key});
 
   final api.DiscordImportOverview overview;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MoveServerHeldBack> createState() => _MoveServerHeldBackState();
+}
+
+class _MoveServerHeldBackState extends ConsumerState<MoveServerHeldBack>
+    with GuardedActionState<MoveServerHeldBack> {
+  bool _busy = false;
+
+  /// Gives exactly what the question named, also when the list changes while
+  /// it is open.
+  Future<void> _giveAll(List<_HeldBackRow> rows) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final holders = <String, int>{};
+    for (final row in rows) {
+      holders.update(row.role.id, (n) => n + 1, ifAbsent: () => 1);
+    }
+    final names = {for (final row in rows) row.role.id: row.role.name};
+    final confirmed = await confirmChoice(
+      context,
+      title: 'Give these roles back to all?',
+      message:
+          '${[for (final MapEntry(:key, :value) in holders.entries) '${names[key]} to ${countOf(value, 'member', 'members')}'].join(', ')}. '
+          'They had these roles on Discord, which hold power over others.',
+      confirmLabel: 'Give back to all',
+    );
+    if (!confirmed || !mounted) return;
+    clearActionError();
+    setState(() => _busy = true);
+    final (:given, :failure) = await container
+        .read(moveServerActionsProvider)
+        .giveRoles([
+          for (final row in rows) (userId: row.member.id, roleId: row.role.id),
+        ]);
+    container.invalidate(membersProvider);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (failure == null) return;
+    setActionError(
+      given == 0
+          ? describeApiFailure('give the roles', failure)
+          : 'Gave $given of ${rows.length}. The others are still listed.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final members = {
       for (final member
           in ref.watch(membersProvider).valueOrNull ??
@@ -41,7 +87,7 @@ class MoveServerHeldBack extends ConsumerWidget {
     };
     final rows = [
       for (final MapEntry(key: userId, value: roleIds)
-          in overview.heldBack.entries)
+          in widget.overview.heldBack.entries)
         for (final roleId in roleIds)
           if ((members[userId], roles[roleId]) case (
             final member?,
@@ -57,7 +103,25 @@ class MoveServerHeldBack extends ConsumerWidget {
     return SettingsSectionCard(
       title: 'Roles held back',
       description: 'They hold power over other people, so you give them.',
-      children: rows,
+      children: [
+        if (rows.length > 1 || _busy)
+          SettingsActionRow(
+            message: 'Or give each role by itself below.',
+            action: AppButton(
+              label: 'Give back to all',
+              size: AppButtonSize.sm,
+              busy: _busy,
+              onPressed: () => unawaited(_giveAll(rows)),
+            ),
+          ),
+        if (actionError case final error?)
+          SettingsCardBlock(
+            children: [
+              AppErrorState(message: error, onDismiss: clearActionError),
+            ],
+          ),
+        ...rows,
+      ],
     );
   }
 }

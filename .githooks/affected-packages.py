@@ -20,6 +20,7 @@ TEST_INPUTS = (
     (r"schema/", "api"),
     (r"schema/test-vectors/canvas_edge_hull\.json$", "voice_canvas"),
     (r"crates/slimm-server/tests/fixtures/", "app"),
+    (r"crates/slimm-discord-reader/src/command\.rs$", "app"),
     (r"crates/slimm-server/src/emoji/", "app"),
     (r"docs/design/wording\.md$", "app"),
     (r"packaging/(rpm|linux)/", "app"),

@@ -123,6 +123,9 @@ bool wantsAnotherToken(DiscordImport? import) =>
     !import.state.isOver &&
     import.problemCode == DiscordImport.tokenRefused;
 
+/// A role from Discord that waits to be given to a member.
+typedef HeldBackRole = ({String userId, String roleId});
+
 /// The writes; each leaves [discordImportProvider] to be asked again.
 class MoveServerActions {
   const MoveServerActions(this._ref);
@@ -175,6 +178,50 @@ class MoveServerActions {
 
   Future<void> giveRole({required String userId, required String roleId}) =>
       _then(_api.assignRole(userId: userId, roleId: roleId));
+
+  /// Gives each of [gifts] in turn, waiting where the server asks for it. A
+  /// gift that is refused does not hold up the others; answers how many were
+  /// given and the first failure.
+  Future<({int given, ApiException? failure})> giveRoles(
+    List<HeldBackRole> gifts,
+  ) => _then(_giveEach(_api, gifts));
+
+  static Future<({int given, ApiException? failure})> _giveEach(
+    SlimmApi api,
+    List<HeldBackRole> gifts,
+  ) async {
+    var given = 0;
+    ApiException? failure;
+    for (final gift in gifts) {
+      try {
+        await _patiently(
+          () => api.assignRole(userId: gift.userId, roleId: gift.roleId),
+        );
+        given++;
+      } on ApiException catch (error) {
+        failure ??= error;
+        final isAboutThisOne =
+            error is ForbiddenException ||
+            error is NotFoundException ||
+            error is BadRequestException;
+        if (!isAboutThisOne) break;
+      }
+    }
+    return (given: given, failure: failure);
+  }
+
+  static Future<void> _patiently(Future<void> Function() send) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await send();
+      } on RateLimitedException catch (error) {
+        if (attempt == 5) rethrow;
+        await Future<void>.delayed(
+          error.retryAfter ?? const Duration(seconds: 2),
+        );
+      }
+    }
+  }
 
   Future<void> erasePerson(String userId) =>
       _then(_api.eraseDiscordImportPerson(userId));
