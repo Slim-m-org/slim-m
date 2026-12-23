@@ -113,7 +113,7 @@ async fn bulk_delete_by_author(
         .message_ids_by_author_since(
             channel_id,
             author_id,
-            since_ms,
+            (since_ms, i64::MAX),
             MAX_BULK_DELETE_IDS as i64 + 1,
         )
         .await?;

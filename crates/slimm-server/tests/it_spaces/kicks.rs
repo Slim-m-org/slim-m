@@ -226,3 +226,53 @@ async fn a_kick_deletes_nothing_without_the_right_to_ban() {
         .unwrap();
     assert_eq!(left, 1);
 }
+
+/// More than goes at once, of two people together. Who has come back keeps what they write then.
+#[tokio::test]
+async fn a_bulk_removal_deletes_the_rest_after_its_answer() {
+    let app = TestApp::start("kick-many").await;
+    let guest = register(&app).await;
+    let general = app.general_channel().await;
+    let ids = [app.member.id.to_string(), guest.id.clone()];
+    for (from, who) in [10_000, 20_000].into_iter().zip(&ids) {
+        let many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)
+            INSERT INTO messages (id, channel_id, author_id, seq, content, is_encrypted, created_at)
+            SELECT randomblob(16), ?, ?, ? + i, 'spam', 0,
+                   CAST(unixepoch('subsec') * 1000 AS INTEGER) - 1000 FROM n";
+        let query = sqlx::query(many).bind(Uuid::parse_str(&general).unwrap());
+        let query = query.bind(Uuid::parse_str(who).unwrap()).bind(from);
+        query.execute(&app.pool).await.unwrap();
+    }
+    let how = json!({"user_ids": ids, "may_return": true, "delete_messages_seconds": 3600});
+    let (status, _) = app
+        .call("POST", "/members/bulk-removal", &app.admin.token, Some(how))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let left = async |text: &str| -> i64 {
+        let left = "SELECT COUNT(*) FROM messages WHERE content = ? AND deleted_at IS NULL";
+        let left = sqlx::query_scalar(left).bind(text).fetch_one(&app.pool);
+        left.await.unwrap()
+    };
+    assert!(
+        left("spam").await > 0,
+        "all of it was deleted before the answer"
+    );
+
+    let body = json!({"username": "guest", "password": PASSWORD, "device_name": "t"});
+    let (_, back) = call(&app.router, "POST", "/auth/login", None, Some(body)).await;
+    let path = format!("/channels/{general}/messages");
+    let body = json!({"id": Uuid::now_v7(), "content": "sorry"});
+    let token = back["access_token"].as_str().unwrap();
+    let (status, said) = app.call("POST", &path, token, Some(body)).await;
+    assert!(status.is_success(), "{said}");
+    let gone = async {
+        while left("spam").await > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let within = std::time::Duration::from_secs(60);
+    tokio::time::timeout(within, gone)
+        .await
+        .expect("the rest stayed");
+    assert_eq!(left("sorry").await, 1);
+}

@@ -14,8 +14,8 @@ use super::super::Store;
 use crate::ids::{ChannelId, MessageId, UserId};
 
 impl Store {
-    /// Ids of `author_id`'s live messages in `channel_id` created at or after
-    /// `since_ms`, at most `limit` of them.
+    /// Ids of `author_id`'s live messages in `channel_id` created from `since_ms` to
+    /// `until_ms`, both included, at most `limit` of them.
     ///
     /// `limit` is deliberately the caller's cap plus one: asking for one more
     /// row than the caller intends to allow is how it tells "matched exactly
@@ -35,18 +35,19 @@ impl Store {
         &self,
         channel_id: ChannelId,
         author_id: UserId,
-        since_ms: i64,
+        (since_ms, until_ms): (i64, i64),
         limit: i64,
     ) -> anyhow::Result<Vec<MessageId>> {
         let ids = sqlx::query_scalar!(
             r#"SELECT id AS "id!: MessageId" FROM messages
                  INDEXED BY messages_author_channel_window
-               WHERE channel_id = ? AND author_id = ? AND created_at >= ?
+               WHERE channel_id = ? AND author_id = ? AND created_at BETWEEN ? AND ?
                  AND deleted_at IS NULL
                LIMIT ?"#,
             channel_id,
             author_id,
             since_ms,
+            until_ms,
             limit,
         )
         .fetch_all(&self.pool)

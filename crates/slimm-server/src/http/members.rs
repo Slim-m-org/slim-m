@@ -48,6 +48,9 @@ pub(super) mod member_removal;
 pub(super) mod member_voice;
 pub(super) mod members_bulk;
 pub(super) mod members_list;
+mod removed_messages;
+
+pub(crate) use removed_messages::AtOnce;
 
 const BODY_LIMIT: usize = 4 * 1024;
 

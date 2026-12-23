@@ -89,3 +89,42 @@ async fn a_whole_list_costs_a_call_for_each_page() {
     let reply = world.call("GET", &idle, Value::Null).await;
     assert_eq!(reply.status, 429, "two pages for the price of one");
 }
+
+/// One of them is out of reach, so the others go one by one, and still as one request.
+#[tokio::test]
+async fn a_bulk_ban_has_one_ceiling_for_what_it_deletes() {
+    let world = World::with("bulk-ceiling", MODERATOR).await;
+    let other = register_id(&world.app.store, "other").await;
+    let general = Uuid::parse_str(&world.general_uuid).unwrap();
+    for (from, who) in [(10_000, world.app.member.id), (20_000, other)] {
+        let many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)
+            INSERT INTO messages (id, channel_id, author_id, seq, content, is_encrypted, created_at)
+            SELECT randomblob(16), ?, ?, ? + i, 'spam', 0, ? FROM n";
+        let query = sqlx::query(many).bind(general).bind(who).bind(from);
+        let query = query.bind(now_ms() - 1000);
+        query.execute(&world.app.pool).await.unwrap();
+    }
+    let owner = number(&world.app.admin.id.to_string());
+    let who = [world.member_number(), number(&other.to_string()), owner];
+    let path = format!("/guilds/{}/bulk-ban", world.guild);
+    let body = json!({"user_ids": who, "delete_message_seconds": 3600});
+    let done = world.ok("POST", &path, body).await;
+    assert_eq!(done["banned_users"].as_array().unwrap().len(), 2);
+    let left = async || -> i64 {
+        let left = "SELECT COUNT(*) FROM messages WHERE content = 'spam' AND deleted_at IS NULL";
+        sqlx::query_scalar(left)
+            .fetch_one(&world.app.pool)
+            .await
+            .unwrap()
+    };
+    assert!(left().await > 0, "all of it was deleted before the answer");
+    let gone = async {
+        while left().await > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let within = std::time::Duration::from_secs(60);
+    tokio::time::timeout(within, gone)
+        .await
+        .expect("the rest stayed");
+}
