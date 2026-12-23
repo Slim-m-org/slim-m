@@ -219,6 +219,45 @@ void main() {
     expect(asked, 2);
   });
 
+  testWidgets('a refused search is dropped once a newer one is typed', (
+    tester,
+  ) async {
+    final rig = await pumpAuditLog(
+      tester,
+      (url) => url.queryParameters['q'] == 'old'
+          ? http.Response('{"error":"slow down"}', 429)
+          : auditJson([auditEntry(1)]),
+    );
+    final field = find.byKey(const ValueKey('audit-search'));
+    await auditUntil(tester, () => field.evaluate().isNotEmpty);
+    await tester.enterText(field, 'old');
+    await tester.pump(const Duration(milliseconds: 310));
+    await tester.enterText(field, 'new');
+    await tester.pump(const Duration(milliseconds: 310));
+    await tester.pump(const Duration(seconds: 10));
+    expect(
+      rig.seen.where((u) => u.queryParameters['q'] == 'old'),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('a row with links still reads as its whole sentence', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpAuditLog(
+      tester,
+      (_) => auditJson([auditEntry(1, target: 'c-voice')]),
+    );
+    await auditUntil(tester, () => auditSaid('deleted').evaluate().isNotEmpty);
+    await auditOpened(tester);
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey(1))).label,
+      contains('deleted #voice'),
+    );
+    semantics.dispose();
+  });
+
   for (final width in const [620.0, 700.0]) {
     testWidgets('large text gives the search its own row at $width', (
       tester,

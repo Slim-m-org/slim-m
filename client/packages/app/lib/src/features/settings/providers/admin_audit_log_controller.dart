@@ -95,8 +95,10 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
     final filter = state.filter;
     try {
       // The server runs two searches per person at once; a quick third waits its turn.
-      final page = await retryWhenRateLimited(
-        () => _ref
+      final page = await retryWhenRateLimited(() async {
+        // A search nobody waits for is not repeated, so it cannot crowd out the newest one.
+        if (!mounted || generation != _generation) return <api.AdminChange>[];
+        return _ref
             .read(apiProvider)
             .listAdminChanges(
               before: before,
@@ -107,9 +109,8 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
               q: filter.query,
               afterTime: _bounds.after,
               beforeTime: _bounds.before,
-            ),
-        wait: _ref.read(rateLimitWaitProvider),
-      );
+            );
+      }, wait: _ref.read(rateLimitWaitProvider));
       if (!mounted || generation != _generation) return;
       state = AdminAuditLogState(
         filter: filter,
