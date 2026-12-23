@@ -268,6 +268,11 @@ async fn deliver(
         if !pictures.is_empty() {
             picture = None;
         }
+        // Nothing is left to complete once it was deleted.
+        if state.store.message_is_deleted(id).await? {
+            embeds.clear();
+            (username, picture) = (None, None);
+        }
     }
     let slow_mode_window_ms = match stored_already {
         true => None,

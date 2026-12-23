@@ -236,8 +236,13 @@ pub(super) async fn fetch_image(
         return Err(FetchError::Unavailable);
     }
     let bytes = read_capped(response, MAX_IMAGE_BYTES).await?;
-    if bytes.is_empty() {
+    // What cannot be served, such as an SVG, is a miss like a dead address: remembered, and not asked for again.
+    if !is_servable_image(&bytes) {
         return Err(FetchError::Unavailable);
     }
     Ok(bytes)
+}
+
+fn is_servable_image(bytes: &[u8]) -> bool {
+    crate::media::sniff_content_type(bytes).is_some_and(|kind| kind.starts_with("image/"))
 }

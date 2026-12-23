@@ -161,14 +161,18 @@ async fn where_no_outside_pictures_are_loaded_a_post_has_none() {
 #[tokio::test]
 async fn a_repeated_delivery_keeps_the_first_picture_and_a_deleted_post_none() {
     let hook = hook("hook-picture-again", true).await;
-    for picture in [PICTURE, "https://pictures.example.org/other.png"] {
-        let post = json!({"content": "x", "avatar_url": picture});
+    let deliver = async |picture: &str| {
+        let embeds = json!([{"title": "x"}]);
+        let post =
+            json!({"content": "x", "username": "Mia", "avatar_url": picture, "embeds": embeds});
         let mut asked = request("POST", &hook.path, None, Some(post));
         let key = "once".parse().unwrap();
         asked.headers_mut().insert("idempotency-key", key);
         let reply = hook.app.router.clone().oneshot(asked).await.unwrap();
         assert_eq!(reply.status(), StatusCode::NO_CONTENT);
-    }
+    };
+    deliver(PICTURE).await;
+    deliver("https://pictures.example.org/other.png").await;
     let pool = &hook.app.pool;
     let kept = "SELECT url FROM webhook_message_pictures";
     let urls: Vec<String> = sqlx::query_scalar(kept).fetch_all(pool).await.unwrap();
@@ -180,6 +184,20 @@ async fn a_repeated_delivery_keeps_the_first_picture_and_a_deleted_post_none() {
     assert!(status.is_success(), "{status}");
     let urls: Vec<String> = sqlx::query_scalar(kept).fetch_all(pool).await.unwrap();
     assert!(urls.is_empty(), "{urls:?}");
+
+    deliver(PICTURE).await;
+    for table in [
+        "webhook_message_pictures",
+        "webhook_message_usernames",
+        "message_embeds",
+    ] {
+        let left = format!("SELECT COUNT(*) FROM {table}");
+        let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(left))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "{table} has it back");
+    }
 }
 
 #[tokio::test]
