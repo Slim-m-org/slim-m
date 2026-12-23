@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Reading a bucket without spending from it, for a class that charges failures and gates attempts.
+//! Reading a bucket without spending from it, for a class that charges failures and gates attempts,
+//! and giving back what was spent.
 
 use std::time::Instant;
 
@@ -26,6 +27,17 @@ impl RateLimiter {
                 let refilled = now.duration_since(bucket.last).as_secs_f64() * refill;
                 bucket.tokens + refilled < 1.0
             })
+    }
+
+    /// Undoes a charge for something that did not happen after all.
+    pub(crate) fn give_back(&self, class: Class, key: &str, cost: f64) {
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(bucket) = state.buckets.get_mut(&(class, key.to_owned())) {
+            bucket.tokens = (bucket.tokens + cost).min(class.budget().0);
+        }
     }
 
     /// What `key` has left in `class` right now, in tokens. Spends nothing.
