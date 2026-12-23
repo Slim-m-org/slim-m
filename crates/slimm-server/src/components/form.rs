@@ -1,42 +1,32 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A small form a bot opens for the member who pressed its button or chose
-//! from its menu. See docs/decisions/0083-bot-token-reissue-select-menus-and-forms.md.
+//! A form a bot opens for the member who pressed its button, chose from its menu or ran its
+//! command. See docs/decisions/0083-bot-token-reissue-select-menus-and-forms.md.
 
-use std::collections::BTreeMap;
+mod answers;
+mod field;
 
 use serde::{Deserialize, Serialize};
 
-pub const MAX_FIELDS: usize = 5;
+pub use answers::{Answers, UPDATE_THE_APP};
+pub use field::{ChannelKind, FieldKind, FormField, FormOption, MAX_FIELD_CHARS, MAX_FILES};
+
+/// Fields and texts together.
+pub const MAX_PIECES: usize = 40;
 pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_LABEL_CHARS: usize = 80;
-pub const MAX_PLACEHOLDER_CHARS: usize = 100;
-/// The longest a field may be allowed to run; a form is for a few words.
-pub const MAX_FIELD_CHARS: usize = 1000;
-const DEFAULT_FIELD_CHARS: usize = 200;
+pub const MAX_SMALL_TEXT_CHARS: usize = 100;
+pub const MAX_TEXT_CHARS: usize = 4000;
+/// Typed in all fields of a form together.
+pub const MAX_TYPED_CHARS: usize = 40_000;
+/// People, roles, channels and files chosen in a form together, as each is looked up.
+pub const MAX_CHOSEN_IDS: usize = 250;
 
-fn yes() -> bool {
-    true
-}
-
-fn default_max_length() -> usize {
-    DEFAULT_FIELD_CHARS
-}
-
+/// Text between the fields, which nobody answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FormField {
-    pub custom_id: String,
-    pub label: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub placeholder: Option<String>,
-    /// Prefilled text the member may change.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<String>,
-    #[serde(default = "yes")]
-    pub required: bool,
-    #[serde(default)]
-    pub multiline: bool,
-    #[serde(default = "default_max_length")]
-    pub max_length: usize,
+pub struct FormText {
+    /// How many fields stand before it.
+    pub at: usize,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +37,24 @@ pub struct Form {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit_label: Option<String>,
     pub fields: Vec<FormField>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<FormText>,
+}
+
+impl Form {
+    /// Holds what is filled in from the start to the bounds of an answer, as it is sent like that
+    /// where nobody touches it.
+    pub(crate) fn fits_together(&self) -> Result<(), &'static str> {
+        let filled_in = self.fields.iter().filter_map(|field| field.value.as_ref());
+        if filled_in.map(|text| text.chars().count()).sum::<usize>() > MAX_TYPED_CHARS {
+            return Err("a form's prefilled values must be at most 40000 characters together");
+        }
+        let chosen = self.fields.iter().map(|field| field.default_values.len());
+        if chosen.sum::<usize>() > MAX_CHOSEN_IDS {
+            return Err("a form's default_values must be at most 250 together");
+        }
+        Ok(())
+    }
 }
 
 fn visible_text(
@@ -65,7 +73,7 @@ fn visible_text(
     Ok(())
 }
 
-/// Checks a form against the caps and trims its text.
+/// Checks a form against the caps, trims its text, and says for each field what it takes.
 pub fn validate(form: &mut Form, hidden: fn(char) -> bool) -> Result<(), &'static str> {
     super::check_custom_id(&form.custom_id, hidden)?;
     visible_text(
@@ -82,88 +90,30 @@ pub fn validate(form: &mut Form, hidden: fn(char) -> bool) -> Result<(), &'stati
             "a submit label must be 1 to 80 visible characters",
         )?;
     }
-    if form.fields.is_empty() || form.fields.len() > MAX_FIELDS {
-        return Err("a form needs 1 to 5 fields");
+    if form.fields.is_empty() || form.fields.len() + form.texts.len() > MAX_PIECES {
+        return Err("a form needs a field, and at most 40 fields and texts");
     }
+    for one in &mut form.texts {
+        one.text = one.text.trim().to_owned();
+        let layout = |c: char| matches!(c, '\n' | '\r' | '\t');
+        let is_hidden = one.text.chars().any(|c| !layout(c) && hidden(c));
+        let is_blank = crate::hidden_chars::draws_nothing(&one.text);
+        if is_blank || is_hidden || one.text.chars().count() > MAX_TEXT_CHARS {
+            return Err("a form text must be 1 to 4000 visible characters");
+        }
+        if one.at > form.fields.len() {
+            return Err("a form text must name how many of the fields stand before it");
+        }
+    }
+    form.texts.sort_by_key(|one| one.at);
     let mut seen = std::collections::HashSet::new();
     for field in &mut form.fields {
-        validate_field(field, hidden)?;
+        field.validate(hidden)?;
         if !seen.insert(field.custom_id.clone()) {
             return Err("field custom_id must be unique within a form");
         }
     }
-    Ok(())
-}
-
-fn validate_field(field: &mut FormField, hidden: fn(char) -> bool) -> Result<(), &'static str> {
-    super::check_custom_id(&field.custom_id, hidden)?;
-    visible_text(
-        &mut field.label,
-        MAX_LABEL_CHARS,
-        hidden,
-        "a field label must be 1 to 80 visible characters",
-    )?;
-    if field.max_length == 0 || field.max_length > MAX_FIELD_CHARS {
-        return Err("a field max_length must be 1 to 1000");
-    }
-    if let Some(text) = field.placeholder.as_mut() {
-        *text = text.trim().to_owned();
-        if text.chars().count() > MAX_PLACEHOLDER_CHARS || text.chars().any(hidden) {
-            return Err("a field placeholder must be at most 100 visible characters");
-        }
-    }
-    if let Some(text) = &field.value
-        && !field.accepts(text, hidden)
-    {
-        return Err("a field's prefilled value does not fit the field");
-    }
-    Ok(())
-}
-
-impl FormField {
-    fn accepts(&self, text: &str, hidden: fn(char) -> bool) -> bool {
-        text.chars().count() <= self.max_length && !self.holds_hidden(text, hidden)
-    }
-
-    /// A multiline field keeps line breaks and tabs, which pasted text carries.
-    fn holds_hidden(&self, text: &str, hidden: fn(char) -> bool) -> bool {
-        let layout = |c: char| self.multiline && matches!(c, '\n' | '\r' | '\t');
-        text.chars().any(|c| !layout(c) && hidden(c))
-    }
-}
-
-impl Form {
-    /// The member's answers as the bot receives them: every field present,
-    /// an unanswered optional one as empty text. `Err` is the wire-facing text.
-    pub fn check_answers(
-        &self,
-        mut given: BTreeMap<String, String>,
-        hidden: fn(char) -> bool,
-    ) -> Result<BTreeMap<String, String>, &'static str> {
-        let mut answers = BTreeMap::new();
-        for field in &self.fields {
-            let text = given.remove(&field.custom_id).unwrap_or_default();
-            let text = if field.multiline {
-                text.trim_end()
-            } else {
-                text.trim()
-            };
-            if field.required && text.trim().is_empty() {
-                return Err("a required field was left empty");
-            }
-            if text.chars().count() > field.max_length {
-                return Err("a field's answer is too long");
-            }
-            if field.holds_hidden(text, hidden) {
-                return Err("a field's answer holds invisible characters");
-            }
-            answers.insert(field.custom_id.clone(), text.to_owned());
-        }
-        if !given.is_empty() {
-            return Err("an answer names a field the form does not have");
-        }
-        Ok(answers)
-    }
+    form.fits_together()
 }
 
 #[cfg(test)]
@@ -174,110 +124,83 @@ mod tests {
         c.is_control() || c == '\u{202E}'
     }
 
+    fn text(id: &str) -> FormField {
+        FormField {
+            custom_id: id.into(),
+            label: "What".into(),
+            max_length: 10,
+            ..FormField::default()
+        }
+    }
+
     fn form() -> Form {
         Form {
             custom_id: "survey".into(),
             title: "Remind me".into(),
             submit_label: None,
-            fields: vec![
-                FormField {
-                    custom_id: "what".into(),
-                    label: "What".into(),
-                    placeholder: None,
-                    value: None,
-                    required: true,
-                    multiline: false,
-                    max_length: 10,
-                },
-                FormField {
-                    custom_id: "note".into(),
-                    label: "Note".into(),
-                    placeholder: None,
-                    value: None,
-                    required: false,
-                    multiline: true,
-                    max_length: 10,
-                },
-            ],
+            fields: vec![text("what"), text("note")],
+            texts: Vec::new(),
         }
-    }
-
-    fn answers(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-            .collect()
-    }
-
-    #[test]
-    fn answers_are_checked_against_each_field() {
-        let form = form();
-        for (why, given) in [
-            ("blank required", answers(&[("what", "  ")])),
-            ("missing required", answers(&[("note", "n")])),
-            ("too long", answers(&[("what", "12345678901")])),
-            ("invisible", answers(&[("what", "a\u{202E}b")])),
-            ("newline in a single line", answers(&[("what", "a\nb")])),
-            ("unknown field", answers(&[("what", "x"), ("zzz", "y")])),
-            (
-                "too long multiline",
-                answers(&[("what", "x"), ("note", "12345678901")]),
-            ),
-        ] {
-            assert!(form.check_answers(given, invisible).is_err(), "{why}");
-        }
-        let ok = form
-            .check_answers(answers(&[("what", " tea "), ("note", "a\nb")]), invisible)
-            .unwrap();
-        assert_eq!(ok, answers(&[("what", "tea"), ("note", "a\nb")]));
-        let sparse = form
-            .check_answers(answers(&[("what", "tea")]), invisible)
-            .unwrap();
-        assert_eq!(
-            sparse["note"], "",
-            "an unanswered optional field is present and empty"
-        );
-    }
-
-    #[test]
-    fn a_multiline_answer_keeps_pasted_tabs_and_crlf() {
-        let form = form();
-        let ok = form
-            .check_answers(answers(&[("what", "x"), ("note", "a\r\n\tb")]), invisible)
-            .unwrap();
-        assert_eq!(ok["note"], "a\r\n\tb");
-        let tab = form.check_answers(answers(&[("what", "a\tb")]), invisible);
-        assert_eq!(tab, Err("a field's answer holds invisible characters"));
     }
 
     #[test]
     fn a_form_is_bounded() {
         let mut f = form();
         assert!(validate(&mut f, invisible).is_ok());
-        f.fields.clear();
-        assert!(validate(&mut f, invisible).is_err());
-        let mut f = form();
-        f.fields[1].custom_id = "what".into();
-        assert!(validate(&mut f, invisible).is_err(), "duplicate field id");
-        let mut f = form();
-        f.fields[0].max_length = MAX_FIELD_CHARS + 1;
-        assert!(validate(&mut f, invisible).is_err());
-        let mut f = form();
-        f.fields[0].value = Some("x".repeat(11));
-        assert!(
-            validate(&mut f, invisible).is_err(),
-            "prefill past max_length"
-        );
-        let mut f = form();
-        f.title = "t\u{202E}".into();
-        assert!(validate(&mut f, invisible).is_err());
-        let mut f = form();
-        f.fields = (0..=MAX_FIELDS)
-            .map(|n| FormField {
-                custom_id: format!("f{n}"),
-                ..form().fields[0].clone()
-            })
-            .collect();
-        assert!(validate(&mut f, invisible).is_err(), "six fields");
+        let refused = |change: fn(&mut Form)| {
+            let mut form = form();
+            change(&mut form);
+            validate(&mut form, invisible).is_err()
+        };
+        assert!(refused(|f| f.fields.clear()), "no fields");
+        assert!(refused(|f| f.fields[1].custom_id = "what".into()));
+        assert!(refused(|f| f.fields[0].max_length = MAX_FIELD_CHARS + 1));
+        assert!(refused(|f| f.fields[0].min_length = 11), "over max_length");
+        assert!(refused(|f| f.fields[0].value = Some("x".repeat(11))));
+        let full = |fields: usize| {
+            let mut form = form();
+            form.fields = (0..fields).map(|n| text(&format!("f{n}"))).collect();
+            for field in &mut form.fields {
+                field.max_length = MAX_FIELD_CHARS;
+                field.value = Some("x".repeat(MAX_FIELD_CHARS));
+            }
+            validate(&mut form, invisible)
+        };
+        assert_eq!((full(10).is_ok(), full(11).is_ok()), (true, false));
+        assert!(refused(|f| f.title = "t\u{202E}".into()));
+        assert!(refused(|f| {
+            f.fields = (0..=MAX_PIECES).map(|n| text(&format!("f{n}"))).collect();
+        }));
+    }
+
+    #[test]
+    fn texts_stand_between_the_fields_and_count_with_them() {
+        let with = |at: usize, text: &str| {
+            let mut form = form();
+            let text = text.to_owned();
+            form.texts = vec![
+                FormText { at, text },
+                FormText {
+                    at: 0,
+                    text: "first".into(),
+                },
+            ];
+            validate(&mut form, invisible).map(|()| form.texts)
+        };
+        let texts = with(2, " a\n- b ").unwrap();
+        assert_eq!((texts[0].at, texts[1].text.as_str()), (0, "a\n- b"));
+        for (at, text) in [(3, "a"), (0, " "), (0, "a\u{202E}")] {
+            assert!(with(at, text).is_err(), "{at} {text:?}");
+        }
+        assert!(with(0, &"x".repeat(MAX_TEXT_CHARS + 1)).is_err());
+        let mut many = form();
+        many.texts = vec![
+            FormText {
+                at: 0,
+                text: "x".into()
+            };
+            MAX_PIECES - 1
+        ];
+        assert!(validate(&mut many, invisible).is_err());
     }
 }

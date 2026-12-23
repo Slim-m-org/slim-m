@@ -22157,9 +22157,32 @@ components:
           description: The submit button's text. Absent means the client's own.
         fields:
           type: array
-          description: One to five fields, each `custom_id` unique within the form.
+          description: >-
+            At least one field, each `custom_id` unique within the form, and at
+            most 40 fields and `texts` together. All `value`s together have at
+            most 40000 characters, and all `default_values` at most 250 ids.
           items:
             $ref: "#/components/schemas/BotFormField"
+        texts:
+          type: array
+          description: >-
+            Texts between the fields, written like a message. An app that does
+            not know them leaves them out.
+          items:
+            $ref: "#/components/schemas/BotFormText"
+    BotFormText:
+      type: object
+      required: [at, text]
+      properties:
+        at:
+          type: integer
+          format: int64
+          description: >-
+            How many of the form's fields stand before it, 0 for the top.
+            Several with the same number keep their order.
+        text:
+          type: string
+          description: At most 4000 characters.
     BotFormField:
       type: object
       required: [custom_id, label]
@@ -22182,7 +22205,94 @@ components:
         max_length:
           type: integer
           format: int64
-          description: 1 to 1000. Absent means 200.
+          description: 1 to 4000. Absent means 200.
+        min_length:
+          type: integer
+          format: int64
+          description: >-
+            Fewest characters of an answer that is not empty. Absent means 0.
+        kind:
+          type: string
+          description: >-
+            What the field asks for. Absent or `text` is a text field, which
+            alone uses `value`, `multiline`, `max_length` and `min_length`.
+            `select` is a menu of its `options`, `radio` one of up to 10
+            options that are all in sight, `checkboxes` any of up to 10, and
+            `checkbox` one box. `people`, `roles`, `people_and_roles` and
+            `channels` choose among those the member can see, and `files` takes
+            the member's own uploads. An app shows a text field for a kind it
+            does not know, so the server gives every such field a `placeholder`
+            that says to update the app, and refuses a text typed there.
+        description:
+          type: string
+          description: Small text below the label, at most 100 characters.
+        prompt:
+          type: string
+          description: >-
+            What a menu shows while nothing is chosen. The server fills it in
+            from the `placeholder` a bot sent; a bot does not send it.
+        options:
+          type: array
+          description: >-
+            For `select` 1 to 25, for `radio` 2 to 10, for `checkboxes` 1 to 10.
+          items:
+            $ref: "#/components/schemas/BotFormOption"
+        min_values:
+          type: integer
+          format: int64
+          description: >-
+            Fewest choices, 0 to `max_values`. Absent means 1. A field that is
+            not `required` may be left without any all the same. Always there
+            in `interaction.form` for a field that is not a text.
+        max_values:
+          type: integer
+          format: int64
+          description: >-
+            Most choices, up to the number of options, 25 people, roles or
+            channels, or 10 files. Absent means 1, and for `checkboxes` all.
+            Always there in `interaction.form` for a field that is not a text.
+        checked:
+          type: boolean
+          description: Whether a `checkbox` is ticked from the start.
+        default_values:
+          type: array
+          description: >-
+            Ids of the people, roles or channels chosen from the start. In
+            `interaction.form` those the member cannot see are left out.
+          items:
+            type: string
+        channel_kinds:
+          type: array
+          description: Which channels `channels` offers. Absent means every kind.
+          items:
+            type: string
+            enum: [text, voice, canvas, category, thread, private_thread]
+        file_types:
+          type: array
+          description: >-
+            What `files` takes, at most 10 of up to 16 characters: endings
+            (`.png`), types (`image/png`) or kinds (`image/*`). Absent means
+            any file.
+          items:
+            type: string
+    BotFormOption:
+      type: object
+      required: [label, value]
+      properties:
+        label:
+          type: string
+          description: At most 100 characters.
+        value:
+          type: string
+          description: >-
+            What the bot receives, at most 100 characters and unique within
+            the field.
+        description:
+          type: string
+          description: At most 100 characters.
+        default:
+          type: boolean
+          description: Whether it is chosen from the start. Absent means false.
     SubmitBotFormRequest:
       type: object
       required: [id, fields]
@@ -22196,9 +22306,26 @@ components:
           type: object
           description: >-
             Answers by field `custom_id`. A required field must be non-empty
-            and no key may be a field the form lacks.
+            and no key may be a field the form lacks. At most 40000 characters
+            in all fields together.
           additionalProperties:
             type: string
+        choices:
+          type: object
+          description: >-
+            What was chosen in each field that is not a text, by its
+            `custom_id`: option values, ids of people, roles, channels or
+            categories, ids of the member's own uploads, or `["true"]` for a
+            ticked `checkbox` and `[]` for one that is not. A field that is
+            missing here keeps what the bot chose from the start. Something
+            the member cannot see is refused like something that does not
+            exist. The bot may fetch the files for 15 minutes. At most 250
+            people, roles, channels and files in all fields together, and 50
+            files among them.
+          additionalProperties:
+            type: array
+            items:
+              type: string
     Interaction:
       type: object
       required: [id, created_at]
@@ -22510,7 +22637,27 @@ components:
           type: object
           additionalProperties:
             type: string
-          description: The form's answers by field `custom_id`, on kind `form_submit`.
+          description: >-
+            The form's answers by field `custom_id`, on kind `form_submit`.
+            Texts only; the other fields are in `choices`.
+        choices:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: >-
+            What was chosen in the form's fields that are not texts, by field
+            `custom_id`, on kind `form_submit`: as in `SubmitBotFormRequest`,
+            with every such field present.
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
+          description: >-
+            The files among `choices`. The bot may fetch each at
+            `/attachments/{id}` with its token for 15 minutes after
+            `created_at`, while it sees the channel.
         origin_interaction_id:
           type: string
           format: uuid

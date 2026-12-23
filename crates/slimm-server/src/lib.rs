@@ -52,6 +52,7 @@ pub mod notifications;
 pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
+pub mod form_files;
 pub mod permissions;
 pub mod presence;
 mod private_files;

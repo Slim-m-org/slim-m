@@ -28,6 +28,7 @@ mod answers;
 mod bot_ui;
 mod call_control_options;
 mod embed_edits;
+mod form_choices;
 mod presses;
 mod security;
 mod selects_and_forms;
