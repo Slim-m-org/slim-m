@@ -153,20 +153,23 @@ pub(super) async fn change(caller: &Caller, user: UserId, wanted: &VoiceChange) 
         done.or_unknown(error::UNKNOWN_MEMBER)?;
     }
     let path = format!("/channels/{from}/voice/participants/{user}");
+    // Free after a silence, which was paid for.
+    let native = match is_silence {
+        true => caller.native.lookup(),
+        false => caller.native.clone(),
+    };
     match (wanted.channel, to) {
         (None, _) => Ok(()),
         (Some(_), Some(to)) if to == from => Ok(()),
         (Some(_), Some(to)) => {
             let body = json!({"to_channel_id": to.to_string()});
-            let done = caller
-                .native
+            let done = native
                 .done(Method::POST, &format!("{path}/move"), Some(&body))
                 .await;
             Ok(done?)
         }
         (Some(_), None) => {
-            let done = caller
-                .native
+            let done = native
                 .done(Method::POST, &format!("{path}/kick"), None::<&()>)
                 .await;
             Ok(done?)

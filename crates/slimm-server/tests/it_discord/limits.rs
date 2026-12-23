@@ -6,12 +6,14 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
+use slimm_discord::time;
 use slimm_server::permissions::Permissions;
 use slimm_server::ratelimit::{Class, RateLimiter};
 
 use super::interactions::stage_in;
+use super::member_edit::MODERATOR;
 use super::support::app::TestApp;
-use super::world::{PLAIN, Reply, World};
+use super::world::{PLAIN, Reply, World, now_ms};
 
 #[tokio::test]
 async fn only_a_bots_own_token_opens_the_door() {
@@ -65,11 +67,15 @@ async fn wrong_fields_are_named_the_way_discord_names_them() {
 
 /// A world whose rate limits the test can move, and the bot's key in them.
 async fn limited(name: &str) -> (World, RateLimiter, String) {
+    limited_with(name, PLAIN).await
+}
+
+async fn limited_with(name: &str, rights: i64) -> (World, RateLimiter, String) {
     let limiter = RateLimiter::new();
     let shared = limiter.clone();
     let prefix = format!("discord-{name}");
     let app = TestApp::start_with(&prefix, |state| state.limiter(shared)).await;
-    let world = World::in_app(app, PLAIN).await;
+    let world = World::in_app(app, rights).await;
     let key = format!("u:{}", world.bot_uuid);
     (world, limiter, key)
 }
@@ -219,10 +225,8 @@ async fn one_interaction_takes_only_so_many_answers() {
 /// would never get through, and what its first part does would be done every time.
 #[tokio::test]
 async fn a_call_of_several_native_steps_takes_the_last_one_left() {
-    let (world, limiter, key) = limited("one-left").await;
-    world
-        .give_everyone(PLAIN | Permissions::MANAGE_SERVER.bits())
-        .await;
+    let rights = MODERATOR | Permissions::MANAGE_SERVER.bits();
+    let (world, limiter, key) = limited_with("one-left", rights).await;
     let guild = format!("/guilds/{}", world.guild);
     leave(&limiter, Class::Write, &key, 1.0);
     let change = json!({"name": "Renamed", "icon": null, "banner": null, "afk_channel_id": null});
@@ -231,6 +235,14 @@ async fn a_call_of_several_native_steps_takes_the_last_one_left() {
         (reply.status.as_u16(), &reply.body["name"]),
         (200, &json!("Renamed"))
     );
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"username": "Helper", "avatar": null, "banner": null});
+    world.ok("PATCH", "/users/@me", change).await;
+    leave(&limiter, Class::Write, &key, 1.0);
+    let until = time::iso(now_ms() + 600_000);
+    let change = json!({"nick": "Mia", "communication_disabled_until": until});
+    let member = world.ok("PATCH", &world.member_path(), change).await;
+    assert!(member["communication_disabled_until"].is_string());
     let messages = format!("/channels/{}/messages", world.general);
     let before = world.get(&messages).await.as_array().unwrap().len();
     leave(&limiter, Class::Write, &key, 1.0);

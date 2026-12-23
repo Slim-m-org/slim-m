@@ -99,13 +99,22 @@ pub(super) fn picture(address: &str) -> Option<Vec<u8>> {
 
 /// A bot's name is its display name: that is what people see, and the short name it is
 /// mentioned by belongs to whoever set it up.
-async fn change_own(caller: Caller, request: Request) -> Answer<Json<OwnUser>> {
+async fn change_own(mut caller: Caller, request: Request) -> Answer<Json<OwnUser>> {
     let change: OwnChange = read_json(request).await?;
     let pictures = change.pictures()?;
     if let Some(name) = &change.username {
         let mut wrong = FieldErrors::default();
         wrong.length("username", name, 2, 32);
         wrong.done()?;
+    }
+    let is_upload = pictures.iter().any(|(_, bytes)| bytes.is_some());
+    caller.charge(if is_upload {
+        Class::Upload
+    } else {
+        Class::Write
+    })?;
+    caller.has_paid();
+    if let Some(name) = &change.username {
         let body = json!({"display_name": name});
         caller
             .native

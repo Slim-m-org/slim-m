@@ -129,7 +129,7 @@ fn new_picture(field: &str, wanted: Option<&Option<String>>) -> Answer<Option<Pi
     })
 }
 
-async fn edit(caller: Caller, At(id): At<Snowflake>, request: Request) -> Answer<Json<Guild>> {
+async fn edit(mut caller: Caller, At(id): At<Snowflake>, request: Request) -> Answer<Json<Guild>> {
     caller.guild(id).await?;
     let rights = caller
         .view
@@ -161,7 +161,8 @@ async fn edit(caller: Caller, At(id): At<Snowflake>, request: Request) -> Answer
     } else {
         Class::Write
     })?;
-    let native = &caller.native.lookup();
+    caller.has_paid();
+    let native = &caller.native;
     // The native route takes no empty change.
     if settings.as_object().is_some_and(|all| !all.is_empty()) {
         let path = "/space/settings";

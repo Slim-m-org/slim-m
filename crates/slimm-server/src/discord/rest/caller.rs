@@ -101,6 +101,12 @@ impl Caller {
         self.native.charge(&self.discord, class)
     }
 
+    /// For after a step that was paid for: the rest of the same call is free. See "One path" in
+    /// docs/discord-compat/design.md for why.
+    pub(super) fn has_paid(&mut self) {
+        self.native = self.native.lookup();
+    }
+
     /// Refuses any other server's number.
     pub(super) async fn guild(&self, id: Snowflake) -> Answer<()> {
         match self.view.guild_id().await? == id {
