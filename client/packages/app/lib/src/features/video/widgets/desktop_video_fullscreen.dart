@@ -52,7 +52,7 @@ class _DesktopVideoFullscreenState
   }
 
   void _onFullscreen() {
-    if (!_fullscreen.value && mounted) Navigator.of(context).pop();
+    if (!_fullscreen.value && mounted) dismissAppSheet<void>(context);
   }
 
   @override

@@ -108,7 +108,7 @@ class _PresenceMenuAnchorState extends State<PresenceMenuAnchor> {
       builder: (sheetContext) => SafeArea(
         top: false,
         child: _PresenceMenuItems(
-          onDone: () => Navigator.of(sheetContext).pop(),
+          onDone: () => dismissAppSheet<void>(sheetContext),
         ),
       ),
     );

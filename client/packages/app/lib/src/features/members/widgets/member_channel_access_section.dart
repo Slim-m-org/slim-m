@@ -14,7 +14,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../action_labels.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart'
-    show roleLadderProvider, rolesProvider;
+    show myPermissionsProvider, roleLadderProvider, rolesProvider;
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
@@ -61,16 +61,35 @@ bool memberIsAdministrator(api.UserProfile profile, List<api.Role>? roles) =>
         ) ??
         false);
 
+/// Whether this viewer could give anything back, so whether to ask at all: rank first, then the right.
+bool _mayAskForHidden(
+  WidgetRef ref,
+  String? channelId,
+  api.UserProfile profile,
+) {
+  if (!ref.watch(roleLadderProvider).outranks(profile)) return false;
+  bool manages(int bits) => bits.hasPermission(Perm.manageRoles);
+  return manages(ref.watch(myPermissionsProvider)) ||
+      (channelId != null &&
+          manages(ref.watch(myChannelPermissionsProvider(channelId)))) ||
+      (ref
+              .watch(myVisibleChannelsProvider)
+              .valueOrNull
+              ?.any((c) => manages(c.permissions ?? 0)) ??
+          false);
+}
+
 /// Whether there is anything here, so "Moderate..." can show for it: a removal from the card's channel, or a way back.
 bool offersChannelAccess(
   WidgetRef ref,
   String? channelId,
   api.UserProfile profile,
 ) {
-  final hidden =
-      ref.watch(memberHiddenChannelsProvider(profile.id)).valueOrNull ??
-      const <String>[];
-  final restorable = hidden.any(
+  if (!_mayAskForHidden(ref, channelId, profile)) return false;
+  final read = ref.watch(memberHiddenChannelsProvider(profile.id));
+  // A failed read still opens the view, which says so and offers another go.
+  if (read.hasError) return true;
+  final restorable = (read.valueOrNull ?? const <String>[]).any(
     (id) => _isAccessSubject(
       ref,
       ref.watch(channelByIdProvider(id)).valueOrNull,
@@ -105,9 +124,13 @@ class MemberChannelAccessSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // A read that has not answered, or failed, shows no row rather than the wrong one.
+    if (!_mayAskForHidden(ref, channelId, profile)) {
+      return const SizedBox.shrink();
+    }
     final hidden = ref.watch(memberHiddenChannelsProvider(profile.id));
-    if (!hidden.hasValue || hidden.hasError) return const SizedBox.shrink();
+    if (hidden.hasError) return _section([_unread(ref)]);
+    // No row until it answers, rather than the wrong one.
+    if (!hidden.hasValue) return const SizedBox.shrink();
     final rows = <Widget>[];
     final openedId = channelId;
     if (openedId != null && !hidden.requireValue.contains(openedId)) {
@@ -122,17 +145,27 @@ class MemberChannelAccessSection extends ConsumerWidget {
         rows.addAll(_removedRows(context, channel!));
       }
     }
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const AppMenuDivider(),
-        const AppMenuLabel('Channel access'),
-        ...rows,
-      ],
-    );
+    return rows.isEmpty ? const SizedBox.shrink() : _section(rows);
   }
+
+  Widget _section(List<Widget> rows) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const AppMenuDivider(),
+      const AppMenuLabel('Channel access'),
+      ...rows,
+    ],
+  );
+
+  Widget _unread(WidgetRef ref) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+    child: AppErrorState(
+      message:
+          'Could not read which channels ${profile.displayName} is shut out of.',
+      onRetry: () => ref.invalidate(memberHiddenChannelsProvider(profile.id)),
+    ),
+  );
 
   List<Widget> _removedRows(BuildContext context, Channel channel) => [
     AppMenuFootnote(ActionLabels.noAccess(channel.name)),
@@ -170,38 +203,90 @@ class MemberChannelAccessSection extends ConsumerWidget {
       whatFailed: 'give $name access to #${channel.name} back',
       action: () => container
           .read(memberActionsProvider)
-          .restoreChannelAccess(_key(channel), isVoice: channel.hostsCall),
+          .restoreChannelAccess(_key(channel)),
     );
     if (!restored) return;
     _refresh(container, channel);
-    if (await _views(container, channel) != false || !host.mounted) return;
-    final letIn = await confirmChoice(
+    final views = await _views(container, channel);
+    if (views == null || !host.mounted) return;
+    if (!views) {
+      final yes = await confirmChoice(
+        host,
+        title: 'Their roles do not open #${channel.name}',
+        message: 'Let $name in personally?',
+        confirmLabel: 'Let them in',
+        cancelLabel: 'Not now',
+      );
+      if (!yes) return;
+      if (!await _allow(container, channel, Perm.viewChannel)) return;
+      final now = await _views(container, channel);
+      if (now == null) return;
+      if (!now) {
+        // The app-level host shows it, so the card gets out of its way.
+        if (context.mounted) onDone();
+        container.read(memberModerationErrorProvider.notifier).state =
+            '$name still cannot see #${channel.name}. '
+            'Check what their roles or their bot approval allow.';
+        return;
+      }
+    }
+    if (!channel.hostsCall) return;
+    // Their own denial alone after a plain give back; the roles count too once they were let in by name.
+    final lacks = await _lacksConnect(
+      container,
+      channel,
+      views ? null : container.read(rolesProvider).valueOrNull,
+    );
+    if (!lacks || !host.mounted) return;
+    final join = await confirmChoice(
       host,
-      title: 'Their roles do not open #${channel.name}',
-      message: 'Let $name in personally?',
-      confirmLabel: 'Let them in',
+      title: '$name still may not join #${channel.name}',
+      message: 'Let them join?',
+      confirmLabel: 'Let them join',
       cancelLabel: 'Not now',
+      cancelIsDefault: true,
     );
-    if (!letIn) return;
-    final allowed = await guard(
-      whatFailed: 'let $name into #${channel.name}',
-      action: () => container
+    if (join) await _allow(container, channel, Perm.connect);
+  }
+
+  Future<bool> _lacksConnect(
+    ProviderContainer container,
+    Channel channel,
+    List<api.Role>? roles,
+  ) async {
+    try {
+      return await container
           .read(memberActionsProvider)
-          .letIn(
-            profile,
-            channel.id,
-            isVoice: channel.hostsCall,
-            roles: container.read(rolesProvider).valueOrNull,
-          ),
+          .lacksConnect(profile, channel.id, roles);
+    } on api.ApiException {
+      return false;
+    }
+  }
+
+  /// Writes one allow by name, saying why where it could not.
+  Future<bool> _allow(
+    ProviderContainer container,
+    Channel channel,
+    int bit,
+  ) async {
+    final name = profile.displayName;
+    var written = false;
+    final ran = await guard(
+      whatFailed: 'let $name into #${channel.name}',
+      action: () async {
+        written = await container
+            .read(memberActionsProvider)
+            .allow(_key(channel), bit);
+      },
     );
-    if (!allowed) return;
+    if (!ran) return false;
     _refresh(container, channel);
-    if (await _views(container, channel) != false) return;
-    // The app-level host shows it, so the card gets out of its way.
-    if (context.mounted) onDone();
-    container.read(memberModerationErrorProvider.notifier).state =
-        '$name still cannot see #${channel.name}. '
-        'Check what their roles or their bot approval allow.';
+    if (!written) {
+      container.read(memberModerationErrorProvider.notifier).state =
+          'Somebody removed $name\'s access to #${channel.name} again, '
+          'so nothing was changed.';
+    }
+    return written;
   }
 
   Widget _removeRow(BuildContext context, Channel channel) => AppMenuItem(

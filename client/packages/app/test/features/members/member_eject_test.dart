@@ -57,6 +57,41 @@ void main() {
       });
     }
 
+    for (final (who, space, offered) in [
+      ('a manager who holds less', modPerms | Perm.manageRoles, findsNothing),
+      (
+        'an administrator',
+        Perm.administrator | Perm.manageRoles,
+        findsOneWidget,
+      ),
+    ]) {
+      testWidgets('over a role that bans, $who', (tester) async {
+        const banners = api.Role(
+          id: 'role-ban',
+          name: 'ban',
+          permissions: Perm.banMembers,
+          isEveryone: false,
+          createdAt: 0,
+        );
+        final rig = MemberCardRig(
+          member: const api.UserProfile(
+            id: 'user-bot',
+            username: 'jellyfin',
+            displayName: 'Jellyfin',
+            roleIds: ['role-ban'],
+            createdAt: 0,
+          ),
+          permissions: modPerms,
+          spacePermissions: space,
+          roles: const [everyoneRole, banners],
+        );
+        await rig.pumpCard(tester);
+        await rig.joinCall(tester);
+        expect(find.text(_here), offered);
+        await rig.leave(tester);
+      });
+    }
+
     testWidgets('names the channel when the viewer is not in the call', (
       tester,
     ) async {
@@ -237,6 +272,16 @@ void main() {
         'Jellyfin has a right here that you do not.',
       );
       await rig.leave(tester);
+    });
+
+    testWidgets('a menu closes when the viewer leaves the call', (
+      tester,
+    ) async {
+      final rig = MemberCardRig(permissions: modPerms);
+      await rig.joinCall(tester);
+      await rig.pumpMenu(tester);
+      await rig.leave(tester);
+      expect(rig.closed, 1);
     });
 
     testWidgets('a rail menu draws no divider above its first row', (

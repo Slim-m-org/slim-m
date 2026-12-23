@@ -2,9 +2,12 @@
 /// A menu opened on somebody's tile or stream closes once they leave the call.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -61,25 +64,39 @@ Future<(FakeSession, VoiceController)> _pump(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: harness.container,
-      child: MaterialApp(
+      // A real router, or a second pop has no page under it to take.
+      child: MaterialApp.router(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: Scaffold(
-          body: Consumer(
-            builder: (context, ref, _) => Center(
-              child: surface(
-                (close) => participantCallMenuItems(
-                  context,
-                  ref,
-                  participant: _ada,
-                  close: close,
+        routerConfig: GoRouter(
+          routes: [
+            ShellRoute(
+              builder: (_, _, child) => child,
+              routes: [
+                GoRoute(
+                  path: '/',
+                  builder: (_, _) => Scaffold(
+                    body: Consumer(
+                      builder: (context, ref, _) => Center(
+                        child: surface(
+                          (close) => participantCallMenuItems(
+                            context,
+                            ref,
+                            participant: _ada,
+                            close: close,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ),
+          ],
         ),
       ),
     ),
   );
+  await tester.pump();
   await tester.pump();
   return (session, controller);
 }
@@ -131,4 +148,68 @@ void main() {
       });
     }
   }
+
+  final target = find.byKey(const ValueKey('target'));
+  Widget tile(_Items items) => KeyedSubtree(
+    key: const ValueKey('target'),
+    child: CallParticipantTile(
+      participant: _ada,
+      contextMenuItemsBuilder: (_, close) => items(close),
+    ),
+  );
+
+  for (final how in ['an item', 'the scrim']) {
+    for (final after in [0, 60, 120]) {
+      testWidgets(
+        'somebody leaving $after ms into a sheet closed by $how takes no page',
+        (tester) async {
+          final (session, controller) = await _pump(
+            tester,
+            const Size(390, 844),
+            tile,
+          );
+          await longPressMenu(tester, target);
+          if (how == 'an item') {
+            await tester.tap(find.text('Mute for me'));
+          } else {
+            await tester.tapAt(const Offset(20, 20));
+          }
+          await tester.pump();
+          for (var passed = 0; passed < after; passed += 20) {
+            await tester.pump(const Duration(milliseconds: 20));
+          }
+          session.emitParticipants(const []);
+          await settleFrames(tester);
+          expect(tester.takeException(), isNull);
+          expect(target, findsOneWidget);
+          await controller.leave();
+          await settleFrames(tester);
+        },
+      );
+    }
+  }
+
+  testWidgets('a dialog over the sheet stays and the menu goes', (
+    tester,
+  ) async {
+    final (session, controller) = await _pump(
+      tester,
+      const Size(390, 844),
+      tile,
+    );
+    await longPressMenu(tester, target);
+    unawaited(
+      showDialog<void>(
+        context: tester.element(target),
+        builder: (_) => const Text('A question'),
+      ),
+    );
+    await settleFrames(tester);
+    session.emitParticipants(const []);
+    await settleFrames(tester);
+    expect(find.text('A question'), findsOneWidget);
+    expect(find.text('Mute for me', skipOffstage: false), findsNothing);
+    await controller.leave();
+    await settleFrames(tester);
+  });
 }

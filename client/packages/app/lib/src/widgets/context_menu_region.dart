@@ -156,6 +156,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   final _tapGroup = Object();
   Offset _anchor = Offset.zero;
   bool _sheetOpen = false;
+  BuildContext? _sheetContext;
 
   /// The list this row sits in, subscribed to only while the menu is open,
   /// so a wheel or trackpad scroll (which fires no pointer down and so never
@@ -252,7 +253,8 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   /// which pass through here, so "closed" is told when its future completes.
   void _setSheetOpen(bool open, {required bool pinRow}) {
     if (!open) {
-      if (_sheetOpen) Navigator.of(context, rootNavigator: true).maybePop();
+      final sheet = _sheetContext;
+      if (_sheetOpen && sheet != null) dismissAppSheet<void>(sheet);
       return;
     }
     if (_sheetOpen) return;
@@ -263,10 +265,11 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
       bare: true,
       semanticLabel: widget.sheetSemanticLabel,
       builder: (sheetContext) {
+        _sheetContext = sheetContext;
         if (_active) {
           _sheetItems = widget.itemsBuilder(
             context,
-            () => Navigator.of(sheetContext).pop(),
+            () => dismissAppSheet<void>(sheetContext),
           );
         }
         final menu = AppSheetMenu(children: _sheetItems);
@@ -287,6 +290,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
 
   void _onSheetClosed() {
     _sheetOpen = false;
+    _sheetContext = null;
     if (mounted) _tell(false);
   }
 

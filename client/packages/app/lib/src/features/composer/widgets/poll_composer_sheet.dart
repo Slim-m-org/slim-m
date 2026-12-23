@@ -161,7 +161,7 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
       final store = await container.read(storeProvider.future);
       await store.applyMessage(sent);
       container.read(messageExtrasProvider.notifier).applyMessage(sent);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) dismissAppSheet<void>(context);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'create the poll', e, stack);
       if (mounted) {

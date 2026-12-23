@@ -96,14 +96,13 @@ class _GroupDmMembersSheetState extends ConsumerState<_GroupDmMembersSheet> {
     Future<void> Function() action,
   ) async {
     final router = GoRouter.of(context);
-    final navigator = Navigator.of(context);
     var done = false;
     await _run(whatFailed, () async {
       await action();
       done = true;
     });
     if (!done) return;
-    if (mounted) navigator.pop();
+    if (mounted) dismissAppSheet<void>(context);
     final viewing = channelIdInPath(
       router.routerDelegate.currentConfiguration.uri.path,
     );

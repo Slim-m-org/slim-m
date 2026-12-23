@@ -5,7 +5,7 @@ library;
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/action_labels.dart';
@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/members/providers/member_moderation_error
 import 'package:slimm_app/src/permissions.dart';
 
 import '../../support/member_card_rig.dart';
+import '../voice/voice_controller_harness.dart' show tokens;
 
 const _manager = modPerms | Perm.manageRoles;
 const _remove = 'Remove access to #voice...';
@@ -30,8 +31,9 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await settleFrames(tester);
 }
 
-Map<String, dynamic> _written(MemberCardRig rig) =>
-    ((jsonDecode(rig.bodies.single) as Map<String, dynamic>)['overwrites']
+Map<String, dynamic> _written(MemberCardRig rig, [String? body]) =>
+    ((jsonDecode(body ?? rig.bodies.single)
+                    as Map<String, dynamic>)['overwrites']
                 as List)
             .single
         as Map<String, dynamic>;
@@ -171,24 +173,67 @@ void main() {
     expect(entry['allow'], Perm.sendMessages);
   });
 
-  testWidgets('a removal written as View and Connect goes whole', (
-    tester,
-  ) async {
-    final rig = MemberCardRig(
-      permissions: _manager,
-      overwrite: (allow: 0, deny: Perm.viewChannel | Perm.connect),
-    );
-    await rig.pumpCard(tester, channelId: voiceId);
-    await _moderate(rig, tester);
-    expect(find.text(_remove), findsNothing, reason: 'already removed');
-    await _tap(tester, 'Give access back');
-    expect(rig.requests, contains(_clear));
-    expect(rig.requests, isNot(contains(_put)));
-    expect(
-      find.text('Let them in'),
-      findsNothing,
-      reason: 'the server lists them',
-    );
+  group('a Connect denial left behind', () {
+    const question = 'Jellyfin still may not join #voice';
+
+    Future<MemberCardRig> giveBack(WidgetTester tester) async {
+      final rig = MemberCardRig(
+        permissions: _manager,
+        overwrite: (allow: 0, deny: Perm.viewChannel | Perm.connect),
+      );
+      await rig.pumpCard(tester, channelId: voiceId);
+      await _moderate(rig, tester);
+      expect(find.text(_remove), findsNothing, reason: 'already removed');
+      await _tap(tester, 'Give access back');
+      expect(_written(rig)['deny'], Perm.connect, reason: 'View alone goes');
+      expect(find.text(question), findsOneWidget);
+      return rig;
+    }
+
+    testWidgets('is asked about, and Not now keeps it', (tester) async {
+      final rig = await giveBack(tester);
+      await _tap(tester, 'Not now');
+      expect(rig.bodies, hasLength(1));
+    });
+
+    testWidgets('has the way out as its default', (tester) async {
+      final rig = await giveBack(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settleFrames(tester);
+      expect(find.text(question), findsNothing);
+      expect(rig.bodies, hasLength(1));
+    });
+
+    testWidgets('goes on yes', (tester) async {
+      final rig = await giveBack(tester);
+      await _tap(tester, 'Let them join');
+      final entry = _written(rig, rig.bodies.last);
+      expect(entry['allow'], Perm.connect);
+      expect(entry['deny'], 0);
+    });
+
+    testWidgets('writes nothing once View is denied again', (tester) async {
+      final rig = await giveBack(tester);
+      rig.denyFromElsewhere();
+      await _tap(tester, 'Let them join');
+      expect(rig.bodies, hasLength(1));
+      expect(
+        rig.container.read(memberModerationErrorProvider),
+        startsWith("Somebody removed Jellyfin's access to #voice again"),
+      );
+    });
+
+    testWidgets('is not asked about in a text channel', (tester) async {
+      final rig = MemberCardRig(
+        permissions: _manager,
+        overwrite: (allow: 0, deny: Perm.viewChannel | Perm.connect),
+        channel: voiceChannel().copyWith(kind: 'text'),
+      );
+      await rig.pumpCard(tester);
+      await _moderate(rig, tester);
+      await _tap(tester, 'Give access back');
+      expect(find.text(question), findsNothing);
+    });
   });
 
   group('when the roles do not open the channel', () {
@@ -231,9 +276,22 @@ void main() {
       expect(entry['allow'], Perm.viewChannel);
       expect(entry['deny'], 0);
       expect(problem(rig), isNull);
+      expect(find.text('Let them join'), findsNothing);
     });
 
-    testWidgets('and Connect too only where they lack it', (tester) async {
+    testWidgets('View denied again before the yes writes nothing', (
+      tester,
+    ) async {
+      final rig = await giveBack(tester, seen: [false]);
+      rig.denyFromElsewhere();
+      await _tap(tester, 'Let them in');
+      expect(rig.bodies, isEmpty);
+      expect(problem(rig), endsWith('so nothing was changed.'));
+    });
+
+    testWidgets('and asks before writing Connect where they lack it', (
+      tester,
+    ) async {
       const silent = api.Role(
         id: 'role-everyone',
         name: 'everyone',
@@ -243,7 +301,12 @@ void main() {
       );
       final rig = await giveBack(tester, seen: [false, true], roles: [silent]);
       await _tap(tester, 'Let them in');
-      expect(_written(rig)['allow'], Perm.viewChannel | Perm.connect);
+      expect(_written(rig)['allow'], Perm.viewChannel);
+      await _tap(tester, 'Let them join');
+      expect(
+        _written(rig, rig.bodies.last)['allow'],
+        Perm.viewChannel | Perm.connect,
+      );
     });
 
     testWidgets('a server that still does not list them is said', (
@@ -301,20 +364,29 @@ void main() {
     expect(find.textContaining('Remove access'), findsNothing);
   });
 
-  testWidgets('a direct message or a thread has no access to remove', (
-    tester,
-  ) async {
-    for (final channel in [
-      voiceChannel().copyWith(kind: 'dm'),
+  for (final (kind, channel) in [
+    ('a direct message', voiceChannel().copyWith(kind: 'dm')),
+    (
+      'a thread',
       voiceChannel().copyWith(parentMessageId: const Value('parent')),
-    ]) {
-      final rig = MemberCardRig(permissions: _manager, channel: channel);
-      await rig.pumpCard(tester, channelId: voiceId);
-      expect(find.textContaining('access'), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-      await settleFrames(tester);
+    ),
+  ]) {
+    for (final denied in [false, true]) {
+      testWidgets('$kind has no access to remove or give back ($denied)', (
+        tester,
+      ) async {
+        final rig = MemberCardRig(
+          permissions: _manager,
+          channel: channel,
+          overwrite: denied ? (allow: 0, deny: Perm.viewChannel) : null,
+        );
+        await rig.pumpCard(tester, channelId: voiceId);
+        await _moderate(rig, tester);
+        expect(find.text('Give access back'), findsNothing);
+        expect(find.textContaining('Remove access'), findsNothing);
+      });
     }
-  });
+  }
 
   testWidgets('a denial made elsewhere shows while the card is open', (
     tester,
@@ -389,7 +461,12 @@ void main() {
     await _moderate(rig, tester);
     await _tap(tester, 'Give access back');
     await _tap(tester, 'Let them in');
-    expect(_written(rig)['allow'], Perm.viewChannel | Perm.connect);
+    expect(_written(rig)['allow'], Perm.viewChannel);
+    await _tap(tester, 'Let them join');
+    expect(
+      _written(rig, rig.bodies.last)['allow'],
+      Perm.viewChannel | Perm.connect,
+    );
   });
 
   test('a long channel name gives way before the end of the action', () {
@@ -401,5 +478,80 @@ void main() {
       expect(label, endsWith('\u2026...'));
       expect(label.length, lessThanOrEqualTo(45));
     }
+  });
+
+  testWidgets('a burst of frames asks once', (tester) async {
+    final rig = MemberCardRig(permissions: _manager);
+    await rig.pumpCard(tester);
+    await _moderate(rig, tester);
+    int asked() =>
+        rig.requests.where((r) => r.endsWith('/hidden-channels')).length;
+    expect(asked(), 1);
+    for (var i = 0; i < 4; i++) {
+      rig.denyFromElsewhere();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await settleFrames(tester);
+    expect(asked(), 2);
+  });
+
+  testWidgets('a read that fails says so and can be tried again', (
+    tester,
+  ) async {
+    final rig = MemberCardRig(
+      permissions: _manager,
+      overwrite: (allow: 0, deny: Perm.viewChannel),
+      hiddenStatus: 500,
+    );
+    await rig.pumpCard(tester);
+    await _moderate(rig, tester);
+    expect(
+      find.text('Could not read which channels Jellyfin is shut out of.'),
+      findsOneWidget,
+    );
+    rig.hiddenStatus = null;
+    await _tap(tester, 'Retry');
+    expect(find.text('Give access back'), findsOneWidget);
+  });
+
+  testWidgets('a server from before the route still offers the removal', (
+    tester,
+  ) async {
+    final rig = MemberCardRig(permissions: _manager, hiddenStatus: 404);
+    await rig.pumpCard(tester, channelId: voiceId);
+    await _moderate(rig, tester);
+    expect(find.text(_remove), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('a plain member asks the server for nothing', (tester) async {
+    final rig = MemberCardRig(permissions: Perm.viewChannel);
+    await rig.pumpCard(tester, channelId: voiceId);
+    expect(rig.requests.where((r) => r.endsWith('/hidden-channels')), isEmpty);
+  });
+
+  testWidgets('somebody outranked asks for nothing either', (tester) async {
+    final rig = MemberCardRig(
+      permissions: _manager,
+      member: const api.UserProfile(
+        id: 'user-bot',
+        username: 'jellyfin',
+        displayName: 'Jellyfin',
+        topRolePosition: 9,
+        createdAt: 0,
+      ),
+      me: api.Me(
+        id: tokens.userId,
+        username: 'mod',
+        displayName: 'mod',
+        createdAt: 0,
+        permissions: _manager,
+        topRolePosition: 5,
+        reportsRoleLadder: true,
+      ),
+    );
+    await rig.pumpCard(tester, channelId: voiceId);
+    await _moderate(rig, tester);
+    expect(rig.requests.where((r) => r.endsWith('/hidden-channels')), isEmpty);
   });
 }

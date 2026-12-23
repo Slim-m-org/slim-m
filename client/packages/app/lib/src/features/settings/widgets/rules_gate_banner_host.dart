@@ -94,7 +94,7 @@ class _RulesSheetState extends ConsumerState<RulesSheet> {
     if (!mounted) return;
     if (error == null) {
       ref.invalidate(spaceRulesProvider);
-      Navigator.of(context).pop();
+      dismissAppSheet<void>(context);
       return;
     }
     setState(() {

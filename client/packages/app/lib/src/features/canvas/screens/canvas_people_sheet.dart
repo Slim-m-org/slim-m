@@ -18,7 +18,7 @@ Future<void> showCanvasPeopleSheet(BuildContext context) {
     builder: (sheet) => CanvasPeopleScope(
       notifier: session,
       channelId: channelId,
-      child: CanvasPeopleSheet(onDone: () => Navigator.of(sheet).pop()),
+      child: CanvasPeopleSheet(onDone: () => dismissAppSheet<void>(sheet)),
     ),
   );
 }
