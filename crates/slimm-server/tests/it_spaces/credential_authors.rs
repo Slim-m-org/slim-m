@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, RoleId, UserId, WebhookId};
 use slimm_server::permissions::Permissions;
-use slimm_server::store::{CreateBotError, InviteTerms, PutOut, ReissueError};
+use slimm_server::store::{CreateBotError, InviteTerms, PutOut, ReissueError, Removal};
 
 use crate::support;
 use support::app::{Account, TestApp, register_account, while_removed};
@@ -109,7 +109,7 @@ async fn nothing_is_stored_for_an_author_who_is_removed() {
                 store.create_invite(manager, None, None, None),
                 store.create_invite_capped(manager, InviteTerms::default(), 10),
                 store.create_bot("late", "Late", Permissions::NONE, manager),
-                store.reissue_bot_token(bot.id, manager),
+                store.reissue_bot_token(bot.id, (manager, Permissions::ALL)),
             )
         })
         .await;
@@ -180,7 +180,9 @@ async fn a_deleted_account_and_a_bot_without_a_token_are_no_authors_either() {
     assert!(is_put_out(
         store.create_webhook(world.channel, "Late", bot.id).await
     ));
-    let again = store.reissue_bot_token(bot.id, owner).await;
+    let again = store
+        .reissue_bot_token(bot.id, (owner, Permissions::ALL))
+        .await;
     assert!(again.is_ok(), "somebody else gives it a new one");
     assert!(store.create_invite(bot.id, None, None, None).await.is_ok());
 
@@ -211,7 +213,9 @@ async fn what_a_bot_made_under_the_members_token_goes_with_it() {
     let before = (invite(bot.id).await, world.hook(bot.id).await);
     let renewed = world.hook(bot.id).await;
     world.a_minute_later().await;
-    let reissued = store.reissue_bot_token(bot.id, world.manager.id).await;
+    let reissued = store
+        .reissue_bot_token(bot.id, (world.manager.id, Permissions::ALL))
+        .await;
     assert!(reissued.is_ok());
     let since = (invite(bot.id).await, world.hook(bot.id).await);
     let renewed = rotated(renewed.0).await;
@@ -256,7 +260,9 @@ async fn replacing_the_token_oneself_keeps_nothing() {
             let invite = store.create_invite(bot.id, None, None, None).await;
             made.push((invite.unwrap().code, world.hook(bot.id).await));
             world.a_minute_later().await;
-            let replaced = store.reissue_bot_token(bot.id, manager).await;
+            let replaced = store
+                .reissue_bot_token(bot.id, (manager, Permissions::ALL))
+                .await;
             assert!(replaced.is_ok());
         }
         if !is_known {
@@ -284,7 +290,12 @@ async fn removing_several_at_once_takes_the_same_along() {
     let invite = store.create_invite(bot.id, None, None, None).await.unwrap();
     let hook = world.hook(bot.id).await;
     let targets = [world.manager.id, world.app.member.id];
-    let removed = store.bulk_remove_members(&targets, owner, None).await;
+    let for_good = Removal {
+        by: owner,
+        reason: None,
+        may_return: false,
+    };
+    let removed = store.bulk_remove_members(&targets, for_good).await;
     assert!(removed.is_ok());
     assert!(!world.is_usable(&invite.code).await);
     assert!(!world.delivers(&hook).await);
