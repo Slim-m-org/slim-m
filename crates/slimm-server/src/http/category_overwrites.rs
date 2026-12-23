@@ -20,6 +20,7 @@ use super::overwrites::{
     parse_target, reach_target, refuse_ungrantable, require_member_target, require_writable_here,
 };
 use super::role_ladder::Ladder;
+use super::space_owner::turn_to_judge;
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -98,6 +99,7 @@ async fn batch_set(
     Json(req): Json<BatchSetRequest>,
 ) -> Result<Json<OverwritesDto>, ApiError> {
     require_manage_roles(&state, ctx.user_id).await?;
+    let turn = turn_to_judge(&state).await?;
     let id = live_category(&state, &category_id).await?.id;
     let caller = manager_in(&state, ctx.user_id, id).await?;
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -147,7 +149,8 @@ async fn batch_set(
 
     let synced = state.store.synced_channels_beneath(id).await?;
     let before = visible_before(&state, &synced, &targets).await?;
-    state.store.set_category_overwrites(id, &entries).await?;
+    let stored = state.store.set_category_overwrites(turn, id, &entries);
+    stored.await?;
     publish_changed(&state, before);
     // Who is listed the category follows its rows, even when no channel in it does.
     state.hub.publish(Event::CategoryChanged);
@@ -187,6 +190,7 @@ async fn sync_category(
 ) -> Result<Json<OverwritesDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let turn = turn_to_judge(&state).await?;
     let category = live_category(&state, &category_id).await?;
     let own_reach = manager_in(&state, ctx.user_id, category.id).await?;
     let parent_id = category.parent_id.ok_or(ApiError::Conflict(
@@ -201,7 +205,8 @@ async fn sync_category(
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let channels = state.store.synced_channels_beneath(category.id).await?;
     let before = visible_before(&state, &channels, &targets).await?;
-    state.store.sync_category_permissions(category.id).await?;
+    let stored = state.store.sync_category_permissions(turn, category.id);
+    stored.await?;
     publish_changed(&state, before);
     state.hub.publish(Event::CategoryChanged);
     Ok(Json(category_dto(&state, category.id).await?))
@@ -216,6 +221,7 @@ async fn sync(
 ) -> Result<Json<OverwritesDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let turn = turn_to_judge(&state).await?;
     let caller = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let category = state
         .store
@@ -228,7 +234,8 @@ async fn sync(
     let targets = refuse_sync_escalation(caller, &parent, &own)?;
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let before = visible_before(&state, &[channel_id], &targets).await?;
-    state.store.sync_channel_permissions(channel_id).await?;
+    let stored = state.store.sync_channel_permissions(turn, channel_id);
+    stored.await?;
     publish_changed(&state, before);
     let overwrites = state.store.channel_overwrites(channel_id).await?;
     Ok(Json(OverwritesDto {

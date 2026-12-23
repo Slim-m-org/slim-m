@@ -4,10 +4,11 @@
 use serde_json::{Value, json};
 use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
+use slimm_server::store::ThreadPatch;
 use uuid::Uuid;
 
 use super::private_threads::{Desk, id};
-use crate::support::app::Account;
+use crate::support::app::{Account, register_account};
 
 const STARTS: i64 = Permissions::MANAGE_CHANNELS.bits() | Permissions::MANAGE_ROLES.bits();
 const WRITES: i64 = Permissions::VIEW_CHANNEL.bits() | Permissions::SEND_MESSAGES.bits();
@@ -54,8 +55,16 @@ impl Desk {
         let thread = id(thread["id"].as_str().unwrap());
         let extras = at.map(|at| json!({"thread": {"archived_at": at}}).to_string());
         let store = &self.app.store;
-        let stored = store.set_thread_extras(thread, thread, extras.as_deref());
-        stored.await.unwrap().is_ok()
+        let patch = ThreadPatch {
+            extras: Some((thread, extras.as_deref())),
+            ..ThreadPatch::default()
+        };
+        let turn = store.turn().await.unwrap();
+        store
+            .edit_thread(turn, thread, patch)
+            .await
+            .unwrap()
+            .is_ok()
     }
 }
 
@@ -150,7 +159,10 @@ async fn the_server_and_a_channel_have_only_so_many() {
                 WHERE true ON CONFLICT DO NOTHING";
     sqlx::query(shut).execute(&desk.app.pool).await.unwrap();
     assert_eq!(start().await.0, 200);
-    desk.add_threads(2997, &elsewhere, member.id).await;
+    let third = register_account(&desk.app.store, "third").await.id;
+    for (count, by) in [(2000, admin.id), (400, member.id), (597, third)] {
+        desk.add_threads(count, &elsewhere, by).await;
+    }
     sqlx::query(shut).execute(&desk.app.pool).await.unwrap();
     assert_eq!(start().await.0, 200);
     let (status, said) = start().await;

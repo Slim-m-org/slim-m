@@ -45,6 +45,7 @@ use crate::presence::held_cursors::HeldCursors;
 use crate::private_messages::PrivateMessages;
 use crate::typing::TypingTracker;
 
+mod channel_news;
 mod created_lookups;
 mod event;
 mod event_class;
@@ -127,6 +128,7 @@ pub struct Hub {
     suggestions: Suggestions,
     listening_bots: ListeningBots,
     renumbering: renumbering::Renumbering,
+    channel_news: channel_news::ChannelNews,
     permissions_epoch: Arc<AtomicU64>,
     places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
@@ -170,6 +172,7 @@ impl Hub {
             suggestions: Suggestions::default(),
             listening_bots: ListeningBots::default(),
             renumbering: renumbering::Renumbering::default(),
+            channel_news: channel_news::ChannelNews::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),

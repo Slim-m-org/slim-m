@@ -3065,7 +3065,8 @@ paths:
         the deployment's last live channel, since a deployment with zero
         channels has nowhere for anyone to land. Deleting an
         already-deleted channel is not an error; a channel id that was
-        never real is a 404.
+        never real is a 404. Whoever started a private thread may delete it
+        for as long as they can write in it.
       responses:
         "204":
           description: The channel was deleted (or was already gone).

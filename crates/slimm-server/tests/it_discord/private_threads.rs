@@ -136,14 +136,18 @@ async fn a_bot_that_may_write_starts_a_private_thread_and_names_it() {
             .refused(("PATCH", &at(&thread)), more, 403, 50013)
             .await;
     }
-    let gone = world.call("DELETE", &at(&thread), Value::Null).await;
-    assert_eq!(gone.body["code"], 50013);
     for archived in [true, false, true] {
         let change = json!({"archived": archived});
         let shown = world.ok("PATCH", &at(&thread), change).await;
         assert_eq!(shown["thread_metadata"]["archived"], archived);
     }
     assert_eq!(world.get(&at(&thread)).await["name"], "Ticket 7");
+    // Its own is all that it may delete.
+    world.ok("DELETE", &at(&thread), Value::Null).await;
+    let theirs = format!("/channels/{}", world.members_thread().await);
+    world
+        .refused(("DELETE", &theirs), Value::Null, 403, 50013)
+        .await;
 }
 
 /// Who manages threads has the last word over whoever started one.

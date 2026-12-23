@@ -185,9 +185,11 @@ impl Frame {
 #[serde(default)]
 pub struct Identify {
     pub token: String,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub intents: Option<u64>,
     pub shard: Option<[u32; 2]>,
     pub presence: Option<Value>,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub large_threshold: Option<u64>,
     pub compress: Option<bool>,
 }
@@ -197,6 +199,7 @@ pub struct Identify {
 pub struct Resume {
     pub token: String,
     pub session_id: String,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub seq: Option<u64>,
 }
 
@@ -205,6 +208,7 @@ pub struct Resume {
 pub struct RequestMembers {
     pub guild_id: Value,
     pub query: Option<String>,
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub limit: Option<u64>,
     pub presences: bool,
     pub user_ids: Value,
@@ -232,6 +236,20 @@ mod tests {
         assert_eq!(text(event), r#"{"t":"READY","s":1,"op":0,"d":true}"#);
         let control = Frame::control(op::HEARTBEAT_ACK, Value::Null);
         assert_eq!(text(control), r#"{"t":null,"s":null,"op":11,"d":null}"#);
+    }
+
+    /// As Kord, the Kotlin library, writes them. Discord does not take a shard that way.
+    #[test]
+    fn a_session_starts_with_numbers_written_as_text() {
+        let sent =
+            serde_json::json!({"token": "t", "intents": "3257983", "large_threshold": "250"});
+        let read: Identify = serde_json::from_value(sent).unwrap();
+        assert_eq!(
+            (read.intents, read.large_threshold),
+            (Some(3_257_983), Some(250))
+        );
+        let shard = serde_json::json!({"token": "t", "shard": ["0", "1"]});
+        assert!(serde_json::from_value::<Identify>(shard).is_err());
     }
 
     #[test]

@@ -60,6 +60,10 @@ async fn a_locked_thread_takes_messages_from_managers_only() {
         .ask(&member.token, "PUT", "thread-lock", lock(true))
         .await;
     assert_eq!(denied, 403);
+    // Refused for one part, it is not done in the other.
+    let private_only = Some(json!({"locked": true, "invitable": true}));
+    let refused = thread.ask(&admin.token, "PUT", "thread-lock", private_only);
+    assert_eq!(refused.await, 400);
     assert_eq!(thread.write(&member.token).await, 200);
     assert_eq!(
         thread

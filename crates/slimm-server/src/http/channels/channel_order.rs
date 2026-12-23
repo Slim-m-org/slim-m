@@ -99,6 +99,7 @@ async fn reorder(
         .filter(|id| !visible.contains(id))
         .collect();
 
+    let _in_order = state.hub.channel_news().await;
     let asked = match (moving, req.channel_ids, req.categories) {
         (Some(Extension(Moving::Channels(moves))), ..) => {
             let reach = reach(&CategorySight::of(&state, ctx.user_id).await?);

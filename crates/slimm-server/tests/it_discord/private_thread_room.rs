@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A bot at the bound of its open private threads.
 
+use futures_util::future::join_all;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::channel_edit::{KEEPER, at};
-use super::world::World;
+use super::world::{PLAIN, World, make_bot};
 
 impl World {
-    /// Private threads of the bot's, as if started long ago.
-    async fn add_private_threads(&self, count: usize) {
+    /// Private threads as if started long ago.
+    async fn add_private_threads(&self, count: usize, by: &str) {
         let mut tx = self.app.pool.begin().await.unwrap();
         for _ in 0..count {
             let thread = Uuid::now_v7();
@@ -20,10 +21,16 @@ impl World {
             row.bind(under).execute(&mut *tx).await.unwrap();
             let row = "INSERT INTO private_threads (channel_id, made_by) VALUES (?, ?)";
             let row = sqlx::query(row).bind(thread);
-            let bot = Uuid::parse_str(&self.bot_uuid).unwrap();
-            row.bind(bot).execute(&mut *tx).await.unwrap();
+            let by = Uuid::parse_str(by).unwrap();
+            row.bind(by).execute(&mut *tx).await.unwrap();
         }
         tx.commit().await.unwrap();
+    }
+
+    async fn shut_all(&self) {
+        let shut = "INSERT INTO thread_locks (channel_id) SELECT channel_id FROM private_threads
+                    WHERE true ON CONFLICT DO NOTHING";
+        sqlx::query(shut).execute(&self.app.pool).await.unwrap();
     }
 
     async fn no_place(&self, method: &str, path: &str, body: Value) -> String {
@@ -36,7 +43,7 @@ impl World {
 async fn closed_threads_give_their_place_back_and_need_one_again() {
     let world = World::with("private-room", KEEPER).await;
     let first = world.private_thread("one").await;
-    world.add_private_threads(249).await;
+    world.add_private_threads(249, &world.bot_uuid).await;
     let start = format!("/channels/{}/threads", world.general);
     let another = json!({"name": "more", "type": 12});
     world.no_place("POST", &start, another.clone()).await;
@@ -51,7 +58,13 @@ async fn closed_threads_give_their_place_back_and_need_one_again() {
     ] {
         world.ok("PATCH", &at(&first), close).await;
         let second = world.private_thread("two").await;
-        world.no_place("PATCH", &at(&first), open.clone()).await;
+        // And then nothing of the change is stored.
+        let before = world.get(&at(&first)).await;
+        let mut refused = open.clone();
+        refused["name"] = json!("another");
+        refused["rate_limit_per_user"] = json!(5);
+        world.no_place("PATCH", &at(&first), refused).await;
+        assert_eq!(world.get(&at(&first)).await, before);
         // Closing one needs no place, whatever else is said with it.
         let away = json!({"archived": true, "locked": false});
         world.ok("PATCH", &at(&second), away).await;
@@ -78,11 +91,62 @@ async fn closed_threads_give_their_place_back_and_need_one_again() {
 #[tokio::test]
 async fn too_many_closed_ones_are_said_to_be_the_reason() {
     let world = World::with("private-room-all", KEEPER).await;
-    world.add_private_threads(5000).await;
-    let shut = "INSERT INTO thread_locks (channel_id) SELECT channel_id FROM private_threads";
+    let (admin, member) = (world.app.admin.id, world.app.member.id);
+    world.add_private_threads(2500, &admin.to_string()).await;
+    world.add_private_threads(2500, &member.to_string()).await;
+    world.shut_all().await;
+    let start = format!("/channels/{}/threads", world.general);
+    let another = json!({"name": "more", "type": 12});
+    let said = world.no_place("POST", &start, another).await;
+    assert!(said.contains("Delete some"), "{said}");
+}
+
+/// A ticket bot without any large right, whose tickets fill up what it may have.
+#[tokio::test]
+async fn one_maker_leaves_places_for_others_and_deletes_its_own() {
+    let world = World::start("private-room-own").await;
+    let own = world.private_thread("one").await;
+    world.add_private_threads(2499, &world.bot_uuid).await;
+    let shut = "INSERT INTO thread_locks (channel_id) SELECT id FROM channels WHERE name = 'old'";
     sqlx::query(shut).execute(&world.app.pool).await.unwrap();
     let start = format!("/channels/{}/threads", world.general);
     let another = json!({"name": "more", "type": 12});
     let said = world.no_place("POST", &start, another).await;
     assert!(said.contains("Delete some"), "{said}");
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let another = json!({"name": "more", "type": 12});
+    let theirs = world.call_as(&other, "POST", &start, another).await;
+    assert_eq!(theirs.status, 201, "{}", theirs.body);
+    let theirs = at(&theirs.body);
+    let not_seen = world.call("DELETE", &theirs, Value::Null).await;
+    assert!(not_seen.status.is_client_error(), "{}", not_seen.body);
+
+    world.ok("DELETE", &at(&own), Value::Null).await;
+    let third = world.private_thread("three").await;
+    // One that somebody locked is for those who manage it, also as evidence.
+    world.shut_all().await;
+    world
+        .refused(("DELETE", &at(&third)), Value::Null, 403, 50013)
+        .await;
+}
+
+#[tokio::test]
+async fn messages_sent_at_once_open_no_more_than_there_are_places() {
+    let world = World::with("private-room-burst", KEEPER).await;
+    let mut paths = Vec::new();
+    for n in 0..8 {
+        let thread = world.private_thread(&format!("t{n}")).await;
+        world
+            .ok("PATCH", &at(&thread), json!({"archived": true}))
+            .await;
+        paths.push(format!("{}/messages", at(&thread)));
+    }
+    world.add_private_threads(247, &world.bot_uuid).await;
+    let hello = json!({"content": "hello"});
+    let sent = paths
+        .iter()
+        .map(|path| world.call("POST", path, hello.clone()));
+    let sent = join_all(sent).await;
+    let stored = sent.iter().filter(|reply| reply.status.is_success());
+    assert_eq!(stored.count(), 3);
 }

@@ -18,7 +18,9 @@ use serde::Serialize;
 
 use crate::auth::HashError;
 use crate::permissions::Permissions;
-use crate::store::{CreateChannelError, CreateRoleError, OpenError, PushError, SendError};
+use crate::store::{
+    CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError, SendError,
+};
 
 /// The fixed body a 500 always carries, never a stack trace or type path.
 ///
@@ -365,6 +367,10 @@ impl From<BytesRejection> for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(err: anyhow::Error) -> Self {
+        // Every kind of message is stored by one insert, so that is where a bot's is refused.
+        if let Some(NoPlaceToReopen(whose)) = err.downcast_ref() {
+            return super::private_threads::too_many(*whose);
+        }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal
     }
@@ -457,10 +463,7 @@ impl From<SendError> for ApiError {
             } => ApiError::SlowMode {
                 retry_after_seconds,
             },
-            SendError::Internal(e) => {
-                tracing::error!(error = %e, "message send failed");
-                ApiError::Internal
-            }
+            SendError::Internal(e) => e.context("message send failed").into(),
         }
     }
 }

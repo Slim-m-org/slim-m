@@ -200,20 +200,23 @@ fn forget_installed_module(install: &replay::Write<'_>) {
     .forget();
 }
 
-/// Writes down that a bot named or put away a public thread that is not its own, which through the
-/// Discord-compatible API it does without a route of this server's. Never fails the change.
+/// Writes down what a bot changed of a thread, which through the Discord-compatible API it does
+/// without a route of this server's. Never fails the change.
 pub(crate) async fn thread_was_edited(
     state: &AppState,
     (actor, thread): (UserId, ChannelId),
+    action: &'static str,
     (name, fields): (Option<&str>, Vec<&str>),
 ) {
+    if fields.is_empty() {
+        return;
+    }
     let mut detail = Map::new();
     detail.insert("fields".into(), Value::from(fields));
     if let Some(name) = name {
         detail.insert("name".into(), Value::from(clip(name)));
     }
     let (target, detail) = (thread.to_string(), bounded(detail));
-    let action = "channel.thread_edit";
     let stored = state
         .store
         .record_admin_change(actor, action, Some(&target), &detail);

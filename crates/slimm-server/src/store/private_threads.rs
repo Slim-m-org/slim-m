@@ -150,19 +150,6 @@ impl Store {
         Ok(row.bind(id).fetch_optional(&self.pool).await?)
     }
 
-    /// Whether anything changed.
-    pub async fn set_thread_invitable(
-        &self,
-        thread: ChannelId,
-        invitable: bool,
-    ) -> anyhow::Result<bool> {
-        let done = sqlx::query(
-            "UPDATE private_threads SET invitable = ?1 WHERE channel_id = ?2 AND invitable != ?1",
-        );
-        let done = done.bind(invitable).bind(thread).execute(&self.pool);
-        Ok(done.await?.rows_affected() > 0)
-    }
-
     /// The live private threads under a channel.
     pub async fn private_threads_under(
         &self,

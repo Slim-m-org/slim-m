@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::Store;
 use super::overwrites_batch::OverwriteBatchEntry;
 use super::permissions::ChannelOverwrite;
+use super::pool_access::Turn;
 use super::sub_category_overwrites::{copy_into_synced_sub_categories, synced_channels_beneath};
 use super::voice_rooms::copy_lobby_overwrites_into_rooms;
 use crate::ids::{ChannelCategoryId, ChannelId};
@@ -148,10 +149,10 @@ impl Store {
     /// down through everything synced beneath it; a sub-category's own save un-syncs it.
     pub async fn set_category_overwrites(
         &self,
+        Turn(mut tx): Turn,
         category: ChannelCategoryId,
         entries: &[OverwriteBatchEntry],
     ) -> anyhow::Result<()> {
-        let mut tx = self.begin_write().await?;
         let nested = sqlx::query_scalar!(
             r#"SELECT parent_id IS NOT NULL AS "nested!: bool"
                FROM channel_categories WHERE id = ?"#,
@@ -193,8 +194,11 @@ impl Store {
     }
 
     /// Syncs `channel` to its category. False when it has none.
-    pub async fn sync_channel_permissions(&self, channel: ChannelId) -> anyhow::Result<bool> {
-        let mut tx = self.begin_write().await?;
+    pub async fn sync_channel_permissions(
+        &self,
+        Turn(mut tx): Turn,
+        channel: ChannelId,
+    ) -> anyhow::Result<bool> {
         let category = sqlx::query_scalar!(
             r#"SELECT category_id AS "category_id: ChannelCategoryId"
                FROM channels WHERE id = ? AND deleted_at IS NULL"#,

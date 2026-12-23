@@ -54,6 +54,7 @@ const OPEN: &[(&str, &str)] = &[
     ("everyone_role_id", "the server's own number"),
     ("has_blocked", "the bot's own block list"),
     ("has_permission", "is the check"),
+    ("turn", "reads nothing"),
     ("interaction_at", "the interaction the token was made for"),
     (
         "is_banned",
@@ -193,8 +194,8 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("view/shown.rs", "is_mentioned", "read_message"),
     ("rest/caller.rs", "message", "sees"),
     ("rest/caller.rs", "thread_parent", "sees"),
-    ("rest/thread_edit.rs", "thread_is_locked", "allowed"),
-    ("rest/thread_edit.rs", "set_thread_extras", "allowed"),
+    ("rest/thread_edit.rs", "channel", "allowed"),
+    ("rest/thread_edit.rs", "edit_thread", "allowed"),
     ("rest/threads.rs", "channel", "hangs_in"),
     ("rest/threads.rs", "set_discord_channel_extras", "hangs_in"),
     ("view/threads.rs", "channel", "visible"),

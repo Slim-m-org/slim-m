@@ -24,7 +24,7 @@ use super::private_threads::too_many;
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{Channel, Joined, ThreadMember};
+use crate::store::{Channel, Joined, ThreadMember, ThreadPatch};
 
 const BODY_LIMIT: usize = 1024;
 
@@ -159,18 +159,17 @@ async fn lock(
     if !may_manage_thread(&state, &parts, who, thread.id).await? {
         return Err(ApiError::Forbidden);
     }
-    let locked = state.store.set_thread_lock(thread.id, req.locked).await?;
-    let mut changed = locked.map_err(too_many)?;
-    if let Some(invitable) = req.invitable {
-        if thread.private_under.is_none() {
-            return Err(ApiError::BadRequest("only a private thread has that"));
-        }
-        changed |= state
-            .store
-            .set_thread_invitable(thread.id, invitable)
-            .await?;
+    if req.invitable.is_some() && thread.private_under.is_none() {
+        return Err(ApiError::BadRequest("only a private thread has that"));
     }
-    if changed {
+    let patch = ThreadPatch {
+        locked: Some(req.locked),
+        invitable: req.invitable,
+        ..ThreadPatch::default()
+    };
+    let turn = state.store.turn().await?;
+    let stored = state.store.edit_thread(turn, thread.id, patch).await?;
+    if stored.map_err(too_many)? {
         state.hub.publish(Event::ThreadChanged {
             channel_id: thread.id,
         });

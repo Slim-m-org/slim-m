@@ -28,7 +28,7 @@ pub(in crate::store) async fn write(
 }
 
 impl Store {
-    /// As [`write`]. What says that a thread is put away goes through [`Store::set_thread_extras`].
+    /// As [`write`]. What says that a thread is put away goes through [`Store::edit_thread`].
     pub async fn set_discord_channel_extras(
         &self,
         channel: ChannelId,

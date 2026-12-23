@@ -101,7 +101,7 @@ impl World {
             deny: VIEW,
         };
         self.store
-            .set_category_overwrites(staff, &[hide])
+            .set_category_overwrites(self.store.turn().await.unwrap(), staff, &[hide])
             .await
             .unwrap();
         let deny = Permissions::NONE;

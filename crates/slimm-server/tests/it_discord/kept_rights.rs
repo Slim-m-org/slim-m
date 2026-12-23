@@ -6,6 +6,7 @@ use slimm_discord::gateway::intent;
 use slimm_discord::permissions::{MANAGE_THREADS, MANAGE_WEBHOOKS};
 use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::permissions::Permissions;
+use slimm_server::store::{Store, ThreadPatch};
 
 use super::channel_edit::at;
 use super::hidden::{deny, hide};
@@ -295,6 +296,16 @@ async fn private_with(world: &World, bot: UserId) -> ChannelId {
     ChannelId(id.parse().unwrap())
 }
 
+async fn lock(store: &Store, thread: ChannelId) {
+    let shut = ThreadPatch {
+        locked: Some(true),
+        ..ThreadPatch::default()
+    };
+    let turn = store.turn().await.unwrap();
+    let shut = store.edit_thread(turn, thread, shut).await;
+    assert_eq!(shut.unwrap(), Ok(true));
+}
+
 /// One bot after the other, by each way the store works out rights.
 #[tokio::test]
 async fn every_way_to_ask_agrees_who_writes_in_a_locked_thread() {
@@ -303,7 +314,7 @@ async fn every_way_to_ask_agrees_who_writes_in_a_locked_thread() {
     let thread = json!({"id": world.members_thread().await});
     let thread = ChannelId(world.native_thread(&thread).await.parse().unwrap());
     let store = &world.app.store;
-    store.set_thread_lock(thread, true).await.unwrap().unwrap();
+    lock(store, thread).await;
     let ids = [
         world.bot_uuid.clone(),
         plain,
@@ -326,7 +337,7 @@ async fn every_way_to_ask_agrees_who_writes_in_a_locked_thread() {
     assert_eq!(writers().await, [ids[0]]);
     // A private one stays shut for the approved bot, also as its member.
     let secret = private_with(&world, ids[0]).await;
-    store.set_thread_lock(secret, true).await.unwrap().unwrap();
+    lock(store, secret).await;
     let send = Permissions::SEND_MESSAGES;
     let by_many = store.holders_among(secret, &ids, send).await.unwrap();
     assert_eq!(by_many, []);

@@ -132,6 +132,10 @@ pub(super) fn too_many(whose: Whose) -> ApiError {
             TOO_MANY_OPEN,
             "the server has too many open private threads",
         ),
+        Whose::MakerAll => (
+            TOO_MANY,
+            "whoever started it has too many private threads, closed ones included; delete some",
+        ),
         Whose::All => (
             TOO_MANY,
             "the server has too many private threads, closed ones included; delete some",
@@ -144,17 +148,9 @@ pub(super) fn too_many(whose: Whose) -> ApiError {
     }
 }
 
-/// Refuses a bot's message in a thread that was put away and has no place to be open again, as
-/// the message would open it. A person's always goes through.
-pub(super) async fn refuse_reopening(
-    state: &AppState,
-    author: UserId,
-    channel: ChannelId,
-) -> Result<(), ApiError> {
-    match state.store.no_place_to_reopen(channel).await? {
-        Some(whose) if state.store.is_bot(author).await? => Err(too_many(whose)),
-        _ => Ok(()),
-    }
+/// What naming one takes, for a change that comes through no route.
+pub(crate) fn may_be_called(name: &str) -> bool {
+    validate_channel_name(name).is_ok()
 }
 
 async fn holds(
@@ -167,8 +163,8 @@ async fn holds(
     Ok(held.contains(rights))
 }
 
-/// Whether `user` started this private thread and still writes in it. They may name it, and have
-/// no other right there for having started it.
+/// Whether `user` started this private thread and still writes in it. They may name it and delete
+/// it, and have no other right there for having started it.
 pub(super) async fn made_private_thread(
     state: &AppState,
     user: UserId,

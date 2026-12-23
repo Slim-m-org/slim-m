@@ -2,10 +2,13 @@
 //! Who is let into a channel: what a bot writes, and what it may not.
 
 use serde_json::{Value, json};
+use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
+use uuid::Uuid;
 
 use super::channel_edit::{KEEPER, at};
 use super::world::{PLAIN, World, number};
+use crate::support::app::register_account;
 
 const VIEW: u64 = 1 << 10;
 const SEND: u64 = 1 << 11;
@@ -278,4 +281,62 @@ async fn a_new_channel_follows_its_category_unless_it_has_its_own() {
         "permission_overwrites": [row(&world.guild, 0, 0, SEND)]});
     let own = world.make_channel(own).await;
     assert!(member_sees(&world, &own).await);
+}
+
+/// Somebody else's write is stored while the bot's waits for its turn: what is there then counts.
+#[tokio::test]
+async fn an_overwrite_is_judged_by_what_is_there_when_it_is_stored() {
+    let world = World::with("overwrite-turn", KEEPER).await;
+    let role = world.app.create_role("High", PLAIN).await;
+    let raise = "UPDATE roles SET position = 50 WHERE id = ?";
+    let role = Uuid::parse_str(&role).unwrap();
+    let raised = sqlx::query(raise).bind(role).execute(&world.app.pool);
+    raised.await.unwrap();
+    let id = async |name: &str| register_account(&world.app.store, name).await.id;
+    let (high, low) = (id("highup").await, id("lowdown").await);
+    let give = "INSERT INTO member_roles (user_id, role_id) VALUES (?, ?)";
+    let given = sqlx::query(give).bind(high).bind(role);
+    given.execute(&world.app.pool).await.unwrap();
+
+    let channel = world.app.create_channel("turns").await;
+    let native = Uuid::parse_str(&channel).unwrap();
+    let path = |who: UserId| {
+        let who = number(&who.to_string());
+        format!("/channels/{}/permissions/{who}", number(&channel))
+    };
+    // It may let in somebody above it, but not lift what keeps them out.
+    let asks = [
+        (high, json!({"type": 1, "allow": "1024", "deny": "0"})),
+        (low, json!({"type": 1, "allow": "0", "deny": "2048"})),
+    ];
+    for (who, body) in asks {
+        let path = path(who);
+        let meanwhile = async {
+            let mut tx = world.app.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            let other = match who == high {
+                true => sqlx::query(
+                    "INSERT INTO channel_overwrites (channel_id, target_type, target_id, allow, deny)
+                     VALUES (?, 'member', ?, 0, 4)",
+                )
+                .bind(native)
+                .bind(who),
+                false => sqlx::query(give).bind(who).bind(role),
+            };
+            other.execute(&mut *tx).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        let asked = async {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            world.refused(("PUT", &path), body, 403, 50013).await
+        };
+        tokio::join!(meanwhile, asked);
+    }
+    let rows = "SELECT target_id, allow, deny FROM channel_overwrites WHERE channel_id = ?";
+    let rows: Vec<(UserId, i64, i64)> = sqlx::query_as(rows)
+        .bind(native)
+        .fetch_all(&world.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, [(high, 0, 4)]);
 }

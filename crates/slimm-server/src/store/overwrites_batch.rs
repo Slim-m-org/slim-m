@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::Store;
 use super::permissions::set_overwrite;
+use super::pool_access::Turn;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 
@@ -33,18 +34,19 @@ impl Store {
         channel_id: ChannelId,
         entries: &[OverwriteBatchEntry],
     ) -> anyhow::Result<()> {
-        self.change_channel_overwrites(channel_id, entries, &[])
+        let turn = self.turn().await?;
+        self.change_channel_overwrites(turn, channel_id, entries, &[])
             .await
     }
 
-    /// Writes `entries`, then takes away the rows of `removed`, in one transaction.
+    /// Writes `entries`, then takes away the rows of `removed`, in the turn they were judged in.
     pub async fn change_channel_overwrites(
         &self,
+        Turn(mut tx): Turn,
         channel_id: ChannelId,
         entries: &[OverwriteBatchEntry],
         removed: &[(&'static str, Uuid)],
     ) -> anyhow::Result<()> {
-        let mut tx = self.begin_write().await?;
         for entry in entries {
             set_overwrite(
                 &mut *tx,

@@ -13,7 +13,18 @@ pub struct PoolStats {
     pub in_use: u32,
 }
 
+/// The turn to write, taken before a rule is judged and held until what it allowed is stored: see
+/// [`Store::turn`].
+pub struct Turn(pub(super) sqlx::Transaction<'static, sqlx::Sqlite>);
+
 impl Store {
+    /// Takes the turn to write. Nobody else stores anything until it is used up or dropped, so
+    /// what is read meanwhile through other connections is what the write will meet. Whoever holds
+    /// it must start no other write, which would wait for this one.
+    pub async fn turn(&self) -> anyhow::Result<Turn> {
+        Ok(Turn(self.begin_write().await?))
+    }
+
     /// Confirms the database answers a trivial query. Backs the liveness probe.
     pub async fn ping(&self) -> anyhow::Result<()> {
         sqlx::query("SELECT 1").execute(&self.pool).await?;
@@ -53,7 +64,7 @@ impl Store {
     /// read before they decide what to write.
     pub(crate) async fn begin_write(
         &self,
-    ) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>, sqlx::Error> {
+    ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
         let _turn = tokio::time::timeout(crate::db::ACQUIRE_TIMEOUT, self.write_gate.acquire())
             .await
             .map_err(|_| sqlx::Error::PoolTimedOut)?

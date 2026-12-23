@@ -184,10 +184,16 @@ For the owner to decide: whether a webhook may show a picture for one message.
 - The stricter rule guarded against a room that hides from those who run the server, or gives somebody more than they had. Neither can happen: whoever manages channels there always sees every thread, and a thread gives nobody a right they lack in its channel.
 - What is left is noise, which is bounded: 250 open threads for one account, 500 in a channel, 2000 in the server, and 20 started at once and then ten a minute (`Class::PrivateThread`).
 - Only open ones count, as on Discord. One that is locked or put away gives its place back, and needs one again to be opened (`store/private_thread_room.rs`). A message opens one that was put away: a bot's is refused when there is no place, a person's goes through and counts.
-- All of them together, closed ones too, are at most 5000, which Discord does not have. Each is judged for everybody who lists the channels: with 5000 the list took 61 ms for a member and 161 ms for a manager, who is sent 2 MB (development build on a busy machine; 1 ms without any). A bot that reaches it is told to delete some.
+- All of them together, closed ones too, are at most 5000, which Discord does not have. Each is judged for everybody who lists the channels: with 5000 the list took 61 ms for a member and 161 ms for a manager, who is sent 2 MB (development build on a busy machine; 1 ms without any). One account has at most 2500 of them, so that one busy bot leaves places for others. Whoever reaches either bound is told to delete some.
   Open: a busy ticket server reaches 5000 in a year or two. The way out is to leave the private threads that were put away out of the channel list and load them on demand, as Discord does with archived threads. The list then costs only what the open ones cost: with 2000 it took 25 ms for a member and 68 ms for a manager.
-- Whoever started one may name it, put it away and take it out again for as long as they can write in it, as on Discord. Locking stays with those who manage it, and a locked one is not taken out by its maker.
+- Whoever started one may name it, put it away, take it out again and delete it for as long as they can write in it. Deleting is more than Discord allows a maker; a ticket bot without a large right needs it to stay below the bounds. Locking stays with those who manage it, and a locked one is neither taken out nor deleted by its maker.
+- All that one request changes of a thread is stored at once (`Store::edit_thread`), or nothing when it would open the thread again and there is no place. Whether a bot's message may open one is asked inside the insert of the message, whatever kind it is.
 - The admin log names the account, the channel and the thread.
+
+## Two at once
+
+- **An overwrite is judged in the turn that stores it** (`Store::turn`, `turn_to_judge`). The turn is the one write lock of the database, taken before the caller's rights, the ranks and the old row are read, so nobody changes them in between. Whoever holds it must start no other write.
+- **News of a channel leaves in the order the changes were stored** (`Hub::channel_news`). It carries the whole channel, its place too, so an older one told last would stay on the screen until the list is loaded again.
 
 ## Rights that differ
 

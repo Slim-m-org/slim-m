@@ -84,7 +84,7 @@ async fn the_id_of_another_accounts_thread_says_nothing_of_it() {
 }
 
 #[tokio::test]
-async fn having_started_one_gives_its_name_and_nothing_more() {
+async fn having_started_one_gives_its_name_and_its_end_and_nothing_more() {
     let desk = Desk::open("private-rule-name").await;
     let admin = &desk.app.admin.token;
     let (token, bot) = desk.bot(VIEW | SEND).await;
@@ -109,7 +109,6 @@ async fn having_started_one_gives_its_name_and_nothing_more() {
         with_name["name"] = json!("other");
         assert_eq!(to(with_name).await.0, 403);
     }
-    assert_eq!(desk.ask(&token, "DELETE", &path, None).await.0, 403);
     let lock = format!("{path}/thread-lock");
     let shut = || Some(json!({"locked": true}));
     assert_eq!(desk.ask(&token, "PUT", &lock, shut()).await.0, 403);
@@ -118,14 +117,22 @@ async fn having_started_one_gives_its_name_and_nothing_more() {
         let name = Some(json!({"name": "mine"}));
         let path = format!("/channels/{other}");
         assert_eq!(desk.ask(&token, "PATCH", &path, name).await.0, 403);
+        assert_eq!(desk.ask(&token, "DELETE", &path, None).await.0, 403);
     }
     assert_eq!(desk.ask(admin, "PUT", &lock, shut()).await.0, 204);
     assert_eq!(to(json!({"name": "late"})).await.0, 403);
+    assert_eq!(desk.ask(&token, "DELETE", &path, None).await.0, 403);
     let open = Some(json!({"locked": false}));
     assert_eq!(desk.ask(admin, "PUT", &lock, open).await.0, 204);
     let out = format!("{path}/thread-members/{bot}");
     assert_eq!(desk.ask(admin, "DELETE", &out, None).await.0, 204);
     assert_eq!(to(json!({"name": "late"})).await.0, 403);
+    assert_eq!(desk.ask(&token, "DELETE", &path, None).await.0, 403);
+    let desk = Desk::open("private-rule-end").await;
+    let (token, _) = desk.bot(VIEW | SEND).await;
+    let (_, made) = desk.start(&token, Uuid::now_v7()).await;
+    let path = format!("/channels/{}", made["id"].as_str().unwrap());
+    assert_eq!(desk.ask(&token, "DELETE", &path, None).await.0, 204);
 }
 
 #[tokio::test]

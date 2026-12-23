@@ -320,8 +320,8 @@ pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
     NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::PoolStats;
-pub use private_thread_room::Whose;
+pub use pool_access::{PoolStats, Turn};
+pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};

@@ -7,6 +7,7 @@ use super::super::AppState;
 use super::super::discord_rights::may_manage_thread;
 use super::super::error::ApiError;
 use super::super::in_process::is_inside;
+use super::super::private_threads::made_private_thread;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::DM_CHANNEL_KIND;
@@ -52,14 +53,17 @@ pub(super) async fn sees_channel(
         .await?)
 }
 
-/// [`require_manager_who_sees`], but for a live thread a bot asks about through the
-/// Discord-compatible API, which is for those who manage threads.
+/// [`require_manager_who_sees`], but a private thread is also its maker's to delete, and a live
+/// thread a bot asks about through the Discord-compatible API is for those who manage threads.
 pub(super) async fn require_deleter(
     state: &AppState,
     parts: &Parts,
     user: UserId,
     id: ChannelId,
 ) -> Result<(), ApiError> {
+    if may_delete_own(state, user, id).await? {
+        return Ok(());
+    }
     let channel = state.store.channel(id).await?;
     if !is_inside(parts) || !channel.is_some_and(|channel| channel.is_thread()) {
         return require_manager_who_sees(state, user, id).await;
@@ -72,4 +76,16 @@ pub(super) async fn require_deleter(
         true => Ok(()),
         false => Err(ApiError::Forbidden),
     }
+}
+
+/// Whoever started a private thread may delete it for as long as they write in it, and be told
+/// again that it is gone.
+async fn may_delete_own(state: &AppState, user: UserId, id: ChannelId) -> Result<bool, ApiError> {
+    if made_private_thread(state, user, id).await? {
+        return Ok(true);
+    }
+    let store = &state.store;
+    let made_by = store.private_thread(id).await?.and_then(|one| one.made_by);
+    let is_gone = made_by == Some(user) && store.channel(id).await?.is_none();
+    Ok(is_gone && store.viewed_channel_before_delete(user, id).await?)
 }
