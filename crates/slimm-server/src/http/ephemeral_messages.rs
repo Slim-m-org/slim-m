@@ -10,11 +10,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::AppState;
-use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds, resolve_tokens};
+use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds_from, resolve_new};
 use super::ephemeral_anchor::{Target, resolve};
 use super::ephemeral_files::{Asked, NOT_THEIRS, files_after, files_for, keep};
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
+use super::in_process::FromInside;
 use super::message_dto::AttachmentDto;
 use super::messages::message_components::honored_for_send;
 use super::messages::message_layouts::{self, Own, PieceDto};
@@ -26,7 +27,7 @@ use crate::ephemeral::{EphemeralEmbed, EphemeralLayout, EphemeralMessage};
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{AttachmentSummary, Embed, NewEmbed};
+use crate::store::AttachmentSummary;
 use std::sync::Arc;
 
 const BODY_LIMIT: usize = 64 * 1024;
@@ -149,7 +150,7 @@ struct Shown {
 impl Shown {
     async fn of(
         state: &AppState,
-        (bot, reader): (UserId, UserId),
+        ((bot, reader), inside): ((UserId, UserId), &FromInside),
         sent: Sent,
         mut attachments: Vec<AttachmentSummary>,
     ) -> Result<Self, ApiError> {
@@ -159,13 +160,10 @@ impl Shown {
         let own = Own {
             files: &files,
             spoilers: &spoilers,
+            inside,
             is_alone: sent.content.is_empty()
                 && sent.embeds.is_empty()
                 && sent.components.is_empty(),
-        };
-        let resolved = |embeds: Vec<NewEmbed>| {
-            let embeds = embeds.into_iter().map(Embed::from).collect();
-            resolve_tokens(&state.link_previews, embeds)
         };
         let readers = Readers::Only(reader);
         let layout = message_layouts::honored(state, (bot, readers), sent.layout, own).await?;
@@ -179,19 +177,19 @@ impl Shown {
             let shown = message_layouts::dtos(&state.link_previews, pieces.clone());
             return Ok(Self {
                 content: spread.content,
-                embeds: resolved(spread.embeds),
+                embeds: resolve_new(state, spread.embeds).await?,
                 components: spread.components,
                 layout: Some(EphemeralLayout { pieces, shown }),
                 attachments,
             });
         }
-        let embeds = build_embeds(sent.embeds, &state.link_previews)?;
+        let embeds = build_embeds_from(inside, sent.embeds, &state.link_previews)?;
         let components =
             honored_for_send(state, bot, sent.components, Readers::Only(reader)).await?;
         let carries_more = !files.is_empty() || any_visible(&embeds) || !components.is_empty();
         Ok(Self {
             content: validate_content(&sent.content, carries_more)?.into_owned(),
-            embeds: resolved(embeds),
+            embeds: resolve_new(state, embeds).await?,
             components,
             layout: None,
             attachments,
@@ -206,6 +204,7 @@ async fn send_ephemeral(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<SendEphemeralRequest>,
 ) -> Result<Json<EphemeralMessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -250,7 +249,7 @@ async fn send_ephemeral(
     }
     let between = (ctx.user_id, recipient_id);
     let files = files_for(&state, between, &asked).await?;
-    let shown = Shown::of(&state, between, sent, files.shown).await?;
+    let shown = Shown::of(&state, (between, &inside), sent, files.shown).await?;
     let now = crate::store::now_ms();
     let charged =
         state
@@ -265,7 +264,8 @@ async fn send_ephemeral(
         .user_profile(ctx.user_id)
         .await?
         .ok_or(ApiError::Forbidden)?;
-    if !keep(&state, ctx.user_id, &files.own).await? {
+    let (kept_until, are_there) = keep(&state, ctx.user_id, &files.own).await?;
+    if !are_there {
         return Err(NOT_THEIRS);
     }
     let message = Arc::new(EphemeralMessage {
@@ -283,7 +283,7 @@ async fn send_ephemeral(
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
     let held = state.hub.private_messages();
-    held.hold(recipient_id, message.clone(), files.own);
+    held.hold(recipient_id, message.clone(), (files.own, kept_until));
     state.hub.publish(Event::EphemeralMessage {
         recipient_id,
         message,
@@ -304,6 +304,7 @@ async fn replace_ephemeral(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, message_id)): Path<(String, String)>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<ReplaceEphemeralRequest>,
 ) -> Result<Json<EphemeralMessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -340,8 +341,8 @@ async fn replace_ephemeral(
         file.spoiler &= !covered.contains(&file.id);
     }
     let between = (ctx.user_id, before.recipient_id);
-    let shown = Shown::of(&state, between, sent, files.shown).await?;
-    keep(&state, ctx.user_id, &files.own).await?;
+    let shown = Shown::of(&state, (between, &inside), sent, files.shown).await?;
+    let (kept_until, _) = keep(&state, ctx.user_id, &files.own).await?;
     let message = Arc::new(EphemeralMessage {
         attachments: shown.attachments,
         content: shown.content,
@@ -351,7 +352,11 @@ async fn replace_ephemeral(
         ..EphemeralMessage::clone(&before.message)
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
-    held.hold(before.recipient_id, message.clone(), files.own);
+    held.hold(
+        before.recipient_id,
+        message.clone(),
+        (files.own, kept_until),
+    );
     state.hub.publish(Event::EphemeralMessage {
         recipient_id: before.recipient_id,
         message,

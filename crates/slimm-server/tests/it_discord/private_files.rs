@@ -281,6 +281,18 @@ async fn what_was_uploaded_again_since_is_left_for_the_next_answer() {
     assert!(scene.is_stored().await);
 }
 
+/// Another answer says that it has the file before the server holds that answer.
+#[tokio::test]
+async fn what_was_kept_longer_since_is_left_for_the_next_answer() {
+    let scene = scene("private-file-kept").await;
+    let world = &scene.stage.world;
+    let later = "UPDATE attachment_uploaders SET private_until = private_until + 1";
+    sqlx::query(later).execute(&world.app.pool).await.unwrap();
+    world.call("DELETE", &scene.original(), Value::Null).await;
+    scene.release().await;
+    assert!(scene.is_stored().await);
+}
+
 #[tokio::test]
 async fn an_answer_that_is_changed_for_a_day_keeps_its_file() {
     let scene = scene("private-file-day").await;

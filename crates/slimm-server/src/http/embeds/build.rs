@@ -9,7 +9,9 @@ use crate::hidden_chars::{
 use serde::Deserialize;
 
 use super::super::error::ApiError;
+use super::super::in_process::FromInside;
 use super::super::link_preview::LinkPreviews;
+use super::super::own_pictures::OwnPicture;
 use crate::store::{NewEmbed, NewEmbedField};
 
 /// Epoch milliseconds from 1970 through the end of year 9999, the window `rfc3339::parse_ms` keeps.
@@ -175,6 +177,19 @@ pub(crate) fn build_embeds(
     raw: Vec<RawEmbed>,
     link_previews: &LinkPreviews,
 ) -> Result<Vec<NewEmbed>, ApiError> {
+    build_embeds_from(&FromInside(false), raw, link_previews)
+}
+
+/// [`build_embeds`] for a request that may be the server's own, which alone may name one of our
+/// pictures: it has checked that the bot knew the picture.
+pub(crate) fn build_embeds_from(
+    inside: &FromInside,
+    raw: Vec<RawEmbed>,
+    link_previews: &LinkPreviews,
+) -> Result<Vec<NewEmbed>, ApiError> {
+    let shows = |url: &String| {
+        inside.0 && OwnPicture::read(url).is_some() || link_previews.allows_embed_image(url)
+    };
     if raw.len() > MAX_EMBEDS_PER_MESSAGE {
         return Err(ApiError::BadRequestDetail(format!(
             "{} embeds is {} over the {MAX_EMBEDS_PER_MESSAGE}-embed limit",
@@ -254,14 +269,8 @@ pub(crate) fn build_embeds(
         // Out of range is dropped rather than refused; a decorative field must never block the message.
         let timestamp = embed.timestamp.filter(|ms| TIMESTAMP_RANGE_MS.contains(ms));
         let color = embed.color.filter(|c| (0..=0xFF_FFFF).contains(c));
-        let image_url = embed
-            .image
-            .map(|m| m.url)
-            .filter(|url| link_previews.allows_embed_image(url));
-        let thumbnail_url = embed
-            .thumbnail
-            .map(|m| m.url)
-            .filter(|url| link_previews.allows_embed_image(url));
+        let image_url = embed.image.map(|m| m.url).filter(shows);
+        let thumbnail_url = embed.thumbnail.map(|m| m.url).filter(shows);
 
         built.push(NewEmbed {
             title,

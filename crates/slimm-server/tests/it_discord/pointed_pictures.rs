@@ -17,10 +17,10 @@ use super::support::app::TestApp;
 use super::support::ws::read_frame_of_type;
 use super::world::{PLAIN, World};
 
-const CDN: &str = "https://cdn.discordapp.com";
+pub const CDN: &str = "https://cdn.discordapp.com";
 
 /// A world that asks nobody outside for the pictures of links, unless `previews` is set.
-async fn world(name: &str, previews: bool) -> World {
+pub async fn world(name: &str, previews: bool) -> World {
     let links = LinkPreviews::for_test();
     links.set_override(Some(previews));
     let app = TestApp::start_with(name, |state| state.link_previews(links)).await;
@@ -28,7 +28,7 @@ async fn world(name: &str, previews: bool) -> World {
 }
 
 /// The status and first bytes of what a member's app gets for a picture's token.
-async fn load(world: &World, token: &str) -> (u16, Vec<u8>) {
+pub async fn load(world: &World, token: &str) -> (u16, Vec<u8>) {
     let request = Request::get(format!("/link-preview/image/{token}"))
         .header(
             "authorization",
@@ -43,7 +43,7 @@ async fn load(world: &World, token: &str) -> (u16, Vec<u8>) {
 }
 
 /// The newest message's embeds, as a member's app gets them.
-async fn shown(world: &World) -> Value {
+pub async fn shown(world: &World) -> Value {
     let path = format!("/channels/{}/messages?limit=1", world.general_uuid);
     world.member_reads(&path).await[0]["embeds"].clone()
 }

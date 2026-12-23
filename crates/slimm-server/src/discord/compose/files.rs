@@ -235,9 +235,13 @@ pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -
 fn pieces(
     body: Body,
     boundary: &str,
-) -> impl Stream<Item = Result<Bytes, axum::Error>> + Send + 'static {
+) -> impl Stream<Item = std::io::Result<Bytes>> + Send + 'static {
     let mut ends = LineEnds::new(boundary);
-    one_at_a_time(body).map(move |piece| piece.map(|piece| ends.pass(piece)))
+    one_at_a_time(body).map(move |piece| {
+        let piece = piece.map_err(std::io::Error::other)?;
+        let too_much = |_| std::io::ErrorKind::InvalidData.into();
+        ends.pass(&piece).map_err(too_much)
+    })
 }
 
 /// The form's reader takes whatever is ready before it looks at any of it, so a fast sender

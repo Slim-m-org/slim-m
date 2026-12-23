@@ -3,6 +3,7 @@
 //! older clients get in its place, and the wire shape. See
 //! docs/discord-compat/client-commands.md.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -11,8 +12,10 @@ use super::super::AppState;
 use super::super::embeds::{self, EmbedAccent, RawEmbed, accent_for};
 use super::super::error::ApiError;
 use super::super::hidden_chars::is_hidden_char;
+use super::super::in_process::FromInside;
 use super::super::link_preview::LinkPreviews;
 use super::super::module_hooks::Field;
+use super::super::own_pictures::{self, OwnPicture};
 use super::super::picked::{self, Readers};
 use super::MessageDto;
 use super::message_components::label_fields;
@@ -32,6 +35,8 @@ pub(in crate::http) struct Own<'a> {
     pub(in crate::http) spoilers: &'a [String],
     /// Whether nothing stands beside the layout.
     pub(in crate::http) is_alone: bool,
+    /// The server alone may name a picture of ours: it has checked that the bot knew it.
+    pub(in crate::http) inside: &'a FromInside,
 }
 
 /// `raw` checked against the caps, for the message `own`. Only a bot may lay a
@@ -53,10 +58,30 @@ pub(in crate::http) async fn honored(
     }
     let mut layout =
         layout::validate(raw, own.files, is_hidden_char).map_err(ApiError::BadRequest)?;
+    if !own.inside.0 && layout::addresses(&mut layout).any(|url| OwnPicture::read(url).is_some()) {
+        return Err(ApiError::BadRequest(layout::NO_ADDRESS));
+    }
+    own_pictures::as_they_are(&state.store, picture_places(&mut layout)).await?;
     layout::cover(&mut layout, own.spoilers);
     let menus = layout::menus_mut(&mut layout).into_iter();
     picked::fill(&state.store, caller, readers, menus).await?;
     Ok(Some(layout))
+}
+
+fn picture_places(layout: &mut [Piece]) -> impl Iterator<Item = &mut Option<String>> {
+    let pictures = layout::pictures_mut(layout).into_iter();
+    pictures.map(|one| &mut one.url)
+}
+
+/// The layouts of messages somebody is about to read, with our own pictures as they are now.
+pub(in crate::http) async fn stored_of(
+    state: &AppState,
+    messages: &[MessageId],
+) -> anyhow::Result<HashMap<MessageId, Vec<Piece>>> {
+    let mut all = state.store.layouts_for_messages(messages).await?;
+    let places = all.values_mut().flat_map(|layout| picture_places(layout));
+    own_pictures::as_they_are(&state.store, places).await?;
+    Ok(all)
 }
 
 /// What the message says to search, notifications and clients that know no layouts.
@@ -69,7 +94,7 @@ pub(in crate::http) struct Spread {
 pub(in crate::http) fn spread(state: &AppState, layout: &[Piece]) -> Result<Spread, ApiError> {
     let flat = layout::flatten(layout);
     let raw = flat.pictures.into_iter().map(RawEmbed::picture).collect();
-    let mut embeds = embeds::build_embeds(raw, &state.link_previews)?;
+    let mut embeds = embeds::build_embeds_from(&FromInside(true), raw, &state.link_previews)?;
     // One whose address the server will not load has nothing left to show.
     embeds.retain(|embed| embed.image_url.is_some());
     Ok(Spread {
@@ -135,7 +160,7 @@ pub(in crate::http) async fn store_and_reload(
 /// [`honored`] for an edit of `message`, which has the `new` files or keeps its own.
 pub(super) async fn honored_for_edit(
     state: &AppState,
-    message: &Message,
+    (message, inside): (&Message, &FromInside),
     raw: Option<Vec<Piece>>,
     (new, is_alone): (Option<&NewFiles>, bool),
 ) -> Result<Option<Vec<Piece>>, ApiError> {
@@ -157,6 +182,7 @@ pub(super) async fn honored_for_edit(
         // Only the new layout says what is hidden: it may show what the old one hid.
         spoilers: &[],
         is_alone,
+        inside,
     };
     honored(state, (author, Readers::All), Some(raw), own).await
 }

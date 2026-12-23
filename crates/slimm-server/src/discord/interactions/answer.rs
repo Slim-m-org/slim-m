@@ -132,9 +132,15 @@ impl<'a> Answering<'a> {
         Ok(self.view().message(changed).await?)
     }
 
-    async fn edit_private(self, id: MessageId, draft: Draft, press: bool) -> Answer<WireMessage> {
+    async fn edit_private(
+        self,
+        id: MessageId,
+        mut draft: Draft,
+        press: bool,
+    ) -> Answer<WireMessage> {
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;
+        draft.keep_pictures(&extras);
         let press = press.then_some(self.interaction.id.0);
         let stays = !(draft.named.content || draft.named.embeds || draft.named.components);
         let before_layout = before.message.layout.as_ref().map(|layout| &layout.pieces);

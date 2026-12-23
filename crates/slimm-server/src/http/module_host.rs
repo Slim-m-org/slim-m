@@ -462,7 +462,7 @@ impl ChannelPoster {
     ) {
         let state = &self.state;
         let id = message.id;
-        let embeds = match state.store.embeds_for_messages(&[id]).await {
+        let embeds = match super::embeds::stored_embeds_of(state, &[id]).await {
             Ok(rows) => rows.into_iter().next().map(|(_, e)| e).unwrap_or_default(),
             Err(err) => {
                 tracing::warn!(%err, "module post: could not reload embeds");

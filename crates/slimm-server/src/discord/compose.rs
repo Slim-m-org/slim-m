@@ -16,12 +16,12 @@ use slimm_discord::text::{
 };
 use uuid::Uuid;
 
-use super::cdn::{point_at_own, point_layout_at_own};
+use super::cdn::{point_as_before, point_at_own};
 use super::extras::{Extras, Named};
 use super::fault::{Answer, Fault};
 use super::view::View;
 use crate::components::ComponentRow;
-use crate::components::layout::{Piece, flatten};
+use crate::components::layout::{Piece, addresses, flatten};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 
 mod components;
@@ -81,6 +81,18 @@ impl Draft {
             flags,
         } = self.named;
         flags && !content && !embeds && !components && self.files.is_empty() && self.keep.is_none()
+    }
+
+    /// Leaves the pictures of ours that the message already has, by the addresses it was sent with.
+    pub(crate) fn keep_pictures(&mut self, message: &Extras) {
+        if let Some(embeds) = &mut self.embeds {
+            let kept = point_as_before(&message.pictures, embeds::pictures(embeds));
+            self.extras.pictures.extend(kept);
+        }
+        if let Some(layout) = &mut self.layout {
+            let kept = point_as_before(&message.pictures, addresses(layout));
+            self.extras.pictures.extend(kept);
+        }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -189,7 +201,7 @@ async fn made(
         };
         if !sent.is_empty() {
             let mut pieces = maker.layout(&mut sent, &mut draft.extras)?;
-            point_layout_at_own(&view.discord, &mut pieces).await?;
+            draft.extras.pictures = point_at_own(&view.discord, addresses(&mut pieces)).await?;
             let spelled_out = flatten(&pieces).text;
             draft.extras.keep_text(&spelled_out, &spelled_out);
             draft.extras.layout = sent;
@@ -212,7 +224,7 @@ async fn made(
     }
     if let Some(sent) = embeds {
         let (mut native, kept) = embeds::to_bodies(sent, &names);
-        point_at_own(&view.discord, &mut native).await?;
+        draft.extras.pictures = point_at_own(&view.discord, embeds::pictures(&mut native)).await?;
         draft.embeds = Some(native);
         draft.extras.embeds = kept;
     }

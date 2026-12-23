@@ -52,7 +52,7 @@ pub(crate) async fn with_reactions(
     ) = tokio::try_join!(
         state.store.code_runs_for_messages(&ids),
         state.store.calls_for_messages(&ids),
-        state.store.embeds_for_messages(&ids),
+        embeds::stored_embeds_of(state, &ids),
         state.store.webhook_usernames_for_messages(&ids),
     )?;
     // The thread unread counts need the thread channels found above; empty when no message on this page has a thread.
@@ -69,7 +69,7 @@ pub(crate) async fn with_reactions(
             .thread_unread_counts(&thread_channel_ids, viewer),
     )?;
     let (mut layouts, mut commands) = tokio::try_join!(
-        state.store.layouts_for_messages(&ids),
+        super::message_layouts::stored_of(state, &ids),
         state.store.command_causes_for_messages(&ids),
     )?;
     // Who ran a command is for people to read; a bot learns it only of its own commands.

@@ -109,16 +109,14 @@ impl Bot<'_> {
         }
         let free = self.native.lookup();
         let mut native = self.native;
-        let laid_out = match &draft.layout {
-            Some(new) => Some(new.clone()),
-            None => self.view.store().layout_of_message(id).await?,
-        };
+        let laid_out = self.view.store().layout_of_message(id).await?;
+        let stays_text = laid_out.is_none() && draft.layout.is_none();
         if draft.suppress {
             hide_links(native, (channel, id)).await?;
             native = &free;
             // Hidden there, taken off here; those of a layout are its pictures for older apps and stay.
             let embeds = self.view.store().embeds_for_messages(&[id]).await?;
-            if is_own && laid_out.is_none() && !embeds.is_empty() {
+            if is_own && stays_text && !embeds.is_empty() {
                 (draft.embeds, draft.named.embeds) = (Some(Vec::new()), true);
             }
         }
@@ -130,20 +128,22 @@ impl Bot<'_> {
         after.or_unknown(error::UNKNOWN_MESSAGE)
     }
 
-    /// `laid_out` is the layout the message has afterwards.
+    /// `laid_out` is the layout the message has, unless the draft brings another.
     async fn change(
         self,
         before: &Message,
-        (draft, laid_out): (Draft, Option<Vec<Piece>>),
+        (mut draft, laid_out): (Draft, Option<Vec<Piece>>),
         press: Option<Uuid>,
     ) -> Answer<()> {
         let id = MessageId(before.id);
         let held = before.attachments.iter().map(|file| file.id.as_str());
-        let placed = laid_out.as_deref().map(layout::files).unwrap_or_default();
-        let files = files_after((before.id, held), &placed, &draft)?;
         let store = self.view.store();
         let old = store.discord_extras_for(&[id]).await?.remove(&id);
         let mut extras = old.as_deref().map(Extras::read).unwrap_or_default();
+        draft.keep_pictures(&extras);
+        let laid_out = draft.layout.clone().or(laid_out);
+        let placed = laid_out.as_deref().map(layout::files).unwrap_or_default();
+        let files = files_after((before.id, held), &placed, &draft)?;
         if let Some(files) = &files {
             describe(&mut extras, files, &draft);
         }

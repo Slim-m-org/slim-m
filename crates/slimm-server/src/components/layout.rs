@@ -29,6 +29,7 @@ pub const MAX_GALLERY_ITEMS: usize = 10;
 /// Pictures of one message, over all its galleries and sections.
 pub const MAX_PICTURES: usize = 40;
 pub const MAX_ALT_CHARS: usize = 1024;
+pub const NO_ADDRESS: &str = "a picture's url must be a plain http or https address";
 const MAX_PICTURE_URL_CHARS: usize = 2048;
 /// What an older client is shown of the pictures.
 const MAX_FLAT_PICTURES: usize = 10;
@@ -261,7 +262,7 @@ impl Check<'_> {
         let read = url::Url::parse(url).ok();
         let web = read.is_some_and(|url| matches!(url.scheme(), "http" | "https"));
         if !web || url.chars().count() > MAX_PICTURE_URL_CHARS || url.chars().any(odd) {
-            return Err("a picture's url must be a plain http or https address");
+            return Err(NO_ADDRESS);
         }
         Ok(())
     }
@@ -298,6 +299,12 @@ pub fn flatten(layout: &[Piece]) -> Flat {
     }
     flat.pictures.truncate(MAX_FLAT_PICTURES);
     flat
+}
+
+/// The address of each picture that is not one of the message's own files.
+pub fn addresses(layout: &mut [Piece]) -> impl Iterator<Item = &mut String> {
+    let pictures = pictures_mut(layout).into_iter();
+    pictures.filter_map(|one| one.url.as_mut())
 }
 
 /// `text` as one spoiler: on one line, because a spoiler ends with its line, and without the
