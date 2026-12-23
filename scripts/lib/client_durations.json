@@ -960,6 +960,7 @@
 "test/features/connection/connection_report_test.dart": 1.1,
 "test/features/connection/connection_route_test.dart": 0.9,
 "test/features/emoji/animated_emoji_in_sheet_test.dart": 3.6,
+"test/features/emoji/bot_emoji_test.dart": 1.5,
 "test/features/emoji/composer_emoji_browse_test.dart": 3.7,
 "test/features/emoji/composer_emoji_keyboard_test.dart": 7.4,
 "test/features/emoji/composer_emoji_test.dart": 1.5,

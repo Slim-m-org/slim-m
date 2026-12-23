@@ -8,7 +8,7 @@ import 'package:slimm_api/api.dart'
     show App, AppCommand, ChannelBotCommand, SlashCommand;
 
 import '../../../permissions.dart';
-import '../../../providers/admin_providers.dart';
+import '../../emoji/providers/space_emoji_provider.dart';
 import '../../../providers/providers.dart';
 import '../../channels/providers/channel_permissions.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
@@ -33,7 +33,7 @@ List<AutocompleteSuggestion> watchAutocompleteSuggestions(
   if (query == null) return const [];
   return autocompleteSuggestions(
     query: query,
-    custom: ref.watch(customEmojiProvider).valueOrNull ?? const [],
+    custom: ref.watch(spaceEmojiProvider),
     members: ref.watch(membersProvider).valueOrNull ?? const [],
     selfId: ref.watch(meProvider).valueOrNull?.id,
     canMentionEveryone: ref

@@ -18,10 +18,12 @@ import '../../../../providers/providers.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/context_menu_region.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../../emoji/providers/space_emoji_provider.dart';
 import '../../providers/secret_reveal.dart';
 import '../../widgets/admin_token_password.dart';
 import '../../widgets/settings_section_header.dart';
 import 'bot_announce.dart';
+import 'bot_emoji_sheet.dart';
 import 'bot_permissions_sheet.dart';
 import 'bot_prefix_sheet.dart';
 import 'bot_row_line.dart';
@@ -121,7 +123,11 @@ class _BotRowState extends ConsumerState<BotRow>
   }
 
   /// Built with the row's own context: the sheets and dialogs these open must outlive the menu that opened them.
-  List<Widget> _menuItems(VoidCallback close, {required bool announces}) {
+  List<Widget> _menuItems(
+    VoidCallback close, {
+    required bool announces,
+    required int emoji,
+  }) {
     final bot = widget.bot;
     final canAct = !_busy;
     return [
@@ -143,6 +149,16 @@ class _BotRowState extends ConsumerState<BotRow>
           onTap: () {
             close();
             unawaited(showBotPrefixSheet(context, bot));
+          },
+        ),
+      if (emoji > 0)
+        AppMenuItem(
+          label: 'Emoji',
+          leading: AppIcons.smile,
+          trailing: _hint('$emoji'),
+          onTap: () {
+            close();
+            unawaited(showBotEmojiSheet(context, bot));
           },
         ),
       if (announces)
@@ -222,9 +238,11 @@ class _BotRowState extends ConsumerState<BotRow>
   @override
   Widget build(BuildContext context) {
     final announces = canAnnounceToBot(ref, widget.bot);
+    final emoji = ref.watch(botEmojiProvider(widget.bot.userId)).length;
     final line = ContextMenuRegion(
       key: _menu,
-      itemsBuilder: (_, close) => _menuItems(close, announces: announces),
+      itemsBuilder: (_, close) =>
+          _menuItems(close, announces: announces, emoji: emoji),
       // The kebab is already this row's tab stop.
       ownsFocusNode: false,
       menuWidth: 240,
