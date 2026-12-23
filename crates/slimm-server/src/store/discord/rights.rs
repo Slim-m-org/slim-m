@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use slimm_discord::permissions::{MANAGE_THREADS, MANAGE_WEBHOOKS};
 use sqlx::SqliteConnection;
-use uuid::Uuid;
 
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::Store;
+use crate::store::permissions::RoleContext;
 
 /// One of them, as the bots routes name it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,68 +134,53 @@ impl Store {
             .collect())
     }
 
-    /// Whether this bot may manage webhooks there: an administrator, or one approved for it.
+    /// Whether this bot may manage webhooks through the Discord-compatible API: with the right that
+    /// covers it here, or one approved for it.
     pub async fn manages_webhooks(&self, bot: UserId) -> anyhow::Result<bool> {
-        if self.is_administrator(bot).await? {
+        let covered = Permissions::MANAGE_SERVER;
+        if self.base_permissions(bot).await?.contains(covered) {
             return Ok(true);
         }
-        let withheld = self.member_deny(bot, None).await?;
         let rights = self.discord_rights(bot).await?;
-        Ok(rights.has(DiscordRight::ManageWebhooks)
-            && !withheld.contains(Permissions::MANAGE_SERVER))
+        let withheld = self.member_deny(bot, None).await?;
+        Ok(rights.has(DiscordRight::ManageWebhooks) && !withheld.contains(covered))
     }
 
-    /// Whether this bot may manage the threads of a channel it sees, or this thread: an
-    /// administrator, or one approved for it. An overwrite there that denies the bot Manage
-    /// Channels denies this too, and a private thread takes that right besides.
+    /// Whether this bot may manage the threads of a channel it sees, or this thread, through that
+    /// API: with Manage Channels there, or one approved for it. An overwrite that denies the bot
+    /// Manage Channels denies the approved right too, and a private thread is beyond it.
     pub async fn manages_threads(&self, bot: UserId, id: ChannelId) -> anyhow::Result<bool> {
-        if self.is_administrator(bot).await? {
+        let held = self.permissions_in_channel(bot, id).await?;
+        let covered = Permissions::MANAGE_CHANNELS;
+        if held.contains(covered) {
             return Ok(true);
         }
-        if !self
-            .discord_rights(bot)
-            .await?
-            .has(DiscordRight::ManageThreads)
-        {
-            return Ok(false);
-        }
-        let Some(channel) = self.channel(id).await? else {
+        let channel = self.channel(id).await?;
+        let Some(channel) = channel.filter(|channel| channel.private_under.is_none()) else {
             return Ok(false);
         };
-        let is_private = channel.private_under.is_some();
-        let needed = Permissions::MANAGE_CHANNELS;
-        if is_private && !self.has_permission(bot, id, needed).await? {
+        let withheld = self.member_deny(bot, Some(id)).await?;
+        if !held.contains(Permissions::VIEW_CHANNEL) || withheld.contains(covered) {
             return Ok(false);
         }
         let Some(place) = self.permission_channel(channel).await? else {
             return Ok(false);
         };
-        let withheld = self.member_deny(bot, Some(id)).await?;
-        let held = self.roles_held(bot).await?;
+        let mut roles = self.load_roles(bot).await?;
+        self.approve_for_threads(&mut roles, bot).await?;
         let rows = self.channel_overwrites(place.id).await?;
-        let is_denied = rows.iter().any(|row| {
-            let is_theirs = match row.target_type.as_str() {
-                "role" => held.contains(&row.target_id),
-                _ => row.target_id == bot.0,
-            };
-            is_theirs && row.deny.contains(needed)
-        });
-        Ok(!is_denied && !withheld.contains(needed))
+        Ok(roles.evaluate_for(bot, &rows).manages_threads)
     }
 
-    /// The roles somebody has, the one everybody has among them.
-    pub async fn roles_held(&self, user: UserId) -> anyhow::Result<Vec<Uuid>> {
-        let roles = self.load_roles(user).await?;
-        Ok(roles
-            .role_ids
-            .into_iter()
-            .chain(roles.everyone_id)
-            .collect())
-    }
-
-    async fn is_administrator(&self, user: UserId) -> anyhow::Result<bool> {
-        let held = self.base_permissions(user).await?;
-        Ok(held.contains(Permissions::ADMINISTRATOR))
+    /// Lets `roles` say whether `user` was approved for Manage Threads.
+    pub(in crate::store) async fn approve_for_threads(
+        &self,
+        roles: &mut RoleContext,
+        user: UserId,
+    ) -> anyhow::Result<()> {
+        let rights = self.discord_rights(user).await?;
+        roles.approved_for_threads = rights.has(DiscordRight::ManageThreads);
+        Ok(())
     }
 }
 

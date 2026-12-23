@@ -33,7 +33,7 @@ pub(super) fn gives_without_rank(parts: &Parts, rows: Rows) -> bool {
 }
 
 /// Refuses whoever may not manage webhooks and answers what the others hold in the whole server:
-/// natively that is for those who manage the server, and through the compatible API for a bot
+/// that is for those who manage the server, and through the compatible API also for a bot
 /// that was approved for it.
 pub(super) async fn require_webhook_manager(
     state: &AppState,
@@ -50,7 +50,7 @@ pub(super) async fn require_webhook_manager(
 }
 
 /// Whether `caller`, who holds `held` there, may lock this thread they see: natively for those who
-/// manage channels, and through the compatible API for a bot that was approved to manage threads.
+/// manage channels, and through the compatible API also for a bot that was approved to manage threads.
 pub(super) async fn may_manage_thread(
     state: &AppState,
     parts: &Parts,

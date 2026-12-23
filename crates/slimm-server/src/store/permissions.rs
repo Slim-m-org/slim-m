@@ -35,6 +35,9 @@ pub(super) struct RoleContext {
     pub(super) cap: Permissions,
     /// A webhook's principal holds nothing, whatever an overwrite names it in (decision 0030).
     pub(super) webhook: bool,
+    /// A bot approved for Discord's Manage Threads. Read only where it matters, by
+    /// [`Store::approve_for_threads`].
+    pub(super) approved_for_threads: bool,
 }
 
 impl RoleContext {
@@ -48,6 +51,7 @@ impl RoleContext {
             owner: false,
             cap: Permissions::ALL,
             webhook: false,
+            approved_for_threads: false,
         }
     }
 
@@ -102,6 +106,7 @@ impl RoleContext {
         let mut everyone = None;
         let mut roles = Vec::new();
         let mut member = None;
+        let mut is_denied = false;
         for row in overwrites {
             let overwrite = Overwrite {
                 allow: row.allow,
@@ -111,16 +116,20 @@ impl RoleContext {
                 "role" if Some(row.target_id) == self.everyone_id => everyone = Some(overwrite),
                 "role" if self.role_ids.contains(&row.target_id) => roles.push(overwrite),
                 "member" if Some(UserId(row.target_id)) == member_id => member = Some(overwrite),
-                _ => {}
+                _ => continue,
             }
+            is_denied |= row.deny.contains(Permissions::MANAGE_CHANNELS);
         }
         let permissions = match (self.owner, self.webhook) {
             (true, _) => Permissions::ALL,
             (false, true) => Permissions::NONE,
             (false, false) => evaluate(self.granted(), &[], everyone, &roles, member),
         };
+        let permissions = permissions.intersect(self.cap);
         Evaluated {
-            permissions: permissions.intersect(self.cap),
+            permissions,
+            manages_threads: permissions.contains(Permissions::MANAGE_CHANNELS)
+                || self.approved_for_threads && !is_denied,
             everyone_overwrite: everyone,
         }
     }
@@ -130,6 +139,9 @@ impl RoleContext {
 /// isolated on the way, which `restricted` is answered from.
 pub(super) struct Evaluated {
     pub(super) permissions: Permissions,
+    /// Whether they manage the public threads there: with Manage Channels, or as a bot approved
+    /// for it whom no overwrite denies Manage Channels.
+    pub(super) manages_threads: bool,
     pub(super) everyone_overwrite: Option<Overwrite>,
 }
 
@@ -350,9 +362,14 @@ impl Store {
             return self.dm_permissions(user_id, channel_id).await;
         }
 
-        let roles = self.load_roles(user_id).await?;
+        let mut roles = self.load_roles(user_id).await?;
+        if locked && !is_private {
+            self.approve_for_threads(&mut roles, user_id).await?;
+        }
         let overwrites = self.channel_overwrites(channel_id).await?;
-        let mut held = roles.evaluate_for(user_id, &overwrites).permissions;
+        let evaluated = roles.evaluate_for(user_id, &overwrites);
+        let locked = locked && (is_private || !evaluated.manages_threads);
+        let mut held = evaluated.permissions;
         if is_private {
             let is_member = self.threads_of_member(&[thread], user_id).await?;
             held = narrowed(held, is_member.contains(&thread));
@@ -445,6 +462,7 @@ impl Store {
             owner,
             cap: connector_cap::effective_for(cap, trial),
             webhook: false,
+            approved_for_threads: false,
         })
     }
 }

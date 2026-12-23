@@ -131,12 +131,11 @@ impl View {
                     OVERWRITE_MEMBER,
                 ),
             };
-            let (allow, deny) = permissions::overwrite(one.allow.bits(), one.deny.bits());
             all.push(Overwrite {
                 id,
                 kind,
-                allow: allow.to_string(),
-                deny: deny.to_string(),
+                allow: permissions::overwrite(one.allow.bits()).to_string(),
+                deny: permissions::overwrite(one.deny.bits()).to_string(),
             });
         }
         Ok(all)

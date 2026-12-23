@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! What somebody may do, in Discord's bits. A person's follow from their roles. Two of a bot's do
-//! not: Manage Webhooks and Manage Threads are kept beside it, as they were approved, and libraries
-//! work them out from its roles and a channel's overwrites, so the roles have to show them.
+//! What somebody may do, in Discord's bits. They follow from the roles, but for Manage Webhooks and
+//! Manage Threads, which a bot can also hold beside them. Libraries work rights out from the roles
+//! and a channel's overwrites, so one of the bot's roles has to show those.
 
 use std::collections::HashMap;
 
@@ -25,26 +25,17 @@ impl View {
 
     /// The bits of a role, as this bot is to read them.
     pub(super) async fn role_bits(&self, role: &Role) -> anyhow::Result<u64> {
-        let bits = role.permissions.bits();
+        let bits = permissions::to_discord(role.permissions.bits());
         if let Some(bot) = role.managed_bot_id {
-            return Ok(permissions::of_bot(bits, self.approved(bot).await?));
-        }
-        let read = || self.store().roles_held(self.bot());
-        let own = self.own_roles.get_or_try_init(read).await?;
-        if !role.is_bots_role {
-            return Ok(match own.contains(&role.id.0) {
-                true => permissions::of_bot(bits, 0),
-                false => permissions::to_discord(bits),
-            });
+            return Ok(bits | self.approved(bot).await?);
         }
         // A bot approved for nothing but these has no role of its own to show them.
         let mut all = self.roles().await?.iter();
         let has_own = all.any(|one| one.managed_bot_id == Some(self.bot()));
-        let approved = match has_own {
-            true => 0,
-            false => self.approved(self.bot()).await?,
-        };
-        Ok(permissions::of_bot(bits, approved))
+        Ok(match role.is_bots_role && !has_own {
+            true => bits | self.approved(self.bot()).await?,
+            false => bits,
+        })
     }
 
     /// What `held` is in Discord's bits for this person or bot, in the whole server or there.
@@ -64,6 +55,6 @@ impl View {
         {
             approved &= !permissions::MANAGE_THREADS;
         }
-        Ok(permissions::resolved_of_bot(bits, approved))
+        Ok(permissions::resolved(bits) | approved)
     }
 }

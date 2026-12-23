@@ -17,7 +17,6 @@ use crate::permissions::Permissions;
 use crate::store::{Channel, CustomEmoji, Role, Store};
 use slimm_discord::ids::Snowflake;
 use tokio::sync::OnceCell;
-use uuid::Uuid;
 
 mod audit;
 mod channels;
@@ -55,8 +54,6 @@ pub(crate) struct View {
     native: Native,
     pub(crate) origin: Origin,
     channels: OnceCell<Vec<(Channel, Permissions)>>,
-    /// The roles the bot has, everyone's among them.
-    own_roles: OnceCell<Vec<Uuid>>,
     common: Arc<Common>,
 }
 
@@ -67,7 +64,6 @@ impl View {
             native: native.lookup(),
             origin,
             channels: OnceCell::new(),
-            own_roles: OnceCell::new(),
             common: Arc::default(),
         }
     }

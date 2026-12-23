@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
 use slimm_discord::permissions::{MANAGE_THREADS, MANAGE_WEBHOOKS};
-use slimm_server::ids::RoleId;
+use slimm_server::ids::{ChannelId, RoleId, UserId};
 use slimm_server::permissions::Permissions;
 
 use super::channel_edit::at;
@@ -54,6 +54,12 @@ impl World {
         number(id)
     }
 
+    async fn writes_in(&self, thread: &Value, status: u16) {
+        let path = format!("{}/messages", at(thread));
+        let said = self.call("POST", &path, json!({"content": "x"})).await;
+        assert_eq!(said.status, status, "{}", said.body);
+    }
+
     async fn webhooks_are_refused(&self) {
         let (id, _) = native_webhook(self).await;
         for (method, path, body) in [
@@ -95,17 +101,29 @@ impl World {
 }
 
 #[tokio::test]
-async fn a_large_role_alone_gives_a_bot_neither_right() {
-    let world = World::with("kept-none", PLAIN).await;
-    let done = world.approve(LARGE, json!([])).await;
-    assert_eq!(done["discord_rights"], json!([]));
+async fn a_bot_with_neither_is_refused() {
+    let world = World::start("kept-none").await;
     assert_eq!(world.shown().await, 0);
     world.webhooks_are_refused().await;
     world.threads_are_refused().await;
-    // Channels it may still make and delete.
-    let path = format!("/guilds/{}/channels", world.guild);
-    let made = world.ok("POST", &path, json!({"name": "new"})).await;
-    world.ok("DELETE", &at(&made), Value::Null).await;
+}
+
+/// They add to what a bot may do and take nothing away.
+#[tokio::test]
+async fn the_right_that_covers_one_here_is_as_good() {
+    let world = World::with("kept-covered", LARGE).await;
+    let path = "/bots?include_removed=false";
+    let bots = world.native(&world.app.admin.token, "GET", path, Value::Null);
+    assert_eq!(bots.await[0]["discord_rights"], json!([]));
+    assert_eq!(world.shown().await, BOTH);
+    make(&world, "Log").await;
+    let theirs = format!("/channels/{}", world.members_thread().await);
+    let changed = world.ok("PATCH", &theirs, json!({"locked": true})).await;
+    world.writes_in(&changed, 200).await;
+    world.ok("DELETE", &theirs, Value::Null).await;
+    // Only threads are looked at channel by channel.
+    deny(&world, &world.general_uuid, Permissions::MANAGE_CHANNELS).await;
+    make(&world, "Second").await;
 }
 
 #[tokio::test]
@@ -193,6 +211,11 @@ async fn a_bot_approved_for_threads_manages_the_public_ones() {
     assert_eq!(changed["name"], "Solved");
     assert_eq!(changed["thread_metadata"]["locked"], true);
     assert_eq!(world.member_writes_in(&changed).await, 403);
+    world.writes_in(&changed, 200).await;
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let path = format!("{}/messages", at(&changed));
+    let said = world.call_as(&other, "POST", &path, json!({"content": "x"}));
+    assert_eq!(said.await.status, 403);
     let put_away = json!({"archived": true});
     let changed = world.ok("PATCH", &theirs, put_away).await;
     assert_eq!(changed["thread_metadata"]["archived"], true);
@@ -244,6 +267,47 @@ async fn a_private_thread_stays_out_of_sight_of_a_bot_that_manages_threads() {
     world.get(&at(&made)).await;
     let lock = json!({"locked": true});
     world.refused(("PATCH", &at(&made)), lock, 403, 50013).await;
+    let admin = &world.app.admin.token;
+    let all = world.native(admin, "GET", "/channels", Value::Null).await;
+    let all = all.as_array().unwrap();
+    let native = all.iter().find(|one| one["name"] == "secret").unwrap();
+    let path = format!("/channels/{}/thread-lock", native["id"].as_str().unwrap());
+    let shut = json!({"locked": true});
+    world.native(admin, "PUT", &path, shut).await;
+    world.writes_in(&made, 403).await;
+}
+
+/// One bot after the other, by each way the store works out rights.
+#[tokio::test]
+async fn every_way_to_ask_agrees_who_writes_in_a_locked_thread() {
+    let world = World::start("kept-agree").await;
+    let plain = make_bot(&world.app, "plain", PLAIN).await.1;
+    let thread = json!({"id": world.members_thread().await});
+    let thread = ChannelId(world.native_thread(&thread).await.parse().unwrap());
+    let store = &world.app.store;
+    store.set_thread_lock(thread, true).await.unwrap();
+    let ids = [
+        world.bot_uuid.clone(),
+        plain,
+        world.app.member.id.to_string(),
+    ];
+    let ids = ids.map(|id| UserId(id.parse().unwrap()));
+    let writers = async || {
+        let send = Permissions::SEND_MESSAGES;
+        let by_many = store.holders_among(thread, &ids, send).await.unwrap();
+        for id in ids {
+            let one = store.permissions_in_channel(id, thread).await.unwrap();
+            let many = store.permissions_in_channels(id, &[thread]).await.unwrap();
+            assert_eq!(one, many[&thread]);
+            assert_eq!(one.contains(send), by_many.contains(&id));
+        }
+        by_many
+    };
+    assert_eq!(writers().await, []);
+    world.approve(PLAIN, json!(["manage_threads"])).await;
+    assert_eq!(writers().await, [ids[0]]);
+    deny(&world, &world.general_uuid, Permissions::MANAGE_CHANNELS).await;
+    assert_eq!(writers().await, []);
 }
 
 #[tokio::test]
@@ -359,7 +423,7 @@ async fn only_a_bot_that_manages_webhooks_hears_of_them() {
     let mut live = Live::start(&world, all).await;
     make(&world, "Log").await;
     live.next("WEBHOOKS_UPDATE").await;
-    world.approve(LARGE, json!([])).await;
+    world.approve(PLAIN, json!([])).await;
     native_webhook(&world).await;
     let heard = live.until_quiet().await;
     assert!(!heard.contains(&"WEBHOOKS_UPDATE".to_owned()), "{heard:?}");

@@ -17,7 +17,8 @@ pub struct ThreadMember {
     pub joined_at: i64,
 }
 
-/// What a locked thread takes from everybody who does not manage channels there.
+/// What a locked thread takes from everybody who does not manage channels there. A bot approved to
+/// manage threads is asked for apart from this, as `locked`.
 pub(super) fn lock_deny(held: Permissions, locked: bool) -> Permissions {
     match locked && !held.contains(Permissions::MANAGE_CHANNELS) {
         true => Permissions::SEND_MESSAGES.union(Permissions::ATTACH_FILES),
