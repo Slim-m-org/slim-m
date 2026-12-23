@@ -15,6 +15,7 @@ use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
 use super::privates;
+use super::problem::{DISCORD_AWAY, Problem};
 use crate::hub::{Event, Renumbered};
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
@@ -50,8 +51,8 @@ pub(super) struct Listing {
 /// end, it finds what was added meanwhile.
 pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     let raw = job.patiently(|| job.source.guild()).await?;
-    let guild =
-        Guild::read(&raw).ok_or_else(|| Stop::Later("Discord sent no server".to_owned()))?;
+    let guild = Guild::read(&raw)
+        .ok_or_else(|| Stop::Later(Problem::new(DISCORD_AWAY, "Discord sent no server")))?;
     let store = &job.state.store;
     keep(job, "guild", &json!([raw])).await?;
     keep(job, "role", &raw["roles"]).await?;
@@ -88,7 +89,9 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
         book.channels.extend(here.map(|row| row.snowflake));
         book.roles
             .extend(guild.roles.iter().map(|role| (role.id, role.name.clone())));
-        rows.write_topics(&book);
+        let named = read.iter().chain(&threads);
+        let names = named.map(|c| (c.id, c.name.clone())).collect();
+        rows.write_topics(&book, &names);
     }
     let laying = Laying {
         key: &job.key,

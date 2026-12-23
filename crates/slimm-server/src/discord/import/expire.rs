@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use super::problem::EXPIRED;
 use crate::state::AppState;
 use crate::store::now_ms;
 
@@ -35,7 +36,9 @@ pub async fn expire(state: &AppState) -> anyhow::Result<bool> {
         return Ok(false);
     }
     let since = now_ms() - RESTS_AT_MOST;
-    let is_over = store.expire_discord_import(import.id, since, WHY).await?;
+    let is_over = store
+        .expire_discord_import(import.id, since, (EXPIRED, WHY))
+        .await?;
     if is_over && live_one.is_some() {
         *live = None;
     }

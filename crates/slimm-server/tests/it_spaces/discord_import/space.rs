@@ -4,7 +4,7 @@
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Check, Options};
-use slimm_server::ids::ChannelId;
+use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::permissions::Permissions;
 
 use super::world::Side;
@@ -57,10 +57,17 @@ async fn channels_roles_and_rules_are_laid_out_as_on_discord() {
         .collect();
     assert_eq!(shown, there);
 
-    // A topic names channels by the ids they have here.
+    // A topic is shown as it stands, so it has names and no ids.
     let general = world.channels[6].id;
     let topic = store.channel(here(general)).await.unwrap().unwrap().topic;
-    let expected = format!("All about general <#{}>", here(general));
+    let asked = UserId(side.id(Kind::User, world.people.id(3)).await);
+    let asked = store
+        .user_profile(asked)
+        .await
+        .unwrap()
+        .unwrap()
+        .display_name;
+    let expected = format!("All about general #general, ask @{asked}");
     assert_eq!(topic.as_deref(), Some(expected.as_str()));
 
     // A stranger sees what Discord's everyone sees, and staff rooms stay shut.
@@ -132,10 +139,15 @@ async fn a_hole_and_a_leftover_are_put_right_by_a_full_check() {
     .await;
     let report = side.done().await.report.unwrap();
     side.assert_same().await;
-    assert!(
-        report.differences.iter().any(|d| d.kind == "repaired"),
-        "{:?}",
-        report.differences
+    let repaired: Vec<_> = report
+        .differences
+        .iter()
+        .filter(|d| d.kind == "repaired")
+        .map(|d| (d.subject.as_str(), d.count, d.detail.as_str()))
+        .collect();
+    assert_eq!(
+        repaired,
+        [("general", 3, "3 added that the first reading missed")]
     );
 }
 
@@ -158,16 +170,4 @@ async fn a_channel_the_bot_may_not_read_and_lost_files_are_named_in_the_report()
         "{:?}",
         report.differences
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_revoked_token_ends_the_copy_and_says_so() {
-    let side = Side::new("import-revoked", small()).await;
-    side.begin_agreed().await;
-    side.fake.faults().change(|plan| plan.latency_ms = 20);
-    side.start(Options::default()).await;
-    side.until(|s| s.progress.messages > 50).await;
-    side.fake.faults().change(|plan| plan.token_revoked = true);
-    let status = side.until(|s| s.state == "failed").await;
-    assert!(status.problem.unwrap().contains("token"));
 }

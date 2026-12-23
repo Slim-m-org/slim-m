@@ -26,13 +26,9 @@ fn cut(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
 }
 
-/// Never ends within the mention of a channel, which would show as a piece of its id.
-fn cut_topic(topic: &str) -> String {
-    let mut short = cut(topic, TOPIC_MAX);
-    if let Some(at) = short.rfind("<#").filter(|at| !short[*at..].contains('>')) {
-        short.truncate(at);
-    }
-    short
+/// A topic in names and no ids, as long as one may be here.
+pub(super) fn topic_of(topic: &str, book: &Book, names: &HashMap<Snowflake, String>) -> String {
+    cut(&book.plain(topic, names), TOPIC_MAX)
 }
 
 pub(super) fn name_of(name: &str, fallback: &str) -> String {
@@ -110,17 +106,16 @@ impl Layout {
     }
 
     /// Puts the topics into slim-m's words, once it is known which channels are here.
-    pub fn write_topics(&mut self, book: &Book) {
+    pub fn write_topics(&mut self, book: &Book, names: &HashMap<Snowflake, String>) {
         for row in &mut self.channels {
             let Some(topic) = &mut row.topic else {
                 continue;
             };
-            *topic = book.text(topic, &HashMap::new());
-            if topic.chars().count() > TOPIC_MAX {
-                *topic = cut_topic(topic);
+            if book.plain(topic, names).chars().count() > TOPIC_MAX {
                 let why = "longer than 256 characters; the whole is kept beside it";
                 self.notes.push(note("topic_cut", &row.name, why));
             }
+            *topic = topic_of(topic, book, names);
         }
     }
 
@@ -307,12 +302,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_topic_is_not_cut_within_a_mention() {
-        let mention = "<#0190a0b0-0000-7000-8000-000000000001>";
-        let long = format!("{}{mention} and more", "a".repeat(240));
-        assert_eq!(cut_topic(&long), "a".repeat(240));
-        let fits = format!("{}{mention}{}", "a".repeat(200), "b".repeat(40));
-        assert_eq!(cut_topic(&fits), fits[..256]);
+    fn a_topic_shows_names_and_no_ids() {
+        let mut book = Book::default();
+        book.people.insert(Snowflake(1), "Ann".to_owned());
+        book.roles.insert(Snowflake(2), "Team [A]".to_owned());
+        let names = HashMap::from([(Snowflake(3), "rules".to_owned())]);
+        let topic = "<@1> and <@!9> of <@&2>: <#3>, <#8>, <:hi:7>, <t:1700000000:R>, </play:6>";
+        let shown = "@Ann and @somebody of @Team [A]: #rules, #unknown channel, :hi:, 2023-11-14 22:13 UTC, /play";
+        assert_eq!(topic_of(topic, &book, &names), shown);
     }
 
     #[test]

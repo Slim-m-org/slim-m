@@ -74,6 +74,7 @@ async fn an_id_in_use_elsewhere_lends_a_forward_neither_name_nor_picture() {
         ..Options::default()
     };
     let nothing = Uuid::nil().to_string();
+    let author = side.id(Kind::User, world.people.id(3)).await;
     // Its channel is not chosen, then copied later, then read again after an edit.
     for (options, is_there) in [(only, false), (full.clone(), true), (full, true)] {
         side.start(options).await;
@@ -81,6 +82,7 @@ async fn an_id_in_use_elsewhere_lends_a_forward_neither_name_nor_picture() {
         let shown = forwarded(&side, &token, (to, of_used)).await;
         assert_eq!(shown["message_id"], nothing.as_str(), "{shown}");
         assert_eq!(shown["content"], "first words");
+        assert!(shown["author_id"].is_null(), "{shown}");
         assert!(shown["webhook_username"].is_null(), "{shown}");
         assert!(shown["webhook_avatar_token"].is_null(), "{shown}");
 
@@ -89,7 +91,63 @@ async fn an_id_in_use_elsewhere_lends_a_forward_neither_name_nor_picture() {
         let original = if is_there { &original } else { &nothing };
         assert_eq!(shown["message_id"], original.as_str(), "{shown}");
         assert_eq!(shown["content"], "second words");
+        let author = is_there.then_some(author.to_string());
+        assert_eq!(shown["author_id"].as_str(), author.as_deref(), "{shown}");
         side.fake.edit(to, of_used, "with a word of their own");
         side.begin_agreed().await;
     }
+}
+
+/// The channel with the forward is chosen only after its original was deleted on Discord.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forward_outlives_an_original_that_was_gone_before_it_came() {
+    let spec = Spec {
+        messages: 600,
+        people: 20,
+        ..Spec::default()
+    };
+    let side = Side::new("import-forward-of-gone", spec).await;
+    side.with_keeper().await;
+    let world = side.fake.world();
+    let (from, to) = (world.channels[7].id, world.channels[6].id);
+    let original = side.fake.say(from, 3, "first");
+    let forward = side.fake.forward((to, 3), (from, original), "first words");
+    let only = |channel| Options {
+        channels: Some(vec![Snowflake(channel)]),
+        check: Check::Full,
+        ..Options::default()
+    };
+    side.begin_agreed().await;
+    side.start(only(from)).await;
+    side.done().await;
+    side.fake.delete(from, original);
+    side.begin_agreed().await;
+    side.start(only(from)).await;
+    side.done().await;
+    let gone = "SELECT deleted_at IS NOT NULL FROM messages WHERE id = ?";
+    let id = side.id(Kind::Message, original).await;
+    let is_gone: bool = sqlx::query_scalar(gone)
+        .bind(id)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    assert!(is_gone, "the original is gone here too");
+
+    side.begin_agreed().await;
+    side.start(only(to)).await;
+    side.done().await;
+    let id = side.id(Kind::Message, forward).await;
+    let before: bool = sqlx::query_scalar(gone)
+        .bind(id)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    // What every start of the server does.
+    side.state.store.backfill_orphaned_forwards().await.unwrap();
+    let after: bool = sqlx::query_scalar(gone)
+        .bind(id)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    assert!(!before && !after, "Discord still shows it");
 }

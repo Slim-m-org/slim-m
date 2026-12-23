@@ -12,9 +12,9 @@ use tokio::task::JoinSet;
 
 use super::check::{self, Missed, Repairs};
 use super::gone;
-use super::job::{Check, Job, Stop};
+use super::job::{Check, Job, Stop, note};
 use super::walk::{Trouble, settle};
-use crate::store::discord_import::{ChannelRow, ChannelState, written_at};
+use crate::store::discord_import::{ChannelRow, ChannelState, Note, written_at};
 
 /// From a moment until another, in milliseconds.
 pub(super) type Span = (i64, i64);
@@ -265,11 +265,16 @@ async fn still_differs(job: &Job, head: &ChannelRow, until: i64) -> Result<(), S
     };
     let store = &job.state.store;
     let here = store.count_discord_family(head.snowflake, whole).await?;
-    if there != here {
+    // More here than Discord counts is no loss.
+    if there > here {
         let detail = format!(
             "Discord counts {there} with the threads, {here} are here; a second reading found no more"
         );
-        job.note("count", &head.name, &detail).await?;
+        let missing = Note {
+            count: there - here,
+            ..note("count", &head.name, &detail)
+        };
+        store.note_discord_import(job.id, &[missing]).await?;
     }
     Ok(())
 }

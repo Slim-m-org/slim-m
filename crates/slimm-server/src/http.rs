@@ -197,6 +197,7 @@ mod download_links;
 mod favorites;
 mod history_copy;
 mod hold_music;
+mod imported_people;
 mod media_compression;
 pub(crate) mod private_threads;
 mod request_trace;
@@ -407,6 +408,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(data_exports::routes())
         .merge(discord_claims::routes())
         .merge(discord_imports::routes())
+        .merge(imported_people::routes())
         .merge(history_copy::routes())
         .merge(download_links::routes())
         .merge(dms::routes())

@@ -16,7 +16,6 @@ use uuid::Uuid;
 
 use crate::ids::UserId;
 use crate::media::blob_store::SEALED_SUFFIX;
-use crate::media::post_picture::POST_PREFIX;
 use crate::media::{Media, PictureRecord};
 use crate::store::Store;
 
@@ -46,7 +45,7 @@ fn classify(name: &str) -> Option<(UserId, Kind)> {
         let id = rest.strip_prefix(DISCORD_LINK)?;
         return user(id).map(|id| (id, Kind::Linked("discord")));
     }
-    if let Some(id) = name.strip_prefix(POST_PREFIX) {
+    if let Some(id) = name.strip_prefix("post-") {
         return user(id).map(|id| (id, Kind::Post));
     }
     user(name).map(|id| (id, Kind::Avatar))

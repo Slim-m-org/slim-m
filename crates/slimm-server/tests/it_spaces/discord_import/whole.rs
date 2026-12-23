@@ -48,3 +48,22 @@ async fn a_second_full_reading_changes_nothing() {
         report.differences
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_fewer_messages_than_discord_counts_are_a_loss() {
+    let spec = Spec {
+        messages: 300,
+        ..Spec::default()
+    };
+    let side = Side::new("import-miscount", spec).await;
+    let general = side.fake.world().channels[6].name.clone();
+    for (by, expected) in [(-3, None), (3, Some(3))] {
+        side.fake.faults().change(|plan| plan.miscounts_by = by);
+        let report = side.copy(Options::default()).await;
+        let count = report
+            .iter()
+            .find(|d| d.kind == "count" && d.subject == general);
+        assert_eq!(count.map(|d| d.count), expected, "{report:?}");
+        assert!(report.iter().all(|d| d.kind != "repaired"), "{report:?}");
+    }
+}

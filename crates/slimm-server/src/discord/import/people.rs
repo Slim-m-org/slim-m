@@ -236,12 +236,7 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
         drop(placing);
         if placed {
             if image.name != emoji.name.to_ascii_lowercase() {
-                job.note(
-                    "emoji_renamed",
-                    &emoji.name,
-                    &format!("is :{}: here", image.name),
-                )
-                .await?;
+                job.note("emoji_renamed", &emoji.name, &image.name).await?;
             }
             return Ok(None);
         }

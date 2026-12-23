@@ -43,6 +43,16 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         begin.clone(),
     )
     .await;
+    let refused = "UPDATE discord_imports SET token = NULL, problem_code = 'token_refused'";
+    sqlx::query(refused).execute(&c.pool).await.unwrap();
+    c.json(
+        "giveDiscordImportToken",
+        "POST",
+        "/discord-import/token",
+        root,
+        begin.clone(),
+    )
+    .await;
     let waiting = c
         .bare(
             "renewDiscordImportCode",
@@ -82,6 +92,10 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
     )
     .await;
     until(c, root, "done").await;
+    let found = c
+        .get("listImportedPeople", "/imported-people?limit=3", root)
+        .await;
+    assert_eq!(found.as_array().map(Vec::len), Some(3), "{found}");
     c.json(
         "setDiscordImportNames",
         "PUT",

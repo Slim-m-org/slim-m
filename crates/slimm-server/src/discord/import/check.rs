@@ -25,6 +25,9 @@ use crate::store::discord_import::{
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Repairs {
     added: usize,
+    /// Those of them that were said only after the first reading began.
+    #[serde(default)]
+    new: usize,
     pub removed: usize,
     edited: usize,
     unplaced: usize,
@@ -43,6 +46,7 @@ impl Repairs {
 
     pub fn add(&mut self, more: Self) {
         self.added += more.added;
+        self.new += more.new;
         self.removed += more.removed;
         self.edited += more.edited;
         self.unplaced += more.unplaced;
@@ -55,30 +59,32 @@ pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> a
     if repairs == Repairs::default() {
         return Ok(());
     }
-    let Repairs {
-        added,
-        removed,
-        edited,
-        unplaced,
-        restored,
-        recounted,
-    } = repairs;
-    if unplaced > 0 {
+    let store = &job.state.store;
+    if repairs.unplaced > 0 {
         let why = "are missing: there is no place left between the messages around them";
         let missing = Note {
-            count: unplaced as i64,
+            count: repairs.unplaced as i64,
             ..job::note("no_room", &channel.name, why)
         };
-        let store = &job.state.store;
         store.note_discord_import(job.id, &[missing]).await?;
     }
-    if added + removed + edited + restored + recounted == 0 {
+    // Edits, reactions, deletions and what was said since are no faults of the first reading.
+    let missed = repairs.added.saturating_sub(repairs.new);
+    if missed + repairs.restored == 0 {
         return Ok(());
     }
-    let detail = format!(
-        "after a second reading: {added} added, {removed} removed, {edited} edited, {restored} brought back, {recounted} with other reactions or votes"
-    );
-    job.note("repaired", &channel.name, &detail).await
+    let mut said = Vec::new();
+    if missed > 0 {
+        said.push(format!("{missed} added that the first reading missed"));
+    }
+    if repairs.restored > 0 {
+        said.push(format!("{} brought back", repairs.restored));
+    }
+    let repaired = Note {
+        count: (missed + repairs.restored) as i64,
+        ..job::note("repaired", &channel.name, &said.join(", "))
+    };
+    store.note_discord_import(job.id, &[repaired]).await
 }
 
 /// So many missing messages are kept before they are written.
@@ -416,6 +422,11 @@ impl Pass<'_> {
             }
         };
         self.repairs.added += added;
+        let is_new = |m: &PlacedMessage| self.channel.top.is_some_and(|top| m.snowflake > top);
+        if !self.is_newest {
+            let new = missing.iter().filter(|(m, _)| is_new(m)).count();
+            self.repairs.new += new.min(added);
+        }
         let mut unplaced = missing.len() - added;
         if unplaced > 0 {
             let numbers = missing.iter().map(|(m, _)| m.snowflake);

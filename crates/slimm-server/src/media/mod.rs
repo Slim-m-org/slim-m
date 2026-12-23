@@ -49,7 +49,7 @@ mod linked_avatar;
 mod listing;
 mod names;
 pub mod originals;
-pub(crate) mod post_picture;
+mod post_picture;
 pub mod preview;
 mod preview_derive;
 mod preview_scale;

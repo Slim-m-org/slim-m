@@ -38,8 +38,9 @@ pub(super) async fn insert(
     .await
 }
 
-/// Leads the forwards among `added`, and those of `added`, to their originals. The id of one may be in use by a
-/// message of somebody here, so it has to be in the channel Discord names and as old as its number says.
+/// Leads the forwards among `added`, and those of `added`, to their originals and who wrote them.
+/// The id of one may be in use by a message of somebody here, so it has to be in the channel Discord
+/// names and as old as its number says. One that is deleted here would take its forwards along.
 pub(super) async fn link(
     conn: &mut SqliteConnection,
     added: &[&PlacedMessage],
@@ -48,11 +49,12 @@ pub(super) async fn link(
         return Ok(());
     }
     let mut query = QueryBuilder::new(
-        "UPDATE message_forwards SET origin_message_id = found.origin
-           FROM (SELECT f.message_id, f.origin FROM discord_forward_origins f
+        "UPDATE message_forwards SET origin_message_id = found.origin, origin_author_id = found.author_id
+           FROM (SELECT f.message_id, f.origin, original.author_id FROM discord_forward_origins f
                   CROSS JOIN messages original ON original.id = f.origin
                   CROSS JOIN discord_channels c ON c.channel_id = original.channel_id
-                  WHERE c.snowflake = f.channel AND original.created_at = f.written_at AND (f.message_id IN (",
+                  WHERE c.snowflake = f.channel AND original.created_at = f.written_at
+                    AND original.deleted_at IS NULL AND (f.message_id IN (",
     );
     for (n, between) in [") OR f.origin IN (", "))) found"].iter().enumerate() {
         let mut ids = query.separated(", ");

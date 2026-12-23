@@ -29,6 +29,7 @@ MIRRORED_NAMES = {
     ("write_profile", "SPACE_ICON_KEY"): "backup_side_files._space_files",
     ("write_profile", "&user_banner_key(user_id)"): "backup_side_files._user_banners",
     ("write_profile", "&linked_key(provider, user_id)"): "backup_side_files._linked_pictures",
+    ("write_profile", "&post_key(id)"): "backup_side_files._post_pictures",
 }
 _EXPORTS = "an export archive or section, which the server expires"
 _PLACED = "the placement of a content name listed above, in whichever format it is stored"
@@ -71,6 +72,7 @@ SERVER_CONSTANTS = {
 SERVER_PREFIXES = {
     "user_banner_key": side.USER_BANNER_PREFIX,
     "linked_key": side.LINKED_PICTURE_PREFIX,
+    "post_key": side.POST_PICTURE_PREFIX,
 }
 
 # The columns that say a picture file exists, as (table, column).

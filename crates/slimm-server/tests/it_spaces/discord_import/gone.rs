@@ -109,6 +109,8 @@ async fn the_only_message_of_a_thread_goes_when_it_was_deleted() {
     let report = side.copy(full()).await;
     assert_eq!(side.held(thread).await, Vec::<u64>::new());
     assert_eq!(about(&report, "many_gone").len(), 0);
+    let emptied = report.iter().find(|d| d.kind == "emptied").unwrap();
+    assert_eq!((emptied.subject.as_str(), emptied.count), ("short", 1));
 }
 
 #[tokio::test(flavor = "multi_thread")]

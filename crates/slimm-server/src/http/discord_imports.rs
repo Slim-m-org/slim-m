@@ -4,24 +4,24 @@
 //!
 //! The bot's token comes in once and never goes out again, not even in part.
 
+mod shapes;
+
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::{delete, get, post, put};
-use serde::{Deserialize, Serialize};
-use slimm_discord::ids::Snowflake;
+use serde::Deserialize;
 
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_base_permission};
 use super::invite_page::request_origin;
 use super::messages::parse_uuid;
-use crate::discord::import::{
-    self, Check, Choice, Gone, Options, Progress, Refusal, Removal, Removed, Report, Status,
-};
+use crate::discord::import::{self, Options, Refusal};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
+use shapes::{ChannelDto, CopiedDto, HeldBackDto, ImportDto, OptionsDto, OverviewDto, snowflake};
 
 /// Room for a list of a few thousand chosen channels.
 const BODY_LIMIT: usize = 128 * 1024;
@@ -31,6 +31,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/discord-import", get(show).post(begin).delete(cancel))
         .route("/discord-import/code", post(renew_code))
+        .route("/discord-import/token", post(give_token))
         .route("/discord-import/channels", get(channels))
         .route("/discord-import/start", post(start))
         .route("/discord-import/pause", post(pause))
@@ -46,241 +47,10 @@ impl From<Refusal> for ApiError {
         match refusal {
             Refusal::Conflict(why) => Self::Conflict(why),
             Refusal::Discord(why) => Self::ConflictDetail(why),
+            Refusal::Read(why) => Self::ConflictDetail(why.to_string()),
             Refusal::Internal(err) => err.into(),
         }
     }
-}
-
-#[derive(Serialize)]
-struct OverviewDto {
-    /// Whether people from Discord appear under their own names and pictures.
-    names_shown: bool,
-    /// The copy going on, or the last one.
-    import: Option<ImportDto>,
-    /// Members whose roles from Discord have power over others, which an administrator gives.
-    held_back: Vec<HeldBackDto>,
-    /// Taking a copy out again: the one going on, or the last one.
-    removal: Option<RemovalDto>,
-    /// Channels Discord has nothing of any more, for the owner to decide about.
-    gone: Vec<GoneDto>,
-    /// The server that a removal takes out, whose name it asks for.
-    copied: Option<CopiedDto>,
-}
-
-#[derive(Serialize)]
-struct CopiedDto {
-    guild_id: String,
-    guild_name: String,
-    /// People without an account here are left, whom `names_shown` is about.
-    has_people: bool,
-}
-
-impl CopiedDto {
-    /// The last server of which something is here, whatever became of a newer import.
-    async fn find(state: &AppState) -> anyhow::Result<Option<Self>> {
-        let Some((id, guild_name)) = state.store.copied_discord_server().await? else {
-            return Ok(None);
-        };
-        Ok(Some(Self {
-            guild_id: (id as u64).to_string(),
-            guild_name,
-            has_people: state.store.has_imported_people().await?,
-        }))
-    }
-}
-
-#[derive(Serialize)]
-struct GoneDto {
-    channel_id: String,
-    /// Goes back with the answer.
-    question: i64,
-    name: String,
-    /// Deleted on Discord, and not only empty there.
-    is_deleted: bool,
-    messages: i64,
-    /// It was decided that they go, and that is going on.
-    is_deleting: bool,
-}
-
-impl From<Gone> for GoneDto {
-    fn from(gone: Gone) -> Self {
-        Self {
-            channel_id: gone.channel.to_string(),
-            question: gone.question,
-            name: gone.name,
-            is_deleted: gone.is_deleted,
-            messages: gone.messages,
-            is_deleting: gone.is_going,
-        }
-    }
-}
-
-#[derive(Serialize)]
-struct RemovalDto {
-    guild_name: String,
-    started_at: i64,
-    finished_at: Option<i64>,
-    /// What is gone so far, and what stays because members use it.
-    #[serde(flatten)]
-    done: Removed,
-}
-
-impl From<Removal> for RemovalDto {
-    fn from(removal: Removal) -> Self {
-        Self {
-            guild_name: removal.guild_name,
-            started_at: removal.started_at,
-            finished_at: removal.finished_at,
-            done: removal.done,
-        }
-    }
-}
-
-#[derive(Serialize)]
-struct HeldBackDto {
-    user_id: String,
-    role_ids: Vec<String>,
-}
-
-#[derive(Serialize)]
-struct ImportDto {
-    id: String,
-    /// waiting, ready, running, paused, done, cancelled or failed.
-    state: &'static str,
-    /// agreement, structure, people, history or finishing.
-    phase: &'static str,
-    bot_name: String,
-    guild_id: Option<String>,
-    guild_name: Option<String>,
-    /// The address the owner is shown as the one that receives everything.
-    space: String,
-    /// Whether whoever runs the server has set that address, not just the request that began it.
-    space_confirmed: bool,
-    code: Option<String>,
-    code_seconds_left: Option<u64>,
-    options: OptionsDto,
-    problem: Option<String>,
-    progress: Progress,
-    /// How many private threads of the server fit, with those that are here already.
-    private_threads_fit: i64,
-    report: Option<Report>,
-    created_at: i64,
-    finished_at: Option<i64>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-struct OptionsDto {
-    channels: Option<Vec<String>>,
-    identity: bool,
-    private_threads: bool,
-    files: bool,
-    avatars: bool,
-    everyone_rights: bool,
-    check: Check,
-}
-
-impl Default for OptionsDto {
-    fn default() -> Self {
-        Options::default().into()
-    }
-}
-
-impl From<Options> for OptionsDto {
-    fn from(options: Options) -> Self {
-        Self {
-            channels: options
-                .channels
-                .map(|ids| ids.iter().map(|id| id.0.to_string()).collect()),
-            identity: options.identity,
-            private_threads: options.private_threads,
-            files: options.files,
-            avatars: options.avatars,
-            everyone_rights: options.everyone_rights,
-            check: options.check,
-        }
-    }
-}
-
-impl TryFrom<OptionsDto> for Options {
-    type Error = ApiError;
-
-    fn try_from(dto: OptionsDto) -> Result<Self, ApiError> {
-        let channels = dto
-            .channels
-            .map(|ids| ids.iter().map(|id| snowflake(id)).collect());
-        Ok(Self {
-            channels: channels.transpose()?,
-            identity: dto.identity,
-            private_threads: dto.private_threads,
-            files: dto.files,
-            avatars: dto.avatars,
-            everyone_rights: dto.everyone_rights,
-            check: dto.check,
-        })
-    }
-}
-
-impl From<Status> for ImportDto {
-    fn from(status: Status) -> Self {
-        let (guild_id, guild_name) = status
-            .guild
-            .map(|(id, name)| (id.0.to_string(), name))
-            .unzip();
-        let (code, code_seconds_left) = status.code.unzip();
-        Self {
-            id: status.id.to_string(),
-            state: status.state,
-            phase: status.phase,
-            bot_name: status.bot_name,
-            guild_id,
-            guild_name,
-            space: status.space,
-            space_confirmed: status.is_settled,
-            code,
-            code_seconds_left,
-            options: status.options.into(),
-            problem: status.problem,
-            private_threads_fit: status.private_places,
-            progress: status.progress,
-            report: status.report,
-            created_at: status.created_at,
-            finished_at: status.finished_at,
-        }
-    }
-}
-
-#[derive(Serialize)]
-struct ChannelDto {
-    id: String,
-    name: String,
-    /// text, voice or forum.
-    kind: &'static str,
-    category: Option<String>,
-    /// How many messages Discord counts; absent while it does not say.
-    messages: Option<u64>,
-    /// Absent when Discord took too long, and for channels that have none.
-    private_threads: Option<u64>,
-    /// Somebody sees it on Discord but not its history, and will not see the copy.
-    history_hidden: bool,
-}
-
-impl From<Choice> for ChannelDto {
-    fn from(choice: Choice) -> Self {
-        Self {
-            id: choice.id.0.to_string(),
-            name: choice.name,
-            kind: choice.kind,
-            category: choice.category,
-            messages: choice.messages,
-            private_threads: choice.private_threads,
-            history_hidden: choice.hides_history,
-        }
-    }
-}
-
-fn snowflake(raw: &str) -> Result<Snowflake, ApiError> {
-    Snowflake::parse(raw).ok_or(ApiError::BadRequest("that is not a Discord id"))
 }
 
 /// Moving a server is for whoever owns this Space, from looking at it to taking it out.
@@ -323,6 +93,17 @@ struct BeginBody {
     guild_id: Option<String>,
 }
 
+/// A token as it can be sent on, whatever was pasted around it.
+fn plain(token: &str) -> Result<&str, ApiError> {
+    let token = token.trim();
+    let is_plain = !token.is_empty()
+        && token.len() <= TOKEN_MAX
+        && token.bytes().all(|b| b.is_ascii_graphic());
+    is_plain
+        .then_some(token)
+        .ok_or(ApiError::BadRequest("that is not a bot token"))
+}
+
 async fn begin(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
@@ -330,13 +111,7 @@ async fn begin(
     Json(body): Json<BeginBody>,
 ) -> Result<(StatusCode, Json<ImportDto>), ApiError> {
     require_owner(&state, ctx.user_id).await?;
-    let token = body.token.trim();
-    let is_plain = !token.is_empty()
-        && token.len() <= TOKEN_MAX
-        && token.bytes().all(|b| b.is_ascii_graphic());
-    if !is_plain {
-        return Err(ApiError::BadRequest("that is not a bot token"));
-    }
+    let token = plain(&body.token)?;
     let guild = body.guild_id.as_deref().map(snowflake).transpose()?;
     // The owner agrees to an address, so without one there is nothing to agree to.
     let named = || {
@@ -366,6 +141,23 @@ async fn renew_code(
 ) -> Result<Json<ImportDto>, ApiError> {
     require_owner(&state, ctx.user_id).await?;
     Ok(Json(state.discord_imports.renew_code(&state).await?.into()))
+}
+
+#[derive(Deserialize)]
+struct TokenBody {
+    token: String,
+}
+
+/// Another token of the same bot, once Discord refused the one that was here.
+async fn give_token(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    State(state): State<AppState>,
+    Json(body): Json<TokenBody>,
+) -> Result<Json<ImportDto>, ApiError> {
+    require_owner(&state, ctx.user_id).await?;
+    let token = plain(&body.token)?;
+    let imports = &state.discord_imports;
+    Ok(Json(imports.give_token(&state, token).await?.into()))
 }
 
 async fn channels(
