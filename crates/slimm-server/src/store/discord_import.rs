@@ -30,7 +30,7 @@ mod structure;
 
 pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
 pub(crate) use channels::{ChannelRow, ChannelState, ListedChannel};
-pub(crate) use claim_codes::{NoClaim, NoCode};
+pub(crate) use claim_codes::{Claimable, NoClaim, NoCode};
 pub(crate) use claims::{Claim, POWERS, is_still_linked};
 pub(crate) use counts::Uneven;
 pub(crate) use files::{OpenFile, StoredFile};

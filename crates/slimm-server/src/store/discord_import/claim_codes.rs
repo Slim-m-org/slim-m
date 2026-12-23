@@ -49,7 +49,7 @@ pub(crate) struct Claimable {
     pub avatar_updated_at: Option<i64>,
     pub messages: i64,
     snowflake: i64,
-    issued_by: UserId,
+    pub issued_by: UserId,
 }
 
 macro_rules! internal {

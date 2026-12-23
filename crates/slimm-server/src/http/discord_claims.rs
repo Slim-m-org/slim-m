@@ -18,7 +18,7 @@ use super::role_ladder::Ladder;
 use crate::discord::import;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
-use crate::store::discord_import::{NoClaim, NoCode};
+use crate::store::discord_import::{Claimable, NoClaim, NoCode};
 
 const BODY_LIMIT: usize = 4 * 1024;
 /// Longer than any code with dashes in it.
@@ -78,11 +78,7 @@ async fn issue(
     require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
     super::reauth::require_admin_password(&state, ctx.user_id, &body).await?;
     let person = UserId(parse_uuid(&user_id)?);
-    if let Some(position) = state.store.highest_role_of_claim(person).await? {
-        Ladder::of(&state, ctx.user_id)
-            .await?
-            .reach_role(position)?;
-    }
+    check_rank(&state, ctx.user_id, person).await?;
     let issued = state.store.issue_discord_claim_code(ctx.user_id, person);
     let (code, expires_at) = issued.await?;
     Ok(Json(ResetCodeIssued { code, expires_at }))
@@ -110,15 +106,33 @@ struct PreviewDto {
     avatar_updated_at: Option<i64>,
 }
 
+/// Whom a code is for. It is as good as whoever made it: roles that are above them by now are not
+/// theirs to give any more.
+async fn look_up(state: &AppState, member: UserId, code: &str) -> Result<Claimable, ApiError> {
+    let person = state.store.look_up_discord_claim(member, code).await?;
+    check_rank(state, person.issued_by, person.user_id)
+        .await
+        .map_err(|why| match why {
+            ApiError::Internal => why,
+            _ => ApiError::NotFound(REFUSED),
+        })?;
+    Ok(person)
+}
+
+/// Whether every role that `person` brings is below the highest of `by`.
+async fn check_rank(state: &AppState, by: UserId, person: UserId) -> Result<(), ApiError> {
+    if let Some(position) = state.store.highest_role_of_claim(person).await? {
+        Ladder::of(state, by).await?.reach_role(position)?;
+    }
+    Ok(())
+}
+
 async fn preview(
     AuthedLimited(ctx): AuthedLimited<CLAIM_CODE>,
     State(state): State<AppState>,
     Json(body): Json<CodeBody>,
 ) -> Result<Json<PreviewDto>, ApiError> {
-    let found = state
-        .store
-        .look_up_discord_claim(ctx.user_id, body.checked()?);
-    let person = found.await?;
+    let person = look_up(&state, ctx.user_id, body.checked()?).await?;
     Ok(Json(PreviewDto {
         user_id: person.user_id.to_string(),
         display_name: person.display_name,
@@ -140,7 +154,9 @@ async fn claim(
     State(state): State<AppState>,
     Json(body): Json<CodeBody>,
 ) -> Result<Json<ClaimDto>, ApiError> {
-    let done = state.store.claim_with_code(ctx.user_id, body.checked()?);
+    let code = body.checked()?;
+    look_up(&state, ctx.user_id, code).await?;
+    let done = state.store.claim_with_code(ctx.user_id, code);
     let (person, claim) = done.await?;
     Ok(Json(ClaimDto {
         display_name: person.display_name,
