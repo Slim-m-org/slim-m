@@ -12,7 +12,12 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' show Request, Response;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/channels/providers/channel_drafts.dart';
 import 'package:slimm_app/src/features/channels/providers/last_text_channel.dart';
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/channels/providers/threads.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_read_only_bar.dart';
+import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_data/data.dart';
@@ -53,6 +58,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> _open(
       kind: 'text',
       createdAt: 0,
     ),
+    const api.Channel(id: 'c3', name: 'plans', kind: 'text', createdAt: 0),
   ]);
   await pumpAtWidth(tester, s.container, width, location: '/channels/c1');
   await _settle(tester);
@@ -67,7 +73,120 @@ Future<void> _delete(ProviderContainer container, SlimmDatabase db) async {
   await MessageStore(db).removeChannel('c2');
 }
 
+/// Types in the open channel, loses it by [lose] and types on: the words and Enter go nowhere.
+Future<void> _typesOnAfter(
+  WidgetTester tester,
+  Future<void> Function(ProviderContainer container, SlimmDatabase db) lose,
+) async {
+  final sent = <String>[];
+  final s = await _open(
+    tester,
+    1400,
+    answer: (request) async {
+      if (request.method == 'POST') sent.add(request.url.path);
+      return null;
+    },
+  );
+  expect(tester.testTextInput.hasAnyClients, isTrue, reason: 'caret on open');
+  tester.testTextInput.enterText('only for the ticket');
+  await tester.pump();
+
+  await lose(s.container, s.db);
+  // Every frame of the move is one in which somebody may press a key.
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (tester.testTextInput.hasAnyClients && i > 0) {
+      tester.testTextInput.enterText(' and more');
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  }
+
+  expect(_location(tester), '/channels/c1');
+  expect(tester.testTextInput.hasAnyClients, isFalse);
+  expect(sent.where((path) => path.endsWith('/messages')), isEmpty);
+  final drafts = s.container.read(channelDraftsProvider);
+  expect(drafts.draftFor('c1'), isEmpty);
+  expect(drafts.draftFor('c2'), 'only for the ticket');
+
+  _router(tester).go('/channels/c3');
+  await _settle(tester);
+  expect(tester.testTextInput.hasAnyClients, isTrue, reason: 'asked for');
+  _router(tester).go('/channels/c1');
+  await _settle(tester);
+  expect(tester.testTextInput.hasAnyClients, isTrue, reason: 'asked for');
+  await teardown(tester, s.container, s.db);
+}
+
 void main() {
+  testWidgets(
+    'a thread docked beside the channel it lands in takes no caret',
+    (tester) => _typesOnAfter(tester, (container, db) async {
+      dockThread(container, 'c-thread', besideChannelId: 'c1');
+      await _delete(container, db);
+    }),
+  );
+
+  testWidgets(
+    'a caret in the lost channel\'s docked thread is not carried into '
+    'the next one\'s',
+    (tester) => _typesOnAfter(tester, (container, db) async {
+      dockThread(container, 'c-thread', besideChannelId: 'c1');
+      dockThread(container, 'lost-thread', besideChannelId: 'c2');
+      await _settle(tester);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      await _delete(container, db);
+    }),
+  );
+
+  testWidgets('losing Send in a docked thread does not hand the caret to its '
+      'channel', (tester) async {
+    var bits = Perm.sendMessages;
+    final s = await _open(
+      tester,
+      1400,
+      answer: (request) async => request.url.path.endsWith('/permissions')
+          ? Response('{"permissions":$bits}', 200)
+          : null,
+    );
+    dockThread(s.container, 'c-thread', besideChannelId: 'c2');
+    await _settle(tester);
+    tester.testTextInput.enterText('for the thread');
+    await tester.pump();
+    expect(find.text('for the thread'), findsOneWidget);
+
+    bits = 0;
+    s.container.invalidate(channelPermissionsProvider('c-thread'));
+    await _settle(tester);
+
+    expect(find.text(ComposerReadOnlyBar.message), findsOneWidget);
+    expect(find.text('for the thread'), findsNothing);
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+    await teardown(tester, s.container, s.db);
+  });
+
+  testWidgets(
+    'typing on after losing access writes nothing elsewhere',
+    (tester) => _typesOnAfter(tester, (container, db) async {
+      final lost = container.read(lostChannelsProvider.notifier);
+      lost.state = {...lost.state, 'c2': 'ticket-0004'};
+      await MessageStore(db).removeChannel('c2');
+    }),
+  );
+
+  testWidgets(
+    'typing on after the channel is deleted writes nothing elsewhere',
+    (tester) => _typesOnAfter(tester, _delete),
+  );
+
+  testWidgets(
+    'typing on after a temporary room is gone writes nothing elsewhere',
+    (tester) => _typesOnAfter(tester, (container, db) async {
+      final removed = container.read(removedRoomsProvider.notifier);
+      removed.state = {...removed.state, 'c2'};
+      await MessageStore(db).removeChannel('c2');
+    }),
+  );
+
   for (final width in [1400.0, 390.0]) {
     testWidgets('at $width, a deleted open channel goes back with a notice', (
       tester,

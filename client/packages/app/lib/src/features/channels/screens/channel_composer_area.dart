@@ -206,8 +206,10 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
     final stillTimedOut =
         timedOutUntil != null &&
         timedOutUntil > clock.now().millisecondsSinceEpoch;
+    final wasReadOnly = _readOnly;
     final readOnly = _readOnlyNow(channelId);
     if (readOnly) _refuseShare(channelId);
+    if (readOnly && !wasReadOnly) _dropCaret();
     final composer = Composer(
       controller: widget.controller,
       channelId: channelId,
@@ -260,6 +262,15 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
         ),
       ],
     );
+  }
+
+  /// Send was taken away while somebody types: the keys go nowhere, not on to the composer that
+  /// had the caret before, which for a docked thread is its channel's.
+  void _dropCaret() {
+    final focused = FocusManager.instance.primaryFocus;
+    final area = focused?.context
+        ?.findAncestorStateOfType<_ChannelComposerAreaState>();
+    if (area == this) focused!.unfocus();
   }
 
   /// A share handed here has no composer to land in, so it is dropped with a word rather than left waiting.
