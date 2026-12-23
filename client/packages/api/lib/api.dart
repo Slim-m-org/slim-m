@@ -184,6 +184,7 @@ export 'src/events.dart'
         InteractionForm,
         MessageComponentsChanged,
         MessageEmbedsChanged,
+        MessageAttachmentsChanged,
         MessageLinkPreviewsRemoved,
         MessageVoiceTranscript,
         MessageEphemeral,

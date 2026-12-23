@@ -78,6 +78,17 @@ class MessageExtrasController
         _set(messageId, extrasFor(messageId).copyWith(components: components));
       case api.MessageEmbedsChanged(:final messageId, :final embeds):
         _set(messageId, extrasFor(messageId).copyWith(embeds: embeds));
+      case api.MessageAttachmentsChanged(:final messageId, :final attachments):
+        final known = extrasFor(messageId);
+        _set(
+          messageId,
+          known.copyWith(
+            attachments: _keepFurtherTranscripts(
+              attachments,
+              known.attachments,
+            ),
+          ),
+        );
       case api.MessageLinkPreviewsRemoved(:final messageId):
         _unconfirmedRemovals.remove(messageId);
         _set(
@@ -215,7 +226,8 @@ class MessageExtrasController
       replace: authoritative,
     ),
     attachments: _keepFurtherTranscripts(
-      _list(message.attachments, existing?.attachments),
+      // Same rule as embeds: a bot can take a file off its message.
+      _list(message.attachments, existing?.attachments, replace: authoritative),
       existing?.attachments,
     ),
     // Same rule as reactions: a REST fetch replaces; a bare live frame (no code_runs) cannot clobber a result already held.

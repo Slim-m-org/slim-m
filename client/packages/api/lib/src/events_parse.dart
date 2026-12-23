@@ -209,6 +209,18 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
             Embed.fromJson(e as Map<String, dynamic>),
         ],
       ),
+    'message.attachments'
+        when decoded['channel_id'] is String &&
+            decoded['message_id'] is String &&
+            decoded['attachments'] is List =>
+      MessageAttachmentsChanged(
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String,
+        attachments: [
+          for (final a in decoded['attachments'] as List)
+            Attachment.fromJson(a as Map<String, dynamic>),
+        ],
+      ),
     'interaction.answered'
         when decoded['interaction_id'] is String &&
             decoded['channel_id'] is String =>
