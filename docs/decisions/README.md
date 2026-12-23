@@ -157,3 +157,9 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0148](0148-mobile-call-model.md) | Only a ringing DM call is a phone call; a voice channel is plain app audio | accepted, Android and Dart built, iOS unverified |
 | [0149](0149-module-web-apps.md) | A module can ship a web app: one sandboxed page, with a realtime room, opened inside the app | accepted, being built |
 | [0150](0150-canvas-opening-view-and-scale.md) | Canvas opening view: a quarter-of-the-shared-area or content frame, 100% stays the shared area, extent cues and an overview | accepted |
+| [0151](0151-discord-compatible-api.md) | A Discord-compatible bot API beside the native one | accepted |
+| [0152](0152-copying-a-discord-server.md) | A discord server is copied by its owner's own bot | accepted |
+| [0153](0153-server-size-budget-36-mib.md) | The server binary's size budget is 36 MiB | accepted |
+| [0154](0154-private-threads-by-bots.md) | Bots can start private threads | accepted |
+| [0155](0155-polls-ten-answers-secret-votes.md) | Polls take two to ten answers, and votes stay secret | accepted |
+| [0156](0156-switching-the-discord-api-off.md) | `SLIMM_DISCORD_API=off` closes the compatible API | accepted |

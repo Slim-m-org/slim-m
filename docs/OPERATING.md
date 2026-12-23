@@ -492,12 +492,25 @@ Rolling the image back is not enough on its own, because migrations are forward-
 An update may need free space on the data disk of up to twice the size of the database; with less it stops, says so, and goes on at the next start once there is room.
 If you want to hold clients to a minimum version after an upgrade, set `SLIMM_MIN_CLIENT_VERSION`, and only when an old client genuinely cannot work against the new server.
 
-### Before the version that lets bots written for Discord in
+### Before the version that can copy a discord server
 
 For its release notes, and to know before updating:
 
-- The picture of a custom emoji can be loaded by its number without signing in, as on Discord. Whoever has the address of a picture sees it.
-- Kick Members now also removes people from the server until they sign in again, where it only covered timeouts, nicknames and taking somebody out of a call before. Look at who holds it before you update.
-- A bot that opens many new private conversations is slowed: twenty at once, then one every five seconds.
-
-`SLIMM_DISCORD_API=off` keeps the bot side closed.
+- Take a backup first, by hand, and keep it somewhere the nightly pruning does not reach.
+  An older server cannot read the changed database, so going back means restoring that backup, and what was written after it is lost.
+  [Backups and restore](#backups-and-restore) has the commands.
+- The first start takes some seconds longer.
+  It was 2 to 4 s at a million messages, where it had been about 0.3 s, measured on test data.
+- Kick Members now also removes people from the server until they sign in again, where it only covered timeouts, nicknames and taking somebody out of a call before.
+  Roles that already hold it get this with the update, so look at who holds it.
+  The app calls this permission "Remove members" and has no button for this kind of removal yet: bots and the API use it.
+  Its "Remove from Space" still takes Ban members.
+- The picture of a custom emoji can be loaded by its number without signing in, as on discord.
+- A module in wasm's text format is no longer accepted, only compiled modules.
+- A bot that opens many new private conversations is slowed down: twenty at once, then one every five seconds.
+- Bots written for discord can connect from this version on.
+  `SLIMM_DISCORD_API=off` closes that part (`/api`, `/gateway` and `/cdn`), including the emoji pictures above.
+  Copying a discord server still works with it off.
+- Discord voice bots need one more service, the voice bridge (`ghcr.io/slim-m-org/slim-m-voice-bridge`).
+  It is off by default, and [deploy/README.md](../deploy/README.md#discord-voice-bots-optional-off-by-default) has the steps to turn it on.
+- Moving a community here is in [discord-compat/guide.md](discord-compat/guide.md).

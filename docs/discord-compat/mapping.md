@@ -20,14 +20,14 @@ A message that somebody deletes takes its side rows with it.
 | Discord | Goes to | Notes |
 | --- | --- | --- |
 | `id` | here | Kept on the import, and the number of the everyone role. |
-| `name`, `icon` | here | Name and picture of the Space, unless the administrator turns that off. An animated icon becomes a still picture. |
+| `name`, `icon` | here | Name and picture of the Space, unless the owner of the Space turns that off. An animated icon becomes a still picture. |
 | `description`, `banner`, `splash`, `discovery_splash` | aside | Only the hashes of the pictures are kept, not the pictures. |
 | `owner_id` | aside | Decides who may allow the import. It gives no rights here. |
 | `rules_channel_id`, `system_channel_id`, `afk_channel_id`, `afk_timeout`, `public_updates_channel_id` | aside | The administrator sets their own in the Space. |
 | `verification_level`, `explicit_content_filter`, `default_message_notifications`, `mfa_level`, `nsfw_level` | aside | No such setting. |
 | `features`, `premium_*`, `vanity_url_code`, `preferred_locale`, every other field | aside | |
 | Scheduled events, soundboard sounds, AutoMod rules, onboarding, welcome screen | aside | Listed in the report with their number. The sound files are not fetched. |
-| Webhooks | aside | Without token and address, which are secrets. The bot API and the link make their own. |
+| Webhooks | aside | Without token and address, which are secrets. The bot API makes its own. |
 | Invites, integrations, audit log, templates, stage instances | not kept | An invite leads to Discord; the others are not read at all. |
 
 ## Channels
@@ -53,7 +53,7 @@ A message that somebody deletes takes its side rows with it.
 | `available_tags`, `applied_tags` | text | In the message of the post. |
 | `archived`, `auto_archive_duration`, `locked`, `invitable` | aside | Threads here stay open. |
 | `bitrate`, `rtc_region`, `video_quality_mode`, `default_*`, `flags` | aside | |
-| Thread members | not kept | Not read: one more request per thread, and following a thread is personal here. |
+| Members of a public thread | not kept | Not read: one more request per thread, and following a thread is personal here. Those of a private thread are kept, see below. |
 
 ## Roles
 
@@ -81,7 +81,7 @@ A message that somebody deletes takes its side rows with it.
 
 - An overwrite for a role goes to that role, one for a person to their account. A channel whose overwrites equal its category's stays in step with it.
 - Discord collects what all roles of a person deny and then what they allow, so an allow wins between two roles. In slim-m the deny wins. The report names every channel where that makes a difference, and nobody ever sees more than on Discord.
-- The everyone role takes Discord's rights at the first import, and only into a Space with no other member yet. In a Space that is in use they stay as they are, unless the administrator turns on `everyone_rights` for that copy. A later import does not undo what was set since.
+- The everyone role takes Discord's rights at the first import, and only into a Space with no other member yet. In a Space that is in use they stay as they are, unless the owner of the Space turns on `everyone_rights` for that copy. A later import does not undo what was set since.
 - Rights with power over others never go to everyone, whatever Discord says: administrator, managing roles, channels, messages or the Space, kicking, banning, moving, mentioning everyone, and the like. A right of that kind that everyone has in the Space already stays. The report names what was held back.
 - The same rights are left out of a channel's rules for everyone and for single people, because nobody would see that they came with them. A role keeps them unless a member already has it, and is handed out by hand, see People.
 - View Channel of everyone in the Space is never changed. Each copied channel says for itself who sees it.
@@ -332,7 +332,6 @@ When the server stops in the middle of a removal, it goes on with what is left. 
 - **Earlier versions of edited messages** and **deleted messages** are not handed out by Discord.
 - **Changes while it copies**: new messages and deletions are caught up before it ends.
   An edit, a reaction or a vote that comes after its message was copied is not noticed by the same copy, because no list or count of Discord shows it. The next copy finds it. A preview that Discord adds to a link later is no edit, and is not noticed.
-  The two-way link follows such changes from the moment it runs.
 - **Names inside the text** of a message stay when the names of people are hidden, and when a person is removed only their own messages go. The number of a removed person is taken out of the original text of messages that mention them.
 - **Roles are from the day of the copy.** Decided by the project's owner on 2026-12-22: somebody who claims their account gets the roles they had when the server was last copied, and Discord is not asked again. Roles with power over others, in the whole Space or by the rules of one channel, are held back until an administrator gives them.
 - **Somebody who cuts the link** to their Discord account keeps what was moved to them until then. What the same person says on Discord after that goes to a copied account again, and to the member once they link it again.
