@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Whether a live message should alert on this device, shared by the chime and the desktop banner so they cannot drift.
-/// Follows the server's push gate in order: own, blocked or deleted senders never alert; a lobby never does; then the channel override, else the parent's for a thread, else a category mute, else the stricter of the channel's own default and the account's; the notification schedule has the last word.
+/// Follows the server's push gate in order: own, blocked or deleted senders never alert; a lobby never does; a private thread alerts only those in it or mentioned; then the channel override, else the parent's for a thread, else a category mute, else the stricter of the channel's own default and the account's; the notification schedule has the last word.
 library;
 
 import 'dart:async';
@@ -112,7 +112,11 @@ class MessageAlertPolicy {
     // A lobby's chat is never on screen, so the server pushes nothing for it either.
     if (channel?.createsRooms == true) return null;
     final isDm = channel?.kind == 'dm';
-    final parentId = await _parentChannelId(channel, message.channelId);
+    final privateUnder = channel?.privateUnder;
+    // The server marks what is said in a private thread as mentioning those in it; others only look in.
+    if (privateUnder != null && !message.mentionsMe) return null;
+    final parentId =
+        privateUnder ?? await _parentChannelId(channel, message.channelId);
     // The server resolves this per viewer, including role and broadcast rights the client cannot see.
     final mentionsSelf =
         !isDm &&
@@ -145,7 +149,10 @@ class MessageAlertPolicy {
     if (!scheduleEarnsASound(
       state: evaluateNotificationSchedule(schedule),
       channelAllowed:
-          schedule?.allowedChannelIds.contains(message.channelId) ?? false,
+          schedule?.allowedChannelIds.any(
+            (id) => id == message.channelId || id == parentId,
+          ) ??
+          false,
       authorAllowed:
           schedule?.allowedUserIds.contains(message.authorId) ?? false,
       isDm: isDm,
@@ -156,7 +163,7 @@ class MessageAlertPolicy {
     return MessageAlert(
       isDm: isDm,
       mentionsSelf: mentionsSelf,
-      isThread: parentId != null,
+      isThread: parentId != null && privateUnder == null,
     );
   }
 

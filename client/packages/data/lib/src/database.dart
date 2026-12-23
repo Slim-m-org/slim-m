@@ -95,6 +95,11 @@ class Channels extends Table {
   /// refresh may prune.
   TextColumn get parentMessageId => text().nullable()();
 
+  /// The channel this one is a private thread of, or null for any other. Such
+  /// a thread is listed and drawn like a channel, yet follows that one's
+  /// notification settings and concerns only those who are in it.
+  TextColumn get privateUnder => text().nullable()();
+
   /// The rail section this channel is filed under, or null for
   /// uncategorised. Decides placement only, mirroring the server's
   /// `channels.category_id` - see docs/decisions/0006-channel-categories.md.
@@ -279,7 +284,7 @@ class SlimmDatabase extends _$SlimmDatabase {
   SlimmDatabase(super.e);
 
   @override
-  int get schemaVersion => 36;
+  int get schemaVersion => 37;
 
   /// An older build that opens this cache stamps its own lower version on it
   /// and keeps the newer columns, so the next upgrade meets columns it already has.
@@ -424,6 +429,8 @@ class SlimmDatabase extends _$SlimmDatabase {
           () => _addColumnOnce(
               m, pendingAttachments, pendingAttachments.attachmentInfo),
         ),
+        _UpgradeStep(
+            37, () => _addColumnOnce(m, channels, channels.privateUnder)),
       ];
 
   /// How each schema version is reached. Most add a column in place that the

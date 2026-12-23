@@ -31,6 +31,7 @@ Future<void> upsertChannels(
           dmParticipantId: Value(channel.dmParticipantId),
           dmMemberIds: Value(joinMemberIds(channel.dmMemberIds)),
           parentMessageId: Value(channel.parentMessageId),
+          privateUnder: Value(channel.privateUnder),
           categoryId: Value(channel.categoryId),
           slowModeSeconds: Value(channel.slowModeSeconds),
           joinMuted: Value(channel.joinMuted),
@@ -54,6 +55,7 @@ Future<void> upsertChannels(
             dmParticipantId: Variable(channel.dmParticipantId),
             dmMemberIds: Variable(joinMemberIds(channel.dmMemberIds)),
             parentMessageId: Variable(channel.parentMessageId),
+            privateUnder: Variable(channel.privateUnder),
             categoryId: Variable(channel.categoryId),
             slowModeSeconds: Variable(channel.slowModeSeconds),
             joinMuted: Variable(channel.joinMuted),
@@ -70,8 +72,14 @@ Future<void> upsertChannels(
         ),
       );
     }
+    batch.customStatement(_privateThreadDefaultsSql);
   });
 }
+
+/// A private thread has no default of its own; it carries the one of the channel it is under.
+const _privateThreadDefaultsSql = 'UPDATE channels SET default_notification = '
+    '(SELECT p.default_notification FROM channels p WHERE p.id = channels.private_under) '
+    'WHERE private_under IN (SELECT id FROM channels)';
 
 /// Replaces the whole known channel list with exactly what the server
 /// returned, pruning any channel (and its cached messages) that dropped out -

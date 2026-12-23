@@ -94,6 +94,9 @@ class AlertRig {
   /// Channels this account can read but not post in.
   Set<String> readOnly = const {};
 
+  /// Channels the schedule lets through while the account is snoozed.
+  List<String> allowedWhileSnoozed = const [];
+
   /// Categories this account muted; `group-1` is filed under `cat-1`.
   Set<String> mutedCategories = const {};
 
@@ -147,6 +150,14 @@ class AlertRig {
         createdAt: 0,
         parentMessageId: 'pm1',
       ),
+      const api.Channel(
+        id: 'private-1',
+        name: 'ticket',
+        kind: 'text',
+        createdAt: 0,
+        privateUnder: 'group-1',
+        categoryId: 'cat-1',
+      ),
     ]);
     container = ProviderContainer(
       overrides: [
@@ -198,7 +209,7 @@ class AlertRig {
                 'off_hours_mode': 'mentions_and_dms',
                 'snooze_until': snoozeUntil,
                 'allowed_user_ids': <String>[],
-                'allowed_channel_ids': <String>[],
+                'allowed_channel_ids': allowedWhileSnoozed,
               },
       });
     }
