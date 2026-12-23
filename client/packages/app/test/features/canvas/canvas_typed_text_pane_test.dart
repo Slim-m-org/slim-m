@@ -441,20 +441,13 @@ void main() {
     // The first try had landed; only its answer was lost.
     rig.server.reply = null;
     final id = rig.server.sent.single.id;
-    rig.server.fixture.objects = [
-      ...rig.server.fixture.objects,
-      {
-        ...rig.server.fixture.objects.first,
-        'id': id,
-        'props': {'text': 'one'},
-      },
-    ];
+    rig.server.landUnheard(id, 'one');
     await rig.type('one more');
     await rig.commit();
     await rig.settle();
 
     expect(rig.server.textOf(id), 'one more');
-    expect(rig.server.fixture.objects, hasLength(4));
+    expect(rig.server.objects, hasLength(4));
   });
 
   typingTest('undo goes back one saved text at a time', (rig, gate) async {

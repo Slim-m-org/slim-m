@@ -36,22 +36,33 @@ class _RedoStyle extends _RedoEntry {
 /// Editing a placed note, sharing the undo ledger the other gestures use.
 extension CanvasOpsControllerEdit on CanvasOpsController {
   /// One `edit` op; [stopped] ends its retries, which otherwise end with the pane.
+  ///
+  /// The server takes an edit of an erased object and changes nothing, which counts as not found.
   Future<void> _sendEdit(
     String objectId,
     Map<String, Object?> props, {
     bool Function()? stopped,
-  }) => _sendObjectOp(objectId, (id) {
-    if (stopped?.call() ?? false) {
-      throw const api.TransportException('the account signed out');
-    }
-    return client.submitCanvasOp(
-      channelId,
-      id: id,
-      kind: 'edit',
-      objectId: objectId,
-      props: props,
-    );
-  }, giveUp: stopped);
+  }) async {
+    final edited = await _sendObjectOp(objectId, (id) {
+      if (stopped?.call() ?? false) {
+        throw const api.TransportException('the account signed out');
+      }
+      return client.submitCanvasOp(
+        channelId,
+        id: id,
+        kind: 'edit',
+        objectId: objectId,
+        props: props,
+      );
+    }, giveUp: stopped);
+    if (edited.op.affected > 0) return;
+    // It may hold these props already; only the feed tells the two apart.
+    await _readFeed();
+    final there =
+        !document.isDisposed &&
+        (document.isAlive(objectId) || document.edges.isAlive(objectId));
+    if (!there) throw const api.NotFoundException('that object was removed');
+  }
 
   /// Replaces [objectId]'s text, shown at once and pushed onto the undo
   /// stack once the server accepts it. Returns whether the text changed.
@@ -62,9 +73,13 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
   }
 
   /// [editNote] for text typed in an editor: sent whatever the board shows, and retried until [stopped] even once the pane is closed.
+  ///
+  /// [from] is the text to go back to when the board already shows [text]; not [undoable] when what it replaces is not known.
   Future<bool> saveNote(
     String objectId,
     String text, {
+    String? from,
+    bool undoable = true,
     bool Function()? stopped,
   }) async {
     if (isLocked(objectId)) {
@@ -75,18 +90,12 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
       objectId,
       text,
       'That note could not be edited.',
+      from: from,
       stopped: stopped,
     );
     if (replaced == null) return false;
-    if (replaced != text) _pushUndo(_EditEntry(objectId, replaced));
+    if (undoable && replaced != text) _pushUndo(_EditEntry(objectId, replaced));
     return true;
-  }
-
-  /// Ticks or clears the task box on source line [line] of [objectId]'s text: one edit like any other.
-  Future<bool> toggleTask(String objectId, int line) async {
-    final text = document.noteTextOf(objectId);
-    final next = text == null ? null : toggleNoteTask(text, line);
-    return next != null && await editNote(objectId, next);
   }
 
   /// Restyles [objectId], shown at once and pushed onto the undo stack once the server accepts it.
@@ -193,17 +202,19 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
     String objectId,
     String text,
     String errorMessage, {
+    String? from,
     bool Function()? stopped,
   }) async {
-    final before = document.noteTextOf(objectId);
-    if (before == null) return _gone();
+    final shown = document.noteTextOf(objectId);
+    if (shown == null) return _gone();
+    final before = shown == text ? from ?? shown : shown;
     document.setNoteText(objectId, text);
     if (!document.isDisposed) document.refresh();
     final props = _noteProps(objectId);
     try {
       await _sendEdit(objectId, props, stopped: stopped);
     } on api.ApiException catch (error) {
-      if (document.isDisposed) return null;
+      if (document.isDisposed || (stopped?.call() ?? false)) return null;
       if (document.noteTextOf(objectId) == text) {
         document.setNoteText(objectId, before);
         document.refresh();
@@ -212,9 +223,19 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
       _reportHistoryFailure(error, errorMessage);
       return null;
     }
+    if (document.noteTextOf(objectId) != text) await _readFeed();
     await _regrowNote(objectId, text);
     return before;
   }
+
+  /// A page read before an accepted edit can put older text back, and someone else's edit may follow it; the feed has the order.
+  Future<void> _readFeed() async {
+    if (!document.isDisposed) await onUnknownOutcome?.call();
+  }
+
+  /// Grows [objectId] to hold [text], which an editor open on it had already made room for on this board alone.
+  Future<void> fitNote(String objectId, String text) =>
+      _regrowNote(objectId, text);
 
   /// Never shrinks: a box someone sized by hand keeps its height.
   Future<void> _regrowNote(String objectId, String text) async {
@@ -292,6 +313,8 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
   Future<bool> saveText(
     String objectId,
     CanvasTextProps next, {
+    CanvasTextProps? from,
+    bool undoable = true,
     bool Function()? stopped,
   }) async {
     if (isLocked(objectId)) {
@@ -302,10 +325,13 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
       objectId,
       next,
       'That text could not be edited.',
+      from: from,
       stopped: stopped,
     );
     if (replaced == null) return false;
-    if (replaced != next) _pushUndo(_TextEditEntry(objectId, replaced));
+    if (undoable && replaced != next) {
+      _pushUndo(_TextEditEntry(objectId, replaced));
+    }
     return true;
   }
 
@@ -338,20 +364,23 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
     String objectId,
     CanvasTextProps next,
     String errorMessage, {
+    CanvasTextProps? from,
     bool Function()? stopped,
   }) async {
-    final before = _textPropsOf(objectId);
-    if (before == null) return _gone();
+    final shown = _textPropsOf(objectId);
+    if (shown == null) return _gone();
+    final before = shown == next ? from ?? shown : shown;
     _applyTextProps(objectId, next);
     try {
       await _sendEdit(objectId, next.toWire(), stopped: stopped);
     } on api.ApiException catch (error) {
-      if (document.isDisposed) return null;
+      if (document.isDisposed || (stopped?.call() ?? false)) return null;
       if (_textPropsOf(objectId) == next) _applyTextProps(objectId, before);
       _settleUnknownOutcome(error);
       _reportHistoryFailure(error, errorMessage);
       return null;
     }
+    if (_textPropsOf(objectId) != next) await _readFeed();
     await _refitText(objectId, next);
     return before;
   }
@@ -390,100 +419,5 @@ extension CanvasOpsControllerTextEdit on CanvasOpsController {
       'That text could not be resized.',
       record: false,
     );
-  }
-}
-
-/// One edge edit and the props it replaced, which an undo writes back.
-class _EdgeEditEntry extends _UndoEntry {
-  _EdgeEditEntry(this.objectId, this.inverse);
-
-  final String objectId;
-  final Map<String, Object?> inverse;
-}
-
-/// The props an undone edge edit left, which a redo writes again.
-class _RedoEdgeEdit extends _RedoEntry {
-  _RedoEdgeEdit(this.objectId, this.change);
-
-  final String objectId;
-  final Map<String, Object?> change;
-}
-
-/// Editing and erasing a placed edge (decision 0137), sharing the undo ledger the other gestures use.
-extension CanvasOpsControllerEdges on CanvasOpsController {
-  /// Applies [change] to the edge at once and sends it: an absent key keeps its value and null deletes it.
-  /// Returns whether anything changed; one undo entry per call.
-  Future<bool> editEdge(String objectId, Map<String, Object?> change) async {
-    if (isLocked(objectId)) return false;
-    final inverse = await _edgeEditTo(
-      objectId,
-      change,
-      'That connection could not be edited.',
-    );
-    if (inverse == null || inverse.isEmpty) return false;
-    _pushUndo(_EdgeEditEntry(objectId, inverse));
-    return true;
-  }
-
-  Future<_RedoEntry?> _undoEdgeEdit(
-    String objectId,
-    Map<String, Object?> inverse,
-  ) async {
-    final change = await _edgeEditTo(
-      objectId,
-      inverse,
-      'That could not be undone.',
-    );
-    return change == null ? null : _RedoEdgeEdit(objectId, change);
-  }
-
-  Future<_UndoEntry?> _redoEdgeEdit(
-    String objectId,
-    Map<String, Object?> change,
-  ) async {
-    final inverse = await _edgeEditTo(
-      objectId,
-      change,
-      'That could not be redone.',
-    );
-    return inverse == null ? null : _EdgeEditEntry(objectId, inverse);
-  }
-
-  /// Writes [change] locally first and returns the props that put it back, or null when the edge is gone or the request failed (old props restored).
-  Future<Map<String, Object?>?> _edgeEditTo(
-    String objectId,
-    Map<String, Object?> change,
-    String errorMessage,
-  ) async {
-    final edges = document.edges;
-    final held = edges.liveEdge(objectId)?.spec.toProps();
-    if (held == null) return _gone();
-    final inverse = {for (final key in change.keys) key: held[key]};
-    if (!edges.applyEdited(objectId, change)) return const {};
-    try {
-      await _sendEdit(objectId, change);
-    } on api.ApiException catch (error) {
-      edges.applyEdited(objectId, inverse);
-      _settleUnknownOutcome(error);
-      _reportHistoryFailure(error, errorMessage);
-      return null;
-    }
-    return inverse;
-  }
-
-  /// Erases one edge for good measure of undo: hidden at once, removed on the server, restorable.
-  Future<bool> eraseEdge(String objectId) async {
-    if (isLocked(objectId) || !document.edges.isAlive(objectId)) return false;
-    document
-      ..removeObject(objectId)
-      ..refresh();
-    final removed = await _submitRemove([
-      objectId,
-    ], errorMessage: 'That connection could not be deleted.');
-    if (!removed.ok) return false;
-    if (removed.opIds.isNotEmpty) {
-      _pushUndo(_EraseEntry(removed.opIds, [objectId]));
-    }
-    return true;
   }
 }

@@ -122,6 +122,7 @@ class _Slot extends StatelessWidget {
       duration: AppMotion.reduced(context, AppMotion.base),
       switchInCurve: AppMotion.entrance,
       switchOutCurve: AppMotion.exit,
+      layoutBuilder: fadeSwitcherLayout,
       child: switch (notice) {
         final notice? => Center(key: ValueKey(notice.id), child: notice.child),
         null => const SizedBox.shrink(),

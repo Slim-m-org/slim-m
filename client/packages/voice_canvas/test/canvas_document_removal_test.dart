@@ -230,6 +230,29 @@ void main() {
     expect(document.isAlive('committed'), isFalse);
   });
 
+  test('a killed placement that landed after all shows what landed', () {
+    CanvasStrokeInput note(String text, {int seq = 0}) => CanvasStrokeInput(
+          id: 'a',
+          x: 0,
+          y: 0,
+          w: 100,
+          h: 50,
+          zIndex: 1,
+          seq: seq,
+          points: const [],
+          width: 0,
+          colorKey: '',
+          kind: CanvasObjectKind.note,
+          text: text,
+        );
+    final document = CanvasDocument()..setViewport(const Size(800, 600));
+    document
+      ..applyPlaced(note('newer'))
+      ..kill('a')
+      ..applyPlaced(note('landed', seq: 4));
+    expect(document.noteTextOf('a'), 'landed');
+  });
+
   test('_removedIds evicts FIFO past the tracked ceiling', () {
     final document = CanvasDocument()..setViewport(const Size(800, 600));
     for (var i = 0; i < maxRemovedIdsTracked; i++) {

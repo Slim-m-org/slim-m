@@ -14,6 +14,12 @@ bool textInputHasFocus() {
       focus.findAncestorWidgetOfExactType<EditableText>() != null;
 }
 
+/// Whether the keyboard is in an editor widget of type [E].
+bool editorHasKeyboard<E extends Widget>() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<E>() !=
+    null;
+
 /// A shortcut that never fires while a text input has focus.
 class UnlessTyping implements ShortcutActivator {
   const UnlessTyping(this.inner);

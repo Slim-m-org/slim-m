@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 import type { BrowserContext, Page } from '@playwright/test';
-import { carryOverSession, expect, step, test } from '../fixtures';
+import { carryOverSession, expect, signIn, step, test } from '../fixtures';
 import { FlutterApp } from '../flutter';
 import { L } from '../labels';
 import { openChannel, uniqueText } from '../messages';
@@ -54,6 +54,56 @@ async function createOtherChannel(): Promise<void> {
   };
   const { access_token: token } = await post('/auth/login', { username: 'alice', password: secret, device_name: 'e2e-channel' });
   await post('/channels', { name: OTHER_CHANNEL, kind: 'text' }, token);
+}
+
+/** Which of [needles] are in any file the origin keeps in IndexedDB or OPFS. */
+async function storedAmong(page: Page, needles: string[]): Promise<string[]> {
+  return page.evaluate(async (wanted) => {
+    const found = new Set<string>();
+    const scan = (content: ArrayBuffer | Uint8Array | string) => {
+      const text = typeof content === 'string' ? content : new TextDecoder().decode(content);
+      for (const needle of wanted) if (text.includes(needle)) found.add(needle);
+    };
+    const settled = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const bytes = async (value: unknown) => {
+      if (value instanceof Blob) return new Uint8Array(await value.arrayBuffer());
+      if (value instanceof ArrayBuffer) return new Uint8Array(value);
+      return new TextEncoder().encode(JSON.stringify(value));
+    };
+    for (const { name } of await indexedDB.databases()) {
+      const db = await settled(indexedDB.open(name!));
+      for (const store of db.objectStoreNames) {
+        const of = db.transaction(store).objectStore(store);
+        const [keys, values] = await Promise.all([settled(of.getAllKeys()), settled(of.getAll())]);
+        // A file is kept in blocks keyed by file and offset, so a value may lie across two of them.
+        const files = new Map<unknown, number[]>();
+        for (const [at, value] of values.entries()) {
+          const content = await bytes(value);
+          if (store !== 'blocks') scan(content);
+          else {
+            const [file] = keys[at] as [number, number];
+            const whole = files.get(file) ?? [];
+            for (const byte of content) whole.push(byte);
+            files.set(file, whole);
+          }
+        }
+        for (const whole of files.values()) scan(new Uint8Array(whole));
+      }
+      db.close();
+    }
+    const walk = async (directory: FileSystemDirectoryHandle) => {
+      for await (const entry of directory.values()) {
+        if (entry.kind === 'directory') await walk(entry as FileSystemDirectoryHandle);
+        else scan(await (await (entry as FileSystemFileHandle).getFile()).arrayBuffer());
+      }
+    };
+    await walk(await navigator.storage.getDirectory());
+    return wanted.filter((needle) => found.has(needle));
+  }, needles);
 }
 
 interface Fill {
@@ -244,4 +294,48 @@ test.describe('the local database of one browser', () => {
       await again.seeNo('Your drafts and unsent messages were kept', 1_000);
     });
   });
+});
+
+test('a sign-out leaves nothing of one person for the next on the same browser', async ({ browser, stack }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const draft = uniqueText('left before the sign-out');
+  const names = [L.TEXT_CHANNEL, L.VOICE_CHANNEL];
+  const blank = await context.newPage();
+  await blank.goto(`${stack.web}/version.json`);
+
+  await step('alice signs in, leaves a draft and signs out, and the tab closes', async () => {
+    const app = new FlutterApp(await context.newPage(), 'alice');
+    await app.open(stack.web);
+    await signIn(app, stack, 'alice');
+    await writeDraft(app, L.TEXT_CHANNEL, draft);
+    // Proves the search below can see what the app stores.
+    await expect.poll(() => storedAmong(blank, names)).toEqual(names);
+    await app.click(L.PERSONAL_SETTINGS);
+    await app.click(L.ACCOUNT_PANE);
+    await app.click(L.SIGN_OUT);
+    await app.see('Welcome back');
+    // Nothing on screen says the database has been cleared; a person takes at least this long to leave.
+    await app.page.waitForTimeout(2_000);
+    await app.page.close();
+  });
+
+  expect(await storedAmong(blank, [draft, ...names]), 'still in the browser after the sign-out').toEqual([]);
+
+  await step('bob signs in on the same browser and finds an empty message box', async () => {
+    const app = new FlutterApp(await context.newPage(), 'bob');
+    await app.open(stack.web);
+    await app.type('Username', 'bob');
+    await app.type('Password', stack.secret);
+    await app.click('Sign in');
+    await app.waitForUrl('#/channels');
+    const skip = await app.control(L.SKIP_SETUP, { timeout: 10_000 }).catch(() => undefined);
+    if (skip) await skip.evaluate((el) => (el as HTMLElement).click());
+    await openChannel(app, L.TEXT_CHANNEL);
+    await app.field(L.COMPOSER).focus();
+    // A restored draft arrives after the box does, and an empty box cannot be waited for.
+    await app.page.waitForTimeout(1_000);
+    await expect(app.field(L.COMPOSER)).toHaveValue('');
+  });
+
+  await context.close();
 });

@@ -19,6 +19,7 @@ import 'canvas_forbidden_message.dart';
 import 'canvas_ops_controller.dart';
 import 'canvas_quick_placement.dart';
 import 'canvas_text_desk.dart';
+import '../widgets/canvas_text_focus.dart';
 
 /// The box being typed in, kept current by its editor.
 class _OpenBox {
@@ -46,6 +47,7 @@ class CanvasTextTool {
     required this.typing,
     required this.onIdle,
     this.mayReopen,
+    this.pressing,
   }) {
     // Now, not on first use: text refused before this pane opened waits for it.
     _desk;
@@ -76,6 +78,9 @@ class CanvasTextTool {
   /// Whether refused text may open an editor, as far as the rest of the app goes.
   final bool Function()? mayReopen;
 
+  /// Whether a pointer is down, which may be about to give the keyboard to something else.
+  final bool Function()? pressing;
+
   /// How the board draws a text box's text, so the editor sizes the box as it will be seen.
   NoteSpanBuilder? spans;
 
@@ -92,8 +97,17 @@ class CanvasTextTool {
         typed: how,
         onError: engine.reportError,
       ),
-      edit: (box, stopped) =>
-          engine.ops.saveText(box.objectId, box.props, stopped: stopped),
+      edit: (box, from, {required undoable, required stopped}) =>
+          engine.ops.saveText(
+            box.objectId,
+            box.props,
+            from: from?.props,
+            undoable: undoable,
+            stopped: stopped,
+          ),
+      onBoard: _boxOf,
+      editing: (id) => editingId == id,
+      show: _showOnBoard,
       mayReopen: () => !typing() && (mayReopen?.call() ?? true),
       showAgain: _showAgain,
       onSettled: _onSettled,
@@ -150,6 +164,7 @@ class CanvasTextTool {
   /// Opens the placed box [id] for typing, unless it is locked or the canvas is refusing writes.
   void edit(String id) {
     if (_blocked() || editingId == id || _boxOf(id) == null) return;
+    if (!_desk.mayOpen(id)) return;
     if (engine.ops.isLocked(id)) {
       engine.reportError('That text is locked.');
       return;
@@ -183,6 +198,14 @@ class CanvasTextTool {
         colorKey: box.colorKey,
       ),
     );
+  }
+
+  void _showOnBoard(TypedTextBox box) {
+    if (document.isDisposed) return;
+    final CanvasTextProps(:text, :size, :colorKey) = box.props;
+    document
+      ..setTextBox(box.objectId, text: text, size: size, colorKey: colorKey)
+      ..refresh();
   }
 
   /// Sends what the open box holds, if it changed, and closes it: something else opens, or the pane closes.
@@ -249,27 +272,34 @@ class CanvasTextTool {
       return _apply();
     }
     // The box was opened again meanwhile and holds this text or newer, so it stays with the reason on the canvas.
-    _desk.takeRefused(settled.key);
+    _desk.stillOpen(settled.text);
     final saved = _boxOf(settled.key);
     if (saved == null) {
+      final typing =
+          editorHasKeyboard<CanvasTextEditor>() && !(pressing?.call() ?? false);
       _apply(() => _open = null);
-      _showAgain(open.box);
+      if (typing) {
+        _showAgain(open.box);
+      } else {
+        _desk.keep(open.box);
+        _closed();
+      }
     } else {
       _apply(() => open.saved = saved);
     }
   }
 
-  /// The box left the board while it was open. Typed text comes back after a hard reset; a box someone removed says so.
+  /// The box left the board while it was open. What was typed stays, unless the person deleted the box; a removed one says so.
   void _gone(_OpenBox open) {
     if (!identical(_open, open)) return;
     final typed = _canonical(open.box);
     _apply(() => _open = null);
+    final stays = _desk.outlives(typed, saved: open.saved!);
     if (document.wasRemoved(typed.objectId)) {
-      _desk.forget(typed.objectId);
+      _desk.gone(typed.objectId);
       engine.reportError('That text was removed while you were editing it.');
-    } else if (typed.text.isNotEmpty && !typed.says(open.saved!)) {
-      _desk.keep(typed);
     }
+    if (stays) _desk.keep(typed);
     _closed();
   }
 
@@ -329,7 +359,7 @@ class CanvasTextTool {
     final next = now.copyWith(size: size, colorKey: colorKey);
     _remember(next);
     if (pending != null) {
-      _desk.send(pending.copyWith(props: next), saved: null);
+      _desk.send(pending.copyWith(props: next), saved: pending);
       return;
     }
     unawaited(engine.ops.editText(id, next).then((_) => _apply()));

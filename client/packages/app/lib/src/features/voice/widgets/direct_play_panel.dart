@@ -97,8 +97,9 @@ class _Row extends StatelessWidget {
               variant: AppButtonVariant.ghost,
               size: AppButtonSize.sm,
               onPressed: () => unawaited(controller.recheck()),
-            )
-          else if (block == null)
+            ),
+          // Once on it stays reachable, so a blocked viewer can still turn it off.
+          if (!state.checking && (state.enabled || (!retry && block == null)))
             AppToggle(
               value: state.enabled,
               semanticLabel: 'Watch at source quality',

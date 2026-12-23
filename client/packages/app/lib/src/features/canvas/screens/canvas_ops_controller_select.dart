@@ -379,8 +379,11 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
       return null;
     }
     if (_groupDrag != null) {
+      // Of a group drag, watchers are only ever shown a dragged frame.
+      final id = _frameDrag?.frameId;
+      final box = id == null ? null : _groupDrag!.from[id];
       _cancelGroupDrag();
-      return null;
+      return id == null || box == null ? null : (id: id, box: box);
     }
     final resize = _resize;
     final drag = _drag;

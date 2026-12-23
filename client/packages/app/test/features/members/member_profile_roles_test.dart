@@ -221,6 +221,23 @@ void main() {
     expect(calls, contains('PUT /members/user-maya/roles/r-help'));
   });
 
+  testWidgets('a mouse in and out of a pill faster than its mark fades', (
+    tester,
+  ) async {
+    await _pump(tester, _maya(), manager: true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    final pill = tester.getCenter(find.text('Moderators'));
+    for (final at in [pill, Offset.zero, pill, Offset.zero, pill]) {
+      await mouse.moveTo(at);
+      await tester.pump(const Duration(milliseconds: 15));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.byIcon(AppIcons.dismiss), findsOneWidget);
+  });
+
   testWidgets('hovering a pill the manager may take away shows its cross', (
     tester,
   ) async {

@@ -72,7 +72,9 @@ class DocumentFuzzRun {
   }
 
   CanvasStrokeInput _input(String id) {
-    final kind = CanvasObjectKind.values[rng.nextInt(4)];
+    // An id is one object for good: its kind and its ink never change.
+    final held = model.known[id];
+    final kind = held?.kind ?? CanvasObjectKind.values[rng.nextInt(4)];
     final local = rng.nextInt(6) == 0;
     final seq = local ? 0 : nextSeq++;
     final z = local ? provisionalLocalZIndex : seq;
@@ -92,6 +94,13 @@ class DocumentFuzzRun {
           ..add(py);
         w = math.max(w, px);
         h = math.max(h, py);
+      }
+      if (held != null) {
+        points
+          ..clear()
+          ..addAll(held.rel);
+        w = held.w;
+        h = held.h;
       }
       return CanvasStrokeInput(
         id: id,

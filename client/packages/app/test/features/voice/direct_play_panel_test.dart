@@ -166,6 +166,27 @@ void main() {
     }
   }
 
+  for (final width in const [390.0, 1280.0]) {
+    testWidgets('a blocked viewer can still turn it off (${width.toInt()})', (
+      tester,
+    ) async {
+      final rig = Rig(reachable: false);
+      final c = await _scene(
+        tester,
+        rig,
+        width: width,
+        brightness: Brightness.light,
+        arrange: (c) => c.enable(),
+      );
+      expect(find.text('Check again'), findsOneWidget);
+      await writeSnapshot(tester, 'direct-play-on-blocked-${width.toInt()}');
+      await tester.tap(find.bySemanticsLabel('Watch at source quality'));
+      await tester.pump();
+      expect(c.current.enabled, isFalse);
+      expect(rig.enabledSaved, isFalse);
+    });
+  }
+
   testWidgets('a fall back offers a way back, in the panel', (tester) async {
     final rig = Rig()..openError = StateError('no codec');
     await _scene(

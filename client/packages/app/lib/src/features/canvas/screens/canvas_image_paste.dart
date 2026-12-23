@@ -109,8 +109,11 @@ class CanvasImagePaste {
     // A repeated Ctrl+V while one image is still uploading would place it twice.
     if (_staging || !mayPlace()) return;
     _staging = true;
+    final id = newCanvasObjectId();
+    // Now, not at the upload's end: what is picked during it stays selected.
+    document.picks.requested(id);
     try {
-      final placed = await _place(bytes, filename, at: at);
+      final placed = await _place(id, bytes, filename, at: at);
       if (placed != null && !_stopped) onPlaced(placed.id);
     } finally {
       _staging = false;
@@ -122,6 +125,7 @@ class CanvasImagePaste {
   /// applies the placed object and hands it the already-decoded bitmap
   /// directly - no second fetch and decode of what this call already holds.
   Future<api.CanvasObject?> _place(
+    String id,
     Uint8List bytes,
     String filename, {
     ui.Offset? at,
@@ -141,7 +145,7 @@ class CanvasImagePaste {
       return null;
     }
 
-    final placed = await _placeObject(decoded, attachment, at);
+    final placed = await _placeObject(id, decoded, attachment, at);
     if (placed == null) return null;
     if (_stopped) {
       decoded.dispose();
@@ -207,6 +211,7 @@ class CanvasImagePaste {
   }
 
   Future<api.CanvasObject?> _placeObject(
+    String id,
     ui.Image decoded,
     api.Attachment attachment,
     ui.Offset? at,
@@ -218,7 +223,6 @@ class CanvasImagePaste {
     final box = document.placeOnBoard(
       ui.Rect.fromCenter(center: center, width: w, height: h),
     );
-    final id = newCanvasObjectId();
     final inFrame = CanvasFrames(document).dropTarget(id, box);
     try {
       return await client.placeCanvasObject(

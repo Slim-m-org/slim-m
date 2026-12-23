@@ -180,15 +180,12 @@ class MessageRowColumn extends ConsumerWidget {
           trailing: edited,
         ),
       ),
-    if (!editing &&
-        message.content.isNotEmpty &&
-        !extras.linkPreviewsRemoved &&
-        !message.linkPreviewsRemoved)
+    if (_showsPreviews)
       LinkPreviewList(
         urls: cachedLinkPreviewUrls(message.content),
         message: message,
       ),
-    if (!editing && message.content.isNotEmpty)
+    if (_showsPreviews)
       InviteEmbedList(urls: cachedInviteUrls(message.content)),
     if (!editing && extras.embeds.isNotEmpty) EmbedList(embeds: extras.embeds),
     if (extras.viaModule case final module?) ModuleMarker(module: module),
@@ -200,6 +197,12 @@ class MessageRowColumn extends ConsumerWidget {
         unavailable: message.authorId == null,
       ),
   ];
+
+  bool get _showsPreviews =>
+      !editing &&
+      message.content.isNotEmpty &&
+      !extras.linkPreviewsRemoved &&
+      !message.linkPreviewsRemoved;
 
   Widget _editField(WidgetRef ref) {
     final progress = ref.watch(messageEditProgressProvider(message.id));

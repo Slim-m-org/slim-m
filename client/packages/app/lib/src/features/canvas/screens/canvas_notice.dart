@@ -82,9 +82,10 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
             duration: AppMotion.reduced(context, AppMotion.base),
             switchInCurve: AppMotion.entrance,
             switchOutCurve: AppMotion.exit,
-            layoutBuilder: (current, previous) => Stack(
+            layoutBuilder: (current, previous) => fadeSwitcherLayout(
+              current,
+              previous,
               alignment: Alignment.bottomCenter,
-              children: [...previous, ?current],
             ),
             child: _notice(unsaved) ?? const SizedBox.shrink(),
           ),

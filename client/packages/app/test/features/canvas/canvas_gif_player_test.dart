@@ -100,7 +100,7 @@ class _Rig {
     );
   }
 
-  void countSwaps() => document.addListener(() => swaps++);
+  void countSwaps() => document.imageFrames.addListener(() => swaps++);
 
   void dispose() {
     hydrator.dispose();
@@ -153,7 +153,7 @@ void main() {
     final rig = _Rig();
     addTearDown(rig.dispose);
     rig.arrive('a', animated: true);
-    await pollUntil(() => rig.player.plays('a'));
+    await pollUntil(() => rig.document.playingImages.contains('a'));
 
     rig.document
       ..setCamera(const Camera(x: 5000, y: 5000))
@@ -161,6 +161,7 @@ void main() {
     rig.player.sync();
 
     expect(rig.player.plays('a'), isFalse);
+    expect(rig.document.playingImages, isEmpty);
   });
 
   test('a GIF with one frame is left as a still', () async {

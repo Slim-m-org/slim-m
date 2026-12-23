@@ -253,6 +253,11 @@ class FakeSocket:
 
 
 class DeadBrowserTest(unittest.TestCase):
+    def setUp(self):
+        patched = mock.patch.object(e2e_client.e2e_evidence, "collect")
+        patched.start()
+        self.addCleanup(patched.stop)
+
     def client(self, frames):
         c = e2e_client.Client("alice", 0)
         c._ws = FakeSocket(frames)

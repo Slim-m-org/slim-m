@@ -49,6 +49,28 @@ CanvasStrokeInput _stroke(String id) => CanvasStrokeInput(
   colorKey: 'annotation',
 );
 
+/// A board read up to op 5, over a server that answers with [respond].
+CanvasSync _sync(
+  CanvasDocument document,
+  Future<http.Response> Function(http.Request request) respond,
+) => CanvasSync(
+  channelId: 'c1',
+  client: testApi(
+    respond,
+    session: api.SessionStore(
+      tokens: const api.TokenPair(
+        userId: 'me',
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        accessExpiresAt: 0,
+      ),
+    ),
+  ),
+  document: document,
+  coldFetch: () async {},
+  forgetFetchedRegion: () {},
+)..seedFromViewport(5);
+
 void main() {
   test('a gap frame during a running catch-up still fetches its op', () {
     fakeAsync((async) {
@@ -57,30 +79,13 @@ void main() {
         ..applyPlaced(_stroke('b'));
       final first = Completer<http.Response>();
       var requests = 0;
-      final api.SlimmApi client = testApi(
-        (request) {
-          final afterSeq = int.parse(request.url.queryParameters['after_seq']!);
-          if (++requests == 1) return first.future;
-          return Future.value(
-            _json(_page(afterSeq < 9 ? [_removeOp(9, 'b')] : [], 9)),
-          );
-        },
-        session: api.SessionStore(
-          tokens: const api.TokenPair(
-            userId: 'me',
-            accessToken: 'access',
-            refreshToken: 'refresh',
-            accessExpiresAt: 0,
-          ),
-        ),
-      );
-      final sync = CanvasSync(
-        channelId: 'c1',
-        client: client,
-        document: document,
-        coldFetch: () async {},
-        forgetFetchedRegion: () {},
-      )..seedFromViewport(5);
+      final sync = _sync(document, (request) {
+        final afterSeq = int.parse(request.url.queryParameters['after_seq']!);
+        if (++requests == 1) return first.future;
+        return Future.value(
+          _json(_page(afterSeq < 9 ? [_removeOp(9, 'b')] : [], 9)),
+        );
+      });
 
       unawaited(sync.catchUp());
       async.flushMicrotasks();
@@ -95,6 +100,28 @@ void main() {
         reason: 'the op behind the gap was never fetched',
       );
       expect(document.applyPlaced(_stroke('b')), isNull);
+    });
+  });
+
+  test('a clear asked for during a catch-up is fenced on what that reads', () {
+    fakeAsync((async) {
+      final page = Completer<http.Response>();
+      var requests = 0;
+      final sync = _sync(
+        CanvasDocument()..applyPlaced(_stroke('a')),
+        (_) =>
+            ++requests == 1 ? page.future : Future.value(_json(_page([], 6))),
+      );
+      unawaited(sync.catchUp());
+      async.flushMicrotasks();
+      int? fence;
+      unawaited(sync.fenceHead().then((head) => fence = head));
+      async.flushMicrotasks();
+      expect(fence, isNull);
+
+      page.complete(_json(_page([_removeOp(6, 'a')], 6)));
+      async.elapse(const Duration(seconds: 5));
+      expect(fence, 6);
     });
   });
 }

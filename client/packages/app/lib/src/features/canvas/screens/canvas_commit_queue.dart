@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../ids.dart';
 import 'canvas_forbidden_message.dart';
 import 'canvas_retry.dart';
 
@@ -241,11 +242,30 @@ class CanvasCommitQueue {
   void _confirm(CanvasCommit commit, api.CanvasObject object) {
     _retrying = false;
     onUnsaved?.call(commit.id, unsaved: false);
-    if (_closed) return;
-    if (_armedForRemoval.remove(commit.id)) {
+    final undone = _armedForRemoval.remove(commit.id);
+    if (_closed) {
+      if (undone) unawaited(_removeUndone(commit.id));
+    } else if (undone) {
       onEraseOnConfirm(commit.id);
     } else {
       onPlaced(object);
+    }
+  }
+
+  /// The removal an undo promised, sent from here once the pane that would send it has closed.
+  Future<void> _removeUndone(String id) async {
+    final opId = newCanvasOpId();
+    try {
+      await retryCanvasRequest(
+        () => client.submitCanvasOp(
+          channelId,
+          id: opId,
+          kind: 'remove',
+          objectIds: [id],
+        ),
+      );
+    } on api.ApiException catch (error, stack) {
+      api.reportFailure(api.LogTag.ui, 'send a canvas change', error, stack);
     }
   }
 

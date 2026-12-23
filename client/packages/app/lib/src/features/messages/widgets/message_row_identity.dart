@@ -160,6 +160,7 @@ class MessageTimeMark extends ConsumerWidget {
         : 'sent';
     return AnimatedSwitcher(
       duration: AppMotion.reduced(context, AppMotion.base),
+      layoutBuilder: fadeSwitcherLayout,
       child: KeyedSubtree(key: ValueKey(state), child: mark),
     );
   }

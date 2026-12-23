@@ -474,6 +474,8 @@ class SlimmDatabase extends _$SlimmDatabase {
           }
         },
         beforeOpen: (details) async {
+          // A browser's file is not encrypted, so what is deleted must not stay readable in it.
+          await customStatement('PRAGMA secure_delete = ON');
           // The ids of a send that landed or was discarded have nothing left to retry.
           await customStatement(
             'DELETE FROM pending_attachments WHERE message_id NOT IN '

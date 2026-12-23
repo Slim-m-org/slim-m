@@ -62,4 +62,51 @@ void main() {
 
     expect(container.read(armedStampProvider).content, isNull);
   });
+
+  test('of two pictures pasted in a row the second stays in hand', () async {
+    final container = await _armed();
+    final stamps = container.read(armedStampProvider.notifier);
+    final first = stamps.beginUpload();
+    final second = stamps.beginUpload();
+
+    stamps
+      ..armUploaded(const PictureStamp('first'), ticket: first)
+      ..armUploaded(const PictureStamp('second'), ticket: second);
+
+    expect(
+      container.read(armedStampProvider).content,
+      const PictureStamp('second'),
+    );
+  });
+
+  test('the second paste stays in hand when it uploads first', () async {
+    final container = await _armed();
+    final stamps = container.read(armedStampProvider.notifier);
+    final first = stamps.beginUpload();
+    final second = stamps.beginUpload();
+
+    stamps
+      ..armUploaded(const PictureStamp('second'), ticket: second)
+      ..armUploaded(const PictureStamp('first'), ticket: first);
+
+    expect(
+      container.read(armedStampProvider).content,
+      const PictureStamp('second'),
+    );
+  });
+
+  test('a paste is armed when the one after it never uploads', () async {
+    final container = await _armed();
+    final stamps = container.read(armedStampProvider.notifier);
+    final first = stamps.beginUpload();
+    // The later paste, which never uploads.
+    stamps.beginUpload();
+
+    stamps.armUploaded(const PictureStamp('first'), ticket: first);
+
+    expect(
+      container.read(armedStampProvider).content,
+      const PictureStamp('first'),
+    );
+  });
 }

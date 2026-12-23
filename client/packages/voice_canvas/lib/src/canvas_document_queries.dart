@@ -47,6 +47,15 @@ extension CanvasDocumentQueries on CanvasDocument {
     return (_strokes[slot]?.alive ?? false) ? slot : null;
   }
 
+  /// The live object [id] as it is painted, or null.
+  CanvasStroke? liveStroke(String id) {
+    final slot = _slotById[id];
+    return slot == null ? null : strokeIfAlive(slot);
+  }
+
+  /// The number the server gave the live object [id], or 0 for one it is not known to have.
+  int liveSeq(String id) => liveStroke(id)?.seq ?? 0;
+
   bool knows(String id) => _slotById.containsKey(id) || edges.knows(id);
 
   /// True if [id] names a stroke this document currently shows as alive: it
