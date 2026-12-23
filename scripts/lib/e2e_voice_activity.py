@@ -24,7 +24,8 @@ import e2e_voice_ui as ui
 import make_fake_voice
 import make_noisy_voice
 from e2e_api import Api
-from e2e_voice import _tap_label, click_into_call
+from e2e_channel_row import click_into_call
+from e2e_voice import _tap_label
 
 SENDER = "quiet"
 # Gain on the captured voice in dB, before the sender's own auto gain: a normal voice down to a soft one.

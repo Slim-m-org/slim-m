@@ -17,7 +17,8 @@ import e2e_browsers
 import e2e_labels as L
 import make_fake_voice
 from e2e_api import Api
-from e2e_voice import _click_channel_row, _tap_label
+from e2e_channel_row import _click_channel_row
+from e2e_voice import _tap_label
 
 SENDER = "quiet"
 SILENCE_SECONDS = 2.0

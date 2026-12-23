@@ -4,7 +4,7 @@
 import unittest
 from unittest import mock
 
-import e2e_voice
+import e2e_channel_row
 
 
 class _Client:
@@ -21,17 +21,17 @@ class _Client:
 
 class ChannelRowPointTest(unittest.TestCase):
     def setUp(self):
-        patcher = mock.patch.object(e2e_voice.time, "sleep")
+        patcher = mock.patch.object(e2e_channel_row.time, "sleep")
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_waits_for_a_moving_row(self):
         client = _Client([None, 120, 154, 214, 214])
-        self.assertEqual(e2e_voice.channel_row_point(client, "lounge"), (40, 214))
+        self.assertEqual(e2e_channel_row.channel_row_point(client, "lounge"), (40, 214))
 
     def test_a_missing_row_is_named(self):
         with self.assertRaisesRegex(AssertionError, "lounge"):
-            e2e_voice.channel_row_point(_Client([None]), "lounge", timeout=0.01)
+            e2e_channel_row.channel_row_point(_Client([None]), "lounge", timeout=0.01)
 
 
 if __name__ == "__main__":

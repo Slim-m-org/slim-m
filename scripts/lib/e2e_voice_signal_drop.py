@@ -14,8 +14,8 @@ import os
 import time
 
 import e2e_labels as L
-from e2e_voice import (_click_channel_row, _tap_label, channel_row_point,
-                       participants_with_mics, sfu_participants, tracks_of)
+from e2e_channel_row import _click_channel_row, channel_row_point
+from e2e_voice import _tap_label, participants_with_mics, sfu_participants, tracks_of
 
 # Milliseconds between the add-track request leaving and the socket closing.
 DELAYS_MS = [float(x) for x in

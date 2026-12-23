@@ -4,7 +4,7 @@
 import unittest
 from unittest import mock
 
-import e2e_voice
+import e2e_channel_row
 import e2e_voice_activity
 
 HOME = "http://app/#/channels/general"
@@ -31,7 +31,7 @@ class _Client:
     def ev(self, _expr):
         return self.page[0]
 
-    def find(self, label):
+    def find(self, label, exact=False):
         return next((t for t in self.page[1] if label.lower() in t.lower()), None)
 
     def settle(self, _seconds):
@@ -52,12 +52,12 @@ class ClickIntoCallTest(unittest.TestCase):
             now[0] += seconds
 
         for target, fake in (("sleep", sleep), ("time", lambda: now[0])):
-            patcher = mock.patch.object(e2e_voice.time, target, fake)
+            patcher = mock.patch.object(e2e_channel_row.time, target, fake)
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def click(self, client):
-        e2e_voice.click_into_call(client, "lounge")
+        e2e_channel_row.click_into_call(client, "lounge")
         return client.taps
 
     def test_a_click_that_hit_nothing_is_made_again(self):
@@ -67,7 +67,11 @@ class ClickIntoCallTest(unittest.TestCase):
         self.assertEqual(self.click(_Client((VOICE, ()))), 1)
 
     def test_a_connecting_screen_counts_without_a_new_address(self):
-        self.assertEqual(self.click(_Client((VOICE, ["Connecting"]), start=(VOICE, ()))), 1)
+        self.assertEqual(self.click(_Client((VOICE, ["Connecting", "Cancel"]), start=(VOICE, ()))), 1)
+
+    def test_the_rails_connection_bar_is_not_a_landed_click(self):
+        client = _Client((HOME, ["Connecting"]), (VOICE, ["Leave call"]))
+        self.assertEqual(self.click(client), 2)
 
     def test_a_page_already_in_a_call_is_clicked_once(self):
         self.assertEqual(self.click(_Client(start=(VOICE, ["Leave call"]))), 1)
@@ -76,7 +80,7 @@ class ClickIntoCallTest(unittest.TestCase):
         client = _Client()
         with self.assertRaisesRegex(AssertionError, "3 times and the call never opened"):
             self.click(client)
-        self.assertEqual(client.taps, e2e_voice.CALL_CLICKS)
+        self.assertEqual(client.taps, e2e_channel_row.CALL_CLICKS)
 
     def test_the_quiet_voice_join_clicks_again_too(self):
         client = _Client((HOME, ()), (VOICE, ["Leave call"]))
