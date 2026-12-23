@@ -316,7 +316,7 @@ impl Session {
     /// The server goes and comes, as if the bot had just been added to it.
     async fn announce(&mut self) -> anyhow::Result<()> {
         self.tell_left().await?;
-        ready::tell_server(self).await
+        ready::tell_server(self, None).await
     }
 
     pub(super) async fn tell_left(&mut self) -> anyhow::Result<()> {

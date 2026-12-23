@@ -34,16 +34,20 @@ pub(super) async fn open(session: &mut Session, shard: [u32; 2]) -> anyhow::Resu
         "_trace": [],
     });
     session.tell("READY", ready, false)?;
-    tell_server(session).await
+    tell_server(session, Some(false)).await
 }
 
 /// The server as it is now, with all that the bot sees of it.
-pub(super) async fn tell_server(session: &mut Session) -> anyhow::Result<()> {
+pub(super) async fn tell_server(
+    session: &mut Session,
+    unavailable: Option<bool>,
+) -> anyhow::Result<()> {
     let view = session.view();
     let (channels, threads) = session.places(&view, true).await?;
     session.translator.remember(&channels, &threads);
     let seen = (&*channels, &*threads);
     let mut opening = view.guild_create(session.terms.large, seen).await?;
+    opening.unavailable = unavailable;
     if session.terms.intents & slimm_discord::gateway::intent::GUILD_PRESENCES != 0 {
         let ids = opening
             .members
