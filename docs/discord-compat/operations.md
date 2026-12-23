@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-73 done, 23 partly, 149 missing.
+78 done, 28 partly, 75 missing, 64 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_my_application | `PATCH /applications/@me` | missing |
 | get_application | `GET /applications/{application_id}` | missing |
 | update_application | `PATCH /applications/{application_id}` | missing |
-| applications_get_activity_instance | `GET /applications/{application_id}/activity-instances/{instance_id}` | missing |
+| applications_get_activity_instance | `GET /applications/{application_id}/activity-instances/{instance_id}` | not planned: no Discord activities |
 | upload_application_attachment | `POST /applications/{application_id}/attachment` | missing |
 | list_application_commands | `GET /applications/{application_id}/commands` | done |
 | bulk_set_application_commands | `PUT /applications/{application_id}/commands` | done |
@@ -25,11 +25,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | missing |
 | update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | missing |
 | delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | missing |
-| get_entitlements | `GET /applications/{application_id}/entitlements` | missing |
-| create_entitlement | `POST /applications/{application_id}/entitlements` | missing |
-| get_entitlement | `GET /applications/{application_id}/entitlements/{entitlement_id}` | missing |
-| delete_entitlement | `DELETE /applications/{application_id}/entitlements/{entitlement_id}` | missing |
-| consume_entitlement | `POST /applications/{application_id}/entitlements/{entitlement_id}/consume` | missing |
+| get_entitlements | `GET /applications/{application_id}/entitlements` | not planned: no shop |
+| create_entitlement | `POST /applications/{application_id}/entitlements` | not planned: no shop |
+| get_entitlement | `GET /applications/{application_id}/entitlements/{entitlement_id}` | not planned: no shop |
+| delete_entitlement | `DELETE /applications/{application_id}/entitlements/{entitlement_id}` | not planned: no shop |
+| consume_entitlement | `POST /applications/{application_id}/entitlements/{entitlement_id}/consume` | not planned: no shop |
 | list_guild_application_commands | `GET /applications/{application_id}/guilds/{guild_id}/commands` | done |
 | bulk_set_guild_application_commands | `PUT /applications/{application_id}/guilds/{guild_id}/commands` | done |
 | create_guild_application_command | `POST /applications/{application_id}/guilds/{guild_id}/commands` | done |
@@ -39,14 +39,14 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_guild_application_command | `DELETE /applications/{application_id}/guilds/{guild_id}/commands/{command_id}` | done |
 | get_guild_application_command_permissions | `GET /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions` | partly: always unknown |
 | set_guild_application_command_permissions | `PUT /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions` | missing |
-| get_application_role_connections_metadata | `GET /applications/{application_id}/role-connections/metadata` | missing |
-| update_application_role_connections_metadata | `PUT /applications/{application_id}/role-connections/metadata` | missing |
+| get_application_role_connections_metadata | `GET /applications/{application_id}/role-connections/metadata` | not planned: no linked roles |
+| update_application_role_connections_metadata | `PUT /applications/{application_id}/role-connections/metadata` | not planned: no linked roles |
 | get_channel | `GET /channels/{channel_id}` | done |
 | update_channel | `PATCH /channels/{channel_id}` | partly: no bitrate, region or tags |
 | delete_channel | `DELETE /channels/{channel_id}` | done |
-| follow_channel | `POST /channels/{channel_id}/followers` | missing |
-| list_channel_invites | `GET /channels/{channel_id}/invites` | missing |
-| create_channel_invite | `POST /channels/{channel_id}/invites` | missing |
+| follow_channel | `POST /channels/{channel_id}/followers` | not planned: no announcement channels (50024) |
+| list_channel_invites | `GET /channels/{channel_id}/invites` | partly: needs Create Invite and Manage Roles |
+| create_channel_invite | `POST /channels/{channel_id}/invites` | partly: no temporary members, no target |
 | list_messages | `GET /channels/{channel_id}/messages` | done |
 | create_message | `POST /channels/{channel_id}/messages` | partly: no polls or stickers |
 | bulk_delete_messages | `POST /channels/{channel_id}/messages/bulk-delete` | done |
@@ -56,7 +56,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_message | `GET /channels/{channel_id}/messages/{message_id}` | done |
 | update_message | `PATCH /channels/{channel_id}/messages/{message_id}` | partly: files stay as they were sent |
 | delete_message | `DELETE /channels/{channel_id}/messages/{message_id}` | done |
-| crosspost_message | `POST /channels/{channel_id}/messages/{message_id}/crosspost` | missing |
+| crosspost_message | `POST /channels/{channel_id}/messages/{message_id}/crosspost` | not planned: no announcement channels (50024) |
 | delete_all_message_reactions | `DELETE /channels/{channel_id}/messages/{message_id}/reactions` | missing |
 | list_message_reactions_by_emoji | `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | done |
 | delete_all_message_reactions_by_emoji | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | missing |
@@ -73,8 +73,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | deprecated_delete_pin | `DELETE /channels/{channel_id}/pins/{message_id}` | done |
 | get_answer_voters | `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` | missing |
 | poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | missing |
-| add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | missing |
-| delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | missing |
+| add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | not planned: bots are in no group conversations |
+| delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | not planned: bots are in no group conversations |
 | send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
 | list_thread_members | `GET /channels/{channel_id}/thread-members` | done |
 | join_thread | `PUT /channels/{channel_id}/thread-members/@me` | done |
@@ -82,20 +82,20 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_thread_member | `GET /channels/{channel_id}/thread-members/{user_id}` | done |
 | add_thread_member | `PUT /channels/{channel_id}/thread-members/{user_id}` | done |
 | delete_thread_member | `DELETE /channels/{channel_id}/thread-members/{user_id}` | done |
-| create_thread | `POST /channels/{channel_id}/threads` | partly: no tags; private ones are channels |
+| create_thread | `POST /channels/{channel_id}/threads` | partly: no tags; a private one needs Manage Channels and Manage Roles |
 | list_private_archived_threads | `GET /channels/{channel_id}/threads/archived/private` | done |
 | list_public_archived_threads | `GET /channels/{channel_id}/threads/archived/public` | done |
 | thread_search | `GET /channels/{channel_id}/threads/search` | missing |
 | trigger_typing_indicator | `POST /channels/{channel_id}/typing` | done |
 | list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | done |
-| update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | missing |
+| update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | partly: is the channel's topic, needs Manage Channels |
 | list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | missing |
 | create_webhook | `POST /channels/{channel_id}/webhooks` | missing |
 | get_gateway | `GET /gateway` | done |
 | get_bot_gateway | `GET /gateway/bot` | done |
-| get_guild_template | `GET /guilds/templates/{code}` | missing |
+| get_guild_template | `GET /guilds/templates/{code}` | not planned: no server templates; the list is empty |
 | get_guild | `GET /guilds/{guild_id}` | done |
-| update_guild | `PATCH /guilds/{guild_id}` | missing |
+| update_guild | `PATCH /guilds/{guild_id}` | partly: name, description, icon, banner, welcome channel, quiet room |
 | list_guild_audit_log_entries | `GET /guilds/{guild_id}/audit-logs` | missing |
 | list_auto_moderation_rules | `GET /guilds/{guild_id}/auto-moderation/rules` | missing |
 | create_auto_moderation_rule | `POST /guilds/{guild_id}/auto-moderation/rules` | missing |
@@ -115,10 +115,10 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_emoji | `GET /guilds/{guild_id}/emojis/{emoji_id}` | done |
 | update_guild_emoji | `PATCH /guilds/{guild_id}/emojis/{emoji_id}` | missing |
 | delete_guild_emoji | `DELETE /guilds/{guild_id}/emojis/{emoji_id}` | missing |
-| update_guild_incident_actions | `PUT /guilds/{guild_id}/incident-actions` | missing |
+| update_guild_incident_actions | `PUT /guilds/{guild_id}/incident-actions` | not planned: joins are paused by people, not for a time |
 | list_guild_integrations | `GET /guilds/{guild_id}/integrations` | missing |
 | delete_guild_integration | `DELETE /guilds/{guild_id}/integrations/{integration_id}` | missing |
-| list_guild_invites | `GET /guilds/{guild_id}/invites` | missing |
+| list_guild_invites | `GET /guilds/{guild_id}/invites` | partly: needs Create Invite and Manage Roles |
 | list_guild_members | `GET /guilds/{guild_id}/members` | done |
 | update_my_guild_member | `PATCH /guilds/{guild_id}/members/@me` | partly: the name, not the pictures |
 | search_guild_members | `GET /guilds/{guild_id}/members/search` | done |
@@ -129,17 +129,17 @@ Every operation Discord's published description offers to a bot token, and what 
 | add_guild_member_role | `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
 | delete_guild_member_role | `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
 | guild_search | `GET /guilds/{guild_id}/messages/search` | missing |
-| get_guild_new_member_welcome | `GET /guilds/{guild_id}/new-member-welcome` | missing |
-| get_guilds_onboarding | `GET /guilds/{guild_id}/onboarding` | missing |
-| put_guilds_onboarding | `PUT /guilds/{guild_id}/onboarding` | missing |
+| get_guild_new_member_welcome | `GET /guilds/{guild_id}/new-member-welcome` | not planned: no onboarding; it reads as switched off |
+| get_guilds_onboarding | `GET /guilds/{guild_id}/onboarding` | not planned: no onboarding; it reads as switched off |
+| put_guilds_onboarding | `PUT /guilds/{guild_id}/onboarding` | not planned: no onboarding; it reads as switched off |
 | get_guild_member_permissions | `GET /guilds/{guild_id}/permissions/member/{user_id}` | missing |
 | get_guild_role_permissions | `GET /guilds/{guild_id}/permissions/role/{role_id}` | missing |
-| get_guild_preview | `GET /guilds/{guild_id}/preview` | missing |
+| get_guild_preview | `GET /guilds/{guild_id}/preview` | done |
 | preview_prune_guild | `GET /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
 | prune_guild | `POST /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
-| list_guild_voice_regions | `GET /guilds/{guild_id}/regions` | missing |
-| get_guild_join_requests | `GET /guilds/{guild_id}/requests` | missing |
-| action_guild_join_request | `PATCH /guilds/{guild_id}/requests/{request_id}` | missing |
+| list_guild_voice_regions | `GET /guilds/{guild_id}/regions` | done |
+| get_guild_join_requests | `GET /guilds/{guild_id}/requests` | not planned: who waits to be let in is for people to decide |
+| action_guild_join_request | `PATCH /guilds/{guild_id}/requests/{request_id}` | not planned: who waits to be let in is for people to decide |
 | list_guild_roles | `GET /guilds/{guild_id}/roles` | done |
 | create_guild_role | `POST /guilds/{guild_id}/roles` | partly: ten colours, no icon |
 | bulk_update_guild_roles | `PATCH /guilds/{guild_id}/roles` | done |
@@ -168,65 +168,65 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_sticker | `GET /guilds/{guild_id}/stickers/{sticker_id}` | missing |
 | update_guild_sticker | `PATCH /guilds/{guild_id}/stickers/{sticker_id}` | missing |
 | delete_guild_sticker | `DELETE /guilds/{guild_id}/stickers/{sticker_id}` | missing |
-| list_guild_templates | `GET /guilds/{guild_id}/templates` | missing |
-| create_guild_template | `POST /guilds/{guild_id}/templates` | missing |
-| sync_guild_template | `PUT /guilds/{guild_id}/templates/{code}` | missing |
-| update_guild_template | `PATCH /guilds/{guild_id}/templates/{code}` | missing |
-| delete_guild_template | `DELETE /guilds/{guild_id}/templates/{code}` | missing |
+| list_guild_templates | `GET /guilds/{guild_id}/templates` | not planned: no server templates; the list is empty |
+| create_guild_template | `POST /guilds/{guild_id}/templates` | not planned: no server templates; the list is empty |
+| sync_guild_template | `PUT /guilds/{guild_id}/templates/{code}` | not planned: no server templates; the list is empty |
+| update_guild_template | `PATCH /guilds/{guild_id}/templates/{code}` | not planned: no server templates; the list is empty |
+| delete_guild_template | `DELETE /guilds/{guild_id}/templates/{code}` | not planned: no server templates; the list is empty |
 | get_active_guild_threads | `GET /guilds/{guild_id}/threads/active` | done |
-| get_guild_vanity_url | `GET /guilds/{guild_id}/vanity-url` | missing |
+| get_guild_vanity_url | `GET /guilds/{guild_id}/vanity-url` | not planned: no vanity address; it reads as none |
 | get_self_voice_state | `GET /guilds/{guild_id}/voice-states/@me` | done |
 | update_self_voice_state | `PATCH /guilds/{guild_id}/voice-states/@me` | partly: no stages, so always refused |
 | get_voice_state | `GET /guilds/{guild_id}/voice-states/{user_id}` | done |
 | update_voice_state | `PATCH /guilds/{guild_id}/voice-states/{user_id}` | partly: no stages, so always refused |
 | get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | missing |
-| get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | missing |
-| update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | missing |
-| get_guild_widget_settings | `GET /guilds/{guild_id}/widget` | missing |
-| update_guild_widget_settings | `PATCH /guilds/{guild_id}/widget` | missing |
-| get_guild_widget | `GET /guilds/{guild_id}/widget.json` | missing |
-| get_guild_widget_png | `GET /guilds/{guild_id}/widget.png` | missing |
+| get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | not planned: no welcome screen (10069) |
+| update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | not planned: no welcome screen (10069) |
+| get_guild_widget_settings | `GET /guilds/{guild_id}/widget` | not planned: no widget; it reads as switched off (50004) |
+| update_guild_widget_settings | `PATCH /guilds/{guild_id}/widget` | not planned: no widget; it reads as switched off (50004) |
+| get_guild_widget | `GET /guilds/{guild_id}/widget.json` | not planned: no widget; it reads as switched off (50004) |
+| get_guild_widget_png | `GET /guilds/{guild_id}/widget.png` | not planned: no widget; it reads as switched off (50004) |
 | create_interaction_response | `POST /interactions/{interaction_id}/{interaction_token}/callback` | done |
-| invite_resolve | `GET /invites/{code}` | missing |
-| invite_revoke | `DELETE /invites/{code}` | missing |
-| get_invite_target_users | `GET /invites/{code}/target-users` | missing |
-| update_invite_target_users | `PUT /invites/{code}/target-users` | missing |
-| bulk_add_invite_target_users | `POST /invites/{code}/target-users/bulk-add` | missing |
-| bulk_remove_invite_target_users | `POST /invites/{code}/target-users/bulk-delete` | missing |
-| get_invite_target_users_job_status | `GET /invites/{code}/target-users/job-status` | missing |
-| add_invite_target_user | `PUT /invites/{code}/target-users/{user_id}` | missing |
-| remove_invite_target_user | `DELETE /invites/{code}/target-users/{user_id}` | missing |
-| create_or_join_lobby | `PUT /lobbies` | missing |
-| create_lobby | `POST /lobbies` | missing |
-| get_lobby | `GET /lobbies/{lobby_id}` | missing |
-| edit_lobby | `PATCH /lobbies/{lobby_id}` | missing |
-| delete_lobby | `DELETE /lobbies/{lobby_id}` | missing |
-| edit_lobby_channel_link | `PATCH /lobbies/{lobby_id}/channel-linking` | missing |
-| leave_lobby | `DELETE /lobbies/{lobby_id}/members/@me` | missing |
-| create_linked_lobby_guild_invite_for_self | `POST /lobbies/{lobby_id}/members/@me/invites` | missing |
-| bulk_update_lobby_members | `POST /lobbies/{lobby_id}/members/bulk` | missing |
-| add_lobby_member | `PUT /lobbies/{lobby_id}/members/{user_id}` | missing |
-| delete_lobby_member | `DELETE /lobbies/{lobby_id}/members/{user_id}` | missing |
-| create_linked_lobby_guild_invite_for_user | `POST /lobbies/{lobby_id}/members/{user_id}/invites` | missing |
-| get_lobby_messages | `GET /lobbies/{lobby_id}/messages` | missing |
-| create_lobby_message | `POST /lobbies/{lobby_id}/messages` | missing |
-| update_lobby_message_external_moderation_metadata | `PUT /lobbies/{lobby_id}/messages/{message_id}/moderation-metadata` | missing |
+| invite_resolve | `GET /invites/{code}` | done |
+| invite_revoke | `DELETE /invites/{code}` | done |
+| get_invite_target_users | `GET /invites/{code}/target-users` | not planned: an invite is for whoever has its code |
+| update_invite_target_users | `PUT /invites/{code}/target-users` | not planned: an invite is for whoever has its code |
+| bulk_add_invite_target_users | `POST /invites/{code}/target-users/bulk-add` | not planned: an invite is for whoever has its code |
+| bulk_remove_invite_target_users | `POST /invites/{code}/target-users/bulk-delete` | not planned: an invite is for whoever has its code |
+| get_invite_target_users_job_status | `GET /invites/{code}/target-users/job-status` | not planned: an invite is for whoever has its code |
+| add_invite_target_user | `PUT /invites/{code}/target-users/{user_id}` | not planned: an invite is for whoever has its code |
+| remove_invite_target_user | `DELETE /invites/{code}/target-users/{user_id}` | not planned: an invite is for whoever has its code |
+| create_or_join_lobby | `PUT /lobbies` | not planned: Discord's own service for games |
+| create_lobby | `POST /lobbies` | not planned: Discord's own service for games |
+| get_lobby | `GET /lobbies/{lobby_id}` | not planned: Discord's own service for games |
+| edit_lobby | `PATCH /lobbies/{lobby_id}` | not planned: Discord's own service for games |
+| delete_lobby | `DELETE /lobbies/{lobby_id}` | not planned: Discord's own service for games |
+| edit_lobby_channel_link | `PATCH /lobbies/{lobby_id}/channel-linking` | not planned: Discord's own service for games |
+| leave_lobby | `DELETE /lobbies/{lobby_id}/members/@me` | not planned: Discord's own service for games |
+| create_linked_lobby_guild_invite_for_self | `POST /lobbies/{lobby_id}/members/@me/invites` | not planned: Discord's own service for games |
+| bulk_update_lobby_members | `POST /lobbies/{lobby_id}/members/bulk` | not planned: Discord's own service for games |
+| add_lobby_member | `PUT /lobbies/{lobby_id}/members/{user_id}` | not planned: Discord's own service for games |
+| delete_lobby_member | `DELETE /lobbies/{lobby_id}/members/{user_id}` | not planned: Discord's own service for games |
+| create_linked_lobby_guild_invite_for_user | `POST /lobbies/{lobby_id}/members/{user_id}/invites` | not planned: Discord's own service for games |
+| get_lobby_messages | `GET /lobbies/{lobby_id}/messages` | not planned: Discord's own service for games |
+| create_lobby_message | `POST /lobbies/{lobby_id}/messages` | not planned: Discord's own service for games |
+| update_lobby_message_external_moderation_metadata | `PUT /lobbies/{lobby_id}/messages/{message_id}/moderation-metadata` | not planned: Discord's own service for games |
 | get_my_oauth2_authorization | `GET /oauth2/@me` | missing |
 | get_my_oauth2_application | `GET /oauth2/applications/@me` | done |
 | get_public_keys | `GET /oauth2/keys` | missing |
 | get_openid_connect_userinfo | `GET /oauth2/userinfo` | missing |
-| update_user_message_external_moderation_metadata | `PUT /partner-sdk/dms/{user_id_1}/{user_id_2}/messages/{message_id}/moderation-metadata` | missing |
-| partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge` | missing |
-| bot_partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge/bot` | missing |
-| partner_sdk_token | `POST /partner-sdk/token` | missing |
-| bot_partner_sdk_token | `POST /partner-sdk/token/bot` | missing |
-| get_sku_subscriptions | `GET /skus/{sku_id}/subscriptions` | missing |
-| get_sku_subscription | `GET /skus/{sku_id}/subscriptions/{subscription_id}` | missing |
+| update_user_message_external_moderation_metadata | `PUT /partner-sdk/dms/{user_id_1}/{user_id_2}/messages/{message_id}/moderation-metadata` | not planned: Discord's own service for games |
+| partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge` | not planned: Discord's own service for games |
+| bot_partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge/bot` | not planned: Discord's own service for games |
+| partner_sdk_token | `POST /partner-sdk/token` | not planned: Discord's own service for games |
+| bot_partner_sdk_token | `POST /partner-sdk/token/bot` | not planned: Discord's own service for games |
+| get_sku_subscriptions | `GET /skus/{sku_id}/subscriptions` | not planned: no shop |
+| get_sku_subscription | `GET /skus/{sku_id}/subscriptions/{subscription_id}` | not planned: no shop |
 | get_soundboard_default_sounds | `GET /soundboard-default-sounds` | missing |
-| create_stage_instance | `POST /stage-instances` | missing |
-| get_stage_instance | `GET /stage-instances/{channel_id}` | missing |
-| update_stage_instance | `PATCH /stage-instances/{channel_id}` | missing |
-| delete_stage_instance | `DELETE /stage-instances/{channel_id}` | missing |
+| create_stage_instance | `POST /stage-instances` | not planned: no stages (50024, or 10067 for one that runs) |
+| get_stage_instance | `GET /stage-instances/{channel_id}` | not planned: no stages (50024, or 10067 for one that runs) |
+| update_stage_instance | `PATCH /stage-instances/{channel_id}` | not planned: no stages (50024, or 10067 for one that runs) |
+| delete_stage_instance | `DELETE /stage-instances/{channel_id}` | not planned: no stages (50024, or 10067 for one that runs) |
 | list_sticker_packs | `GET /sticker-packs` | missing |
 | get_sticker_pack | `GET /sticker-packs/{pack_id}` | missing |
 | get_sticker | `GET /stickers/{sticker_id}` | missing |
@@ -237,7 +237,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_my_guilds | `GET /users/@me/guilds` | done |
 | leave_guild | `DELETE /users/@me/guilds/{guild_id}` | missing |
 | get_user | `GET /users/{user_id}` | done |
-| list_voice_regions | `GET /voice/regions` | missing |
+| list_voice_regions | `GET /voice/regions` | done |
 | get_webhook | `GET /webhooks/{webhook_id}` | missing |
 | update_webhook | `PATCH /webhooks/{webhook_id}` | missing |
 | delete_webhook | `DELETE /webhooks/{webhook_id}` | missing |
@@ -284,12 +284,21 @@ Every operation Discord's published description offers to a bot token, and what 
 - **The last channel** cannot be deleted (50074).
 - **An empty category** is shown to a bot that manages channels, as to a person who does. Others see a category once they see a channel in it.
 - **Threads hang off a message**, as people know them here. One that a bot starts without a message posts its name first and hangs off that. In a forum the title stands above the text of the first message; bots read back the text they sent.
-- **A thread's name** is shown to bots only, for people see the message. A thread that a person started is called "Thread".
-- **A private thread is a channel of its own** beside the one it belongs to, which only the people in it see. Making one therefore needs Manage Channels and Manage Roles. Somebody who is let in but does not see the channel it belongs to is shown a text channel. Administrators see it without being in it, and it stays when the channel it belongs to is deleted. Its messages are not counted.
-- **Who may be added to a thread.** To a public one everybody who sees its channel. To a private one, as with overwrites, only people below the bot's highest role (50013), or somebody who sees it anyway.
+- **The name of a public thread** is shown to bots only, for people see the message. A thread that a person started is called "Thread".
+- **A private thread** is seen by the people in it and by whoever manages channels in the channel it belongs to, and there is nothing in it that they could not do in that channel. People find it as a channel of that name in the list. Making one needs Send Messages, Manage Channels and Manage Roles for now, where Discord asks for less (see "Private threads" in design.md). It goes with the channel it belongs to, and whoever loses sight of that channel loses the thread. A bot that mentions somebody in it brings them in, a role that is mentioned brings nobody.
+- **Who may be added to a thread:** everybody who sees the channel it belongs to; others are refused (50001).
 - **Threads are never put away by themselves.** The time for it is kept and shown, and a bot may put one away, which only bots notice. A new message takes it out again.
 - **Manage Threads is Manage Channels**, so whoever holds one holds the other. A locked thread takes messages only from those.
 - **Slow mode** exists in private threads. A public thread has that of its channel, and asking for its own is left out.
 - **Whoever writes in a thread is in it**, but THREAD_MEMBERS_UPDATE is sent only when somebody is added, joins, leaves or is taken out by the calls for it.
 - **A thread whose first message is deleted** is no longer shown to bots.
 - **An announcement thread** cannot be made (50024), because there are no announcement channels.
+- **An invite** lets people into the whole server, and the channel it was made for is only remembered. A bot that does not see that channel is shown the invite without it. `temporary` is always false.
+- **Who sees which invites.** A code lets somebody in, so all of them are shown only to a bot that may both create invites and manage roles; Discord asks for Manage Server. Other bots are refused the lists (50013), hear nothing of invites that others made, and are told of an unknown invite (10006) when they delete one. A code that grants a role above the bot's reach is hidden from it even then.
+- **The same invite again** is given only when it neither ends nor runs out of uses. Any other is new, as with `unique`.
+- **INVITE_DELETE** is sent when somebody ends an invite and when its last use is taken, then before GUILD_MEMBER_ADD. When its time is over, or when many end together because their maker was removed, nothing is sent; the lists leave them out.
+- **Server settings a bot can change:** the name, the description, the icon, the banner, the channel people are welcomed in (`system_channel_id`, with the flag that switches the welcome off), and the quiet room with its wait. Everything else can only be sent back as it is; another value is an error that names the field. Whether people are welcomed at all is a setting of its own here, so taking the channel away switches it off.
+- **The region** is one, "this-server".
+- **A voice channel's status** is the topic of that channel here. It takes Manage Channels, and it stays when the call ends.
+- **AutoMod rules cannot be answered from anything slim-m has.** There are no word filters and nothing else that reads messages before they are shown: moderation here is people, reports and blocks, by decision. A bot that keeps its own word list works, since it deletes what it finds. Rules would need a filter of slim-m's own first, which is a product decision and not one of this API.
+- **"Not planned"** in the table is what slim-m will not have. A bot gets the answer named there, or the one for an unknown address (404 with code 0).

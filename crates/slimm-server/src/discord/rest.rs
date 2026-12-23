@@ -29,13 +29,14 @@ mod guild;
 mod guild_edit;
 mod guild_facts;
 mod interactions;
+mod invites;
 mod kicks;
 mod limits;
-mod invites;
 mod member_edit;
 mod member_roles;
 mod members;
 mod messages;
+mod not_here;
 mod overwrites;
 mod pins;
 mod reactions;
@@ -63,15 +64,16 @@ fn area() -> Router<Discord> {
         .merge(followups::routes())
         .merge(gateway_info::routes())
         .merge(guild::routes())
-        .merge(interactions::routes())
         .merge(guild_edit::routes())
         .merge(guild_facts::routes())
+        .merge(interactions::routes())
+        .merge(invites::routes())
         .merge(kicks::routes())
         .merge(member_edit::routes())
         .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
-        .merge(invites::routes())
+        .merge(not_here::routes())
         .merge(overwrites::routes())
         .merge(pins::routes())
         .merge(reactions::routes())
