@@ -93,6 +93,8 @@ class Bot:
 
     def stop(self):
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
+        # The run ends once its container is gone, and the next round needs the name.
+        self.process.wait(timeout=60)
 
 
 def main():
