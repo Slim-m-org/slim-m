@@ -16,6 +16,7 @@ use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
 
+use super::line_ends::LineEnds;
 use crate::discord::Discord;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
@@ -99,7 +100,7 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
     let limits = SizeLimit::new()
         .whole_stream(files.saturating_add(FORM_EXTRA))
         .for_field(BODY_FIELD, JSON_MAX as u64);
-    let stream = one_at_a_time(request.into_body());
+    let stream = pieces(request.into_body(), &boundary);
     let limits = Constraints::new().size_limit(limits);
     let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
     let (mut body, mut files) = (None, Vec::new());
@@ -140,7 +141,7 @@ pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -
     };
     let limits = SizeLimit::new().whole_stream(FORM_EXTRA);
     let limits = Constraints::new().size_limit(limits);
-    let stream = one_at_a_time(request.into_body());
+    let stream = pieces(request.into_body(), &boundary);
     let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
     while let Some(part) = form.next_field().await.map_err(broken_form)? {
         if part.name() == Some(BODY_FIELD) {
@@ -148,6 +149,15 @@ pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -
         }
     }
     Ok(T::default())
+}
+
+/// A form as its reader takes it.
+fn pieces(
+    body: Body,
+    boundary: &str,
+) -> impl Stream<Item = Result<Bytes, axum::Error>> + Send + 'static {
+    let mut ends = LineEnds::new(boundary);
+    one_at_a_time(body).map(move |piece| piece.map(|piece| ends.pass(piece)))
 }
 
 /// The form's reader takes whatever is ready before it looks at any of it, so a fast sender
