@@ -12,10 +12,11 @@ use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
 use super::book::Book;
+use super::files::LONGEST_REST;
 use super::rights::Rights;
 use crate::ids::RoleId;
 use crate::state::AppState;
-use crate::store::discord_import::Note;
+use crate::store::discord_import::{Note, NumberTwice};
 
 /// How the copy looks for messages it missed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +78,10 @@ pub(super) enum Stop {
 
 impl From<anyhow::Error> for Stop {
     fn from(err: anyhow::Error) -> Self {
+        // Trying again cannot help here.
+        if let Some(twice) = err.downcast_ref::<NumberTwice>() {
+            return Self::Later(twice.to_string());
+        }
         tracing::error!(error = %err, "a Discord import stopped on an error of this server");
         Self::Here
     }
@@ -150,7 +155,9 @@ impl Job {
                     tokio::time::sleep(wait).await;
                     wait *= 2;
                 }
-                Err(ReadError::Busy(wait)) => tokio::time::sleep(wait).await,
+                Err(ReadError::Busy(wait)) if wait <= LONGEST_REST => {
+                    tokio::time::sleep(wait).await;
+                }
                 answer => return answer,
             }
         }

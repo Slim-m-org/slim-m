@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use super::{Added, Fake};
-use crate::seed::{iso, mix, ms_of, snowflake};
+use crate::seed::{iso, mix, ms_of};
 use crate::world::{Chan, Form};
 
 pub const READ_MESSAGE_HISTORY: u64 = 1 << 16;
@@ -208,10 +208,9 @@ impl Fake {
 
     /// Makes an empty text channel, or with `None` a category.
     pub fn add_channel(&self, category: Option<u64>, name: &str, rules: &[Overwrite]) -> u64 {
-        let ms = crate::cdn::now_secs() * 1000;
         let mut changes = self.changes();
         let at = changes.threads.len() as u64;
-        let id = snowflake(ms, mix(&[4242, at]));
+        let id = self.new_number(self.now_ms());
         changes.threads.push(Opened {
             chan: Chan {
                 id,
@@ -234,9 +233,8 @@ impl Fake {
 
     /// Opens a thread on a message, or without one as a post of a forum is.
     pub fn open_thread(&self, parent: u64, on: Option<u64>, name: &str) -> u64 {
-        let ms = crate::cdn::now_secs() * 1000;
         let mut changes = self.changes();
-        let id = on.unwrap_or_else(|| snowflake(ms, mix(&[parent, changes.threads.len() as u64])));
+        let id = on.unwrap_or_else(|| self.new_number(self.now_ms()));
         changes.threads.push(Opened {
             chan: Chan {
                 id,

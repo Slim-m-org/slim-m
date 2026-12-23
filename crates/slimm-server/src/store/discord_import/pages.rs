@@ -208,9 +208,9 @@ pub(super) async fn insert_messages(
         .iter()
         .map(|row| row.try_get("id"))
         .collect::<Result<_, _>>()?;
-    let skipped = placed.iter().map(|(_, message, _)| message.id);
-    let skipped: Vec<Uuid> = skipped.filter(|id| !added.contains(id)).collect();
-    must_be_here(conn, &skipped).await?;
+    let skipped = placed.iter().map(|(_, message, _)| *message);
+    let skipped: Vec<_> = skipped.filter(|m| !added.contains(&m.id)).collect();
+    must_be_here(conn, target.channel_id, &skipped).await?;
     let kept: Vec<&PlacedMessage> = placed
         .iter()
         .map(|(_, message, _)| *message)
@@ -228,20 +228,46 @@ pub(super) async fn insert_messages(
     Ok(added.len())
 }
 
+/// Discord gave a message a number that a message in another channel has. It never should.
+#[derive(Debug)]
+pub(crate) struct NumberTwice(Snowflake);
+
+impl std::error::Error for NumberTwice {}
+
+impl std::fmt::Display for NumberTwice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self(number) = self;
+        write!(f, "Discord shows message {number} in two channels")
+    }
+}
+
 /// A message is passed over only because it is here already. One whose place was taken would be lost without a word,
 /// so its page is given back and tried again.
-async fn must_be_here(conn: &mut SqliteConnection, messages: &[Uuid]) -> anyhow::Result<()> {
+async fn must_be_here(
+    conn: &mut SqliteConnection,
+    channel: ChannelId,
+    messages: &[&PlacedMessage],
+) -> anyhow::Result<()> {
     if messages.is_empty() {
         return Ok(());
     }
-    let mut query = QueryBuilder::new("SELECT COUNT(*) FROM messages WHERE id IN (");
+    let mut query = QueryBuilder::new("SELECT id, channel_id FROM messages WHERE id IN (");
     let mut list = query.separated(", ");
-    for id in messages {
-        list.push_bind(*id);
+    for message in messages {
+        list.push_bind(message.id);
     }
     query.push(")");
-    let here: i64 = query.build_query_scalar().fetch_one(conn).await?;
-    let lost = messages.len() as i64 - here;
+    let here: HashMap<Uuid, ChannelId> = query
+        .build_query_as()
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect();
+    let is_elsewhere = |m: &&&PlacedMessage| here.get(&m.id).is_some_and(|at| *at != channel);
+    if let Some(message) = messages.iter().find(is_elsewhere) {
+        return Err(NumberTwice(message.snowflake).into());
+    }
+    let lost = messages.len() - here.len();
     anyhow::ensure!(lost == 0, "the places of {lost} copied messages are taken");
     Ok(())
 }

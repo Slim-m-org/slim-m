@@ -165,7 +165,9 @@ class Comparison:
             if not is_line:
                 self.examples.setdefault("too many", (channel, id_, here))
         ids.reverse()
-        in_order = [i for i in order if i in there] == [i for i in ids if i in rows]
+        shown = [i for i in order if i in there]
+        in_order = shown == [i for i in ids if i in rows]
+        self.total["out_of_order"] += sum(a > b for a, b in zip(shown, shown[1:]))
         self.total["channels_in_wrong_order"] += not in_order
 
 
@@ -184,7 +186,7 @@ def main():
     print(json.dumps({**seen.total, "fields_that_differ": seen.fields}, indent=1))
     for field, example in seen.examples.items():
         print(field, repr(example)[:1500])
-    wrong = ("missing", "doubled", "too_many", "channels_in_wrong_order", "channels_not_here")
+    wrong = ("missing", "doubled", "too_many", "out_of_order", "channels_in_wrong_order", "channels_not_here")
     sys.exit(bool(seen.fields) or any(seen.total[w] for w in wrong))
 
 

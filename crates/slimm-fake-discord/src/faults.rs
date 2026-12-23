@@ -26,8 +26,10 @@ pub struct Plan {
     pub gone_files: HashSet<u64>,
     /// The file store refuses with 429 when more than this many are fetched at once; 0 never.
     pub files_at_once: u64,
-    /// The file store refuses everything, and asks for no wait.
+    /// The file store refuses everything.
     pub no_files: bool,
+    /// For how many seconds it says so.
+    pub no_files_for: u64,
     /// The bot's token stopped working.
     pub token_revoked: bool,
     /// Searching answers "not indexed yet", as a new server does.
@@ -97,7 +99,8 @@ impl Faults {
     pub async fn file_turn(&self) -> Result<FileTurn<'_>, Box<Response>> {
         let (limit, is_shut) = self.read(|plan| (plan.files_at_once, plan.no_files));
         if is_shut {
-            let wait = [(header::RETRY_AFTER, "0")];
+            let seconds = self.read(|plan| plan.no_files_for);
+            let wait = [(header::RETRY_AFTER, seconds.to_string())];
             return Err(Box::new(
                 (StatusCode::TOO_MANY_REQUESTS, wait).into_response(),
             ));

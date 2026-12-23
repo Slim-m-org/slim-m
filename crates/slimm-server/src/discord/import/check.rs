@@ -247,7 +247,7 @@ impl Pass<'_> {
             .note_uneven_discord_messages(&self.job.key, self.channel.snowflake, &read.uneven)
             .await?;
         let ids: Vec<Uuid> = read.messages.iter().map(|m| m.id).collect();
-        let held = store.held_discord_messages(&ids).await?;
+        let held = store.held_discord_messages(self.channel_id, &ids).await?;
         let known = walk::accounts(self.job, &read.messages);
         let new: Vec<_> = read
             .people
@@ -394,13 +394,38 @@ impl Pass<'_> {
         let place = (self.channel.snowflake, self.channel_id);
         let _turn = self.job.writing.lock().await;
         let store = &self.job.state.store;
-        let added = store
-            .fill_discord_hole(&self.job.key, place, (below, self.above), &missing)
-            .await?;
+        // Discord has nothing newer that is here, and no number is left under the live ones.
+        let is_newest = self.roof == i64::MAX
+            && below.is_some_and(|below| below + missing.len() as i64 >= self.above);
+        let added = match is_newest {
+            true => self.append(place, missing.clone()).await?,
+            false => {
+                store
+                    .fill_discord_hole(&self.job.key, place, (below, self.above), &missing)
+                    .await?
+            }
+        };
         self.repairs.added += added;
         self.repairs.unplaced += missing.len() - added;
         self.job.new_files.notify_waiters();
         Ok(())
+    }
+
+    /// What was said last goes after everything that is here, `missing` being newest first.
+    async fn append(
+        &self,
+        place: (Snowflake, ChannelId),
+        mut missing: Vec<(PlacedMessage, Option<UserId>)>,
+    ) -> anyhow::Result<usize> {
+        missing.reverse();
+        let mut added = 0;
+        for some in missing.chunks(walk::PAGE) {
+            let store = &self.job.state.store;
+            added += store
+                .append_discord_messages(&self.job.key, place, some, None)
+                .await?;
+        }
+        Ok(added)
     }
 
     /// What is here between two neighbours of Discord's was deleted there meanwhile.

@@ -7,6 +7,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
+use super::caught_up::note_caught_up;
 use super::counts::{Uneven, write_uneven};
 use super::pages::{PlacedMessage, Target, insert_messages};
 use super::places::{between, not_before};
@@ -38,6 +39,7 @@ pub(crate) struct Below {
 impl Store {
     pub(crate) async fn held_discord_messages(
         &self,
+        channel: ChannelId,
         ids: &[Uuid],
     ) -> anyhow::Result<HashMap<Uuid, Held>> {
         if ids.is_empty() {
@@ -49,8 +51,9 @@ impl Store {
                 AND NOT EXISTS (SELECT 1 FROM discord_import_files f WHERE f.message_id = m.id)
                 AND NOT EXISTS (SELECT 1 FROM message_embeds e WHERE e.message_id = m.id)
                 AND NOT EXISTS (SELECT 1 FROM message_components c WHERE c.message_id = m.id) AS is_blank
-               FROM messages m WHERE id IN (",
+               FROM messages m WHERE channel_id = ",
         );
+        query.push_bind(channel).push(" AND id IN (");
         let mut list = query.separated(", ");
         for id in ids {
             list.push_bind(*id);
@@ -68,31 +71,6 @@ impl Store {
                 Ok((row.try_get("id")?, held))
             })
             .collect()
-    }
-
-    /// Which of these are neither here nor known to be left out. One deleted here still is here.
-    pub(crate) async fn lost_discord_messages(
-        &self,
-        key: &[u8; 32],
-        channel: Snowflake,
-        messages: &[Snowflake],
-    ) -> anyhow::Result<Vec<Snowflake>> {
-        let mut lost = Vec::new();
-        for some in messages.chunks(FILLED_AT_ONCE) {
-            let mut query = QueryBuilder::new("SELECT column1 FROM (");
-            query.push_values(some, |mut row, message| {
-                row.push_bind(to_column(*message))
-                    .push_bind(message.imported_uuid(Kind::Message, key));
-            });
-            query.push(
-                ") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2)
-                    AND NOT EXISTS (SELECT 1 FROM discord_count_offsets WHERE item = column1 AND channel = ",
-            );
-            query.push_bind(to_column(channel)).push(")");
-            let found: Vec<i64> = query.build_query_scalar().fetch_all(&self.pool).await?;
-            lost.extend(found.into_iter().map(|id| Snowflake(id as u64)));
-        }
-        Ok(lost)
     }
 
     /// Live messages with a number between these two, both left out.
@@ -225,6 +203,9 @@ impl Store {
             channel: channel.0,
             channel_id: channel.1,
         };
+        let shown = placed.iter().filter(|(_, m, _)| !m.is_made_up());
+        let shown: Vec<_> = shown.map(|(_, m, _)| m.snowflake).collect();
+        note_caught_up(&mut tx, channel.0, &shown).await?;
         let read_to = last_live_seq(&mut tx, channel.1).await?;
         let added = insert_messages(&mut tx, &target, &placed).await?;
         count_added(&mut tx, key, channel.0, (&messages, added)).await?;

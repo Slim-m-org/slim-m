@@ -142,3 +142,46 @@ async fn a_message_can_go_while_somebody_reads() {
     assert!(!now.contains(&last));
     assert_eq!(now.last(), Some(&said));
 }
+
+#[tokio::test]
+async fn a_number_is_given_once_in_all() {
+    let (_, fake) = open(off()).await;
+    fake.stop_clock(1_798_048_209);
+    let world = fake.world();
+    let mut numbers: Vec<u64> = Vec::new();
+    let mut places: Vec<u64> = (0..200)
+        .map(|n| fake.add_channel(None, &format!("new {n}"), &[]))
+        .collect();
+    places.extend((0..200).map(|_| fake.open_thread(world.channels[6].id, None, "post")));
+    for place in &places {
+        numbers.extend((0..20).map(|n| fake.say(*place, 4, &n.to_string())));
+    }
+    numbers.extend(places);
+    assert_all_differ(numbers);
+}
+
+/// With `NUMBERS_OF` it looks at a world of that size, such as the one a speed run copies.
+#[test]
+fn every_message_of_a_world_has_a_number_of_its_own() {
+    let messages = std::env::var("NUMBERS_OF").map_or(300_000, |n| n.parse().unwrap());
+    let world = World::new(Spec {
+        messages,
+        people: 50_000,
+        files: messages < 1_000_000,
+        ..Spec::default()
+    });
+    let numbers: Vec<u64> = world.channels.iter().flat_map(|c| world.ids(c)).collect();
+    println!("{} numbers", numbers.len());
+    assert_all_differ(numbers);
+}
+
+fn assert_all_differ(mut numbers: Vec<u64>) {
+    numbers.sort_unstable();
+    let twice: Vec<_> = numbers.windows(2).filter(|w| w[0] == w[1]).collect();
+    assert!(
+        twice.is_empty(),
+        "{} twice: {:?}",
+        twice.len(),
+        twice.first()
+    );
+}

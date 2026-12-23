@@ -17,7 +17,7 @@ use tokio::sync::broadcast;
 
 use crate::faults::Faults;
 use crate::limits::{Gate, Limits, Verdict};
-use crate::seed::{mix, snowflake};
+use crate::seed::snowflake;
 use crate::world::{Chan, World};
 
 pub mod changes;
@@ -44,6 +44,9 @@ struct Inner {
     base: String,
     added: Mutex<HashMap<u64, Vec<Added>>>,
     deleted: Mutex<HashSet<u64>>,
+    numbers: Mutex<HashSet<u64>>,
+    /// The second it is, or 0 for the real one.
+    second: AtomicU64,
     /// Requests answered, by route, and files served.
     asked: Mutex<HashMap<String, u64>>,
     files: AtomicU64,
@@ -74,6 +77,8 @@ impl Fake {
             base: format!("{base}|{link_seconds}"),
             added: Mutex::default(),
             deleted: Mutex::default(),
+            numbers: Mutex::default(),
+            second: AtomicU64::new(0),
             asked: Mutex::default(),
             files: AtomicU64::new(0),
             events: broadcast::channel(1024).0,
@@ -82,6 +87,27 @@ impl Fake {
 
     pub fn world(&self) -> &World {
         &self.0.world
+    }
+
+    /// Stops the clock that new channels and messages get their numbers from.
+    pub fn stop_clock(&self, second: u64) {
+        self.0.second.store(second, Relaxed);
+    }
+
+    fn now_ms(&self) -> u64 {
+        let second = match self.0.second.load(Relaxed) {
+            0 => crate::cdn::now_secs(),
+            second => second,
+        };
+        second * 1000
+    }
+
+    /// Discord gives a number once in all, whatever it is for.
+    fn new_number(&self, ms: u64) -> u64 {
+        let mut numbers = self.0.numbers.lock().expect("no panic holds this");
+        let number = snowflake(ms, numbers.len() as u64);
+        assert!(numbers.insert(number), "{number} was given before");
+        number
     }
 
     pub fn faults(&self) -> &Faults {
@@ -147,8 +173,8 @@ impl Fake {
     pub fn say_as(&self, id: Option<u64>, (channel, who): (u64, u64), content: &str) -> u64 {
         let mut added = self.0.added.lock().expect("no panic holds this");
         let list = added.entry(channel).or_default();
-        let ms = crate::cdn::now_secs() * 1000 + list.len() as u64;
-        let id = id.unwrap_or_else(|| snowflake(ms, mix(&[channel, list.len() as u64])));
+        let ms = self.now_ms() + list.len() as u64;
+        let id = id.unwrap_or_else(|| self.new_number(ms));
         let value = json!({
             "id": id.to_string(), "channel_id": channel.to_string(), "type": 0,
             "author": self.world().people.user(who), "content": content,

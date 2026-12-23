@@ -25,6 +25,8 @@ const BATCH: i64 = 64;
 const TRIES: i64 = 3;
 /// Between two tries while Discord refuses every file and messages are still read.
 const SHUT_OUT_REST: Duration = Duration::from_secs(60);
+/// Nobody watches a copy that does nothing for longer than this.
+pub(super) const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const SHUT_OUT: &str =
     "Discord refuses to hand out more files for now; go on later, nothing is lost";
 
@@ -58,6 +60,8 @@ struct Files {
     fetching: JoinSet<(i64, Instant, Result<Outcome, Stop>)>,
     ready: Vec<Fetched>,
     storing: JoinSet<Result<Vec<i64>, Stop>>,
+    /// Whether all messages are here, so that nothing more will be asked for.
+    last: watch::Receiver<bool>,
 }
 
 /// Fetches until `last` says that no more will be asked for and none is left.
@@ -69,6 +73,7 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
         fetching: JoinSet::new(),
         ready: Vec::new(),
         storing: JoinSet::new(),
+        last: last.clone(),
     };
     let mut after = 0;
     loop {
@@ -121,13 +126,27 @@ impl Files {
             if !self.step().await?
                 && let Some(until) = wait
             {
-                tokio::time::sleep_until(until).await;
+                self.rest(until).await?;
             }
         }
         let job = self.job.clone();
         let began = Instant::now();
         self.fetching
             .spawn(async move { (file.id, began, one(&job, &file).await) });
+        Ok(())
+    }
+
+    /// Waits as long as Discord asked, but once all messages are here not for longer than anybody
+    /// would believe that the copy still runs.
+    async fn rest(&mut self, until: Instant) -> Result<(), Stop> {
+        if !*self.last.borrow() {
+            let is_last = self.last.wait_for(|is_last| *is_last);
+            tokio::time::timeout_at(until, is_last).await.ok();
+        } else if until > Instant::now() + LONGEST_REST {
+            return Err(Stop::Later(SHUT_OUT.to_owned()));
+        } else {
+            tokio::time::sleep_until(until).await;
+        }
         Ok(())
     }
 

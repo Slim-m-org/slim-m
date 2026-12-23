@@ -55,6 +55,8 @@ async fn a_later_copy_brings_everything_that_changed_since() {
     let side = Side::new("import-again-all", deep()).await;
     side.copy(Options::default()).await;
     let fake = &side.fake;
+    // In this second the made-up server once gave two messages the same number.
+    fake.stop_clock(1_798_048_209);
     let world = fake.world();
     let general = &world.channels[6];
     let thread = world.threads().find(|t| t.size > 6).unwrap();
