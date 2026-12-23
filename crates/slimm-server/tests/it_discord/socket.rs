@@ -100,6 +100,8 @@ impl Live {
                     self.closed = close.map(|frame| frame.code.into());
                     return None;
                 }
+                // Discord sends none, and yagpdb's own reader does not know what one is.
+                Some(Ok(Message::Ping(_))) => panic!("a WebSocket ping"),
                 Some(Ok(_)) => continue,
                 _ => return None,
             };
@@ -165,17 +167,6 @@ impl Live {
             }
         }
         names
-    }
-
-    pub async fn pinged(&mut self, within: Duration) -> bool {
-        let ping = async {
-            loop {
-                if let Some(Ok(Message::Ping(_))) = self.socket.next().await {
-                    return;
-                }
-            }
-        };
-        tokio::time::timeout(within, ping).await.is_ok()
     }
 
     /// Closes the connection the way a bot does that shuts down.
