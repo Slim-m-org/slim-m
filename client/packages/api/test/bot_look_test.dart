@@ -49,4 +49,28 @@ void main() {
       'DELETE /bots/b/banner 0',
     ]);
   });
+
+  test('a picture\'s version is part of its address', () async {
+    final seen = <String>[];
+    final api = SlimmApi(
+      baseUrl: Uri.parse('http://localhost:8080'),
+      session: SessionStore(
+        tokens: const TokenPair(
+          userId: 'u1',
+          accessToken: 'a',
+          refreshToken: 'r',
+          accessExpiresAt: 4102444800000,
+        ),
+      ),
+      httpClient: MockClient((request) async {
+        seen.add('${request.url.path}?${request.url.query}');
+        return http.Response.bytes([1], 200);
+      }),
+    );
+
+    await api.fetchAvatar('u2', version: 7);
+    await api.fetchBanner('u2', version: 8);
+
+    expect(seen, ['/users/u2/avatar?v=7', '/users/u2/banner?v=8']);
+  });
 }

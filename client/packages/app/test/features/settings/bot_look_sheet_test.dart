@@ -36,6 +36,9 @@ class _Server {
   int? bannerAt;
   int refusal = 200;
 
+  /// Holds a bot upload's answer back until completed.
+  Completer<void>? gate;
+
   Map<String, Object?> get profile => {
     'id': _bot,
     'username': 'helper',
@@ -111,7 +114,12 @@ Future<_Server> _pump(
           ),
         ),
       ),
-      mockApiOverride(withSpaceSettings(server.answer)),
+      mockApiOverride(
+        withSpaceSettings((request) async {
+          if (request.method == 'POST') await server.gate?.future;
+          return server.answer(request);
+        }),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -153,18 +161,18 @@ void main() {
     await _openSheet(tester);
     expect(find.text("helper's picture and banner"), findsOneWidget);
     expect(find.textContaining('The last upload wins'), findsOneWidget);
-    expect(find.bySemanticsLabel('Remove profile banner'), findsNothing);
+    expect(find.bySemanticsLabel('Remove helper\'s banner'), findsNothing);
 
-    await _tapAndRun(tester, 'Add profile banner image');
+    await _tapAndRun(tester, 'Add helper\'s banner image');
 
     expect(server.requests, contains('POST /bots/$_bot/banner'));
     expect(server.requests, isNot(contains('POST /me/banner')));
-    expect(find.bySemanticsLabel('Remove profile banner'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove helper\'s banner'), findsOneWidget);
 
-    await _tapAndRun(tester, 'Remove profile banner');
+    await _tapAndRun(tester, 'Remove helper\'s banner');
 
     expect(server.requests, contains('DELETE /bots/$_bot/banner'));
-    expect(find.bySemanticsLabel('Remove profile banner'), findsNothing);
+    expect(find.bySemanticsLabel('Remove helper\'s banner'), findsNothing);
   });
 
   testWidgets('a refused upload stays on the row as an error', (tester) async {
@@ -173,10 +181,34 @@ void main() {
     server.refusal = 403;
     await _openSheet(tester);
 
-    await _tapAndRun(tester, 'Add profile banner image');
+    await _tapAndRun(tester, 'Add helper\'s banner image');
 
     expect(find.textContaining('upload the banner'), findsOneWidget);
-    expect(find.bySemanticsLabel('Remove profile banner'), findsNothing);
+    expect(find.bySemanticsLabel('Remove helper\'s banner'), findsNothing);
+  });
+
+  testWidgets('a failure after the sheet closed is shown on the bot row', (
+    tester,
+  ) async {
+    usePicker(FakePlatformFile('a.gif', _gif));
+    final server = await _pump(tester);
+    server
+      ..refusal = 403
+      ..gate = Completer<void>();
+    await _openSheet(tester);
+    await _tapAndRun(tester, 'Add helper\'s banner image');
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await pumpFrames(tester);
+    expect(find.textContaining('upload the banner'), findsNothing);
+
+    // The held request belongs to real time, as the tap that started it did.
+    await tester.runAsync(() async {
+      server.gate!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await pumpFrames(tester);
+
+    expect(find.textContaining('upload the banner'), findsOneWidget);
   });
 
   testWidgets('the picture menu removes a bot picture on its own route', (
@@ -185,7 +217,7 @@ void main() {
     final server = await _pump(tester, avatarAt: 1);
     await _openSheet(tester);
 
-    await tester.tap(find.bySemanticsLabel('Change profile picture'));
+    await tester.tap(find.bySemanticsLabel('Change helper\'s picture'));
     await pumpFrames(tester);
     await tester.tap(find.text('Remove photo'));
     await pumpFrames(tester);

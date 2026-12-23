@@ -37,6 +37,11 @@ final pictureOwnerProvider = Provider.autoDispose
       );
     });
 
+/// A failed change that finished after the bot's sheet was closed.
+final botPictureErrorProvider = StateProvider.family<String?, String>(
+  (ref, botId) => null,
+);
+
 /// Makes [botId]'s new picture show without waiting for the live event.
 void refreshPictureOwner(ProviderContainer container, String? botId) {
   if (botId == null) {
