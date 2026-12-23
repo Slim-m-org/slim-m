@@ -53,6 +53,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'file_missing' ||
   'emoji_left_out' ||
   'no_room' ||
+  'lost' ||
   'private_threads_left_out' ||
   'count' => ReportGroup.missing,
   'thread_hidden' || 'thread_unplaced' => ReportGroup.unseen,
@@ -149,6 +150,10 @@ const _parts = {
     'no_room' => (
       title: d.subject,
       detail: 'No place was left between the messages around them.',
+    ),
+    'lost' => (
+      title: d.subject,
+      detail: 'Discord showed them, and they are not here.',
     ),
     _ when d.subject.isEmpty => (title: said, detail: null),
     _ => (title: d.subject, detail: said.isEmpty ? null : said),

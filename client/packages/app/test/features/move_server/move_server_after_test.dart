@@ -163,6 +163,7 @@ void main() {
       expect(reportGroupOf(kind), isNot(ReportGroup.other));
     }
     expect(reportGroupOf('no_room'), ReportGroup.missing);
+    expect(reportGroupOf('lost'), ReportGroup.missing);
     expect(reportGroupOf('channel_gone'), ReportGroup.gone);
     expect(reportGroupOf('nearly_all_gone'), ReportGroup.gone);
     expect(reportGroupOf('thread_hidden'), ReportGroup.unseen);
