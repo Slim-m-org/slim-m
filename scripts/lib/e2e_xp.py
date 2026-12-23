@@ -12,7 +12,8 @@ import e2e_browsers
 import e2e_labels as L
 import e2e_voice_quality_js as vqjs
 import e2e_xp_js
-from e2e_voice import _tap_label, channel_row_point
+from e2e_channel_row import channel_row_point
+from e2e_voice import _tap_label
 
 CHUNK = 1_500_000
 

@@ -31,6 +31,10 @@ class MainBuildsWebImageDecidesFromWhatIsDeployedTest(unittest.TestCase):
     def test_the_undeployed_step_runs_the_web_script(self):
         self.assertIn("scripts/web-image-needed.sh", job_block("changes"))
 
+    def test_the_web_check_reads_the_package_a_client_release_also_publishes(self):
+        script = (ROOT / "scripts" / "web-image-needed.sh").read_text()
+        self.assertIn("GHCR_PACKAGE=slim-m-web", script)
+
     def test_listener_and_backup_also_ask_what_is_undeployed(self):
         changes = job_block("changes")
         for name in ("listener", "backup"):
