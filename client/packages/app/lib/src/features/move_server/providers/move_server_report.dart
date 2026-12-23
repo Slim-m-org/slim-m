@@ -65,7 +65,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'thread_members' => ReportGroup.rights,
   'everyone_held_back' || 'everyone_kept' => ReportGroup.everyone,
   'closed_on_discord' => ReportGroup.closed,
-  'many_gone' || 'channel_gone' => ReportGroup.gone,
+  'many_gone' || 'nearly_all_gone' || 'channel_gone' => ReportGroup.gone,
   'announcement' ||
   'stage' ||
   'forum' ||

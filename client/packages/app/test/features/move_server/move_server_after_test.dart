@@ -164,6 +164,7 @@ void main() {
     }
     expect(reportGroupOf('no_room'), ReportGroup.missing);
     expect(reportGroupOf('channel_gone'), ReportGroup.gone);
+    expect(reportGroupOf('nearly_all_gone'), ReportGroup.gone);
     expect(reportGroupOf('thread_hidden'), ReportGroup.unseen);
     expect(ReportGroup.repaired.hint, 'Nothing to do.');
     expect(reportGroupOf('tomorrow'), ReportGroup.other);
