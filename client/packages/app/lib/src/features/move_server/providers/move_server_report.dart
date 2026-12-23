@@ -34,8 +34,16 @@ enum ReportGroup {
   ),
   gone('Gone on Discord, kept here', 'They stay until you delete them.'),
   looks('Looks different', 'Copied, but not the same as on Discord.'),
-  kept('Kept, but not shown', 'Saved with the copy for later.'),
-  repaired('Found and fixed', 'Nothing to do.'),
+  messages(
+    'Parts of messages left out',
+    'The messages are here, without these parts.',
+  ),
+  setUp('Not taken over', 'slim-m does not use these from Discord.'),
+  emptied(
+    'Removed here as well',
+    'Discord shows nothing in these channels any more.',
+  ),
+  repaired('Added on a second look', 'Nothing to do.'),
   other('More differences', 'Also not the same as on Discord.');
 
   const ReportGroup(this.title, this.hint, {this.warn = false});
@@ -54,6 +62,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'emoji_left_out' ||
   'no_room' ||
   'lost' ||
+  'id_taken' ||
   'private_threads_left_out' ||
   'count' => ReportGroup.missing,
   'thread_hidden' || 'thread_unplaced' => ReportGroup.unseen,
@@ -79,17 +88,26 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'avatars' ||
   'picture' ||
   'bans' => ReportGroup.looks,
-  'message_part' || 'kept_only' => ReportGroup.kept,
+  'kept_only' => ReportGroup.setUp,
+  'emptied' => ReportGroup.emptied,
   'repaired' => ReportGroup.repaired,
+  _ when _messageParts.containsKey(kind) => ReportGroup.messages,
   _ => ReportGroup.other,
 };
+
+/// What nobody misses: channels left out on purpose, and entries of older
+/// reports that only counted the server's own fields or everyday changes.
+bool _isNoLoss(DiscordImportDifference d) =>
+    d.kind == 'message_part' ||
+    d.kind == 'channel_left_out' && d.detail == 'not chosen' ||
+    d.kind == 'repaired' && RegExp(r'\b0 added\b').hasMatch(d.detail);
 
 /// [differences] by group, empty groups left out.
 Map<ReportGroup, List<DiscordImportDifference>> groupedReport(
   List<DiscordImportDifference> differences,
 ) {
   final found = <ReportGroup, List<DiscordImportDifference>>{};
-  for (final difference in differences) {
+  for (final difference in differences.where((d) => !_isNoLoss(d))) {
     (found[reportGroupOf(difference.kind)] ??= []).add(difference);
   }
   return {
@@ -110,22 +128,71 @@ const _parts = {
   'welcome-screen': 'Welcome screen',
 };
 
+/// What messages had on Discord and do not show here, by the kind that counts it.
+const _messageParts = {
+  'file_descriptions': ('Descriptions of files', 'The files are here.'),
+  'bot_buttons': (
+    'Buttons and menus of bots',
+    'They only work on Discord, with their bot.',
+  ),
+  'poll_emoji': (
+    'Emoji of poll answers',
+    'The answers are here, their emoji is not in this Space.',
+  ),
+  'reaction_emoji': (
+    'Reactions with an unknown emoji',
+    'The emoji is not in this Space.',
+  ),
+  'moving_stickers': ('Moving stickers', 'There is no picture of them here.'),
+  'card_parts': (
+    'Small icons and videos in cards of bots',
+    'The cards are here.',
+  ),
+  'command_use': (
+    'Who used a command',
+    'The answers of the bots are here and do not say it.',
+  ),
+  'activity_invites': ('Invitations to a game', 'Nobody can join them here.'),
+  'unknown_parts': (
+    'Something slim-m does not know',
+    'The rest of these messages is here.',
+  ),
+};
+
+/// Kinds about a channel, whose bare name does not say that it is one.
+const _aboutChannel = {
+  'announcement',
+  'forum',
+  'topic_cut',
+  'age_restricted',
+  'history_hidden',
+  'closed_on_discord',
+  'private_threads_left_out',
+};
+
+String _thing(String subject) =>
+    _parts[subject] ??
+    '${subject[0].toUpperCase()}${subject.substring(1)}'
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ');
+
 /// One difference as a person reads it. The server's subject is often its own
-/// word for a kind of thing (`sticker_items`, `bans`) and no name.
+/// word for a kind of thing (`bans`) and no name.
 ({String title, String? detail}) reportLine(DiscordImportDifference d) {
+  if (_messageParts[d.kind] case (final title, final detail)?) {
+    return (title: title, detail: detail);
+  }
   final said = d.detail.startsWith('slim-m')
       ? '${d.detail}.'
       : sentenceCase(d.detail);
-  final thing = d.subject.isEmpty
-      ? said
-      : _parts[d.subject] ??
-            '${d.subject[0].toUpperCase()}${d.subject.substring(1)}'
-                .replaceAll('_', ' ')
-                .replaceAll('-', ' ');
+  final name = d.subject;
+  if (name.isEmpty) return (title: said, detail: null);
   return switch (d.kind) {
-    'message_part' || 'kept_only' => (title: thing, detail: null),
+    'kept_only' => (title: _thing(name), detail: _onDiscord(d.detail)),
     'bans' ||
     'avatars' ||
+    'everyone_kept' ||
+    'kept_as_here' ||
     'reply_without_original' ||
     'same_file_twice' => (title: said, detail: null),
     'time_moved' => (
@@ -134,28 +201,62 @@ const _parts = {
           'Said on Discord before something that was written here, so they '
           'show the time of the message above.',
     ),
-    'picture' => (title: thing, detail: said),
+    'picture' => (title: _thing(name), detail: said),
     'everyone_held_back' => (
       title: 'Allowed on Discord, not here: ${d.detail}.',
       detail: null,
     ),
-    'everyone_kept' => (title: said, detail: null),
-    'role_rights' => (title: d.subject, detail: rightsWithoutAPlace(d.detail)),
+    'role_rights' => (
+      title: _role(name),
+      detail: rightsWithoutAPlace(d.detail),
+    ),
+    'managed_role' => (
+      title: _role(name),
+      detail: 'Came with a bot or a subscription. Here you give it by hand.',
+    ),
+    'emoji_renamed' => (
+      title: 'Emoji :$name:',
+      detail: 'Called :${_emojiName(d.detail)}: here.',
+    ),
+    'emoji_left_out' => (title: 'Emoji :$name:', detail: said),
+    'file_missing' => (title: 'File $name', detail: said),
     // A channel, which can be called like one of the parts.
     'not_read' when d.detail == 'pins' => (
-      title: d.subject,
+      title: name,
       detail: 'Its messages are here, its pins are not.',
     ),
-    'not_read' => (title: thing, detail: said),
+    'not_read' => (title: _thing(name), detail: said),
     'no_room' => (
-      title: d.subject,
+      title: name,
       detail: 'No place was left between the messages around them.',
     ),
     'lost' => (
-      title: d.subject,
+      title: name,
       detail: 'Discord showed them, and they are not here.',
     ),
-    _ when d.subject.isEmpty => (title: said, detail: null),
-    _ => (title: d.subject, detail: said.isEmpty ? null : said),
+    'id_taken' => (
+      title: name,
+      detail: 'Messages with the same number are here already.',
+    ),
+    'emptied' => (title: name, detail: 'Messages removed here.'),
+    'repaired' => (title: name, detail: 'Messages the first look had missed.'),
+    'forum' => (
+      title: '#$name',
+      detail: 'Each post is a message with a thread here.',
+    ),
+    _ when _aboutChannel.contains(d.kind) => (title: '#$name', detail: said),
+    _ => (title: name, detail: said.isEmpty ? null : said),
   };
+}
+
+String _role(String name) => name.startsWith('@') ? name : 'Role $name';
+
+/// The new name alone; a report from before that has it in a sentence.
+String _emojiName(String detail) =>
+    RegExp(r':([^:\s]+):').firstMatch(detail)?.group(1) ?? detail;
+
+/// "3 kept beside the Space, shown nowhere" is a number and the server's words.
+String? _onDiscord(String detail) {
+  final count = RegExp(r'^\d+').firstMatch(detail)?.group(0);
+  return count == null ? null : '$count on Discord.';
 }

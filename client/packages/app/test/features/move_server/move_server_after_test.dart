@@ -46,7 +46,7 @@ void main() {
       findsOneWidget,
     );
     final unreadable = find.text('Your bot could not read');
-    final kept = find.text('Kept, but not shown');
+    final kept = find.text('Not taken over');
     final other = find.text('More differences');
     expect(
       tester.getTopLeft(unreadable).dy,
@@ -171,6 +171,54 @@ void main() {
     expect(reportGroupOf('thread_hidden'), ReportGroup.unseen);
     expect(ReportGroup.repaired.hint, 'Nothing to do.');
     expect(reportGroupOf('tomorrow'), ReportGroup.other);
+  });
+
+  test('the report leaves out what nobody misses', () {
+    api.DiscordImportDifference entry(String kind, String detail) =>
+        api.DiscordImportDifference(
+          kind: kind,
+          subject: 'general',
+          detail: detail,
+          count: 3,
+        );
+    expect(
+      groupedReport([
+        entry('message_part', 'kept beside the message, shown nowhere'),
+        entry('channel_left_out', 'not chosen'),
+        entry('repaired', 'after a second reading: 0 added, 2 removed'),
+      ]),
+      isEmpty,
+    );
+    final shown = groupedReport([
+      entry('channel_left_out', 'slim-m has no such channel'),
+      entry('repaired', '3 added that the first reading missed'),
+      entry('emptied', 'removed'),
+      for (final kind in [
+        'file_descriptions',
+        'bot_buttons',
+        'poll_emoji',
+        'reaction_emoji',
+        'moving_stickers',
+        'card_parts',
+        'command_use',
+        'activity_invites',
+        'unknown_parts',
+      ])
+        entry(kind, 'only for logs'),
+    ]);
+    expect(
+      {for (final MapEntry(:key, :value) in shown.entries) key: value.length},
+      {
+        ReportGroup.missing: 1,
+        ReportGroup.messages: 9,
+        ReportGroup.emptied: 1,
+        ReportGroup.repaired: 1,
+      },
+    );
+    for (final part in shown[ReportGroup.messages]!) {
+      expect(reportLine(part).title, isNot(contains('general')));
+      expect(reportLine(part).detail, isNot('Only for logs.'));
+    }
   });
 
   test('what everyone may not do here is said the right way round', () {
@@ -365,10 +413,22 @@ void main() {
         'count': 1,
       }),
     );
-    expect(line('message_part', 'sticker_items', 'kept beside it'), (
-      title: 'Sticker items',
-      detail: null,
+    expect(line('emoji_renamed', 'smile', 'smile_2'), (
+      title: 'Emoji :smile:',
+      detail: 'Called :smile_2: here.',
     ));
+    expect(
+      line('emoji_renamed', 'smile', 'is :smile_2: here').detail,
+      'Called :smile_2: here.',
+    );
+    expect(line('kept_only', 'scheduled-events', '3 kept beside the Space'), (
+      title: 'Events',
+      detail: '3 on Discord.',
+    ));
+    expect(
+      line('role_rights', 'Helpers', 'create private threads').detail,
+      endsWith('Whoever manages channels and roles starts private threads.'),
+    );
     expect(line('bans', 'bans', '2 banned people cannot claim'), (
       title: '2 banned people cannot claim.',
       detail: null,
@@ -386,7 +446,7 @@ void main() {
       'Messages with a later time',
     );
     expect(line('role_rights', 'Helpers', 'read message history'), (
-      title: 'Helpers',
+      title: 'Role Helpers',
       detail:
           'slim-m has no separate right for this. '
           'Everyone who sees a channel reads its history.',
