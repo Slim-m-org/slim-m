@@ -15,7 +15,7 @@ enum ReportGroup {
     'Let the bot see these, then copy again.',
     warn: true,
   ),
-  missing('Not copied', 'These are still on Discord only.', warn: true),
+  missing('Not copied', 'None of these came along.', warn: true),
   unseen(
     'Copied, but nobody sees them',
     'No message here leads to these threads.',
