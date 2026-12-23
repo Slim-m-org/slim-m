@@ -14,7 +14,7 @@ use tower::ServiceExt;
 
 use super::description::judge;
 use super::support::app::TestApp;
-use super::webhooks::{MANAGES, address, make};
+use super::webhooks::{MANAGES, address, make, native_webhook};
 use super::world::{PLAIN, World};
 
 pub fn form(payload: &str, files: &[(&str, &str, &str)]) -> String {
@@ -101,6 +101,36 @@ async fn a_form_with_bare_line_feeds_is_taken_and_its_files_stay_as_they_are() {
     let stored = world.app.router.clone().oneshot(stored).await.unwrap();
     let stored = axum::body::to_bytes(stored.into_body(), 1 << 10).await;
     assert_eq!(stored.unwrap(), lines);
+}
+
+/// The longest RFC 2046 allows, for a route that takes files and one that reads past them.
+#[tokio::test]
+async fn a_boundary_is_as_long_as_the_standard_allows() {
+    let world = World::with("files-boundary", MANAGES).await;
+    let (id, token) = native_webhook(&world).await;
+    let routes = [
+        format!("/channels/{}/messages", world.general),
+        format!("/webhooks/{id}/{token}?wait=true"),
+    ];
+    for route in routes {
+        for (length, status) in [(70, 200), (71, 400)] {
+            let edge = "e".repeat(length);
+            let head = format!(
+                "--{edge}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n"
+            );
+            let tail = format!("{{\"content\":\"hi\"}}\r\n--{edge}--\r\n");
+            let (body, read) = repeated(&head, (Bytes::from_static(b" "), 1), &tail);
+            let mut request = posted(&world, body);
+            *request.uri_mut() = format!("/api/v10{route}").parse().unwrap();
+            let kind = format!("multipart/form-data; boundary={edge}");
+            let kind = kind.parse().unwrap();
+            request.headers_mut().insert("content-type", kind);
+            let reply = world.raw(request).await;
+            assert_eq!(reply.status, status, "{route} {length}: {}", reply.body);
+            let was_read = read.load(Ordering::Relaxed) > 0;
+            assert_eq!(was_read, status == 200, "{route} {length}");
+        }
+    }
 }
 
 pub fn posted(world: &World, body: Body) -> Request<Body> {

@@ -32,6 +32,8 @@ const PICTURES_MAX: usize = 9 * 1024 * 1024;
 const BODY_FIELD: &str = "payload_json";
 /// Room for the JSON and the lines between the parts, beside the files themselves.
 const FORM_EXTRA: u64 = 2 * 1024 * 1024;
+/// RFC 2046, 5.1.1.
+const BOUNDARY_MAX: usize = 70;
 const SPOILER: &str = "SPOILER_";
 
 /// Discord's own limit for the files of one message.
@@ -62,9 +64,15 @@ pub(crate) fn native_ids(files: &[Uploaded], spoilers: bool) -> Vec<&str> {
     ids.filter(|id| seen.insert(*id)).collect()
 }
 
-fn boundary(headers: &HeaderMap) -> Option<String> {
-    let kind = headers.get(CONTENT_TYPE)?.to_str().ok()?;
-    multer::parse_boundary(kind).ok()
+/// What parts the form, or `None` when the body is no form.
+fn boundary(headers: &HeaderMap) -> Answer<Option<String>> {
+    let kind = headers
+        .get(CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok());
+    match kind.and_then(|kind| multer::parse_boundary(kind).ok()) {
+        Some(long) if long.len() > BOUNDARY_MAX => Err(broken_form(multer::Error::NoBoundary)),
+        boundary => Ok(boundary),
+    }
 }
 
 fn is_urlencoded(headers: &HeaderMap) -> bool {
@@ -94,7 +102,7 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
     (discord, native): (&Discord, &Native),
     channel: ChannelId,
 ) -> Answer<(T, Vec<Uploaded>)> {
-    let Some(boundary) = boundary(request.headers()) else {
+    let Some(boundary) = boundary(request.headers())? else {
         return Ok((read_plain(request).await?, Vec::new()));
     };
     // Every file is held to its own limit by the native upload; this bounds the form around them.
@@ -138,7 +146,7 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
 
 /// The body alone; whatever files came with it are read past.
 pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
-    let Some(boundary) = boundary(request.headers()) else {
+    let Some(boundary) = boundary(request.headers())? else {
         return read_plain(request).await;
     };
     let limits = SizeLimit::new().whole_stream(FORM_EXTRA);
