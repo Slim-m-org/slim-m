@@ -35,6 +35,7 @@ use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::discord_rights::{Rows, gives_without_rank};
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
@@ -366,6 +367,7 @@ pub(super) const MAX_BATCH_ENTRIES: usize = 64;
 /// them writes, so a batch either lands in full or is refused in full.
 async fn batch_set(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
+    parts: Parts,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<BatchSetRequest>,
@@ -412,7 +414,14 @@ async fn batch_set(
             .unwrap_or((Permissions::NONE, Permissions::NONE));
         let granted = allow.remove(old_allow).union(old_deny.remove(deny));
         refuse_ungrantable(caller_permissions, granted)?;
-        reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
+        let rows = Rows {
+            before: (old_allow, old_deny),
+            after: (allow, deny),
+        };
+        let is_other = matches!(target, Target::Member(user) if user != ctx.user_id);
+        if !is_other || item.remove || !gives_without_rank(&parts, rows) {
+            reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
+        }
 
         targets.push(target);
         entries.push(OverwriteBatchEntry {

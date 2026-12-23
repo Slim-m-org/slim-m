@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::View;
 use crate::discord::channel_extras::ChannelExtras;
-use crate::ids::{ChannelCategoryId, RoleId, UserId};
+use crate::ids::{ChannelCategoryId, MessageId, RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
     Channel, ChannelCategory, ChannelOverwrite, DM_CHANNEL_KIND, VOICE_CHANNEL_KIND,
@@ -48,23 +48,36 @@ impl View {
             (false, false) => TEXT,
         };
         let overwrites = self.store().channel_overwrites(channel.id).await?;
+        let topic = extras.topic_of(channel.topic.as_deref());
         Ok(WireChannel {
             guild_id: Some(self.guild_id().await?),
             name: Some(channel.name.clone()),
-            topic: extras.topic_of(channel.topic.as_deref()),
-            nsfw: extras.nsfw,
+            topic: (!voice || topic.is_some()).then_some(topic),
+            nsfw: Some(extras.nsfw),
             position: Some(channel.position),
             permission_overwrites: Some(self.overwrites(overwrites).await?),
             parent_id: parent,
             bitrate: voice.then_some(VOICE_BITRATE),
             user_limit: voice.then_some(channel.room.user_limit),
+            rtc_region: voice.then_some(None),
             ..self.bare(channel, kind).await?
         })
     }
 
     /// What every kind of channel has.
     pub(super) async fn bare(&self, channel: &Channel, kind: u8) -> anyhow::Result<WireChannel> {
-        let last_message_id = match self.store().newest_message_of(channel.id).await? {
+        let newest = self.store().newest_message_of(channel.id).await?;
+        self.with_newest(channel, kind, newest).await
+    }
+
+    /// [`Self::bare`] for a caller that knows the newest message.
+    pub(super) async fn with_newest(
+        &self,
+        channel: &Channel,
+        kind: u8,
+        newest: Option<MessageId>,
+    ) -> anyhow::Result<WireChannel> {
+        let last_message_id = match newest {
             Some(id) => Some(self.ids().message(id).await?),
             None => None,
         };

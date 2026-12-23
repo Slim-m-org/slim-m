@@ -109,6 +109,7 @@ use messages::{
 };
 mod diagnostics;
 mod direct_route;
+mod discord_rights;
 mod metrics;
 mod module_breaker;
 pub(crate) mod module_call_audio;
