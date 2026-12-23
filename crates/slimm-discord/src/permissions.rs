@@ -79,30 +79,10 @@ pub fn resolved(slim: i64) -> u64 {
     if slim & 1 == 1 { ALL } else { to_discord(slim) }
 }
 
-/// The rights [`IMPLIED`] gives a person with their role, but no bot: one is asked for them by name.
-const NAMED_FOR_BOTS: u64 = MANAGE_WEBHOOKS | MANAGE_THREADS;
-
-/// [`to_discord`] for a bot's own role, which holds of those rights only the `approved` ones.
-pub fn of_bot(slim: i64, approved: u64) -> u64 {
-    to_discord(slim) & !NAMED_FOR_BOTS | approved & NAMED_FOR_BOTS
-}
-
-/// [`of_bot`] for resolved rights, where an administrator holds everything.
-pub fn resolved_of_bot(slim: i64, approved: u64) -> u64 {
-    if slim & 1 == 1 {
-        ALL
-    } else {
-        of_bot(slim, approved)
-    }
-}
-
-/// What an overwrite allows and denies. It cannot give a bot those rights, nor touch Manage
-/// Webhooks, which counts for the whole server; who is denied Manage Channels loses the threads.
-pub fn overwrite(allow: i64, deny: i64) -> (u64, u64) {
-    (
-        to_discord(allow) & !NAMED_FOR_BOTS,
-        to_discord(deny) & !MANAGE_WEBHOOKS,
-    )
+/// What an overwrite allows and denies. Manage Webhooks counts for the whole server here, so none
+/// can touch it.
+pub fn overwrite(slim: i64) -> u64 {
+    to_discord(slim) & !MANAGE_WEBHOOKS
 }
 
 /// Discord's bits as slim-m stores them; `before` keeps the slim-m bits Discord has no name for.
@@ -166,25 +146,9 @@ mod tests {
     }
 
     #[test]
-    fn a_bots_role_shows_only_what_the_bot_was_approved_for() {
-        let large = 1 << 4 | 1 << 15;
-        let named = MANAGE_WEBHOOKS | MANAGE_THREADS;
-        assert_eq!(to_discord(large) & named, named);
-        assert_eq!(of_bot(large, 0) & named, 0);
-        assert_eq!(of_bot(0, MANAGE_THREADS | MANAGE_GUILD), MANAGE_THREADS);
-        assert_eq!(resolved_of_bot(1, 0), ALL);
-        assert_eq!(
-            resolved_of_bot(large, MANAGE_WEBHOOKS) & named,
-            MANAGE_WEBHOOKS
-        );
-    }
-
-    #[test]
-    fn an_overwrite_gives_no_such_right_and_takes_only_the_threads() {
-        let large = 1 << 4 | 1 << 15;
-        let (allow, deny) = overwrite(large, large);
-        assert_eq!(allow & (MANAGE_WEBHOOKS | MANAGE_THREADS), 0);
-        assert_eq!(deny & (MANAGE_WEBHOOKS | MANAGE_THREADS), MANAGE_THREADS);
+    fn an_overwrite_on_manage_channels_is_one_on_the_threads_too() {
+        let shown = overwrite(1 << 4 | 1 << 15);
+        assert_eq!(shown & (MANAGE_WEBHOOKS | MANAGE_THREADS), MANAGE_THREADS);
     }
 
     #[test]

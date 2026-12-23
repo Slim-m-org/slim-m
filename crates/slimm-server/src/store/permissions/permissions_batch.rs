@@ -14,6 +14,7 @@
 use uuid::Uuid;
 
 use super::super::Store;
+use super::super::discord::rights::DiscordRight;
 use super::super::member_gate::MemberGate;
 use super::super::private_threads::narrowed;
 use super::super::thread_care::lock_deny;
@@ -147,6 +148,15 @@ impl Store {
             role_rows.extend(builder.build().fetch_all(&self.pool).await?);
         }
 
+        let approved = match locked && !is_private {
+            true => self.all_discord_rights().await?,
+            false => Default::default(),
+        };
+        let approved = |user: Uuid| {
+            let rights = approved.get(&UserId(user));
+            rights.is_some_and(|rights| rights.has(DiscordRight::ManageThreads))
+        };
+
         use sqlx::Row;
         use std::collections::HashMap;
         let mut contexts: HashMap<Uuid, RoleContext> = HashMap::new();
@@ -156,6 +166,7 @@ impl Store {
                 everyone_id,
                 everyone_perms,
                 owner: owner == Some(UserId(user_id)),
+                approved_for_threads: approved(user_id),
                 ..RoleContext::none()
             });
             context.cap = effective_for(
@@ -187,7 +198,9 @@ impl Store {
         let mut viewers = Vec::new();
         for &user_id in candidates {
             let context = contexts.get(&user_id.0).unwrap_or(&unknown);
-            let mut held = context.evaluate_for(user_id, &overwrites).permissions;
+            let evaluated = context.evaluate_for(user_id, &overwrites);
+            let locked = locked && (is_private || !evaluated.manages_threads);
+            let mut held = evaluated.permissions;
             if is_private {
                 held = narrowed(held, members.is_some_and(|all| all.contains(&user_id)));
             }
@@ -420,7 +433,7 @@ impl Store {
 
         let timeout_deny = self.timeout_deny(user_id).await?;
         let gate = self.member_gate(user_id).await?;
-        let roles = self.load_roles(user_id).await?;
+        let mut roles = self.load_roles(user_id).await?;
 
         let resolved = self.resolve_permission_channels(channel_ids).await?;
         for channel_id in resolved.dead {
@@ -456,17 +469,24 @@ impl Store {
         let threads = ordinary.iter().filter(|(id, channel)| *id != channel.id);
         let threads: Vec<ChannelId> = threads.map(|(id, _)| *id).collect();
         let locked = self.locked_among(&threads).await?;
+        if !locked.is_empty() {
+            self.approve_for_threads(&mut roles, user_id).await?;
+        }
         let own = self.threads_of_member(&resolved.private, user_id).await?;
 
         let empty = Vec::new();
         for (requested_id, channel) in ordinary {
             let overwrites = by_channel.get(&channel.id.0).unwrap_or(&empty);
-            let mut held = roles.evaluate_for(user_id, overwrites).permissions;
-            if resolved.private.contains(&requested_id) {
+            let evaluated = roles.evaluate_for(user_id, overwrites);
+            let is_private = resolved.private.contains(&requested_id);
+            let is_locked = locked.contains(&requested_id);
+            let mut held = evaluated.permissions;
+            if is_private {
                 held = narrowed(held, own.contains(&requested_id));
             }
+            let is_shut = is_locked && (is_private || !evaluated.manages_threads);
             let perms = held
-                .remove(lock_deny(held, locked.contains(&requested_id)))
+                .remove(lock_deny(held, is_shut))
                 .remove(timeout_deny)
                 .remove(gate.deny_in(Some(requested_id)));
             result.insert(requested_id, mask_unless_viewable(perms));

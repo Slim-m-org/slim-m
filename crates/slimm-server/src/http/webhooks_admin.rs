@@ -7,7 +7,7 @@
 //! channel ([`Reach`]): one the caller cannot see is as good as missing, and a
 //! credential that posts is only handed to someone who may post there. An
 //! administrator lists and revokes every webhook, so none outlives its off switch. A bot that asks
-//! through the Discord-compatible API needs the right it was approved for instead.
+//! through the Discord-compatible API may also hold a right it was approved for.
 //!
 //! Gated on `MANAGE_SERVER` exactly like `bots.rs`, and deliberately not
 //! reusing any of its handlers: a webhook has no permissions to grant and no

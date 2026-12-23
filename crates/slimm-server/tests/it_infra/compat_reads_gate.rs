@@ -15,7 +15,6 @@ const OPEN: &[(&str, &str)] = &[
     ("manages_threads", "is the check"),
     ("manages_webhooks", "is the check"),
     ("is_bot", "every member sees who is a bot"),
-    ("roles_held", "every member sees who has which role"),
     ("afk_channel", "an id, and shown only past `sees`"),
     (
         "afk_settings",
