@@ -72,6 +72,8 @@ Future<void> _pump(
   tester.view.devicePixelRatio = 1;
   tester.view.padding = FakeViewPadding(top: padding.top);
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -88,12 +90,6 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
         home: home,
       ),
     ),
