@@ -264,3 +264,33 @@ async fn whoever_manages_webhooks_hears_of_each_change() {
     let heard = other.until_quiet().await;
     assert!(!heard.contains(&"WEBHOOKS_UPDATE".to_owned()), "{heard:?}");
 }
+
+#[tokio::test]
+async fn the_webhook_of_a_bot_that_left_stays_and_others_can_remove_it() {
+    let world = World::with("hooks-left", MANAGES).await;
+    let (first, second) = (make(&world, "One").await, make(&world, "Two").await);
+    let leave = format!("/users/@me/guilds/{}", world.guild);
+    world.ok("DELETE", &leave, Value::Null).await;
+    let first_address = address(&first);
+    let post = world.bare("POST", &first_address, json!({"content": "x"}));
+    assert_eq!(post.await.body["code"], json!(10015), "it posts no more");
+
+    let admin = &world.app.admin.token;
+    let listed = world.native(admin, "GET", "/webhooks", Value::Null).await;
+    let listed = listed.as_array().unwrap();
+    assert_eq!(listed.len(), 2);
+    let two = listed.iter().find(|one| one["label"] == "Two").unwrap();
+    let off = format!("/webhooks/{}/revoke", two["id"].as_str().unwrap());
+    world.native(admin, "POST", &off, Value::Null).await;
+
+    let (other, _) = make_bot(&world.app, "keeper", MANAGES).await;
+    let shelf = format!("/guilds/{}/webhooks", world.guild);
+    let seen = world.call_as(&other, "GET", &shelf, Value::Null).await.body;
+    assert_eq!(seen.as_array().unwrap().len(), 1);
+    assert_eq!((&seen[0]["id"], seen[0].get("token")), (&first["id"], None));
+    let one = format!("/webhooks/{}", first["id"].as_str().unwrap());
+    let gone = world.call_as(&other, "DELETE", &one, Value::Null).await;
+    assert_eq!(gone.status.as_u16(), 204);
+    let left = world.call_as(&other, "GET", &shelf, Value::Null).await.body;
+    assert_eq!((&left, second["name"].as_str()), (&json!([]), Some("Two")));
+}

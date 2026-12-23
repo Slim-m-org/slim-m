@@ -6,7 +6,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use slimm_discord::error::{self, FieldErrors};
-use slimm_discord::ids::Snowflake;
+use slimm_discord::ids::{Kind, Snowflake};
 use uuid::Uuid;
 
 use super::caller::{Ask, At, Caller};
@@ -41,7 +41,12 @@ async fn named(caller: &Caller, id: Snowflake) -> Answer<Vec<Uuid>> {
     let channel = ids.find_channel(id).await?.map(|channel| channel.0);
     let role = ids.find_role(id).await?.map(|role| role.0);
     let emoji = ids.find_emoji(id).await?.map(|emoji| emoji.0);
-    Ok([person, channel, role, emoji]
+    let sound = ids.find(Kind::Sound, id).await?;
+    let webhook = match ids.find(Kind::Webhook, id).await? {
+        Some(webhook) => caller.view.store().account_of_webhook(webhook).await?,
+        None => None,
+    };
+    Ok([person, channel, role, emoji, sound, webhook]
         .into_iter()
         .flatten()
         .collect())
@@ -93,12 +98,17 @@ async fn list(
     for id in people {
         users.push(caller.view.user_or_gone(UserId(id)).await?);
     }
+    // Which webhooks there are is natively for those who manage the server.
+    let webhooks = match sight.reads_admin() {
+        true => caller.webhooks_named(&lines).await?,
+        false => Vec::new(),
+    };
     let none: [Value; 0] = [];
     Ok(Json(json!({
         "audit_log_entries": caller.view.audit_entries(lines).await?,
         "users": users,
         "integrations": none,
-        "webhooks": none,
+        "webhooks": webhooks,
         "guild_scheduled_events": none,
         "threads": none,
         "application_commands": none,

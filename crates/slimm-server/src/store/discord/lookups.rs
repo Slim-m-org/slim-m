@@ -27,14 +27,24 @@ impl Store {
         Ok(pinned)
     }
 
-    /// The webhook a webhook account posts for.
+    /// The webhook a webhook account posts for, or posted for until it was deleted.
     pub async fn webhook_of_account(&self, user_id: UserId) -> anyhow::Result<Option<Uuid>> {
-        Ok(
-            sqlx::query_scalar("SELECT id FROM webhooks WHERE user_id = ?")
-                .bind(user_id)
-                .fetch_optional(&self.pool)
-                .await?,
-        )
+        let sql = "SELECT id FROM webhooks WHERE user_id = ?1
+                   UNION ALL SELECT webhook_id FROM retired_webhooks WHERE user_id = ?1 LIMIT 1";
+        Ok(sqlx::query_scalar(sql)
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await?)
+    }
+
+    /// The other way round, also for a webhook that is gone.
+    pub async fn account_of_webhook(&self, webhook: Uuid) -> anyhow::Result<Option<Uuid>> {
+        let sql = "SELECT user_id FROM webhooks WHERE id = ?1
+                   UNION ALL SELECT user_id FROM retired_webhooks WHERE webhook_id = ?1 LIMIT 1";
+        Ok(sqlx::query_scalar(sql)
+            .bind(webhook)
+            .fetch_optional(&self.pool)
+            .await?)
     }
 
     /// The newest message still there, for a channel's `last_message_id`.

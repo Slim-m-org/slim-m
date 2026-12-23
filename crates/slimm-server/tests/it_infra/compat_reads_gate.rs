@@ -12,6 +12,10 @@ use crate::support::{code_only, rust_files_under};
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
     ("afk_channel", "an id, and shown only past `sees`"),
+    (
+        "account_of_webhook",
+        "an id, to look for in a log the bot may read",
+    ),
     ("authenticate_bot", "is the check who somebody is"),
     (
         "base_permissions",

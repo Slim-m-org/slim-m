@@ -18,7 +18,7 @@ fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
     json!({"name": name, "image": image, "roles": []})
 }
 
-fn still(name: &str) -> Value {
+pub fn still(name: &str) -> Value {
     asked(name, "png", &small_png())
 }
 

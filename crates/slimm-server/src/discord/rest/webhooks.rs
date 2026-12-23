@@ -20,7 +20,7 @@ use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::native::Native;
 use crate::ids::{ChannelId, WebhookId};
 use crate::ratelimit::Class;
-use crate::store::Webhook;
+use crate::store::{AuditLine, Webhook};
 
 pub(super) fn routes() -> Router<Discord> {
     Router::new()
@@ -113,6 +113,25 @@ impl Caller {
             wire.push(shown);
         }
         Ok(wire)
+    }
+
+    /// Those of the webhooks these lines are about that are still there, as someone reads them who
+    /// may not post with them.
+    pub(super) async fn webhooks_named(&self, lines: &[AuditLine]) -> Answer<Vec<WireWebhook>> {
+        let named = |webhook: &Webhook| {
+            lines.iter().any(|line| match line {
+                AuditLine::Moderation(line) => line.subject_id == webhook.principal_id,
+                AuditLine::Admin(_) => false,
+            })
+        };
+        let mut all = self.listed_webhooks().await?;
+        all.retain(named);
+        let mut shown = self.show_webhooks(all).await?;
+        for webhook in &mut shown {
+            webhook.token = None;
+            webhook.url = None;
+        }
+        Ok(shown)
     }
 
     async fn show_webhook(&self, id: WebhookId) -> Answer<Json<WireWebhook>> {
