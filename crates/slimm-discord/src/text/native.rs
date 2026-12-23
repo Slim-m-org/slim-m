@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{DiscordNames, code_end, escaped};
+use super::{DiscordNames, code_end, escaped, time};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NativeToken<'a> {
@@ -21,6 +21,11 @@ pub fn scan_native(text: &str) -> Vec<(Range<usize>, NativeToken<'_>)> {
         at += step;
         if let Some(end) = code_end(text, at) {
             at = end;
+            continue;
+        }
+        // The number in it is no emoji, whatever one is called.
+        if let Some(length) = time::length(&text[at..]) {
+            at += length;
             continue;
         }
         match (!escaped(text, at)).then(|| read(&text[at..])).flatten() {
@@ -145,6 +150,16 @@ mod tests {
         ] {
             assert_eq!(to_discord(text, &names()), text);
         }
+    }
+
+    #[test]
+    fn a_time_holds_no_emoji() {
+        let mut names = names();
+        names.emoji.insert("5".to_owned(), (Snowflake(6), false));
+        let text = "<t:5:R> :5: <t:100:R>";
+        assert_eq!(to_discord(text, &names), "<t:5:R> <:5:6> <t:100:R>");
+        let shown = super::super::with_standard_emoji("<t:100:R> :100:");
+        assert_eq!(shown, "<t:100:R> \u{1f4af}");
     }
 
     #[test]

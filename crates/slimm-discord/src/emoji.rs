@@ -2,7 +2,7 @@
 //! Custom emoji, and the short form reactions and buttons use.
 
 use serde::ser::SerializeMap;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::ids::Snowflake;
 use crate::user::User;
@@ -25,6 +25,7 @@ pub struct Emoji {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PartialEmoji {
+    #[serde(deserialize_with = "real_id")]
     pub id: Option<Snowflake>,
     pub name: Option<String>,
     #[serde(
@@ -32,6 +33,12 @@ pub struct PartialEmoji {
         deserialize_with = "crate::loose::flag"
     )]
     pub animated: bool,
+}
+
+/// Some libraries write a Unicode emoji with the id 0, which no custom one has.
+fn real_id<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Snowflake>, D::Error> {
+    let id = Option::<Snowflake>::deserialize(from)?;
+    Ok(id.filter(|id| *id != Snowflake(0)))
 }
 
 impl PartialEmoji {
@@ -76,6 +83,7 @@ impl PartialEmoji {
             .rsplit_once(':')
             .map(|(n, id)| (n, Snowflake::parse(id)))
         {
+            Some((name, Some(Snowflake(0)))) => Self::unicode(name),
             Some((name, Some(id))) => Self::custom(id, name, text.starts_with("a:")),
             _ => Self::unicode(text),
         }
@@ -134,5 +142,23 @@ mod tests {
             PartialEmoji::parse_path("a:b"),
             PartialEmoji::unicode("a:b")
         );
+    }
+
+    #[test]
+    fn the_id_0_is_that_of_a_unicode_emoji() {
+        let mark = "\u{23ee}";
+        assert_eq!(
+            PartialEmoji::parse_path(&format!("{mark}:0")),
+            PartialEmoji::unicode(mark)
+        );
+        for id in [
+            serde_json::json!(0),
+            serde_json::json!("0"),
+            serde_json::json!(null),
+        ] {
+            let sent = serde_json::json!({"id": id, "name": mark});
+            let read: PartialEmoji = serde_json::from_value(sent).unwrap();
+            assert_eq!(read, PartialEmoji::unicode(mark), "{id}");
+        }
     }
 }
