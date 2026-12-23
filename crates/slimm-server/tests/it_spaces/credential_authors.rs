@@ -277,6 +277,46 @@ async fn replacing_the_token_oneself_keeps_nothing() {
 }
 
 #[tokio::test]
+async fn it_goes_too_once_the_bot_has_another_token_or_none() {
+    for (at, is_replaced) in [true, false].into_iter().enumerate() {
+        let world = World::start(&format!("slimm-authors-earlier-{at}")).await;
+        let (store, owner, manager) = (&world.app.store, world.app.admin.id, world.manager.id);
+        let bot = world.bot("helper", manager).await;
+        let mut made = Vec::new();
+        // Shown to the manager, to the owner, and to the manager again.
+        for next in [Some(owner), Some(manager), None] {
+            let invite = store.create_invite(bot.id, None, None, None).await;
+            made.push((invite.unwrap().code, world.hook(bot.id).await));
+            world.a_minute_later().await;
+            if let Some(next) = next {
+                assert!(store.reissue_bot_token(bot.id, next).await.is_ok());
+            }
+        }
+        let theirs = if is_replaced {
+            Some(store.reissue_bot_token(bot.id, owner).await.ok().unwrap())
+        } else {
+            store.revoke_bot(bot.id, owner).await.unwrap();
+            None
+        };
+
+        world.remove_manager().await;
+
+        for (nth, (invite, hook)) in made.iter().enumerate() {
+            let case = format!("{nth}, replaced {is_replaced}");
+            assert_eq!(world.is_usable(invite).await, nth == 1, "{case}");
+            assert_eq!(world.delivers(hook).await, nth == 1, "{case}");
+        }
+        if let Some(theirs) = theirs {
+            let bot = Account {
+                id: bot.id,
+                token: theirs.token,
+            };
+            assert!(world.signs_in(&bot).await, "the owner's token stays");
+        }
+    }
+}
+
+#[tokio::test]
 async fn removing_several_at_once_takes_the_same_along() {
     let world = World::start("slimm-authors-bulk").await;
     let (store, owner) = (&world.app.store, world.app.admin.id);

@@ -4833,8 +4833,8 @@ paths:
         Revokes every live session, refuses future sign-in, revokes invites
         they created, the bot tokens they were last shown and the webhooks
         whose URL they were last shown, and drops them from the member list.
-        With a bot's token go the invites it made and the webhook URLs it was
-        shown since this member first held a token of it; the log counts them.
+        The invites a bot made and the webhook URLs it was shown while this
+        member held a token of it go too, whether or not that token still works.
         The bots stay, for an administrator to reissue. Everything they
         wrote stays, still attributed to them: anonymizing content is what
         deleting an account does, and this is deliberately not that.

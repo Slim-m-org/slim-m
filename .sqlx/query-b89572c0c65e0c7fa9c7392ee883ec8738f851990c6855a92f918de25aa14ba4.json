@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM webhooks WHERE token_issued_by = ?1 AND (\n             EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1 AND t.created_by = ?2\n                     AND token_issued_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3))\n             OR NOT EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1\n                     AND token_issued_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3)))\n           RETURNING user_id AS \"user_id!: UserId\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b89572c0c65e0c7fa9c7392ee883ec8738f851990c6855a92f918de25aa14ba4"
+}

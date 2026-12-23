@@ -202,14 +202,14 @@ Two gaps let a bot credential outlast the person who held it.
   The bots themselves stay, with their roles and authorship, so an administrator reissues a token rather than rebuilding the integration.
   A token somebody else reissued since, a webhook somebody else rotated since, a host-run connector's token (it never left the host) and a removed bot's own token are left alone.
   Restoring the member does not bring the revoked tokens back.
-  With a bot's token go the invites that bot made and the webhook URLs it was shown (amended 2026-12-23, `webhooks.token_issued_at`, migration `0248`), counted from the first token of that bot this member was shown.
-  Where the row of an earlier token is gone, the count starts at the end of the last token shown to somebody else, or at the bot's creation.
-  What the bot made before that stays.
+  With a bot's token go the invites that bot made and the webhook URLs it was shown (amended 2026-12-23, `webhooks.token_issued_at`, migration `0248`), for the time in which a token of that bot was live that this member was shown, whether or not it still is.
+  A time for which no token is on record counts as theirs, because the row of a replaced token can be gone.
+  What the bot made while its token was somebody else's stays.
   The moderation log has a `bot_revoke` entry for each such bot, by whoever removed the member, that counts the invites and webhooks revoked with it.
   This part was decided without the owner and is open for the owner to overrule.
+  Deleting an account, by contrast, still leaves a member's bots and webhooks working, as decision 0030 records for webhooks: a voluntary departure is not a lockout.
 - **A credential needs an author who is a member.** Webhooks and their new URLs, invites, bots and bot tokens check in the transaction that stores them that their author is neither removed nor deleted and, for a bot, that its token is live; otherwise the answer is 401 with `token_invalid` (amended 2026-12-23).
   A connector's own principal is exempt when its token is replaced in its own name, because the host does that for a container.
-  Deleting an account still leaves them working, as decision 0030 records for webhooks: a voluntary departure is not a lockout.
 - **An ADMINISTRATOR token asks for the password.** Creating a bot that will hold ADMINISTRATOR, raising one to it, reissuing one that holds it, and approving or reissuing a connector with it all need the caller's own password, as issuing a reset code does (decision 0048).
   Such a token survives every session and password change, so a stolen session alone must not be able to mint one.
   Bots without ADMINISTRATOR need nothing new.

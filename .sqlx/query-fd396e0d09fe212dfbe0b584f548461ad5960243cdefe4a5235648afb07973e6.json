@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE invites SET revoked_at = ?3\n         WHERE created_by = ?1 AND revoked_at IS NULL AND (\n           EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1 AND t.created_by = ?2\n                   AND invites.created_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3))\n           OR NOT EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = ?1\n                   AND invites.created_at BETWEEN t.created_at AND COALESCE(t.revoked_at, ?3)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "fd396e0d09fe212dfbe0b584f548461ad5960243cdefe4a5235648afb07973e6"
+}
