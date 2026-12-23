@@ -67,6 +67,7 @@ export 'src/client.dart'
         SlimmApiDirectRoute,
         SlimmApiEdge,
         SlimmApiLinkedAccounts,
+        SlimmApiAppCommands,
         SlimmApiBotCommands,
         SlimmApiBotUi,
         SlimmApiBots,

@@ -4,7 +4,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:slimm_api/api.dart' show App, ChannelBotCommand, SlashCommand;
+import 'package:slimm_api/api.dart'
+    show App, AppCommand, ChannelBotCommand, SlashCommand;
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
@@ -26,6 +27,7 @@ List<AutocompleteSuggestion> watchAutocompleteSuggestions(
   required List<SlashCommand> slashCommands,
   required List<App> apps,
   required List<ChannelBotCommand> botCommands,
+  List<AppCommand> appCommands = const [],
   required bool gifSearch,
 }) {
   if (query == null) return const [];
@@ -40,6 +42,7 @@ List<AutocompleteSuggestion> watchAutocompleteSuggestions(
     slashCommands: slashCommands,
     apps: apps,
     botCommands: botCommands,
+    appCommands: appCommands,
     gifSearch: gifSearch,
     tts: ref.watch(
       voiceControllerProvider.select(

@@ -60,29 +60,33 @@ List<BotMenuSection> botMenuSections(
 }
 
 /// The divider, the header naming the bot, and its rows. [close] runs before
-/// an entry does, like every other row in the menu.
-List<Widget> botMenuItems(List<BotMenuSection> sections, VoidCallback close) =>
-    [
-      for (final section in sections) ...[
-        const AppMenuDivider(),
-        _BotSectionHeader(name: section.botName),
-        for (final entry in section.entries)
-          AppMenuItem(
-            label: entry.label,
-            leading: AppIcons.botAction,
-            semanticLabel: entry.offline
-                ? '${entry.label}, bot offline'
-                : entry.label,
-            trailing: entry.offline ? const _OfflineHint() : null,
-            onTap: entry.offline
-                ? null
-                : () {
-                    close();
-                    entry.onTap();
-                  },
-          ),
-      ],
-    ];
+/// an entry does, like every other row in the menu. [divideFirst] false leaves
+/// out the first divider, where the surface already drew its own.
+List<Widget> botMenuItems(
+  List<BotMenuSection> sections,
+  VoidCallback close, {
+  bool divideFirst = true,
+}) => [
+  for (final (index, section) in sections.indexed) ...[
+    if (divideFirst || index > 0) const AppMenuDivider(),
+    _BotSectionHeader(name: section.botName),
+    for (final entry in section.entries)
+      AppMenuItem(
+        label: entry.label,
+        leading: AppIcons.botAction,
+        semanticLabel: entry.offline
+            ? '${entry.label}, bot offline'
+            : entry.label,
+        trailing: entry.offline ? const _OfflineHint() : null,
+        onTap: entry.offline
+            ? null
+            : () {
+                close();
+                entry.onTap();
+              },
+      ),
+  ],
+];
 
 class _BotSectionHeader extends StatelessWidget {
   const _BotSectionHeader({required this.name});

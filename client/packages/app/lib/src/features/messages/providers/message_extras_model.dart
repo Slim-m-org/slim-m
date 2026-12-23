@@ -17,6 +17,7 @@ class MessageExtras {
     this.embeds = const [],
     this.webhookUsername,
     this.viaModule,
+    this.viaCommand,
     this.repostOfAuthorId,
     this.components = const [],
     this.threadChannelId,
@@ -39,6 +40,9 @@ class MessageExtras {
 
   /// The module that posted the message; fixed once it exists.
   final api.ViaModule? viaModule;
+
+  /// The command this bot message answers; fixed once it exists.
+  final api.ViaCommand? viaCommand;
 
   /// The member a bot re-posted here; fixed once the message exists.
   final String? repostOfAuthorId;
@@ -109,6 +113,7 @@ class MessageExtras {
     embeds: embeds ?? this.embeds,
     webhookUsername: webhookUsername,
     viaModule: viaModule,
+    viaCommand: viaCommand,
     repostOfAuthorId: repostOfAuthorId,
     components: components ?? this.components,
     threadChannelId: threadChannelId ?? this.threadChannelId,

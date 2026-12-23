@@ -29,6 +29,8 @@ import '../providers/message_api_actions.dart';
 import '../providers/message_editing.dart';
 import '../providers/message_extras.dart';
 import '../providers/message_selection.dart';
+import '../../app_commands/providers/app_command_runs.dart';
+import '../../app_commands/widgets/app_command_menu.dart';
 import '../../channels/providers/pins_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
@@ -333,6 +335,7 @@ MessageActions messageActionsFor(
   required void Function(Message) onReply,
   required void Function(Message) onEdit,
   List<api.ChannelBotUi> botUi = const [],
+  List<api.AppCommand> appCommands = const [],
   bool inPlace = false,
   List<String>? attachmentIds,
 }) {
@@ -396,18 +399,51 @@ MessageActions messageActionsFor(
         : null,
     botSections: message.pending || message.failed
         ? const []
-        : botMenuSections(
-            botUi,
-            onUse: (bot, entry) => unawaited(
-              ref
-                  .read(botUiUsesProvider.notifier)
-                  .useMenuEntry(
-                    channelId: channelId,
-                    botId: bot.botUserId,
-                    entryId: entry.id,
-                    messageId: message.id,
-                  ),
-            ),
-          ),
+        : _botSections(ref, message.id, channelId, botUi, appCommands),
   );
+}
+
+/// What native bots add to a message's menu, then the message commands of the
+/// others, together at most [kMaxBotMenuEntries] rows.
+List<BotMenuSection> _botSections(
+  WidgetRef ref,
+  String messageId,
+  String channelId,
+  List<api.ChannelBotUi> botUi,
+  List<api.AppCommand> appCommands,
+) {
+  final native = botMenuSections(
+    botUi,
+    onUse: (bot, entry) => unawaited(
+      ref
+          .read(botUiUsesProvider.notifier)
+          .useMenuEntry(
+            channelId: channelId,
+            botId: bot.botUserId,
+            entryId: entry.id,
+            messageId: messageId,
+          ),
+    ),
+  );
+  final taken = native.fold(0, (sum, s) => sum + s.entries.length);
+  return [
+    ...native,
+    ...appCommandSections(
+      appCommands,
+      api.AppCommandKind.message,
+      room: kMaxBotMenuEntries - taken,
+      onUse: (command) => unawaited(
+        ref
+            .read(appCommandRunsProvider.notifier)
+            .run(
+              AppCommandCall(
+                channelId: channelId,
+                command: command,
+                name: command.name,
+                targetId: messageId,
+              ),
+            ),
+      ),
+    ),
+  ];
 }

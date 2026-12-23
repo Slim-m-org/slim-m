@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// What the composer does with a typed `/command` on send, apart from the
-/// ordinary message: `/gif` opens the picker, `/tts` speaks the line, and a
-/// module command or app runs. Kept out of the composer's State so the whole
+/// ordinary message: `/gif` opens the picker, `/tts` speaks the line, a bot's
+/// command runs or opens its form, and a module command or app runs. Kept out of the composer's State so the whole
 /// path is one class with its own in-flight flag.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show App, SlashCommand;
+import 'package:slimm_api/api.dart' show App, AppCommand, SlashCommand;
 
 import '../../../ids.dart';
+import '../../app_commands/providers/app_command_runs.dart';
 import '../providers/tts_speak.dart';
 import 'composer_gif_command.dart';
 import 'composer_slash.dart';
@@ -31,7 +34,8 @@ class ComposerCommandRun {
 
   void dispose() => _failures.release();
 
-  /// Handles the command typed in [controller], if it is one. True when the
+  /// Handles the command typed in [controller], if it is one; [appCommand] is
+  /// a bot's command that the text names and nothing more. True when the
   /// send is finished here; false when the text is an ordinary message, which
   /// `/tts` leaves in the field as just its line.
   Future<bool> run({
@@ -48,6 +52,8 @@ class ComposerCommandRun {
     required void Function() onPosted,
     required void Function(String message) fail,
     String? replyToId,
+    AppCommand? appCommand,
+    required ValueChanged<AppCommand> openAppCommand,
   }) async {
     final gifQuery = gifSearchEnabled && !hasStagedFile
         ? gifCommandQuery(controller.text)
@@ -55,6 +61,25 @@ class ComposerCommandRun {
     if (gifQuery != null) {
       controller.clear();
       openGif(gifQuery);
+      return true;
+    }
+    if (appCommand != null && !hasStagedFile) {
+      controller.clear();
+      if (_asksFirst(appCommand)) {
+        openAppCommand(appCommand);
+      } else {
+        unawaited(
+          ref
+              .read(appCommandRunsProvider.notifier)
+              .run(
+                AppCommandCall(
+                  channelId: channelId,
+                  command: appCommand,
+                  name: appCommand.name,
+                ),
+              ),
+        );
+      }
       return true;
     }
     running = true;
@@ -84,4 +109,8 @@ class ComposerCommandRun {
       running = false;
     }
   }
+
+  /// Whether [command] cannot run on its name alone.
+  static bool _asksFirst(AppCommand command) =>
+      command.options.any((o) => o.required || o.type.isNested);
 }

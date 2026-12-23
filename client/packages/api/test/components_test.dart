@@ -55,10 +55,21 @@ void main() {
     expect(message.components, isEmpty);
   });
 
+  test('a green button and its own emoji are read', () {
+    final button = MessageButton.fromJson({
+      'label': 'Join',
+      'style': 'success',
+      'custom_id': 'join',
+      'emoji': ':party:',
+    });
+    expect(button.style, ComponentButtonStyle.success);
+    expect(button.emoji, ':party:');
+  });
+
   test('an unknown style still renders as a pressable button', () {
     final button = MessageButton.fromJson({
       'label': 'x',
-      'style': 'success',
+      'style': 'premium',
       'custom_id': 'x',
     });
     expect(button.style, ComponentButtonStyle.secondary);

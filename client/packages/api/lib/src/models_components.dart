@@ -7,6 +7,7 @@ library;
 enum ComponentButtonStyle {
   primary,
   secondary,
+  success,
   danger,
   link;
 
@@ -14,6 +15,7 @@ enum ComponentButtonStyle {
   /// button still renders and can still be pressed.
   static ComponentButtonStyle fromWire(String? value) => switch (value) {
         'primary' => primary,
+        'success' => success,
         'danger' => danger,
         'link' => link,
         _ => secondary,
@@ -26,6 +28,7 @@ class MessageButton {
     required this.style,
     this.customId,
     this.url,
+    this.emoji,
     this.disabled = false,
   });
 
@@ -37,6 +40,9 @@ class MessageButton {
 
   /// Set only on a link button.
   final String? url;
+
+  /// A `:name:` of one of the Space's own emoji, drawn before the label.
+  final String? emoji;
   final bool disabled;
 
   factory MessageButton.fromJson(Map<String, dynamic> json) => MessageButton(
@@ -44,6 +50,7 @@ class MessageButton {
         style: ComponentButtonStyle.fromWire(json['style'] as String?),
         customId: json['custom_id'] as String?,
         url: json['url'] as String?,
+        emoji: json['emoji'] as String?,
         disabled: json['disabled'] as bool? ?? false,
       );
 }

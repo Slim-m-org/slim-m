@@ -18,6 +18,7 @@ import '../providers/link_preview.dart';
 import '../providers/media_preferences.dart';
 import 'attachment_reveal.dart';
 import 'attachment_view.dart' show kInlineImageMax;
+import 'message_text.dart';
 import '../../../widgets/image_decode.dart';
 import '../../../widgets/link_destination.dart';
 import '../../../widgets/text_link.dart';
@@ -34,11 +35,29 @@ Color _accentColor(api.EmbedAccent accent) => switch (accent) {
 
 const double _stripeWidth = 4;
 
+/// What the names in an embed's text are resolved against; see [MessageBody].
+class EmbedNames {
+  const EmbedNames({
+    this.usernames = const {},
+    this.roleNames = const {},
+    this.customEmoji = const {},
+  });
+
+  final Set<String> usernames;
+  final Set<String> roleNames;
+  final Map<String, String> customEmoji;
+}
+
 /// One card per embed, below a message's own text.
 class EmbedList extends StatelessWidget {
-  const EmbedList({super.key, required this.embeds});
+  const EmbedList({
+    super.key,
+    required this.embeds,
+    this.names = const EmbedNames(),
+  });
 
   final List<api.Embed> embeds;
+  final EmbedNames names;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +68,7 @@ class EmbedList extends StatelessWidget {
         for (final embed in embeds)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.s4),
-            child: EmbedCard(embed: embed),
+            child: EmbedCard(embed: embed, names: names),
           ),
       ],
     );
@@ -57,9 +76,14 @@ class EmbedList extends StatelessWidget {
 }
 
 class EmbedCard extends StatelessWidget {
-  const EmbedCard({super.key, required this.embed});
+  const EmbedCard({
+    super.key,
+    required this.embed,
+    this.names = const EmbedNames(),
+  });
 
   final api.Embed embed;
+  final EmbedNames names;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +108,7 @@ class EmbedCard extends StatelessWidget {
                   padding: EdgeInsets.only(
                     left: accent == null ? 0 : _stripeWidth,
                   ),
-                  child: _EmbedBody(embed: embed, tokens: tokens),
+                  child: _EmbedBody(embed: embed, names: names),
                 ),
                 if (accent != null)
                   Positioned(
@@ -107,10 +131,10 @@ class EmbedCard extends StatelessWidget {
 }
 
 class _EmbedBody extends StatelessWidget {
-  const _EmbedBody({required this.embed, required this.tokens});
+  const _EmbedBody({required this.embed, required this.names});
 
   final api.Embed embed;
-  final AppTokens tokens;
+  final EmbedNames names;
 
   @override
   Widget build(BuildContext context) {
@@ -125,20 +149,17 @@ class _EmbedBody extends StatelessWidget {
           if (embed.title case final title?)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s4),
-              child: _EmbedTitle(title: title, url: embed.url),
+              child: _EmbedTitle(title: title, url: embed.url, names: names),
             ),
           if (embed.description case final description?)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s4),
-              child: Text(
-                description,
-                style: AppText.body.copyWith(color: tokens.textPrimary),
-              ),
+              child: _EmbedText(description, names: names),
             ),
           if (embed.fields.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.s8),
-              child: _EmbedFields(fields: embed.fields),
+              child: _EmbedFields(fields: embed.fields, names: names),
             ),
           if (embed.imageToken case final token?)
             Padding(
@@ -162,6 +183,25 @@ class _EmbedBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Text a bot formats the way it does a message of its own.
+class _EmbedText extends StatelessWidget {
+  const _EmbedText(this.text, {required this.names, this.style = AppText.body});
+
+  final String text;
+  final EmbedNames names;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => MessageBody(
+    content: text,
+    knownUsernames: names.usernames,
+    knownRoleNames: names.roleNames,
+    customEmoji: names.customEmoji,
+    style: style,
+    runnable: false,
+  );
 }
 
 class _EmbedAuthorRow extends StatelessWidget {
@@ -197,23 +237,20 @@ class _EmbedAuthorRow extends StatelessWidget {
 }
 
 class _EmbedTitle extends StatelessWidget {
-  const _EmbedTitle({required this.title, this.url});
+  const _EmbedTitle({required this.title, required this.names, this.url});
 
   final String title;
+  final EmbedNames names;
   final String? url;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final text = Text(
-      title,
-      style: AppText.body.copyWith(
-        fontWeight: AppWeights.semi,
-        color: url == null ? tokens.textPrimary : tokens.accent,
-      ),
-    );
+    final style = AppText.body.copyWith(fontWeight: AppWeights.semi);
     final targetUrl = url;
-    if (targetUrl == null) return text;
+    if (targetUrl == null) return _EmbedText(title, names: names, style: style);
+    // Plain, so that nothing inside it can lead anywhere but to the title's own address.
+    final text = Text(title, style: style.copyWith(color: tokens.accent));
     return TextLink(
       onOpen: () => unawaited(openExternalHttpUrl(targetUrl)),
       child: Column(
@@ -231,9 +268,10 @@ class _EmbedTitle extends StatelessWidget {
 /// Inline fields wrap several to a row; a non-inline one takes the full
 /// width, which forces the [Wrap] onto its own line for it.
 class _EmbedFields extends StatelessWidget {
-  const _EmbedFields({required this.fields});
+  const _EmbedFields({required this.fields, required this.names});
 
   final List<api.EmbedField> fields;
+  final EmbedNames names;
 
   @override
   Widget build(BuildContext context) {
@@ -256,10 +294,7 @@ class _EmbedFields extends StatelessWidget {
                     fontWeight: AppWeights.semi,
                   ),
                 ),
-                Text(
-                  field.value,
-                  style: AppText.caption.copyWith(color: tokens.textPrimary),
-                ),
+                _EmbedText(field.value, names: names, style: AppText.caption),
               ],
             ),
           ),

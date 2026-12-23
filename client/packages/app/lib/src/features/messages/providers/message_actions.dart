@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 
+import '../../app_commands/providers/app_command_runs.dart';
 import '../../../api_failure.dart';
 import '../../../permissions.dart';
 import 'channel_send_queue.dart';
@@ -439,7 +440,9 @@ Future<void> sendOptimistically(
         stillSender,
         () => sent.deleted ? store.discard(id) : store.applyMessage(sent),
       );
-      if (!sent.deleted) {
+      if (sent.deleted) {
+        read(usedCommandNamesProvider.notifier).rememberTyped(id, content);
+      } else {
         read(messageExtrasProvider.notifier).applyMessage(sent);
       }
       // The device clock, since the countdown ticks on it; the server's `created_at` can sit minutes off a skewed device and pin the countdown.

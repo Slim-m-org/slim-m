@@ -15,6 +15,7 @@ export 'models_admin.dart';
 export 'models_space_afk.dart';
 export 'models_space_video_limits.dart';
 export 'models_app_surface.dart';
+export 'models_app_commands.dart';
 export 'models_bot_commands.dart';
 export 'models_bot_ui.dart';
 export 'models_watch_session.dart';
@@ -92,6 +93,7 @@ export 'models_version.dart';
 
 // Message needs these in scope here, which only `import` grants; the exports
 // above are what re-surface them to callers of this file.
+import 'models_app_commands.dart';
 import 'models_app_surface.dart';
 import 'models_call_record.dart';
 import 'models_attachments.dart';
@@ -248,6 +250,7 @@ class Message {
     this.embeds = const [],
     this.webhookUsername,
     this.viaModule,
+    this.viaCommand,
     this.repostOfAuthorId,
     this.deleted = false,
     this.components = const [],
@@ -370,6 +373,9 @@ class Message {
   /// The module that posted this message, null on every other one.
   final ViaModule? viaModule;
 
+  /// The command this bot message answers, null on every other one.
+  final ViaCommand? viaCommand;
+
   /// The member whose words a bot re-posted here, null on every other message. A
   /// viewer who blocked that member hides the message as they hide the member's own.
   final String? repostOfAuthorId;
@@ -441,6 +447,10 @@ class Message {
         viaModule: json['via_module'] == null
             ? null
             : ViaModule.fromJson(json['via_module'] as Map<String, dynamic>),
+        viaCommand: switch (json['via_command']) {
+          final Map<String, dynamic> used => ViaCommand.fromJson(used),
+          _ => null,
+        },
         repostOfAuthorId: json['repost_of_author_id'] as String?,
         deleted: json['deleted'] == true,
         components: ComponentRow.listFromJson(json['components']),

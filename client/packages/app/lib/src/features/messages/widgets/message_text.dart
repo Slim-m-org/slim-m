@@ -63,9 +63,13 @@ class MessageBody extends StatelessWidget {
     this.announceSending = false,
     this.trailing,
     this.runnable = true,
+    this.style = AppText.body,
   });
 
   final String content;
+
+  /// Size and weight of running text; a heading keeps its own.
+  final TextStyle style;
 
   /// False where the body is only shown, so a fenced block offers no Run.
   final bool runnable;
@@ -190,6 +194,7 @@ class MessageBody extends StatelessWidget {
             knownRoleNames: knownRoleNames,
             customEmoji: customEmoji,
             color: color,
+            style: style,
             trailing: endsMessage && identical(md, mds.last) ? trailing : null,
           ),
       ],
@@ -211,6 +216,7 @@ Widget _buildMarkdownBlock(
   required Set<String> knownRoleNames,
   required Map<String, String> customEmoji,
   required Color color,
+  required TextStyle style,
   Widget? trailing,
 }) {
   switch (block) {
@@ -222,10 +228,11 @@ Widget _buildMarkdownBlock(
         knownRoleNames: knownRoleNames,
         customEmoji: customEmoji,
         color: color,
+        baseStyle: style,
         trailing: trailing,
       );
     case HeadingBlock(:final level, :final text):
-      final style = switch (level) {
+      final headingStyle = switch (level) {
         1 => AppText.title,
         2 => AppText.heading,
         _ => AppText.body,
@@ -236,7 +243,7 @@ Widget _buildMarkdownBlock(
         knownRoleNames: knownRoleNames,
         customEmoji: customEmoji,
         color: color,
-        baseStyle: style,
+        baseStyle: headingStyle,
         trailing: trailing,
       );
     case QuoteBlock(:final text):
@@ -247,12 +254,14 @@ Widget _buildMarkdownBlock(
           knownRoleNames: knownRoleNames,
           customEmoji: customEmoji,
           color: color,
+          baseStyle: style,
           trailing: trailing,
         ),
       );
     case ListBlock(:final items):
       return MarkdownList(
         items: items,
+        style: style,
         children: [
           for (final item in items)
             _MessageTextRun(
@@ -261,6 +270,7 @@ Widget _buildMarkdownBlock(
               knownRoleNames: knownRoleNames,
               customEmoji: customEmoji,
               color: color,
+              baseStyle: style,
               trailing: identical(item, items.last) ? trailing : null,
             ),
         ],

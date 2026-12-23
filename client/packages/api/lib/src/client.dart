@@ -18,6 +18,7 @@ import 'client_transport.dart';
 export 'client_admin.dart' show SlimmApiAdmin;
 export 'client_attachments.dart' show AttachmentMeta, SlimmApiAttachments;
 export 'client_auth.dart' show SlimmApiAuth;
+export 'client_app_commands.dart' show SlimmApiAppCommands;
 export 'client_bot_commands.dart' show SlimmApiBotCommands;
 export 'client_bot_ui.dart' show SlimmApiBotUi;
 export 'client_watch_session.dart' show SlimmApiWatchSession;

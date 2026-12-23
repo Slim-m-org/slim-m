@@ -4,8 +4,6 @@
 /// docs/decisions/0037-ephemeral-bot-messages.md.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
@@ -17,11 +15,9 @@ import 'embed_card.dart';
 import 'message_buttons.dart';
 import 'message_row_identity.dart';
 import 'message_text.dart';
+import 'via_command_line.dart';
 
 const String ephemeralNotice = 'Only you can see this';
-
-/// How long a private answer stays on screen before it goes on its own.
-const ephemeralLifetime = Duration(minutes: 2);
 
 class EphemeralRow extends StatelessWidget {
   const EphemeralRow({
@@ -61,62 +57,65 @@ class EphemeralRow extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final asMessage = _asMessage;
     final gutter = paneGutterOf(context);
-    return _LapseAfter(
-      onLapse: onDismiss,
-      child: Semantics(
-        container: true,
-        label: ephemeralNotice,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.surfaceSunken,
-            border: Border(
-              left: BorderSide(color: tokens.borderStrong, width: 2),
-            ),
+    return Semantics(
+      container: true,
+      label: ephemeralNotice,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tokens.surfaceSunken,
+          border: Border(
+            left: BorderSide(color: tokens.borderStrong, width: 2),
           ),
-          child: _RowLayout(
-            gutter: gutter,
-            leading: MessageRowLeading(
-              grouped: false,
-              message: asMessage,
-              hovered: false,
-            ),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: MessageRowHeader(
-                      message: asMessage,
-                      assumeBot: true,
-                    ),
-                  ),
-                  AppIconButton(
-                    key: EphemeralRow.dismissKey,
-                    icon: AppIcons.dismiss,
-                    size: AppIconButtonSize.sm,
-                    semanticLabel: 'Dismiss',
-                    tooltip: 'Dismiss',
-                    onPressed: onDismiss,
-                  ),
-                ],
-              ),
-              if (message.content.isNotEmpty)
-                MessageBody(
-                  content: message.content,
-                  knownUsernames: knownUsernames,
-                  knownRoleNames: knownRoleNames,
-                  customEmoji: customEmoji,
+        ),
+        child: _RowLayout(
+          gutter: gutter,
+          leading: MessageRowLeading(
+            grouped: false,
+            message: asMessage,
+            hovered: false,
+          ),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: MessageRowHeader(message: asMessage, assumeBot: true),
                 ),
-              EmbedList(embeds: message.embeds),
-              if (message.attachments.isNotEmpty)
-                MessageAttachments(attachments: message.attachments),
-              MessageButtons(
-                channelId: message.channelId,
-                messageId: message.id,
-                rows: message.components,
+                AppIconButton(
+                  key: EphemeralRow.dismissKey,
+                  icon: AppIcons.dismiss,
+                  size: AppIconButtonSize.sm,
+                  semanticLabel: 'Dismiss',
+                  tooltip: 'Dismiss',
+                  onPressed: onDismiss,
+                ),
+              ],
+            ),
+            OwnCommandLine(interactionId: message.inReplyToId),
+            if (message.content.isNotEmpty)
+              MessageBody(
+                content: message.content,
+                knownUsernames: knownUsernames,
+                knownRoleNames: knownRoleNames,
+                customEmoji: customEmoji,
               ),
-              _Footer(onReport: onReport),
-            ],
-          ),
+            EmbedList(
+              embeds: message.embeds,
+              names: EmbedNames(
+                usernames: knownUsernames,
+                roleNames: knownRoleNames,
+                customEmoji: customEmoji,
+              ),
+            ),
+            if (message.attachments.isNotEmpty)
+              MessageAttachments(attachments: message.attachments),
+            MessageButtons(
+              channelId: message.channelId,
+              messageId: message.id,
+              rows: message.components,
+              customEmoji: customEmoji,
+            ),
+            _Footer(onReport: onReport),
+          ],
         ),
       ),
     );
@@ -234,36 +233,4 @@ class _FooterLink extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Calls [onLapse] once [ephemeralLifetime] has passed since it mounted, never from the server clock.
-class _LapseAfter extends StatefulWidget {
-  const _LapseAfter({required this.onLapse, required this.child});
-
-  final VoidCallback onLapse;
-  final Widget child;
-
-  @override
-  State<_LapseAfter> createState() => _LapseAfterState();
-}
-
-class _LapseAfterState extends State<_LapseAfter> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(ephemeralLifetime, () {
-      if (mounted) widget.onLapse();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

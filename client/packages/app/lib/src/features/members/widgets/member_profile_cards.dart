@@ -18,6 +18,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/blocks_controller.dart';
+import '../../app_commands/widgets/app_command_menu.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../providers/member_presence.dart';
 import '../providers/user_notes.dart';
@@ -145,6 +146,7 @@ class SelfMemberCard extends ConsumerWidget {
             },
           ),
         ]),
+        MemberAppCommands(userId: profile.id, host: host, onDone: onDone),
       ],
     );
   }
@@ -262,6 +264,12 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           const _Rule(),
           if (widget.localAudio case final audio?) ...[audio, const _Rule()],
           _menuSection(blocked: blocked),
+          MemberAppCommands(
+            userId: profile.id,
+            host: widget.host,
+            channelId: channelId,
+            onDone: widget.onDone,
+          ),
           if (inChannel || !blocked) ...[
             const _Rule(),
             _dangerSection(inChannel: inChannel, blocked: blocked),

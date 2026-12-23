@@ -11,6 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../app_commands/providers/app_commands.dart';
+import '../../app_commands/widgets/app_command_run_line.dart';
+import '../../app_commands/widgets/app_command_sheet.dart';
 import '../../members/providers/bot_commands.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
@@ -161,6 +164,7 @@ class _ComposerState extends ConsumerState<Composer> {
   List<App> _apps = const [];
   bool _hasPanels = false;
   List<ChannelBotCommand> _botCommands = const [];
+  List<AppCommand> _appCommands = const [];
 
   final _mentionHelp = ComposerMentionHelp();
   String? _commandError;
@@ -295,6 +299,7 @@ class _ComposerState extends ConsumerState<Composer> {
     suggestion,
     widget.controller,
     onGif: () => _openGifSearch(''),
+    onAppCommand: _openAppCommand,
     onInserted: _focus.requestFocus,
   );
 
@@ -303,7 +308,12 @@ class _ComposerState extends ConsumerState<Composer> {
     suggestion,
     widget.controller,
     onGif: () => _openGifSearch(''),
+    onAppCommand: _openAppCommand,
     onInserted: () => reattachFieldAfterButtonSend(context, _focus),
+  );
+
+  void _openAppCommand(AppCommand command) => unawaited(
+    showAppCommandSheet(context, channelId: widget.channelId, command: command),
   );
 
   /// Replaces the current selection (or inserts at the caret) and leaves the
@@ -396,6 +406,12 @@ class _ComposerState extends ConsumerState<Composer> {
       clearError: () => setState(() => _commandError = null),
       onPosted: () => widget.onCommandPosted?.call(),
       replyToId: widget.replyToId,
+      appCommand: appCommandTyped(
+        widget.controller.text,
+        _botCommands,
+        _appCommands,
+      ),
+      openAppCommand: _openAppCommand,
       fail: _reportCommandError,
     );
     setState(() {});
@@ -429,6 +445,7 @@ class _ComposerState extends ConsumerState<Composer> {
     _botCommands =
         ref.watch(channelBotCommandsProvider(widget.channelId)).valueOrNull ??
         const [];
+    _appCommands = ref.watch(offeredAppCommandsProvider(widget.channelId));
     _autocomplete.setSuggestions(
       watchAutocompleteSuggestions(
         ref,
@@ -437,6 +454,7 @@ class _ComposerState extends ConsumerState<Composer> {
         slashCommands: _slashCommands,
         apps: _apps,
         botCommands: _botCommands,
+        appCommands: _appCommands,
         gifSearch: _gifSearchEnabled,
       ),
     );
@@ -489,6 +507,7 @@ class _ComposerState extends ConsumerState<Composer> {
         onPick: _acceptTap,
         onHover: _autocomplete.select,
       ),
+      AppCommandRunLine(channelId: widget.channelId),
       Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 2),
         child: TypingIndicator(channelId: widget.channelId),

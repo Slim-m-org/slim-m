@@ -23,6 +23,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../app_commands/providers/app_commands.dart';
 import '../../members/providers/known_mention_names.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/bot_ui_uses.dart';
@@ -172,6 +173,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
     final myPermissions = ref.watch(myChannelPermissionsProvider(channelId));
     final botUi =
         ref.watch(channelBotUiProvider(channelId)).valueOrNull ?? const [];
+    final appCommands = ref.watch(offeredAppCommandsProvider(channelId));
     final pinnedIds = <String>{
       for (final p
           in ref.watch(pinsControllerProvider(channelId)).pinned ??
@@ -263,6 +265,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
             onReply: onReply,
             onEdit: (m) => _startEdit(ref, m),
             botUi: botUi,
+            appCommands: appCommands,
           ),
           onRetry: (m) => unawaited(
             retryMessage(

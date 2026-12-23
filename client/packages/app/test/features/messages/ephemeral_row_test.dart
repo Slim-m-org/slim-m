@@ -53,8 +53,10 @@ class _Harness {
   void send(String id, int at, String text) => events.add(_frame(id, at, text));
 }
 
+const _paneKey = Key('pane');
+
 class _Pane extends ConsumerWidget {
-  const _Pane(this.messages);
+  const _Pane(this.messages, {super.key});
 
   final List<dynamic> messages;
 
@@ -95,24 +97,25 @@ class _Pane extends ConsumerWidget {
 Future<_Harness> _pump(WidgetTester tester, List<dynamic> messages) async {
   final events = StreamController<api.ServerEvent>.broadcast();
   addTearDown(events.close);
-  final container = ProviderContainer(
-    overrides: [
-      liveEventsProvider.overrideWithValue(events.stream),
-      keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-      sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
-      syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
-    ],
-  );
-  addTearDown(container.dispose);
-  container.read(ephemeralMessagesProvider);
+  final overrides = [
+    liveEventsProvider.overrideWithValue(events.stream),
+    keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+    sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+    syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
+  ];
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
+    // Owned by the tree, so the answers' timers end with it.
+    ProviderScope(
+      overrides: overrides,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: Scaffold(body: _Pane(messages)),
+        home: Scaffold(body: _Pane(messages, key: _paneKey)),
       ),
     ),
+  );
+  final container = ProviderScope.containerOf(
+    tester.element(find.byKey(_paneKey)),
+    listen: false,
   );
   return _Harness(events, container);
 }
@@ -216,6 +219,47 @@ void main() {
     await tester.pump();
     expect(find.text('secret'), findsNothing);
     expect(h.container.read(channelEphemeralMessagesProvider('c1')), isEmpty);
+  });
+
+  testWidgets('its time runs while its channel is closed', (tester) async {
+    final h = await _pump(tester, const []);
+    h.events.add(
+      const api.MessageEphemeral(
+        channelId: 'c2',
+        message: api.EphemeralMessage(
+          id: 'e9',
+          channelId: 'c2',
+          authorId: 'bot-1',
+          authorDisplayName: 'Helper',
+          content: 'elsewhere',
+          inReplyToId: 'm1',
+          createdAt: 1,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      h.container.read(channelEphemeralMessagesProvider('c2')),
+      isNotEmpty,
+    );
+    await tester.pump(ephemeralLifetime);
+    expect(h.container.read(channelEphemeralMessagesProvider('c2')), isEmpty);
+  });
+
+  testWidgets('an edit starts its time over, as it does for its buttons', (
+    tester,
+  ) async {
+    final h = await _pump(tester, const []);
+    h.send('e1', 1, 'round 1');
+    await tester.pump();
+    await tester.pump(ephemeralLifetime - const Duration(minutes: 1));
+    h.send('e1', 1, 'round 2');
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 5));
+    expect(find.text('round 2'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 10));
+    await tester.pump();
+    expect(find.text('round 2'), findsNothing);
   });
 
   testWidgets('it is memory-only: a fresh session starts with none', (

@@ -6,6 +6,7 @@ import 'dart:math' show min;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:slimm_api/api.dart' show AppCommand;
 
 import 'composer_autocomplete_items.dart';
 import 'composer_autocomplete_query.dart';
@@ -54,11 +55,13 @@ class ComposerAutocompleteController extends ChangeNotifier {
   }
 
   /// Replaces the trigger span with the choice and closes the list; a `/gif`
-  /// choice clears the field and hands over to [onGif] instead.
+  /// choice clears the field and hands over to [onGif] instead, and a bot's
+  /// command with options to [onAppCommand], whose form asks for them.
   void accept(
     AutocompleteSuggestion suggestion,
     TextEditingController text, {
     required VoidCallback onGif,
+    ValueChanged<AppCommand>? onAppCommand,
     required VoidCallback onInserted,
   }) {
     final query = _query;
@@ -67,6 +70,13 @@ class ComposerAutocompleteController extends ChangeNotifier {
       dismiss();
       text.clear();
       onGif();
+      return;
+    }
+    final command = suggestion.appCommand;
+    if (onAppCommand != null && command != null && command.options.isNotEmpty) {
+      dismiss();
+      text.clear();
+      onAppCommand(command);
       return;
     }
     text.value = TextEditingValue(

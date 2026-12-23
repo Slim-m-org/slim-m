@@ -21,18 +21,25 @@ A bot that registers commands through the Discord-compatible API needs nothing f
 - Two bots may have one name: the one that has had it longer answers to `/name`, the other to `/name@bot`.
 - A native bot that registered the same name under `/` keeps getting plain text.
 
-## What the client should do next
+## Structured commands
 
-1. Read `GET /channels/{id}/app-commands` when the person types `/`, and show every command with its bot, description and options.
-   Entries of kind `user` and `message` belong into the menu of a person or a message.
-2. Give each option its own field by `type`: text, whole number, number, yes or no, person, channel, role, with `choices`, `min_value`, `max_value`, `min_length` and `max_length` applied while typing.
+The app's own way, used wherever `GET /channels/{id}/app-commands` answers; a server without the route leaves typed commands as they are.
+The code is `client/packages/app/lib/src/features/app_commands/`.
+
+1. The composer lists every command of every bot, at most 50 rows, with its bot and description.
+   Entries of kind `message` stand in the menu of a message and those of kind `user` on a person's card, eight at most, under the bot's name.
+2. A command with options opens a form (`showAppSheet`, rule 4), one field per option by `type`, with `choices`, `min_value`, `max_value`, `min_length` and `max_length` applied while typing.
    A command with subcommands shows them first; the chosen one wraps the values, up to two levels deep.
-3. For an option with `autocomplete`, call `POST .../app-commands/{commandId}/suggestions` with the options so far and `focused` on the open one, after a short pause in typing.
-   The answer takes up to 3 seconds and may be empty.
-4. Run it with `POST .../app-commands/{commandId}/run`.
+   A command that asks for nothing is completed in the composer and runs when it is sent, without becoming a message.
+   `/name` followed by answers is still sent as text, so a line somebody knows by heart keeps working.
+3. An option with `autocomplete` calls `POST .../app-commands/{commandId}/suggestions` with the options so far and `focused` on the open one, after a short pause in typing.
+   The answer takes up to 3 seconds and may be empty; what was typed counts then.
+4. `POST .../app-commands/{commandId}/run` runs it.
    People, channels and roles go by their slim-m id; the server turns them into the numbers a bot knows.
-   Keep the `id` of the run: `interaction.answered`, `interaction.form` and a private message name it, so the client can show a pending state and end it.
+   `interaction.answered`, `interaction.form` and a private message name the `id` of the run; above the composer a line waits for the first of them for 5 seconds.
+   A refusal stays in the form with what was typed, or above the composer with a retry where there was no form.
 5. Options of type 11 (a file) are refused for now: a command cannot carry a file yet.
+   The form says so, and does not run where the file is required.
 
 ```json
 {
@@ -47,11 +54,21 @@ A bot that registers commands through the Discord-compatible API needs nothing f
 }
 ```
 
+## What the client shows once the server sends it
+
+The app reads these fields already; until they are in the message it draws what it did before.
+
+- `via_command` on a message, `{ "name", "kind", "user_id", "display_name" }`, for "name used /command" above an answer.
+  `kind` is `chat`, `user` or `message`; the two last are shown without a slash.
+  Bots receive the same facts in `interaction_metadata`.
+  A private answer needs nothing: the app remembers the commands it ran, by the id the answer names.
+- `style: "success"` on a button, for Discord's green ones, which arrive as `primary` today.
+- `emoji` on a button, the name of a custom emoji beside or instead of the label.
+  Today a picture alone arrives as the label `:name:`, which the app draws as the picture, and one beside words is lost.
+
 ## Known gaps on the client side
 
-- Markdown in the description and the fields of an embed is drawn as plain text.
-- Buttons of one row get uneven widths.
-- A private answer leaves the screen after 2 minutes, while its buttons work for 15.
 - A bot that deletes a private answer cannot take it off the screen; only its buttons stop working.
-- Nothing says "name used /command" above an answer; bots receive that in `interaction_metadata`, the native message does not carry it.
-- Discord's green buttons are shown as primary ones, and a custom emoji on a button as its name.
+- A private answer has no line about its command on the person's other devices.
+- The role list of a form holds the roles somebody has, because only role managers may read the full list.
+- A link written `[words](address)` in an embed is not drawn as a link.

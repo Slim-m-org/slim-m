@@ -269,10 +269,18 @@ class MarkdownQuote extends StatelessWidget {
 /// already-built inline text per item, matching [items] one for one; this
 /// widget only lays markers and indentation around what it is handed.
 class MarkdownList extends StatelessWidget {
-  const MarkdownList({super.key, required this.items, required this.children});
+  const MarkdownList({
+    super.key,
+    required this.items,
+    required this.children,
+    this.style = AppText.body,
+  });
 
   final List<ListItem> items;
   final List<Widget> children;
+
+  /// What [children] are written in, so a marker stands on their line.
+  final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
@@ -295,7 +303,7 @@ class MarkdownList extends StatelessWidget {
                   width: AppSpacing.s20,
                   child: Text(
                     markers[i],
-                    style: AppText.body.copyWith(color: tokens.textSecondary),
+                    style: style.copyWith(color: tokens.textSecondary),
                   ),
                 ),
                 Expanded(child: children[i]),

@@ -39,6 +39,7 @@ import '../../composer/widgets/poll_view.dart';
 import '../../settings/providers/display_density.dart';
 import 'reactions_row.dart';
 import 'toolbar_clearance.dart';
+import 'via_command_line.dart';
 
 /// The least width a grouped body keeps once the toolbar's reserve is taken off its right.
 const double _minBodyWidth = 280;
@@ -155,6 +156,8 @@ class MessageRowColumn extends ConsumerWidget {
   ];
 
   List<Widget> _body(WidgetRef ref, Widget? edited) => [
+    if (extras.viaCommand case final command? when !editing)
+      ViaCommandLine(command: command),
     if (editing)
       Padding(
         // The row is raised while editing; the field needs air above the fill's edge.
@@ -190,13 +193,22 @@ class MessageRowColumn extends ConsumerWidget {
       ),
     if (!editing && message.content.isNotEmpty)
       InviteEmbedList(urls: cachedInviteUrls(message.content)),
-    if (!editing && extras.embeds.isNotEmpty) EmbedList(embeds: extras.embeds),
+    if (!editing && extras.embeds.isNotEmpty)
+      EmbedList(
+        embeds: extras.embeds,
+        names: EmbedNames(
+          usernames: knownUsernames,
+          roleNames: knownRoleNames,
+          customEmoji: customEmoji,
+        ),
+      ),
     if (extras.viaModule case final module?) ModuleMarker(module: module),
     if (!editing && extras.components.isNotEmpty)
       MessageButtons(
         channelId: message.channelId,
         messageId: message.id,
         rows: extras.components,
+        customEmoji: customEmoji,
         unavailable: message.authorId == null,
       ),
   ];

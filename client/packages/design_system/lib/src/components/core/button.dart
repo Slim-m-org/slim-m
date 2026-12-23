@@ -2,13 +2,16 @@
 /// The text button: the one control every screen with a real action reaches
 /// for.
 ///
-/// Five variants carry a deliberate hierarchy through weight as well as
+/// Six variants carry a deliberate hierarchy through weight as well as
 /// colour: [AppButtonVariant.primary] is filled and semi-bold on purpose, and
 /// the rule that matters is the source design's own: *the only filled button
 /// on a screen should be the one real action*. Reaching for a second
 /// [AppButtonVariant.primary] to make a secondary action "stand out more" is
 /// exactly the mistake this hierarchy exists to prevent; [AppButtonVariant.soft]
 /// is the tier for "important but not the one action."
+/// [AppButtonVariant.success] is that same tier in green, for a bot's button
+/// that says yes beside others: a tinted fill, so it is not told from
+/// [AppButtonVariant.danger]'s outline by hue alone.
 library;
 
 import 'package:flutter/material.dart';
@@ -22,7 +25,7 @@ import '../../press_tracking.dart';
 import 'spinner.dart';
 import '../../touch_targets.dart';
 
-enum AppButtonVariant { primary, secondary, ghost, soft, danger }
+enum AppButtonVariant { primary, secondary, ghost, soft, success, danger }
 
 /// `sm`/`lg` (28/40) have no matching [AppSizes] step; `md` lands exactly on
 /// [AppSizes.controlMd] (34).
@@ -90,6 +93,13 @@ _Look _lookFor(AppButtonVariant variant, AppTokens tokens) => switch (variant) {
           border: tokens.accentFill,
           weight: AppWeights.medium,
         ),
+      AppButtonVariant.success => _Look(
+          background:
+              tokens.status.online.withValues(alpha: AppButton.successFill),
+          foreground: tokens.textPrimary,
+          border: tokens.status.online,
+          weight: AppWeights.medium,
+        ),
       AppButtonVariant.danger => _Look(
           background: Colors.transparent,
           foreground: tokens.dangerText,
@@ -106,6 +116,9 @@ _Look _lookFor(AppButtonVariant variant, AppTokens tokens) => switch (variant) {
 /// already visible content, so the touch floor should change what is drawn
 /// rather than pad around it. Left unset it follows [AppTouchTargets.of].
 class AppButton extends StatefulWidget {
+  /// How much of the green an [AppButtonVariant.success] fill carries.
+  static const double successFill = 0.16;
+
   const AppButton({
     super.key,
     required this.label,
@@ -113,6 +126,7 @@ class AppButton extends StatefulWidget {
     this.variant = AppButtonVariant.secondary,
     this.size = AppButtonSize.md,
     this.icon,
+    this.leading,
     this.trailingIcon,
     this.full = false,
     this.wrapLabel = false,
@@ -128,6 +142,10 @@ class AppButton extends StatefulWidget {
   final AppButtonVariant variant;
   final AppButtonSize size;
   final IconData? icon;
+
+  /// A picture in [icon]'s place, at most [AppSizes.icon16] tall. With one, an
+  /// empty [label] draws no text and [semanticLabel] has to name the button.
+  final Widget? leading;
 
   /// After the label, for a button that moves somewhere: a chevron into a page.
   final IconData? trailingIcon;
@@ -156,12 +174,14 @@ class AppButton extends StatefulWidget {
   final String? semanticLabel;
   final FocusNode? focusNode;
 
-  /// How wide a button with only [label] is when nothing squeezes it, for a parent that must choose before it lays one out.
+  /// How wide a button with [label], and [AppSizes.icon16] of [leading] or icon before it, is when nothing squeezes it,
+  /// for a parent that must choose before it lays one out.
   static double widthOf(
     BuildContext context,
     String label, {
     AppButtonSize size = AppButtonSize.md,
     AppButtonVariant variant = AppButtonVariant.secondary,
+    bool leading = false,
   }) {
     final metrics = _metricsFor(size);
     final look = _lookFor(variant, Theme.of(context).extension<AppTokens>()!);
@@ -179,7 +199,9 @@ class AppButton extends StatefulWidget {
     )..layout();
     final text = painter.width;
     painter.dispose();
-    return text + (metrics.horizontalPadding + _borderWidth) * 2;
+    final picture =
+        !leading ? 0.0 : AppSizes.icon16 + (label.isEmpty ? 0 : AppSpacing.s8);
+    return picture + text + (metrics.horizontalPadding + _borderWidth) * 2;
   }
 
   static const double _borderWidth = 1;
@@ -316,7 +338,10 @@ class _AppButtonState extends State<AppButton> with PressTracking {
       key: const ValueKey('label'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.icon != null) ...[
+        if (widget.leading case final leading?) ...[
+          leading,
+          if (widget.label.isNotEmpty) const SizedBox(width: AppSpacing.s8),
+        ] else if (widget.icon != null) ...[
           Icon(widget.icon, size: AppSizes.icon16, color: look.foreground),
           const SizedBox(width: AppSpacing.s8),
         ],
