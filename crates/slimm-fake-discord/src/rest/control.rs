@@ -36,6 +36,27 @@ pub async fn agree(State(fake): State<Fake>, Query(agree): Query<Agree>) -> Json
     Json(fake.press(owner, button).await.unwrap_or_default())
 }
 
+#[derive(serde::Deserialize)]
+pub struct Nothing {
+    answers: u64,
+    times: u64,
+}
+
+/// See [`Fake::answer_nothing`]; the largest channel is taken.
+pub async fn answer_nothing(State(fake): State<Fake>, Query(q): Query<Nothing>) -> Json<Value> {
+    let largest = fake.world().channels.iter().max_by_key(|chan| chan.size);
+    let largest = largest.map_or(0, |chan| chan.id);
+    fake.answer_nothing(largest, q.answers, q.times);
+    Json(json!({ "channel": largest }))
+}
+
+/// Id and name of every channel and thread with messages, for a comparison at the end.
+pub async fn everything(State(fake): State<Fake>) -> Json<Vec<(u64, String)>> {
+    let chans = fake.world().channels.iter();
+    let read = chans.filter(|c| !matches!(c.kind, 4 | 14 | 15 | 16));
+    Json(read.map(|c| (c.id, c.name.clone())).collect())
+}
+
 /// Lets people go on: all over the server some old messages are deleted, some say something
 /// else, some have other reactions, and here and there somebody writes. Always the same ones.
 pub async fn go_on(State(fake): State<Fake>) -> Json<Value> {

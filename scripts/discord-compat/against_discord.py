@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""Compares a copy with the made-up Discord it was made from, message by message.
+
+    against_discord.py slimm.db http://127.0.0.1:PORT
+
+It shares no code with the importer: an id here holds the time and the last bits of the id
+on Discord, so each message is found again. The few that got another id are in `discord_id_overrides`.
+Text that was translated is compared by the original the copy keeps next to it.
+Only numbers are held for a whole channel, so a channel of a million messages fits as well.
+"""
+
+import json
+import sqlite3
+import sys
+import urllib.request
+from array import array
+from collections import Counter
+from datetime import datetime
+
+EPOCH = 1_420_070_400_000
+MESSAGES = """
+SELECT m.fts_rowid, m.created_at, m.content, m.edited_at, p.snowflake, w.username, p.is_webhook, r.id, x.body,
+       (SELECT json_group_array(a.filename) FROM (SELECT filename FROM message_attachments
+          WHERE message_id = m.id ORDER BY position) a),
+       (SELECT json_group_array(json_array(i.emoji, i.count)) FROM (SELECT emoji, count FROM imported_reactions
+          WHERE message_id = m.id ORDER BY position) i),
+       (SELECT pinned_at FROM pinned_messages WHERE message_id = m.id),
+       (SELECT COUNT(*) FROM message_embeds WHERE message_id = m.id),
+       (SELECT json_group_array(o.count) FROM (SELECT COALESCE(v.count, 0) AS count FROM poll_options q
+          LEFT JOIN imported_poll_votes v ON v.message_id = q.message_id AND v.position = q.position
+          WHERE q.message_id = m.id ORDER BY q.position) o)
+  FROM messages m LEFT JOIN users u ON u.id = m.author_id LEFT JOIN imported_people p ON p.user_id = u.id
+  LEFT JOIN messages r ON r.id = m.reply_to_id AND r.deleted_at IS NULL
+  LEFT JOIN imported_message_extras x ON x.message_id = m.id
+  LEFT JOIN webhook_message_usernames w ON w.message_id = m.id
+ WHERE m.fts_rowid IN (%s)
+"""
+SAID = (0, 19, 20, 23)
+NUMBERS = "SELECT fts_rowid, id FROM messages WHERE channel_id = ? AND deleted_at IS NULL ORDER BY seq"
+
+
+def ask(address: str):
+    with urllib.request.urlopen(address, timeout=60) as answer:
+        return json.loads(answer.read())
+
+
+def millis(when) -> int | None:
+    return when and round(datetime.fromisoformat(when.replace("Z", "+00:00")).timestamp() * 1000)
+
+
+def on_discord(raw: bytes) -> int:
+    whole = int.from_bytes(raw, "big")
+    return ((whole >> 80) - EPOCH) << 22 | whole & 0x3FFFFF
+
+
+def pages(base: str, channel: int):
+    before = 1 << 62
+    while page := ask(f"{base}/_now/{channel}/messages?limit=100&before={before}"):
+        yield page
+        before = int(page[-1]["id"])
+
+
+def pins(base: str, channel: int) -> dict[int, int]:
+    found, before = {}, ""
+    while True:
+        page = ask(f"{base}/_now/{channel}/pins?limit=50{before}")
+        found |= {int(i["message"]["id"]): millis(i["pinned_at"]) for i in page["items"]}
+        if not page["has_more"]:
+            return found
+        before = f"&before={page['items'][-1]['pinned_at'].replace('+', '%2B')}"
+
+
+def differences(there: dict, here: tuple, pinned: dict):
+    """Names every field that is not what Discord says."""
+    _, created, content, edited, person, name, is_webhook, _, extras, files, reactions, pin, embeds, votes = here
+    extras, snowflake = json.loads(extras or "{}"), int(there["id"])
+    if created != (snowflake >> 22) + EPOCH:
+        yield "time"
+    # A line of Discord itself, such as somebody joining, is put into words here, and text inside components too.
+    has_text = there["content"] or not there.get("components")
+    if there["type"] in SAID and has_text and extras.get("text", content) != there["content"]:
+        yield "text"
+    if there["type"] not in SAID and extras.get("type") != there["type"]:
+        yield "kind of line"
+    if edited != millis(there.get("edited_timestamp")):
+        yield "edited"
+    author = there["author"]
+    if bool(is_webhook) != ("webhook_id" in there):
+        yield "kind of author"
+    elif is_webhook and name != author["username"]:
+        yield "webhook name"
+    elif not is_webhook and person != int(author["id"]):
+        yield "author"
+    parts = [there, *(s["message"] for s in there.get("message_snapshots", []))]
+    sent = [a["filename"].removeprefix("SPOILER_") for part in parts for a in part.get("attachments", [])]
+    stickers = [s["name"] for s in there.get("sticker_items", [])]
+    if [f.rsplit(".", 1)[0] if n >= len(sent) else f for n, f in enumerate(json.loads(files))] != sent + stickers:
+        yield "files"
+    if [c for _, c in json.loads(reactions)] != [r["count"] for r in there.get("reactions", [])]:
+        yield "reactions"
+    if pin != pinned.get(snowflake):
+        yield "pin"
+    if there.get("embeds") and not embeds and "embeds" not in extras:
+        yield "embeds"
+    if poll := there.get("poll"):
+        counts = {c["id"]: c["count"] for c in poll["results"]["answer_counts"]}
+        if json.loads(votes) != [counts.get(a["answer_id"], 0) for a in poll["answers"]]:
+            yield "poll"
+    for part in ("components", "sticker_items"):
+        if there.get(part) and part not in extras:
+            yield part
+
+
+class Comparison:
+    def __init__(self, db: sqlite3.Connection, base: str):
+        self.db, self.base = db, base
+        self.total, self.fields, self.examples = Counter(), Counter(), {}
+        self.renamed = dict(db.execute("SELECT id, snowflake FROM discord_id_overrides WHERE kind = 3"))
+
+    def number(self, id_: bytes) -> int:
+        return self.renamed.get(id_) or on_discord(id_)
+
+    def note(self, field: str, *example):
+        self.fields[field] += 1
+        self.examples.setdefault(field, example)
+
+    def look_at(self, channel: int, id_here: bytes):
+        """Compares one channel, a page of a hundred at a time."""
+        order, rows = array("Q"), {}
+        for row, id_ in self.db.execute(NUMBERS, (id_here,)):
+            order.append(self.number(id_))
+            rows[order[-1]] = row
+        ids, replies, pinned = array("Q"), [], pins(self.base, channel)
+        for page in pages(self.base, channel):
+            wanted = [rows[int(m["id"])] for m in page if int(m["id"]) in rows]
+            held = {r[0]: r for r in self.db.execute(MESSAGES % ",".join("?" * len(wanted)), wanted)}
+            for message in page:
+                # The first line of a thread only points at the message it hangs off.
+                if message["type"] == 21:
+                    self.total["pointers"] += 1
+                    continue
+                ids.append(int(message["id"]))
+                here = held.get(rows.get(ids[-1]))
+                if not here:
+                    self.examples.setdefault("missing", (channel, message))
+                    continue
+                for field in differences(message, here, pinned):
+                    self.note(field, channel, message, here)
+                if message.get("type") == 19:
+                    replies.append((ids[-1], int(message["message_reference"]["message_id"]), here[7]))
+        there = set(ids)
+        for reply, original, found in replies:
+            if (self.number(found) if found else None) != (original if original in there else None):
+                self.note("reply", channel, reply, original, found)
+        self.total["on_discord"] += len(ids)
+        self.total["here"] += len(order)
+        self.total["doubled"] += len(order) - len(rows)
+        self.total["missing"] += len(there - rows.keys())
+        for id_ in rows.keys() - there:
+            here = next(self.db.execute(MESSAGES % "?", [rows[id_]]))
+            # Where a thread hangs off nothing that is here, a line leads to it.
+            is_line = here[2].startswith("*started a thread")
+            self.total["lines_to_threads" if is_line else "too_many"] += 1
+            if not is_line:
+                self.examples.setdefault("too many", (channel, id_, here))
+        ids.reverse()
+        in_order = [i for i in order if i in there] == [i for i in ids if i in rows]
+        self.total["channels_in_wrong_order"] += not in_order
+
+
+def main():
+    db, base = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True), sys.argv[2]
+    known = dict(db.execute("SELECT snowflake, channel_id FROM discord_channels"))
+    seen = Comparison(db, base)
+    for channel, name in ask(f"{base}/_now"):
+        if known.get(channel) is None:
+            count = sum(map(len, pages(base, channel)))
+            seen.total["channels_not_here"] += 1
+            seen.total["in_channels_not_here"] += count
+            print("not here:", channel, name, count)
+            continue
+        seen.look_at(channel, known[channel])
+    print(json.dumps({**seen.total, "fields_that_differ": seen.fields}, indent=1))
+    for field, example in seen.examples.items():
+        print(field, repr(example)[:1500])
+    wrong = ("missing", "doubled", "too_many", "channels_in_wrong_order", "channels_not_here")
+    sys.exit(bool(seen.fields) or any(seen.total[w] for w in wrong))
+
+
+if __name__ == "__main__":
+    main()

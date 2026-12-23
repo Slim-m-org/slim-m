@@ -8,14 +8,18 @@
 
 `name=value` pairs go to slimm-fake-discord. A second connection sends an
 ordinary message all the while, and its answer times are the point of the run.
-`--kill-every` ends the server with SIGKILL again and again, to show that it goes on.
+`--kill-every` ends the server with SIGKILL again and again, to show that it goes on;
+`--kills 5 --kills-within 900` does it at five random moments of the first fifteen minutes.
 `--again` then deletes, edits and writes messages all over the made-up server and copies a second time.
+One page of the largest channel is empty for no reason meanwhile.
 A new copy into an empty server goes to `fresh/slimm.db`, for `same_copy.py` to compare.
+Both copies are then compared with the made-up server itself by `against_discord.py`.
 """
 
 import argparse
 import json
 import os
+import random
 import signal
 import sqlite3
 import subprocess
@@ -170,7 +174,11 @@ def watch(server: Server, args, notes: dict) -> dict:
             last_line = now
             progress = shown["progress"]
             print(round(now - began), shown["phase"], json.dumps(progress), file=sys.stderr, flush=True)
-        if args.kill_every and now - last_kill >= args.kill_every:
+        is_time = args.kill_every and now - last_kill >= args.kill_every
+        if args.kill_at and now - began >= args.kill_at[0]:
+            is_time = args.kill_at.pop(0)
+        if is_time:
+            notes.setdefault("killed_at", []).append([round(now - began), shown["phase"], shown["progress"]])
             notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
             server.kill()
             notes["kills"] = notes.get("kills", 0) + 1
@@ -187,6 +195,7 @@ def copy(server: Server, fake: dict, args, notes: dict) -> dict:
     over = watch(server, args, notes)
     notes["seconds"] = round(time.monotonic() - began, 1)
     notes["state"] = over["state"]
+    notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
     notes["difference_kinds"] = sorted({d["kind"] for d in (over["report"] or {"differences": []})["differences"]})
     return over
 
@@ -195,13 +204,15 @@ def copy_again(server: Server, fake: dict, args) -> dict:
     """What changed since, the copy that brings it, and a new copy of the same server."""
     press = urllib.request.Request(f"{fake['base']}/_go_on", method="POST")
     changed = json.loads(urllib.request.urlopen(press, timeout=60).read())
+    press = urllib.request.Request(f"{fake['base']}/_answer_nothing?answers=100&times=1", method="POST")
+    changed["empty_page"] = json.loads(urllib.request.urlopen(press, timeout=60).read())["channel"]
     notes, busy = {"changed": changed}, Talker(server, server.talk)
     busy.start()
     copy(server, fake, args, notes)
     busy.running = False
     busy.join()
     notes["send_during"] = {**summary(busy.times), "failed": busy.failed}
-    fresh = argparse.Namespace(**{**vars(args), "port": args.port + 1, "dir": str(Path(args.dir) / "fresh"), "kill_every": 0})
+    fresh = argparse.Namespace(**{**vars(args), "port": args.port + 1, "dir": str(Path(args.dir) / "fresh"), "kill_every": 0, "kill_at": []})
     Path(fresh.dir).mkdir()
     other = Server(fresh, fake)
     try:
@@ -211,6 +222,11 @@ def copy_again(server: Server, fake: dict, args) -> dict:
     finally:
         other.kill()
     return notes
+
+
+def compare(database: Path, fake: dict) -> bool:
+    script = Path(__file__).with_name("against_discord.py")
+    return subprocess.run([sys.executable, script, database, fake["base"]], stdout=sys.stderr).returncode == 0
 
 
 def look_at(database: Path) -> dict:
@@ -236,10 +252,15 @@ def main():
     parser.add_argument("--dir", required=True)
     parser.add_argument("--port", type=int, default=18080)
     parser.add_argument("--kill-every", type=float, default=0)
+    parser.add_argument("--kills", type=int, default=0)
+    parser.add_argument("--kills-within", type=float, default=900)
+    parser.add_argument("--kill-seed", type=int, default=1)
     parser.add_argument("--quiet-seconds", type=float, default=30)
     parser.add_argument("--options", default="{}", help="JSON for POST /discord-import/start")
     parser.add_argument("--again", action="store_true", help="change the server and copy a second time")
     args, fake_args = parser.parse_known_args()
+    dice = random.Random(args.kill_seed)
+    args.kill_at = sorted(dice.uniform(3, args.kills_within) for _ in range(args.kills))
     folder = Path(args.dir)
     folder.mkdir(parents=True, exist_ok=True)
     if (folder / "slimm.db").exists():
@@ -268,6 +289,8 @@ def main():
         notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
         again = {"again": copy_again(server, fake, args)} if args.again else {}
         server.kill()
+        copies = [folder / "slimm.db"] + ([folder / "fresh" / "slimm.db"] if args.again else [])
+        as_on_discord = {str(copy.relative_to(folder)): compare(copy, fake) for copy in copies}
         report = over["report"] or {"messages": 0, "differences": []}
         result = {
             "given": fake_args,
@@ -276,7 +299,9 @@ def main():
             "problem": over["problem"],
             "seconds": round(seconds, 1),
             "messages_per_second": round(report["messages"] / seconds),
+            "as_on_discord": as_on_discord,
             "database_mb": (folder / "slimm.db").stat().st_size // 2**20,
+            "media_mb": sum(f.stat().st_size for f in (folder / "media").rglob("*") if f.is_file()) // 2**20,
             "send_before": summary(quiet.times),
             "send_during": {**summary(busy.times), "failed": busy.failed},
             "database": look_at(folder / "slimm.db"),
