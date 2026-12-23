@@ -95,8 +95,9 @@ A screen reader hears the words everywhere.
 - Its settings have only what a private thread has: the name, slow mode, the lock, whether its members may add people, the people, and deleting it.
   Permissions, retention and a notification default come from the channel above, and the server refuses them there.
   Putting one away has no page: the native API cannot do it.
-- Members can neither add people nor leave from the app; that page is for those who manage channels.
-  `GET`, `PUT` and `DELETE /channels/{id}/thread-members` are there for it.
+- Everybody in one opens its settings from the channel's menu and sees only the people there, and can leave from there or from the menu itself.
+  Who may add somebody is `may_invite` in `GET /channels/{id}/thread-lock`.
+  Whoever manages channels sees every private thread anyway, so the app does not offer them to leave.
 - A public thread has a name that only bots see.
   People see the message it hangs off, and in the thread the title "Thread", so two threads differ only by their messages.
   The name could stand in the thread's title once the native thread carries one.
