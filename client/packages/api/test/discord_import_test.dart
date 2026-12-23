@@ -179,4 +179,15 @@ void main() {
       <String, Object?>{},
     ]);
   });
+
+  test('a search for a copied person is no longer than the server takes',
+      () async {
+    String? asked;
+    final api = testApi((request) async {
+      asked = request.url.queryParameters['q'];
+      return http.Response('[]', 200);
+    });
+    await api.listImportedPeople(query: '\u{1D41A}' * 101);
+    expect(asked!.runes, hasLength(100));
+  });
 }

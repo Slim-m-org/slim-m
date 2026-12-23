@@ -49,7 +49,8 @@ extension SlimmApiDiscordImport on SlimmApi {
       'GET',
       '/imported-people',
       query: {
-        if (query.isNotEmpty) 'q': query,
+        // The server refuses more, and nobody is called more.
+        if (query.isNotEmpty) 'q': String.fromCharCodes(query.runes.take(100)),
         if (limit != null) 'limit': '$limit',
         if (peopleOnly) 'people_only': 'true',
       },
