@@ -64,6 +64,8 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
   @override
   Stream<String> get screenShareSourceLost => const Stream.empty();
   @override
+  Stream<void> get screenShareSentNothing => const Stream.empty();
+  @override
   Future<bool> endOwnWindowShare() async => false;
   @override
   set windowHidden(bool hidden) {}

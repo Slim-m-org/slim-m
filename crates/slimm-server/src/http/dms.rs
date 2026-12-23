@@ -164,7 +164,11 @@ async fn open(
         ));
     }
 
-    let channel = match state.store.open_dm(ctx.user_id, target).await {
+    let store = &state.store;
+    if !store.has_dm_with(ctx.user_id, target).await? && store.is_bot(ctx.user_id).await? {
+        enforce(&state, &parts, Some(&ctx), Class::BotNewDm)?;
+    }
+    let channel = match store.open_dm(ctx.user_id, target).await {
         Ok(channel) => channel,
         Err(OpenDmError::UserNotFound) => return Err(ApiError::NotFound("user not found")),
         // The same answer whichever direction blocked, so a caller learns

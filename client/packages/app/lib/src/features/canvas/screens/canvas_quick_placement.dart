@@ -21,6 +21,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../../ids.dart';
 import '../../screen_overlay/providers/stamp_content.dart';
 import 'canvas_forbidden_message.dart';
+import '../providers/canvas_object_op_chain.dart';
 import '../providers/canvas_text_props.dart';
 import '../widgets/canvas_text_content.dart';
 import '../widgets/canvas_note_sizing.dart';
@@ -61,6 +62,42 @@ double defaultBoxScale(double zoom) => zoom <= 0
 const double defaultModuleTileWidth = 640;
 const double defaultModuleTileHeight = 480;
 
+/// How a typed note or text box is sent: under an id its editor chose, and until the account that typed it is gone.
+class TypedPlacement {
+  const TypedPlacement({
+    this.id,
+    this.stopped,
+    this.deleted,
+    this.removed,
+    this.onSpent,
+  });
+
+  final String? id;
+
+  final bool Function()? stopped;
+
+  /// Whether the person deleted it while it waited for the one before it.
+  final bool Function()? deleted;
+
+  /// Whether the board heard that someone took it away since it was sent; another try would bring it back.
+  final bool Function()? removed;
+
+  /// For text sent before under [id] and not known to have landed: called when it had, and was removed since. False when that is a refusal.
+  final bool Function()? onSpent;
+}
+
+extension on TypedPlacement {
+  bool get ends => (stopped?.call() ?? false) || (removed?.call() ?? false);
+}
+
+class _PlaceRequest {
+  const _PlaceRequest(this.kind, this.box, this.props);
+
+  final String kind;
+  final Rect box;
+  final Map<String, dynamic> props;
+}
+
 class CanvasQuickPlacement {
   CanvasQuickPlacement({
     required this.client,
@@ -82,6 +119,9 @@ class CanvasQuickPlacement {
   final bool Function(api.CanvasObject object) clearedSincePlacement;
 
   bool _inFlight = false;
+
+  /// Typed objects go out one after another, so they stack in the order they were written.
+  final _typedOrder = ObjectOpChain();
 
   /// How the board lays a note's text out, so a new note is as tall as its rendered Markdown.
   NoteSpanBuilder? noteSpans;
@@ -108,6 +148,7 @@ class CanvasQuickPlacement {
     String text, {
     Size? draggedSize,
     CanvasNoteStyle style = const CanvasNoteStyle(),
+    TypedPlacement typed = const TypedPlacement(),
     required void Function(String message) onError,
   }) {
     final scale = defaultBoxScale(document.camera.zoom);
@@ -131,6 +172,7 @@ class CanvasQuickPlacement {
         for (final entry in style.toWire().entries)
           if (entry.value != null) entry.key: entry.value,
       },
+      typed: typed,
       onError: onError,
     );
   }
@@ -156,6 +198,7 @@ class CanvasQuickPlacement {
   Future<api.CanvasObject?> placeText(
     Offset world,
     CanvasTextProps props, {
+    TypedPlacement typed = const TypedPlacement(),
     required void Function(String message) onError,
   }) {
     final box = textBoxFor(props, spans: textSpans);
@@ -165,6 +208,7 @@ class CanvasQuickPlacement {
       w: box.width,
       h: box.height,
       props: props.toWire(),
+      typed: typed,
       onError: onError,
     );
   }
@@ -237,88 +281,179 @@ class CanvasQuickPlacement {
     required double w,
     required double h,
     required Map<String, dynamic> props,
+    TypedPlacement? typed,
     required void Function(String message) onError,
   }) async {
-    // A second tap while one is still being saved would place a second copy.
-    if (_inFlight) {
+    // A second tap while one is still being saved would place a second copy; typed text waits its turn instead.
+    if (typed == null && _inFlight) {
       onError('Still saving the last item.');
       return null;
     }
-    _inFlight = true;
     final box = document.placeOnBoard(
       Rect.fromCenter(center: world, width: w, height: h),
     );
-    final id = newCanvasObjectId();
+    final id = typed?.id ?? newCanvasObjectId();
     // A new object lands inside the frame its centre is over, the way a drop does.
     final inFrame = CanvasFrames(
       document,
     ).dropTarget(id, box, isFrame: kind == 'frame');
-    props = {...props, canvasFrameKey: ?inFrame};
-    _show(id, kind, box, props);
-    try {
-      final placed = await retryCanvasRequest(
-        () => client.placeCanvasObject(
-          channelId,
-          id: id,
-          kind: kind,
-          x: box.left,
-          y: box.top,
-          w: box.width,
-          h: box.height,
-          props: props,
-        ),
+    final request = _PlaceRequest(kind, box, {
+      ...props,
+      canvasFrameKey: ?inFrame,
+    });
+    _show(id, request);
+    if (typed != null) {
+      return _typedOrder.run(
+        channelId,
+        () => _sendTyped(id, request, typed, onError),
       );
-      if (document.isDisposed) return placed;
-      final input = canvasStrokeInputFrom(placed);
-      if (clearedSincePlacement(placed)) {
-        document
-          ..removeObject(id)
-          ..refresh();
-      } else if (input != null) {
-        document
-          ..applyPlaced(input)
-          ..refresh();
-      }
-      return placed;
+    }
+    _inFlight = true;
+    try {
+      return await _send(id, request);
     } on api.ApiException catch (error) {
-      if (document.isDisposed) return null;
-      document
-        ..kill(id)
-        ..refresh();
-      onError(_explain(error, timedOutUntil()));
+      _refuse(id, error, onError);
       return null;
     } finally {
       _inFlight = false;
     }
   }
 
-  /// Shows the object at once under its final id; the reply then settles its order.
-  void _show(String id, String kind, Rect box, Map<String, dynamic> props) {
-    final input = canvasStrokeInputFrom(
-      api.CanvasObject(
-        id: id,
-        kind: kind,
-        zIndex: provisionalLocalZIndex,
-        x: box.left,
-        y: box.top,
-        w: box.width,
-        h: box.height,
-        props: props,
-        authorId: authorId(),
-        seq: 0,
-        createdAt: 0,
-      ),
-    );
-    if (input == null) return;
+  Future<api.CanvasObject?> _sendTyped(
+    String id,
+    _PlaceRequest request,
+    TypedPlacement typed,
+    void Function(String message) onError,
+  ) async {
+    if (typed.stopped?.call() ?? false) return null;
+    if (typed.deleted?.call() ?? false) return null;
+    try {
+      return await _send(id, request, typed: typed);
+    } on api.ApiException catch (error) {
+      if (typed.ends) {
+        _takeOff(id);
+        return null;
+      }
+      final spent = _wasRemoved(error) && (typed.onSpent?.call() ?? false);
+      spent ? _takeOff(id) : _refuse(id, error, onError);
+      return null;
+    }
+  }
+
+  /// The number the server gave [id], or 0 while the board has not heard that it landed.
+  int _seqOnBoard(String id) => document.isDisposed ? 0 : document.liveSeq(id);
+
+  static bool _wasRemoved(api.ApiException error) =>
+      error is api.ConflictException &&
+      error.message.contains('that object was removed');
+
+  Future<api.CanvasObject> _send(
+    String id,
+    _PlaceRequest request, {
+    TypedPlacement? typed,
+  }) async {
+    final box = request.box;
+    final api.CanvasObject placed;
+    try {
+      placed = await retryCanvasRequest(
+        () => client.placeCanvasObject(
+          channelId,
+          id: id,
+          kind: request.kind,
+          x: box.left,
+          y: box.top,
+          w: box.width,
+          h: box.height,
+          props: request.props,
+        ),
+        giveUp: () => typed?.ends ?? false,
+      );
+    } on api.ApiException catch (error, stack) {
+      final seq = _seqOnBoard(id);
+      if (seq == 0) rethrow;
+      api.AppLog.swallowed(
+        api.LogTag.ui,
+        'place object: heard of it on the board instead',
+        error,
+        stack,
+      );
+      // Only the reply was lost. What an earlier try under this id said is not known, so the text is sent once more.
+      final props = typed?.onSpent == null ? request.props : const {'text': ''};
+      return _objectOf(id, request, seq: seq, props: props);
+    }
+    if (document.isDisposed) return placed;
+    final input = canvasStrokeInputFrom(placed);
+    if (clearedSincePlacement(placed)) {
+      document
+        ..removeObject(id)
+        ..refresh();
+    } else if (input != null) {
+      document
+        ..applyPlaced(input, snapshotSeq: input.seq)
+        ..refresh();
+    }
+    return placed;
+  }
+
+  void _refuse(
+    String id,
+    api.ApiException error,
+    void Function(String message) onError,
+  ) {
+    if (document.isDisposed) return;
+    _takeOff(id);
+    onError(_explain(error, timedOutUntil()));
+  }
+
+  void _takeOff(String id) {
+    if (document.isDisposed) return;
     document
-      ..applyPlaced(input)
+      ..kill(id)
       ..refresh();
   }
+
+  /// Shows the object at once under its final id; the reply then settles its order.
+  void _show(String id, _PlaceRequest request) {
+    if (document.isDisposed) return;
+    document.picks.requested(id);
+    // Over what an earlier try left under the same id, and as landed as that was.
+    final input = canvasStrokeInputFrom(
+      _objectOf(id, request, seq: _seqOnBoard(id)),
+    );
+    if (input == null) return;
+    // Removed or not: whether the id can still be used is the server's to say.
+    document
+      ..forgetRemoved([id])
+      ..applyPlaced(input, overwrite: true)
+      ..refresh();
+  }
+
+  api.CanvasObject _objectOf(
+    String id,
+    _PlaceRequest request, {
+    int seq = 0,
+    Map<String, dynamic>? props,
+  }) => api.CanvasObject(
+    id: id,
+    kind: request.kind,
+    zIndex: provisionalLocalZIndex,
+    x: request.box.left,
+    y: request.box.top,
+    w: request.box.width,
+    h: request.box.height,
+    props: props ?? request.props,
+    authorId: authorId(),
+    seq: seq,
+    createdAt: 0,
+  );
 
   static String _explain(api.ApiException error, int? timedOutUntil) =>
       switch (error) {
         api.ForbiddenException() => canvasDrawForbiddenMessage(timedOutUntil),
-        api.ConflictException() => 'This canvas is full.',
+        api.ConflictException() =>
+          _wasRemoved(error)
+              ? 'That was removed while it was being saved.'
+              : 'This canvas is full.',
         api.BadRequestException() => 'That was refused as too large.',
         _ => 'That could not be placed.',
       };

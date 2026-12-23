@@ -74,8 +74,8 @@ class CanvasActivityEntry {
   /// three read the same way to this log: nothing to attribute.
   final String? actorId;
 
-  /// `'stroke'` or `'image'`, only ever known for [CanvasActivityKind.placed]
-  /// - the wire's `move` op names no kind, and a removal or a clear may
+  /// The wire kind, known for a placement and for an edit of a live object;
+  /// the wire's `move` op names no kind, and a removal or a clear may
   /// cover a mix.
   final String? objectKind;
 
@@ -102,6 +102,7 @@ class CanvasActivityEntry {
 class CanvasActivityLog extends ChangeNotifier {
   CanvasActivityLog({
     required this.isBlocked,
+    this.kindOf,
     this.capacity = 200,
     this.announceDelay = const Duration(seconds: 2),
   });
@@ -110,6 +111,9 @@ class CanvasActivityLog extends ChangeNotifier {
   /// log invents no second way to ask.
   final bool Function(String userId) isBlocked;
   final int capacity;
+
+  /// The wire kind of a live object, for an edit, which names only its id.
+  final String? Function(String objectId)? kindOf;
 
   /// A burst of quick changes (a multi-segment stroke, an erase drag over
   /// several strokes) flushes as one announcement rather than one per
@@ -150,8 +154,8 @@ class CanvasActivityLog extends ChangeNotifier {
         _add(_entry(op.id, CanvasActivityKind.moved, actorId, 1));
       case api.CanvasReorderOp(:final actorId):
         _add(_entry(op.id, CanvasActivityKind.reordered, actorId, 1));
-      case api.CanvasEditOp(:final actorId):
-        _add(_entry(op.id, CanvasActivityKind.edited, actorId, 1));
+      case api.CanvasEditOp(:final actorId, :final objectId):
+        _recordEdit(op.id, actorId, objectId);
       case api.CanvasUnknownOp():
         break;
     }
@@ -188,8 +192,18 @@ class CanvasActivityLog extends ChangeNotifier {
 
   /// A live `CanvasObjectEdited` frame: editing another member's note needs
   /// `MANAGE_CANVAS`, so like a move it names no actor.
-  void recordEditedLive(String opId) =>
-      _add(_entry(opId, CanvasActivityKind.edited, null, 1));
+  void recordEditedLive(String opId, String objectId) =>
+      _recordEdit(opId, null, objectId);
+
+  void _recordEdit(String opId, String? actorId, String objectId) => _add(
+    CanvasActivityEntry(
+      id: opId,
+      kind: CanvasActivityKind.edited,
+      actorId: actorId,
+      objectKind: kindOf?.call(objectId),
+      at: _now(),
+    ),
+  );
 
   /// A hard reset happened: whatever changed between the old cursor and the
   /// fresh snapshot's head is unrecoverable, and this is the one line that
@@ -323,8 +337,7 @@ String describeCanvasActivityEntry(
       who == null
           ? "An object's stacking order changed."
           : "$who changed an object's stacking order.",
-    CanvasActivityKind.edited =>
-      who == null ? 'A note was edited.' : '$who edited a note.',
+    CanvasActivityKind.edited => _describeEdited(entry.objectKind, who),
     CanvasActivityKind.removed => _describeCounted(entry.count, who, 'removed'),
     CanvasActivityKind.cleared => _describeCleared(entry.clearScope, who),
     CanvasActivityKind.restored => _describeCounted(
@@ -344,7 +357,27 @@ const _clearedKindNames = {
   'text': 'text boxes',
   'edge': 'connections',
   'frame': 'frames',
+  'emoji': 'emoji stamps',
+  'module': 'module tiles',
 };
+
+const _objectNouns = {
+  'stroke': 'a stroke',
+  'image': 'an image',
+  'note': 'a note',
+  'shape': 'a shape',
+  'text': 'a text box',
+  'edge': 'a connection',
+  'frame': 'a frame',
+  'emoji': 'an emoji stamp',
+  'module': 'a module tile',
+};
+
+String _describeEdited(String? kind, String? who) {
+  final what = _objectNouns[kind] ?? 'an object';
+  if (who != null) return '$who edited $what.';
+  return '${what[0].toUpperCase()}${what.substring(1)} was edited.';
+}
 
 String _describeCleared(api.CanvasClearScope? scope, String? who) {
   if (scope == null || scope.isEverything) {
@@ -361,15 +394,7 @@ String _describeCleared(api.CanvasClearScope? scope, String? who) {
 }
 
 String _describePlaced(CanvasActivityEntry entry, String? who) {
-  final what = switch (entry.objectKind) {
-    'image' => 'an image',
-    'note' => 'a note',
-    'shape' => 'a shape',
-    'text' => 'a text box',
-    'edge' => 'a connection',
-    'frame' => 'a frame',
-    _ => 'a stroke',
-  };
+  final what = _objectNouns[entry.objectKind] ?? 'an object';
   final detail = entry.detail == null ? '' : ': ${entry.detail}';
   return who == null
       ? 'Someone placed $what$detail.'

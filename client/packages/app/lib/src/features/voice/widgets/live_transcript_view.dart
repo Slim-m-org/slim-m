@@ -11,7 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../messages/widgets/jump_to_latest_button.dart';
 import '../providers/call_transcript.dart';
-import '../providers/call_transcript_marks.dart';
+import '../providers/visible_transcript.dart';
 import 'transcript_blocks.dart';
 import 'transcript_line_row.dart';
 import 'transcript_mark_chips.dart';
@@ -87,7 +87,9 @@ class _LiveTranscriptViewState extends ConsumerState<LiveTranscriptView> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final model = ref.watch(callTranscriptProvider(widget.transcriptId));
-    final marks = ref.watch(transcriptMarksProvider(widget.transcriptId));
+    final marks = ref.watch(
+      visibleTranscriptMarksProvider(widget.transcriptId),
+    );
     ref.listen(
       callTranscriptProvider(widget.transcriptId).select((m) => m.busy),
       (_, busy) {
@@ -119,7 +121,9 @@ class _LiveTranscriptViewState extends ConsumerState<LiveTranscriptView> {
         ),
       );
     }
-    final blocks = mergeTranscriptLines(model.lines);
+    final blocks = mergeTranscriptLines(
+      ref.watch(visibleTranscriptLinesProvider(widget.transcriptId)),
+    );
     final lines = Stack(
       children: [
         ListView.builder(

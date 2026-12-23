@@ -48,7 +48,10 @@ async fn the_real_router_serves_every_capability() {
             Capability::CanvasViewers,
             Capability::CanvasExport,
             Capability::CanvasComments,
+            Capability::DiscordApi,
             Capability::DiscordClaimCodes,
+            Capability::HistoryCopy,
+            Capability::AuditLogFilters,
         ],
     );
 }
@@ -83,7 +86,10 @@ async fn version_advertises_what_the_router_serves() {
             "canvas_viewers",
             "canvas_export",
             "canvas_comments",
-            "discord_claim_codes"
+            "discord_api",
+            "discord_claim_codes",
+            "history_copy",
+            "audit_log_filters"
         ])
     );
 }

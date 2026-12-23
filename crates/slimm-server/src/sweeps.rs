@@ -88,7 +88,7 @@ async fn record_sweep_run(store: &store::Store, name: &str, reclaimed: i64) {
 pub(crate) fn spawn_sweep<F, Fut>(interval: std::time::Duration, pass: F)
 where
     F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     spawn_sweep_after(std::future::ready(interval), interval, pass);
 }
@@ -110,7 +110,7 @@ pub(crate) fn spawn_recorded_sweep<F, Fut>(
     pass: F,
 ) where
     F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let attempts = store.clone();
     let first = async move {
@@ -162,16 +162,31 @@ fn spawn_sweep_after<F, Fut>(
     pass: F,
 ) where
     F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
 {
-    tokio::spawn(async move {
-        let start = tokio::time::Instant::now() + first_delay.await;
-        let mut ticker = tokio::time::interval_at(start, interval);
-        loop {
-            ticker.tick().await;
-            pass().await;
-        }
-    });
+    let pass = move || -> Boxed<()> { Box::pin(pass()) };
+    tokio::spawn(sweep_forever(
+        Box::pin(first_delay),
+        interval,
+        Box::new(pass),
+    ));
+}
+
+type Boxed<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
+
+/// Boxed, so that the binary holds this loop once and not once for every sweep.
+async fn sweep_forever(
+    first_delay: Boxed<std::time::Duration>,
+    interval: std::time::Duration,
+    pass: Box<dyn Fn() -> Boxed<()> + Send>,
+) {
+    let start = tokio::time::Instant::now() + first_delay.await;
+    let mut ticker = tokio::time::interval_at(start, interval);
+    loop {
+        ticker.tick().await;
+        let running = pass();
+        running.await;
+    }
 }
 
 /// Folds the write-ahead log back into the database file so it can shrink to its size limit.

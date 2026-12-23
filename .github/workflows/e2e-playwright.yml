@@ -11,6 +11,7 @@ on:
       - "client/packages/api/**"
       - "client/packages/voice_canvas/**"
       - "client/packages/platform/**"
+      - "client/packages/data/**"
       - "client/packages/app/lib/src/**/*voice*"
       - "client/packages/app/lib/src/**/*call*"
       - "client/packages/app/lib/src/**/*canvas*"

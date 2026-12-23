@@ -271,6 +271,7 @@ mod tests {
                 option_id: None,
                 created_at: now_ms() - minutes_old * 60_000,
                 answered: false,
+                command_kind: None,
             }),
             clicker_display_name: String::new(),
             input: Arc::new(InteractionInput::default()),

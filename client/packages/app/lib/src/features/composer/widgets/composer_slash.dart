@@ -17,6 +17,7 @@ import '../../../api_failure.dart';
 import '../../../ids.dart';
 import '../../modules/providers/app_launch.dart';
 import '../../../providers/providers.dart';
+import '../../channels/providers/channel_drafts.dart';
 import '../providers/slash_command.dart';
 import '../../modules/widgets/app_launcher_sheet.dart';
 
@@ -25,9 +26,9 @@ import '../../modules/widgets/app_launcher_sheet.dart';
 /// calls [fail] with a human message.
 ///
 /// [controller] belongs to the composer's parent and is disposed with it, so
-/// the round trip can outlive it: once [isMounted] is false nothing here
-/// touches the field, the same guard every other post-await write in the
-/// composer already carries.
+/// the round trip can outlive it: once [isMounted] is false (the composer is
+/// gone or shows another channel) nothing here touches the field, and a
+/// finished command only clears its own channel's saved [drafts] entry.
 Future<void> sendSlashCommand({
   required SlimmApi api,
   required SlashCommand command,
@@ -38,6 +39,7 @@ Future<void> sendSlashCommand({
   required void Function() onPosted,
   required void Function(String message) fail,
   String? replyToId,
+  ChannelDraftsController? drafts,
 }) async {
   final sent = controller.text;
   try {
@@ -49,7 +51,11 @@ Future<void> sendSlashCommand({
       postOutput: true,
       replyToId: replyToId,
     );
-    if (!isMounted()) return;
+    if (!isMounted()) {
+      // The composer is gone, so its saved draft is what would run the command again.
+      if (result.ok) drafts?.dropSent(channelId, sent);
+      return;
+    }
     if (result.ok) {
       _clearSent(controller, sent);
       if (result.messageId != null) onPosted();
@@ -58,7 +64,7 @@ Future<void> sendSlashCommand({
     }
   } on ApiException catch (e, stack) {
     reportFailure(LogTag.ui, 'send the slash command', e, stack);
-    fail(describeApiFailure('run /${command.name}', e));
+    if (isMounted()) fail(describeApiFailure('run /${command.name}', e));
   }
 }
 
@@ -121,6 +127,7 @@ Future<bool> runComposedCommand({
   clearError();
   if (app != null) {
     final sent = controller.text;
+    final drafts = ref.read(channelDraftsProvider);
     final launched = await launchApp(
       ref: ref,
       id: launchId.forRequest((
@@ -130,10 +137,13 @@ Future<bool> runComposedCommand({
       )),
       channelId: channelId,
       app: app,
-      onError: fail,
+      onError: (message) {
+        if (isMounted()) fail(message);
+      },
     );
     if (launched) launchId.settle();
     if (launched && isMounted()) _clearSent(controller, sent);
+    if (launched && !isMounted()) drafts.dropSent(channelId, sent);
     return true;
   }
   await sendSlashCommand(
@@ -146,6 +156,7 @@ Future<bool> runComposedCommand({
     onPosted: onPosted,
     fail: fail,
     replyToId: replyToId,
+    drafts: ref.read(channelDraftsProvider),
   );
   return true;
 }

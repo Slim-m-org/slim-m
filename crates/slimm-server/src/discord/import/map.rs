@@ -19,6 +19,8 @@ use crate::store::discord_import::{
 
 const WAVEFORM_POINTS: usize = 64;
 const SUPPRESS_EMBEDS: i64 = 1 << 2;
+/// Where the picture of one post stays: a webhook can have thousands, and only its own is copied.
+const PICTURES: &str = "https://cdn.discordapp.com/avatars";
 
 /// What became of one message.
 pub(super) enum Mapped {
@@ -60,19 +62,16 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
         }
     }
     let author = message.author;
-    if let Some(person) = author.as_ref().filter(|p| p.webhook)
-        && let Some(avatar) = &person.avatar
-    {
-        keep.insert("author_avatar".to_owned(), json!(avatar));
-    }
+    let hook = author.as_ref().filter(|p| p.webhook);
     let placed = PlacedMessage {
         id: message.id.imported_uuid(Kind::Message, &book.key),
         snowflake: message.id,
         author: author.as_ref().map(|person| person.id),
-        shown_as: author
-            .as_ref()
-            .filter(|p| p.webhook)
-            .map(|p| p.username.clone()),
+        shown_as: hook.map(|p| p.username.clone()),
+        shown_with: hook.and_then(|p| {
+            let avatar = p.avatar.as_ref()?;
+            Some(format!("{PICTURES}/{}/{avatar}.png?size=256", p.id))
+        }),
         content,
         created_at: written_at(message.id),
         edited_at: message.edited_ms,
@@ -228,6 +227,7 @@ fn rows(links: &[Vec<(String, String)>]) -> Option<String> {
                 .take(5)
                 .map(|(label, url)| Button {
                     label: cut(label, 80),
+                    emoji: None,
                     style: ButtonStyle::Link,
                     custom_id: None,
                     url: Some(url.clone()),

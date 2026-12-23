@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Emoji of a bot's own application: no right is needed, and nobody else uses them.
 
+use std::io::Cursor;
+
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use image::{DynamicImage, ImageFormat};
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
+use tower::ServiceExt;
 use uuid::Uuid;
 
-use super::emoji::{at, names, native_emoji, own_shelf, shelf, still};
+use super::emoji::{asked, at, names, native_emoji, own_shelf, shelf, still};
 use super::socket::{EVERYTHING, Live};
 use super::world::{PLAIN, World, make_bot, number};
 
@@ -98,6 +104,30 @@ async fn a_bot_keeps_emoji_of_its_own_without_any_right() {
 }
 
 /// Whichever came first, and with the name the other way round too.
+/// Bots bring pictures up to 2048 pixels wide, which Discord takes and makes small.
+#[tokio::test]
+async fn a_wide_picture_is_made_small() {
+    let world = World::start("app-emoji-wide").await;
+    let mut wide = Cursor::new(Vec::new());
+    let picture = DynamicImage::new_rgba8(2048, 1024);
+    picture.write_to(&mut wide, ImageFormat::Png).unwrap();
+    let wide = asked("wide", "png", &wide.into_inner());
+    world.ok("POST", &own_shelf(&world), wide).await;
+    let listed = &world.native_list(true).await[0];
+    let path = format!("/emoji/{}/image", listed["id"].as_str().unwrap());
+    let member = &world.app.member.token;
+    let request = Request::get(path).header("authorization", format!("Bearer {member}"));
+    let reply = world
+        .app
+        .router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap());
+    let body = reply.await.unwrap().into_body();
+    let kept = to_bytes(body, 1 << 20).await.unwrap();
+    let kept = image::load_from_memory(&kept).unwrap();
+    assert_eq!((kept.width(), kept.height()), (256, 128));
+}
+
 #[tokio::test]
 async fn a_name_the_space_has_as_well_changes_nobodys_text() {
     let world = World::start("app-emoji-name").await;
@@ -122,7 +152,7 @@ async fn a_name_the_space_has_as_well_changes_nobodys_text() {
     );
     let native = listed["name"].as_str().unwrap();
     assert!(
-        native.starts_with("party_") && native.len() == 16,
+        native.starts_with("party_") && native.len() == 17,
         "{native}"
     );
     assert_eq!(world.newest_native_text().await, format!("so :{native}:"));
@@ -173,6 +203,37 @@ async fn others_neither_write_with_it_nor_change_it_but_join_its_reaction() {
         (&shown["count"], &shown["emoji"]["name"]),
         (&json!(3), &json!("blob"))
     );
+}
+
+/// On buttons, menus and in a layout's text, for the bot whose it is and no other.
+#[tokio::test]
+async fn controls_and_layouts_draw_it_for_its_bot_alone() {
+    let world = World::start("app-emoji-controls").await;
+    let own = world.own_emoji("blob").await;
+    let native = world.native_list(true).await[0]["name"].clone();
+    let native = native.as_str().unwrap();
+    let emoji = json!({"id": own["id"], "name": "blob"});
+    let button = json!({"type": 2, "style": 1, "custom_id": "b", "label": "Go", "emoji": emoji});
+    let row = json!({"type": 1, "components": [button]});
+    let text = json!({"type": 10, "content": format!("so {}", written(&own))});
+    let plain = json!({"content": "x", "components": [row]});
+    let layout = json!({"flags": 1 << 15, "components": [text, row]});
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let messages = format!("/channels/{}/messages", world.general);
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    for (body, places) in [(plain, 1), (layout, 3)] {
+        world.say(body.clone()).await;
+        let shown = world.member_reads(&path).await[0].clone();
+        let drawn = |shown: &Value| {
+            let kept = [&shown["components"], &shown["layout"]];
+            json!(kept).to_string().matches(native).count()
+        };
+        assert_eq!(drawn(&shown), places, "{shown}");
+        let theirs = world.call_as(&other, "POST", &messages, body).await;
+        assert_eq!(theirs.status, 200, "{}", theirs.body);
+        let shown = world.member_reads(&path).await[0].clone();
+        assert_eq!(drawn(&shown), 0, "{shown}");
+    }
 }
 
 #[tokio::test]
@@ -257,4 +318,56 @@ async fn people_who_manage_emoji_delete_them_and_so_does_the_bots_leaving() {
             .unwrap();
         assert_eq!(unused, 1, "the sweep of unused files takes the picture");
     }
+}
+
+/// The unique index would refuse it as well, but as a fault of the server's.
+#[tokio::test]
+async fn a_new_name_may_not_be_one_the_bot_uses() {
+    let world = World::start("app-emoji-rename").await;
+    let own = world.own_emoji("blob").await;
+    world.own_emoji("drop").await;
+    let path = at(&own_shelf(&world), &own);
+    let new = json!({"name": "drop"});
+    let said = world.refused(("PATCH", &path), new, 400, 50035).await;
+    assert!(said["errors"]["name"].is_object(), "{said}");
+    world.ok("PATCH", &path, json!({"name": "blob"})).await;
+}
+
+#[tokio::test]
+async fn nobody_stamps_a_screen_with_it() {
+    let world = World::start("app-emoji-stamp").await;
+    world.own_emoji("blob").await;
+    native_emoji(&world, "party").await;
+    let native = world.native_list(true).await[0]["name"].clone();
+    let path = format!("/channels/{}/voice/screen-stamps", world.general_uuid);
+    let member = &world.app.member.token;
+    let refusal = async |name: &str| {
+        let stamp = json!({"id": Uuid::now_v7(), "target_user_id": world.app.admin.id.to_string(),
+            "x": 0.5, "y": 0.5, "size": 0.1, "emoji": format!(":{name}:")});
+        let (_, said) = world.app.call("POST", &path, member, Some(stamp)).await;
+        said["error"].as_str().unwrap().to_owned()
+    };
+    let unusable = "that is not a usable emoji";
+    assert_eq!(refusal(native.as_str().unwrap()).await, unusable);
+    assert_ne!(refusal("party").await, unusable);
+}
+
+/// Old messages keep the name when the bot is gone, and must not show another picture then.
+#[tokio::test]
+async fn the_space_never_takes_a_name_a_bots_emoji_had() {
+    let world = World::start("app-emoji-kept-name").await;
+    let own = world.own_emoji("blob").await;
+    native_emoji(&world, "party").await;
+    let native = world.native_list(true).await[0]["name"].clone();
+    let path = at(&own_shelf(&world), &own);
+    world.ok("DELETE", &path, Value::Null).await;
+    let party = world.native_list(false).await[0]["id"].clone();
+    let path = format!("/emoji/{}", party.as_str().unwrap());
+    let admin = &world.app.admin.token;
+    let body = Some(json!({"name": native}));
+    let (status, said) = world.app.call("PATCH", &path, admin, body).await;
+    assert_eq!(
+        (status.as_u16(), &said["code"]),
+        (409, &json!("name_taken"))
+    );
 }

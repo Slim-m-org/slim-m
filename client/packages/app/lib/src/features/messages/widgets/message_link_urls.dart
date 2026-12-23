@@ -2,12 +2,11 @@
 /// The web addresses a message carries, for its "Copy link address" rows.
 library;
 
+import 'message_fences.dart';
 import 'message_inline.dart';
 
 /// Most rows a message menu grows by; a wall of links gains nothing past this.
 const int maxLinkAddressRows = 5;
-
-final RegExp _fence = RegExp(r'```[\s\S]*?```');
 
 /// The distinct http and https addresses in [content], in reading order.
 ///
@@ -29,6 +28,8 @@ List<String> messageLinkUrls(String content) {
     }
   }
 
-  walk(parseInline(content.replaceAll(_fence, ' ')));
+  for (final block in splitMessageBlocks(content)) {
+    if (block case TextBlock(:final text)) walk(parseInline(text));
+  }
   return seen.take(maxLinkAddressRows).toList(growable: false);
 }

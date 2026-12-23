@@ -6,6 +6,8 @@
 //! admin route is one line here, and `tests/it_spaces/admin_audit.rs` fails when a
 //! mutating route is neither audited nor listed as exempt.
 
+use std::collections::BTreeMap;
+
 use axum::Router;
 use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::{FromRequestParts, MatchedPath, Query, RawPathParams, Request, State};
@@ -14,7 +16,7 @@ use axum::http::{Method, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::AppState;
@@ -26,12 +28,18 @@ use crate::store::AdminAuditEntry;
 
 mod audited_routes;
 mod body_tap;
+mod filters;
+mod groups;
+mod permission_changes;
 mod redaction;
 mod replay;
+mod search;
 
 use body_tap::{BodyTap, Seen};
 
 pub use audited_routes::{AUDITED_ROUTES, AuditedRoute};
+pub use groups::{GROUPS, UNROUTED_ACTIONS};
+pub(crate) use permission_changes::PermissionChanges;
 
 /// Request and response bodies past this are not read for field names or ids.
 const MAX_INSPECTED_BODY: usize = 64 * 1024;
@@ -115,6 +123,8 @@ async fn log_change(
     if uninspected {
         detail = with_uninspected(&detail);
     }
+    let changed = response.extensions().get::<PermissionChanges>();
+    let written = changed.map_or_else(|| detail.clone(), |c| with_changes(&detail, c));
     let body = request_json
         .as_ref()
         .map(Value::to_string)
@@ -123,7 +133,8 @@ async fn log_change(
         actor: ctx.user_id,
         target: target.as_deref(),
         params: &params_key,
-        detail: &detail,
+        identity: &detail,
+        detail: &written,
         body: (!uninspected).then_some(body.as_str()),
     };
     write_row(state, route, &attempt).await;
@@ -139,6 +150,8 @@ struct Attempt<'a> {
     actor: UserId,
     target: Option<&'a str>,
     params: &'a str,
+    /// The detail a replay is judged by, which leaves out what the write found changed.
+    identity: &'a str,
     detail: &'a str,
     /// The request values, when they were read; a write whose values are unknown is never a replay.
     body: Option<&'a str>,
@@ -153,7 +166,7 @@ async fn write_row(state: &AppState, route: &AuditedRoute, attempt: &Attempt<'_>
         action: route.action,
         target: attempt.target,
         params: attempt.params,
-        detail: attempt.detail,
+        detail: attempt.identity,
         body: attempt.body.unwrap_or_default(),
     };
     // Every write takes the slot, so a POST between two DELETEs of one target ends the first's replay.
@@ -232,6 +245,29 @@ fn with_uninspected(detail: &str) -> String {
     };
     object.insert("uninspected".into(), Value::Bool(true));
     Value::Object(object).to_string()
+}
+
+/// Adds what a permission write changed, unless that would push the row past its size limit.
+fn with_changes(detail: &str, changed: &PermissionChanges) -> String {
+    let Ok(Value::Object(mut object)) = serde_json::from_str(detail) else {
+        return detail.to_owned();
+    };
+    let mut kept = changed.changes.clone();
+    loop {
+        if kept.is_empty() {
+            return detail.to_owned();
+        }
+        object.insert("overwrites".into(), serde_json::json!(kept));
+        let omitted = changed.omitted + changed.changes.len() - kept.len();
+        if omitted > 0 {
+            object.insert("overwrites_omitted".into(), Value::from(omitted));
+        }
+        let text = Value::Object(object.clone()).to_string();
+        if text.chars().count() <= MAX_DETAIL_CHARS {
+            return text;
+        }
+        kept.pop();
+    }
 }
 
 async fn path_params(parts: &mut Parts, state: &AppState) -> Map<String, Value> {
@@ -373,12 +409,6 @@ fn insert_approvals(detail: &mut Map<String, Value>, body: &Map<String, Value>) 
     }
 }
 
-#[derive(Deserialize)]
-struct ListQuery {
-    before: Option<i64>,
-    limit: Option<i64>,
-}
-
 #[derive(Serialize)]
 pub(crate) struct AdminChangeDto {
     id: i64,
@@ -387,6 +417,9 @@ pub(crate) struct AdminChangeDto {
     pub(crate) target_id: Option<String>,
     pub(crate) detail: Value,
     created_at: i64,
+    /// What the roles this row mentions are called now.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    role_names: BTreeMap<String, String>,
 }
 
 const INVITE_CODE_PREFIX_CHARS: usize = 4;
@@ -412,6 +445,7 @@ impl From<AdminAuditEntry> for AdminChangeDto {
             detail: serde_json::from_str(&entry.detail)
                 .unwrap_or_else(|_| Value::Object(Map::new())),
             created_at: entry.created_at,
+            role_names: BTreeMap::new(),
         }
     }
 }
@@ -422,8 +456,11 @@ pub(crate) async fn as_shown_to(
     reader: crate::ids::UserId,
     entries: Vec<AdminAuditEntry>,
 ) -> Result<Vec<AdminChangeDto>, ApiError> {
+    let sight = redaction::Sight::of(state, reader).await?;
     let mut changes: Vec<AdminChangeDto> = entries.into_iter().map(Into::into).collect();
-    redaction::redact_hidden(state, reader, &mut changes).await?;
+    for change in &mut changes {
+        sight.apply(change);
+    }
     Ok(changes)
 }
 
@@ -431,13 +468,12 @@ async fn list(
     State(state): State<AppState>,
     parts: Parts,
     Authed(ctx): Authed,
-    Query(query): Query<ListQuery>,
+    Query(query): Query<Vec<(String, String)>>,
 ) -> Result<Json<Vec<AdminChangeDto>>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
     require_manage_server(&state, ctx.user_id).await?;
-    let limit = query.limit.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
-    let entries = state.store.admin_changes(query.before, limit).await?;
-    Ok(Json(as_shown_to(&state, ctx.user_id, entries).await?))
+    let query = filters::parse(&query)?;
+    Ok(Json(search::page(&state, ctx.user_id, query).await?))
 }
 
 #[cfg(test)]

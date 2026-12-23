@@ -24,6 +24,7 @@ use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{ChannelId, MessageId, UserId, WebhookId};
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::removals::must_be_here;
 use super::{Store, now_ms};
 
 /// A webhook, as an operator will see it once the admin surface exists.
@@ -45,6 +46,8 @@ pub struct Webhook {
     /// keeps working either way.
     pub created_by: Option<UserId>,
     pub created_by_display_name: Option<String>,
+    /// When its picture was last set, which is the principal's; `None` without one.
+    pub avatar_updated_at: Option<i64>,
 }
 
 /// A newly minted webhook and the one time its token is ever legible.
@@ -116,8 +119,10 @@ impl Store {
                       w.channel_id AS "channel_id!: ChannelId", w.label,
                       w.created_at, w.last_delivery_at,
                       w.created_by AS "created_by?: UserId",
-                      creator.display_name AS "created_by_display_name?"
+                      creator.display_name AS "created_by_display_name?",
+                      own.avatar_updated_at AS "avatar_updated_at?"
                FROM webhooks w
+               LEFT JOIN users own ON own.id = w.user_id
                LEFT JOIN users creator ON creator.id = w.created_by
                ORDER BY w.created_at DESC"#
         )
@@ -134,6 +139,7 @@ impl Store {
                 last_delivery_at: r.last_delivery_at,
                 created_by: r.created_by,
                 created_by_display_name: r.created_by_display_name,
+                avatar_updated_at: r.avatar_updated_at,
             })
             .collect())
     }
@@ -195,8 +201,10 @@ impl Store {
                       w.channel_id AS "channel_id!: ChannelId", w.label,
                       w.created_at, w.last_delivery_at,
                       w.created_by AS "created_by?: UserId",
-                      creator.display_name AS "created_by_display_name?"
+                      creator.display_name AS "created_by_display_name?",
+                      own.avatar_updated_at AS "avatar_updated_at?"
                FROM webhooks w
+               LEFT JOIN users own ON own.id = w.user_id
                LEFT JOIN users creator ON creator.id = w.created_by
                WHERE w.id = ?"#,
             webhook_id
@@ -212,6 +220,7 @@ impl Store {
             last_delivery_at: r.last_delivery_at,
             created_by: r.created_by,
             created_by_display_name: r.created_by_display_name,
+            avatar_updated_at: r.avatar_updated_at,
         }))
     }
 
@@ -337,11 +346,15 @@ impl Store {
         let token = generate_secret();
         let token_hash = hash_secret(&token);
         let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, rotated_by).await?;
+        let now = now_ms();
         let user_id = sqlx::query_scalar!(
-            r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ? WHERE id = ?
+            r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ?, token_issued_at = ?
+               WHERE id = ?
                RETURNING user_id AS "user_id!: UserId""#,
             token_hash,
             rotated_by,
+            now,
             webhook_id
         )
         .fetch_optional(&mut *tx)
@@ -357,7 +370,7 @@ impl Store {
                 action: ModerationAction::WebhookRotate,
                 reason: None,
                 until: None,
-                created_at: now_ms(),
+                created_at: now,
             },
         )
         .await?;
@@ -410,6 +423,7 @@ pub(super) async fn mint_webhook(
     tx: &mut sqlx::SqliteConnection,
     mint: Mint<'_>,
 ) -> anyhow::Result<Webhook> {
+    must_be_here(&mut *tx, mint.created_by).await?;
     let user_id = UserId::generate();
     let token_hash = hash_secret(mint.token);
     let now = now_ms();
@@ -426,8 +440,8 @@ pub(super) async fn mint_webhook(
     .await?;
     sqlx::query!(
         "INSERT INTO webhooks (id, user_id, channel_id, token_hash, label, created_at,
-                               created_by, token_issued_by, is_for_bot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               created_by, token_issued_by, token_issued_at, is_for_bot)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         mint.id,
         user_id,
         mint.channel_id,
@@ -436,6 +450,7 @@ pub(super) async fn mint_webhook(
         now,
         mint.created_by,
         mint.created_by,
+        now,
         mint.is_for_bot
     )
     .execute(&mut *tx)
@@ -466,5 +481,6 @@ pub(super) async fn mint_webhook(
         last_delivery_at: None,
         created_by: Some(created_by),
         created_by_display_name,
+        avatar_updated_at: None,
     })
 }

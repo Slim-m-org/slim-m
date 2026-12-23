@@ -36,6 +36,9 @@ async fn a_running_bot_hears_that_it_is_added_once_more() {
     let gone = first.next("GUILD_DELETE").await;
     assert_eq!(gone, json!({"id": world.guild}));
     let back = first.next("GUILD_CREATE").await;
+    // discord.py takes a server with this field for one that was away, not for a new one.
+    assert_eq!(opening["unavailable"], false);
+    assert!(back.get("unavailable").is_none(), "{}", back["unavailable"]);
     for same in ["id", "name", "channels", "joined_at"] {
         assert_eq!(back[same], opening[same], "{same}");
     }

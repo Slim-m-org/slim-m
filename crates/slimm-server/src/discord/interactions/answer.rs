@@ -9,6 +9,7 @@ use slimm_discord::message::Message as WireMessage;
 use uuid::Uuid;
 
 use super::cause;
+use crate::components::layout;
 use crate::discord::compose::{Draft, native_ids};
 use crate::discord::edited_files::{describe, files_after};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
@@ -63,11 +64,8 @@ impl<'a> Answering<'a> {
         if draft.ephemeral {
             return self.send_private(draft).await;
         }
+        draft.press = Some(self.interaction.id);
         let sent = self.bot.send(self.channel(), draft, promised).await?;
-        // Sent is sent: only the wait of the person's control depends on this.
-        if self.acknowledge().await.is_err() {
-            tracing::warn!("an interaction was answered but not marked so");
-        }
         let id = MessageId(sent.id);
         let shown = self.view().message(sent).await.map_err(Fault::from);
         Ok(Posted { id, shown })
@@ -88,6 +86,7 @@ impl<'a> Answering<'a> {
             "components": draft.components.unwrap_or_default(),
             "attachment_ids": native_ids(&draft.files, false),
             "spoiler_attachment_ids": native_ids(&draft.files, true),
+            "layout": draft.layout,
         });
         let path = format!("/channels/{}/ephemeral-messages", self.channel());
         let made = match self.bot.native.post::<Made>(&path, &body).await {
@@ -133,11 +132,25 @@ impl<'a> Answering<'a> {
         Ok(self.view().message(changed).await?)
     }
 
-    async fn edit_private(self, id: MessageId, draft: Draft, press: bool) -> Answer<WireMessage> {
+    async fn edit_private(
+        self,
+        id: MessageId,
+        mut draft: Draft,
+        press: bool,
+    ) -> Answer<WireMessage> {
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;
+        draft.keep_pictures(&extras);
+        let press = press.then_some(self.interaction.id.0);
+        let stays = !(draft.named.content || draft.named.embeds || draft.named.components);
+        let before_layout = before.message.layout.as_ref().map(|layout| &layout.pieces);
+        let layout = draft.layout.as_ref().or(before_layout.filter(|_| stays));
         let held = before.message.attachments.iter();
-        let files = files_after((id.0, held.map(|file| file.id.as_str())), &draft)?;
+        let held = (id.0, held.map(|file| file.id.as_str()));
+        let placed = layout
+            .map(|pieces| layout::files(pieces))
+            .unwrap_or_default();
+        let files = files_after(held, &placed, &draft)?;
         if let Some(files) = &files {
             describe(&mut extras, files, &draft);
         }
@@ -146,14 +159,17 @@ impl<'a> Answering<'a> {
             Some(embeds) => serde_json::Value::from(embeds),
             None => self.view().native_embeds(&before)?,
         };
-        let body = json!({
-            "content": draft.content.unwrap_or_else(|| before.message.content.clone()),
-            "embeds": kept,
-            "attachment_ids": ids,
-            "spoiler_attachment_ids": native_ids(&draft.files, true),
-            "components": draft.components.unwrap_or_else(|| before.message.components.clone()),
-            "interaction_id": press.then_some(self.interaction.id.0),
-        });
+        let mut body = match layout {
+            Some(layout) => json!({"content": "", "layout": layout}),
+            None => json!({
+                "content": draft.content.unwrap_or_else(|| before.message.content.clone()),
+                "embeds": kept,
+                "components": draft.components.unwrap_or_else(|| before.message.components.clone()),
+            }),
+        };
+        body["interaction_id"] = json!(press);
+        body["attachment_ids"] = json!(ids);
+        body["spoiler_attachment_ids"] = json!(native_ids(&draft.files, true));
         let path = format!("/channels/{}/ephemeral-messages/{id}", self.channel());
         let done = self.bot.native.done(Method::PUT, &path, Some(&body)).await;
         done.or_unknown(error::UNKNOWN_MESSAGE)?;

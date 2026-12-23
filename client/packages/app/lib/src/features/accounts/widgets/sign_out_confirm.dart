@@ -39,6 +39,21 @@ Future<int> _unsentCount(ProviderReader read) async {
   }
 }
 
+/// Whether the account behind [read] is a trial one; its profile is fetched when nothing on screen did, as for a server not shown yet.
+Future<bool> _isTrial(ProviderReader read) async {
+  final known = read(effectiveMeProvider);
+  if (known != null) return known.trial;
+  try {
+    final me = await read(meProvider.future).timeout(_profileWait);
+    return me.trial;
+  } on Object catch (error, stack) {
+    api.reportFailure(api.LogTag.auth, 'read the account kind', error, stack);
+    return false;
+  }
+}
+
+const _profileWait = Duration(seconds: 4);
+
 /// What the person chose when signing out.
 enum SignOutChoice { cancel, signOut, deleteTrial }
 
@@ -49,7 +64,8 @@ Future<SignOutChoice> askSignOut(
   ProviderReader read,
 ) async {
   var choice = SignOutChoice.signOut;
-  if (read(effectiveMeProvider)?.trial ?? false) {
+  if (await _isTrial(read)) {
+    if (!context.mounted) return SignOutChoice.cancel;
     choice =
         await showAppSheet<SignOutChoice>(
           context,

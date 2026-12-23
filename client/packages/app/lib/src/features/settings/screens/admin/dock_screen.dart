@@ -103,7 +103,7 @@ class _DockPaneState extends ConsumerState<DockPane>
             (entry: entry, source: section.source.id),
   ];
 
-  /// Installed from [repo] (null for the official source) at another version.
+  /// Installed from [repo] (null for the official source) at another version; a withdrawn one is not offered.
   static bool _isBehind(
     DockCatalog catalog,
     api.DockIndexEntry entry,
@@ -111,6 +111,7 @@ class _DockPaneState extends ConsumerState<DockPane>
   ) {
     final installed = catalog.installedFor(entry.id);
     return installed != null &&
+        !entry.isWithdrawn &&
         installed.sourceRepo == repo &&
         installed.version != entry.version;
   }

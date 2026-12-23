@@ -181,6 +181,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("link_states", "user_id", OnDelete::Purge),
     ("linked_accounts", "user_id", OnDelete::Purge),
     ("message_forwards", "origin_author_id", OnDelete::Anonymize),
+    ("message_command_causes", "user_id", OnDelete::Purge),
     ("message_mentions", "user_id", OnDelete::Purge),
     ("message_ops", "actor_id", OnDelete::Anonymize),
     ("messages", "author_id", OnDelete::Anonymize),
@@ -288,6 +289,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("discord_claim_codes", "issued_by", OnDelete::Purge),
     ("discord_members", "user_id", OnDelete::Purge),
     ("discord_vouched", "user_id", OnDelete::Purge),
+    ("discord_thread_members", "user_id", OnDelete::Purge),
     ("discord_removals", "started_by", OnDelete::Anonymize),
     ("imported_people", "user_id", OnDelete::Purge),
     (

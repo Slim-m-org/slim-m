@@ -147,14 +147,17 @@ SHARING_NOTICE = "You are sharing your screen"
 STOP_SHARING = "Stop sharing"
 MUTE = "Mute"
 UNMUTE = "Unmute"
+CANNOT_SPEAK = "You can't speak in this channel"
 # A call tile's own words for an open microphone (call_participant_tiles.dart).
 MIC_ON = "microphone on"
 # The banner while the SDK repairs the call's transport (voice_reconnect_banner.dart).
 RECONNECTING_CALL = "Reconnecting to the call"
 LEAVE_CALL = "Leave call"
-# A share hidden from its tile menu, and watched from the grey box or the person's menu (unwatched_feed.dart, participant_stream_menu.dart).
+# A share hidden from its tile menu, and watched again from the person's menu (participant_stream_menu.dart).
 HIDE_STREAM = "Hide stream"
 SHOW_STREAM = "Watch stream"
+# The button on a person's tile for a screen not yet watched (stream_watch_marks.dart).
+STAGE_WATCH = re.compile(r"\bwatch [^\n]*'s screen\b")
 # The mini-player's video, once you leave the call's channel (call_mini_player.dart).
 RETURN_TO_CALL = "Return to the call"
 

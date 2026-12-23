@@ -130,7 +130,7 @@ void main() {
 
   testWidgets(
     'the fold threshold is exact: one pixel narrower than what the row with '
-    'More needs puts More in a row above, still reachable',
+    'More needs folds the camera into More, still on one row',
     (tester) async {
       // 6 controls at 52dp, no gaps, the leave divider (4+1+4) and the card's 8dp side padding and 2dp border.
       const exact = 331.0;
@@ -155,11 +155,12 @@ void main() {
         width: exact - 1,
         touch: true,
       );
-      expect(_rows(tester), 2);
+      expect(_rows(tester), 1);
       expect(
-        tester.getRect(find.bySemanticsLabel('More')).bottom,
-        lessThanOrEqualTo(tester.getRect(find.bySemanticsLabel('Mute')).top),
+        tester.getRect(find.bySemanticsLabel('More')).center.dy,
+        tester.getRect(find.bySemanticsLabel('Mute')).center.dy,
       );
+      expect(find.bySemanticsLabel('Turn on camera'), findsNothing);
       expect(tester.takeException(), isNull);
 
       // The dock watches an autodispose provider; unmounting it here lets its dispose timer run before the test ends.

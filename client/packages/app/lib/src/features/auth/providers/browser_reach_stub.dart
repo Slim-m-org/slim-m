@@ -5,3 +5,5 @@ library;
 Future<bool?> answersOutsideBrowserRules(Uri server) async => null;
 
 bool browserSaysOnline() => true;
+
+Stream<void> browserCameOnline() => const Stream.empty();

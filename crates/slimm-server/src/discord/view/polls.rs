@@ -27,7 +27,10 @@ pub(super) fn poll(poll: &Poll, sent: &[PollExtra]) -> Value {
         .options
         .iter()
         .map(|o| {
-            let mine = poll.voted_option == Some(o.position);
+            let mine = match &poll.voted_options {
+                Some(picks) => picks.contains(&o.position),
+                None => poll.voted_option == Some(o.position),
+            };
             json!({"id": o.position + 1, "count": o.votes, "me_voted": mine})
         })
         .collect();
@@ -35,7 +38,7 @@ pub(super) fn poll(poll: &Poll, sent: &[PollExtra]) -> Value {
         "question": {"text": poll.question},
         "answers": answers,
         "expiry": iso(poll.close_at.unwrap_or(FAR_AHEAD_MS)),
-        "allow_multiselect": false,
+        "allow_multiselect": poll.multiple,
         "layout_type": 1,
         "results": {"is_finalized": poll.closed, "answer_counts": counts},
     })

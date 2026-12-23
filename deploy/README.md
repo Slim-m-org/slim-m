@@ -155,7 +155,8 @@ docker compose -f docker-compose.yml -f docker-compose.voice.yml up -d
 Once the overlay is in play the three LiveKit settings are required and Compose refuses to start until they are set, naming the missing one.
 That is deliberate: half-configured voice that comes up and then fails at call time is worse than not starting.
 
-`SLIMM_VERSION` in `.env` is required and has no default: set it to a published release (see the [releases page](https://github.com/Slim-m-org/slim-m/releases)).
+`SLIMM_VERSION` in `.env` is required and has no default: set it to a published server release, which is the number after the newest `server-v` on the [releases page](https://github.com/Slim-m-org/slim-m/releases).
+The client and schema releases on that page count on their own, and their numbers have no server image.
 A default of the rolling `latest` tag would let a plain `docker compose pull` run an unreleased build, or step across a migration without notice.
 Bump it on every upgrade rather than leaving it: a stale tag is a server that predates every security fix since.
 `SLIMM_VERSION` is read from `.env`, so pinning never means editing `docker-compose.yml`.
@@ -242,6 +243,31 @@ SLIMM_LISTENER_LIVEKIT_URL=ws://livekit-api:7880
 ```
 
 When this is unset the listener uses the address clients use.
+
+## Discord voice bots (optional, off by default)
+
+A bot written for Discord can join a call, play sound and hear the people in it, without a change to its code.
+A separate service, the voice bridge, carries that sound between the bot and LiveKit ([docs/discord-compat/voice.md](../docs/discord-compat/voice.md)).
+
+It is for a server that already has voice.
+To turn it on:
+
+1. Generate a secret: `openssl rand -hex 32`. Put it in `.env` as `SLIMM_VOICE_BRIDGE_SECRET`.
+2. Set `SLIMM_VOICE_BRIDGE_URL=ws://voice-bridge-api:9500` and `SLIMM_VOICE_BRIDGE_LIVEKIT_URL=ws://livekit-api:7880` in `.env`.
+3. Add `voice-bridge` to `COMPOSE_PROFILES` and run `docker compose up -d`.
+4. Open one more port:
+
+| From `.env` | Default | Carries |
+| --- | --- | --- |
+| `VOICE_BRIDGE_UDP_PORT` | 50101/udp | The sound of every Discord bot, in both directions. |
+
+Everything else goes through the Space's own address on 443, which has to be `https` with a certificate the bot trusts, because Discord's libraries accept nothing else.
+
+A bot is told to send its sound to the address that `SLIMM_API_DOMAIN` resolves to.
+Set `VOICE_BRIDGE_PUBLIC_ADDRESS` to this host's own name or IPv4 address when that is wrong: behind a CDN or a tunnel, or when the bot runs on the same network and the router does not loop traffic back.
+A bot that joins and then stays silent has almost always run into a closed port or a wrong address, and the bridge says so in its log: `a bot's sound did not arrive`.
+
+A bot needs the same rights as a person: View Channel, Connect, and Speak to be heard.
 
 ## Backups (optional)
 
@@ -930,6 +956,8 @@ Each of the three also stays on `default`, because each needs something outside:
 - LiveKit publishes its media ports and looks up its public address over STUN.
 - The listener downloads its speech model once.
 
+The voice bridge, when it runs, is on both as well: the server reaches it at `voice-bridge-api` on `internal`, and its UDP port is published on `default`.
+
 Caddy is on `default` only: it publishes 80 and 443 and reaches the server and LiveKit's signalling port there.
 The connectors overlay adds its own egress network to the server and leaves `internal` alone.
 Once the listener has its models you can take it off `default` in your own override, so it has no route out.
@@ -953,7 +981,7 @@ A later release will refuse to start on it.
 
 ## Verifying the images
 
-Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
+Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
 The signature names the GitHub workflow that built the image, and that name includes the repository's owner.
 The project moved from `NC1107/slim-m` to `Slim-m-org/slim-m`, so an image signed before the move carries the old owner and one signed after carries the new one.
 Accept both:
@@ -961,11 +989,11 @@ Accept both:
 ```
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image)\.yml@refs/' \
+  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image|voice-bridge-image)\.yml@refs/' \
   ghcr.io/slim-m-org/slim-m-server:<version>
 ```
 
-Swap in `slim-m-web`, `slim-m-backup` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
+Swap in `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
 The continuous `main` and `latest` tags of `slim-m-server` are not signed; only release versions are.
 
 ## Files

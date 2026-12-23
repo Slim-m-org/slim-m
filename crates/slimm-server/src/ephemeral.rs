@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 use crate::components::ComponentRow;
+use crate::components::layout::Piece;
+use crate::http::PieceDto;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{AttachmentSummary, Embed};
 
@@ -29,6 +31,7 @@ pub struct EphemeralMessage {
     pub attachments: Vec<AttachmentSummary>,
     pub(crate) embeds: Vec<EphemeralEmbed>,
     pub components: Vec<ComponentRow>,
+    pub(crate) layout: Option<EphemeralLayout>,
 }
 
 impl EphemeralMessage {
@@ -42,7 +45,15 @@ impl EphemeralMessage {
             + files
             + embeds
             + written(&self.components)
+            + self.layout.as_ref().map_or(0, |layout| written(layout))
     }
+}
+
+/// A layout, and the wire form of it with the picture tokens resolved when it was sent.
+#[derive(Debug, Clone)]
+pub(crate) struct EphemeralLayout {
+    pub(crate) pieces: Vec<Piece>,
+    pub(crate) shown: Vec<PieceDto>,
 }
 
 /// A stored-shape embed plus the image tokens resolved when it was sent.

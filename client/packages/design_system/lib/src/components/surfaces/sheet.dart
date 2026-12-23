@@ -25,7 +25,6 @@ import 'package:flutter/material.dart';
 import '../../app_metrics.dart';
 import '../../app_motion.dart';
 import '../../app_tokens.dart';
-import '../../on_screen_keyboard.dart';
 import 'in_window_dialog.dart';
 import 'list_row_scopes.dart';
 import 'sheet_dialog_scope.dart';
@@ -48,6 +47,23 @@ const double kSheetDialogTopInset = AppSpacing.s16;
 /// A sheet shown with `handleOverContent` reserves none, so content that is
 /// not a picture running to the edge clears this itself.
 const double kSheetHandleExtent = AppSpacing.s12;
+
+/// Closes the sheet or dialog [context] is in, and nothing else.
+///
+/// For a close that does not come from a tap on the sheet itself: an answer from
+/// the server, a person leaving a call. A bare `Navigator.pop` from there takes
+/// the page underneath when the sheet is already sliding out, and takes the
+/// dialog when one is above the sheet.
+void dismissAppSheet<T>(BuildContext context, [T? result]) {
+  if (!context.mounted) return;
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    Navigator.of(context).pop(result);
+  } else {
+    Navigator.of(context).removeRoute(route, result);
+  }
+}
 
 /// Shows [builder] as a bottom sheet on a phone and a dialog on a desktop.
 ///
@@ -120,8 +136,6 @@ Future<T?> showAppSheet<T>(
 
   // Reduced is AnimationStyle.noAnimation; otherwise the app's own timing, not Flutter's stock sheet curve.
   final animation = AppMotion.sheet(context);
-  // Before the width is read: a phone on its side and a tablet get the dialog, and have the same keyboard.
-  dropFocusFromHiddenKeyboard(context);
   if (MediaQuery.sizeOf(context).width < kCompactWidth) {
     return showModalBottomSheet<T>(
       context: context,

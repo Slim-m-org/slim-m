@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-107 done, 36 partly, 19 missing, 83 not planned.
+110 done, 33 partly, 19 missing, 83 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_application_command | `PATCH /applications/{application_id}/commands/{command_id}` | done |
 | delete_application_command | `DELETE /applications/{application_id}/commands/{command_id}` | done |
 | list_application_emojis | `GET /applications/{application_id}/emojis` | done |
-| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: 300 for a bot, not 2000 |
+| create_application_emoji | `POST /applications/{application_id}/emojis` | partly: 300 for a bot, not 2000; a moving picture up to 1024 pixels wide |
 | get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | done |
 | update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | done |
 | delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | done |
@@ -48,7 +48,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_channel_invites | `GET /channels/{channel_id}/invites` | partly: needs Create Invite and Manage Roles |
 | create_channel_invite | `POST /channels/{channel_id}/invites` | partly: no temporary members, no target |
 | list_messages | `GET /channels/{channel_id}/messages` | done |
-| create_message | `POST /channels/{channel_id}/messages` | partly: no stickers; polls of 2 to 4 answers and one vote each |
+| create_message | `POST /channels/{channel_id}/messages` | partly: no stickers; polls of 2 to 10 answers |
 | bulk_delete_messages | `POST /channels/{channel_id}/messages/bulk-delete` | done |
 | list_pins | `GET /channels/{channel_id}/messages/pins` | done |
 | create_pin | `PUT /channels/{channel_id}/messages/pins/{message_id}` | done |
@@ -90,7 +90,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | done |
 | update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | partly: is the channel's topic, needs Manage Channels |
 | list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | done |
-| create_webhook | `POST /channels/{channel_id}/webhooks` | partly: no picture |
+| create_webhook | `POST /channels/{channel_id}/webhooks` | done |
 | get_gateway | `GET /gateway` | done |
 | get_bot_gateway | `GET /gateway/bot` | done |
 | get_guild_template | `GET /guilds/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
@@ -239,11 +239,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_user | `GET /users/{user_id}` | done |
 | list_voice_regions | `GET /voice/regions` | done |
 | get_webhook | `GET /webhooks/{webhook_id}` | done |
-| update_webhook | `PATCH /webhooks/{webhook_id}` | partly: the name, not the picture or the channel |
+| update_webhook | `PATCH /webhooks/{webhook_id}` | partly: not the channel |
 | delete_webhook | `DELETE /webhooks/{webhook_id}` | done |
 | get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | done |
-| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: no picture for one message |
-| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | partly: the name, not the picture |
+| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | done |
+| update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | done |
 | delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | done |
 | execute_github_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/github` | missing |
 | get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
@@ -258,6 +258,8 @@ Every operation Discord's published description offers to a bot token, and what 
 
 - **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
 - **The owner's roles** are changed by the owner alone. The owner stands above every role, so nobody else, bot or administrator, ranks above them and may act on what they hold; Discord lets a bot do it. A role menu therefore gives the owner nothing and answers 50013, also when the bot administers the server.
+- **Moving somebody between calls** needs Move Members and no higher rank, whoever it is. Putting them out, muting and deafening need the higher rank here.
+- **Two questions over the live connection get no answer**: Request Soundboard Sounds (31) and Request Channel Info (43). The connection stays.
 - **Deleting messages with a ban** needs Ban Members, natively also for a kick that deletes.
 - **Kick Members carries Manage Nicknames, Moderate Members, Mute Members and Deafen Members.** One native permission covers them all, so a bot has either all or none of them.
 - **A member edit is several native changes**, made in the order roles, name, timeout. When one is refused, those before it stay.
@@ -303,7 +305,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A server edit is several native changes**, made in the order settings, quiet room, icon, banner. Each sends a GUILD_UPDATE of its own, so the first may still have the old picture. When one is refused, those before it stay.
 - **A voice channel's status** is the topic of that channel here. It takes Manage Channels, and it stays when the call ends.
 - **AutoMod rules cannot be answered from anything slim-m has.** There are no word filters and nothing else that reads messages before they are shown: moderation here is people, reports and blocks, by decision. A bot that asks for them gets an empty list and may not make one. A bot that keeps its own word list works, since it deletes what it finds. Rules would need a filter of slim-m's own first, which is a product decision and not one of this API.
-- **Webhooks a bot made** post as the bot itself, under the name the webhook or the message has. `webhook_id` and the author's name read as on Discord; the picture is always the bot's. `avatar_url` and `avatar` are taken and left out.
+- **Webhooks a bot made** post as the bot itself, under the name the webhook or the message has. `webhook_id` and the author's name read as on Discord; the picture is the post's `avatar_url`, else the webhook's, else the bot's. A post's outside picture is shown to people and reads as `avatar: null`; an address no embed could show is left out and the post lands.
 - **Webhooks a person made** only post text and embeds, into their own channel. Reading, changing or deleting with their token is 50013, and `thread_id` is refused.
 - **Manage Webhooks** is Manage Server. A bot can also be approved for it alone, and holds it in every channel it sees: no overwrite can give or deny it. It is shown other people's webhooks without their token, and may rename and delete them.
 - **A webhook stays in its channel.** A new `channel_id` is refused as a wrong value. Threads have none of their own (50024).
@@ -318,11 +320,11 @@ Every operation Discord's published description offers to a bot token, and what 
 - **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
 - **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.
 - **Emoji are everybody's.** `roles` is left out, and a change with nothing but `roles` changes nothing.
-- **Emoji names are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`.
+- **The names of the server's emoji are written small here**, are taken once each and may not be a standard emoji's name. A bot that sends `Blob` reads back `blob`; a name that is taken is 50035 at `name`. The emoji of an application keep their capitals.
 - **A renamed emoji** keeps its reactions. When there are very many they follow within seconds or minutes, the newest messages first; until then they read as the old name in text, and nobody can take the old name (50035). Text written before keeps the old name and shows it as text, because text holds the name here.
 - **An application's emoji** are at most 300 for a bot and 1000 for all bots together, where Discord takes 2000 for each. They leave with the bot. Apps released before they were added show them to people in the picker.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
-- **Polls** have 2 to 4 answers and one vote for each person. More answers and `allow_multiselect` are refused at their field, since a poll that quietly lost answers would ask something else.
+- **Polls** have 2 to 10 answers and one vote for each person, or several with `allow_multiselect`. More answers are refused at their field, since a poll that quietly lost answers would ask something else. In `results`, `me_voted` is the bot's own vote.
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused, and a reply loses the message it answers.
 - **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
 - **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE only when the bot ends it early, and no message with the result is posted.
@@ -331,17 +333,22 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file.
 - **A file on an answer only one person sees** can be fetched by that person and by the bot, and by nobody else. The address in the message works with the bot's token only, where Discord's works for whoever has it. The file is deleted with the answer, at the latest 15 minutes after the answer was last changed.
+- **A file somebody gives a bot in a form** is loaded from the address in `resolved.attachments` without a token, as on Discord, but for 15 minutes only and not longer than the bot sees the channel and keeps its token. It is always a download, and the address never becomes a preview or a picture in a message.
+- **Forms** have no colour picker (28); such a form is refused with an error at the component. `channel_types` that do not exist here are left out, and refused when no other is left; a forum counts as a text channel. A person can choose only people, roles and channels they can see, and only channels the bot sees too.
+- **Times** (`<t:1618953630:R>`) are kept as sent in every text and drawn by the app on each reader's own clock. An app that does not know them shows the code, and a push notification has the time in UTC. Search finds the number and not the date.
 - **A picture of this server in an embed**, sent at `cdn.discordapp.com` or `media.discordapp.net` as libraries write it, is shown from here and nobody outside is asked, also with link previews off.
   That goes for the avatars and banners of people, the server's icon and banner, its emoji and the pictures of people without one, as an embed's `image` or `thumbnail` or in new components.
   An address whose hash or number is not here today stays an outside address, and so does a file on a message, which not everybody may see.
-  After a change the old message shows the new picture, and none once it is removed.
+  When somebody changes the picture, a message that is read again shows the new one, and none once the picture is removed or the account is deleted.
+  An app that has the message open goes on showing what it loaded until it reads the message again, and a copy it kept stays on its disk unused until the app clears its cache.
+  An edit that sends such an address back keeps the picture, also when the picture was changed in between.
   The small icons beside an embed's author and footer are not shown in the app at all, wherever they are from.
 - **An edit of a deferred answer** and taking it back cannot both succeed: whoever comes second is told 10008.
 - **Whole numbers** in choices and typed options go up to 2^53 - 1, as there. A suggestion that does not fit the option's type is left out of the list.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **Leaving.** A bot's token is for this one server, so leaving ends it: the sessions get GUILD_DELETE and close, and the token is refused from then on. The bot's account, roles and messages stay. The owner has it back by giving it a new token.
 - **A removed bot's role** stays in the server; Discord deletes it with the bot (decision 0028).
-- **The gateway speaks JSON only.** A bot that connects with `encoding=etf` is closed with 4002. nyxx, the library for Dart, does so from the start (seen in 6.9.1). A bot on it connects once it passes `payloadFormat: GatewayPayloadFormat.json` to `Nyxx.connectGatewayWithOptions`.
+- **Packed frames** come with `compress=zlib-stream` or `zstd-stream`, in JSON and in Erlang's terms (`encoding=etf`) alike. `compress: true` in Identify is taken and changes nothing: every frame stays plain, as some do on Discord.
 - **The audit log** is put together from two lists. What moderators did to people and messages needs View Audit Log; changes of the server, its channels and its roles need Manage Server as well, and a bot without it is not told that they are missing.
 - **An audit entry** says which fields changed and, for a name, the new value, but never the old one. Changes of roles and channels carry no reason. Channel overwrites are always shown as an update (14), and an invite by the start of its code.
 - **Threads in the audit log**: starting a private one (110) and locking or unlocking any (111) are there. A thread that hangs off a message, and people who come and go, are not, since slim-m keeps no log of what every member may do. Another name or slow mode for a thread is shown as CHANNEL_UPDATE (11) and its end as CHANNEL_DELETE (12).

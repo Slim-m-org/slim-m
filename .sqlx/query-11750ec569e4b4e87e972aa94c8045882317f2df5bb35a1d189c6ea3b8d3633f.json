@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE message_forwards SET origin_content = ? WHERE message_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "11750ec569e4b4e87e972aa94c8045882317f2df5bb35a1d189c6ea3b8d3633f"
+}

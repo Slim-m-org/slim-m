@@ -13,6 +13,8 @@ import 'package:slimm_app/src/audio/call_start_yields.dart';
 import 'package:slimm_app/src/features/composer/providers/voice_recording.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_attachments.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_voice_bar.dart';
+import 'package:slimm_app/src/features/settings/providers/ui_sound_settings.dart'
+    show messageSentSignalProvider;
 
 import 'composer_harness.dart';
 import 'voice_recording_test.dart' show FakeCapture;
@@ -26,13 +28,20 @@ Finder _inBar(String text) =>
 
 /// One app's worth of composers, any of which [show] puts on screen.
 class _Screens {
-  _Screens(this.tester, {api.SlimmApi Function(Ref)? apiBuilder})
-    : _apiBuilder = apiBuilder;
+  _Screens(
+    this.tester, {
+    api.SlimmApi Function(Ref)? apiBuilder,
+    this.takesSend = false,
+  }) : _apiBuilder = apiBuilder;
+
+  /// Whether the composer hands its text to a send taken when Send is pressed, as a channel screen does.
+  final bool takesSend;
 
   final WidgetTester tester;
   final api.SlimmApi Function(Ref)? _apiBuilder;
   final controller = TextEditingController();
   final sends = Sends();
+  final posted = <String>[];
   final capture = FakeCapture();
   late final ProviderContainer container;
   DateTime clock = DateTime(2026, 1, 1);
@@ -47,6 +56,19 @@ class _Screens {
         channelId: channelId ?? 'c1',
         mountComposer: channelId != null,
         apiBuilder: _apiBuilder,
+        onQueueSend: takesSend
+            ? () {
+                final text = controller.text;
+                controller.clear();
+                return (staged) async {
+                  if (staged.dropped) {
+                    controller.text = text;
+                  } else {
+                    posted.add('$text ${staged.ids.join(',')}');
+                  }
+                };
+              }
+            : null,
         extraOverrides: [
           voiceCaptureFactoryProvider.overrideWithValue(() => capture),
         ],
@@ -103,6 +125,82 @@ void main() {
     expect((staged.single as UploadedAttachment).attachment.id, 'a1');
     expect(screens.staged('c2'), isEmpty);
   });
+
+  testWidgets('a voice message sent before a channel switch is posted from the '
+      'channel it was recorded in', (tester) async {
+    final upload = Completer<void>();
+    final screens = _Screens(
+      tester,
+      apiBuilder: gatedUploadApi(upload),
+      takesSend: true,
+    );
+    await screens.recordInC1();
+    screens.clock = screens.clock.add(const Duration(seconds: 3));
+    screens.controller.text = 'listen';
+    await tester.tap(_sendVoice);
+    await tester.pump();
+
+    await screens.show('c2');
+    upload.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    expect(screens.posted, ['listen a1']);
+    expect(screens.sends.count, 0);
+    expect(screens.staged('c1'), isEmpty);
+    expect(screens.staged('c2'), isEmpty);
+  });
+
+  testWidgets('a voice message sent from the open channel counts as a send', (
+    tester,
+  ) async {
+    final upload = Completer<void>();
+    final screens = _Screens(
+      tester,
+      apiBuilder: gatedUploadApi(upload),
+      takesSend: true,
+    );
+    await screens.recordInC1();
+    screens.clock = screens.clock.add(const Duration(seconds: 3));
+    await tester.tap(_sendVoice);
+    await tester.pump();
+    upload.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    expect(screens.container.read(messageSentSignalProvider), 1);
+  });
+
+  testWidgets(
+    'a clip can be discarded while it uploads, and nothing is posted',
+    (tester) async {
+      final upload = Completer<void>();
+      final screens = _Screens(
+        tester,
+        apiBuilder: gatedUploadApi(upload),
+        takesSend: true,
+      );
+      await screens.recordInC1();
+      screens.clock = screens.clock.add(const Duration(seconds: 3));
+      screens.controller.text = 'listen';
+      await tester.tap(_sendVoice);
+      await tester.pump();
+      expect(find.text('Sending'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Discard voice message'));
+      await tester.pump();
+      upload.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(_bar, findsNothing);
+      expect(screens.posted, isEmpty);
+      expect(screens.controller.text, 'listen', reason: 'the text came back');
+      expect(screens.staged('c1'), isEmpty);
+    },
+  );
 
   testWidgets('a recording left running when a voice channel opens stops for '
       'the call and waits in its own channel', (tester) async {

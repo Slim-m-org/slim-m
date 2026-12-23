@@ -53,7 +53,7 @@ fn checked(name: Option<&str>) -> Answer<&str> {
 fn refused(refused: Refused, name: &str) -> Fault {
     let picture = |code, said: &str| FieldErrors::one("image", code, said).into();
     match refused {
-        Refused::NoRoom => error::OVERLOADED.into(),
+        Refused::NoRoom | Refused::Busy => error::OVERLOADED.into(),
         Refused::Picture(AddError::Full) => error::TOO_MANY_EMOJI.into(),
         Refused::Picture(AddError::NameTaken) => {
             let said = format!(
@@ -66,7 +66,7 @@ fn refused(refused: Refused, name: &str) -> Fault {
             "BINARY_TYPE_MAX_SIZE",
             "File cannot be larger than 1024.0 kb.",
         ),
-        Refused::Picture(AddError::Storage(error)) => Fault::Broken(error),
+        Refused::Picture(AddError::Storage(error)) => error.into(),
         Refused::Picture(_) => picture("IMAGE_INVALID", "Invalid image data"),
     }
 }
@@ -106,12 +106,19 @@ async fn create(
     At(app): At<Snowflake>,
     request: Request,
 ) -> Answer<(StatusCode, Json<Emoji>)> {
-    caller.charge(Class::BotEmoji)?;
+    caller.charge(Class::BotOwnEmoji)?;
     enter(&caller, app).await?;
     let asked: Asked = read_pictures(request).await?;
     let own = (caller.view.bot(), checked(asked.name.as_deref())?);
-    let made = bot_emoji::add(&caller.discord.app, own, asked.image()?).await;
-    let made = made.map_err(|why| refused(why, own.1))?;
+    let image = asked.image()?;
+    let (discord, refused) = (&caller.discord, |why| refused(why, own.1));
+    // Only now: two processes of one bot put up the same set, and half of it is refused here.
+    let free = bot_emoji::may_add(&discord.app, own).await;
+    free.map_err(refused)?;
+    let native = &caller.native;
+    native.charge_beside(discord, Class::BotOwnEmojiHourly)?;
+    let made = bot_emoji::add(&discord.app, own, image).await;
+    let made = made.map_err(refused)?;
     Ok((StatusCode::CREATED, shown(caller, made).await?))
 }
 

@@ -41,6 +41,7 @@ Widget _tree(Key key, TextEditingController c) => ProviderScope(
             channelId: 'c1',
             channelName: 'general',
             onSend: (_) async {},
+            onTakeLine: (_) => (_) async {},
             clipboardPasteStart: startClipboardImagePaste,
             clipboardPasteStop: stopClipboardImagePaste,
           ),

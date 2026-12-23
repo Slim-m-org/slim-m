@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use slimm_discord::text::with_written_times;
+
 use super::mention_grammar::{mentioned_usernames, rewrite_mentions};
 use super::spoiler_mask::mask_spoilers;
 use crate::ids::{MessageId, UserId};
@@ -77,7 +79,7 @@ fn describe_forward(forward: &ForwardSummary) -> String {
     }
 }
 
-/// [`preview_text`] with spoilers hidden and each `@username` of a live member written as the name
+/// [`preview_text`] with spoilers hidden, times written out, since a lock screen draws none, and each `@username` of a live member written as the name
 /// the member list shows (nickname, else account name).
 ///
 /// A lookup failure leaves the text as typed: a preview is a nicety.
@@ -88,6 +90,7 @@ pub(super) async fn preview_with_names(
     content: &str,
 ) -> String {
     let text = mask_spoilers(&preview_text(store, message_id, viewer, content).await);
+    let text = with_written_times(&text);
     let usernames: Vec<String> = mentioned_usernames(&text).into_iter().collect();
     match mention_names(store, &usernames).await {
         Ok(names) if !names.is_empty() => rewrite_mentions(&text, &names),
@@ -230,6 +233,8 @@ mod tests {
             },
             author_display_name: None,
             author_avatar_updated_at: None,
+            webhook_username: None,
+            webhook_picture: None,
             removed,
         }
     }

@@ -236,9 +236,9 @@ async fn only_the_bot_that_was_pressed_can_open_a_form_and_only_a_valid_one() {
 
     let mut no_fields = survey();
     no_fields["fields"] = json!([]);
-    let mut six = survey();
-    six["fields"] = json!(
-        (0..6)
+    let mut many = survey();
+    many["fields"] = json!(
+        (0..41)
             .map(|n| json!({ "custom_id": format!("f{n}"), "label": "F" }))
             .collect::<Vec<_>>()
     );
@@ -248,7 +248,7 @@ async fn only_the_bot_that_was_pressed_can_open_a_form_and_only_a_valid_one() {
     long["fields"][0]["max_length"] = json!(5000);
     for (why, bad) in [
         ("none", no_fields),
-        ("six", six),
+        ("too many", many),
         ("duplicate", twice),
         ("long", long),
     ] {

@@ -23,11 +23,17 @@ pub(crate) struct Extras {
     /// By embed, in order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) embeds: Vec<EmbedExtra>,
+    /// Which picture of ours an address in the embeds or the layout meant, by that address.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) pictures: BTreeMap<String, String>,
     /// By `custom_id`, or the address of a link button.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) controls: BTreeMap<String, ControlExtra>,
     /// The sent layout, for messages built from the newer components.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "slimm_discord::loose::nested"
+    )]
     pub(crate) layout: Vec<Component>,
     /// An upload's alternative text, by the file's hash.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -86,6 +92,7 @@ pub(crate) struct SentText {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct EmbedExtra {
+    #[serde(deserialize_with = "slimm_discord::loose::nested")]
     pub(crate) sent: Embed,
     stored: String,
 }
@@ -225,7 +232,7 @@ impl Extras {
             self.text = edit.text;
         }
         if named.embeds {
-            self.embeds = edit.embeds;
+            (self.embeds, self.pictures) = (edit.embeds, edit.pictures);
         }
         if named.components {
             (self.controls, self.layout) = (edit.controls, edit.layout);
@@ -266,9 +273,9 @@ mod tests {
     #[test]
     fn text_changed_since_is_not_given_back() {
         let mut extras = Extras::default();
-        extras.keep_text("<t:5>", "1970-01-01");
+        extras.keep_text("</play:5>", "/play");
         let read = Extras::read(&extras.write().unwrap());
-        assert_eq!(read.text_of("1970-01-01"), Some("<t:5>"));
+        assert_eq!(read.text_of("/play"), Some("</play:5>"));
         assert_eq!(read.text_of("censored"), None);
     }
 }

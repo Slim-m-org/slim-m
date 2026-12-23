@@ -2,6 +2,8 @@ DELETE /account
 DELETE /admin/users/$userId/totp
 DELETE /attachments/uploads/$id
 DELETE /blocks/$userId
+DELETE /bots/$botUserId/avatar
+DELETE /bots/$botUserId/banner
 DELETE /categories/$categoryId
 DELETE /channels/$channelId
 DELETE /channels/$channelId/canvas/cursor
@@ -59,6 +61,7 @@ DELETE /space/icon
 DELETE /space/themes/$themeId
 DELETE /voice/transcripts/$id
 DELETE /voice/transcripts/$transcriptId/marks/$markId
+DELETE /webhooks/$webhookId/avatar
 PUT /categories/$categoryId/overwrites
 PUT /categories/order
 PUT /channels/$channelId/canvas/cursor
@@ -113,3 +116,5 @@ PUT /space/join-gate
 PUT /users/$userId/note
 PUT /voice-notifications/channels/$channelId
 PUT /voice/transcripts/$transcriptId/marks/$markId
+DELETE /bots/$botUserId/avatar
+DELETE /bots/$botUserId/banner

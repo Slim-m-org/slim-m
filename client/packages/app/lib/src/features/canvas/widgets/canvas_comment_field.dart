@@ -86,6 +86,10 @@ class _CanvasCommentFieldState extends ConsumerState<CanvasCommentField> {
     if (_autocomplete.isOpen) {
       return _autocomplete.handleKey(event, onAccept: _accept);
     }
+    // While composing, Enter confirms the input method's candidate.
+    if (widget.controller.value.composing.isValid) {
+      return KeyEventResult.ignored;
+    }
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.enter &&
         !HardwareKeyboard.instance.isShiftPressed) {

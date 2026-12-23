@@ -215,6 +215,37 @@ async fn an_edit_adds_a_file_and_takes_one_away() {
 }
 
 #[tokio::test]
+async fn a_layout_takes_a_new_file_and_keeps_the_ones_it_shows() {
+    let (stage, _, mut client, asked) = asked("private-file-layout").await;
+    let shows = |names: &[&str]| -> Vec<Value> {
+        let file = |name| json!({"type": 13, "file": {"url": format!("attachment://{name}")}});
+        names.iter().map(file).collect()
+    };
+    let data = json!({"flags": PRIVATE | 1 << 15, "components": shows(&["SPOILER_card.txt"])});
+    let files = [("files[0]", "SPOILER_card.txt", "your card")];
+    let sent = answer(&stage, &asked, data, &files).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    let first = read_frame_of_type(&mut client, "message.ephemeral").await["message"].clone();
+    assert_eq!(first["attachments"][0]["spoiler"], true, "{first}");
+
+    // The bot lists only the new file, since it never reads the other as an attachment.
+    let original = format!("{}/messages/@original", stage.webhook(&asked));
+    let edit = json!({"components": shows(&["card.txt", "b.txt"]), "attachments": [{"id": 0}]});
+    let files = [("files[0]", "b.txt", "another")];
+    let edited = stage.world.form(("PATCH", &original), edit, &files).await;
+    assert_eq!(edited.status, 200, "{}", edited.body);
+    let shown = &edited.body["components"];
+    assert_eq!(
+        (&shown[0]["name"], &shown[1]["name"]),
+        (&json!("SPOILER_card.txt"), &json!("b.txt"))
+    );
+    assert!(shown[1]["file"]["url"].as_str().unwrap().contains("/cdn/"));
+    let frame = read_frame_of_type(&mut client, "message.ephemeral").await["message"].clone();
+    assert_eq!(frame["attachments"].as_array().unwrap().len(), 2, "{frame}");
+    assert_eq!(frame["layout"].as_array().unwrap().len(), 2, "{frame}");
+}
+
+#[tokio::test]
 async fn a_promised_private_answer_may_bring_a_file() {
     let (stage, _, mut client, asked) = asked("private-file-later").await;
     stage
@@ -244,6 +275,18 @@ async fn what_was_uploaded_again_since_is_left_for_the_next_answer() {
     let scene = scene("private-file-again").await;
     let world = &scene.stage.world;
     let later = "UPDATE attachment_uploaders SET uploaded_at = uploaded_at + 60000";
+    sqlx::query(later).execute(&world.app.pool).await.unwrap();
+    world.call("DELETE", &scene.original(), Value::Null).await;
+    scene.release().await;
+    assert!(scene.is_stored().await);
+}
+
+/// Another answer says that it has the file before the server holds that answer.
+#[tokio::test]
+async fn what_was_kept_longer_since_is_left_for_the_next_answer() {
+    let scene = scene("private-file-kept").await;
+    let world = &scene.stage.world;
+    let later = "UPDATE attachment_uploaders SET private_until = private_until + 1";
     sqlx::query(later).execute(&world.app.pool).await.unwrap();
     world.call("DELETE", &scene.original(), Value::Null).await;
     scene.release().await;

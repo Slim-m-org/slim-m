@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: voice-bridge-ci
+
+# The bridge for Discord voice bots is a Go module of its own; see docs/ci.md.
+on:
+  pull_request:
+    paths:
+      - "voice-bridge/**"
+      - "docker/voice-bridge.Dockerfile"
+      - ".github/workflows/voice-bridge-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "voice-bridge/**"
+      - "docker/voice-bridge.Dockerfile"
+      - ".github/workflows/voice-bridge-ci.yml"
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-bridge-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: voice-bridge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: voice-bridge/go.mod
+          check-latest: true
+          cache-dependency-path: voice-bridge/go.sum
+      - name: gofmt
+        run: gofmt -d . && test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: the image builds
+        working-directory: .
+        run: docker build -f docker/voice-bridge.Dockerfile -t voice-bridge:ci .

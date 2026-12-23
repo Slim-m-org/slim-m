@@ -108,9 +108,10 @@ class SyncCatchUp {
     try {
       final missed = await _threads.missed(api);
       if (!_isCurrent(generation)) return;
-      for (final message in missed) {
+      for (final message in missed.messages) {
         _held[message.id] = message;
       }
+      missed.commit();
     } on ApiException catch (error, stack) {
       AppLog.swallowed(
         LogTag.sync,
@@ -198,6 +199,11 @@ class SyncCatchUp {
       return isCurrent() ? false : null;
     }
     await store.applyMessages(delta.messages, advance: CursorAdvance.always);
+    // An item this build cannot read must still be moved past, or the next page asks for it again.
+    if (delta.rawMaxSeq case final raw?
+        when delta.messages.every((m) => m.seq < raw)) {
+      await store.coverCursor(delta.channelId, raw);
+    }
     if (!isCurrent()) return null;
     for (final message in delta.messages) {
       _held[message.id] = message;

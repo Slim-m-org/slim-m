@@ -22,10 +22,11 @@ import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/user_profiles.dart';
-import '../../members/widgets/user_avatar.dart';
+import '../providers/posted_as.dart';
 import '../providers/forward_targets.dart';
 import '../providers/message_api_actions.dart';
 import '../providers/message_extras.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'destination_picker.dart';
 import 'message_preview_text.dart';
@@ -131,7 +132,7 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet>
     );
     if (!mounted) return;
     setState(() => _sendingToChannelId = null);
-    if (ok) Navigator.of(context).pop(target);
+    if (ok) dismissAppSheet(context, target);
   }
 
   @override
@@ -216,12 +217,17 @@ class _ForwardPreview extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final authorId = message.authorId;
     resolveAuthorProfiles(ref, [authorId]);
-    final author = authorLabelResolved(
+    final author = shownAuthor(
       authorId: authorId,
       cachedDisplayName: message.authorDisplayName,
       resolution: ref.watch(
         batchProfilesControllerProvider.select(
           (m) => authorResolution(m, authorId ?? ''),
+        ),
+      ),
+      posted: ref.watch(
+        messageExtrasProvider.select(
+          (extras) => extras[message.id]?.posted ?? postedAsNobody,
         ),
       ),
     );
@@ -256,20 +262,15 @@ class _ForwardPreview extends ConsumerWidget {
                 edge: AppSpacing.s40,
               )
             else
-              UserAvatar(
-                name: author,
-                userId: authorId ?? '',
-                size: AppAvatarSize.s20,
-              ),
+              AuthorAvatar(author: author, size: AppAvatarSize.s20),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: AppSpacing.s4,
                 children: [
-                  Text(
-                    author,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  AuthorNameLine(
+                    name: author.name,
+                    profile: author.profile,
                     style: AppText.caption.copyWith(
                       color: tokens.textPrimary,
                       fontWeight: AppWeights.semi,

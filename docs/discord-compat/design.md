@@ -111,11 +111,17 @@ Points marked "owner" are built under the recommended answer and stay switchable
   A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
 - Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` for a boolean.
   JDA, for one, sends the places of a command as `["0"]`.
+- A call that is refused before its body was read is answered once up to 1 MiB of the rest has arrived (`rest/leftover.rs`).
+  A connection that closes under an upload hides the reason: discord.py sees only that it could not send.
 - A link button may lead to `http`, `https` or `discord`, as there. The app opens only what a native link button may hold; any other becomes a greyed-out button, and the bot reads its address back.
 - READY carries `private_channels` and `relationships` (Discord.Net).
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
 - The server sends no WebSocket pings, as Discord sends none: a library with a reader of its own may not know what one is.
   A connection from which no frame came for the liveness deadline (90 seconds) is closed with 4009, and a bot's heartbeats, asked for every 41 seconds, keep it and the proxies in between awake.
+- `encoding=etf` gives the terms of Erlang in place of JSON, which Eris, dysnomia and nyxx ask for (`slimm_discord::etf`).
+  Frames are kept as JSON and turned into terms as they go out, so a bot may come back in the other encoding.
+  As measured on Discord, ids go out as numbers, chosen by the key above them and never by the look of a text, and the names of fields as atoms in the old form, the only one erlpack reads.
+  What a bot sends has the limit of a JSON frame before and after it is decoded and may be 32 deep; anything Discord does not take (atoms as keys, unknown atoms, packed terms) closes with 4002.
 - What Discord has and the native message has not (a green button, the emoji of a control, the text as it was sent) is kept beside the message, so a bot reads back what it wrote.
 - A file's address is signed for the bot it was given to and works until the end of the next day, so for one to two days.
   A bot that needs the file later reads the message again, as on Discord.
@@ -133,12 +139,19 @@ Points marked "owner" are built under the recommended answer and stay switchable
   A bot can therefore get one twice when it dies between getting it and answering it; Discord would have lost it.
   A bot that says goodbye (close code 1000 or 1001) ends its session at once.
 - Answers to an interaction are not among the bot's 50 calls a second, as on Discord; each interaction has a limit of its own.
+- A bot may start 20 new private conversations at once and then one every five seconds (`Class::BotNewDm`), over either API, because each shows up with somebody at once. Those that exist are not counted.
+- A request is signed in long before it writes. Whatever a removal takes from somebody (emoji of a bot, webhooks, invites, places in private threads) is therefore kept only if its author is still here, asked in the transaction that writes it (`must_be_here`).
 - An event is read and translated once for all bots that hear of it.
   What depends on the reader is put in for each: the signed file addresses, whether it is mentioned, its own reactions and votes, and which channels it sees.
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. The launcher has to lead that name here too.
 - **A bot is in the Space from the moment it is made**, before it first connects, so it never sees the server arrive while it runs.
   Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
+- **A bot with Move Members moves whoever is in a call, however high they stand, the owner included** (decided 2026-12-23 without the owner of slim-m, open for them to overrule).
+  Bots that make a room for whoever joins a channel need it, and the first to try one is usually the owner.
+  The person has to be allowed into the other channel, and the bot has to see both and hold the right in both.
+  Putting somebody out of a call, muting and deafening still need the higher rank, and so does a move over the native API.
+  The moderation history names the bot, the person and both channels.
 - Changes to bots' emoji are told of at once and then every ten seconds at most, because a bot puts up hundreds one by one when it first starts and every app reads the whole list each time.
 
 ## Webhooks (owner)
@@ -162,8 +175,9 @@ Popular bots rest on that, so there are two kinds now:
   All webhooks of one bot together may do three times what one may.
   In a channel with slow mode their messages count as the bot's, since the bot is their author.
 
-For the owner to decide: whether a webhook may show a picture for one message.
-0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
+A webhook has a picture and a post through it may bring another (`avatar_url`), always with the bot label beside it; see the last addendum of 0030.
+An outside one is loaded by the server like an embed's picture, and an address of an avatar here is shown from here.
+Bots read `avatar` for the webhook's own picture only: for one from outside it is null, because there is no file here that a hash could name.
 
 ## Emoji, polls and sounds
 
@@ -173,12 +187,15 @@ For the owner to decide: whether a webhook may show a picture for one message.
   What a deleted emoji of the new name left behind is dropped first, so nobody's old reaction turns into another picture. Deleting an emoji touches no reaction.
 - `emoji.changed` tells every connection that the set changed, and names nothing. The app reads the list again, and a bot is given the whole list, as on Discord.
 - **An application's emoji** belong to its bot and need no right, as on Discord (decided by the project lead for now, 2026-12-23, open for the owner to change).
-  They are rows of the same table with a `bot_id` (migration 0350), because whoever reads a message finds an emoji by the name in the text. That name is made by the server, `blob_` and ten hex digits of the id, so a person's `:blob:` never turns into the bot's picture and a Space emoji may have the same name. The bot sees only its own name for it.
-  Only the bot writes with them; the native API holds other bots and people to that as well. On a message that has such a reaction everybody may join in. A person who types the whole made-up name shows the picture, which does no harm.
+  They are rows of the same table with a `bot_id` (migration 0350), because whoever reads a message finds an emoji by the name in the text. That name is made by the server, `blob_z` and ten hex digits of the id, so a person's `:blob:` never turns into the bot's picture and a Space emoji may have the same name. The bot sees only its own name for it.
+  The Space's emoji never get a name of that kind, because old messages keep the name when the bot is gone and would then show another picture.
+  The number of one (`<:blob:id>`) works for its bot alone, and nobody else starts a reaction or stamps a screen with it, over either API. On a message that has such a reaction everybody may join in.
+  Text is not checked: a person or another bot that writes the whole made-up name shows the picture, which does no harm.
   The list of emoji (`GET /emoji`) marks them with `bot`, for the app to draw them and to offer them to nobody; apps released before that show them in the picker.
-  One bot keeps 100 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
+  One bot keeps 300 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
 - Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
-- A poll with more than four answers or several votes each is refused rather than cut down, because people would then answer another question than the bot asked. More answers would be a change of slim-m's own polls.
+- A poll has two to ten answers and one or several votes for each person, as on Discord. More than ten answers are refused at their field rather than cut down, because people would then answer another question than the bot asked.
+  Votes stay secret: a bot is told totals and its own vote, also of the poll it made, and the list of voters is refused.
 - Ending a poll early is up to its author alone, in the app's API too.
 - Sounds are the clips of the soundboard, with its limits. Stickers are not planned.
 - The number of a deleted webhook is remembered (`retired_webhooks`), since its messages and the audit log go on naming it.
@@ -233,6 +250,7 @@ The checks are in `http/discord_rights.rs`.
   So a bot may write an overwrite on a person above it if none that denies something stands there, it denies nothing, keeps every right the person's overwrite there allowed before, and gives only what the bot holds in that channel.
   Denying, lifting what somebody denied, dropping a right and deleting the overwrite stay refused, and so do roles above the bot and the overwrites of a category.
 - **Emoji have a budget of their own**: 15 at once and then 30 a minute for one bot (`Class::BotEmoji`), where other uploads get 10 and then three a minute. Bots put up their whole set when they start. The limits on size and number are the app's.
+  Those of the bot's own application go faster, 15 at once and then 5 a second (`Class::BotOwnEmoji`), and at most 600 in any hour (`Class::BotOwnEmojiHourly`: 300 at once and 300 more over an hour). An upload refused for its name costs nothing of the hour, because no picture is checked.
 - **A new channel leaves out overwrites on nobody.** When the number is no role's and no person's, the row is dropped and the channel is made, as measured on Discord. Changing a channel still names it as unknown.
   A row that gives a role's number for a person's, or the other way round, is refused, since dropping it could leave the channel open to somebody.
 
@@ -265,12 +283,12 @@ So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot,
 
 ## Voice
 
-- Discord's voice gateway and its UDP protocol end in this server, which joins the LiveKit room for the bot. End-to-end encryption is answered with version 0, which libraries accept.
+- Discord's voice gateway goes through this server, which checks who may be in which call. The sound goes through the voice bridge, an optional process of its own with one open UDP port, which joins the LiveKit room for the bot. End-to-end encryption is answered with version 0, which libraries accept. See [voice.md](voice.md).
 
 ## How it is checked
 
 - Every reply and event of the bot API is validated against Discord's published description in the tests.
-- Made-up servers and the bots tried while building find bugs. The score comes from a separate agent with 30 bots, one real server and recordings that the builders never see (`~/.slimm-scratch/move-sealed` is off limits to everyone else).
+- Made-up servers and the bots tried while building find bugs. The score comes from a separate agent with 30 bots, one real server and recordings that the builders never see.
 
 ## Rules for this branch
 

@@ -44,9 +44,10 @@ const _saved = {
 };
 
 class _Wire {
-  _Wire({this.deleteStatus = 204});
+  _Wire({this.deleteStatus = 204, this.blocked = const []});
 
   final int deleteStatus;
+  final List<String> blocked;
   var saved = <Map<String, Object?>>[_saved];
   final requests = <String>[];
 
@@ -59,7 +60,11 @@ class _Wire {
       saved = [];
       return http.Response('', 204);
     }
-    final body = request.url.path == '/users' ? <Object>[] : saved;
+    final body = switch (request.url.path) {
+      '/users' => <Object>[],
+      '/blocks' => blocked,
+      _ => saved,
+    };
     return http.Response(
       jsonEncode(body),
       200,
@@ -118,6 +123,22 @@ Future<ProviderContainer> _open(WidgetTester tester, _Wire wire) async {
 }
 
 void main() {
+  testWidgets('a save by someone blocked since is kept but hidden', (
+    tester,
+  ) async {
+    final wire = _Wire(blocked: const ['other']);
+    await _open(tester, wire);
+
+    expect(find.text('kept for later'), findsNothing);
+    expect(find.text('Message from someone you blocked'), findsOneWidget);
+
+    await tester.tap(find.byIcon(AppIcons.removeFromList));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(wire.requests, contains('DELETE /messages/m1/save'));
+  });
+
   testWidgets('removing a save unsaves it and refreshes the list', (
     tester,
   ) async {

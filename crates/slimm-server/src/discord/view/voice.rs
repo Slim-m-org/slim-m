@@ -45,7 +45,9 @@ impl View {
         if shown == Some(Visibility::Hidden) && user != self.bot() {
             return Ok(None);
         }
-        for channel in self.discord.app.voice.live_state().channels_of(user) {
+        let bridged = self.discord.calls.of(user).map(|call| call.channel);
+        let present = self.discord.app.voice.live_state().channels_of(user);
+        for channel in bridged.into_iter().chain(present) {
             let is_private = self.guild_of(channel.0).await?.is_none();
             if !is_private && self.sees(channel).await? {
                 return Ok(Some(channel));
@@ -60,9 +62,22 @@ impl View {
         user: UserId,
         channel: Option<ChannelId>,
     ) -> anyhow::Result<Value> {
-        let heard = match channel {
-            Some(channel) => self.heard(user, channel).await,
-            None => Heard::default(),
+        let bridged = self.discord.calls.of(user);
+        let heard = match (
+            channel,
+            bridged.filter(|call| Some(call.channel) == channel),
+        ) {
+            (None, _) => Heard::default(),
+            // What the bot last said, which the media server learns a little later.
+            (Some(_), Some(call)) => {
+                let (is_muted, is_deafened) = call.own_state();
+                Heard {
+                    is_muted,
+                    is_deafened,
+                    ..Heard::default()
+                }
+            }
+            (Some(channel), None) => self.heard(user, channel).await,
         };
         self.state_of(user, channel, &heard).await
     }
@@ -87,9 +102,14 @@ impl View {
             Some(channel) => Some(self.ids().channel(channel).await?),
             None => None,
         };
+        // Only the bot itself learns its session. Of others it is told that they have one.
+        let session = match self.discord.calls.of(user) {
+            Some(call) if user == self.bot() => call.session.clone(),
+            _ => id.to_string(),
+        };
         let mut state = json!({
             "guild_id": self.guild_id().await?, "channel_id": channel,
-            "user_id": id, "session_id": id.to_string(),
+            "user_id": id, "session_id": session,
             "deaf": silence.deafened, "mute": silence.muted,
             "self_deaf": heard.is_deafened, "self_mute": heard.is_muted,
             "self_video": heard.has_video, "self_stream": heard.is_sharing_screen,

@@ -17,6 +17,7 @@ pub mod op {
     pub const HELLO: u8 = 10;
     pub const HEARTBEAT_ACK: u8 = 11;
     pub const REQUEST_SOUNDBOARD_SOUNDS: u8 = 31;
+    pub const REQUEST_CHANNEL_INFO: u8 = 43;
 }
 
 /// Why the server ends a connection; libraries decide from it whether to come back.
@@ -210,9 +211,22 @@ pub struct RequestMembers {
     pub query: Option<String>,
     #[serde(deserialize_with = "crate::loose::maybe_number")]
     pub limit: Option<u64>,
+    #[serde(deserialize_with = "crate::loose::flag")]
     pub presences: bool,
     pub user_ids: Value,
     pub nonce: Option<String>,
+}
+
+/// What a bot asks for with Update Voice State. No channel means that it leaves.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct VoiceAsk {
+    pub guild_id: Value,
+    pub channel_id: Value,
+    #[serde(deserialize_with = "crate::loose::flag")]
+    pub self_mute: bool,
+    #[serde(deserialize_with = "crate::loose::flag")]
+    pub self_deaf: bool,
 }
 
 #[cfg(test)]
@@ -250,6 +264,18 @@ mod tests {
         );
         let shard = serde_json::json!({"token": "t", "shard": ["0", "1"]});
         assert!(serde_json::from_value::<Identify>(shard).is_err());
+    }
+
+    /// erlpack writes what a JavaScript bot left undefined as nil, which reads as null.
+    #[test]
+    fn a_frame_may_name_what_it_leaves_open() {
+        let sent = serde_json::json!({"guild_id": "1", "query": null, "limit": 0, "presences": null,
+            "user_ids": ["2"], "nonce": "n"});
+        let read: RequestMembers = serde_json::from_value(sent).unwrap();
+        assert!(!read.presences && read.query.is_none());
+        let sent = serde_json::json!({"guild_id": "1", "channel_id": "2", "self_mute": null, "self_deaf": null});
+        let read: VoiceAsk = serde_json::from_value(sent).unwrap();
+        assert!(!read.self_mute && !read.self_deaf);
     }
 
     #[test]

@@ -19,6 +19,7 @@ import '../../../desktop/window_resize_frame.dart';
 import '../providers/call_mini_player.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
+import 'call_arrivals_notice.dart';
 import 'stream_controls_reveal.dart';
 import 'stream_control_pill.dart';
 import 'stream_volume_pill.dart';
@@ -74,37 +75,40 @@ class PopOutWindowView extends ConsumerWidget {
         child: Material(
           key: popOutWindowKey,
           color: Colors.black,
-          child: StreamControlsReveal(
-            builder: (context, shown, hold) => Stack(
-              fit: StackFit.expand,
-              children: [
-                view,
-                _Scrim(shown: shown, top: true),
-                _Scrim(shown: shown, top: false),
-                if (frame != null) _DragSurface(frame: frame!),
-                if (frame != null)
-                  _TopBar(label: label, frame: frame!, shown: shown),
-                _Controls(
-                  shown: shown,
-                  micOn: micOn,
-                  onMute: controller.toggleMicrophone,
-                  onLeave: controller.leave,
-                  volume: hasSound
-                      ? (showValue) => StreamVolumePill.bare(
-                          identity: feed.identity,
-                          controller: controller,
-                          showValue: showValue,
-                          onHold: hold,
-                        )
-                      : null,
-                ),
-                if (frame != null)
-                  ResizeHandles(
-                    onStart: frame!.onResizeStart,
-                    edge: _edgeGrip,
-                    corner: _cornerGrip,
+          child: CallArrivalsOverlay(
+            top: AppSpacing.s48,
+            child: StreamControlsReveal(
+              builder: (context, shown, hold) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  view,
+                  _Scrim(shown: shown, top: true),
+                  _Scrim(shown: shown, top: false),
+                  if (frame != null) _DragSurface(frame: frame!),
+                  if (frame != null)
+                    _TopBar(label: label, frame: frame!, shown: shown),
+                  _Controls(
+                    shown: shown,
+                    micOn: micOn,
+                    onMute: controller.toggleMicrophone,
+                    onLeave: controller.leave,
+                    volume: hasSound
+                        ? (showValue) => StreamVolumePill.bare(
+                            identity: feed.identity,
+                            controller: controller,
+                            showValue: showValue,
+                            onHold: hold,
+                          )
+                        : null,
                   ),
-              ],
+                  if (frame != null)
+                    ResizeHandles(
+                      onStart: frame!.onResizeStart,
+                      edge: _edgeGrip,
+                      corner: _cornerGrip,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -252,15 +256,18 @@ class _Controls extends StatelessWidget {
       left: _cornerGrip,
       right: _cornerGrip,
       bottom: AppSpacing.s12,
-      child: AnimatedOpacity(
-        opacity: shown ? 1 : 0,
-        duration: AppMotion.reduced(context, AppMotion.fast),
-        child: LayoutBuilder(
-          builder: (context, box) => Center(
-            heightFactor: 1,
-            child: StreamControlPill(
-              padding: const EdgeInsets.all(AppSpacing.s4),
-              child: _bar(box.maxWidth),
+      child: IgnorePointer(
+        ignoring: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: AppMotion.reduced(context, AppMotion.fast),
+          child: LayoutBuilder(
+            builder: (context, box) => Center(
+              heightFactor: 1,
+              child: StreamControlPill(
+                padding: const EdgeInsets.all(AppSpacing.s4),
+                child: _bar(box.maxWidth),
+              ),
             ),
           ),
         ),

@@ -27,6 +27,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../voice/widgets/call_arrivals_notice.dart';
 import 'module_scene.dart';
 import 'module_scene_view.dart';
 
@@ -94,7 +95,10 @@ class ModuleSceneFullscreen extends StatelessWidget {
           Navigator.of(context).maybePop();
           return KeyEventResult.handled;
         },
-        child: _scaffold(context, tokens, name),
+        child: CallArrivalsOverlay(
+          top: kToolbarHeight + AppSpacing.s8,
+          child: _scaffold(context, tokens, name),
+        ),
       ),
     );
   }

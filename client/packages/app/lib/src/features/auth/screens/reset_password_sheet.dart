@@ -31,7 +31,8 @@ import '../widgets/sign_in_credential_fields.dart' show passwordRule;
 ///
 /// Returns null when the address itself is unusable, so the caller can put
 /// that error on its own address field, and false when the person backed out
-/// or the identity check refused.
+/// or the identity check refused. A pinned server that never answers throws
+/// the [api.ApiException] the probe raised, as sign-in's connect does.
 ///
 /// The identity check is the point of this wrapper. Sign-in runs
 /// [confirmServerIdentity] before it sends a password, and a reset sends a
@@ -43,7 +44,12 @@ Future<bool?> startAccountRecovery(
   Uri? target,
 ) async {
   if (target == null || requireSecureScheme(target) != null) return null;
-  final trusted = await confirmServerIdentity(context, ref, target);
+  final trusted = await confirmServerIdentity(
+    context,
+    ref,
+    target,
+    requireSlimServer: true,
+  );
   if (!trusted || !context.mounted) return false;
   return showResetPasswordSheet(context, target);
 }
@@ -129,7 +135,7 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
         code: _code.text.trim(),
         newPassword: _password.text,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) dismissAppSheet(context, true);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'reset the password', e, stack);
       if (!mounted) return;

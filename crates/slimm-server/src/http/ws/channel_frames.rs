@@ -8,6 +8,7 @@ use super::tally_frames::{OwnVoteDto, PollOptionCountDto};
 use crate::http::link_preview::LinkPreviews;
 use crate::hub::{CanvasEvent, CastBallot, Event, MessageEvent};
 use crate::ids::UserId;
+use crate::store::Ballot;
 
 /// The frame for `event`, `None` for an event no channel frame carries, or the event
 /// back when its frame is built per viewer from the store.
@@ -107,7 +108,7 @@ pub(super) fn to_frame(
                 .into_iter()
                 .map(|(position, votes)| PollOptionCountDto { position, votes })
                 .collect(),
-            own_vote: own_vote(viewer, cast.as_deref(), runoff.is_some()),
+            own_vote: own_vote(viewer, cast.as_deref()),
             runoff: runoff.map(Into::into),
             version,
             ended_at,
@@ -116,10 +117,14 @@ pub(super) fn to_frame(
             channel_id,
             message_id,
             components,
+            layout,
         }) => ServerFrame::MessageComponentsChanged {
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),
             components: (*components).clone(),
+            layout: layout.map(|layout| {
+                crate::http::messages::message_layouts::dtos(link_previews, (*layout).clone())
+            }),
         },
         Event::Message(MessageEvent::EmbedsChanged {
             channel_id,
@@ -182,9 +187,12 @@ pub(super) fn to_frame(
         Event::ChannelUpdated(channel, restricted) => ServerFrame::ChannelUpdated {
             channel: ChannelDto::with_restricted((*channel).clone(), restricted),
         },
-        Event::OverwriteChanged { channel_id, .. } => ServerFrame::OverwriteChanged {
-            channel_id: channel_id.to_string(),
-        },
+        // A lock changes what its people may do there, which is what this frame has a client ask.
+        Event::OverwriteChanged { channel_id, .. } | Event::ThreadChanged { channel_id } => {
+            ServerFrame::OverwriteChanged {
+                channel_id: channel_id.to_string(),
+            }
+        }
         Event::VoiceActivityChanged { channel_id } => ServerFrame::VoiceActivityChanged {
             channel_id: channel_id.to_string(),
         },
@@ -354,7 +362,6 @@ pub(super) fn to_frame(
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
-        | Event::ThreadChanged { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
@@ -377,10 +384,16 @@ pub(super) fn to_frame(
 }
 
 /// The viewer's own ballot, when it is the one that moved this poll.
-fn own_vote(viewer: UserId, cast: Option<&CastBallot>, ranked: bool) -> Option<OwnVoteDto> {
+fn own_vote(viewer: UserId, cast: Option<&CastBallot>) -> Option<OwnVoteDto> {
     let cast = cast.filter(|cast| cast.user_id == viewer)?;
+    let (voted_option, voted_ranking, voted_options) = match cast.ballot.clone() {
+        Ballot::Single(option) => (Some(option), None, None),
+        Ballot::Ranked(ranking) => (ranking.first().copied(), Some(ranking), None),
+        Ballot::Several(picks) => (picks.iter().min().copied(), None, Some(picks)),
+    };
     Some(OwnVoteDto {
-        voted_option: *cast.ranking.first()?,
-        voted_ranking: ranked.then(|| cast.ranking.clone()),
+        voted_option,
+        voted_ranking,
+        voted_options,
     })
 }

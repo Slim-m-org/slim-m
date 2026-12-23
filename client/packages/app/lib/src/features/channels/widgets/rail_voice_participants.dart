@@ -15,10 +15,11 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/providers/user_profiles.dart';
 import '../../../widgets/context_menu_region.dart';
+import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_roster.dart'
     show voiceSelfElsewhereProvider;
 import '../../voice/widgets/call_participant_tiles.dart'
-    show kParticipantMenuWidth;
+    show hearsBadgeKey, kParticipantMenuWidth;
 import '../../voice/widgets/participant_call_menu.dart';
 import '../../members/widgets/member_profile.dart';
 import '../../members/widgets/user_avatar.dart';
@@ -75,7 +76,12 @@ class RailParticipantList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final participant in shown)
-            _ParticipantRow(participant: participant, channelId: channelId),
+            // Keyed, or a row's open menu passes to whoever moves up when its person leaves.
+            _ParticipantRow(
+              key: ValueKey(participant.identity),
+              participant: participant,
+              channelId: channelId,
+            ),
           if (overflow > 0)
             Text(
               '+$overflow more',
@@ -88,7 +94,11 @@ class RailParticipantList extends StatelessWidget {
 }
 
 class _ParticipantRow extends ConsumerStatefulWidget {
-  const _ParticipantRow({required this.participant, required this.channelId});
+  const _ParticipantRow({
+    super.key,
+    required this.participant,
+    required this.channelId,
+  });
 
   final VoiceParticipant participant;
   final String channelId;
@@ -112,12 +122,16 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
       voiceSelfElsewhereProvider(widget.channelId).select((p) => p?.userId),
     );
     final elsewhere = !participant.isLocal && participant.identity == selfId;
+    final isBot = watchIsBot(ref, participant);
+    final hears = botHears(participant, isBot: isBot);
     final glyphs = [
-      if (elsewhere) AppIcons.deviceLaptop,
-      if (participant.isScreenSharing) AppIcons.screenShare,
-      if (participant.isCameraOn) AppIcons.camera,
-      if (participant.isMuted) AppIcons.micOff,
-      if (participant.isDeafened) AppIcons.headphonesOff,
+      if (elsewhere) (AppIcons.deviceLaptop, 'On another device'),
+      if (participant.isScreenSharing)
+        (AppIcons.screenShare, 'sharing their screen'),
+      if (participant.isCameraOn) (AppIcons.camera, 'camera on'),
+      // Not "muted": the e2e harness takes that word for a tile inside the call.
+      if (participant.isMuted) (AppIcons.micOff, 'microphone off'),
+      if (participant.isDeafened) (AppIcons.headphonesOff, 'deafened'),
     ];
     // On the face, not the tappable wrapper, so a row whose profile is still loading is as tall.
     final face = SizedBox(
@@ -141,15 +155,33 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ),
-          for (final glyph in glyphs) ...[
+          if (isBot) ...[
+            const SizedBox(width: AppSpacing.s4),
+            const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+          ],
+          if (hears) ...[
+            const SizedBox(width: AppSpacing.s4),
+            Tooltip(
+              message: kBotHearsLabel,
+              // A long press belongs to the row's menu.
+              triggerMode: TooltipTriggerMode.manual,
+              excludeFromSemantics: true,
+              child: Icon(
+                AppIcons.headphones,
+                key: hearsBadgeKey,
+                size: _glyphSize,
+                color: tokens.textSecondary,
+                semanticLabel: kBotHearsLabel,
+              ),
+            ),
+          ],
+          for (final (glyph, label) in glyphs) ...[
             const SizedBox(width: AppSpacing.s4),
             Icon(
               glyph,
               size: _glyphSize,
               color: tokens.textSecondary,
-              semanticLabel: glyph == AppIcons.deviceLaptop
-                  ? 'On another device'
-                  : null,
+              semanticLabel: label,
             ),
           ],
         ],
@@ -181,9 +213,18 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          // The avatar's own label stays: it carries "<name>, speaking", which the e2e harness reads.
           child: Semantics(
+            container: true,
             button: true,
+            // The e2e harness reads "<name>, speaking", so the ring's word comes first.
+            label: [
+              participant.name,
+              if (participant.isSpeaking) 'speaking',
+              if (isBot) 'bot',
+              if (hears) kBotHearsLabel,
+              for (final (_, label) in glyphs) label,
+            ].join(', '),
+            excludeSemantics: true,
             onTap: () => _open(profile),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,

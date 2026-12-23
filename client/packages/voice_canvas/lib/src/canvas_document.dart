@@ -24,6 +24,7 @@ import 'canvas_multi_selection.dart';
 import 'canvas_note_style.dart';
 import 'canvas_outside_tracker.dart';
 import 'canvas_paint_order.dart';
+import 'canvas_placement_picks.dart';
 import 'canvas_removed_ids.dart';
 import 'canvas_scene.dart';
 import 'canvas_smooth_path.dart';
@@ -121,6 +122,8 @@ class CanvasDocument extends ChangeNotifier {
   final ValueNotifier<String?> selectedObjectId = ValueNotifier<String?>(null);
 
   /// The objects picked together by a drag box or a modifier click, and the box being drawn.
+  late final PlacementPicks picks =
+      PlacementPicks(selectedObjectId, multiSelection.ids);
   late final CanvasMultiSelection multiSelection = CanvasMultiSelection(
     selectedObjectId,
   );
@@ -240,8 +243,9 @@ class CanvasDocument extends ChangeNotifier {
     // A duplicate naming a slot this document has since freed is refused.
     if (existing == null) return null;
     var reordered = false;
-    // A stroke given up as failed whose commit did land comes back.
-    if (!existing.alive) {
+    // A stroke given up as failed whose commit did land comes back, with what did.
+    final revived = !existing.alive;
+    if (revived) {
       existing.alive = true;
       objectCount.value = objectCount.value + 1;
       _trackOutside(existing);
@@ -258,7 +262,7 @@ class CanvasDocument extends ChangeNotifier {
         ..zIndex = input.zIndex
         ..seq = input.seq;
     }
-    final restyled = overwrite && _overwriteFrom(existing, input);
+    final restyled = (overwrite || revived) && _overwriteFrom(existing, input);
     // A placement reply, a live echo or a snapshot repeating what is held repaints nothing, so it must not cost the ink cache a rebuild.
     if (reordered || restyled) _changed(restyled ? existing : null);
     return known;
@@ -329,6 +333,18 @@ class CanvasDocument extends ChangeNotifier {
       notifyListeners();
     },
   );
+
+  /// Ids of the images a player is swapping frames into, see [setImageFrame].
+  Set<String> get playingImages => _bitmaps.playing;
+
+  /// Notifies on each frame swapped by [setImageFrame], which leaves the document's own listeners alone.
+  Listenable get imageFrames => _bitmaps.frames;
+
+  /// Swaps the next frame of an animation into a live image object.
+  void setImageFrame(String id, ui.Image image) => _bitmaps.frame(id, image);
+
+  /// Says the frames of [id] have stopped coming.
+  void endImageFrames(String id) => _bitmaps.endFrames(id);
 
   /// Attaches a decoded bitmap to a live image object, disposing it if the object died meanwhile.
   void setImageBitmap(String id, ui.Image image) => _bitmaps.attach(id, image);
@@ -402,8 +418,10 @@ class CanvasDocument extends ChangeNotifier {
       };
 
   /// Records that the server numbered the removal of [ids] as [seq].
-  void confirmRemoved(Iterable<String> ids, int seq) =>
-      _removed.confirm(ids, seq);
+  void confirmRemoved(Iterable<String> ids, int seq) {
+    _removed.confirm(ids, seq);
+    edges.confirmRemoved(ids, seq);
+  }
 
   /// Drops ids from the removed-id tombstone set after a restore, so a later fetch can land again.
   /// The stale `_slotById` entry goes too: `applyPlaced` refuses a duplicate naming a freed slot even when the id is no longer tombstoned.
@@ -508,6 +526,7 @@ class CanvasDocument extends ChangeNotifier {
     elevatedObjectId.dispose();
     editingObjectId.dispose();
     frameTitleEdit.dispose();
+    _bitmaps.frames.dispose();
     snapGuides.dispose();
     dropTargetFrameId.dispose();
     snapToGrid.dispose();

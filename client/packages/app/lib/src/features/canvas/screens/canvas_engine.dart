@@ -22,6 +22,7 @@ import '../../screen_overlay/providers/stamp_images.dart';
 import '../providers/canvas_edge_inputs.dart';
 import '../providers/canvas_grid_snap.dart';
 import '../providers/canvas_layout_store.dart';
+import '../providers/canvas_typed_text.dart';
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
@@ -204,6 +205,10 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
 
   late final CanvasActivityLog activityLog = CanvasActivityLog(
     isBlocked: (userId) => _ref.read(blocksProvider).contains(userId),
+    kindOf: (id) => switch (document.kindOf(id)) {
+      CanvasObjectKind.tile => api.canvasModuleTileKind,
+      final kind => kind?.name,
+    },
   );
 
   /// Reads and writes [tileOverrides]' shared fields against the server -
@@ -280,21 +285,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
   CanvasCommitQueue get commits => _queue ??= _newCommitQueue();
 
   CanvasOpsController? _opsController;
-  CanvasOpsController get ops => _opsController ??= CanvasOpsController(
-    channelId: channelId,
-    client: _client,
-    document: document,
-    commits: commits,
-    onError: _reportRefusedWrite,
-    onRemoveFailed: () {
-      _fetched = null;
-      return fetch(keepError: true);
-    },
-    isLocked: objectLocks.isLocked,
-    onWrite: _opening.viewerActed,
-    onObjectPlaced: hydrator.hydrate,
-    onUnknownOutcome: sync.catchUp,
-  );
+  CanvasOpsController get ops => _opsController ??= _newOpsController();
 
   CanvasCursorRelay? _cursorRelay;
   CanvasCursorRelay get cursorRelay => _cursorRelay ??= _buildCursorRelay();
@@ -448,7 +439,7 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
       return;
     }
     document
-      ..applyPlaced(input)
+      ..applyPlaced(input, snapshotSeq: input.seq)
       ..refresh();
     hydrator.hydrate(object);
   }

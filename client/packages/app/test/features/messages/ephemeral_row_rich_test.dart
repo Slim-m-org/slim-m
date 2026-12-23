@@ -75,33 +75,30 @@ Future<List<http.Request>> _pump(
   });
   final events = StreamController<api.ServerEvent>.broadcast();
   addTearDown(events.close);
-  final container = ProviderContainer(
-    overrides: [
-      liveEventsProvider.overrideWithValue(events.stream),
-      keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-      sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
-      attachmentBytesProvider(
-        _file.id,
-      ).overrideWith((ref) async => Uint8List.fromList(const [1, 2, 3])),
-      attachmentPreviewBytesProvider.overrideWith(
-        (ref, key) async => Uint8List.fromList(const [1, 2, 3]),
-      ),
-      apiProvider.overrideWith((ref) {
-        final built = api.SlimmApi(
-          baseUrl: Uri.parse('http://localhost:8080'),
-          session: ref.watch(sessionProvider),
-          httpClient: client,
-        );
-        ref.onDispose(built.close);
-        return built;
-      }),
-    ],
-  );
-  addTearDown(container.dispose);
-  container.read(ephemeralMessagesProvider);
+  final overrides = [
+    liveEventsProvider.overrideWithValue(events.stream),
+    keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+    sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+    attachmentBytesProvider(
+      _file.id,
+    ).overrideWith((ref) async => Uint8List.fromList(const [1, 2, 3])),
+    attachmentPreviewBytesProvider.overrideWith(
+      (ref, key) async => Uint8List.fromList(const [1, 2, 3]),
+    ),
+    apiProvider.overrideWith((ref) {
+      final built = api.SlimmApi(
+        baseUrl: Uri.parse('http://localhost:8080'),
+        session: ref.watch(sessionProvider),
+        httpClient: client,
+      );
+      ref.onDispose(built.close);
+      return built;
+    }),
+  ];
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
+    // Owned by the tree, so the answers' timers end with it.
+    ProviderScope(
+      overrides: overrides,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(

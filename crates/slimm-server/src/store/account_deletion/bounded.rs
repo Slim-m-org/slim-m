@@ -98,6 +98,12 @@ pub(super) async fn clear_authored_content(
         user_id,
         user_id
     ));
+    // Who ran a command is on the bot's answer, which stays without it.
+    drain!(store, rows: sqlx::query!(
+        "DELETE FROM message_command_causes WHERE message_id IN
+           (SELECT message_id FROM message_command_causes WHERE user_id = ? LIMIT 500)",
+        user_id
+    ));
     // Who was on which call, and when, is this person's own presence history (decision 0066).
     drain!(store, rows: sqlx::query!(
         "DELETE FROM voice_call_events WHERE rowid IN

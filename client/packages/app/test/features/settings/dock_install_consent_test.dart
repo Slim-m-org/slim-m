@@ -505,4 +505,28 @@ void main() {
       await expireToasts(tester);
     });
   });
+
+  testWidgets('a withdrawn version says why on the page and in the sheet', (
+    tester,
+  ) async {
+    final installs = await consentPump(tester, withdrawn: 'it leaks tokens');
+    const why = 'The registry withdrew this version: it leaks tokens';
+    expect(find.text(why), findsOneWidget);
+    await writeSnapshot(tester, 'dock-withdrawn-page-phone');
+
+    await _pressInstall(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(_inSheet(why), findsOneWidget);
+    await writeSnapshot(tester, 'dock-withdrawn-sheet-phone');
+    expect(
+      installs,
+      isEmpty,
+      reason: 'a warning is not a refusal, but it asks',
+    );
+    await tester.tap(find.widgetWithText(AppButton, 'Install'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(installs, hasLength(1));
+    await expireToasts(tester);
+  });
 }

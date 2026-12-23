@@ -49,6 +49,7 @@ class ComposerActionBar extends ConsumerWidget {
     this.sendBlockedReason,
     required this.canRecord,
     required this.onVoiceSent,
+    required this.onVoiceTake,
     required this.onSend,
     required this.onTyping,
     required this.onOpenActions,
@@ -96,6 +97,7 @@ class ComposerActionBar extends ConsumerWidget {
 
   /// Takes a recorded voice message once it is uploaded.
   final VoiceSent onVoiceSent;
+  final VoiceTake onVoiceTake;
   final Future<void> Function() onSend;
   final ValueChanged<String> onTyping;
   final VoidCallback onOpenActions;
@@ -156,7 +158,11 @@ class ComposerActionBar extends ConsumerWidget {
           builder: (context, scrollController) => Padding(
             padding: const EdgeInsets.fromLTRB(12, 5, 10, 5),
             child: recording
-                ? ComposerVoiceBar(channelId: channelId, onSent: onVoiceSent)
+                ? ComposerVoiceBar(
+                    channelId: channelId,
+                    onSent: onVoiceSent,
+                    onTake: onVoiceTake,
+                  )
                 : Row(
                     // Top, not centred: a centred icon drifts as the field grows.
                     crossAxisAlignment: CrossAxisAlignment.start,

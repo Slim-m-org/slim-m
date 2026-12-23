@@ -84,7 +84,13 @@ abstract final class Routes {
   static const adminSpaceVoice = '/settings/space-voice';
   static const adminStorage = '/settings/storage';
   static const adminExport = '/settings/export';
+  static const adminMoveServer = '/settings/move-server';
   static const adminAuditLog = '/settings/audit-log';
+  static const auditTargetQuery = 'target';
+
+  /// [adminAuditLog] opened on the changes to one channel or other target.
+  static String adminAuditLogFor(String targetId) =>
+      '$adminAuditLog?$auditTargetQuery=$targetId';
   static const adminDebugLogs = '/settings/debug-logs';
   static const adminServerMetrics = '/settings/server-metrics';
   static const adminDock = '/settings/dock';
@@ -134,6 +140,15 @@ abstract final class Routes {
   /// Whether [uri] was built by [channel] with `openDetails`.
   static bool opensDetails(Uri uri) =>
       queryParam(uri, _openDetailsQuery) == '1';
+
+  /// The channel [uri] reads the chat of, from a `openChat` channel route or a message link; null for any other.
+  static String? chatArrivalChannel(Uri uri) {
+    final parts = uri.pathSegments;
+    if (parts.length < 2 || parts.first != 'channels') return null;
+    final isMessage = parts.length == 4 && parts[2] == 'm';
+    if (!isMessage && !(parts.length == 2 && opensChat(uri))) return null;
+    return parts[1];
+  }
 
   /// The pattern go_router matches, as distinct from a built path.
   static const channelPattern = '/channels/:channelId';

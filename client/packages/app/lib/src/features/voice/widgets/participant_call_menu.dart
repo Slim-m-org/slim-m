@@ -27,8 +27,10 @@ import '../../members/providers/member_presence.dart' show membersProvider;
 import '../providers/voice_controller.dart';
 import '../../members/widgets/member_actions.dart'
     show callMember, messageMember;
+import '../../members/widgets/member_eject.dart';
 import '../../members/widgets/member_moderation_gates.dart';
 import '../../members/widgets/member_profile.dart';
+import 'close_when_gone.dart';
 import 'participant_actions.dart';
 import 'participant_stream_menu.dart';
 import 'menu_volume_row.dart';
@@ -79,13 +81,19 @@ List<Widget> participantCallMenuItems(
   final gates = profile == null
       ? null
       : memberModerationGates(ref, profile: profile, watch: false);
-  final sourceChannel =
-      channelId ?? ref.read(voiceFlagsProvider.select((f) => f.channelId));
+  final (callState, callChannel) = ref.read(
+    voiceFlagsProvider.select((f) => (f.state, f.channelId)),
+  );
+  final sourceChannel = channelId ?? callChannel;
+  // A rail row under another channel names somebody this device is not hearing.
+  final inCallTogether =
+      channelId == null ||
+      (channelId == callChannel && callState != VoiceSessionState.idle);
   final actions = participantActions(
     ParticipantActionContext(
       surface: ParticipantSurface.menu,
       isSelf: false,
-      inCallTogether: true,
+      inCallTogether: inCallTogether,
       supportsVolume: controller.volumes.supportsParticipantVolume,
       hasProfile: profile != null,
       showModeration: gates?.showModeration ?? false,
@@ -99,6 +107,13 @@ List<Widget> participantCallMenuItems(
   );
 
   return [
+    if (sourceChannel != null)
+      CloseWhenGone(
+        key: ValueKey('gone:${participant.identity}'),
+        memberId: participant.identity,
+        channelId: sourceChannel,
+        close: close,
+      ),
     for (final action in actions)
       switch (action) {
         ParticipantAction.volume => MenuVolumeRow(
@@ -110,6 +125,13 @@ List<Widget> participantCallMenuItems(
           identity: participant.identity,
           controller: controller,
           onDone: close,
+        ),
+        ParticipantAction.eject => EjectFromCallRow(
+          profile: profile!,
+          seenInCall: channelId,
+          onDone: close,
+          above: action == actions.first ? null : const AppMenuDivider(),
+          below: const AppMenuDivider(),
         ),
         ParticipantAction.message => AppMenuItem(
           label: 'Message',
@@ -134,7 +156,11 @@ List<Widget> participantCallMenuItems(
           leading: AppIcons.account,
           onTap: () {
             close();
-            showMemberProfile(context, profile: profile!, channelId: channelId);
+            showMemberProfile(
+              context,
+              profile: profile!,
+              channelId: sourceChannel,
+            );
           },
         ),
         ParticipantAction.moveTo => AppSubmenuItem(
@@ -159,7 +185,7 @@ List<Widget> participantCallMenuItems(
             showMemberProfile(
               context,
               profile: profile!,
-              channelId: channelId,
+              channelId: sourceChannel,
               initiallyModerating: true,
             );
           },

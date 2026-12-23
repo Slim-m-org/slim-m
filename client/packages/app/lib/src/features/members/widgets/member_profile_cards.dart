@@ -18,7 +18,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/blocks_controller.dart';
-import '../../channels/providers/channel_by_id_provider.dart';
+import '../../app_commands/widgets/app_command_menu.dart';
+import '../../move_server/widgets/imported_member_section.dart';
 import '../providers/member_presence.dart';
 import '../providers/user_notes.dart';
 import '../../../routing/routes.dart';
@@ -33,7 +34,8 @@ import 'member_profile_roles.dart';
 import 'member_profile_sections.dart';
 import 'module_profile_slots.dart';
 import 'profile_banner.dart';
-import 'member_remove_from_channel.dart';
+import 'member_channel_access_section.dart';
+import 'member_eject.dart';
 import 'member_rename_sheet.dart';
 import '../../voice/widgets/participant_actions.dart';
 import '../../../widgets/run_guarded.dart';
@@ -145,6 +147,7 @@ class SelfMemberCard extends ConsumerWidget {
             },
           ),
         ]),
+        MemberAppCommands(userId: profile.id, host: host, onDone: onDone),
       ],
     );
   }
@@ -190,7 +193,7 @@ class OtherMemberCard extends ConsumerStatefulWidget {
   final Widget? localAudio;
   final String? callChannelName;
 
-  /// The channel whose roster this card opened from, for "Remove from #channel".
+  /// The channel whose roster this card opened from, for its channel access rows.
   final String? channelId;
   final ScaffoldState? memberPaneScaffold;
 
@@ -209,11 +212,9 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
         ref.watch(userNoteProvider(profile.id)).valueOrNull?.body?.isNotEmpty ??
         false;
     final channelId = widget.channelId;
-    // The off-hours allow-list is per person, not per channel, so only removal belongs in the channel's section.
-    final inChannel =
-        channelId != null &&
-        offersRemoveFromChannel(ref, channelId, profile) &&
-        ref.watch(channelByIdProvider(channelId)).valueOrNull != null;
+    final canModerate =
+        widget.actions.contains(ParticipantAction.moderate) ||
+        offersChannelAccess(ref, channelId, profile);
     final canMessage = widget.actions.contains(ParticipantAction.message);
     final canCall = widget.actions.contains(ParticipantAction.call);
     final blocked = ref.watch(blocksProvider).contains(profile.id);
@@ -233,11 +234,15 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
         if (profile.about case final about? when about.isNotEmpty)
           MemberProfileAbout(about: about),
         MemberProfileActivity(userId: profile.id),
-        MemberProfileVoice(userId: profile.id, onOpened: widget.onDone),
+        MemberProfileVoice(
+          userId: profile.id,
+          onOpened: widget.onDone,
+          isBot: profile.isBot,
+        ),
         MemberProfileLinks(userId: profile.id),
         MemberProfileRoles(
           profile: profile,
-          canManageRoles: gates.canManageRoles,
+          canManageRoles: gates.canManageRoles && !profile.isImported,
         ),
         if (timeoutActive(profile.timedOutUntil))
           MemberTimeoutBadge(
@@ -252,19 +257,45 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           ),
         ModuleProfileSlots(profile.id),
         const _Rule(),
-        if (canMessage || !hasNote) _messageRow(canMessage, canCall, hasNote),
-        if (hasNote || _noteRevealed)
-          MemberProfileNoteField(
-            subjectId: profile.id,
-            autofocus: _noteRevealed && !hasNote,
+        if (profile.isImported) ...[
+          ImportedMemberSection(
+            profile: profile,
+            host: widget.host,
+            onDone: widget.onDone,
           ),
-        if (!widget.profileOnly) ...[
           const _Rule(),
-          if (widget.localAudio case final audio?) ...[audio, const _Rule()],
-          _menuSection(blocked: blocked),
-          if (inChannel || !blocked) ...[
+          _importedSafety(blocked: blocked),
+        ] else ...[
+          if (canMessage || !hasNote) _messageRow(canMessage, canCall, hasNote),
+          if (hasNote || _noteRevealed)
+            MemberProfileNoteField(
+              subjectId: profile.id,
+              autofocus: _noteRevealed && !hasNote,
+            ),
+          if (!widget.profileOnly) ...[
             const _Rule(),
-            _dangerSection(inChannel: inChannel, blocked: blocked),
+            if (widget.localAudio case final audio?) ...[
+              _Section([audio]),
+              const _Rule(),
+            ],
+            EjectFromCallRow(
+              profile: profile,
+              host: widget.host,
+              onDone: widget.onDone,
+              inset: const EdgeInsets.symmetric(
+                horizontal: 6,
+                vertical: AppSpacing.s4,
+              ),
+              below: const _Rule(),
+            ),
+            _menuSection(blocked: blocked, canModerate: canModerate),
+            MemberAppCommands(
+              userId: profile.id,
+              host: widget.host,
+              channelId: channelId,
+              onDone: widget.onDone,
+            ),
+            if (!blocked) ...[const _Rule(), _dangerSection()],
           ],
         ],
       ],
@@ -318,19 +349,32 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     );
   }
 
-  Widget _menuSection({required bool blocked}) {
+  /// Reporting and hiding what somebody wrote works without anybody behind the account.
+  Widget _importedSafety({required bool blocked}) =>
+      _Section([..._reportItems(blocked: blocked), if (!blocked) _blockItem()]);
+
+  Widget _menuSection({required bool blocked, required bool canModerate}) {
     final host = widget.host;
     final profile = widget.profile;
     final run = widget.run;
     return _Section([
       MemberNotifyOffHoursItem(host: host, profile: profile, run: run),
-      if (widget.actions.contains(ParticipantAction.moderate))
+      if (canModerate)
         AppMenuItem(
           label: 'Moderate...',
           leading: AppIcons.shield,
           submenu: true,
           onTap: widget.onModerate,
         ),
+      ..._reportItems(blocked: blocked),
+    ]);
+  }
+
+  List<Widget> _reportItems({required bool blocked}) {
+    final host = widget.host;
+    final profile = widget.profile;
+    final run = widget.run;
+    return [
       AppMenuItem(
         label: 'Report user',
         leading: AppIcons.report,
@@ -344,31 +388,19 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           onTap: () =>
               run((container) => unblockMember(host, container, profile)),
         ),
-    ]);
+    ];
   }
 
-  Widget _dangerSection({required bool inChannel, required bool blocked}) {
-    final host = widget.host;
-    final profile = widget.profile;
-    return _Section([
-      if (inChannel)
-        MemberRemoveFromChannelItem(
-          channelId: widget.channelId!,
-          profile: profile,
-          host: host,
-          guard: widget.guard,
-          onDone: widget.onDone,
-        ),
-      if (!blocked)
-        AppMenuItem(
-          label: 'Block',
-          leading: AppIcons.revoke,
-          tone: AppMenuItemTone.danger,
-          onTap: () =>
-              widget.run((container) => blockMember(host, container, profile)),
-        ),
-    ]);
-  }
+  Widget _blockItem() => AppMenuItem(
+    label: 'Block',
+    leading: AppIcons.revoke,
+    tone: AppMenuItemTone.danger,
+    onTap: () => widget.run(
+      (container) => blockMember(widget.host, container, widget.profile),
+    ),
+  );
+
+  Widget _dangerSection() => _Section([_blockItem()]);
 }
 
 /// A profile resolved from a message author carries no invite code, so a

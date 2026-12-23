@@ -15,6 +15,7 @@ use crate::discord::Discord;
 use crate::discord::fault::Answer;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
+use crate::store::Channel;
 
 pub(super) fn routes() -> Router<Discord> {
     Router::new()
@@ -42,13 +43,23 @@ async fn of_member(caller: Caller, At((channel, user)): At<Asked>) -> Answer<Jso
             (held, Some(channel.id))
         }
     };
-    Ok(rights(caller.view.rights_shown(user, held, there).await?))
+    Ok(shown(caller.view.rights_shown(user, held, there).await?))
 }
 
 async fn of_role(caller: Caller, At((channel, role)): At<Asked>) -> Answer<Json<Value>> {
-    let shown = Spot::at(&caller, channel).await?.show(&caller.view).await?;
+    let spot = Spot::at(&caller, channel).await?;
+    let place = spot.show(&caller.view).await?;
     let role = caller.role(role).await?;
     caller.charge(Class::AuthedRead)?;
+    // People are let into these one by one, and no role lets anybody in.
+    if let Spot::Private(_)
+    | Spot::Thread(Channel {
+        private_under: Some(_),
+        ..
+    }) = &spot
+    {
+        return Ok(shown(0));
+    }
     let all = caller.view.roles().await?;
     let everyone = all.iter().find(|role| role.is_everyone);
     let everyone = everyone.map_or(0, |role| role.permissions.bits());
@@ -57,12 +68,12 @@ async fn of_role(caller: Caller, At((channel, role)): At<Asked>) -> Answer<Json<
         return Ok(rights(permissions::ALL));
     }
     // A thread has none of its own and goes by its channel's.
-    let rows = match (shown.permission_overwrites, shown.parent_id) {
+    let rows = match (place.permission_overwrites, place.parent_id) {
         (Some(rows), _) => rows,
         (None, Some(parent)) => {
             let parent = Spot::at(&caller, parent).await?;
-            let shown = parent.show(&caller.view).await?;
-            shown.permission_overwrites.unwrap_or_default()
+            let above = parent.show(&caller.view).await?;
+            above.permission_overwrites.unwrap_or_default()
         }
         (None, None) => Vec::new(),
     };
@@ -77,10 +88,15 @@ async fn of_role(caller: Caller, At((channel, role)): At<Asked>) -> Answer<Json<
         .into_iter()
         .flatten()
         .fold(permissions::to_discord(bits), over);
-    Ok(rights(match bits & permissions::VIEW_CHANNEL {
+    Ok(shown(bits))
+}
+
+/// Who does not see the place can do nothing there, whatever else is given.
+fn shown(bits: u64) -> Json<Value> {
+    rights(match bits & permissions::VIEW_CHANNEL {
         0 => 0,
         _ => bits,
-    }))
+    })
 }
 
 fn over(bits: u64, row: &Overwrite) -> u64 {

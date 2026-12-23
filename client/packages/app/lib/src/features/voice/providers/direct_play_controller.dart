@@ -64,6 +64,7 @@ class DirectPlayController {
   Timer? _poll;
   Timer? _report;
   String? _probedUrl;
+  Future<bool>? _probe;
   bool? _reachable;
   bool? _canSee;
   String? _canSeeItem;
@@ -149,13 +150,22 @@ class DirectPlayController {
       state = state.copyWith(block: link);
       return;
     }
-    if (_probedUrl != offer.baseUrl) {
+    final supported = _env.directPlaySupported;
+    // The bot chooses the address, so only a viewer who turned direct play on contacts it.
+    if (_probedUrl != offer.baseUrl && (state.enabled || !supported)) {
       _probedUrl = offer.baseUrl;
+      _reachable = null;
       state = state.copyWith(checking: true);
-      _reachable =
-          _env.directPlaySupported &&
-          await _env.client.reachable(offer.baseUrl);
-      if (_disposed) return;
+      _probe = supported
+          ? _env.client.reachable(offer.baseUrl)
+          : Future.value(false);
+    }
+    final probed = _probedUrl == offer.baseUrl;
+    if (probed && _reachable == null) {
+      final probe = _probe;
+      final answer = await probe;
+      if (_disposed || probe != _probe) return;
+      _reachable = answer;
       state = state.copyWith(checking: false);
     }
     state = state.copyWith(
@@ -163,7 +173,7 @@ class DirectPlayController {
         offer: offer,
         userId: _env.selfId,
         probe: DirectPlayProbe(
-          reachable: _reachable,
+          reachable: probed ? _reachable : null,
           canSeeItem: _canSeeItem == _room?.itemId ? _canSee : null,
         ),
       ),
@@ -184,18 +194,25 @@ class DirectPlayController {
   /// The viewer turns direct play on.
   Future<void> enable() async {
     _cooledOff = false;
-    await _env.saveEnabled(true);
+    // On first, or a switch-off pressed while this saves would be undone.
     state = state.copyWith(enabled: true, notice: null, signInError: null);
+    await _env.saveEnabled(true);
+    if (_disposed || !state.enabled) return;
     final offer = _room?.directPlay;
-    if (offer != null && state.block == null) await _begin(offer);
+    if (offer == null) return;
+    await _evaluate(offer);
+    if (_disposed || !state.enabled) return;
+    if (_room?.directPlay?.baseUrl != offer.baseUrl) return;
+    if (state.block == null) await _begin(offer);
   }
 
   /// The viewer turns it off, or chooses the shared stream.
   Future<void> disable() async {
+    // Off first, or an answer that lands during the stop could still start it.
+    state = state.copyWith(enabled: false);
     await _env.saveEnabled(false);
     await _stopPlaying(retract: true);
     state = state.copyWith(
-      enabled: false,
       phase: DirectPlayPhase.off,
       notice: null,
       signInError: null,

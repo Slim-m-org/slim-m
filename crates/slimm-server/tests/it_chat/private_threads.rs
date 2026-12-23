@@ -246,6 +246,14 @@ async fn who_may_bring_in_others_depends_on_the_thread() {
     assert_eq!(desk.ask(admin, "PUT", &lock, shut).await.0, 204);
     let held = desk.held(member.id).await;
     assert!(!held.contains(Permissions::SEND_MESSAGES));
+    let (status, stands) = desk.ask(&member.token, "GET", &lock, None).await;
+    assert_eq!(status, 200);
+    let expected = json!({"locked": true, "invitable": true, "may_invite": false});
+    assert_eq!(stands, expected);
+    let outsider = register_account(&desk.app.store, "outsider").await;
+    assert_eq!(desk.ask(&outsider.token, "GET", &lock, None).await.0, 403);
+    let plain = format!("/channels/{}/thread-lock", desk.under);
+    assert_eq!(desk.ask(admin, "GET", &plain, None).await.0, 400);
 }
 
 #[tokio::test]

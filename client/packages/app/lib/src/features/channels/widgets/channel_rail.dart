@@ -20,6 +20,7 @@ import '../../../providers/store_stream.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../sync/providers/sync_failure.dart';
 import '../../../routing/routes.dart';
+import '../../accounts/providers/account_services.dart' show signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
 import 'channel_rail_failure.dart';
 import 'channel_rail_frame.dart';
@@ -32,7 +33,6 @@ import 'create_channel_sheet.dart';
 import 'rail_notes_button.dart';
 import 'rail_participant_drag.dart';
 import 'rail_pending_order.dart';
-import '../../settings/widgets/personal_account_sections.dart';
 
 /// The channel id in [path], or null when [path] is not a channel route.
 ///
@@ -277,8 +277,10 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
   }
 
   Future<void> _signInAgain() async {
-    if (!await confirmSignOutLosingUnsent(context, ref.read)) return;
-    await SignOutRow.signOut(ref);
+    final read = ProviderScope.containerOf(context, listen: false).read;
+    final choice = await askSignOut(context, read);
+    if (choice == SignOutChoice.cancel) return;
+    await signOutVia(read, deleteTrial: choice == SignOutChoice.deleteTrial);
   }
 
   Widget _railBody({

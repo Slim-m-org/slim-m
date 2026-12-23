@@ -25,14 +25,14 @@ const poorConnectionBadgeKey = ValueKey('participant-poor-connection-badge');
 /// The deafened glyph on a call tile, for tests to find.
 const deafenedBadgeKey = ValueKey('participant-deafened-badge');
 
+/// The glyph of a bot that hears the call, for tests to find.
+const hearsBadgeKey = ValueKey('participant-hears-badge');
+
 /// The muted glyph on a call tile, for tests to find.
 const mutedBadgeKey = ValueKey('participant-muted-badge');
 
 /// The sharing glyph on a call tile, for tests to find.
 const sharingBadgeKey = ValueKey('participant-sharing-badge');
-
-/// The glyph a tile shows for a share the viewer stopped watching, for tests to find.
-const hiddenShareBadgeKey = ValueKey('participant-hidden-share-badge');
 
 /// A tile's avatar, for tests to find.
 const callTileAvatarKey = ValueKey('call-tile-avatar');
@@ -41,6 +41,20 @@ const callTileAvatarKey = ValueKey('call-tile-avatar');
 const poorConnectionMessageKey = ValueKey('participant-poor-connection-text');
 
 const double _kBadgeSize = 22;
+
+/// Marks a call tile as a bot's, on a ground of its own because the tile's colour is anybody's.
+class TileBotTag extends StatelessWidget {
+  const TileBotTag({super.key});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).extension<AppTokens>()!.surfaceRaised,
+      borderRadius: BorderRadius.circular(AppRadii.control),
+    ),
+    child: const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+  );
+}
 
 /// The round chip every tile badge sits in.
 Widget _badgeCircle(AppTokens tokens, Widget icon) => Container(
@@ -57,19 +71,53 @@ Widget _badgeCircle(AppTokens tokens, Widget icon) => Container(
 
 bool _showsMicBadge(VoiceParticipant p) => p.isMuted || !p.isScreenSharing;
 
-/// How many badges [p]'s tile draws: deafened, the mic (muted, or live while
-/// not sharing) and sharing.
-int tileBadgeCount(VoiceParticipant p) =>
-    (p.isDeafened ? 1 : 0) +
+/// How many badges [p]'s tile draws: deafened or, for a bot, [hears], the mic
+/// (muted, or live while not sharing) and sharing.
+int tileBadgeCount(VoiceParticipant p, {bool hears = false}) =>
+    (p.isDeafened || hears ? 1 : 0) +
     (_showsMicBadge(p) ? 1 : 0) +
     (p.isScreenSharing ? 1 : 0);
 
 /// Whether a row of [p]'s badges, anchored at the top right of a tile
 /// [width] wide, would run under an avatar of [avatarSize] centred in it.
-bool badgesReachAvatar(double width, double avatarSize, VoiceParticipant p) {
-  final count = tileBadgeCount(p);
+bool badgesReachAvatar(
+  double width,
+  double avatarSize,
+  VoiceParticipant p, {
+  bool hears = false,
+}) {
+  final count = tileBadgeCount(p, hears: hears);
   final row = count * _kBadgeSize + (count - 1) * AppSpacing.s4;
   return width - AppSpacing.s8 - row < (width + avatarSize) / 2;
+}
+
+/// Whether [p]'s badges in a column would reach the name at the foot of a tile
+/// with [room] above it.
+bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
+  final count = tileBadgeCount(p, hears: hears);
+  final column = count * _kBadgeSize + (count - 1) * AppSpacing.s4;
+  return AppSpacing.s8 + column > room;
+}
+
+/// Whether somebody hears the call: crossed out for who does not.
+class TileHearingBadge extends StatelessWidget {
+  const TileHearingBadge({super.key, required this.deafened});
+
+  final bool deafened;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return _badgeCircle(
+      tokens,
+      Icon(
+        deafened ? AppIcons.headphonesOff : AppIcons.headphones,
+        key: deafened ? deafenedBadgeKey : hearsBadgeKey,
+        size: 12,
+        color: tokens.textSecondary,
+      ),
+    );
+  }
 }
 
 /// A tile's state badges, in a row or - when a row would run under the
@@ -80,14 +128,22 @@ class TileStateBadges extends StatelessWidget {
     required this.participant,
     required this.stacked,
     this.shareHidden = false,
+    this.hears = false,
+    this.showHearing = true,
   });
 
   final VoiceParticipant participant;
   final bool stacked;
 
-  /// Whether this viewer stopped watching the participant's share, which the
-  /// sharing badge then says instead of the live share glyph.
+  /// Whether this viewer is not watching the participant's share; the tile's
+  /// watch button says so, and the sharing badge steps aside.
   final bool shareHidden;
+
+  /// Whether to mark a bot that hears the call, on a tile without room for [kBotHearsLabel].
+  final bool hears;
+
+  /// False when the tile draws its [TileHearingBadge] in the other corner.
+  final bool showHearing;
 
   @override
   Widget build(BuildContext context) {
@@ -98,19 +154,12 @@ class TileStateBadges extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: AppSpacing.s4,
       children: [
-        if (p.isDeafened)
-          _badgeCircle(
-            tokens,
-            Icon(
-              AppIcons.headphonesOff,
-              key: deafenedBadgeKey,
-              size: 12,
-              color: tokens.textSecondary,
-            ),
-          ),
+        if (showHearing && (p.isDeafened || hears))
+          TileHearingBadge(deafened: p.isDeafened),
         if (_showsMicBadge(p))
           _badgeCircle(tokens, _micIcon(tokens, p.isMuted)),
-        if (p.isScreenSharing) _badgeCircle(tokens, _shareIcon(tokens)),
+        if (p.isScreenSharing && !shareHidden)
+          _badgeCircle(tokens, _shareIcon(tokens)),
       ],
     );
   }
@@ -122,11 +171,11 @@ class TileStateBadges extends StatelessWidget {
     color: muted ? tokens.textSecondary : tokens.accent,
   );
 
-  Icon _shareIcon(AppTokens tokens) => Icon(
-    shareHidden ? AppIcons.tileHide : AppIcons.screenShare,
-    key: shareHidden ? hiddenShareBadgeKey : sharingBadgeKey,
+  static Icon _shareIcon(AppTokens tokens) => Icon(
+    AppIcons.screenShare,
+    key: sharingBadgeKey,
     size: 12,
-    color: shareHidden ? tokens.textSecondary : tokens.accent,
+    color: tokens.accent,
   );
 }
 
@@ -189,4 +238,58 @@ class _PoorConnectionBadgeState extends State<PoorConnectionBadge> {
       ],
     );
   }
+}
+
+/// Every state mark over a tile's face, in the order they paint; [hears] is for a badge, not the name row.
+List<Widget> callTileBadges(
+  VoiceParticipant participant, {
+  required double width,
+  required double faceHeight,
+  required double avatarSize,
+  required bool isBot,
+  required bool hears,
+  required bool feed,
+  required bool shareHidden,
+  required bool poorConnection,
+  required bool pending,
+}) {
+  final stacked =
+      !feed && badgesReachAvatar(width, avatarSize, participant, hears: hears);
+  // The tag makes a bot's name wide, so on a small tile a column of badges would cover it.
+  final hearingLeft =
+      isBot &&
+      stacked &&
+      (hears || participant.isDeafened) &&
+      badgesReachName(faceHeight, participant, hears: hears);
+  return [
+    // Top corner, so the name keeps the tile's whole width and its "(you)".
+    if (!pending)
+      Positioned(
+        right: AppSpacing.s8,
+        top: AppSpacing.s8,
+        child: TileStateBadges(
+          participant: participant,
+          shareHidden: shareHidden,
+          hears: hears,
+          showHearing: !hearingLeft,
+          stacked: stacked,
+        ),
+      ),
+    if (hearingLeft)
+      Positioned(
+        left: AppSpacing.s8,
+        top: AppSpacing.s8,
+        child: TileHearingBadge(deafened: participant.isDeafened),
+      ),
+    // Last, so the sentence it opens paints over the state badges.
+    if (poorConnection && !participant.isLocal && !pending)
+      Positioned(
+        left: AppSpacing.s8,
+        top: AppSpacing.s8,
+        child: PoorConnectionBadge(
+          participant: participant,
+          maxTextWidth: width - 2 * AppSpacing.s8,
+        ),
+      ),
+  ];
 }

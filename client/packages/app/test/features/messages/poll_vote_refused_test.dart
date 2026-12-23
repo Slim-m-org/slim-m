@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/messages/providers/message_actions.dart';
+import 'package:slimm_app/src/features/messages/providers/poll_votes.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/features/messages/providers/poll_local_vote.dart';
 import 'package:slimm_app/src/features/messages/providers/poll_vote_failure.dart';
@@ -40,6 +40,7 @@ api.Poll _poll({
   List<int>? ranking,
   List<int> votes = const [2, 1],
   bool ranked = false,
+  List<int>? picks,
 }) => api.Poll(
   question: 'Best editor?',
   options: [
@@ -52,6 +53,8 @@ api.Poll _poll({
   closeAt: null,
   closed: false,
   ranked: ranked,
+  multiple: picks != null,
+  votedOptions: picks ?? const [],
 );
 
 api.Message _withPoll(api.Poll poll) {
@@ -289,6 +292,59 @@ void main() {
     expect([for (final o in poll.options) o.votes], [2, 1]);
     expect(container.read(pollVoteFailureProvider('m1'))!.ballot.option, 1);
     expect(container.read(pollVotesInFlightProvider), isEmpty);
+  });
+
+  testWidgets('ticks made while one is out are all kept, and a refusal shows '
+      'what the server holds', (tester) async {
+    final votes = _Votes(204)..hold = true;
+    final (container, ref) = await _mount(
+      tester,
+      votes,
+      poll: _poll(votes: const [0, 5, 0, 0], picks: const [1]),
+    );
+    final extras = container.read(messageExtrasProvider.notifier);
+    api.Poll shown() => extras.extrasFor('m1').poll!;
+    List<Object?> sent() => [
+      for (final put in votes.puts) (jsonDecode(put.body) as Map)['options'],
+    ];
+
+    await tester.runAsync<void>(() async {
+      final first = castVote(ref, 'm1', 3);
+      await castVote(ref, 'm1', 0);
+      await castVote(ref, 'm1', 1);
+      expect(shown().votedOptions, [0, 3], reason: 'at once, before an answer');
+      expect([for (final o in shown().options) o.votes], [1, 4, 0, 1]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      votes.waiting.removeAt(0).complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(sent(), [
+        [1, 3],
+        [0, 3],
+      ]);
+      votes
+        ..status = 409
+        ..waiting.removeAt(0).complete();
+      await first;
+    });
+
+    expect(shown().votedOptions, [1, 3], reason: 'what the server took');
+    expect([for (final o in shown().options) o.votes], [0, 5, 0, 1]);
+    final failure = container.read(pollVoteFailureProvider('m1'))!;
+    expect(failure.ballot.picks, [0, 3]);
+  });
+
+  testWidgets('the last tick taken off takes the vote back', (tester) async {
+    final votes = _Votes(204);
+    final (container, ref) = await _mount(
+      tester,
+      votes,
+      poll: _poll(votes: const [0, 1], picks: const [1]),
+    );
+    await tester.runAsync<void>(() => castVote(ref, 'm1', 1));
+    expect(jsonDecode(votes.puts.single.body), {'options': <int>[]});
+    final extras = container.read(messageExtrasProvider.notifier);
+    expect(extras.extrasFor('m1').poll!.totalVotes, 0);
   });
 
   testWidgets('a ranking submitted while the first is out is sent after it, '

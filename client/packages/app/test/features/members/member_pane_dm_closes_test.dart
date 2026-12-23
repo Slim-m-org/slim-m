@@ -22,6 +22,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/app_commands/providers/app_commands.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
@@ -70,6 +71,7 @@ ProviderContainer _wire({List<api.UserProfile> members = const [_other]}) {
       channelMembersProvider.overrideWith((ref, _) async => members),
       // Keeps the pane's keep-alive watchers from starting a real sync loop.
       liveEventsProvider.overrideWithValue(const Stream.empty()),
+      offeredAppCommandsProvider.overrideWith((ref, _) => const []),
       mockApiOverride((request) async {
         if (request.url.path == '/me') {
           return _json({

@@ -208,7 +208,9 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
         webAppsProvider(widget.channelId).future,
       );
       final app = webAppOf(apps, widget.moduleId);
-      return app != null && app.playing >= app.maxPlayers;
+      if (app == null || app.playing < app.maxPlayers) return false;
+      final me = _account.read(sessionProvider).tokens?.userId;
+      return me == null || !app.players.contains(me);
     } on Object catch (e, st) {
       api.AppLog.swallowed(api.LogTag.net, 'Web app room check failed', e, st);
       return false;

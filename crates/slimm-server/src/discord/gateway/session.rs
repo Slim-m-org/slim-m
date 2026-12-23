@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use slimm_discord::gateway::{Close, RequestMembers, intent, op, wants};
+use slimm_discord::gateway::{Close, RequestMembers, VoiceAsk, intent, op, wants};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
@@ -18,6 +18,7 @@ use crate::discord::fault::Fault;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::view::{AuditSight, View};
+use crate::discord::voice;
 use crate::hub::{Event, Listening, Outdated};
 use crate::store::AuditLine;
 
@@ -35,6 +36,12 @@ pub(super) enum Order {
     Seen(u64),
     /// An ended session of the bot left something behind.
     TakeOver,
+    /// The bot joins, changes or leaves a call.
+    Voice(VoiceAsk),
+    /// The bot is out of its call without having asked.
+    CallEnded,
+    /// Its call goes on behind a new voice connection, which this token opens.
+    CallRestarted(String),
     /// Ends the session if no connection holds it.
     EndIfAlone,
     End,
@@ -243,6 +250,9 @@ impl Session {
                         Some(Order::Seen(seq)) => self.saw(seq),
                         Some(Order::TakeOver) => self.take_over().await,
                         Some(Order::Members(wanted)) => self.send_members(*wanted).await,
+                        Some(Order::Voice(asked)) => self.change_call(asked).await,
+                        Some(Order::CallEnded) => self.call_ended().await,
+                        Some(Order::CallRestarted(token)) => self.call_restarted(&token).await,
                     }
                     continue;
                 }
@@ -306,7 +316,7 @@ impl Session {
     /// The server goes and comes, as if the bot had just been added to it.
     async fn announce(&mut self) -> anyhow::Result<()> {
         self.tell_left().await?;
-        ready::tell_server(self).await
+        ready::tell_server(self, None).await
     }
 
     pub(super) async fn tell_left(&mut self) -> anyhow::Result<()> {
@@ -334,6 +344,43 @@ impl Session {
         let opcode = op::REQUEST_GUILD_MEMBERS;
         let data = json!({"opcode": opcode, "retry_after": wait, "meta": meta});
         let _ = self.tell("RATE_LIMITED", data, false);
+    }
+
+    async fn change_call(&mut self, asked: VoiceAsk) {
+        if !self.terms.has_guild {
+            return;
+        }
+        let view = self.view();
+        let from = (&self.terms.origin, self.terms.id.as_str());
+        match voice::change(&view, &self.native, from, asked).await {
+            Ok(told) => {
+                for (name, data) in told {
+                    let _ = self.tell(name, data, false);
+                }
+            }
+            Err(error) => tracing::warn!(%error, "a bot could not change its call"),
+        }
+    }
+
+    async fn call_ended(&mut self) {
+        let bot = self.native.ctx().user_id;
+        if self.discord.calls.of(bot).is_some() {
+            return;
+        }
+        if let Ok(mut state) = self.view().voice_state(bot, None).await {
+            state["session_id"] = json!(self.terms.id);
+            let _ = self.tell("VOICE_STATE_UPDATE", state, false);
+        }
+    }
+
+    async fn call_restarted(&mut self, token: &str) {
+        if !self.terms.has_guild {
+            return;
+        }
+        if let Ok(guild) = self.view().guild_id().await {
+            let server = voice::server_update(token, guild, &self.terms.origin);
+            let _ = self.tell("VOICE_SERVER_UPDATE", server, false);
+        }
     }
 
     async fn send_members(&mut self, wanted: RequestMembers) {

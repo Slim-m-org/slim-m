@@ -26,7 +26,7 @@ use serde::Deserialize;
 use tokio::sync::OwnedMutexGuard;
 
 use self::channel_discard::discard_hidden_canvas;
-pub(crate) use self::channel_dto::ChannelDto;
+pub(crate) use self::channel_dto::{ChannelDto, restricted_after_write};
 pub(super) use self::channel_managers::require_manager_who_sees;
 use self::channel_managers::{require_deleter, sees_channel};
 use self::channel_slow_mode::validate_slow_mode_seconds;
@@ -330,7 +330,7 @@ async fn create(
         )
         .await?;
     let channel = created.channel;
-    let restricted = state.store.channel_restricted(channel.id).await?;
+    let restricted = restricted_after_write(&state.store, channel.id).await;
     // An idempotent retry must not fan out again; see the note on `CreatedChannel::fresh`.
     if created.fresh {
         state
@@ -416,14 +416,7 @@ async fn update(
             .ok_or(ApiError::NotFound("channel not found"))?
     };
     // Read after the change has committed, so a failure must not stop the announcement or the call's end.
-    let restricted = state
-        .store
-        .channel_restricted(channel_id)
-        .await
-        .unwrap_or_else(|err| {
-            tracing::warn!(%err, channel = %channel_id, "updated, but could not read its visibility");
-            true
-        });
+    let restricted = restricted_after_write(&state.store, channel_id).await;
     state
         .hub
         .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
@@ -464,7 +457,7 @@ async fn delete(
 
     let in_order = state.hub.channel_news().await;
     let private = state.store.private_threads_under(channel_id).await?;
-    match state.store.delete_channel(channel_id).await {
+    match state.store.mark_channel_deleted(channel_id).await {
         Ok(deleted) => {
             channel_is_gone(&state, (channel_id, &private), deleted, in_order).await;
             Ok(StatusCode::NO_CONTENT)
@@ -495,6 +488,12 @@ pub(crate) async fn channel_is_gone(
         state.hub.publish(Event::ChannelDeleted { channel_id });
     }
     drop(in_order);
+    // Out of the turn, since a large board takes long to purge.
+    if is_news {
+        for &channel_id in private.iter().chain([&channel_id]) {
+            state.store.purge_channel_canvas(channel_id).await;
+        }
+    }
     // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
     end_voice_room(state, channel_id).await;
     if is_news {

@@ -13,6 +13,8 @@ from discord import app_commands
 from discord.ext import commands
 from discord.gateway import DiscordWebSocket
 
+import layouts
+
 API = os.environ["API"]
 discord.http.Route.BASE = f"{API}/api/v10"
 DiscordWebSocket.DEFAULT_GATEWAY = yarl.URL(API.replace("http", "ws", 1) + "/gateway/")
@@ -79,6 +81,24 @@ async def slow(it: discord.Interaction):
 @bot.tree.command(description="Opens a form")
 async def report(it: discord.Interaction):
     await it.response.send_modal(Report())
+
+
+@bot.tree.command(description="Shows a laid-out message")
+async def panel(it: discord.Interaction):
+    await it.response.send_message(view=layouts.Panel(), files=layouts.files())
+    sent = await it.original_response()
+    read = await it.channel.fetch_message(sent.id)
+    say("panel", [one.type.value for one in read.components])
+
+
+@bot.tree.command(description="Opens a form with every kind of field")
+async def survey(it: discord.Interaction):
+    await it.response.send_modal(layouts.Survey())
+
+
+@bot.tree.command(description="Opens a form about places")
+async def places(it: discord.Interaction):
+    await it.response.send_modal(layouts.Places())
 
 
 @bot.tree.command(description="Finds a city")

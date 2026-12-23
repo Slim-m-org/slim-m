@@ -115,6 +115,7 @@ class ComposerActions {
     String? content,
     int? closeAt,
     bool ranked = false,
+    bool multiple = false,
   }) => _api.sendPollMessage(
     channelId: channelId,
     id: id,
@@ -123,6 +124,7 @@ class ComposerActions {
     content: content,
     closeAt: closeAt,
     ranked: ranked,
+    multiple: multiple,
   );
 }
 

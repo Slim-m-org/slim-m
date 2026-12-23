@@ -47,6 +47,9 @@ final _markdown = ParseCache<List<MarkdownBlock>>(
 final _inline = ParseCache<List<InlineNode>>(
   (text) => collapseMentionRuns(parseInline(text)),
 );
+final _inlineWithMaskedLinks = ParseCache<List<InlineNode>>(
+  (text) => collapseMentionRuns(parseInline(text, maskedLinks: true)),
+);
 
 /// Cached [splitMessageBlocks] of [content] made well-formed with its mark stacks capped; the returned list is shared, never mutate it.
 List<MessageBlock> cachedMessageBlocks(String content) => _blocks.of(content);
@@ -55,7 +58,8 @@ List<MessageBlock> cachedMessageBlocks(String content) => _blocks.of(content);
 List<MarkdownBlock> cachedMarkdownBlocks(String text) => _markdown.of(text);
 
 /// Cached [parseInline] with repeated mentions collapsed; the returned list is shared, never mutate it.
-List<InlineNode> cachedInline(String text) => _inline.of(text);
+List<InlineNode> cachedInline(String text, {bool maskedLinks = false}) =>
+    (maskedLinks ? _inlineWithMaskedLinks : _inline).of(text);
 
 final _previewUrls = ParseCache<List<String>>(extractLinkPreviewUrls);
 

@@ -8,7 +8,11 @@ use super::error::ApiError;
 use super::reaction_emoji::{ReactionEmoji, is_standard_shortcode, parse};
 use crate::emoji::{self, AddError};
 use crate::ids::{EmojiId, MessageId, UserId};
+use crate::media::{self, FitError};
 use crate::store::{CreateEmojiError, EmojiKey};
+
+/// Longest side a wide picture is made small to, since bots bring some that Discord shrinks too.
+const SHRUNK_SIDE: u32 = 256;
 
 /// Why a bot's emoji was not added or renamed.
 #[derive(Debug)]
@@ -16,6 +20,8 @@ pub(crate) enum Refused {
     Picture(AddError),
     /// The server's own storage is full.
     NoRoom,
+    /// Other pictures were being made small for too long.
+    Busy,
 }
 
 impl From<CreateEmojiError> for Refused {
@@ -30,11 +36,36 @@ impl From<anyhow::Error> for Refused {
     }
 }
 
+/// Whether an emoji of this name would be refused whatever its picture is.
+pub(crate) async fn may_add(state: &AppState, (bot, name): (UserId, &str)) -> Result<(), Refused> {
+    match state.store.bot_emoji_refusal(bot, name).await? {
+        Some(refused) => Err(refused.into()),
+        None => Ok(()),
+    }
+}
+
+/// A still picture that is wider than an emoji may be, made small. The checks see the rest.
+async fn shrunk(image: Vec<u8>) -> Result<Vec<u8>, Refused> {
+    let still = media::Motion::StillOnly;
+    let is_wide = image.len() as u64 <= emoji::MAX_IMAGE_BYTES
+        && media::check_image(&image, still, media::MAX_PROFILE_IMAGE_SIDE)
+            .is_ok_and(|header| header.width.max(header.height) > media::MAX_EMOJI_SIDE);
+    if !is_wide {
+        return Ok(image);
+    }
+    let fitted = media::fit_profile_image(image, SHRUNK_SIDE).await;
+    fitted.map_err(|error| match error {
+        FitError::Busy => Refused::Busy,
+        FitError::Failed(error) => error.into(),
+    })
+}
+
 pub(crate) async fn add(
     state: &AppState,
     (bot, name): (UserId, &str),
     image: Vec<u8>,
 ) -> Result<EmojiId, Refused> {
+    let image = shrunk(image).await?;
     let room = super::storage_room::room_for(state, image.len() as i64).await;
     room.map_err(|_| Refused::NoRoom)?;
     let added = emoji::add_bot_emoji(&state.store, &state.media, (bot, name), image).await;

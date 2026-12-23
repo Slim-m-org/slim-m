@@ -275,6 +275,24 @@ void main() {
       expect(create['waveform'], hasLength(VoiceInfo.buckets));
     });
 
+    test('does not wait behind three large files for a session slot', () async {
+      final server = _Server()..holdPuts = Completer<void>();
+      final api = _api(server);
+      final busy = [for (var i = 0; i < 3; i++) _upload(api, 300 * _kb + i)];
+      await pumpEventQueue();
+      final queued = <bool>[];
+
+      final clip =
+          _upload(api, 300 * _kb + 9, voice: voice, onQueued: queued.add);
+      await pumpEventQueue();
+
+      expect(queued, isEmpty, reason: 'it took no slot, so it never queued');
+      expect(server.creates, hasLength(4),
+          reason: 'its session opened at once');
+      server.holdPuts!.complete();
+      await Future.wait([...busy, clip]);
+    });
+
     test('goes as one marked request to a server that ignores the mark',
         () async {
       final server = _Server()..keepsVoice = false;

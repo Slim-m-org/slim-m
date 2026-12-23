@@ -37,8 +37,12 @@ bool get webCaptureChainAvailable =>
 
 final _settings = WebCaptureChainSettings();
 
-/// What the poll reports once the chain failed to load: the mic is raw, so Strong reads as not running.
-const _unavailableReading = {'voice': false, 'strongNoiseSuppression': false};
+/// What the poll reports once the chain failed to load: the mic is raw, so Strong reads as not running and no level or voice is claimed.
+const _unavailableReading = {
+  'unavailable': true,
+  'voice': false,
+  'strongNoiseSuppression': false,
+};
 
 Future<Object?> invokeWebCaptureChain(String method, [Object? args]) async {
   switch (method) {

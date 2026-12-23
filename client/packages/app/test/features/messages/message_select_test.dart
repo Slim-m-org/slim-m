@@ -9,10 +9,15 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart'
+    show myVisibleChannelsProvider;
+import 'package:slimm_app/src/features/members/providers/member_presence.dart'
+    show membersProvider;
 import 'package:slimm_app/src/features/messages/widgets/message_buttons.dart';
 import 'package:slimm_app/src/features/messages/providers/button_presses.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -56,6 +61,7 @@ Future<_Harness> _pump(
   api.ComponentRow row, {
   double width = 1280,
   bool unavailable = false,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1.0;
@@ -65,6 +71,7 @@ Future<_Harness> _pump(
   final requests = <Map<String, dynamic>>[];
   final container = ProviderContainer(
     overrides: [
+      ...overrides,
       liveEventsProvider.overrideWithValue(events.stream),
       apiProvider.overrideWith((ref) {
         final client = testApi(
@@ -307,11 +314,153 @@ void main() {
     expect(find.text('The whole day'), findsWidgets);
   });
 
+  testWidgets('a menu of people offers everybody here, not what it came with', (
+    tester,
+  ) async {
+    final h = await _pump(
+      tester,
+      const api.ComponentRow(
+        select: api.MessageSelect(
+          customId: 'who',
+          placeholder: 'Pick somebody',
+          options: [api.SelectChoice(label: 'Person 0', value: 'p0')],
+          picks: api.BotFieldKind.people,
+        ),
+      ),
+      overrides: [
+        membersProvider.overrideWith(
+          (ref) async => [
+            for (var i = 0; i < 40; i++)
+              api.UserProfile(
+                id: 'p$i',
+                username: 'person$i',
+                displayName: 'Person $i',
+                createdAt: 1,
+              ),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(find.text('Pick somebody'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(find.bySubtype<EditableText>(), 'person 33');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Person 33', findRichText: true).last);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(h.requests.single['values'], ['p33']);
+    await tester.pump(buttonPressTimeout + const Duration(seconds: 1));
+  });
+
+  testWidgets('a menu of channels takes several of the kinds it asks for', (
+    tester,
+  ) async {
+    final h = await _pump(
+      tester,
+      const api.ComponentRow(
+        select: api.MessageSelect(
+          customId: 'where',
+          placeholder: 'Pick rooms',
+          options: [],
+          maxValues: 2,
+          picks: api.BotFieldKind.channels,
+          channelKinds: ['voice'],
+        ),
+      ),
+      overrides: [
+        myVisibleChannelsProvider.overrideWith(
+          (ref) async => const [
+            api.Channel(
+              id: 'c1',
+              name: 'general',
+              position: 0,
+              createdAt: 1,
+              kind: 'text',
+            ),
+            api.Channel(
+              id: 'c2',
+              name: 'Lounge',
+              position: 1,
+              createdAt: 1,
+              kind: 'voice',
+            ),
+            api.Channel(
+              id: 'c3',
+              name: 'Stage',
+              position: 2,
+              createdAt: 1,
+              kind: 'voice',
+            ),
+          ],
+        ),
+      ],
+    );
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text).last);
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    await tap('Pick rooms');
+    await tester.tap(find.bySubtype<EditableText>());
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('general'), findsNothing);
+    // The list is still there for the second one.
+    await tap('Lounge');
+    expect(find.text('Stage'), findsOneWidget);
+    Future<void> closeList() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.text('Stage'), findsNothing);
+    }
+
+    await closeList();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(find.text('Stage'), findsOneWidget);
+    await closeList();
+    await tester.tap(find.bySubtype<EditableText>());
+    await tester.pump(const Duration(milliseconds: 200));
+    await tap('Stage');
+    await tap('Choose');
+    expect(h.requests.single['values'], ['c2', 'c3']);
+    await tester.pump(buttonPressTimeout + const Duration(seconds: 1));
+  });
+
+  testWidgets('a list closes when its message is deleted', (tester) async {
+    final h = await _pump(tester, _menu(options: 12));
+    await tester.tap(find.text('Pick a day'));
+    await tester.pump(const Duration(milliseconds: 600));
+    Future<void> gone(String id) async {
+      h.events.add(api.MessageDeleted(channelId: 'c1', messageId: id));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    await gone('m2');
+    expect(find.text('Day 9'), findsOneWidget, reason: 'another message');
+    await gone('m1');
+    expect(find.text('Day 9'), findsNothing);
+    expect(h.requests, isEmpty);
+  });
+
   testWidgets('a menu fits a phone beside its long label', (tester) async {
     await _pump(tester, _menu(), width: 390);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Pick a day'));
     await tester.pumpAndSettle();
     expect(find.text('Day 2'), findsOneWidget);
+  });
+
+  testWidgets('the closed menu grows with text twice as large', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester, _menu());
+    expect(tester.takeException(), isNull);
+    final words = tester.renderObject<RenderBox>(find.text('Pick a day'));
+    expect(
+      words.size.height,
+      greaterThanOrEqualTo(words.getMaxIntrinsicHeight(words.size.width)),
+      reason: 'nothing of the letters is cut off',
+    );
   });
 }

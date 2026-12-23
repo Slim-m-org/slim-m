@@ -7,9 +7,23 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/api_failure.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_tts_command.dart'
+    show ttsFailureMessage;
 import 'package:slimm_app/src/permissions.dart';
 
 void main() {
+  test('a file that cannot be read is not blamed on the connection', () {
+    final message = describeApiFailure(
+      'attach the file',
+      const api.UnreadableFileException('the file could not be read: gone'),
+    );
+
+    expect(
+      message,
+      'Could not attach the file: the file could not be read any more.',
+    );
+  });
+
   test('a transport failure never leaks the exception string', () {
     final message = describeApiFailure(
       'join the call',
@@ -239,6 +253,21 @@ void main() {
         const api.ForbiddenException('x', code: 'not_author'),
       ),
       'Could not edit the message: only its author can edit it.',
+    );
+  });
+
+  test('somebody a moderator muted in calls is told so', () {
+    const muted = api.ForbiddenException(
+      'x',
+      code: api.ForbiddenException.voiceMutedCode,
+    );
+    expect(
+      describeApiFailure('play the sound', muted),
+      'Could not play the sound: a moderator muted you in calls.',
+    );
+    expect(
+      ttsFailureMessage(muted),
+      'Could not speak that line: a moderator muted you in calls.',
     );
   });
 }

@@ -2,7 +2,7 @@
 /// A call's details while you are in it: the idle page's record of the
 /// channel's calls (`CallDetailsSections`), live as the call goes on.
 ///
-/// Docked beside the stage where `LayoutClass.fitsThreadPane` has room, in
+/// Docked beside the stage where `PaneRoom.sidePaneDocks` has room, in
 /// the slot the call's chat uses (`voice_text_pane.dart`); narrower, a sheet
 /// over the call (desktop-vs-mobile.md rule 3), as the canvas's chat does.
 library;
@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../routing/breakpoints.dart';
+import '../../../routing/pane_room.dart';
 import '../../canvas/providers/canvas_entry.dart' show canvasEntryProvider;
 import '../../canvas/screens/canvas_pane.dart' show canvasOpenProvider;
 import '../providers/voice_call_history.dart';
@@ -27,8 +27,7 @@ const callDetailsPanelKey = Key('call-details-panel');
 const callDetailsSheetKey = Key('call-details-sheet');
 
 /// Whether this width docks the details beside the call instead of sheeting them.
-bool callDetailsDocks(BuildContext context) =>
-    LayoutClass.of(context).fitsThreadPane(MediaQuery.sizeOf(context).width);
+bool callDetailsDocks(BuildContext context) => PaneRoom.sidePaneDocks(context);
 
 /// The details over the call, for a width with no room to dock them.
 Future<void> showCallDetailsSheet(BuildContext context, String channelId) =>

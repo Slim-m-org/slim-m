@@ -27,6 +27,7 @@ import 'dock_module_actions.dart';
 import 'dock_module_details.dart';
 import 'dock_schedule_card.dart';
 import 'dock_settings_card.dart';
+import 'dock_withdrawn_note.dart';
 
 class DockManifestView extends StatelessWidget {
   const DockManifestView({
@@ -53,6 +54,7 @@ class DockManifestView extends StatelessWidget {
     this.onExport,
     this.sourceRepo,
     this.verified = false,
+    this.withdrawnReason,
     this.connectorToken,
     this.serverUrl,
     this.onDismissConnectorToken,
@@ -74,6 +76,9 @@ class DockManifestView extends StatelessWidget {
   /// Listed in the official registry, which slim-m reviews.
   final bool verified;
   final api.InstalledDockModule? installed;
+
+  /// Why the registry withdrew the version this page offers, when it did.
+  final String? withdrawnReason;
 
   /// Opens the role switches, right after a first install.
   final bool rolesOpen;
@@ -139,6 +144,11 @@ class DockManifestView extends StatelessWidget {
         onTurnOn: () => onSetEnabled(true),
         enabled: !busy,
       ),
+      const SizedBox(height: AppSpacing.s12),
+    ],
+    if (withdrawnReason case final why?
+        when installed?.version != manifest.version) ...[
+      DockWithdrawnNote(reason: why),
       const SizedBox(height: AppSpacing.s12),
     ],
     if (error != null) ...[

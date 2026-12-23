@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_drafts.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart';
+import 'package:slimm_platform/platform.dart' show CrossTab;
 
 const _alice = api.TokenPair(
   userId: 'alice',
@@ -31,6 +32,26 @@ const _bob = api.TokenPair(
   refreshToken: 'b-refresh',
   accessExpiresAt: 0,
 );
+
+/// One browser tab; [others] says whether more of them are open.
+class _Tab implements CrossTab {
+  _Tab(this.id, {this.others = true});
+
+  final String id;
+  final bool others;
+
+  @override
+  Future<bool> anotherTabIsOpen() async => others;
+
+  @override
+  Future<T> exclusive<T>(String name, Future<T> Function() body) => body();
+
+  @override
+  Stream<void> get storageChanges => const Stream.empty();
+
+  @override
+  Future<String?> get tabId async => id;
+}
 
 void main() {
   late api.SessionStore session;
@@ -150,9 +171,14 @@ void main() {
   group('surviving the process', () {
     /// A container wired to [db], so two of them in a row are what a restart
     /// looks like from the controller's side.
-    ProviderContainer containerOn(SlimmDatabase db, api.SessionStore session) {
+    ProviderContainer containerOn(
+      SlimmDatabase db,
+      api.SessionStore session, {
+      CrossTab? tab,
+    }) {
       final made = ProviderContainer(
         overrides: [
+          if (tab != null) crossTabProvider.overrideWithValue(tab),
           sessionProvider.overrideWithValue(session),
           storeProvider.overrideWith((ref) async => MessageStore(db)),
         ],
@@ -179,6 +205,38 @@ void main() {
 
       expect(after.draftFor('c1'), 'half a thought');
     });
+
+    test(
+      'a draft comes back once a database that would not open does',
+      () async {
+        final db = SlimmDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        await MessageStore(db).saveDraft('c1', 'half a thought', now: 1);
+        var opens = 0;
+        final container = ProviderContainer(
+          overrides: [
+            sessionProvider.overrideWithValue(api.SessionStore(tokens: _alice)),
+            storeProvider.overrideWith((ref) async {
+              if (opens++ == 0) throw const DatabaseInUseByOtherTab('busy');
+              return MessageStore(db);
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final drafts = container.read(channelDraftsProvider);
+        await drafts.restored;
+        expect(drafts.draftFor('c1'), isEmpty);
+
+        container.invalidate(storeProvider);
+        await drafts.restored;
+        expect(
+          drafts.draftFor('c1'),
+          'half a thought',
+          reason: 'an empty composer over a saved draft gets it overwritten',
+        );
+      },
+    );
 
     test('a draft restored before the session loads survives the sign-in '
         'that loading reports', () async {
@@ -235,6 +293,144 @@ void main() {
         drafts.draftFor('c1'),
         'the new words',
         reason: 'somebody typing states a newer intent than a row being read',
+      );
+    });
+
+    test(
+      'a held send restored before the draft typed after it keeps both',
+      () async {
+        final db = SlimmDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final store = MessageStore(db);
+        await store.saveDraft(
+          'c1\u0001held\u00010',
+          'for the first channel',
+          now: 1,
+        );
+        await store.saveDraft('c1', 'my next message', now: 2);
+
+        final drafts = containerOn(
+          db,
+          api.SessionStore(tokens: _alice),
+        ).read(channelDraftsProvider);
+        await drafts.restored;
+        await pumpEventQueue();
+
+        expect(
+          drafts.draftFor('c1'),
+          'for the first channel\nmy next message',
+          reason: 'the held row sits first on disk but is older than the draft',
+        );
+        expect((await store.drafts())['c1'], drafts.draftFor('c1'));
+      },
+    );
+
+    test(
+      'a held send is kept on disk while there is no account to save it',
+      () async {
+        final db = SlimmDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final store = MessageStore(db);
+        await store.saveDraft('c1\u0001held\u00010', 'unsent words', now: 1);
+
+        final drafts = containerOn(
+          db,
+          api.SessionStore(),
+        ).read(channelDraftsProvider);
+        await drafts.restored;
+        await pumpEventQueue();
+
+        expect(
+          (await store.drafts())['c1\u0001held\u00010'],
+          'unsent words',
+          reason: 'a merge that was not stored must not delete its source',
+        );
+      },
+    );
+
+    group('in several browser tabs', () {
+      late SlimmDatabase db;
+
+      setUp(() {
+        db = SlimmDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+      });
+
+      Future<ChannelDraftsController> open(CrossTab tab) async {
+        final drafts = containerOn(
+          db,
+          api.SessionStore(tokens: _alice),
+          tab: tab,
+        ).read(channelDraftsProvider);
+        await drafts.restored;
+        await pumpEventQueue();
+        return drafts;
+      }
+
+      Future<Iterable<String>> onDisk() async {
+        await pumpEventQueue();
+        return (await MessageStore(db).drafts()).values;
+      }
+
+      test(
+        'a tab opened later leaves the send another tab still holds',
+        () async {
+          final a = await open(_Tab('a'));
+          final token = a.hold('c1', 'the caption');
+          expect(await onDisk(), ['the caption']);
+
+          final b = await open(_Tab('b'));
+          expect(
+            b.draftFor('c1'),
+            isEmpty,
+            reason: 'tab a is about to send it',
+          );
+          expect(await onDisk(), ['the caption']);
+
+          a.releaseHeld(token);
+          expect(await onDisk(), isEmpty);
+        },
+      );
+
+      test(
+        'two tabs holding a send in one channel keep both on disk',
+        () async {
+          final a = await open(_Tab('a'));
+          final b = await open(_Tab('b'));
+          final token = a.hold('c1', 'words of a');
+          b.hold('c1', 'words of b');
+          expect(await onDisk(), unorderedEquals(['words of a', 'words of b']));
+
+          a.releaseHeld(token);
+          expect(await onDisk(), ['words of b']);
+        },
+      );
+
+      test(
+        'a reloaded tab gets its own held text back beside another',
+        () async {
+          (await open(_Tab('a'))).hold('c1', 'words of a');
+          (await open(_Tab('b'))).hold('c1', 'words of b');
+          await pumpEventQueue();
+
+          final reloaded = await open(_Tab('a'));
+
+          expect(reloaded.draftFor('c1'), 'words of a');
+          expect(await onDisk(), unorderedEquals(['words of a', 'words of b']));
+        },
+      );
+
+      test(
+        'a start with no other tab takes the text of a closed one',
+        () async {
+          (await open(_Tab('a'))).hold('c1', 'words of a');
+          await pumpEventQueue();
+
+          final alone = await open(_Tab('b', others: false));
+
+          expect(alone.draftFor('c1'), 'words of a');
+          expect(await onDisk(), ['words of a']);
+        },
       );
     });
 

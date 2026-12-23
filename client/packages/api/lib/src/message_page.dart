@@ -13,11 +13,13 @@ class MessagePage {
     required this.messages,
     required this.rawCount,
     required this.minRawSeq,
+    this.maxRawSeq,
   });
 
   final List<Message> messages;
   final int rawCount;
   final int? minRawSeq;
+  final int? maxRawSeq;
 
   /// True when the server sent fewer than [limit] items: the only proof of the start.
   bool isShort(int limit) => rawCount < limit;
@@ -28,11 +30,15 @@ class MessagePage {
 MessagePage parseMessagePage(List<dynamic> raw) {
   final messages = <Message>[];
   int? minRawSeq;
+  int? maxRawSeq;
   for (final item in raw) {
     if (item is Map<String, dynamic>) {
       final seq = item['seq'];
       if (seq is int && (minRawSeq == null || seq < minRawSeq)) {
         minRawSeq = seq;
+      }
+      if (seq is int && (maxRawSeq == null || seq > maxRawSeq)) {
+        maxRawSeq = seq;
       }
     }
     try {
@@ -50,5 +56,24 @@ MessagePage parseMessagePage(List<dynamic> raw) {
     messages: messages,
     rawCount: raw.length,
     minRawSeq: minRawSeq,
+    maxRawSeq: maxRawSeq,
   );
+}
+
+/// Reads each item of [raw], leaving out one this build cannot read so the rest of the list still shows.
+List<T> readEach<T>(List<dynamic> raw, T Function(Map<String, dynamic>) read) {
+  final items = <T>[];
+  for (final item in raw) {
+    try {
+      items.add(read(item as Map<String, dynamic>));
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.sync,
+        'Skipped a list entry this build cannot read',
+        error,
+        stack,
+      );
+    }
+  }
+  return List.unmodifiable(items);
 }

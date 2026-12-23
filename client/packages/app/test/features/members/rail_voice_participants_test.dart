@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The people under a voice channel in the rail open their member card and a
-/// menu without the viewer joining the call (owner backlog 221).
+/// menu without the viewer joining the call (owner backlog 221); volume and mute need the call.
 library;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -22,9 +23,12 @@ import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
 import 'package:slimm_app/src/features/voice/widgets/participant_call_menu.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import '../../support/fake_api.dart';
 import '../../support/menu_gestures.dart';
 import '../voice/voice_controller_harness.dart' show FakeSession;
+import '../../support/member_card_rig.dart' show settleFrames;
+import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 
 const _bob = VoiceParticipant(
   identity: 'user-bob',
@@ -42,6 +46,22 @@ const _bobProfile = api.UserProfile(
   createdAt: 0,
 );
 
+const _art = VoiceParticipant(
+  identity: 'user-art',
+  name: 'Art',
+  isLocal: false,
+  isSpeaking: false,
+  isMuted: false,
+  isScreenSharing: false,
+);
+
+const _artProfile = api.UserProfile(
+  id: 'user-art',
+  username: 'art',
+  displayName: 'Art',
+  createdAt: 0,
+);
+
 const _tokens = api.TokenPair(
   userId: 'user-me',
   accessToken: 'access',
@@ -54,6 +74,7 @@ Future<void> _pump(
   required int permissions,
   Size size = const Size(1280, 800),
   VoiceParticipant participant = _bob,
+  api.UserProfile profile = _bobProfile,
   List<VoiceParticipant> before = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -64,12 +85,17 @@ Future<void> _pump(
       overrides: [
         sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
         mockApiOverride((_) async => http.Response('{}', 404)),
-        userProfileProvider(
-          'user-bob',
-        ).overrideWith((ref) async => _bobProfile),
-        membersProvider.overrideWith((ref) async => [_bobProfile]),
+        userProfileProvider('user-bob').overrideWith((ref) async => profile),
+        membersProvider.overrideWith((ref) async => [profile]),
         myPermissionsProvider.overrideWithValue(permissions),
         liveEventsProvider.overrideWithValue(const Stream.empty()),
+        // Per-person audio is offered only for the call this device is in.
+        voiceFlagsProvider.overrideWithValue(
+          const VoiceFlags(
+            channelId: 'voice-1',
+            state: VoiceSessionState.connected,
+          ),
+        ),
         voiceControllerProvider.overrideWith(
           (ref) => VoiceController(ref, session: FakeSession()),
         ),
@@ -172,6 +198,34 @@ void main() {
     expect(gap, AppSizes.rowTouch);
   });
 
+  for (final (isBot, said) in [
+    (false, 'Bob'),
+    (true, 'Bob, bot, Can hear this call'),
+  ]) {
+    testWidgets('the row of a ${isBot ? 'bot' : 'person'} is one button that '
+        'says whose it is', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        permissions: 0,
+        profile: api.UserProfile(
+          id: 'user-bob',
+          username: 'bob',
+          displayName: 'Bob',
+          createdAt: 0,
+          isBot: isBot,
+        ),
+      );
+      final row = find.semantics.byLabel(said);
+      expect(row, findsOne);
+      final data = row.evaluate().single.getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      expect(find.semantics.byLabel('Bot'), findsNothing);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('a speaking participant still reads as speaking', (tester) async {
     final semantics = tester.ensureSemantics();
     await _pump(
@@ -188,6 +242,28 @@ void main() {
     );
     // The e2e harness matches a node's label by substring, as here.
     expect(find.bySemanticsLabel(RegExp('Bob, speaking')), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('the marks of a row are said too', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      permissions: 0,
+      participant: const VoiceParticipant(
+        identity: 'user-bob',
+        name: 'Bob',
+        isLocal: false,
+        isSpeaking: false,
+        isMuted: true,
+        isScreenSharing: true,
+        isCameraOn: true,
+        isDeafened: true,
+      ),
+    );
+    const said =
+        'Bob, sharing their screen, camera on, microphone off, deafened';
+    expect(find.bySemanticsLabel(said), findsOneWidget);
     semantics.dispose();
   });
 
@@ -271,4 +347,71 @@ void main() {
     await rightClickMenu(tester, find.byType(CallParticipantTile));
     expect(openLabels(tester), rail);
   });
+
+  for (final (how, size, open) in [
+    ('the menu', const Size(1280, 800), rightClickMenu),
+    ('the phone sheet', const Size(390, 844), longPressMenu),
+  ]) {
+    testWidgets('$how closes when its person leaves, and names nobody else', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final call = StateProvider<List<VoiceParticipant>>(
+        (ref) => const [_bob, _art],
+      );
+      final container = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+          mockApiOverride((_) async => http.Response('{}', 404)),
+          userProfileProvider.overrideWith(
+            (ref, id) async => id == 'user-bob' ? _bobProfile : _artProfile,
+          ),
+          membersProvider.overrideWith((ref) async => [_bobProfile]),
+          myPermissionsProvider.overrideWithValue(0),
+          liveEventsProvider.overrideWithValue(const Stream.empty()),
+          currentVoiceRosterProvider.overrideWith(
+            (ref, id) => AsyncData([
+              for (final p in ref.watch(call))
+                api.VoiceRosterParticipant(
+                  userId: p.identity,
+                  displayName: p.name,
+                ),
+            ]),
+          ),
+          voiceControllerProvider.overrideWith(
+            (ref) => VoiceController(ref, session: FakeSession()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light, AppTokens.light),
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                child: Consumer(
+                  builder: (context, ref, _) => RailParticipantList(
+                    participants: ref.watch(call),
+                    channelId: 'voice-1',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settleFrames(tester);
+      await open(tester, find.text('Bob'));
+      expect(find.text('View profile'), findsOneWidget);
+
+      container.read(call.notifier).state = const [_art];
+      await settleFrames(tester);
+      expect(find.text('View profile'), findsNothing);
+    });
+  }
 }

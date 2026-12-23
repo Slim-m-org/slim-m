@@ -3,7 +3,8 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:math';
 
-import 'package:slimm_api/api.dart' show AppLog, LogTag;
+import 'package:slimm_api/api.dart'
+    show AppLog, LogTag, tabClaimsDatabaseLock, tabOpenLock;
 import 'package:web/web.dart' as web;
 
 import 'cross_tab.dart';
@@ -12,8 +13,6 @@ CrossTab createCrossTab() {
   _holdPresence();
   return _BrowserTabs();
 }
-
-const _presenceLock = 'slimm-tab-open';
 
 /// Once per tab, however many accounts it hosts, so the held count is the tab count.
 var _presenceHeld = false;
@@ -26,20 +25,23 @@ void _holdPresence() {
   if (_presenceHeld || locks == null) return;
   _presenceHeld = true;
   final granted = ((JSAny? _) => _forever).toJS;
-  unawaited(
-    locks
-        .request(_presenceLock, web.LockOptions(mode: 'shared'), granted)
-        .toDart
-        .then<void>(
-          (_) {},
-          onError: (Object error, StackTrace stack) => AppLog.swallowed(
-            LogTag.platform,
-            'Could not mark this tab open',
-            error,
-            stack,
+  // The claim marker first, so no other tab ever sees this one open without it.
+  for (final name in const [tabClaimsDatabaseLock, tabOpenLock]) {
+    unawaited(
+      locks
+          .request(name, web.LockOptions(mode: 'shared'), granted)
+          .toDart
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) => AppLog.swallowed(
+              LogTag.platform,
+              'Could not mark this tab open',
+              error,
+              stack,
+            ),
           ),
-        ),
-  );
+    );
+  }
 }
 
 web.LockManager? get _locks {
@@ -166,7 +168,7 @@ class _BrowserTabs implements CrossTab {
     if (locks == null) return false;
     try {
       final snapshot = await locks.query().toDart;
-      final open = snapshot.held.toDart.where((l) => l.name == _presenceLock);
+      final open = snapshot.held.toDart.where((l) => l.name == tabOpenLock);
       return open.length > 1;
     } on Object catch (error, stack) {
       AppLog.swallowed(

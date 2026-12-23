@@ -48,6 +48,8 @@ async fn usable_code_renders_the_landing_page() {
         "href=\"/app/#/join?server=https%3A%2F%2Fchat.example&amp;code={code}\""
     )));
     assert_eq!(parts.headers()["referrer-policy"], "no-referrer");
+    assert_eq!(parts.headers()["cache-control"], "no-store");
+    assert_eq!(parts.headers()["vary"], "User-Agent");
     assert!(
         parts.headers()["content-security-policy"]
             .to_str()
@@ -79,4 +81,49 @@ async fn unusable_codes_are_indistinguishable() {
     assert_eq!(status_b, StatusCode::NOT_FOUND);
     assert_eq!(html_a, html_b);
     assert!(!html_a.contains("slimm://"));
+}
+
+async fn page_for(router: &axum::Router, code: &str, user_agent: &str) -> String {
+    let request = axum::http::Request::builder()
+        .uri(format!("/invite/{code}"))
+        .header("user-agent", user_agent)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn the_download_on_the_page_follows_the_visitors_user_agent() {
+    let (store, _guard) = new_store("slimm-invite-page-agent").await;
+    let (_, admin_id) = register(&store, "root").await;
+    let router = app(store.clone());
+    let code = store
+        .create_invite(UserId(admin_id.parse().unwrap()), None, None, None)
+        .await
+        .unwrap()
+        .code;
+
+    let windows = page_for(
+        &router,
+        &code,
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141 Safari/537.36",
+    )
+    .await;
+    assert!(windows.contains("href=\"/get/windows\">Download for Windows</a>"));
+    assert!(!windows.contains("Download for Mac"));
+
+    let iphone = page_for(
+        &router,
+        &code,
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 \
+         Mobile/15E148 Safari/604.1",
+    )
+    .await;
+    assert!(iphone.contains("Get it on the App Store</a>"));
+    assert!(!iphone.contains("/get/"));
 }

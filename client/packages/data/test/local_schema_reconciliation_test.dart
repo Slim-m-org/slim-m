@@ -53,6 +53,11 @@
 /// lands. It ends with the send (swept at open, wiped by `MessageStore.clear()`
 /// on sign-out) and is never reconciled. See `pending_attachments_store_test
 /// .dart`.
+///
+/// `store_owners` is local-only too: the one user id these rows belong to, read
+/// before a signed-in person sees any of them. `MessageStore.clear()` leaves it,
+/// so a write that lands after a sign-out is still known to be theirs. See
+/// `store_owner_test.dart`.
 library;
 
 import 'package:drift/native.dart';
@@ -73,13 +78,14 @@ void main() {
         'channel_drafts',
         'pending_attachments',
         'canvas_personal_layouts',
+        'store_owners',
       },
       reason: 'a new local table means either something server-owned just '
           'started being cached - read the reconciliation debt in '
           'docs/decisions/0009-reactions-pins-polls-reconciliation.md and '
           'build reconciliation for it in the same change - or it is '
           'local-only data like channel_drafts, which needs a sign-out wipe '
-          'instead. Say which in this file, the way the five above do.',
+          'instead. Say which in this file, the way the six above do.',
     );
   });
 }

@@ -22,7 +22,7 @@ pub(crate) fn serve(bytes: Vec<u8>, content_type: &str, filename: &str) -> Respo
     response
 }
 
-/// [`serve`] for an asset at a fixed URL that an admin can replace, so a cache must revalidate.
+/// [`serve`] for an asset at a fixed URL that can be replaced, so a cache must revalidate.
 pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &str) -> Response {
     let mut response = serve(bytes, content_type, filename);
     response.headers_mut().insert(
@@ -32,6 +32,36 @@ pub(crate) fn serve_revalidated(bytes: Vec<u8>, content_type: &str, filename: &s
     response
 }
 
+/// The `?v=` a client puts on a picture's address: the profile's updated-at time for it.
+#[derive(serde::Deserialize)]
+pub(crate) struct PictureAddress {
+    v: Option<String>,
+}
+
+impl PictureAddress {
+    /// An address that names the picture as it was changed `at` that moment.
+    pub(crate) fn of(at: i64) -> Self {
+        Self {
+            v: Some(at.to_string()),
+        }
+    }
+}
+
+/// Cached for good when asked for by the version it has now; any other address must revalidate.
+pub(super) fn serve_picture(
+    bytes: Vec<u8>,
+    content_type: &str,
+    filename: &str,
+    asked: &PictureAddress,
+    current: Option<i64>,
+) -> Response {
+    if asked.v.is_some() && asked.v == current.map(|version| version.to_string()) {
+        serve(bytes, content_type, filename)
+    } else {
+        serve_revalidated(bytes, content_type, filename)
+    }
+}
+
 /// Replaces the forever caching [`apply_asset_headers`] set, for an answer that stands in for
 /// the one this URL normally gives, so the next fetch asks again.
 pub(super) fn forbid_caching(headers: &mut HeaderMap) {
@@ -39,6 +69,19 @@ pub(super) fn forbid_caching(headers: &mut HeaderMap) {
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
+}
+
+/// Makes a file one to save and never to show, and keeps it out of every cache.
+pub(crate) fn only_as_download(headers: &mut HeaderMap) {
+    forbid_caching(headers);
+    let shown = headers.get(header::CONTENT_DISPOSITION);
+    let shown = shown.and_then(|value| value.to_str().ok());
+    let name = shown.and_then(|value| value.strip_prefix("inline"));
+    if let Some(name) = name
+        && let Ok(saved) = HeaderValue::from_str(&format!("attachment{name}"))
+    {
+        headers.insert(header::CONTENT_DISPOSITION, saved);
+    }
 }
 
 /// Sets the security and caching headers every asset response carries,
@@ -125,6 +168,18 @@ mod tests {
                 .unwrap();
             assert_eq!(nosniff, "nosniff");
         }
+    }
+
+    #[test]
+    fn a_picture_only_to_be_saved_keeps_its_name() {
+        let mut headers = HeaderMap::new();
+        apply_asset_headers(&mut headers, "image/png", "caf\u{e9}.png");
+        only_as_download(&mut headers);
+        let said = headers[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(said.starts_with("attachment; filename="), "{said}");
+        assert!(said.contains("filename*=UTF-8''caf"), "{said}");
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(headers["x-content-type-options"], "nosniff");
     }
 
     /// Anything the allowlist does not recognize is stored as generic binary

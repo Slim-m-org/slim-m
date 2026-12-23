@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
+import 'member_channel_access.dart';
 
 class MemberActions {
   const MemberActions(this._api);
@@ -28,13 +29,21 @@ class MemberActions {
     profileColorRgb: profileColorRgb,
   );
 
-  Future<UserProfile> uploadAvatar(List<int> bytes) => _api.uploadAvatar(bytes);
+  Future<UserProfile> uploadAvatar(List<int> bytes, {String? botId}) =>
+      botId == null
+      ? _api.uploadAvatar(bytes)
+      : _api.uploadBotAvatar(botId, bytes);
 
-  Future<void> deleteAvatar() => _api.deleteAvatar();
+  Future<void> deleteAvatar({String? botId}) =>
+      botId == null ? _api.deleteAvatar() : _api.deleteBotAvatar(botId);
 
-  Future<UserProfile> uploadBanner(List<int> bytes) => _api.uploadBanner(bytes);
+  Future<UserProfile> uploadBanner(List<int> bytes, {String? botId}) =>
+      botId == null
+      ? _api.uploadBanner(bytes)
+      : _api.uploadBotBanner(botId, bytes);
 
-  Future<void> deleteBanner() => _api.deleteBanner();
+  Future<void> deleteBanner({String? botId}) =>
+      botId == null ? _api.deleteBanner() : _api.deleteBotBanner(botId);
 
   Future<void> clearMemberTotp(String userId, {required String password}) =>
       _api.clearMemberTotp(userId, password: password);
@@ -95,6 +104,25 @@ class MemberActions {
 
   Future<void> liftVoiceSilence(String userId) =>
       _api.setMemberVoiceSilence(userId: userId, muted: false, deafened: false);
+
+  Future<void> removeChannelAccess(ChannelMember key) =>
+      denyMemberChannel(_api, key);
+
+  Future<void> restoreChannelAccess(ChannelMember key) =>
+      restoreMemberChannel(_api, key);
+
+  Future<bool> viewsChannel(ChannelMember key) => memberViewsChannel(_api, key);
+
+  Future<bool> lacksConnect(
+    UserProfile member,
+    String channelId,
+    List<Role>? roles,
+  ) => memberLacksConnect(_api, member, channelId, roles);
+
+  Future<bool> allow(ChannelMember key, int bit) => allowMember(_api, key, bit);
+
+  Future<bool> channelFollowsCategory(String channelId) async =>
+      (await _api.getChannelOverwriteSet(channelId)).synced;
 
   Future<void> kickVoiceParticipant(String channelId, String userId) =>
       _api.kickVoiceParticipant(channelId, userId);

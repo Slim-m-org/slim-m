@@ -410,8 +410,18 @@ classes! {
     /// again; here a picture is at most a megabyte and nothing is drawn anew, so fifteen at once
     /// and then thirty a minute keep a bot to 45 MB in its worst minute.
     BotEmoji,
+    /// The same for an emoji of the bot's own application, which it may have hundreds of: Discord
+    /// was measured to fill up again at fifteen a second, and here a full set takes a minute.
+    BotOwnEmoji,
+    /// Beside [`Class::BotOwnEmoji`], by bot. A full set of three hundred at once and as many again
+    /// over an hour make six hundred at most in any hour, so that adding and deleting over and
+    /// over does not keep the picture checks busy. A name that is taken costs nothing here.
+    BotOwnEmojiHourly,
     /// Telling a bot of the Space once more, by bot: it sets the server up anew each time.
     BotAnnounce,
+    /// A private conversation that a bot starts with somebody it has none with yet, by bot. It
+    /// shows up with that person at once, and the bot may know every member.
+    BotNewDm,
     /// A file, picture or emoji asked for at the addresses of the Discord-compatible API, by
     /// address: there is no token, and every one of them costs a look into the database.
     BotFile,

@@ -63,13 +63,16 @@ class ProblemsTest(unittest.TestCase):
         self.assertIn("layers [180, 360, 720], expected [180, 360]", found[0])
 
     def test_a_slow_sender_or_viewer_is_named(self):
-        self.assertTrue(any("encoded" in p for p in cq.problems("720p", window([180, 360, 720], fps=20))))
-        self.assertTrue(any("decoded" in p for p in cq.problems("720p", window([180, 360, 720], viewer=20))))
+        self.assertTrue(any("encoded" in p for p in cq.problems("720p", window([180, 360, 720], fps=15))))
+        self.assertTrue(any("decoded" in p for p in cq.problems("720p", window([180, 360, 720], viewer=15))))
+
+    def test_a_busy_ci_machine_is_not_a_slow_720p_camera(self):
+        self.assertEqual(cq.problems("720p", window([180, 360, 720], fps=25, viewer=23)), [])
 
     def test_a_ramping_top_layer_is_not_yet_at_full_rate(self):
-        self.assertFalse(cq.at_full_rate("720p", window([180, 360, 720], fps=9.5, viewer=11)))
-        self.assertFalse(cq.at_full_rate("720p", window([180, 360, 720], fps=29, viewer=22)))
-        self.assertTrue(cq.at_full_rate("720p", window([180, 360, 720], fps=29, viewer=28)))
+        self.assertFalse(cq.at_full_rate(window([180, 360, 720], fps=9.5, viewer=11)))
+        self.assertFalse(cq.at_full_rate(window([180, 360, 720], fps=29, viewer=22)))
+        self.assertTrue(cq.at_full_rate(window([180, 360, 720], fps=29, viewer=28)))
 
     def test_a_freeze_fails(self):
         self.assertTrue(any("froze" in p for p in cq.problems("720p", window([180, 360, 720], freezes=1))))

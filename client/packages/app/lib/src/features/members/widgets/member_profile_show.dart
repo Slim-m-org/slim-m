@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
 
 import 'member_profile.dart';
 import '../../../widgets/anchored_popover_or_sheet.dart';
@@ -50,7 +51,7 @@ Future<void> showMemberProfile(
         initiallyModerating: initiallyModerating,
         channelId: channelId,
         profileOnly: compact ? false : profileOnly,
-        onDone: () => Navigator.of(context).pop(),
+        onDone: () => dismissAppSheet<void>(context),
       );
 
   return showAnchoredPopoverOrSheet<void>(

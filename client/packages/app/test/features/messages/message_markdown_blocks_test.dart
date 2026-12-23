@@ -7,6 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_markdown_blocks.dart';
 
 void main() {
+  test('-# lines are one small text; without a space they are plain', () {
+    final blocks = splitMarkdownBlocks('a\n-# one\n-# two\n- item\n-#no');
+    expect(blocks.map((block) => block.runtimeType), [
+      ParagraphBlock,
+      SmallTextBlock,
+      ListBlock,
+      ParagraphBlock,
+    ]);
+    expect((blocks[1] as SmallTextBlock).text, 'one\ntwo');
+  });
+
   test('plain text with no markers is a single paragraph, unchanged', () {
     final blocks = splitMarkdownBlocks('hello there\nsecond line');
     expect(blocks, [isA<ParagraphBlock>()]);
@@ -72,6 +83,15 @@ void main() {
     final list = blocks.single as ListBlock;
     expect(list.ordered, isFalse);
     expect(list.items.map((i) => i.text), ['one', 'two']);
+  });
+
+  test('a long number and a leading zero open no list and stay as typed', () {
+    const typed = '0612345678. call\n007. bond\n1234567890. huge';
+    final blocks = splitMarkdownBlocks(typed);
+    expect(blocks.whereType<ListBlock>(), isEmpty);
+    expect(blocks.whereType<ParagraphBlock>().single.text, typed);
+    final edge = splitMarkdownBlocks('999999999. a\n0. b').single as ListBlock;
+    expect(edge.items.first.number, 999999999);
   });
 
   test('a numbered list is ordered, regardless of the digits typed', () {

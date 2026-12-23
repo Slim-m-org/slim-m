@@ -15,7 +15,7 @@ import '../providers/dm_call_ring_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_ping.dart';
 import 'call_mark_chip.dart';
-import 'call_participant_tiles.dart';
+import 'call_duration.dart';
 import 'voice_ping_readout.dart';
 
 /// Channel name, then [mode] when the canvas is open, then count and timer.

@@ -63,10 +63,11 @@ impl Stage {
     }
 
     pub async fn client_of(&self, token: &str) -> Client {
-        let store = &self.world.app.store;
-        let context = store.authenticate(token).await;
-        let ticket = store.mint_ws_ticket(&context.unwrap().unwrap()).await;
-        connect(listen(&self.world).await, &ticket.unwrap().0).await
+        let ticket = self
+            .world
+            .native(token, "POST", "/auth/ws-ticket", Value::Null);
+        let ticket = ticket.await["ticket"].as_str().unwrap().to_owned();
+        connect(listen(&self.world).await, &ticket).await
     }
 
     pub async fn interaction(&mut self) -> Value {

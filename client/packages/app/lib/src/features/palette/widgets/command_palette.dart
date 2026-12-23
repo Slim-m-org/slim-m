@@ -71,11 +71,10 @@ Future<void> openCommandPalette(
   BuildContext context, {
   SearchFilter? scope,
 }) async {
-  // Read before the drop, which only takes effect later.
+  // Read before the dialog's route is pushed, which drops a hidden keyboard's focus.
   final previousFocus = onScreenKeyboardWasHidden(context)
       ? null
       : FocusManager.instance.primaryFocus;
-  dropFocusFromHiddenKeyboard(context);
   final channelId = scope?.channelId ?? selectedChannelId(context);
 
   await showGeneralDialog<void>(
@@ -311,7 +310,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         action: () => item.onSelect(context, ref),
       );
       final stays = item.showsAllOf != null || item.keepsOpen;
-      if (done && mounted && !stays) Navigator.of(context).pop();
+      if (done && mounted && !stays) dismissAppSheet<void>(context);
     } finally {
       _running = false;
     }
@@ -434,6 +433,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         duration: AppMotion.reduced(context, AppMotion.fast),
         switchInCurve: AppMotion.entrance,
         switchOutCurve: AppMotion.exit,
+        layoutBuilder: fadeSwitcherLayout,
         child: KeyedSubtree(
           key: ValueKey('$_query ${_field.filters.join(' ')}'),
           child: _buildResults(inputs),

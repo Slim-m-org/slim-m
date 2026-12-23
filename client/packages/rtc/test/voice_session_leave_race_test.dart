@@ -69,6 +69,21 @@ class _SlowConnectRoom extends _TracedRoom {
   }
 }
 
+/// A room that cannot connect, and whose disconnect then waits on [leaveGate].
+class _FailingRoom extends _TracedRoom {
+  _FailingRoom(super.label, super.log, {super.leaveGate});
+
+  @override
+  Future<void> connect(
+    String url,
+    String token, {
+    lk.ConnectOptions? connectOptions,
+    lk.RoomOptions? roomOptions,
+    lk.FastConnectOptions? fastConnectOptions,
+  }) async =>
+      throw StateError('no route to the server');
+}
+
 /// The first call's disconnect waits on [gate]; every later room is quick.
 VoiceSession _racedSession(Future<void> gate, List<String> log) {
   var built = 0;
@@ -247,6 +262,39 @@ void main() {
       expect(session.deafened, isFalse);
     });
   });
+
+  for (final hangsUp in [true, false]) {
+    test(
+        hangsUp
+            ? 'a hang-up while a failed join is still closing stays the last word'
+            : 'a failed join nobody left still reports failed', () async {
+      final gate = Completer<void>();
+      final log = <String>[];
+      final session = VoiceSession(
+        audioDevices: const NoAudioDevices(),
+        roomFactory: () => _FailingRoom('failing', log, leaveGate: gate.future),
+      );
+      addTearDown(session.dispose);
+      final states = <VoiceSessionState>[];
+      session.states.listen(states.add);
+
+      final joining = session.join(url: 'wss://a.invalid', token: 't');
+      await pumpEventQueue();
+      expect(log, ['failing disconnect'], reason: 'the teardown is in flight');
+      expect(states, [VoiceSessionState.connecting]);
+
+      if (hangsUp) await session.leave();
+      gate.complete();
+      await joining;
+      await pumpEventQueue();
+
+      expect(log.last, 'failing dispose');
+      expect(states, [
+        VoiceSessionState.connecting,
+        hangsUp ? VoiceSessionState.idle : VoiceSessionState.failed,
+      ]);
+    });
+  }
 
   test('a leave that is not superseded still reports idle', () async {
     final session = VoiceSession(

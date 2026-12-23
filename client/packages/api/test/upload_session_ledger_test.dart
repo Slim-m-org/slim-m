@@ -71,6 +71,7 @@ class _Server {
     if (request.method == 'GET') return _json(_session(id));
     if (request.method == 'PUT') {
       await holdPuts?.future;
+      if (!held.containsKey(id)) return _json({'error': 'not found'}, 404);
       if (putStatus case final status?) return _json({'error': 'x'}, status);
       held[id] = held[id]! + request.bodyBytes.length;
       return _json(_session(id));
@@ -189,5 +190,166 @@ void main() {
     await pumpEventQueue();
 
     expect(kept.ids, isEmpty);
+  });
+
+  test('discarding the open uploads asks the server for each one now',
+      () async {
+    final server = _Server()..holdPuts = Completer<void>();
+    final kept = _Kept();
+    final api = _run(server, kept);
+    unawaited(_upload(api));
+    await pumpEventQueue();
+    final id = kept.ids.single;
+
+    await api.discardOpenUploads();
+    await pumpEventQueue();
+
+    expect(server.calls, contains('DELETE /attachments/uploads/$id'));
+    expect(server.held, isEmpty);
+    expect(kept.ids, isEmpty);
+  });
+
+  test('an upload the sign-out discarded does not open a new session',
+      () async {
+    final server = _Server()..holdPuts = Completer<void>();
+    final api = _run(server, _Kept());
+    final upload = expectLater(_upload(api), throwsA(isA<UploadCancelled>()));
+    await pumpEventQueue();
+
+    await api.discardOpenUploads();
+    server.holdPuts!.complete();
+    await upload;
+
+    expect(
+      server.calls.where((c) => c == 'POST /attachments/uploads'),
+      hasLength(1),
+    );
+    expect(server.held, isEmpty);
+  });
+
+  test('an upload still queued at sign-out opens no session of its own',
+      () async {
+    final server = _Server()..holdPuts = Completer<void>();
+    final api = _run(server, _Kept());
+    final uploads = [
+      for (var i = 0; i < 4; i++)
+        expectLater(_upload(api), throwsA(isA<UploadCancelled>())),
+    ];
+    await pumpEventQueue();
+    int creates() =>
+        server.calls.where((c) => c == 'POST /attachments/uploads').length;
+    expect(creates(), 3, reason: 'the fourth waits for one of three slots');
+
+    await api.discardOpenUploads();
+    server.holdPuts!.complete();
+    await Future.wait(uploads);
+
+    expect(creates(), 3);
+    expect(server.held, isEmpty);
+  });
+
+  test('discarding the open uploads gives up on a server that never answers',
+      () async {
+    final server = _Server()..holdPuts = Completer<void>();
+    final api = SlimmApi(
+      baseUrl: Uri.parse('http://localhost:8080'),
+      session: SessionStore(
+        tokens: const TokenPair(
+          userId: 'u',
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: 0,
+        ),
+      ),
+      httpClient: MockClient((request) async {
+        if (request.method == 'DELETE') {
+          await Completer<void>().future;
+        }
+        return server.handle(request);
+      }),
+    );
+    unawaited(_upload(api));
+    await pumpEventQueue();
+
+    await api.discardOpenUploads(timeout: const Duration(milliseconds: 50));
+  });
+
+  test(
+      'a file that can no longer be read fails at once, not after a retry hunt',
+      () async {
+    final server = _Server();
+    final api = _run(server, _Kept());
+    final data = Uint8List(300 * 1000);
+
+    final started = DateTime.now();
+    await expectLater(
+      api.uploadAttachmentAuto(
+        UploadSource(
+          open: () async* {
+            yield data.sublist(0, 1000);
+            throw StateError('the file was removed');
+          },
+        ),
+        length: data.length,
+        capabilities: const ['upload_sessions'],
+        backoff: (_) => const Duration(milliseconds: 5),
+        stallLimit: const Duration(seconds: 5),
+      ),
+      throwsA(isA<UnreadableFileException>()),
+    );
+
+    expect(
+      DateTime.now().difference(started),
+      lessThan(const Duration(seconds: 2)),
+    );
+  });
+
+  test('a kept session is discarded when its retry is cancelled while waiting',
+      () async {
+    final server = _Server()..putStatus = 503;
+    final cancel = UploadCancelToken();
+    var lookups = 0;
+    final api = SlimmApi(
+      baseUrl: Uri.parse('http://localhost:8080'),
+      session: SessionStore(
+        tokens: const TokenPair(
+          userId: 'u',
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: 0,
+        ),
+      ),
+      httpClient: MockClient((request) async {
+        final lookup = request.method == 'GET' &&
+            request.url.path.startsWith('/attachments/uploads/');
+        if (lookup && server.putStatus == null) {
+          lookups++;
+          cancel.cancel();
+          return http.Response('{}', 503);
+        }
+        return server.handle(request);
+      }),
+    );
+    await expectLater(
+        _upload(api, resumeKey: 'f1'), throwsA(isA<ApiException>()));
+    final id = server.held.keys.single;
+    server.putStatus = null;
+
+    final data = Uint8List(300 * 1000);
+    await expectLater(
+      api.uploadAttachmentAuto(
+        UploadSource(open: () => Stream.value(data)),
+        length: data.length,
+        capabilities: const ['upload_sessions'],
+        resumeKey: 'f1',
+        cancel: cancel,
+        backoff: (_) => const Duration(milliseconds: 5),
+      ),
+      throwsA(isA<UploadCancelled>()),
+    );
+    await pumpEventQueue();
+
+    expect(lookups, greaterThan(0));
+    expect(server.calls, contains('DELETE /attachments/uploads/$id'));
   });
 }

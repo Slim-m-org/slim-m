@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The grey box a stream or camera the viewer is not watching shows instead of video.
+/// What stands where video would for a stream the viewer is not watching: the
+/// canvas's grey box, and the pop-out's bring-back card.
 library;
 
 import 'package:flutter/material.dart';
@@ -37,8 +38,6 @@ class PoppedOutFeedCard extends StatelessWidget {
 }
 
 /// Whose stream it is and one button to start watching it; nothing is subscribed until it is pressed.
-///
-/// [named] puts the person's name in the title, for a box that stands alone; inside their own tile the name is already there.
 class UnwatchedFeedCard extends StatelessWidget {
   const UnwatchedFeedCard({
     super.key,
@@ -46,7 +45,6 @@ class UnwatchedFeedCard extends StatelessWidget {
     required this.name,
     required this.screenShare,
     required this.onWatch,
-    this.named = true,
     this.overVideo = false,
   });
 
@@ -54,7 +52,6 @@ class UnwatchedFeedCard extends StatelessWidget {
   final String name;
   final bool screenShare;
   final VoidCallback onWatch;
-  final bool named;
 
   /// Drawn over a grey fill the caller already paints, so ink above it still shows through.
   final bool overVideo;
@@ -62,11 +59,7 @@ class UnwatchedFeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => VideoStateCard(
     icon: screenShare ? AppIcons.screenShare : AppIcons.camera,
-    title: !named
-        ? (screenShare ? 'Stream hidden' : 'Camera hidden')
-        : screenShare
-        ? "$name's stream"
-        : "$name's camera",
+    title: screenShare ? "$name's stream" : "$name's camera",
     identity: identity,
     name: name,
     actionLabel: screenShare ? 'Watch stream' : 'Watch camera',

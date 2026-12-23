@@ -167,7 +167,7 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `content` | here | Up to 4000 characters, as long as slim-m allows. |
 | `edited_timestamp` | here | Discord does not hand out what was written before the edit. |
 | `author` | here | |
-| `webhook_id`, name and picture of a webhook message | here | The name stays with each message, the picture aside. |
+| `webhook_id`, name and picture of a webhook message | here | Both stay with each message, the picture as its address on Discord. |
 | Mentions of people | text | `\@Name` for somebody who is not here, so that nobody is meant by accident, and `@name` for a member. |
 | Mentions of roles | text | `@[Role]`, as slim-m writes them. A role whose name has a `]` is plain text. |
 | Mentions of channels | here | `<#id>` with the id the channel has here. One that was not copied keeps Discord's number. |
@@ -185,8 +185,8 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `message_reference` of a reply | here | A reply to a deleted message says so. |
 | `message_reference` of a forward, `message_snapshots` | here | Text, files and cards. |
 | `thread` | here | |
-| `poll` | here | Question, answers, the number of votes, and the end. An emoji of an answer stands before its text. |
-| More than one vote in a poll, custom emoji in it | aside | A poll here takes one vote. |
+| `poll` | here | Question, answers, the number of votes, whether it takes several, and the end. An emoji of an answer stands before its text. |
+| Custom emoji in a poll | aside | |
 | `components`: buttons that open a page | here | Up to five rows. |
 | Text inside `components` | text | When the message has no text of its own. |
 | All other buttons and menus | aside | They only work with the bot that sent them. |

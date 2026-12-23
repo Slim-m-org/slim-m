@@ -398,10 +398,7 @@ class FuzzWorld {
         );
         return jsonOf(placed.object.toJson(), 201);
       }
-      return jsonOf(
-        server.opResultJson(server.submit(client.userId, body)),
-        201,
-      );
+      return jsonOf(server.submit(client.userId, body).toJson(), 201);
     } on FuzzRefusal catch (refusal) {
       return jsonOf({'error': refusal.message}, refusal.status);
     }

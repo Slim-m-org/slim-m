@@ -62,6 +62,18 @@ class Attachment {
         transcript: transcript,
       );
 
+  /// This attachment behind a spoiler, which a bot's layout can ask for.
+  Attachment get asSpoiler => Attachment(
+        id: id,
+        filename: filename,
+        contentType: contentType,
+        size: size,
+        spoiler: true,
+        original: original,
+        voice: voice,
+        transcript: transcript,
+      );
+
   /// This attachment as the file that was uploaded, for saving it.
   Attachment? get asOriginal {
     final kept = original;

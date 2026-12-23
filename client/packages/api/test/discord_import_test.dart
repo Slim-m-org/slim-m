@@ -101,6 +101,7 @@ void main() {
           'gone': [
             {
               'channel_id': 'c1',
+              'question': 7,
               'name': 'old',
               'is_deleted': true,
               'messages': 120,
@@ -137,7 +138,7 @@ void main() {
     );
     final gone = overview.gone.single;
     expect((gone.channelId, gone.name, gone.messages), ('c1', 'old', 120));
-    expect((gone.isDeleted, gone.isDeleting), (true, false));
+    expect((gone.isDeleted, gone.isDeleting, gone.question), (true, false, 7));
   });
 
   test('a removal carries the typed name', () async {

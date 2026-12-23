@@ -5,9 +5,12 @@
 //! One shape serves the wire and storage: a bot sends it, the server checks it
 //! once here, stores it as JSON and reads it back unchanged.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 pub mod form;
+pub mod layout;
 pub mod select;
 
 pub use select::{Select, SelectOption};
@@ -28,6 +31,8 @@ pub const INTERACTION_WINDOW_MS: i64 = 15 * 60 * 1000;
 pub enum ButtonStyle {
     Primary,
     Secondary,
+    /// Green, for the choice that goes ahead.
+    Success,
     Danger,
     Link,
 }
@@ -42,6 +47,10 @@ pub struct Button {
     /// Present only on a link button.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The name of one of the Space's own emoji, drawn before the label, or instead of a
+    /// label that is only `:name:`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
     #[serde(default)]
     pub disabled: bool,
 }
@@ -67,34 +76,44 @@ pub fn validate(
     if rows.len() > MAX_ROWS {
         return Err("too many component rows");
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     for row in &mut rows {
-        if let Some(select) = &mut row.select {
-            if !row.buttons.is_empty() {
-                return Err("a select takes a row to itself");
-            }
-            select::validate(select, hidden)?;
-            if !seen.insert(select.custom_id.clone()) {
-                return Err("custom_id must be unique within a message");
-            }
-            continue;
-        }
-        if row.buttons.is_empty() {
-            return Err("a component row must hold at least one button");
-        }
-        if row.buttons.len() > MAX_BUTTONS_PER_ROW {
-            return Err("too many buttons in a row");
-        }
-        for button in &mut row.buttons {
-            validate_button(button, hidden)?;
-            if let Some(id) = &button.custom_id
-                && !seen.insert(id.clone())
-            {
-                return Err("custom_id must be unique within a message");
-            }
-        }
+        validate_row(row, &mut seen, hidden)?;
     }
     Ok(rows)
+}
+
+/// One row; `seen` holds every `custom_id` the message has used so far.
+fn validate_row(
+    row: &mut ComponentRow,
+    seen: &mut HashSet<String>,
+    hidden: fn(char) -> bool,
+) -> Result<(), &'static str> {
+    if let Some(select) = &mut row.select {
+        if !row.buttons.is_empty() {
+            return Err("a select takes a row to itself");
+        }
+        select::validate(select, hidden)?;
+        return match seen.insert(select.custom_id.clone()) {
+            true => Ok(()),
+            false => Err("custom_id must be unique within a message"),
+        };
+    }
+    if row.buttons.is_empty() {
+        return Err("a component row must hold at least one button");
+    }
+    if row.buttons.len() > MAX_BUTTONS_PER_ROW {
+        return Err("too many buttons in a row");
+    }
+    for button in &mut row.buttons {
+        validate_button(button, hidden)?;
+        if let Some(id) = &button.custom_id
+            && !seen.insert(id.clone())
+        {
+            return Err("custom_id must be unique within a message");
+        }
+    }
+    Ok(())
 }
 
 /// A `custom_id` or option value: 1 to 100 characters, none invisible.
@@ -118,6 +137,11 @@ fn validate_button(button: &mut Button, hidden: fn(char) -> bool) -> Result<(), 
     }
     if button.label.chars().any(hidden) {
         return Err("a button label cannot hold control or invisible characters");
+    }
+    if let Some(name) = &button.emoji
+        && !crate::emoji::normalize_name(name).is_ok_and(|usable| usable == *name)
+    {
+        return Err("a button's emoji must be the name of a custom emoji");
     }
     if button.style == ButtonStyle::Link {
         return validate_link(button, hidden);
@@ -216,6 +240,7 @@ mod tests {
             style: ButtonStyle::Primary,
             custom_id: Some(id.into()),
             url: None,
+            emoji: None,
             disabled: false,
         }
     }
@@ -241,6 +266,7 @@ mod tests {
             style: ButtonStyle::Link,
             custom_id: None,
             url: Some(url.into()),
+            emoji: None,
             disabled: false,
         }
     }

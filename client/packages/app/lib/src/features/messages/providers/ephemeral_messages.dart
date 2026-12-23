@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A bot's private answers, held in memory until dismissed, three per channel
-/// at most. The transcript draws them and lets each lapse after a while.
+/// A bot's private answers, held in memory until dismissed or lapsed, three
+/// per channel at most.
 ///
 /// Nothing here is stored or fetched: the server never keeps one and offers no
 /// way to read it back, so a reload loses them by design. See
@@ -17,6 +17,10 @@ import '../../../providers/live_events.dart';
 /// The most private answers one channel keeps; a new one drops the oldest.
 const maxEphemeralPerChannel = 3;
 
+/// How long a private answer stays before it goes on its own: as long as the
+/// server takes a press on its buttons (`INTERACTION_WINDOW_MS`).
+const ephemeralLifetime = Duration(minutes: 15);
+
 class EphemeralMessagesController
     extends StateNotifier<Map<String, List<api.EphemeralMessage>>> {
   EphemeralMessagesController(this._ref) : super(const {}) {
@@ -28,7 +32,12 @@ class EphemeralMessagesController
   final Ref _ref;
   late final StreamSubscription<api.ServerEvent> _sub;
 
-  /// A redelivered id replaces itself rather than showing twice.
+  /// Counted from arrival, never from the server clock, and on whether or not
+  /// the row is on screen.
+  final Map<String, Timer> _lapses = {};
+
+  /// A redelivered id is an edit: it replaces itself, and the server renews
+  /// its buttons, so its time starts over too.
   void add(api.EphemeralMessage message) {
     final current = state[message.channelId] ?? const [];
     final kept = [
@@ -36,16 +45,21 @@ class EphemeralMessagesController
         if (m.id != message.id) m,
       message,
     ];
-    final dropped = kept.length - maxEphemeralPerChannel;
-    state = {
-      ...state,
-      message.channelId: dropped > 0 ? kept.sublist(dropped) : kept,
-    };
+    while (kept.length > maxEphemeralPerChannel) {
+      _lapses.remove(kept.removeAt(0).id)?.cancel();
+    }
+    _lapses[message.id]?.cancel();
+    _lapses[message.id] = Timer(
+      ephemeralLifetime,
+      () => dismiss(message.channelId, message.id),
+    );
+    state = {...state, message.channelId: kept};
   }
 
   void dismiss(String channelId, String id) {
     final current = state[channelId];
     if (current == null || !mounted) return;
+    _lapses.remove(id)?.cancel();
     final kept = [
       for (final m in current)
         if (m.id != id) m,
@@ -55,6 +69,9 @@ class EphemeralMessagesController
 
   @override
   void dispose() {
+    for (final lapse in _lapses.values) {
+      lapse.cancel();
+    }
     unawaited(_sub.cancel());
     super.dispose();
   }

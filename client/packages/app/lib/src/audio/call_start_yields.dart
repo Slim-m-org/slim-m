@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
+import 'package:slimm_platform/platform.dart' show isIOSHost;
 
 class CallStartYields {
   CallStartYields({this.limit = const Duration(seconds: 3)});
@@ -40,3 +41,6 @@ class CallStartYields {
 final callStartYieldsProvider = Provider<CallStartYields>(
   (ref) => CallStartYields(),
 );
+
+/// Whether a ringing sound must stop when any account starts a call, as on iOS where the call takes the shared audio session.
+final soundYieldsToCallProvider = Provider<bool>((ref) => isIOSHost);

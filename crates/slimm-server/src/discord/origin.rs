@@ -27,6 +27,11 @@ impl Origin {
         format!("{scheme}://{}{path}", self.host)
     }
 
+    /// Where a voice connection goes. Libraries put `wss://` in front of it themselves.
+    pub(crate) fn voice(&self) -> String {
+        format!("{}/gateway/voice", self.host)
+    }
+
     pub(crate) fn socket(&self) -> String {
         let scheme = if self.secure { "wss" } else { "ws" };
         format!("{scheme}://{}/gateway", self.host)

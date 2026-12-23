@@ -62,6 +62,21 @@ void main() {
     expect(find.text(_failure), findsOneWidget);
   });
 
+  testWidgets('a notice that comes back while it still fades shows once', (
+    tester,
+  ) async {
+    final engine = await _pane(tester);
+    for (final message in [_failure, null, _failure, null, 'Other', _failure]) {
+      engine.reportError(message);
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text(_failure), findsOneWidget);
+    await pumpFrames(tester, frames: 20);
+    expect(find.text('Other'), findsNothing);
+    expect(_opacityOf(tester, find.text(_failure)), 1);
+  });
+
   testWidgets('a refusal that stops the pen outranks ink still saving', (
     tester,
   ) async {

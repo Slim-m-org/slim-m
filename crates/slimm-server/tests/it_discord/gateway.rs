@@ -62,6 +62,11 @@ async fn a_connection_starts_with_ready_and_the_server() {
             .retain(|name, _| !extra.contains(&name.as_str()));
         plain
     });
+    // Not answered, and no reason to end the connection either.
+    for unanswered in [31, 43] {
+        live.send(json!({"op": unanswered, "d": {"guild_id": world.guild, "fields": ["status"]}}))
+            .await;
+    }
     live.send(json!({"op": 1, "d": live.seen})).await;
     live.op(11).await;
 }

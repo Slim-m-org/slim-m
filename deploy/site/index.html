@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slim-m - chat, calls and a shared canvas</title>
+<meta name="description" content="slim-m is a group chat with voice channels, screen sharing and a canvas the whole call can draw on. It's free, and you can run the server yourself.">
+<link rel="canonical" href="https://slim-m.space/">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2226" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="slim-m">
+<meta property="og:url" content="https://slim-m.space/">
+<meta property="og:title" content="slim-m - chat, calls and a shared canvas">
+<meta property="og:description" content="A group chat with voice channels, screen sharing and a canvas the whole call can draw on. You can run the server yourself.">
+<meta property="og:image" content="https://slim-m.space/home/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The slim-m mark beside a call in the app, where a game level is sketched on the shared canvas.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/home/img/icon-180.png">
+<link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/home/base.css">
+<link rel="stylesheet" href="/home/home.css">
+<link rel="stylesheet" href="/home/wide.css" media="(min-width: 64rem)">
+<script src="/home/os.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+<div class="wrap">
+<a class="brand" href="/">
+<svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
+slim-m</a>
+<a class="open" href="/app/">Open in browser</a>
+<nav aria-label="Page">
+<a href="#get">Get the app</a>
+<a href="#host">Host your own</a>
+<a href="https://github.com/Slim-m-org/slim-m">Source</a>
+</nav>
+</div>
+</header>
+
+<main id="main">
+<section class="hero">
+<div class="mark" aria-hidden="true">
+<span class="person">T</span><span class="person">M</span><span class="person">P</span>
+<span class="thing"><svg viewBox="0 0 540 540">
+<path pathLength="1" d="M160 153C199 169 341 169 380 153C427 135 458 165 470 220C484 282 498 333 480 369C462 404 419 392 390 351C374 326 352 310 313 309"/>
+<path pathLength="1" d="M160 153C113 135 82 165 70 220C56 282 42 333 60 369C78 404 121 392 150 351C166 326 188 310 313 309"/>
+<path pathLength="1" d="M174 200L175 267"/>
+<path pathLength="1" d="M140 234L209 233"/>
+<path pathLength="1" d="M328 253a15 15 0 1 0 31 0a15 15 0 1 0 -31 0M371 214a15 15 0 1 0 31 0a15 15 0 1 0 -31 0"/>
+</svg></span>
+</div>
+<div class="wrap">
+<div class="pitch">
+<h1>Chat, calls and a shared canvas for your group</h1>
+<p class="lead">slim-m is basically a group chat with voice channels. You can share your screen in a call, and there's a canvas next to it that everyone can draw on. You can also run the server yourself.</p>
+<div class="actions">
+<a class="btn own windows" href="/get/windows"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
+<a class="btn own macos" href="/get/macos"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download for Mac</a>
+<a class="btn own linux" href="/get/linux"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download for Linux</a>
+<a class="btn own android" href="/get/android"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download for Android</a>
+<a class="btn own ios" href="https://apps.apple.com/app/id6794496135"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Get it on the App Store</a>
+<a class="btn web" href="/app/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg>Open in browser</a>
+</div>
+<ul class="systems">
+<li class="get"><span>Or get the app for</span></li>
+<li class="also"><span>Also for</span></li>
+<li class="windows"><a href="/get/windows">Windows</a></li>
+<li class="macos"><a href="/get/macos">Mac</a></li>
+<li class="linux"><a href="/get/linux">Linux</a></li>
+<li class="android"><a href="/get/android">Android</a></li>
+<li class="ios"><a href="https://apps.apple.com/app/id6794496135">iPhone and iPad</a></li>
+</ul>
+</div>
+<div class="shot main">
+<picture>
+<source media="(min-width: 40rem) and (prefers-color-scheme: dark)" type="image/webp" width="1280" height="800" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/canvas-wide-dark-1280.webp 1280w, /home/img/canvas-wide-dark-1600.webp 1600w, /home/img/canvas-wide-dark-2560.webp 2560w">
+<source media="(min-width: 40rem)" type="image/webp" width="1280" height="800" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/canvas-wide-light-1280.webp 1280w, /home/img/canvas-wide-light-1600.webp 1600w, /home/img/canvas-wide-light-2560.webp 2560w">
+<source media="(prefers-color-scheme: dark)" type="image/webp" width="390" height="760" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/canvas-phone-dark-780.webp 780w, /home/img/canvas-phone-dark-1170.webp 1170w">
+<source type="image/webp" width="390" height="760" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/canvas-phone-light-780.webp 780w, /home/img/canvas-phone-light-1170.webp 1170w">
+<img src="/home/img/canvas-wide.png" width="1280" height="800" alt="A call in slim-m with its canvas open. Three people are in the voice channel called workshop. On the canvas there's a sketch of a game level, where a teapot has to jump over a gap, with notes beside it. Somebody's shared screen shows the same level in the running game.">
+</picture>
+</div>
+</div>
+</section>
+
+<section class="parts">
+<div class="wrap split">
+<div>
+<h2>What you can do in it</h2>
+<ul>
+<li>
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
+<div><h3>Text channels</h3>
+<p>You write in channels, threads and direct messages. You can reply, react, pin things and start a poll, and search finds the old stuff again.</p></div>
+</li>
+<li>
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>
+<div><h3>Voice channels</h3>
+<p>You click one and you're in the call. The channel list shows who's already in there, so you kind of know before you join.</p></div>
+</li>
+<li>
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 10 3-3 3 3M12 13V7M12 17v4M8 21h8"/><rect width="20" height="14" x="2" y="3" rx="2"/></svg>
+<div><h3>Screen sharing</h3>
+<p>You share your screen in the call, and more than one person can do it at the same time. Cameras work too.</p></div>
+</li>
+<li>
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13M8 6l2-2M18 16l2-2M17 11l4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/></svg>
+<div><h3>The Voice Canvas</h3>
+<p>It's like a whiteboard the whole call stands around. You draw on it, leave notes and drop in pictures, and the shared screens sit on it as tiles you can move. What you put there is still there after the call.</p></div>
+</li>
+</ul>
+</div>
+<div class="shot">
+<picture>
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 25rem) 22rem, 92vw" srcset="/home/img/chat-phone-dark-780.webp 780w, /home/img/chat-phone-dark-1170.webp 1170w">
+<source type="image/webp" sizes="(min-width: 25rem) 22rem, 92vw" srcset="/home/img/chat-phone-light-780.webp 780w, /home/img/chat-phone-light-1170.webp 1170w">
+<img src="/home/img/chat-phone.png" width="390" height="844" loading="lazy" alt="A text channel in slim-m on a phone. A few friends talk about the game they're making, with a reaction, a reply, a block of test results and a poll about when to play it.">
+</picture>
+</div>
+</div>
+</section>
+
+<section class="getting" id="get">
+<div class="wrap split">
+<div>
+<h2>Get the app</h2>
+<p>Each community is called a Space, and it runs on its own server. So besides the app you need a Space to join.</p>
+<p>If you don't have one yet, you can look around in the official Space. It's open to anyone, you don't need an invite, and it runs <a href="/app/">in the browser</a> or in the app under "Join the official Space".</p>
+<p>For any other Space, whoever runs it usually sends you an invite link. With the app installed you open it, and the address and the code are pretty much filled in for you. If you only got the address and a code, you type them in yourself.</p>
+<p>If something's in the way while installing, the <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/INSTALL.md">install notes</a> go through every system.</p>
+</div>
+<ul class="files">
+<li><a href="/app/">Open in browser</a><span>Nothing to install, it works on a phone too. It opens the official Space, for another one you usually need the app.</span></li>
+<li><a href="/get/windows">Download for Windows</a><span>An installer, it doesn't need admin rights.</span></li>
+<li><a href="/get/macos">Download for Mac</a><span>A zip with the app in it. macOS blocks it the first time, the install notes say how to open it.</span></li>
+<li><a href="/get/linux">Download for Linux</a><span>A page with a flatpak, an rpm and a tarball.</span></li>
+<li><a href="/get/android">Download for Android</a><span>An apk that fits nearly every phone.</span></li>
+<li><a href="https://apps.apple.com/app/id6794496135">Get it on the App Store</a><span>For iPhone and iPad.</span></li>
+</ul>
+</div>
+</section>
+
+<section class="host" id="host">
+<div class="wrap split">
+<div>
+<h2>Run your own Space</h2>
+<p>You need a machine that stays on with docker and docker compose on it, a domain name that points at it, and ports 80 and 443 reachable from outside. The database is part of the server and the certificate is fetched for you, so there's not much else to set up.</p>
+<p>Once it's up, you install the app and connect to your address. The first account to register becomes the admin, so do that before you tell anyone where it is.</p>
+<p>That gets you text chat. Voice and screen sharing are a second compose file, they need one more domain name and some more open ports, and you can add them whenever you want.</p>
+<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md">self-hosting guide</a> has all of it, also what to do if you can't open ports at home.</p>
+</div>
+<pre class="commands" tabindex="0" role="region" aria-label="Commands to start a server"><code>git clone https://github.com/Slim-m-org/slim-m.git
+cd slim-m
+cp deploy/.env.example .env
+<span class="say"># in .env, fill in these three:
+# SLIMM_API_DOMAIN, ACME_EMAIL,
+# and SLIMM_VERSION, the number
+# after the newest server-v on
+# the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a></span>
+docker compose up -d</code></pre>
+</div>
+</section>
+
+<section class="know">
+<div class="wrap">
+<h2>Good to know before you start</h2>
+<div class="notes">
+<div class="note amber"><h3>It's not end-to-end encrypted</h3>
+<p>Messages are encrypted on the way to the server, but whoever runs that server can read what's on it. So it's more about trusting the person who runs your Space, or being that person.</p></div>
+<div class="note green"><h3>It's free for noncommercial use</h3>
+<p>The <a href="https://github.com/Slim-m-org/slim-m">source is available</a> under the PolyForm Noncommercial license. You can read it, change it and run it for your group, you just can't sell it or use it commercially without asking first.</p></div>
+<div class="note blue"><h3>No ads, no tracking</h3>
+<p>There are none in the app, and this page has none built in either.</p></div>
+<div class="note coral"><h3>Made by a small team of one</h3>
+<p>If something's broken, you can <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a> for it.</p></div>
+</div>
+</div>
+</section>
+</main>
+
+<footer>
+<div class="wrap">
+<ul>
+<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
+<li><a href="/support">Support</a></li>
+<li><a href="/privacy">Privacy</a></li>
+</ul>
+</div>
+</footer>
+
+<svg width="0" height="0" aria-hidden="true" class="defs"><defs>
+<g id="i-download"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></g>
+<g id="i-globe"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></g>
+</defs></svg>
+</body>
+</html>

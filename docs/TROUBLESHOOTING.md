@@ -74,6 +74,13 @@ Check:
 Fix: use the `slim-m-web` image, which fetches both files at build time and serves them (`docker/web.Dockerfile`).
 If you build the web client yourself, run `tool/fetch_web_assets.sh` and remove `build/web` before building, because `flutter build web` does not copy a file that appears in `web/` later.
 
+## The web client says another slim-m tab is using the saved channels
+
+Cause: a tab that was open before an update still runs the older version, and the two cannot share the browser's local database.
+Rarely, one of the tabs could not load the shared `drift_worker.js`, so it needs the database to itself.
+Fix: close the other slim-m tabs and the installed web app, then reload the one you want to keep.
+Nothing is deleted; drafts and unsent messages stay in the database.
+
 ## Push notifications do not arrive
 
 Cause, most likely: the server has no relay configured.
@@ -117,7 +124,7 @@ Start with how the client was installed; [INSTALL.md](INSTALL.md#updates-and-uni
   Install through `install.cmd` (Windows) or `install.sh` (Linux tarball) to get a self-updating layout.
 - Windows shows "Windows protected your PC": the build is unsigned.
   Choose **More info**, then **Run anyway**.
-- macOS refuses to open the app: clear the quarantine flag with `xattr -d com.apple.quarantine <path to slim-m.app>`, or right-click and choose Open.
+- macOS refuses to open the app: allow it under System Settings, Privacy & Security, Open Anyway, or clear the quarantine flag with `xattr -d com.apple.quarantine <path to slim-m.app>`.
   The self-update on macOS has never run on a real Mac, so treat it as unconfirmed.
 - A client reports it is too old: the server has a minimum version set (`SLIMM_MIN_CLIENT_VERSION`).
   Unset it, or have the member update.

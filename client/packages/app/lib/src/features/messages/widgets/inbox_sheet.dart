@@ -19,9 +19,12 @@ import '../../channels/widgets/channel_label.dart';
 import '../../channels/widgets/conversation_glyph.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../members/providers/user_profiles.dart';
-import '../../members/widgets/user_avatar.dart';
 import '../../settings/providers/display_density.dart';
+import '../providers/message_extras.dart';
+import '../providers/posted_as.dart';
 import '../providers/inbox.dart';
+import '../providers/repost_checker.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'mark_read_action.dart';
 import 'message_jump.dart';
@@ -74,6 +77,7 @@ class _InboxSheetState extends ConsumerState<_InboxSheet>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(inboxRepostCheckProvider);
     final inbox = ref.watch(inboxProvider);
     final entries = inbox.valueOrNull ?? const <InboxEntry>[];
     return SafeArea(
@@ -187,21 +191,22 @@ class InboxRow extends ConsumerWidget {
         (m) => authorResolution(m, message?.authorId ?? ''),
       ),
     );
-    final author = authorLabelResolved(
+    final author = shownAuthor(
       authorId: message?.authorId,
       cachedDisplayName: message?.authorDisplayName,
       resolution: resolution,
+      posted: ref.watch(
+        messageExtrasProvider.select(
+          (extras) => extras[message?.id]?.posted ?? postedAsNobody,
+        ),
+      ),
     );
     return ListTile(
       dense: density == AppDensity.compact,
       visualDensity: density.tileVisualDensity,
       onTap: () => _open(context, ref),
       leading: entry.mentioned && message != null
-          ? UserAvatar(
-              userId: message.authorId,
-              name: author,
-              size: density.listAvatarSize,
-            )
+          ? AuthorAvatar(author: author, size: density.listAvatarSize)
           : ConversationGlyph(
               channel: entry.channel,
               size: density.listAvatarSize,
@@ -213,8 +218,8 @@ class InboxRow extends ConsumerWidget {
             ),
       title: entry.mentioned && message != null
           ? AuthorNameLine(
-              name: author,
-              profile: resolution.profile,
+              name: author.name,
+              profile: author.profile,
               secondary: '·  $where',
             )
           : Text(where, maxLines: 1, overflow: TextOverflow.ellipsis),

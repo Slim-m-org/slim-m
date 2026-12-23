@@ -86,6 +86,28 @@ void main() {
     expect(document.edges.isAlive('e'), isTrue);
   });
 
+  test('a cancelled erase of an end brings its edges back with it', () {
+    final document = board();
+    document.edges.applyPlaced(edge('e', 'a', 'b'));
+    document.removeObject('a');
+    document.forgetRemoved(['a']);
+    document.applyPlaced(note('a', 0), overwrite: true);
+    expect(document.edges.applyPlaced(edge('e', 'a', 'b'), overwrite: true),
+        isNotNull);
+    expect(document.edges.isAlive('e'), isTrue);
+  });
+
+  test('a confirmed erase numbers the edges it took with the end', () {
+    final document = board();
+    document.edges.applyPlaced(edge('e', 'a', 'b'));
+    document.removeObject('a');
+    document.confirmRemoved(['a'], 20);
+    expect(document.edges.applyPlaced(edge('e', 'a', 'b'), snapshotSeq: 15),
+        isNull);
+    expect(document.edges.applyPlaced(edge('e', 'a', 'b'), snapshotSeq: 25),
+        isNotNull);
+  });
+
   test('a clear takes only the edges whose held end it cleared', () {
     final document = board();
     document.edges
@@ -161,6 +183,30 @@ void main() {
         document.edges
             .hitEdge(route.midpoint + const Offset(0, 9), zoom: 1, touch: true),
         'e');
+  });
+
+  test('a wide label on a straight line is pressed anywhere on the chip', () {
+    final document = board();
+    document.edges.applyPlaced(const CanvasEdgeInput(
+      id: 'e',
+      seq: 10,
+      zIndex: 10,
+      authorId: 'u1',
+      spec: CanvasEdgeSpec(
+          from: AttachedEnd('a'), to: AttachedEnd('b'), label: 'a long label'),
+      hull: Rect.fromLTWH(0, 0, 400, 50),
+    ));
+    final route = document.edges.routeOf(document.edges.liveEdge('e')!)!;
+    expect(route.start.dy, route.end.dy);
+    const chip = Size(120, 40);
+
+    final hit = document.edges.hitEdge(
+      route.midpoint + const Offset(0, 18),
+      zoom: 1,
+      labelSize: (_) => chip,
+    );
+
+    expect(hit, 'e');
   });
 
   test(

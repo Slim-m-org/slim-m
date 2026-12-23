@@ -44,13 +44,16 @@ class RailFailure {
 RailFailure localStoreRailFailure(Object error) => RailFailure(
   message: switch (error) {
     LocalDatabaseKeyUnavailable() =>
-      "This device's secure storage is locked, so the saved channels "
-          'cannot be read.',
+      'The key to the channels saved on this device is not available, so '
+          'they stay locked.',
     DatabaseEncryptionUnavailable() =>
       'This build cannot keep channels on this device.',
     DatabaseInUseElsewhere() =>
       'Another copy of slim-m is using the saved channels. Quit it, '
           'including from the system tray, then retry.',
+    DatabaseInUseByOtherTab() =>
+      'Another slim-m tab is using the saved channels. Close the other tabs, '
+          'then reload this one.',
     DatabaseUnopenable() =>
       'The saved channels could not be opened. Retry; if it keeps failing, '
           'they are cleared and downloaded again.',

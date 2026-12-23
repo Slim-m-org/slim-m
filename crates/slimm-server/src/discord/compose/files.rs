@@ -15,9 +15,11 @@ use serde::de::DeserializeOwned;
 use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
+use uuid::Uuid;
 
 use super::line_ends::LineEnds;
 use crate::discord::Discord;
+use crate::discord::cdn::file_id;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
 use crate::discord::native::dto::Attachment;
@@ -32,6 +34,8 @@ const PICTURES_MAX: usize = 9 * 1024 * 1024;
 const BODY_FIELD: &str = "payload_json";
 /// Room for the JSON and the lines between the parts, beside the files themselves.
 const FORM_EXTRA: u64 = 2 * 1024 * 1024;
+/// RFC 2046, 5.1.1.
+const BOUNDARY_MAX: usize = 70;
 const SPOILER: &str = "SPOILER_";
 
 /// Discord's own limit for the files of one message.
@@ -62,9 +66,91 @@ pub(crate) fn native_ids(files: &[Uploaded], spoilers: bool) -> Vec<&str> {
     ids.filter(|id| seen.insert(*id)).collect()
 }
 
-fn boundary(headers: &HeaderMap) -> Option<String> {
-    let kind = headers.get(CONTENT_TYPE)?.to_str().ok()?;
-    multer::parse_boundary(kind).ok()
+/// A file of the message at hand, as a bot may name it.
+pub(crate) struct OwnFile {
+    pub(super) name: String,
+    pub(super) hash: String,
+    /// Its number on a message that was sent already, which its address holds.
+    number: Option<Snowflake>,
+}
+
+impl OwnFile {
+    /// Its name asks for a cover wherever it is shown.
+    pub(super) fn is_spoiler(&self) -> bool {
+        self.name.starts_with(SPOILER)
+    }
+}
+
+/// The files a layout can show at a place of its own.
+#[derive(Default)]
+pub(crate) struct OwnFiles(Vec<OwnFile>);
+
+impl OwnFiles {
+    pub(super) fn uploaded(files: &[Uploaded]) -> Self {
+        let own = |file: &Uploaded| OwnFile {
+            name: as_sent(&file.stored.filename, file.spoiler),
+            hash: file.stored.id.clone(),
+            number: None,
+        };
+        Self(files.iter().map(own).collect())
+    }
+
+    /// `files` are the hash, name and spoiler mark of each file of `message`.
+    pub(crate) fn of_sent<'a>(
+        message: Uuid,
+        files: impl Iterator<Item = (&'a str, &'a str, bool)>,
+    ) -> Self {
+        let own = |(hash, name, spoiler): (&str, &str, bool)| OwnFile {
+            name: as_sent(name, spoiler),
+            hash: hash.to_owned(),
+            number: Some(file_id(message, hash)),
+        };
+        Self(files.map(own).collect())
+    }
+
+    pub(super) fn and(mut self, others: Self) -> Self {
+        self.0.extend(others.0);
+        self
+    }
+
+    /// The file at `address`: `attachment://` and its name, or the link a bot read for it.
+    pub(super) fn find(&self, address: &str) -> Option<&OwnFile> {
+        if let Some(name) = address.strip_prefix("attachment://") {
+            let bare = name.strip_prefix(SPOILER).unwrap_or(name);
+            let named = |file: &&OwnFile| {
+                file.name == name || file.name.strip_prefix(SPOILER).unwrap_or(&file.name) == bare
+            };
+            return self.0.iter().find(named);
+        }
+        let parts: Vec<&str> = address.split('/').collect();
+        let same = |file: &&OwnFile| {
+            let number = file.number.map(|number| number.to_string());
+            number.is_some_and(|number| parts.contains(&number.as_str()))
+        };
+        self.0.iter().find(same)
+    }
+
+    pub(super) fn ids(&self) -> Vec<String> {
+        self.0.iter().map(|file| file.hash.clone()).collect()
+    }
+}
+
+fn as_sent(name: &str, spoiler: bool) -> String {
+    match spoiler {
+        true => format!("{SPOILER}{name}"),
+        false => name.to_owned(),
+    }
+}
+
+/// What parts the form, or `None` when the body is no form.
+fn boundary(headers: &HeaderMap) -> Answer<Option<String>> {
+    let kind = headers
+        .get(CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok());
+    match kind.and_then(|kind| multer::parse_boundary(kind).ok()) {
+        Some(long) if long.len() > BOUNDARY_MAX => Err(broken_form(multer::Error::NoBoundary)),
+        boundary => Ok(boundary),
+    }
 }
 
 fn is_urlencoded(headers: &HeaderMap) -> bool {
@@ -94,7 +180,7 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
     (discord, native): (&Discord, &Native),
     channel: ChannelId,
 ) -> Answer<(T, Vec<Uploaded>)> {
-    let Some(boundary) = boundary(request.headers()) else {
+    let Some(boundary) = boundary(request.headers())? else {
         return Ok((read_plain(request).await?, Vec::new()));
     };
     // Every file is held to its own limit by the native upload; this bounds the form around them.
@@ -138,7 +224,7 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
 
 /// The body alone; whatever files came with it are read past.
 pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
-    let Some(boundary) = boundary(request.headers()) else {
+    let Some(boundary) = boundary(request.headers())? else {
         return read_plain(request).await;
     };
     let limits = SizeLimit::new().whole_stream(FORM_EXTRA);
@@ -157,9 +243,13 @@ pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -
 fn pieces(
     body: Body,
     boundary: &str,
-) -> impl Stream<Item = Result<Bytes, axum::Error>> + Send + 'static {
+) -> impl Stream<Item = std::io::Result<Bytes>> + Send + 'static {
     let mut ends = LineEnds::new(boundary);
-    one_at_a_time(body).map(move |piece| piece.map(|piece| ends.pass(piece)))
+    one_at_a_time(body).map(move |piece| {
+        let piece = piece.map_err(std::io::Error::other)?;
+        let too_much = |_| std::io::ErrorKind::InvalidData.into();
+        ends.pass(&piece).map_err(too_much)
+    })
 }
 
 /// The form's reader takes whatever is ready before it looks at any of it, so a fast sender

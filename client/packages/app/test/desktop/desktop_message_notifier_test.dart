@@ -72,6 +72,31 @@ void main() {
     await setup.dispose();
   });
 
+  test('a name a webhook chose is never shown as a member\'s', () async {
+    if (!isDesktopHost) return;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    final setup = await wireNotifier();
+    setup.events.add(
+      const api.MessageCreated(
+        api.Message(
+          id: 'm1',
+          channelId: 'group-1',
+          authorId: 'hook',
+          authorDisplayName: 'Bridge',
+          seq: 1,
+          content: 'hello',
+          createdAt: 0,
+          editedAt: null,
+          webhookUsername: 'Alice',
+          mentionsMe: true,
+        ),
+      ),
+    );
+    await settleNotifier(setup);
+    expect(setup.notifications.shown, ['Alice (Webhook) in #general: hello']);
+    await setup.dispose();
+  });
+
   test('backgrounded, another author: shows a named notification', () async {
     if (!isDesktopHost) return;
     binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);

@@ -3,6 +3,7 @@
 
 use super::event::Event;
 use crate::ids::UserId;
+use crate::store::Ballot;
 
 /// Each emoji with who reacted and when, as `ReactionsChanged` carries it.
 pub type Reactors = Vec<(String, Vec<(UserId, i64)>)>;
@@ -36,11 +37,11 @@ impl ReactionChange {
     }
 }
 
-/// One voter's ballot after a `PollVoted`: their positions, best first (one on an ordinary poll).
+/// One voter's ballot after a `PollVoted`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CastBallot {
     pub user_id: UserId,
-    pub ranking: Vec<i64>,
+    pub ballot: Ballot,
 }
 
 impl Event {

@@ -37,6 +37,31 @@ Color nudgeForContrast(Color color, Color surface, {double minRatio = 3}) {
   return hsl.withLightness(hi).toColor().withValues(alpha: color.a);
 }
 
+/// The most [tint] that can be laid over [base] while [text] still reads on it
+/// at [minRatio]. Works on the colours a screen gets, so a rounding step never
+/// falls short of the ratio.
+Color tintUnderText({
+  required Color base,
+  required Color tint,
+  required Color text,
+  double minRatio = 4.5,
+}) {
+  Color at(double share) => Color(Color.lerp(base, tint, share)!.toARGB32());
+  bool reads(double share) => contrastRatio(text, at(share)) >= minRatio;
+  if (reads(1)) return tint;
+  var lo = 0.0;
+  var hi = 1.0;
+  for (var i = 0; i < 16; i++) {
+    final mid = (lo + hi) / 2;
+    if (reads(mid)) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return at(lo);
+}
+
 /// The index of the colour in [palette] that looks closest to [color],
 /// compared in CIELAB so the match follows the eye rather than raw RGB.
 int nearestColourIndex(Color color, List<Color> palette) {

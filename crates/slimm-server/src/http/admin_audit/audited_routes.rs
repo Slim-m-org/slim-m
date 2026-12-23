@@ -187,6 +187,42 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         "bot.announce",
         Some("bot_id"),
     ),
+    route(
+        Method::POST,
+        "/bots/{bot_id}/avatar",
+        "bot.avatar",
+        Some("bot_id"),
+    ),
+    route(
+        Method::DELETE,
+        "/bots/{bot_id}/avatar",
+        "bot.avatar_remove",
+        Some("bot_id"),
+    ),
+    route(
+        Method::POST,
+        "/bots/{bot_id}/banner",
+        "bot.banner",
+        Some("bot_id"),
+    ),
+    route(
+        Method::DELETE,
+        "/bots/{bot_id}/banner",
+        "bot.banner_remove",
+        Some("bot_id"),
+    ),
+    route(
+        Method::POST,
+        "/webhooks/{webhook_id}/avatar",
+        "webhook.avatar",
+        Some("webhook_id"),
+    ),
+    route(
+        Method::DELETE,
+        "/webhooks/{webhook_id}/avatar",
+        "webhook.avatar_remove",
+        Some("webhook_id"),
+    ),
     route(Method::POST, "/channels", "channel.create", None),
     route(Method::PUT, "/channels/order", "channel.reorder", None),
     route(

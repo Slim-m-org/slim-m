@@ -13,6 +13,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/widgets/user_avatar.dart';
+import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../widgets/canvas_participant_menu.dart';
 import '../widgets/canvas_roster_avatar.dart';
@@ -139,7 +140,7 @@ class CanvasPeopleRows extends ConsumerWidget {
 }
 
 /// One person: avatar with the marks a list owes them, state in words, a follow toggle, and the call menu where there is one.
-class CanvasPersonRow extends StatelessWidget {
+class CanvasPersonRow extends ConsumerWidget {
   const CanvasPersonRow({
     super.key,
     required this.person,
@@ -152,17 +153,18 @@ class CanvasPersonRow extends StatelessWidget {
   final bool rootOverlay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final participant = person.participant;
-    if (participant == null) return _row(context, null);
+    if (participant == null) return _row(context, null, isBot: false);
+    final isBot = watchIsBot(ref, participant);
     return CanvasParticipantMenu(
       participant: participant,
       rootOverlay: rootOverlay,
-      builder: _row,
+      builder: (context, open) => _row(context, open, isBot: isBot),
     );
   }
 
-  Widget _row(BuildContext context, VoidCallback? open) {
+  Widget _row(BuildContext context, VoidCallback? open, {required bool isBot}) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final participant = person.participant;
     final session = this.session;
@@ -175,8 +177,11 @@ class CanvasPersonRow extends StatelessWidget {
         'Deafened'
       else if (participant?.isMuted ?? false)
         'Muted',
+      if (participant != null && botHears(participant, isBot: isBot))
+        kBotHearsLabel,
       if (followed) 'Following',
     ];
+    final spoken = [if (isBot) 'bot', ...state.map((s) => s.toLowerCase())];
     // A person in the call keeps the toggle; one who is only on the board needs a cursor to follow.
     final canFollow =
         session != null &&
@@ -185,7 +190,7 @@ class CanvasPersonRow extends StatelessWidget {
     return AppListRow(
       label: person.name,
       subtitle: state.isEmpty ? null : state.join(', '),
-      stateDescription: state.isEmpty ? null : state.join(', ').toLowerCase(),
+      stateDescription: spoken.isEmpty ? null : spoken.join(', '),
       leading: FollowRing(
         color: followed ? session?.followedColor ?? tokens.accentFill : null,
         child: participant == null
@@ -196,12 +201,23 @@ class CanvasPersonRow extends StatelessWidget {
               )
             : CanvasRosterAvatar(participant: participant),
       ),
-      trailing: open == null
+      trailing: open == null && !isBot
           ? null
-          : Icon(
-              AppIcons.moreVertical,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [
+                if (isBot)
+                  const ExcludeSemantics(
+                    child: AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+                  ),
+                if (open != null)
+                  Icon(
+                    AppIcons.moreVertical,
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
+                  ),
+              ],
             ),
       trailingExtra: canFollow
           ? CanvasFollowButton(
@@ -229,7 +245,7 @@ class CanvasFollowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppIconButton(
-    icon: AppIcons.followView,
+    icon: AppIcons.watch,
     active: following,
     semanticLabel: following ? 'Following $name, tap to stop' : 'Follow $name',
     tooltip: following ? 'Stop following $name' : 'Follow $name',

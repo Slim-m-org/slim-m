@@ -12,6 +12,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../external_link.dart';
 import '../../../providers/server_info.dart';
 import '../../members/widgets/linked_account_picture.dart';
+import '../../move_server/providers/move_server.dart';
+import '../../move_server/widgets/claim_code_sheet.dart';
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/providers.dart';
 import '../../../spotify/spotify_config.dart';
@@ -21,6 +23,7 @@ import '../providers/link_finish.dart';
 import '../providers/linked_accounts.dart';
 import 'link_code_sheet.dart';
 import 'settings_detail_row.dart';
+import 'settings_info_line.dart';
 import 'settings_refresh_button.dart';
 import 'spotify_connection_rows.dart';
 import 'steam_connection_rows.dart';
@@ -103,7 +106,8 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
     final spotifyShown = ref.watch(
       spotifyClientIdProvider.select((id) => id.isNotEmpty),
     );
-    if (!discordShown && !steamShown && !spotifyShown) {
+    final claimShown = ref.watch(claimCodesOfferedProvider);
+    if (!discordShown && !steamShown && !spotifyShown && !claimShown) {
       return const SizedBox.shrink();
     }
 
@@ -116,6 +120,7 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
       ),
       children: [
         if (discordShown) ..._discordRows(links, discord),
+        if (claimShown) const _ClaimRow(),
         if (steamShown) ...steamConnectionChildren(ref, steam),
         if (spotifyShown) ...spotifyConnectionChildren(ref),
       ],
@@ -194,6 +199,11 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
             onPressed: () => unawaited(showDiscordLinkCodeSheet(context)),
           ),
         ),
+      if (discord == null)
+        const SettingsInfoLine(
+          'Was this Space copied from Discord? Linking brings your old '
+          'messages.',
+        ),
       if (status is LinkFailed)
         SettingsCardBlock(
           children: [
@@ -207,6 +217,24 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
         ),
     ];
   }
+}
+
+/// For whoever cannot link the Discord account their old messages belong to.
+class _ClaimRow extends StatelessWidget {
+  const _ClaimRow();
+
+  @override
+  Widget build(BuildContext context) => SettingsDetailRow(
+    icon: AppIcons.resetCode,
+    title: 'Claim an old account',
+    detail: 'Messages copied from Discord, with a code instead of linking.',
+    trailing: AppButton(
+      label: 'Enter code',
+      semanticLabel: 'Enter a claim code',
+      size: AppButtonSize.sm,
+      onPressed: () => unawaited(showClaimAccountSheet(context)),
+    ),
+  );
 }
 
 /// The display name beside the username when there is one.

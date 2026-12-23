@@ -22,6 +22,7 @@ Future<void> _pump(WidgetTester tester, Size size) async {
         AppTokens.dark,
       ).copyWith(platform: TargetPlatform.android),
       builder: (context, child) => OnScreenKeyboardWatch(child: child!),
+      navigatorObservers: [HiddenKeyboardObserver()],
       home: Builder(
         builder: (context) => Scaffold(
           body: Column(

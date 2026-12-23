@@ -93,3 +93,11 @@ No content scanning or storage of page bodies beyond the extracted metadata and 
 - Confirm server-side unfurl at all, versus leaving links as plain clickable text (the status quo).
 - Confirm proxying the preview image through the server (privacy, matches GIFs, more work and storage) versus text-only cards with no image.
 - Whether unfurl should be an operator toggle (like GIF search is `SLIMM_GIF_PROVIDER`-gated) or always on.
+
+## Addendum (2026-12-22): invite cards
+
+An invite card is fetched by the reader's own app rather than by the server, so it follows its own rule.
+It loads by itself only for this deployment and for servers the app holds a signed-in account on.
+Previews of other servers load on tap: the card shows the host name and a "Show invite" button, and nothing, the icon included, is requested before it is pressed.
+A tap is remembered until the app closes or the person signs out, and is not stored.
+Hiding link previews, and removing them from a message, hide invite cards too.

@@ -2,6 +2,8 @@
 //! Keeps what a member on a call may publish at the SFU in step with their Speak and Use Canvas
 //! rights. A token fixes both when it is minted, so a change after that has to be pushed.
 
+use axum::http::StatusCode;
+
 use super::super::AppState;
 use super::super::error::ApiError;
 use crate::ids::{ChannelId, UserId};
@@ -35,6 +37,23 @@ pub(in crate::http) async fn push_for_renewed_token(
 ) {
     let grants = grantable(state, user_id, channel_id, held).await;
     push(state, user_id, channel_id, grants).await;
+}
+
+/// What a member may do in a call right now, or `None` when they may not be in it at all.
+/// For the voice bridge, which stops a bot's sound itself and does not wait for the SFU.
+pub(crate) async fn standing(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+) -> anyhow::Result<Option<Grants>> {
+    let held = state
+        .store
+        .permissions_in_channel(user_id, channel_id)
+        .await?;
+    if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
+        return Ok(None);
+    }
+    Ok(Some(grantable(state, user_id, channel_id, held).await))
 }
 
 /// What a token for this call would carry: no draw grant on a closed board, no Speak in the AFK room.
@@ -108,13 +127,20 @@ pub(in crate::http) async fn refuse_in_afk(
     }
 }
 
+/// The code lets an app say who muted them, and not that a right is missing.
+const MUTED: ApiError = ApiError::Coded {
+    status: StatusCode::FORBIDDEN,
+    message: "a moderator muted you in calls",
+    code: "voice_muted",
+};
+
 /// Refuses a line or a clip from somebody a moderator muted in calls.
 pub(in crate::http) async fn refuse_if_muted(
     state: &AppState,
     user_id: UserId,
 ) -> Result<(), ApiError> {
     match state.store.voice_silence(user_id).await?.muted {
-        true => Err(ApiError::ForbiddenBecause("a moderator muted you in calls")),
+        true => Err(MUTED),
         false => Ok(()),
     }
 }

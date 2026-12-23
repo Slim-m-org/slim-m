@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Opening a file the app has just saved, or the folder it went to.
 ///
-/// [launchUrl] runs whatever a path points at, so a downloaded program must
-/// never be opened from one click: those only get "Show in folder".
+/// [launchUrl] runs whatever a path points at, so only a file known to just
+/// display is opened from one click: the rest only get "Show in folder".
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,47 +16,55 @@ final savedFileLauncherProvider = Provider<ExternalUrlLauncher>(
       (url, {mode = LaunchMode.platformDefault}) => launchUrl(url, mode: mode),
 );
 
-/// Extensions that run code or install something when opened.
-const _runnableExtensions = {
-  'exe',
-  'msi',
-  'bat',
-  'cmd',
-  'com',
-  'scr',
-  'ps1',
-  'vbs',
-  'vbe',
-  'js',
-  'jse',
-  'wsf',
-  'jar',
-  'sh',
-  'app',
-  'command',
-  'desktop',
-  'lnk',
-  'appimage',
-  'dmg',
-  'pkg',
-  'deb',
-  'rpm',
-  'apk',
-  'reg',
-  'hta',
-  'cpl',
-  'run',
-  'bin',
-  'py',
-  'pl',
+/// Extensions of files that only display: pictures, sound, video, text and documents without macros.
+/// Everything else, a program or a type this list has never heard of, only gets "Show in folder".
+const _passiveExtensions = {
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'heic',
+  'heif',
+  'avif',
+  'tif',
+  'tiff',
+  'mp3',
+  'wav',
+  'ogg',
+  'oga',
+  'opus',
+  'flac',
+  'm4a',
+  'aac',
+  'mp4',
+  'm4v',
+  'mov',
+  'webm',
+  'mkv',
+  'avi',
+  'ogv',
+  'pdf',
+  'txt',
+  'md',
+  'rtf',
+  'csv',
+  'log',
+  'docx',
+  'xlsx',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
 };
 
-/// Whether opening [path] from one tap is safe: anything that could run is not.
+/// Whether opening [path] from one tap is safe: only a type known to just display is.
 bool safeToOpenSaved(String path) {
   final name = path.split(RegExp(r'[\\/]')).last;
   final dot = name.lastIndexOf('.');
   if (dot <= 0) return false;
-  return !_runnableExtensions.contains(name.substring(dot + 1).toLowerCase());
+  return _passiveExtensions.contains(name.substring(dot + 1).toLowerCase());
 }
 
 /// The folder [path] sits in, as the platform writes it.

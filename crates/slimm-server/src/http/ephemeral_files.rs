@@ -120,11 +120,15 @@ async fn may_attach(state: &AppState, bot: UserId, channel: ChannelId) -> Result
 }
 
 /// A message has a quarter of an hour, which every edit gives it anew, and its files with it.
-/// Answers whether they are all still there.
-pub(super) async fn keep(state: &AppState, bot: UserId, own: &[String]) -> anyhow::Result<bool> {
+/// Answers until when, and whether they are all still there.
+pub(super) async fn keep(
+    state: &AppState,
+    bot: UserId,
+    own: &[String],
+) -> anyhow::Result<(i64, bool)> {
     let (until, mut all) = (now_ms() + INTERACTION_WINDOW_MS, true);
     for sha256 in own.iter().filter_map(|id| from_hex(id)) {
         all &= state.store.keep_private_file(&sha256, bot, until).await?;
     }
-    Ok(all)
+    Ok((until, all))
 }

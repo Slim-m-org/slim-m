@@ -20,6 +20,7 @@ use slimm_server::auth::Auth;
 use slimm_server::call_audio::CallAudio;
 use slimm_server::code_runner::CodeRunner;
 use slimm_server::http::dock::Dock;
+use slimm_server::http::get_app::ClientDownloads;
 use slimm_server::http::gifs::GifSearch;
 use slimm_server::http::link_preview::LinkPreviews;
 use slimm_server::http::{self, AppState};
@@ -58,6 +59,7 @@ impl StateBuilder {
     setter!(code_runner, CodeRunner);
     setter!(call_audio, CallAudio);
     setter!(tts, TtsService);
+    setter!(client_downloads, ClientDownloads);
 
     pub fn build(self) -> AppState {
         self.0
@@ -84,6 +86,7 @@ pub fn builder(store: Store) -> StateBuilder {
         call_audio: CallAudio::disabled(),
         tts: TtsService::disabled(),
         discord_imports: slimm_server::discord::import::Imports::nowhere(),
+        client_downloads: ClientDownloads::disabled(),
     })
 }
 
@@ -309,4 +312,24 @@ impl TestApp {
         assert!(status.is_success(), "create role: {status} {body}");
         body["id"].as_str().unwrap().to_owned()
     }
+}
+
+/// Runs `work` against a removal of `user_id` that another connection has begun and commits.
+#[allow(dead_code)]
+pub async fn while_removed<T>(
+    pool: &sqlx::SqlitePool,
+    user_id: UserId,
+    work: impl Future<Output = T>,
+) -> T {
+    let mut removal = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    sqlx::query("INSERT INTO space_removals (user_id, removed_at) VALUES (?, 1)")
+        .bind(user_id)
+        .execute(&mut *removal)
+        .await
+        .unwrap();
+    let commit = async {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        removal.commit().await.unwrap();
+    };
+    tokio::join!(work, commit).0
 }

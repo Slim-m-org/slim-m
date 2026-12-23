@@ -7,6 +7,7 @@
 //! costs one copy. See `migrations/0016_custom_emoji.sql` for why the name and
 //! its uniqueness are the only things this table adds.
 
+use super::bot_emoji::is_native_name;
 use super::reaction_moves::{is_being_left, order_rename};
 use super::{BotEmoji, Store, now_ms};
 use crate::ids::{EmojiId, UserId};
@@ -322,7 +323,11 @@ impl Store {
 }
 
 /// Whether another emoji has this name, or had it until just now and its reactions still do.
+/// Those of bots are kept from the Space for good.
 async fn is_taken(conn: &mut sqlx::SqliteConnection, name: &str) -> Result<bool, sqlx::Error> {
+    if is_native_name(name) {
+        return Ok(true);
+    }
     let held = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE name = ?", name)
         .fetch_one(&mut *conn)
         .await?;

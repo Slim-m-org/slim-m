@@ -41,8 +41,9 @@ class VoiceSelfToggles {
         : micRefusalError(want ? 'unmute' : 'mute', _devices.micFailure);
     final current = _access.state;
     _access.state = current.copyWith(
+      // A revoke can land between the session's answer and this line.
       microphoneEnabled: got
-          ? want
+          ? want && current.canPublish
           : (queued ? before : current.microphoneEnabled),
       error: error,
       clearError: error == null,

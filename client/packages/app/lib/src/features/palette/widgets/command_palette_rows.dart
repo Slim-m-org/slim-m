@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../messages/providers/message_search.dart'
     show matchedAttachmentName, matchedVoiceTranscript;
 import '../../messages/providers/message_search_query.dart';
+import '../../messages/providers/posted_as.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -375,6 +376,7 @@ class PaletteMessageMeta extends StatelessWidget {
         PaletteMessageAuthor(
           authorId: message.authorId,
           cachedDisplayName: message.authorDisplayName,
+          posted: postedAsOf(message),
           style: style,
         ),
         Flexible(

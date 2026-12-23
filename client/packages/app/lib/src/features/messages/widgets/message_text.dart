@@ -31,6 +31,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
+import '../../../hidden_characters.dart';
 import '../../../message_link.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
@@ -43,6 +44,7 @@ import 'message_inline.dart';
 import 'message_markdown_blocks.dart';
 import 'message_parse_cache.dart';
 import 'message_text_spans.dart';
+import '../providers/author_is_bot.dart';
 
 export 'message_text_spans.dart' show ChannelMentionChip, inlineTextSpans;
 
@@ -64,12 +66,17 @@ class MessageBody extends StatelessWidget {
     this.trailing,
     this.runnable = true,
     this.style = AppText.body,
+    this.maskedLinks = false,
   });
 
   final String content;
 
   /// Size and weight of running text; a heading keeps its own.
   final TextStyle style;
+
+  /// Whether `[words](address)` is a link: only in what a bot or webhook wrote
+  /// or what was copied from elsewhere, see [writesMaskedLinksProvider].
+  final bool maskedLinks;
 
   /// False where the body is only shown, so a fenced block offers no Run.
   final bool runnable;
@@ -128,7 +135,10 @@ class MessageBody extends StatelessWidget {
           t,
         )!;
 
-        final widgets = _blockWidgets(baseColor);
+        final widgets = _blockWidgets((
+          text: baseColor,
+          quiet: tokens.textSecondary,
+        ));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,7 +158,7 @@ class MessageBody extends StatelessWidget {
         : body;
   }
 
-  List<Widget> _blockWidgets(Color baseColor) {
+  List<Widget> _blockWidgets(_Inks inks) {
     final blocks = cachedMessageBlocks(content);
     final widgets = <Widget>[];
     // Counts only fenced blocks, so a block's index (the shared-run key) is stable regardless of the text around it.
@@ -157,7 +167,7 @@ class MessageBody extends StatelessWidget {
     for (final block in blocks) {
       switch (block) {
         case TextBlock():
-          final texts = _textWidgets(block, baseColor, blocks.last);
+          final texts = _textWidgets(block, inks, blocks.last);
           trailed = trailed || texts.carriesTrailing;
           widgets.addAll(texts.widgets);
         case CodeBlock(:final language, :final code):
@@ -180,7 +190,7 @@ class MessageBody extends StatelessWidget {
 
   ({List<Widget> widgets, bool carriesTrailing}) _textWidgets(
     TextBlock block,
-    Color color,
+    _Inks inks,
     MessageBlock lastBlock,
   ) {
     final mds = cachedMarkdownBlocks(block.text);
@@ -193,7 +203,8 @@ class MessageBody extends StatelessWidget {
             knownUsernames: knownUsernames,
             knownRoleNames: knownRoleNames,
             customEmoji: customEmoji,
-            color: color,
+            maskedLinks: maskedLinks,
+            inks: inks,
             style: style,
             trailing: endsMessage && identical(md, mds.last) ? trailing : null,
           ),
@@ -203,8 +214,43 @@ class MessageBody extends StatelessWidget {
   }
 }
 
+/// One line of a bot's own card, such as the name of a field: inline markdown
+/// as in a [MessageBody], but no headings or lists.
+class MessageLine extends StatelessWidget {
+  const MessageLine(
+    this.text, {
+    super.key,
+    required this.knownUsernames,
+    required this.knownRoleNames,
+    required this.customEmoji,
+    required this.style,
+    required this.color,
+  });
+
+  final String text;
+  final Set<String> knownUsernames;
+  final Set<String> knownRoleNames;
+  final Map<String, String> customEmoji;
+  final TextStyle style;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => _MessageTextRun(
+    text: drawableText(text),
+    knownUsernames: knownUsernames,
+    knownRoleNames: knownRoleNames,
+    customEmoji: customEmoji,
+    maskedLinks: true,
+    color: color,
+    baseStyle: style,
+  );
+}
+
 /// A sub-grid optical gap above a trailing note that has to sit on its own line.
 const _trailingLineInset = EdgeInsets.only(top: 2);
+
+/// Running text, and the small text under it.
+typedef _Inks = ({Color text, Color quiet});
 
 /// Picks the type step and rendering shell for one [MarkdownBlock], then
 /// hands its text to [_MessageTextRun] for inline parsing. Only headings
@@ -215,10 +261,12 @@ Widget _buildMarkdownBlock(
   required Set<String> knownUsernames,
   required Set<String> knownRoleNames,
   required Map<String, String> customEmoji,
-  required Color color,
+  required bool maskedLinks,
+  required _Inks inks,
   required TextStyle style,
   Widget? trailing,
 }) {
+  final color = inks.text;
   switch (block) {
     // Only a note's splitter yields a fence; a message's own fences were taken out before this.
     case ParagraphBlock(:final text) || FenceBlock(:final text):
@@ -227,8 +275,20 @@ Widget _buildMarkdownBlock(
         knownUsernames: knownUsernames,
         knownRoleNames: knownRoleNames,
         customEmoji: customEmoji,
+        maskedLinks: maskedLinks,
         color: color,
         baseStyle: style,
+        trailing: trailing,
+      );
+    case SmallTextBlock(:final text):
+      return _MessageTextRun(
+        text: text,
+        knownUsernames: knownUsernames,
+        knownRoleNames: knownRoleNames,
+        customEmoji: customEmoji,
+        maskedLinks: maskedLinks,
+        color: inks.quiet,
+        baseStyle: AppText.caption,
         trailing: trailing,
       );
     case HeadingBlock(:final level, :final text):
@@ -242,6 +302,7 @@ Widget _buildMarkdownBlock(
         knownUsernames: knownUsernames,
         knownRoleNames: knownRoleNames,
         customEmoji: customEmoji,
+        maskedLinks: maskedLinks,
         color: color,
         baseStyle: headingStyle,
         trailing: trailing,
@@ -253,6 +314,7 @@ Widget _buildMarkdownBlock(
           knownUsernames: knownUsernames,
           knownRoleNames: knownRoleNames,
           customEmoji: customEmoji,
+          maskedLinks: maskedLinks,
           color: color,
           baseStyle: style,
           trailing: trailing,
@@ -261,6 +323,7 @@ Widget _buildMarkdownBlock(
     case ListBlock(:final items):
       return MarkdownList(
         items: items,
+        style: style,
         children: [
           for (final item in items)
             _MessageTextRun(
@@ -268,6 +331,7 @@ Widget _buildMarkdownBlock(
               knownUsernames: knownUsernames,
               knownRoleNames: knownRoleNames,
               customEmoji: customEmoji,
+              maskedLinks: maskedLinks,
               color: color,
               baseStyle: style,
               trailing: identical(item, items.last) ? trailing : null,
@@ -287,11 +351,13 @@ class _MessageTextRun extends ConsumerStatefulWidget {
     required this.knownRoleNames,
     required this.customEmoji,
     required this.color,
+    this.maskedLinks = false,
     this.baseStyle = AppText.body,
     this.trailing,
   });
 
   final Widget? trailing;
+  final bool maskedLinks;
   final String text;
   final Set<String> knownUsernames;
   final Set<String> knownRoleNames;
@@ -402,7 +468,7 @@ class _MessageTextRunState extends ConsumerState<_MessageTextRun> {
         style: style,
         children: [
           ...buildSpans(
-            cachedInline(widget.text),
+            cachedInline(widget.text, maskedLinks: widget.maskedLinks),
             InlineContext(
               knownUsernames: widget.knownUsernames,
               knownRoleNames: widget.knownRoleNames,

@@ -74,6 +74,7 @@ void main() {
               controller: controller,
               channelName: 'general',
               onSend: (_) async {},
+              onTakeLine: (_) => (_) async {},
               replyingTo: null,
               onCancelReply: () {},
             ),

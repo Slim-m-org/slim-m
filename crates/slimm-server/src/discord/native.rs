@@ -107,6 +107,12 @@ impl Native {
         discord.charge(self.as_bot.payer, class)
     }
 
+    /// Charges a slower budget beside the one that was just charged. The headers go on telling of
+    /// that one, since a library sends as fast as they allow.
+    pub(crate) fn charge_beside(&self, discord: &Discord, class: Class) -> Result<(), Fault> {
+        discord.charge(self.as_bot.payer, class)
+    }
+
     /// The same routes and checks without a charge, for what a translation has to look up.
     pub(crate) fn lookup(&self) -> Self {
         let mut free = self.clone();
@@ -115,9 +121,10 @@ impl Native {
     }
 
     /// The same bot, whose messages show `name` in place of its own.
-    pub(crate) fn under(&self, name: String) -> Self {
+    pub(crate) fn under(&self, name: String, picture: Option<String>) -> Self {
         let mut under = self.clone();
         under.sent_as.name = Some(name);
+        under.sent_as.picture = picture;
         under
     }
 

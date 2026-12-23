@@ -20,11 +20,15 @@ class MessageComponentsChanged extends ServerEvent {
     required this.channelId,
     required this.messageId,
     required this.components,
+    this.layout = const [],
   });
 
   final String channelId;
   final String messageId;
   final List<ComponentRow> components;
+
+  /// The layout they stand in now; empty when the message has none.
+  final List<LayoutPiece> layout;
 }
 
 /// A bot replaced or cleared the embeds on its message by editing it; the
@@ -196,4 +200,62 @@ class NewDeviceSignIn extends ServerEvent {
 
   /// Unix milliseconds.
   final int signedInAt;
+}
+
+/// A bot replaced its message menu entries or call controls; refetch the bot
+/// UI of any open channel, which applies that channel's own visibility.
+class BotUiChanged extends ServerEvent {
+  const BotUiChanged({required this.botUserId});
+
+  final String botUserId;
+}
+
+/// This account's read marker in a channel moved on some device (a read, or a message it sent there).
+/// Delivered only to the account's own sockets, so it clears a badge and is never a read receipt.
+/// [lastReadSeq] only moves forward, so a receiver applies it as a max.
+class ReadStateChanged extends ServerEvent {
+  const ReadStateChanged({
+    required this.channelId,
+    required this.lastReadSeq,
+    this.manuallyUnread = false,
+  });
+
+  final String channelId;
+  final int lastReadSeq;
+
+  /// Whether the channel is now marked unread by hand; false for a read and from an older server.
+  final bool manuallyUnread;
+}
+
+/// This account's override for a channel was set or cleared on some device, delivered only to its own sockets.
+/// A null [preference] means the channel follows the account default again.
+class NotificationOverrideChanged extends ServerEvent {
+  const NotificationOverrideChanged({
+    required this.channelId,
+    required this.preference,
+  });
+
+  final String channelId;
+  final NotificationPreference? preference;
+}
+
+/// This account's block list changed on some device; the list is read back from the server.
+class BlocksChanged extends ServerEvent {
+  const BlocksChanged();
+}
+
+/// This account's notification schedule, snooze, allow-lists or account default changed on some device.
+/// Delivered only to the account's own sockets; [scope] is `schedule` or `preference`.
+class AccountNotificationsChanged extends ServerEvent {
+  const AccountNotificationsChanged({required this.scope});
+
+  final String scope;
+}
+
+/// This account muted or unmuted a category on some device. Delivered only to the account's own sockets.
+class CategoryMuteChanged extends ServerEvent {
+  const CategoryMuteChanged({required this.categoryId, required this.muted});
+
+  final String categoryId;
+  final bool muted;
 }

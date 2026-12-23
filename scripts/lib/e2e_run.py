@@ -410,9 +410,10 @@ def scenarios(a, b, admin, member, room_id, server, secret):
         ("voice: a moderator moves a member to another call and they hear her there",
          lambda: e2e_voice_move.moving_a_member_takes_their_call_with_them(
              a, b, admin, room_id, member.me()["id"])),
-        ("voice: muting hands the capture back after the grace period",
-         lambda: e2e_voice_mic_release.muting_releases_the_capture_after_the_grace(
-             a, b, room_id)),
+        ("voice: muting hands the capture back after the grace period, and "
+         "losing Speak closes it until a press",
+         lambda: e2e_voice_mic_release.the_microphone_closes_and_reopens_as_asked(
+             a, b, admin, room_id, member.me()["id"])),
         ("voice: a share's own volume moves apart from the sharer's voice",
          lambda: e2e_voice_share.stream_volume_is_apart_from_the_voice(
              a, b, room_id, member.me()["id"])),

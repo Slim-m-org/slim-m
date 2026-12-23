@@ -48,17 +48,25 @@ class _Server {
   final requests = <String>[];
   final bodies = <Map<String, dynamic>>[];
   bool resolved = false;
+  final blocked = <String>[];
+
+  /// Holds back the answer to a write while set.
+  Completer<void>? hold;
   List<Map<String, dynamic>> comments = [
     _comment('k1', 'me', 'mine'),
     _comment('k2', 'ben', 'theirs'),
   ];
 
   Future<http.Response> handle(http.Request request) async {
+    if (request.url.path == '/blocks') {
+      return http.Response(jsonEncode(blocked), 200, headers: _json);
+    }
     requests.add('${request.method} ${request.url.path}');
     final write = request.method != 'GET';
     if (write && request.body.isNotEmpty) {
       bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
     }
+    if (write) await hold?.future;
     if (write && failWrites) {
       return http.Response(jsonEncode({'error': 'boom'}), 500, headers: _json);
     }
@@ -79,6 +87,17 @@ class _Server {
         );
         comments = [...comments, made];
         return http.Response(jsonEncode(made), 201, headers: _json);
+      case 'PATCH':
+        final edited = _comment(
+          request.url.pathSegments.last,
+          'me',
+          bodies.last['body'] as String,
+        );
+        comments = [
+          for (final c in comments)
+            if (c['id'] == edited['id']) edited else c,
+        ];
+        return http.Response(jsonEncode(edited), 200, headers: _json);
       case 'PUT':
         resolved = true;
         return http.Response('', 204);
@@ -178,6 +197,31 @@ String _typed(WidgetTester tester) =>
     tester.widget<AppInput>(_field).controller!.text;
 
 void main() {
+  testWidgets('a blocked member\'s comment is not shown', (tester) async {
+    final server = _Server()..blocked.add('ben');
+    await _open(tester, server);
+    await waitUntil(tester, () => find.text('mine').evaluate().isNotEmpty);
+
+    expect(find.text('mine'), findsOneWidget);
+    expect(find.text('theirs'), findsNothing);
+  });
+
+  testWidgets('a thread of only blocked comments says they are hidden', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..blocked.add('ben')
+      ..comments = [_comment('k2', 'ben', 'theirs')];
+    await _open(tester, server);
+    await waitUntil(
+      tester,
+      () => find.textContaining('you blocked').evaluate().isNotEmpty,
+    );
+
+    expect(find.text('No comments yet.'), findsNothing);
+    expect(find.text('theirs'), findsNothing);
+  });
+
   testWidgets('shows the thread, and lets you edit and delete only your own', (
     tester,
   ) async {
@@ -304,4 +348,88 @@ void main() {
       expect(_typed(tester), 'keep me');
     },
   );
+
+  testWidgets('a refused edit keeps the field open with the typed text', (
+    tester,
+  ) async {
+    final server = _Server(failWrites: true);
+    await _open(tester, server);
+    final mineRow = find.byKey(const ValueKey('canvas-comment-k1'));
+
+    await tester.tap(
+      find.descendant(of: mineRow, matching: find.byTooltip('Edit comment')),
+    );
+    await tester.pump();
+    final field = find.descendant(of: mineRow, matching: _field);
+    await tester.enterText(field, 'a better comment');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await waitUntil(tester, () => server.bodies.isNotEmpty);
+    await pumpFrames(tester, frames: 3);
+
+    expect(find.text('That did not go through. Try again.'), findsOneWidget);
+    expect(find.text('a better comment'), findsOneWidget);
+  });
+
+  testWidgets('cancelling an edit closes the field and keeps the comment', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _open(tester, server);
+    final mineRow = find.byKey(const ValueKey('canvas-comment-k1'));
+
+    await tester.tap(
+      find.descendant(of: mineRow, matching: find.byTooltip('Edit comment')),
+    );
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(of: mineRow, matching: _field),
+      'never sent',
+    );
+    await tester.tap(find.byTooltip('Cancel edit'));
+    await tester.pump();
+
+    expect(find.text('mine'), findsOneWidget);
+    expect(find.text('never sent'), findsNothing);
+    expect(server.bodies, isEmpty);
+  });
+
+  testWidgets('a reply to a cancelled edit leaves the next edit open', (
+    tester,
+  ) async {
+    final server = _Server()..hold = Completer<void>();
+    await _open(tester, server);
+    final mineRow = find.byKey(const ValueKey('canvas-comment-k1'));
+    final edit = find.descendant(
+      of: mineRow,
+      matching: find.byTooltip('Edit comment'),
+    );
+
+    await tester.tap(edit);
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(of: mineRow, matching: _field),
+      'first',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.tap(find.byTooltip('Cancel edit'));
+    await tester.pump();
+    await tester.tap(edit);
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(of: mineRow, matching: _field),
+      'second',
+    );
+
+    server.hold!.complete();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await pumpFrames(tester, frames: 10);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('second'), findsOneWidget);
+  });
 }

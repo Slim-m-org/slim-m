@@ -35,7 +35,7 @@ curl -sSL -o web/drift_worker.js \
   https://github.com/simolus3/drift/releases/download/drift-<version>/drift_worker.js
 ```
 
-Currently drift 2.35.0, sha256 `df0066e75363a9bed59a14eedbbded421c1f5910f8379812df164716aa2e6eed`.
+Currently drift 2.35.2, sha256 `191fc9db018d2bbecb1723e81118fcf2c5c094df8644c2fcba2ed51df061e90a`.
 
 Drift also exposes `WasmDatabase.workerMainForOpen`, so this file can be compiled from source with `dart compile js` instead of downloaded.
 The published artifact is used because it is what the drift documentation points at, and because compiling it locally adds a build step nothing else in this repo needs.
@@ -43,6 +43,7 @@ The published artifact is used because it is what the drift documentation points
 ## Refreshing them
 
 Bumping `drift` or `sqlite3` means updating the version *and* the sha256 in `tool/fetch_web_assets.sh` in the same change; the script refuses to fetch against a lockfile it was not written for.
+The first 12 characters of each sha256 are also in `packages/data/lib/src/connection/web_assets.dart`, where they key the URL the app asks for; `web_assets_test.dart` fails until they match.
 
 Both are read at runtime by `packages/data/lib/src/connection/web.dart`, by fixed name, from the app's own origin.
 Bumping `drift` or `sqlite3` in `pubspec.yaml` means re-downloading the matching file here in the same change: a worker from one drift version talking to a client from another is not a supported combination, and the failure shows up as a runtime protocol error in the browser rather than a build failure.

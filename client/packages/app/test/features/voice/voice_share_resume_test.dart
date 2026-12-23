@@ -2,6 +2,8 @@
 /// A share a dropped call was carrying comes back, or the call says it is gone.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -26,11 +28,13 @@ class _Session extends FakeSession {
 
   List<ScreenShareSource> listed = const [_screen];
   bool listingFails = false;
+  Completer<void>? listGate;
   int joins = 0;
 
   @override
   Future<List<ScreenShareSource>> screenShareSources() async {
     if (listingFails) throw StateError('portal gone');
+    await listGate?.future;
     return listed;
   }
 
@@ -175,6 +179,21 @@ void main() {
     );
 
     expect(controller.state.error, shareEndedByDropNotice);
+    expect(controller.state.screenSharing, isFalse);
+  });
+
+  test('Speak taken and given back meanwhile leaves the share ended', () async {
+    final (controller, session) = await sharing();
+    final gate = session.listGate = Completer<void>();
+    await drop(session);
+    session.publishPermissions.add(false);
+    await pumpEventQueue();
+    session.publishPermissions.add(true);
+    await pumpEventQueue();
+    gate.complete();
+    await pumpEventQueue(times: 100);
+
+    expect(session.shareCalls, isEmpty);
     expect(controller.state.screenSharing, isFalse);
   });
 

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Splitting a message body into plain-text and fenced-code blocks.
 ///
-/// A fence marker must occupy its whole line (only the backticks and an
-/// optional language token, nothing else) so an inline `` `run``` `` of
-/// backticks inside ordinary prose is never mistaken for one: inline code
-/// lives inside a line, a fence always starts and ends one.
+/// Marks are read from left to right, as Discord does, and a block opens and
+/// closes anywhere in a line, which is how most bots write one. Two marks that
+/// each begin a line belong together, whatever is in the lines between. The
+/// server finds the same blocks in `crates/slimm-server/src/code_fences.rs`.
 library;
 
+const _fence = '```';
 final RegExp _fenceOpen = RegExp(r'^```([A-Za-z0-9_+#-]*)\s*$');
-final RegExp _fenceClose = RegExp(r'^```\s*$');
+final RegExp _something = RegExp(r'\S');
+
+/// A first line that is a language and nothing else, with code below it.
+final RegExp _language = RegExp(r'^([A-Za-z0-9_+#.-]*)[^\S\n]*\n(?=[\s\S]*\S)');
+final RegExp _lineEnds = RegExp(r'^[\r\n]+|[\r\n]+$');
+final RegExp _quoteMark = RegExp(r'^> ?');
+final RegExp _onlyQuotes = RegExp(r'^ *(?:>|>>>) *$');
 
 /// One piece of a message: either running text or a fenced code block.
 sealed class MessageBlock {
@@ -28,50 +35,229 @@ class CodeBlock extends MessageBlock {
   final String code;
 }
 
-int _closingFence(List<String> lines, int from) {
-  for (var j = from; j < lines.length; j++) {
-    if (_fenceClose.hasMatch(lines[j])) return j;
-  }
-  return -1;
+/// A block and where it is, both marks included.
+typedef FenceSpan = ({int start, int end, CodeBlock block});
+
+/// Where a line of its own closes a block that a line above it opened.
+typedef _OwnClose = ({String language, int code, int close});
+
+/// Where [line] closes a block: at a mark that nothing follows but the mark of
+/// the next one. -1 when it closes none.
+int _closesAt(String line) {
+  final at = line.indexOf(_fence);
+  if (at == -1) return -1;
+  final rest = line.substring(at + _fence.length);
+  return !_something.hasMatch(rest) || _fenceOpen.hasMatch(rest) ? at : -1;
 }
 
-/// Splits [content] on fenced code. An opening fence with no matching close
-/// anywhere after it is not a fence at all: the line (and everything after,
-/// since there is nowhere else for it to end) renders as plain text instead
-/// of silently swallowing the rest of the message.
-List<MessageBlock> splitMessageBlocks(String content) {
-  final lines = content.split('\n');
-  final blocks = <MessageBlock>[];
-  final textLines = <String>[];
-
-  void flushText() {
-    if (textLines.isNotEmpty) {
-      blocks.add(TextBlock(textLines.join('\n')));
-      textLines.clear();
+/// The blocks whose two marks each begin a line, by where they open.
+Map<int, _OwnClose> _ownLineBlocks(String content) {
+  final found = <int, _OwnClose>{};
+  ({int line, int at})? next;
+  var end = content.length;
+  for (final line in content.split('\n').reversed) {
+    final start = end - line.length;
+    final language = _fenceOpen.firstMatch(line)?.group(1);
+    if (language != null && next != null && next.at == 0) {
+      found[start] = (language: language, code: end + 1, close: next.line);
     }
+    final at = _closesAt(line);
+    if (at != -1) next = (line: start, at: at);
+    end = start - 1;
   }
+  return found;
+}
 
-  var i = 0;
-  while (i < lines.length) {
-    final open = _fenceOpen.firstMatch(lines[i]);
-    if (open != null) {
-      final close = _closingFence(lines, i + 1);
-      if (close != -1) {
-        flushText();
-        final lang = open.group(1)!.trim();
-        blocks.add(
-          CodeBlock(
-            lang.isEmpty ? null : lang,
-            lines.sublist(i + 1, close).join('\n'),
-          ),
-        );
-        i = close + 1;
+/// The fenced blocks of [content], in order, its marks read from left to
+/// right. One that nothing closes is not a fence at all, so it never swallows
+/// what follows it.
+List<FenceSpan> fenceSpans(String content) {
+  if (!content.contains(_fence)) return const [];
+  final spans = <FenceSpan>[];
+  final ownLines = _ownLineBlocks(content);
+  final emphasis = _Emphasis(content);
+  final lastBars = content.lastIndexOf('||');
+  // A block whose spoiler is still closed would be drawn in the open.
+  var inSpoiler = false;
+  var counted = 0;
+  var textFrom = 0;
+  var at = 0;
+  while ((at = content.indexOf('`', at)) != -1) {
+    if (_isEscaped(content, at)) {
+      at++;
+      continue;
+    }
+    if (!content.startsWith(_fence, at)) {
+      at += _codeSpanLength(content, at) ?? 1;
+      continue;
+    }
+    FenceSpan? found;
+    if (ownLines[at] case final own?) {
+      found = _ownSpan(content, at, own);
+    } else {
+      final close = content.indexOf(_fence, at + _fence.length);
+      if (close == -1) break;
+      if (ownLines.containsKey(close) && _isInPassing(content, at)) {
+        at += _fence.length;
         continue;
       }
+      final end = close + _fence.length;
+      if ('||'.allMatches(content.substring(counted, at)).length.isOdd) {
+        inSpoiler = !inSpoiler;
+      }
+      counted = end;
+      if (!(inSpoiler && lastBars >= end) &&
+          !emphasis.isAround(at, end, from: textFrom)) {
+        found = _inlineSpan(content, textFrom, at, close);
+      }
+      at = end;
     }
-    textLines.add(lines[i]);
-    i++;
+    if (found != null) {
+      spans.add(found);
+      at = textFrom = counted = found.end;
+      inSpoiler = false;
+    }
   }
-  flushText();
+  return spans;
+}
+
+CodeBlock _block(String language, String code) =>
+    CodeBlock(language.isEmpty ? null : language, code);
+
+FenceSpan _ownSpan(String content, int start, _OwnClose own) => (
+  start: start,
+  end: own.close + _fence.length,
+  block: _block(
+    own.language,
+    own.close == own.code ? '' : content.substring(own.code, own.close - 1),
+  ),
+);
+
+/// Whether the mark at [at] stands between the words of a line and so may only
+/// be spoken of.
+bool _isInPassing(String content, int at) {
+  if (at == 0 || content[at - 1] == '\n') return false;
+  final end = content.indexOf('\n', at);
+  return !_fenceOpen.hasMatch(
+    content.substring(at, end == -1 ? content.length : end),
+  );
+}
+
+/// Where the marks for bold and struck through words are, a line at a time.
+class _Emphasis {
+  _Emphasis(this._content);
+
+  final String _content;
+  int _start = 0;
+  int _end = -1;
+  List<List<int>> _marks = const [];
+
+  /// Whether the block from [at] to [end] stands on one line in words that are
+  /// bold or struck through, which would come apart around it. The words begin
+  /// after [from].
+  bool isAround(int at, int end, {required int from}) {
+    if (at < _start || at >= _end) _read(at);
+    if (end > _end) return false;
+    return _marks.any((marks) {
+      final open = _countBefore(marks, at) - _countBefore(marks, from);
+      return open.isOdd && marks.last >= end;
+    });
+  }
+
+  static int _countBefore(List<int> marks, int place) {
+    var (low, high) = (0, marks.length);
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (marks[middle] < place) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  }
+
+  void _read(int at) {
+    _start = at == 0 ? 0 : _content.lastIndexOf('\n', at - 1) + 1;
+    final end = _content.indexOf('\n', at);
+    _end = end == -1 ? _content.length : end;
+    final line = _content.substring(_start, _end);
+    _marks = [
+      for (final mark in const ['**', '~~'])
+        [for (final match in mark.allMatches(line)) _start + match.start],
+    ];
+  }
+}
+
+/// The block between the marks at [at] and [close], after the text from [from].
+FenceSpan? _inlineSpan(String content, int from, int at, int close) {
+  final inside = content.substring(at + _fence.length, close);
+  if (!_something.hasMatch(inside)) return null;
+  final language = _language.firstMatch(inside);
+  final rest = language == null ? inside : inside.substring(language.end);
+  final code = rest.replaceAll(_lineEnds, '');
+  final before = content.substring(from, at);
+  final line = before.substring(before.lastIndexOf('\n') + 1);
+  final isQuoted = _onlyQuotes.hasMatch(line);
+  return (
+    start: isQuoted ? at - line.length : at,
+    end: close + _fence.length,
+    block: _block(
+      language?.group(1) ?? '',
+      isQuoted
+          ? [
+              for (final line in code.split('\n'))
+                line.replaceFirst(_quoteMark, ''),
+            ].join('\n')
+          : code,
+    ),
+  );
+}
+
+/// How long the code span opening at [at] is, both its marks included.
+int? _codeSpanLength(String text, int at) {
+  for (var end = at + 1; end < text.length; end++) {
+    if (text[end] == '\n') return null;
+    if (text[end] == '`') return end > at + 1 ? end + 1 - at : null;
+  }
+  return null;
+}
+
+/// Whether an odd run of backslashes stands before [at].
+bool _isEscaped(String text, int at) {
+  var before = at;
+  while (before > 0 && text[before - 1] == r'\') {
+    before--;
+  }
+  return (at - before).isOdd;
+}
+
+final RegExp _restOfLine = RegExp(r'[^\S\n]*(\n?)');
+
+/// Splits [content] on fenced code. The text around a block loses the line
+/// break beside it, which only set the block apart.
+List<MessageBlock> splitMessageBlocks(String content) {
+  final spans = fenceSpans(content);
+  if (spans.isEmpty) return [TextBlock(content)];
+  final blocks = <MessageBlock>[];
+  var from = 0;
+  var endsInBreak = false;
+  for (final (:start, :end, :block) in spans) {
+    final text = content.substring(from, start);
+    if (text.isNotEmpty) {
+      blocks.add(
+        TextBlock(
+          text.endsWith('\n') ? text.substring(0, text.length - 1) : text,
+        ),
+      );
+    }
+    blocks.add(block);
+    final rest = _restOfLine.matchAsPrefix(content, end)!;
+    endsInBreak = rest.group(1) == '\n';
+    from = rest.end;
+  }
+  if (endsInBreak || from < content.length) {
+    blocks.add(TextBlock(content.substring(from)));
+  }
   return blocks;
 }

@@ -12,6 +12,7 @@
 library;
 
 export 'src/logging/app_log.dart';
+export 'src/tab_locks.dart';
 export 'src/web_asset_url.dart';
 export 'src/logging/failure.dart';
 export 'src/logging/log_redaction.dart'
@@ -31,6 +32,7 @@ export 'src/client.dart'
         SlimmApi,
         TrustGate,
         Bot,
+        botNotConnectedCode,
         ChannelRetention,
         DbPoolStats,
         NewBot,
@@ -64,11 +66,14 @@ export 'src/client.dart'
         SlimmApiDownloadLinks,
         DownloadLink,
         SlimmApiDiscordClaims,
+        SlimmApiHistoryCopy,
+        historyCopy,
         SlimmApiDiscordImport,
         SlimmApiExports,
         SlimmApiDirectRoute,
         SlimmApiEdge,
         SlimmApiLinkedAccounts,
+        SlimmApiAppCommands,
         SlimmApiBotCommands,
         SlimmApiBotUi,
         SlimmApiBots,

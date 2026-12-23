@@ -4,7 +4,7 @@
 use crate::auth::Auth;
 use crate::call_audio::CallAudio;
 use crate::code_runner::CodeRunner;
-use crate::http::{dock, gifs, link_preview};
+use crate::http::{dock, get_app, gifs, link_preview};
 use crate::hub::{Hub, Renumbered};
 use crate::media::Media;
 use crate::push::PushSender;
@@ -31,6 +31,7 @@ pub struct AppState {
     pub call_audio: CallAudio,
     pub tts: TtsService,
     pub discord_imports: crate::discord::import::Imports,
+    pub client_downloads: get_app::ClientDownloads,
 }
 
 impl AppState {

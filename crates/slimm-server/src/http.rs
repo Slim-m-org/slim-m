@@ -35,6 +35,7 @@ mod auth;
 mod bot_announce;
 mod bot_commands;
 pub(crate) mod bot_emoji;
+mod bot_look;
 mod bot_ui;
 mod bots;
 pub mod build_id;
@@ -78,6 +79,7 @@ mod error;
 mod escalation;
 mod extract;
 mod first_overwrites;
+pub mod get_app;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
@@ -85,6 +87,7 @@ pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;
+mod form_choices;
 mod identity_proof;
 pub(crate) mod in_process;
 mod interaction_forms;
@@ -141,6 +144,7 @@ pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
     hold_render_slots, set_picture_budget, set_render_deadline, try_hold_render_slots,
 };
+pub(crate) use messages::message_layouts::PieceDto;
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
 pub use module_schedule::run_due as run_scheduled_modules;
@@ -150,6 +154,7 @@ pub use scene_refresh::run_due as run_scene_refreshes;
 pub use server_logs::ServerLogsDir;
 pub use storage::BackupStatusDir;
 pub use voice::voice_access::{evict_who_lost_access, spawn_voice_access_watch};
+pub(crate) use voice::voice_grants::standing as call_standing;
 pub use web_app_messages::{
     IDLE_MS as WEB_APP_MESSAGE_IDLE_MS, sweep_at as sweep_web_app_messages_at,
 };
@@ -162,6 +167,7 @@ mod overwrite_changes;
 mod overwrites;
 mod page_shell;
 pub mod panic_guard;
+mod picked;
 mod pins;
 mod polls;
 mod post_commit;
@@ -243,12 +249,14 @@ mod watch_session;
 pub(crate) mod web_app_messages;
 mod web_apps;
 pub mod web_relay;
+pub(crate) mod webhook_pictures;
 mod webhooks;
 mod webhooks_admin;
 mod welcome;
 mod write_refusal;
 pub(crate) mod ws;
 
+pub(crate) use asset_response::{PictureAddress, only_as_download};
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;
@@ -359,6 +367,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(screen_stamps::routes())
         .merge(invites::routes())
         .merge(invite_page::routes())
+        .merge(get_app::routes())
         .merge(space_link_previews::routes())
         .merge(server_logs::routes())
         .merge(space_setup::routes())
@@ -421,6 +430,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(bots::routes())
         .merge(bot_announce::routes())
         .merge(app_commands::routes())
+        .merge(bot_look::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
         .merge(ephemeral_messages::routes())

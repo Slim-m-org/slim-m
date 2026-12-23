@@ -63,4 +63,121 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.158.0',
+    headline: 'Calls and sign-in you can rely on',
+    points: [
+      WhatsNewPoint(
+        'A browser tab from before this update has to be closed or '
+        'reloaded before a new tab can open your saved channels.',
+        warn: true,
+      ),
+      WhatsNewPoint(
+        'Closing a stream\'s pop-out window on Linux should no longer '
+        'end the app, and a popped-out stream shows only once.',
+      ),
+      WhatsNewPoint(
+        'When a moderator takes away your right to speak, your '
+        'microphone, camera and share stay off until you turn them on '
+        'again.',
+      ),
+      WhatsNewPoint(
+        'The web app keeps what you typed when you close the tab, and '
+        'signing out clears it for the next person.',
+      ),
+      WhatsNewPoint(
+        'With two accounts on a phone, a ring, a mute or a hang up '
+        'goes to the right one.',
+      ),
+      WhatsNewPoint(
+        'The YouTube watch party has slim\'s own full screen, and the '
+        'controls there hide when the mouse rests.',
+      ),
+      WhatsNewPoint(
+        'You can ask by voice to pause or play the movie in a call, '
+        'where the space has voice commands on.',
+      ),
+      WhatsNewPoint(
+        'On a phone, back closes what is on top first, such as a '
+        'sheet, a drawer or the chat over a call.',
+      ),
+      WhatsNewPoint(
+        'Messages waiting for an upload keep their files and their '
+        'reply, and go to the channel you sent them in.',
+      ),
+      WhatsNewPoint(
+        'People you blocked stay hidden in unreads, threads, the inbox '
+        'and transcripts too.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.158.1',
+    headline: 'Canvas text that stays put',
+    points: [
+      WhatsNewPoint(
+        'What you type on a canvas is kept when the connection drops, when '
+        'you leave the canvas, or when someone removes the note you are '
+        'typing in.',
+      ),
+      WhatsNewPoint(
+        'Undo on a canvas is more dependable while something is still '
+        'saving.',
+      ),
+      WhatsNewPoint(
+        'An invite to a server you do not use shows its address first. '
+        'Press Show invite to load the rest.',
+      ),
+      WhatsNewPoint(
+        'Direct play in a watch party looks for the media server only after '
+        'you turn it on.',
+      ),
+      WhatsNewPoint(
+        'Signing out of the web app also wipes the text it had saved in the '
+        'browser.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.159.0',
+    headline: 'More room in calls',
+    points: [
+      WhatsNewPoint(
+        'In a narrow window the call, its chat and the member list '
+        'make room for each other, and come back when you widen it.',
+      ),
+      WhatsNewPoint(
+        'A stream you do not watch no longer takes up a tile. The '
+        'person has a small Watch button instead.',
+      ),
+      WhatsNewPoint(
+        'Eject from call is at the top of a person\'s menu in a call. '
+        'Taking away their access to the channel is a separate choice '
+        'under Moderate, and you can give it back.',
+      ),
+      WhatsNewPoint(
+        'While you watch in full screen, a short note says who joins '
+        'or leaves the call.',
+      ),
+      WhatsNewPoint(
+        'The captions menu in full screen stays open while you reach '
+        'for it.',
+      ),
+      WhatsNewPoint(
+        'A bot\'s controls come back by themselves when it is let into '
+        'a channel again.',
+      ),
+      WhatsNewPoint(
+        'You can give a bot its own picture and banner from its menu.',
+      ),
+      WhatsNewPoint(
+        'The audit log has a search, and filters for who, what, where '
+        'and when.',
+      ),
+      WhatsNewPoint(
+        'If you lose a channel while typing in it, your text stays '
+        'there as a draft and nothing is sent to another channel.',
+      ),
+    ],
+  ),
 ];

@@ -24,5 +24,6 @@ void main() {
     expect(out, same(track));
     expect(reading, isA<Map<Object?, Object?>>());
     expect((reading! as Map)['strongNoiseSuppression'], false);
+    expect((reading as Map)['unavailable'], true);
   });
 }

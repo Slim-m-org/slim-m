@@ -35,3 +35,19 @@ final channelIsDmProvider = Provider.autoDispose.family<bool, String>(
     channelByIdProvider(channelId).select((c) => c.valueOrNull?.kind == 'dm'),
   ),
 );
+
+/// Which channel a private thread belongs to, in words for where another
+/// channel has its topic; null for anything else, or while it is not known.
+final privateThreadOriginProvider = Provider.autoDispose
+    .family<String?, String>((ref, channelId) {
+      final under = ref.watch(
+        channelByIdProvider(
+          channelId,
+        ).select((c) => c.valueOrNull?.privateUnder),
+      );
+      if (under == null) return null;
+      final name = ref.watch(
+        channelByIdProvider(under).select((c) => c.valueOrNull?.name),
+      );
+      return name == null ? null : 'A private thread in #$name.';
+    });

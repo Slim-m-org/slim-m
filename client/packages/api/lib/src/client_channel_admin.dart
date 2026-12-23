@@ -106,6 +106,13 @@ extension SlimmApiChannelAdmin on SlimmApi {
     return (json as Map<String, dynamic>)['permissions'] as int;
   }
 
+  /// The channels [userId]'s own overwrite hides from them, among those the caller could give back.
+  Future<List<String>> getMemberHiddenChannels(String userId) async {
+    final json = await send('GET', '/members/$userId/hidden-channels');
+    return ((json as Map<String, dynamic>)['channel_ids'] as List<dynamic>)
+        .cast<String>();
+  }
+
   /// Sets the deployment's channel order and category placement. Requires
   /// MANAGE_CHANNELS. [groups] must, flattened, name exactly the live,
   /// non-DM, non-thread channel ids - no more, no fewer, no repeats - and

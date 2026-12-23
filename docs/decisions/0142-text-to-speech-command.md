@@ -40,7 +40,7 @@ Checked against `origin/main` at 2c331a075.
 
 | Option | Verdict | Why |
 | --- | --- | --- |
-| Inside the server image | Declined | The server is one static musl binary on distroless, and the gate in `server-ci.yml` fails the image past 30 MiB. Piper is a native phonemizer, onnxruntime and espeak-ng data: a 26 MB download that unpacks to 52 MB, plus a 63 MB voice. It does not link into musl, and a child process in the server image would add 115 MB for a feature most self-hosts never use. Measuring the musl build (see the note on measuring the shipped build) is moot: nothing of Piper runs in that binary. |
+| Inside the server image | Declined | The server is one static musl binary on distroless, and the gate in `server-ci.yml` fails the image past 30 MiB (36 MiB since 2026-12-23). Piper is a native phonemizer, onnxruntime and espeak-ng data: a 26 MB download that unpacks to 52 MB, plus a 63 MB voice. It does not link into musl, and a child process in the server image would add 115 MB for a feature most self-hosts never use. Measuring the musl build (see the note on measuring the shipped build) is moot: nothing of Piper runs in that binary. |
 | A sidecar container of its own | Declined | It would need its own image, secret and URL, and still needs something that can join LiveKit to publish. That something is the listener. |
 | In the listener | **Chosen** | The listener is already the optional, glibc, media-capable service with a secret and a health check. Adding Piper to it is one more binary and one more voice file, in an image that already carries whisper's 148 MB model. A deployment that does not run the listener pays nothing. |
 

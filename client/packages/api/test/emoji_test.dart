@@ -47,6 +47,19 @@ void main() {
       expect(emoji.uploaderId, isNull);
     });
 
+    test('one that a bot brought names the bot and what it calls it', () {
+      final emoji = CustomEmoji.fromJson({
+        ..._emojiJson(),
+        'bot': {'id': 'bot-1', 'name': 'Coin'},
+      });
+      expect((emoji.bot?.id, emoji.bot?.name), ('bot-1', 'Coin'));
+      expect(CustomEmoji.fromJson(_emojiJson()).bot, isNull);
+      expect(
+        CustomEmoji.fromJson({..._emojiJson(), 'bot': 'odd'}).bot,
+        isNull,
+      );
+    });
+
     test('the shortcode is the name wrapped in colons, with no spaces', () {
       final emoji = CustomEmoji.fromJson(_emojiJson(name: 'big_smile'));
       expect(emoji.shortcode, ':big_smile:');

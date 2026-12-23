@@ -7,6 +7,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../features/accounts/providers/account_slot.dart';
+import '../features/auth/providers/pending_sign_outs.dart';
 import 'providers.dart';
 import 'tab_peer_tokens.dart';
 import 'web_session.dart';
@@ -92,6 +93,12 @@ final sessionProvider = Provider<SessionStore>((ref) {
   final signedInAs = store.changes.listen((tokens) {
     if (tokens?.userId == lastUserId) return;
     lastUserId = tokens?.userId;
+    if (tokens != null &&
+        ref.read(webSessionModeProvider) == WebSessionMode.cookie) {
+      ref
+          .read(pendingSignOutsProvider)
+          .signedIn(ref.read(serverUrlProvider), tokens.userId);
+    }
     ref.notifyListeners();
   });
   ref.onDispose(signedInAs.cancel);

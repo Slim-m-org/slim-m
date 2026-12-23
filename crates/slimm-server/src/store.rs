@@ -18,6 +18,8 @@ use crate::ids::UserId;
 mod account_deletion;
 mod admin_alerts;
 mod admin_audit;
+mod admin_audit_search;
+mod admin_audit_sight;
 mod analytics;
 mod apps;
 mod attachments;
@@ -79,8 +81,9 @@ mod sealed_secrets;
 mod soundboard;
 mod trial_accounts;
 use messages::{
-    message_embeds, message_forwards, message_history, message_module_origins, message_ops,
-    message_retention, message_search, message_search_filters, messages_bulk,
+    message_command_causes, message_embeds, message_forwards, message_history,
+    message_module_origins, message_ops, message_retention, message_search, message_search_filters,
+    messages_bulk,
 };
 mod models;
 mod moderation_audit;
@@ -172,12 +175,18 @@ mod voice_sessions;
 mod voice_silences;
 mod watch_sessions;
 mod web_app_messages;
+mod webhook_pictures;
 mod webhooks;
 mod write_refusal;
 
 pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;
+pub use admin_audit_search::{
+    AdminAuditFilter, AdminAuditLoggedName, AdminAuditMatch, AdminAuditNamed, AdminAuditPerson,
+    OVERRIDE_ACTIONS,
+};
+pub use admin_audit_sight::AdminAuditSight;
 pub use analytics::{
     ANALYTICS_WINDOW_DAYS, AnalyticsStats, DayCount, MemberAttachmentUsage, MetricSample,
 };
@@ -285,6 +294,7 @@ pub use login_throttle::{
 pub use lost_blobs::LedgerReconcile;
 pub use media_compression::{MediaCompression, MediaCompressionUpdate, default_extensions};
 pub use member_gate::{JoinGate, MAX_RULES_CHARS, MemberGate};
+pub use message_command_causes::CommandCause;
 pub use message_embeds::{Embed, EmbedField, NewEmbed, NewEmbedField};
 pub use message_forwards::{ForwardOrigin, ForwardSource, ForwardSummary};
 pub use message_history::{MAX_EDIT_REVISIONS, MessageRevision};
@@ -319,12 +329,12 @@ pub use modules::{
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
 pub use permissions::permissions_preview::RolePreview;
-pub use permissions::{ChannelOverwrite, Crowd, SharedOverwrites};
+pub use permissions::{ChannelOverwrite, Crowd, OverwritePair, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
+    NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::{PoolStats, Turn};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
@@ -334,7 +344,7 @@ pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor}
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{Removal, RemoveMemberError, SpaceRemoval};
+pub use removals::{PutOut, Removal, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,
@@ -369,7 +379,10 @@ pub use space_video_limits::{
     MAX_VIDEO_BITRATE_KBPS, MIN_VIDEO_BITRATE_KBPS, VideoCodecPreference, VideoLimits,
     bitrate_in_range,
 };
-pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, SpaceWelcome};
+pub use space_welcome::{
+    DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, SpaceWelcome, render_welcome,
+    welcome_message_id,
+};
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
@@ -393,6 +406,7 @@ pub use voice_call_events::{
     bucket_activity,
 };
 pub use voice_commands::VoiceCommands;
+pub use voice_rooms::NEUTRAL_ROOM_NAME;
 pub use voice_sessions::{SessionScope, VOICE_SESSION_RETENTION_DAYS, VoiceSession};
 pub use voice_silences::VoiceSilence;
 pub use voice_transcripts::{TranscriptOutcome, TranscriptStatus, VoiceCandidate, VoiceTranscript};

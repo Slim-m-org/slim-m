@@ -19,16 +19,18 @@ use slimm_discord::webhook::{NAME_MAX, PostBody};
 use uuid::Uuid;
 
 use super::caller::switch;
-use super::hook::{Hook, PlainHook};
+use super::hook::{Hook, PlainHook, own_picture};
 use super::threads::{NAME_MAX as TITLE_MAX, post_with_thread, titled};
+use crate::discord::cdn::point_at_own;
 use crate::discord::channel_extras::{ThreadExtra, plain_name};
-use crate::discord::compose::{Uploaded, draft, read, read_body};
+use crate::discord::compose::{Uploaded, change, draft, read, read_body};
 use crate::discord::extras::{SentText, WebhookExtra};
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::ids::Ids;
 use crate::discord::native::dto;
 use crate::discord::posting::Bot;
 use crate::hidden_chars::is_hidden_char;
+use crate::http::OwnPicture;
 use crate::ids::{ChannelId, MessageId};
 use crate::limits::MAX_NAME_CHARS;
 use crate::ratelimit::Class;
@@ -134,6 +136,19 @@ impl Hook {
         Ok(shown)
     }
 
+    /// The picture a post asks for or the webhook's own.
+    async fn picture(&self, asked: Option<&Value>) -> Answer<Option<String>> {
+        let asked = asked.and_then(Value::as_str).map(str::trim);
+        if let Some(asked) = asked.filter(|address| !address.is_empty()) {
+            let mut address = asked.to_owned();
+            point_at_own(&self.discord, std::iter::once(&mut address)).await?;
+            return Ok(Some(address));
+        }
+        let at = own_picture(&self.discord, &self.webhook).await?;
+        let own = |at| OwnPicture::Avatar(self.webhook.principal_id, at).to_string();
+        Ok(at.map(own))
+    }
+
     pub(super) async fn post(&self, asked: Asked, request: Request) -> Answer<Response> {
         let channel = self.place(asked.thread_id).await?;
         let (body, files) = self.body(channel, request).await?;
@@ -144,7 +159,8 @@ impl Hook {
             None => draft(&self.view, channel, body.message, files).await?,
         };
         let (name, shown) = names(body.username.as_deref(), &self.webhook.label)?;
-        let native = self.native.under(shown.clone());
+        let picture = self.picture(body.avatar_url.as_ref()).await?;
+        let native = self.native.under(shown.clone(), picture);
         draft.extras.webhook = Some(WebhookExtra {
             id: self.webhook.id.0,
             name,
@@ -203,7 +219,7 @@ impl Hook {
     pub(super) async fn edit(&self, asked: Asked, name: &str, request: Request) -> Answer<Message> {
         let place = self.own(&asked, name).await?;
         let (body, files) = self.body(place.0, request).await?;
-        let draft = draft(&self.view, place.0, body.message, files).await?;
+        let draft = change(&self.view, place, body.message, files).await?;
         let changed = self.bot().edit(place, draft, None).await?;
         self.show(changed, asked.thread_id).await
     }
@@ -235,6 +251,14 @@ impl PlainHook {
         let wished = wished.filter(|name| !name.trim().is_empty());
         let (_, name) = names(wished, &self.webhook.label)?;
         body["username"] = json!(wished.map(|_| &name));
+        // The native address takes none of our pictures, and Discord has none of them to load.
+        if let Some(address) = body["avatar_url"].as_str() {
+            let mut address = address.to_owned();
+            let ours = point_at_own(&self.discord, std::iter::once(&mut address)).await?;
+            if !ours.is_empty() {
+                body["avatar_url"] = Value::Null;
+            }
+        }
         let sent: Delivered = self.deliver(&body).await?;
         if !asked.wait {
             return Ok(StatusCode::NO_CONTENT.into_response());

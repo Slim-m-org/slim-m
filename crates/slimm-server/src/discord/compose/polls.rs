@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A bot's poll as one of slim-m's: a few options, and one vote for each person.
+//! A bot's poll as one of slim-m's.
 
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::poll::{ANSWER_MAX, DEFAULT_HOURS, MAX_HOURS, PollRequest, QUESTION_MAX};
@@ -19,14 +19,14 @@ pub(crate) struct NewPoll {
     /// The answers as people see them, each with what the bot sent for it.
     pub(crate) options: Vec<PollExtra>,
     pub(crate) open_ms: i64,
+    pub(crate) allows_several: bool,
 }
 
 fn check(asked: &PollRequest, wrong: &mut FieldErrors) {
     let question = asked.question.text.as_deref().unwrap_or_default();
     wrong.length("poll.question.text", question, 1, QUESTION_MAX);
     if !(MIN_OPTIONS..=MAX_OPTIONS).contains(&asked.answers.len()) {
-        let said =
-            format!("Must be between {MIN_OPTIONS} and {MAX_OPTIONS} in length on this server.");
+        let said = format!("Must be between {MIN_OPTIONS} and {MAX_OPTIONS} in length.");
         wrong.add("poll.answers", "BASE_TYPE_BAD_LENGTH", said);
     }
     for (at, answer) in asked.answers.iter().enumerate() {
@@ -34,10 +34,6 @@ fn check(asked: &PollRequest, wrong: &mut FieldErrors) {
         let text = answer.poll_media.text.as_deref().unwrap_or_default();
         let min = usize::from(answer.poll_media.emoji.is_none());
         wrong.length(&path, text, min, ANSWER_MAX);
-    }
-    if asked.allow_multiselect {
-        let said = "Everybody has one vote in a poll on this server.";
-        wrong.add("poll.allow_multiselect", "BASE_TYPE_BAD_VALUE", said);
     }
     if !(1.0..=MAX_HOURS).contains(&asked.duration.unwrap_or(DEFAULT_HOURS)) {
         let said = format!("int value should be between 1 and {MAX_HOURS}.");
@@ -69,5 +65,6 @@ pub(super) async fn poll(view: &View, asked: PollRequest) -> Answer<NewPoll> {
         question: asked.question.text.unwrap_or_default(),
         options,
         open_ms: (hours * HOUR_MS) as i64,
+        allows_several: asked.allow_multiselect,
     })
 }

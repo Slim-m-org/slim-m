@@ -30,6 +30,11 @@ pub const FILE: u8 = 13;
 pub const SEPARATOR: u8 = 14;
 pub const CONTAINER: u8 = 17;
 pub const LABEL: u8 = 18;
+pub const FILE_UPLOAD: u8 = 19;
+pub const RADIO_GROUP: u8 = 21;
+pub const CHECKBOX_GROUP: u8 = 22;
+pub const CHECKBOX: u8 = 23;
+pub const COLOR_PICKER: u8 = 28;
 
 pub const STYLE_PRIMARY: u8 = 1;
 pub const STYLE_SECONDARY: u8 = 2;
@@ -226,5 +231,15 @@ mod tests {
         let mut found = Vec::new();
         label.walk(&mut |c| found.push(c.kind));
         assert_eq!(found, [LABEL, TEXT_INPUT]);
+    }
+
+    #[test]
+    fn what_stands_beside_a_section_is_numbered_after_its_texts() {
+        let section = json!({"type": 9, "components": [{"type": 10, "content": "a"}],
+            "accessory": {"type": 2, "custom_id": "go"}});
+        let section = numbered(vec![serde_json::from_value(section).unwrap()]);
+        let mut found = Vec::new();
+        section[0].walk(&mut |c| found.push((c.kind, c.id)));
+        assert_eq!(found, [(9, Some(1)), (10, Some(2)), (2, Some(3))]);
     }
 }

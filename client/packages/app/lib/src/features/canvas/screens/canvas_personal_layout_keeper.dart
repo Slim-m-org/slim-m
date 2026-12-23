@@ -115,6 +115,7 @@ class CanvasPersonalLayoutKeeper {
   }
 
   void _write() {
+    _timer?.cancel();
     _timer = null;
     if (isHeld?.call() ?? false) {
       _timer = Timer(saveDelay, _write);

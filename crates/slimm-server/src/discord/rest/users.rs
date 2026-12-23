@@ -81,20 +81,30 @@ impl OwnChange {
     fn pictures(&self) -> Result<Vec<PictureChange>, FieldErrors> {
         let mut changes = Vec::new();
         for (field, sent) in [("avatar", &self.avatar), ("banner", &self.banner)] {
-            let Some(sent) = sent else { continue };
-            let bytes = match sent {
-                Value::Null => None,
-                sent => Some(sent.as_str().and_then(picture).ok_or_else(|| {
-                    FieldErrors::one(field, "IMAGE_INVALID", "Invalid image data")
-                })?),
-            };
-            changes.push((field, bytes));
+            if let Some(bytes) = new_picture(field, sent.as_ref())? {
+                changes.push((field, bytes));
+            }
         }
         Ok(changes)
     }
 }
 
-fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D::Error> {
+/// What is sent for a picture: nothing, null to take it away, or its new bytes.
+pub(super) fn new_picture(
+    field: &str,
+    sent: Option<&Value>,
+) -> Result<Option<Option<Vec<u8>>>, FieldErrors> {
+    let invalid = || FieldErrors::one(field, "IMAGE_INVALID", "Invalid image data");
+    Ok(match sent {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(sent) => Some(Some(sent.as_str().and_then(picture).ok_or_else(invalid)?)),
+    })
+}
+
+pub(super) fn present<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<Value>, D::Error> {
     Value::deserialize(from).map(Some)
 }
 

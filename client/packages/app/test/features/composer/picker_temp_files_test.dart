@@ -25,6 +25,23 @@ api.Attachment _attachment() => const api.Attachment(
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test('accounts sharing the holders do not clear each other mid-read', () {
+    var clears = 0;
+    final holders = <Object>{};
+    final first = PickerTempFiles(() async => clears += 1, holders: holders);
+    final second = PickerTempFiles(() async => clears += 1, holders: holders);
+    final stillReading = Object();
+    final finished = Object();
+    first.update(stillReading, reading: true);
+    second.update(finished, reading: true);
+
+    second.update(finished, reading: false);
+
+    expect(clears, 0);
+    first.update(stillReading, reading: false);
+    expect(clears, 1);
+  });
+
   late int clears;
   late PickerTempFiles tempFiles;
   late Completer<api.Attachment> gate;

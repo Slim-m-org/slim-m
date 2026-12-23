@@ -404,6 +404,8 @@ void main() {
               viewportName,
               theme,
               '${surface.key}-$viewportName-$theme',
+              // The dock's one-time cue resolves, shows and measures itself before the stage answers.
+              afterSettle: (tester) => tester.pump(),
               overrides: [
                 channelJoinMutedProvider.overrideWithValue((_) async => false),
                 voiceControllerProvider.overrideWith(

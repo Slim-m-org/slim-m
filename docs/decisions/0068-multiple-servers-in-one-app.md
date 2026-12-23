@@ -50,7 +50,7 @@ The legacy handles are deleted only after the new entries are written and read b
 They are deleted rather than kept, because the server rotates refresh tokens with reuse detection and a stale copy replayed by an older build would revoke the family.
 
 The migrated account keeps the database file `slimm.sqlite`, so no cache is copied or lost.
-Every account added later gets `slimm-<hash of origin>.sqlite`.
+Every account added later gets `slimm-<uuidv7>.sqlite`.
 On web the database name is the same string without the extension.
 
 ## Never delete credentials on a read failure
@@ -178,6 +178,11 @@ Backing out of an add removes the account if it never signed in.
 
 Signing out from the switcher ends that account's session on its server and removes it from the list when another account remains.
 The last account stays as a signed-out entry, as an install does today.
+
+A removed account's database is deleted once its container has closed it, unless the saved list or another running copy still has it.
+A minute after launch a sweep deletes what an interrupted removal left behind.
+It only takes files with the generated name above, that no account in a cleanly read list names, that nobody has open, and on a disk that nothing wrote to for a day.
+A list that does not read, or that is empty, sweeps nothing: a file left over costs far less than an account's drafts.
 
 ## Built, and what is left
 

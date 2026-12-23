@@ -83,3 +83,22 @@ where
     .await
     .is_some()
 }
+
+/// Does far more work than `waiting` needs, and fails if it ends meanwhile: it is being held back.
+pub async fn held_back<F>(waiting: std::pin::Pin<&mut F>, pool: &sqlx::SqlitePool)
+where
+    F: Future,
+    F::Output: std::fmt::Debug,
+{
+    let busy = async {
+        for _ in 0..500 {
+            let write = "UPDATE users SET display_name = display_name WHERE 0";
+            sqlx::query(write).execute(pool).await.unwrap();
+        }
+    };
+    tokio::select! {
+        biased;
+        done = waiting => panic!("it did not wait: {done:?}"),
+        () = busy => {}
+    }
+}

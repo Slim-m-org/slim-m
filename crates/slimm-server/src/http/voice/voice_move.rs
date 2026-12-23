@@ -9,13 +9,14 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::escalation::escalation_guard;
 use super::super::extract::{AuthedLimited, Json, WRITE};
+use super::super::in_process::FromInside;
 use super::super::messages::parse_uuid;
 use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::Channel;
+use crate::store::{Channel, NEUTRAL_ROOM_NAME};
 use crate::voice::VoiceError;
 
 #[derive(Deserialize)]
@@ -25,10 +26,13 @@ pub(super) struct MoveRequest {
 
 /// Needs `MOVE_MEMBERS` and `VIEW_CHANNEL` in both calls, and the person
 /// to be on the source call and allowed into the destination. Moving someone
-/// else takes them out of their call, so it is gated like a voice kick.
+/// else takes them out of their call, so it is gated like a voice kick,
+/// except on the Discord-compatible API: there a bot moves whoever may enter
+/// the destination, however high they stand (docs/discord-compat/design.md).
 pub(super) async fn move_participant(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, user_id)): Path<(String, String)>,
+    FromInside(is_inside): FromInside,
     State(state): State<AppState>,
     Json(req): Json<MoveRequest>,
 ) -> Result<StatusCode, ApiError> {
@@ -56,7 +60,7 @@ pub(super) async fn move_participant(
             "bots cannot be moved, ask it to join the other call",
         ));
     }
-    if ctx.user_id != target {
+    if ctx.user_id != target && !is_inside {
         let caller_granted = state
             .store
             .granted_permissions_in_channel(ctx.user_id, from_id)
@@ -148,6 +152,15 @@ async fn participants(state: &AppState, id: ChannelId) -> Result<Vec<UserId>, Ap
     }
 }
 
+/// The lobby a room came from, which the server's managers name, or the neutral name without one.
+async fn lobby_name(state: &AppState, lobby: Option<ChannelId>) -> anyhow::Result<String> {
+    let lobby = match lobby {
+        Some(id) => state.store.channel(id).await?,
+        None => None,
+    };
+    Ok(lobby.map_or_else(|| NEUTRAL_ROOM_NAME.to_owned(), |c| c.name))
+}
+
 /// Writes the kick into the moderation history; kicking yourself is leaving, not moderation.
 pub(super) async fn record_kick(
     state: &AppState,
@@ -159,10 +172,14 @@ pub(super) async fn record_kick(
         return Ok(());
     }
     let channel = state.store.channel(channel_id).await?;
-    let name = channel.as_ref().map(|c| c.name.as_str());
+    let name = match channel {
+        // A temporary room is named after its owner, and the log outlives the account.
+        Some(room) if room.room.is_room() => Some(lobby_name(state, room.room.lobby_id).await?),
+        other => other.map(|c| c.name),
+    };
     state
         .store
-        .record_voice_kick(actor, target, name.filter(|n| !n.is_empty()))
+        .record_voice_kick(actor, target, name.as_deref().filter(|n| !n.is_empty()))
         .await?;
     Ok(())
 }

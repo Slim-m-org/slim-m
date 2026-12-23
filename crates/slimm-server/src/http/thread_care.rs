@@ -32,7 +32,10 @@ const FULL: &str = "the thread has too many members";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/channels/{channel_id}/thread-lock", put(lock))
+        .route(
+            "/channels/{channel_id}/thread-lock",
+            get(standing).put(lock),
+        )
         .route("/channels/{channel_id}/thread-members", get(list))
         .route(
             "/channels/{channel_id}/thread-members/{user_id}",
@@ -139,6 +142,29 @@ impl Thread {
     }
 }
 
+#[derive(Serialize)]
+struct LockDto {
+    locked: bool,
+    /// `null` for a thread that is not private.
+    invitable: Option<bool>,
+    /// Whether the caller may bring in others.
+    may_invite: bool,
+}
+
+async fn standing(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    Path(channel_id): Path<String>,
+    State(state): State<AppState>,
+) -> Result<Json<LockDto>, ApiError> {
+    let thread = thread(&state, ctx.user_id, &channel_id).await?;
+    let private = state.store.private_thread(thread.id).await?;
+    Ok(Json(LockDto {
+        locked: state.store.thread_is_locked(thread.id).await?,
+        invitable: private.map(|one| one.invitable),
+        may_invite: thread.may_invite(&state, ctx.user_id).await?,
+    }))
+}
+
 #[derive(Deserialize)]
 struct LockRequest {
     locked: bool,
@@ -218,6 +244,7 @@ async fn add(
         Joined::New => {}
         Joined::Already => return Ok(StatusCode::NO_CONTENT),
         Joined::Full => return Err(ApiError::Conflict(FULL)),
+        Joined::Gone => return Err(ApiError::NotFound("member not found")),
     }
     let change = Event::ThreadMembersChanged {
         channel_id: thread.id,
@@ -268,7 +295,7 @@ async fn try_bring_in(
         }
         match state.store.join_thread(thread.id, *user).await? {
             Joined::New => added.push(*user),
-            Joined::Already => {}
+            Joined::Already | Joined::Gone => {}
             Joined::Full => break,
         }
     }

@@ -17,10 +17,7 @@ const PARTLY: &[(&str, &str)] = &[
         "update_application",
         "the bot's own, and its description only",
     ),
-    (
-        "create_message",
-        "no stickers; polls of 2 to 4 answers and one vote each",
-    ),
+    ("create_message", "no stickers; polls of 2 to 10 answers"),
     ("update_my_guild_member", "the name, not the pictures"),
     (
         "update_guild_member",
@@ -78,15 +75,15 @@ const PARTLY: &[(&str, &str)] = &[
     ),
     ("create_guild_emoji", "for everybody, not for roles"),
     ("update_guild_emoji", "the name, not the roles"),
-    ("create_application_emoji", "300 for a bot, not 2000"),
+    (
+        "create_application_emoji",
+        "300 for a bot, not 2000; a moving picture up to 1024 pixels wide",
+    ),
     ("create_guild_soundboard_sound", "mp3 and wav, no volume"),
     ("update_guild_soundboard_sound", "no volume"),
     ("send_soundboard_sound", "only a bot in the call"),
     ("get_answer_voters", "always refused, votes are secret"),
-    ("create_webhook", "no picture"),
-    ("update_webhook", "the name, not the picture or the channel"),
-    ("update_webhook_by_token", "the name, not the picture"),
-    ("execute_webhook", "no picture for one message"),
+    ("update_webhook", "not the channel"),
 ];
 
 /// What slim-m is not going to have, and why. The start of an id stands for all with it.

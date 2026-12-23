@@ -48,4 +48,36 @@ void main() {
     expect(seen, ['Bearer access-1']);
     expect(session.tokens?.accessToken, 'access-2');
   });
+
+  for (final who in ['user-1', 'user-2']) {
+    test('a late 401 to a logout is not replayed, $who signed in since',
+        () async {
+      final sent = <String>[];
+      final first = Completer<http.Response>();
+      final session = SessionStore(tokens: _first);
+      final api = SlimmApi(
+        baseUrl: Uri.parse('http://localhost:8080'),
+        session: session,
+        httpClient: MockClient((request) async {
+          sent.add(request.url.path);
+          return sent.length == 1 ? first.future : http.Response('', 204);
+        }),
+      );
+      final refused = expectLater(api.logout(), throwsA(isA<ApiException>()));
+      await Future<void>.delayed(Duration.zero);
+      session
+        ..clear()
+        ..set(TokenPair(
+          userId: who,
+          accessToken: 'access-again',
+          refreshToken: 'refresh-again',
+          accessExpiresAt: 0,
+        ));
+      first.complete(http.Response('{}', 401));
+
+      await refused;
+      expect(sent, ['/auth/logout']);
+      expect(session.tokens?.accessToken, 'access-again');
+    });
+  }
 }

@@ -48,6 +48,7 @@ This was deliberately not fixed autonomously. Constructing it turns a dormant pa
 - **Play internal testers.** There is no Play Developer API credential anywhere on this box; `~/.secrets/slim-m/` holds only the Firebase service account, which is scoped to messaging. Tester lists live in Play Console and each tester must accept an opt-in link.
 - **Reviewer protection on the `release` and `testflight` GitHub Environments.** They exist and are ungated.
 - **An optional GPG signing secret** for the Linux client checksums.
+- **Making the `slim-m-voice-bridge` package public on GHCR**, once, after its first publish. Until then self-hosters cannot pull the image. The steps are in [RELEASING.md](RELEASING.md#server-server-vversion).
 
 ## 5. Continuous deployment now reaches production without a human
 
@@ -481,3 +482,16 @@ Each check below needs a phone.
 - Whether the iOS lock screen needs a real hang-up button, which means an ActivityKit Live Activity (a new widget extension target), or the now-playing card is enough.
 - Whether the iOS DM ring should show the caller's name: a cleartext name in the VoIP push, or opening the seal during the push handler.
 - Whether the lock screen may show the channel name.
+
+## 25. Should the Linux client use the system keyring? (2026-12-22)
+
+The Linux client keeps its sign-in, account list and database key in one file that only the user's own account can read (`FileKeyStore`, decision 0042).
+Any program running as that user can read it, which a locked keyring would make harder.
+A probe for the Secret Service was in the client from 0.138.0, but the bundle links no libsecret, so it never got an answer and has been removed.
+
+*Question:* keep the file, or add a real Secret Service backend?
+
+- Keep the file: every session works the same way, with or without a keyring, and there is nothing to unlock at startup.
+- Add a backend: better protection on a desktop with a keyring, at the cost of a D-Bus or libsecret dependency, a grant in the flatpak, a move of the stored secrets, and a rule for a keyring that is locked or gone.
+
+*What the run did instead:* kept the file and corrected the docs that said a keyring was used.

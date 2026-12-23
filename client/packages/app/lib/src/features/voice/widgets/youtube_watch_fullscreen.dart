@@ -18,6 +18,8 @@ import '../../../desktop/window_fullscreen_hold.dart';
 import '../../../providers/phone_landscape.dart';
 import '../../../widgets/covers_page.dart';
 import '../providers/fullscreen_video.dart';
+import 'call_arrivals_notice.dart';
+import 'call_people_strip.dart';
 import 'fullscreen_video_controls.dart';
 import 'stream_controls_reveal.dart';
 import 'youtube_local_band.dart';
@@ -54,8 +56,8 @@ class YoutubeWatchFullscreen extends ConsumerStatefulWidget {
       _YoutubeWatchFullscreenState();
 }
 
-class _YoutubeWatchFullscreenState
-    extends ConsumerState<YoutubeWatchFullscreen> {
+class _YoutubeWatchFullscreenState extends ConsumerState<YoutubeWatchFullscreen>
+    with WidgetsBindingObserver {
   late final WindowFullscreenHold _windowHold;
   late final PhoneLandscapeHold _landscape;
   StreamSubscription<DesktopWindowEventKind>? _windowLeaves;
@@ -64,6 +66,7 @@ class _YoutubeWatchFullscreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _landscape = PhoneLandscapeHold(
       ref.read(orientationChannelProvider),
       ref.read(portraitLockedPhoneProvider.notifier),
@@ -84,8 +87,15 @@ class _YoutubeWatchFullscreenState
     });
   }
 
+  /// The real window metrics are read straight from the view, which does not rebuild on rotation.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_windowLeaves?.cancel());
     _windowHold.release();
     _landscape.release();
@@ -115,7 +125,7 @@ class _YoutubeWatchFullscreenState
     children: [
       SafeArea(
         bottom: false,
-        child: _Header(title: widget.title, onClose: _exit),
+        child: _Header(title: widget.title, onClose: _exit, pinned: true),
       ),
       Expanded(child: CoversPage(child: widget.view)),
       band,
@@ -139,6 +149,8 @@ class _YoutubeWatchFullscreenState
         : StreamControlsReveal(
             initiallyShown: true,
             tapToggles: true,
+            idleHides: true,
+            wakesOnKey: true,
             builder: (context, shown, hold) => Stack(
               children: [
                 Positioned.fill(child: CoversPage(child: widget.view)),
@@ -149,7 +161,10 @@ class _YoutubeWatchFullscreenState
                   child: SafeArea(
                     bottom: false,
                     child: shown
-                        ? _Header(title: widget.title, onClose: _exit)
+                        ? HoverHold(
+                            onHold: hold,
+                            child: _Header(title: widget.title, onClose: _exit),
+                          )
                         : const SizedBox.shrink(),
                   ),
                 ),
@@ -176,7 +191,10 @@ class _YoutubeWatchFullscreenState
           data: forcedDarkTheme,
           child: Material(
             type: MaterialType.transparency,
-            child: ColoredBox(color: Colors.black, child: stage),
+            child: CallArrivalsOverlay(
+              active: !widget.pinned,
+              child: ColoredBox(color: Colors.black, child: stage),
+            ),
           ),
         ),
       ),
@@ -194,7 +212,13 @@ class _YoutubeWatchFullscreenState
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.onClose});
+  const _Header({
+    required this.title,
+    required this.onClose,
+    this.pinned = false,
+  });
+
+  final bool pinned;
 
   final String title;
   final VoidCallback onClose;
@@ -218,11 +242,14 @@ class _Header extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(color: tokens.textSecondary),
+              child: FullscreenHeaderTitle(
+                noticeInline: pinned,
+                title: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.ui.copyWith(color: tokens.textSecondary),
+                ),
               ),
             ),
             AppIconButton(

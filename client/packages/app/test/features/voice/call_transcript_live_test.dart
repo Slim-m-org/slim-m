@@ -70,7 +70,11 @@ class _Rig {
   void store(Iterable<int> seqs) => stored.addAll(seqs.map(_line));
 }
 
-Future<_Rig> _open(Iterable<int> held, {int pageSize = 50}) async {
+Future<_Rig> _open(
+  Iterable<int> held, {
+  int pageSize = 50,
+  bool gated = false,
+}) async {
   final events = StreamController<api.ServerEvent>.broadcast();
   addTearDown(events.close);
   late final _Rig rig;
@@ -85,6 +89,7 @@ Future<_Rig> _open(Iterable<int> held, {int pageSize = 50}) async {
           );
           rig.reads.add(after);
           await rig.gate?.future;
+          await Future<void>.delayed(Duration.zero);
           if (rig.failReads > 0) {
             rig.failReads--;
             return http.Response('{}', 500);
@@ -112,6 +117,7 @@ Future<_Rig> _open(Iterable<int> held, {int pageSize = 50}) async {
   );
   addTearDown(container.dispose);
   rig = _Rig(container, events, [for (final seq in held) _line(seq)]);
+  if (gated) rig.gate = Completer<void>();
   container.listen(callTranscriptProvider('t1'), (_, _) {});
   container.read(syncControllerProvider.notifier);
   await pumpEventQueue();
@@ -255,5 +261,19 @@ void main() {
     await pumpEventQueue();
     expect(rig.reads, [null, 2]);
     expect(rig.seqs, [1, 2, 4, 5]);
+  });
+
+  test('a jump set before the first page lands waits for the pages', () async {
+    final rig = await _open([for (var i = 1; i <= 120; i++) i], gated: true);
+    final controller = rig.container.read(
+      callTranscriptProvider('t1').notifier,
+    );
+
+    final jump = controller.loadThrough(120);
+    rig.gate!.complete();
+    rig.gate = null;
+    await jump;
+
+    expect(rig.seqs.last, 120);
   });
 }

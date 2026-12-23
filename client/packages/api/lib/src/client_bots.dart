@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'client.dart';
 import 'client_transport.dart';
+import 'models_users.dart';
 
 /// One bot, as the admin surface lists it. Never carries a token.
 class Bot {
@@ -92,6 +93,9 @@ class NewBot {
   final String? discordToken;
 }
 
+/// The `code` of a 409 from [SlimmApiBots.announceToBot].
+const String botNotConnectedCode = 'bot_not_connected';
+
 /// Bots: provisioning, listing and revoking, the `bots` tag.
 ///
 /// All three need MANAGE_SERVER, and creating one additionally needs the caller
@@ -155,6 +159,12 @@ extension SlimmApiBots on SlimmApi {
   Future<void> revokeBot(String botUserId) =>
       send('POST', '/bots/$botUserId/revoke', expectNoContent: true);
 
+  /// Tells a connected Discord-style bot that it was removed and added again; nothing in the Space changes.
+  ///
+  /// A 409 with [botNotConnectedCode] when it has no such connection, a 429 with a wait when asked too often.
+  Future<void> announceToBot(String botUserId) =>
+      send('POST', '/bots/$botUserId/announce', expectNoContent: true);
+
   /// Replaces a bot's token and returns the new one, shown only this once.
   ///
   /// [password] is the caller's own, required when the bot holds ADMINISTRATOR.
@@ -198,4 +208,24 @@ extension SlimmApiBots on SlimmApi {
     );
     return Bot.fromJson(json as Map<String, dynamic>);
   }
+
+  /// Uploads (or replaces) a bot's avatar, as somebody who manages the bot.
+  Future<UserProfile> uploadBotAvatar(String botUserId, List<int> bytes) async {
+    final json = await send('POST', '/bots/$botUserId/avatar', bytes: bytes);
+    return UserProfile.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes a bot's avatar.
+  Future<void> deleteBotAvatar(String botUserId) =>
+      send('DELETE', '/bots/$botUserId/avatar', expectNoContent: true);
+
+  /// Uploads (or replaces) a bot's profile banner, an image or a gif.
+  Future<UserProfile> uploadBotBanner(String botUserId, List<int> bytes) async {
+    final json = await send('POST', '/bots/$botUserId/banner', bytes: bytes);
+    return UserProfile.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes a bot's banner, so its profile colour shows again.
+  Future<void> deleteBotBanner(String botUserId) =>
+      send('DELETE', '/bots/$botUserId/banner', expectNoContent: true);
 }

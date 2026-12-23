@@ -20,8 +20,8 @@ const String callSceneStageId = 'scene';
 String shareItemId(String identity) => 'share:$identity';
 String cameraItemId(String identity) => 'cam:$identity';
 
-/// The grey box of a share the viewer is not watching; an ordinary tile, never pinned.
-String unwatchedItemId(String identity) => 'unwatched:$identity';
+/// The card of a share playing in its own window; an ordinary tile, never pinned.
+String poppedOutItemId(String identity) => 'popped:$identity';
 
 class StageContent {
   const StageContent({
@@ -31,10 +31,10 @@ class StageContent {
     this.focusChosen = false,
   });
 
-  /// The pinned item first, then the other shares, then unwatched shares and cameras.
+  /// The pinned item first, then the other shares, then popped-out shares and cameras.
   final List<StageItem> items;
 
-  /// People with neither a camera on nor a share on stage.
+  /// People with neither a camera nor a share on stage, those with a stream to watch first.
   final List<VoiceParticipant> people;
 
   /// Whose share is pinned, or null when a camera or the direct player is.
@@ -44,14 +44,18 @@ class StageContent {
   final bool focusChosen;
 }
 
-/// [shares] are the watched ones and [unwatchedShares] get a grey box each; [pinned] is the one to give the most room.
+/// [shares] are the watched ones and [poppedOutShares] get a card each; [pinned] is the one to give the most room.
+///
+/// A stream the viewer does not watch ([unwatchedShares], [hiddenCameras]) takes no tile: its person keeps their own.
 StageContent buildStageContent({
   required List<VoiceParticipant> participants,
   required List<VoiceParticipant> shares,
   required String? pinned,
   required bool directPlaying,
   double? sceneAspect,
-  List<VoiceParticipant> unwatchedShares = const [],
+  List<VoiceParticipant> poppedOutShares = const [],
+  Set<String> unwatchedShares = const {},
+  Set<String> hiddenCameras = const {},
   bool focusChosen = false,
   double? Function(String id)? aspectOf,
 }) {
@@ -61,6 +65,19 @@ StageContent buildStageContent({
   final ordered = [
     ...shares.where((s) => s.identity == pinnedShare),
     ...shares.where((s) => s.identity != pinnedShare),
+  ];
+  bool showsCamera(VoiceParticipant p) =>
+      p.isCameraOn && !hiddenCameras.contains(p.identity);
+  bool hasStreamToWatch(VoiceParticipant p) =>
+      (p.isScreenSharing && unwatchedShares.contains(p.identity)) ||
+      (p.isCameraOn && hiddenCameras.contains(p.identity));
+  // A watched sharer whose camera is hidden still needs a tile to carry its mark.
+  final people = [
+    for (final p in participants)
+      if (!showsCamera(p) &&
+          (!sharing.contains(p.identity) ||
+              (p.isCameraOn && hiddenCameras.contains(p.identity))))
+        p,
   ];
   final items = <StageItem>[
     if (sceneAspect != null)
@@ -73,14 +90,14 @@ StageContent buildStageContent({
         StageKind.share,
         aspect(shareItemId(s.identity)),
       ),
-    for (final p in unwatchedShares)
+    for (final p in poppedOutShares)
       StageItem(
-        unwatchedItemId(p.identity),
+        poppedOutItemId(p.identity),
         StageKind.camera,
         stageDefaultAspect,
       ),
     for (final p in participants)
-      if (p.isCameraOn)
+      if (showsCamera(p))
         StageItem(
           cameraItemId(p.identity),
           StageKind.camera,
@@ -89,9 +106,10 @@ StageContent buildStageContent({
   ];
   return StageContent(
     items: items,
+    // First, so a crowd's "+N" never hides a stream that can be watched.
     people: [
-      for (final p in participants)
-        if (!p.isCameraOn && !sharing.contains(p.identity)) p,
+      ...people.where(hasStreamToWatch),
+      ...people.where((p) => !hasStreamToWatch(p)),
     ],
     focusChosen: focusChosen && pinnedShare != null,
     pinnedIdentity: directPlaying || sceneAspect != null ? null : pinnedShare,

@@ -50,12 +50,22 @@ class SessionStore {
   TokenPair? get tokens => _tokens;
   bool get isSignedIn => _tokens != null;
 
+  int _signIns = 0;
+
+  /// Counts the times somebody was signed in anew, so a late reply can tell it is about an earlier sign-in.
+  int get signIns => _signIns;
+
+  void _hold(TokenPair? tokens) {
+    if (tokens != null && tokens.userId != _tokens?.userId) _signIns++;
+    _tokens = tokens;
+  }
+
   /// In-memory and announced immediately, same as always: nothing here
   /// depends on [_onChange], so a slow or hung persist layer never delays a
   /// live session from working. [settled] is the separate, explicit way to
   /// wait for durability.
   void set(TokenPair? tokens) {
-    _tokens = tokens;
+    _hold(tokens);
     _changes.add(tokens);
     if (_onChange case final onChange?) {
       // Caught, or an uncaught error here would poison every later onChange (see FileKeyStore).
@@ -147,7 +157,7 @@ class SessionStore {
   /// Memory only: the other tab already wrote it, and writing it back would
   /// race that tab's next rotation.
   void adopt(TokenPair? tokens, {String reason = signedOutInAnotherTab}) {
-    _tokens = tokens;
+    _hold(tokens);
     if (tokens == null) {
       _lastEndReason = reason;
       _endings.add(reason);

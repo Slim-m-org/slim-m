@@ -81,6 +81,32 @@ void main() {
     },
   );
 
+  test('a rejoin stamps when this device itself came back', () {
+    fakeAsync((async) {
+      final session = _Session();
+      final controller = harness.controllerWith(
+        session,
+        voiceApi(),
+        autoRejoinDelays: const [Duration(seconds: 2)],
+        now: () => epoch.add(async.elapsed),
+      );
+      unawaited(controller.join('channel-1'));
+      async.flushMicrotasks();
+      final first = controller.state.joinedAt!;
+
+      async.elapse(const Duration(seconds: 40));
+      session.dropWith(VoiceDisconnect.connectionLost);
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+
+      expect(
+        controller.state.joinedAt!.difference(first),
+        const Duration(seconds: 42),
+      );
+    });
+  });
+
   test('leaving and joining again is a new call with a new clock', () {
     fakeAsync((async) {
       final controller = harness.controllerWith(

@@ -15,19 +15,21 @@ type Held = (String, Option<String>);
 /// The files after the edit, or `None` when it does not touch them.
 pub(super) fn files_after<'a>(
     before: (Uuid, impl Iterator<Item = &'a str>),
+    placed: &[&str],
     draft: &Draft,
 ) -> Answer<Option<Vec<Held>>> {
     let new = native_ids(&draft.files, false);
     if new.is_empty() && draft.keep.is_none() {
         return Ok(None);
     }
-    merged(before, draft.keep.as_deref(), &new).map(Some)
+    merged(before, (draft.keep.as_deref(), placed), &new).map(Some)
 }
 
 /// New files come after those that stay, and all stay unless the edit lists the ones it keeps.
+/// One that is `placed` in the layout stays unlisted: a bot does not read it as an attachment.
 fn merged<'a>(
     (message, before): (Uuid, impl Iterator<Item = &'a str>),
-    keep: Option<&[Kept]>,
+    (keep, placed): (Option<&[Kept]>, &[&str]),
     new: &[&str],
 ) -> Answer<Vec<Held>> {
     let mut held: Vec<Held> = Vec::new();
@@ -36,6 +38,7 @@ fn merged<'a>(
         match keep.map(|keep| keep.iter().find(|kept| kept.id == number)) {
             None => held.push((file.to_owned(), None)),
             Some(Some(kept)) => held.push((file.to_owned(), kept.description.clone())),
+            Some(None) if placed.contains(&file) => held.push((file.to_owned(), None)),
             Some(None) => {}
         }
     }
@@ -77,7 +80,7 @@ mod tests {
     fn count(before: &[String], keep: Option<&[Kept]>, new: &[String]) -> Answer<usize> {
         let new: Vec<&str> = new.iter().map(String::as_str).collect();
         let before = before.iter().map(String::as_str);
-        merged((Uuid::now_v7(), before), keep, &new).map(|files| files.len())
+        merged((Uuid::now_v7(), before), (keep, &[]), &new).map(|files| files.len())
     }
 
     #[test]

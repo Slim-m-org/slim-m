@@ -132,6 +132,7 @@ class PollVoted extends ServerEvent {
     this.endedAt,
     this.votedOption,
     this.votedRanking,
+    this.votedOptions,
   });
 
   final String channelId;
@@ -152,6 +153,9 @@ class PollVoted extends ServerEvent {
 
   /// The receiving user's own new ranking, alongside [votedOption] on a ranked poll.
   final List<int>? votedRanking;
+
+  /// The receiving user's own new picks where several are allowed; empty when they took the vote back.
+  final List<int>? votedOptions;
 }
 
 /// A user's presence changed, from this receiving connection's point of view
@@ -266,14 +270,6 @@ class ProfileChanged extends ServerEvent {
   const ProfileChanged({required this.userId});
 
   final String userId;
-}
-
-/// A bot replaced its message menu entries or call controls; refetch the bot
-/// UI of any open channel, which applies that channel's own visibility.
-class BotUiChanged extends ServerEvent {
-  const BotUiChanged({required this.botUserId});
-
-  final String botUserId;
 }
 
 /// Someone started typing in a channel. There is no explicit stop frame past
@@ -499,7 +495,7 @@ class DmChanged extends ServerEvent {
 /// matching the server's own frame - only a connection holding
 /// MANAGE_MESSAGES ever receives one, so there is nothing per-viewer to
 /// resolve and no content worth a second copy on the wire. A receiver
-/// re-fetches whichever of `listOpenReports`/`moderationHistory` it has open.
+/// re-fetches whichever of `listOpenReports`/`moderationHistoryPage` it has open.
 class ReportsChanged extends ServerEvent {
   const ReportsChanged();
 }
@@ -507,54 +503,4 @@ class ReportsChanged extends ServerEvent {
 /// An operator alert opened or recovered; only an unmuted MANAGE_SERVER holder receives it, and re-fetches `fetchAdminAlerts`.
 class AdminAlertsChanged extends ServerEvent {
   const AdminAlertsChanged();
-}
-
-/// This account's read marker in a channel moved on some device (a read, or a message it sent there).
-/// Delivered only to the account's own sockets, so it clears a badge and is never a read receipt.
-/// [lastReadSeq] only moves forward, so a receiver applies it as a max.
-class ReadStateChanged extends ServerEvent {
-  const ReadStateChanged({
-    required this.channelId,
-    required this.lastReadSeq,
-    this.manuallyUnread = false,
-  });
-
-  final String channelId;
-  final int lastReadSeq;
-
-  /// Whether the channel is now marked unread by hand; false for a read and from an older server.
-  final bool manuallyUnread;
-}
-
-/// This account's override for a channel was set or cleared on some device, delivered only to its own sockets.
-/// A null [preference] means the channel follows the account default again.
-class NotificationOverrideChanged extends ServerEvent {
-  const NotificationOverrideChanged({
-    required this.channelId,
-    required this.preference,
-  });
-
-  final String channelId;
-  final NotificationPreference? preference;
-}
-
-/// This account's block list changed on some device; the list is read back from the server.
-class BlocksChanged extends ServerEvent {
-  const BlocksChanged();
-}
-
-/// This account's notification schedule, snooze, allow-lists or account default changed on some device.
-/// Delivered only to the account's own sockets; [scope] is `schedule` or `preference`.
-class AccountNotificationsChanged extends ServerEvent {
-  const AccountNotificationsChanged({required this.scope});
-
-  final String scope;
-}
-
-/// This account muted or unmuted a category on some device. Delivered only to the account's own sockets.
-class CategoryMuteChanged extends ServerEvent {
-  const CategoryMuteChanged({required this.categoryId, required this.muted});
-
-  final String categoryId;
-  final bool muted;
 }

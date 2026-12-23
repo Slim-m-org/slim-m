@@ -32,7 +32,9 @@ import '../../canvas/providers/canvas_open.dart';
 import '../screens/channel_settings_screen.dart';
 import '../providers/channel_notification_overrides_controller.dart';
 import 'channel_rail.dart' show selectedChannelId;
+import '../../../widgets/menu_outcome.dart';
 import 'channel_settings_danger_zone.dart';
+import 'leave_thread.dart';
 import 'row_menu_notifications.dart';
 import '../../voice/providers/voice_call_history.dart';
 import '../../voice/providers/voice_flags.dart';
@@ -68,6 +70,10 @@ List<Widget> channelRowMenuItems(
           ?.permissions
           .hasPermission(Perm.manageRoles) ??
       false;
+
+  // It stands where its channel stands and has no permissions of its own.
+  final isPrivateThread = channel.privateUnder != null;
+  final canChangeRights = canManageRoles && !isPrivateThread;
 
   final canEditThisRoom = canEditRoom(
     channel,
@@ -105,7 +111,7 @@ List<Widget> channelRowMenuItems(
           channel.kind == 'voice' ||
           (channel.isCanvasChannel && channel.hostsCall),
     ),
-    if (canManage || canManageRoles || canEditThisRoom) ...[
+    if (canManage || canChangeRights || canEditThisRoom || isPrivateThread) ...[
       const AppMenuDivider(),
       if (canEditThisRoom)
         AppMenuItem(
@@ -116,7 +122,7 @@ List<Widget> channelRowMenuItems(
             unawaited(showVoiceRoomSettingsSheet(context, room: channel));
           },
         ),
-      if (moveToCategory != null)
+      if (moveToCategory != null && !isPrivateThread)
         AppMenuItem(
           label: 'Move to category...',
           leading: AppIcons.moveIntoCategory,
@@ -125,9 +131,9 @@ List<Widget> channelRowMenuItems(
             moveToCategory();
           },
         ),
-      if (canManage || canManageRoles)
+      if (canManage || canChangeRights || isPrivateThread)
         AppMenuItem(
-          label: 'Channel settings',
+          label: isPrivateThread ? 'Thread settings' : 'Channel settings',
           leading: AppIcons.settings,
           onTap: () {
             // Captured before push() moves the router's own location; see ChannelSettingsRouteArgs.
@@ -142,9 +148,23 @@ List<Widget> channelRowMenuItems(
             );
           },
         ),
+      // Managers see the thread without being in it; its settings show whether they are.
+      if (isPrivateThread && !canManage)
+        AppMenuItem(
+          label: 'Leave thread...',
+          leading: AppIcons.signOut,
+          tone: AppMenuItemTone.danger,
+          onTap: () {
+            final wasOpen = selectedChannelId(context) == channel.id;
+            close();
+            unawaited(
+              _confirmAndLeave(context, container, channel, wasOpen: wasOpen),
+            );
+          },
+        ),
       if (canManage)
         AppMenuItem(
-          label: 'Delete channel...',
+          label: 'Delete ${channelNoun(channel)}...',
           leading: AppIcons.delete,
           tone: AppMenuItemTone.danger,
           onTap: () {
@@ -162,6 +182,23 @@ List<Widget> channelRowMenuItems(
         ),
     ],
   ];
+}
+
+Future<void> _confirmAndLeave(
+  BuildContext context,
+  ProviderContainer container,
+  Channel thread, {
+  required bool wasOpen,
+}) async {
+  final router = GoRouter.of(context);
+  if (!await confirmLeavingThread(context, thread)) return;
+  final failure = await leaveThread(
+    container,
+    router,
+    thread,
+    wasOpen: wasOpen,
+  );
+  if (failure != null && context.mounted) showMenuFailure(context, failure);
 }
 
 /// Reads a voice channel's chat without joining its call, at every width.

@@ -4,6 +4,8 @@
 /// At 600 and wider it floats above the connection, below it when there is no room. Under 600 it docks full width at the pane's foot above the dock and the keyboard, and scrolls sideways; a finger never has to reach a floating surface.
 library;
 
+import 'dart:async';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -292,7 +294,10 @@ class _CanvasEdgeLayerState extends ConsumerState<CanvasEdgeLayer> {
           icon: AppIcons.delete,
           semanticLabel: 'Delete connection',
           tooltip: 'Delete (Del)',
-          onPressed: () => _ops.eraseEdge(edge.id),
+          onPressed: () {
+            if (_edges.holdRemoval(edge.id)) return;
+            unawaited(_ops.eraseEdge(edge.id));
+          },
         ),
       ],
     );

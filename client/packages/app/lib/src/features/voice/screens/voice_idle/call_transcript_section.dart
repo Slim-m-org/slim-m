@@ -16,6 +16,7 @@ import '../../../../permissions.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../channels/providers/channel_permissions.dart';
 import '../../providers/call_transcript.dart';
+import '../../providers/visible_transcript.dart';
 import '../../providers/voice_call_history.dart';
 import '../../widgets/transcript_blocks.dart';
 import 'call_fold_link.dart';
@@ -118,7 +119,9 @@ class _CallTranscriptSectionState extends ConsumerState<CallTranscriptSection> {
         .hasPermission(Perm.manageMessages);
     if (models.every((m) => m.deleted)) return const SizedBox.shrink();
     final first = models.first;
-    final blocks = mergeTranscriptLines(first.lines);
+    final blocks = mergeTranscriptLines(
+      ref.watch(visibleTranscriptLinesProvider(ids.first)),
+    );
     final compact = widget.compact;
     final folded =
         compact &&

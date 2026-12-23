@@ -45,6 +45,9 @@ Call `GET /me` first. It returns the bot's own id and its effective base permiss
 `GET /members/{userId}` is an alias of `GET /users/{userId}`.
 `GET /me/permissions` returns the bitmask plus `names`, the name of every set bit, so a client needs no bit table; add `?channel_id=` to resolve them in one channel (a channel you cannot view reads as zero).
 `PUT /me/nickname` with `{"nickname": "..."}` sets the bot's own space-local name and `DELETE /me/nickname` clears it; both need the `change_nickname` permission, which `@everyone` holds by default.
+`POST /me/avatar` and `POST /me/banner` take the raw picture bytes (at most 2 MiB and 4096 pixels on a side; an avatar is a still picture, a banner may be a gif), and `DELETE` on the same paths removes it.
+`PATCH /me` with `profile_color_rgb` sets the colour behind a card with no banner.
+Whoever manages the bot can set the same picture and banner in Space settings, and the last upload wins, so upload only when your file has changed rather than at every start.
 The account's own name stays in `account_display_name`.
 
 **Send a real `User-Agent`.** A deployment behind a CDN may refuse a default library user-agent before the request ever reaches slim-m, and what you get back is that CDN's 403 rather than anything from the API.
@@ -465,7 +468,28 @@ A member's client shows the button as pending, and shows an error on that messag
 Presses are rate limited per member.
 A press is best effort like typing: if you were offline, it is lost.
 
-A submitted form arrives as the same frame with `kind` `form_submit`, the answers in `fields` and the press you opened the form on in `origin_interaction_id`.
+To ask for more than a press, answer it with a form: `POST /channels/{channelId}/interactions/{interactionId}/form`.
+Only the presser sees it.
+
+```json
+{ "custom_id": "report", "title": "Report",
+  "texts": [{ "at": 0, "text": "Only the moderators read this." }],
+  "fields": [
+    { "custom_id": "what", "label": "What happened", "multiline": true, "max_length": 1000 },
+    { "custom_id": "who", "label": "Who", "kind": "people", "max_values": 3 },
+    { "custom_id": "how", "label": "How bad", "kind": "radio", "options": [
+      { "label": "Annoying", "value": "low", "default": true },
+      { "label": "Dangerous", "value": "high" }] },
+    { "custom_id": "proof", "label": "Pictures", "kind": "files", "required": false, "max_values": 5 }
+  ] }
+```
+
+A field without a `kind` is a text.
+The others are `select`, `radio`, `checkboxes`, `checkbox`, `people`, `roles`, `people_and_roles`, `channels` and `files`; `BotFormField` in `schema/openapi.yaml` has what each takes.
+A person whose app is older than these sees a text field that says to update, so keep them optional where the form makes sense without them.
+
+A submitted form arrives as the same frame with `kind` `form_submit`, the texts in `fields`, everything chosen in `choices` and the press you opened the form on in `origin_interaction_id`.
+Files are ids in `choices` and are described in `attachments`; fetch each at `/attachments/{id}` with your token within 15 minutes.
 A press accepts one submission, so you hear each form at most once.
 
 See `docs/decisions/0039-bot-message-buttons.md`.

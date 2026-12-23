@@ -67,7 +67,7 @@ async fn a_comment_dropped_after_it_committed_is_still_announced() {
         .await
         .unwrap();
     assert!(retry.status().is_success(), "{}", retry.status());
-    let announced = count_events(&mut events, |event| {
+    let announced = count_events(&mut events, 1, |event| {
         matches!(event, Event::Canvas(CanvasEvent::CommentChanged { .. }))
     })
     .await;

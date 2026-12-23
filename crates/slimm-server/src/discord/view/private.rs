@@ -7,8 +7,9 @@ use slimm_discord::message::{FLAG_EPHEMERAL, Message as WireMessage};
 use slimm_discord::text::NativeNames;
 
 use super::View;
+use crate::discord::compose::OwnFiles;
 use crate::discord::extras::Extras;
-use crate::discord::native::dto::Message;
+use crate::discord::native::dto::{Attachment as NativeFile, Message};
 use crate::ids::{ChannelId, MessageId};
 use crate::private_messages::Held;
 
@@ -28,6 +29,27 @@ impl View {
             }
         }
         Ok(None)
+    }
+
+    /// The files of a message this bot sent, for a new layout of it.
+    pub(crate) async fn own_files(
+        &self,
+        channel: ChannelId,
+        id: MessageId,
+    ) -> anyhow::Result<OwnFiles> {
+        let files = match self.held(id) {
+            Some(held) => native_files(&held),
+            None => {
+                let message = self.read_message(channel.0, id.0).await?;
+                message.map(|sent| sent.attachments).unwrap_or_default()
+            }
+        };
+        let extras = self.extras_of(id).await?;
+        let files = files.iter().map(|file| {
+            let is_spoiler = super::layout::is_named_spoiler(file, &extras);
+            (file.id.as_str(), file.filename.as_str(), is_spoiler)
+        });
+        Ok(OwnFiles::of_sent(id.0, files))
     }
 
     /// Its embeds, in the form the native route takes them back in.
@@ -78,20 +100,6 @@ impl View {
 
     pub(crate) async fn private_message(&self, held: &Held) -> anyhow::Result<WireMessage> {
         let sent = &held.message;
-        let files = sent
-            .attachments
-            .iter()
-            .map(|file| crate::discord::native::dto::Attachment {
-                id: file.id.clone(),
-                filename: file.filename.clone(),
-                content_type: file.content_type.clone(),
-                size: file.size,
-                spoiler: file.spoiler,
-                voice: false,
-                duration_ms: None,
-                waveform: None,
-                private: held.own_files.contains(&file.id),
-            });
         let message = Message {
             id: sent.id.0,
             channel_id: sent.channel_id.0,
@@ -99,7 +107,7 @@ impl View {
             author_display_name: Some(sent.author_display_name.clone()),
             content: sent.content.clone(),
             created_at: sent.created_at,
-            attachments: files.collect(),
+            attachments: native_files(held),
             components: sent.components.clone(),
             ..Message::default()
         };
@@ -112,4 +120,21 @@ impl View {
         wire.flags |= FLAG_EPHEMERAL;
         Ok(wire)
     }
+}
+
+/// The files of a private message, as the native routes would tell of them.
+fn native_files(held: &Held) -> Vec<NativeFile> {
+    let files = held.message.attachments.iter();
+    let native = files.map(|file| NativeFile {
+        id: file.id.clone(),
+        filename: file.filename.clone(),
+        content_type: file.content_type.clone(),
+        size: file.size,
+        spoiler: file.spoiler,
+        voice: false,
+        duration_ms: None,
+        waveform: None,
+        private: held.own_files.contains(&file.id),
+    });
+    native.collect()
 }

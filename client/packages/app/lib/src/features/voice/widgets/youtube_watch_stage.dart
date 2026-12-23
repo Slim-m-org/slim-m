@@ -97,7 +97,9 @@ class _BodyState extends ConsumerState<_Body> {
   void _onRoom(WatchRoom? room) {
     if (room == null || room.provider != api.WatchProvider.youtube) return;
     final sync = _sync;
-    if (sync != null) {
+    if (sync != null && sync.lost && room.itemId != sync.loadedId) {
+      unawaited(_rejoin());
+    } else if (sync != null) {
       unawaited(sync.onRoom(room));
     } else if (_handle == null) {
       _attach(room);
@@ -132,6 +134,7 @@ class _BodyState extends ConsumerState<_Body> {
       loadedId: room.itemId,
       watchingOnOwn: watchingOnOwn,
       autoplay: autoplay,
+      lost: handle.lost,
     );
     sync.onChange((next) {
       _localAt.value = next.localAt;
@@ -140,6 +143,26 @@ class _BodyState extends ConsumerState<_Body> {
     unawaited(sync.onRoom(room));
     if (watchingOnOwn) unawaited(sync.step());
     sync.start();
+  }
+
+  /// Back to the room; a player something else took is replaced, not steered.
+  Future<void> _rejoin() async {
+    final sync = _sync;
+    if (sync == null || !sync.lost) return sync?.rejoin();
+    final room = ref.read(watchRoomProvider(widget.channelId)).valueOrNull;
+    if (room == null || _switching) return;
+    _switching = true;
+    try {
+      _slimFullscreen.hide();
+      _exitPageFullscreen();
+      if (_inFullscreen) setState(() => _inFullscreen = false);
+      _localAt.value = null;
+      await _detach();
+      if (!mounted) return;
+      setState(() => _attach(room));
+    } finally {
+      _switching = false;
+    }
   }
 
   Future<void> _detach() async {
@@ -181,7 +204,7 @@ class _BodyState extends ConsumerState<_Body> {
         title: room.title,
         localAt: _localAt,
         pinned: handle.view != null,
-        onRejoin: () => unawaited(_sync?.rejoin()),
+        onRejoin: () => unawaited(_rejoin()),
       ),
     );
   }
@@ -293,7 +316,7 @@ class _BodyState extends ConsumerState<_Body> {
             alignment: Alignment.bottomCenter,
             child: YoutubeLocalBand(
               roomAt: localAt,
-              onRejoin: () => unawaited(_sync?.rejoin()),
+              onRejoin: () => unawaited(_rejoin()),
             ),
           ),
       ],

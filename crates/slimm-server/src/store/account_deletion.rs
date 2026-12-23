@@ -23,12 +23,14 @@ mod anonymize;
 mod blocked_authorship;
 mod bounded;
 mod personal;
+mod welcome;
 
 pub(super) use blocked_authorship::forget_unblocked_author;
 pub use bounded::Cleared;
 
 use crate::ids::{ChannelId, MessageId, SessionId, UserId};
 
+use super::DetachedForward;
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::space_owner::Handoff;
 use super::{Store, now_ms};
@@ -46,6 +48,14 @@ pub struct DeletedAccount {
     pub polls_changed: Vec<(ChannelId, MessageId)>,
     /// Temporary rooms this account owned, now ownerless and renamed.
     pub rooms_renamed: Vec<ChannelId>,
+    /// Messages rewritten without this account's name.
+    pub rewritten: Vec<DetachedForward>,
+}
+
+enum CloseAttempt {
+    Closed(ClosedAccount),
+    /// The welcome rewrite failed, so the transaction was dropped with nothing saved.
+    WelcomeFailed(sqlx::Error),
 }
 
 /// What closing an account leaves the caller to act on at once.
@@ -55,6 +65,8 @@ pub struct ClosedAccount {
     pub revoked: Vec<SessionId>,
     /// Set when the account owned the Space and ownership passed on.
     pub handoff: Option<Handoff>,
+    /// Messages rewritten without this account's name.
+    pub rewritten: Vec<DetachedForward>,
 }
 
 /// Why deleting an account was refused.
@@ -149,6 +161,7 @@ impl Store {
             reactions_changed: cleared.reactions_changed,
             polls_changed: cleared.polls_changed,
             rooms_renamed: cleared.rooms_renamed,
+            rewritten: closed.rewritten,
         })
     }
 
@@ -238,6 +251,33 @@ impl Store {
         audited_by: Option<UserId>,
         idle_before: Option<i64>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
+        let first = self
+            .try_close_account(user_id, audited_by, idle_before, true)
+            .await?;
+        let err = match first {
+            CloseAttempt::Closed(closed) => return Ok(closed),
+            CloseAttempt::WelcomeFailed(err) => err,
+        };
+        // Nobody is kept from closing their account by the rewrite of a greeting.
+        tracing::warn!(%user_id, error = %err, "could not rewrite a closing account's welcome post");
+        match self
+            .try_close_account(user_id, audited_by, idle_before, false)
+            .await?
+        {
+            CloseAttempt::Closed(closed) => Ok(closed),
+            CloseAttempt::WelcomeFailed(err) => Err(err.into()),
+        }
+    }
+
+    /// One whole transaction of [`Self::close_account_if_idle`]. A failed welcome rewrite
+    /// saves nothing, because SQLite may have ended the transaction along with the statement.
+    async fn try_close_account(
+        &self,
+        user_id: UserId,
+        audited_by: Option<UserId>,
+        idle_before: Option<i64>,
+        rewrite_welcome: bool,
+    ) -> Result<CloseAttempt, DeleteAccountError> {
         let now = now_ms();
         let discord_key = self.discord_key().await?;
         let mut tx = self.begin_write().await?;
@@ -281,6 +321,16 @@ impl Store {
         // Whoever goes must not come back as a stranger with the next copy of their Discord server.
         let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
         super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
+
+        // Before the tombstone takes the username.
+        let rewritten = if rewrite_welcome {
+            match welcome::rewrite_welcome(&mut tx, user_id).await {
+                Ok(rewritten) => rewritten,
+                Err(err) => return Ok(CloseAttempt::WelcomeFailed(err)),
+            }
+        } else {
+            Vec::new()
+        };
 
         // The live-username index excludes tombstones, so the name frees up.
         let tombstone = format!("deleted-{user_id}");
@@ -347,6 +397,10 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(ClosedAccount { revoked, handoff })
+        Ok(CloseAttempt::Closed(ClosedAccount {
+            revoked,
+            handoff,
+            rewritten,
+        }))
     }
 }

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'exceptions.dart';
 import 'logging/app_log.dart';
+import 'logging/failure.dart';
 import 'models.dart';
 import 'upload_failures.dart';
 import 'upload_part_sizer.dart';
@@ -93,6 +94,8 @@ extension SlimmApiUploadSessions on SlimmApi {
     DateTime Function()? now,
   }) async {
     retryDirectRoute();
+    // Read before any wait: a sign-out while this one is queued must stop it too.
+    final epoch = link.uploadEpoch;
     final report = UploadReporter(
       onProgress: onProgress,
       onSending: onSending,
@@ -127,9 +130,7 @@ extension SlimmApiUploadSessions on SlimmApi {
     }
 
     Future<Attachment> resumable({int? firstPart, bool ahead = false}) async {
-      try {
-        return await link.uploadSessions.run(
-          () => _uploadResumable(
+      Future<Attachment> session() => _uploadResumable(
             source,
             _SessionPlan(
               length: length,
@@ -138,6 +139,7 @@ extension SlimmApiUploadSessions on SlimmApi {
               voice: voice,
               resumeKey: resumeKey,
               firstPart: firstPart,
+              epoch: epoch,
             ),
             report: report,
             cancel: cancel,
@@ -145,7 +147,12 @@ extension SlimmApiUploadSessions on SlimmApi {
             stallLimit: stallLimit,
             partBytes: partBytes,
             now: now,
-          ),
+          );
+      try {
+        // A clip is small and the server holds more sessions than the gate lets files take, so it never queues behind them.
+        if (voice != null) return await session();
+        return await link.uploadSessions.run(
+          session,
           cancel: cancel,
           onQueued: onQueued,
           ahead: ahead,
@@ -172,6 +179,30 @@ extension SlimmApiUploadSessions on SlimmApi {
   void abandonUpload(String resumeKey) {
     final id = link.resumableUploads.remove(resumeKey);
     if (id != null) discardUploadSession(id);
+  }
+
+  /// Discards every session this run still holds open, for a sign-out that is
+  /// about to end the token that could. Gives up after [timeout] and leaves
+  /// the rest in the ledger, so a slow server never holds the sign-out.
+  Future<void> discardOpenUploads({
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    link.uploadEpoch++;
+    final ids = link.uploadLedger.openThisRun;
+    if (ids.isEmpty) return;
+    try {
+      await Future.wait([
+        for (final id in ids)
+          discardUploadSessionNow(id).catchError(ignoreError(
+              LogTag.net, 'Could not discard an upload at sign-out')),
+      ]).timeout(timeout);
+    } on TimeoutException catch (error, stack) {
+      AppLog.swallowed(
+          LogTag.net,
+          'Upload sessions were still open when sign-out stopped waiting',
+          error,
+          stack);
+    }
   }
 
   /// Discards the sessions an earlier run of this client left open, when it
@@ -269,7 +300,12 @@ extension SlimmApiUploadSessions on SlimmApi {
       backoff: backoff,
       stallLimit: stallLimit,
     );
-    Future<UploadSession> create() => _createSession(plan, retry);
+    Future<UploadSession> create() {
+      // A sign-out discards the open sessions; a new one would outlive the token.
+      if (link.uploadEpoch != plan.epoch) throw const UploadCancelled();
+      return _createSession(plan, retry);
+    }
+
     final session = await _resumeOrCreate(
       kept,
       length,
@@ -380,6 +416,9 @@ extension SlimmApiUploadSessions on SlimmApi {
           stallLimit: stallLimit,
         );
         if (held.size == length) return held;
+      } on UploadCancelled {
+        discardUploadSession(kept);
+        rethrow;
       } on ApiException catch (error, stack) {
         if (classifyUploadFailure(error) == UploadFailure.transient) {
           if (resumeKey != null) link.resumableUploads[resumeKey] = kept;
@@ -465,6 +504,7 @@ class _SessionPlan {
     required this.voice,
     required this.resumeKey,
     required this.firstPart,
+    required this.epoch,
   });
 
   final int length;
@@ -473,4 +513,7 @@ class _SessionPlan {
   final VoiceInfo? voice;
   final String? resumeKey;
   final int? firstPart;
+
+  /// [ApiLink.uploadEpoch] when the upload was asked for; a sign-out since then ends it.
+  final int epoch;
 }

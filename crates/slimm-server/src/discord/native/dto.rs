@@ -124,6 +124,9 @@ pub(crate) struct Poll {
     pub(crate) question: String,
     pub(crate) options: Vec<PollOption>,
     pub(crate) voted_option: Option<i64>,
+    #[serde(default)]
+    pub(crate) multiple: bool,
+    pub(crate) voted_options: Option<Vec<i64>>,
     pub(crate) close_at: Option<i64>,
     #[serde(default)]
     pub(crate) closed: bool,

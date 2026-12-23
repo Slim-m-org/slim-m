@@ -34,14 +34,23 @@ class DockModuleRow extends StatelessWidget {
   /// The version is not on the row: it lives on the module's page.
   final bool showInstalledState;
 
+  /// Whether the version this row stands for was withdrawn: the one installed here, else the one offered.
+  bool _withdrawn(api.InstalledDockModule? installed) => installed == null
+      ? entry.isWithdrawn
+      : entry.withdrawn.contains(installed.version);
+
   /// Update when this space is behind its source, else Installed, or Off on
   /// the Installed list where Installed would label every row.
   AppBadge? _stateBadge(api.InstalledDockModule? installed) {
     if (entry.shadowed) {
       return const AppBadge(variant: AppBadgeVariant.tag, label: 'Id taken');
     }
+    if (_withdrawn(installed)) {
+      return const AppBadge(variant: AppBadgeVariant.warn, label: 'Withdrawn');
+    }
     if (installed == null) return null;
-    if (installed.version != entry.version) {
+    // A withdrawn offer is not an update; its page says why.
+    if (installed.version != entry.version && !entry.isWithdrawn) {
       return const AppBadge(variant: AppBadgeVariant.warn, label: 'Update');
     }
     if (!installed.enabled) {
@@ -74,6 +83,8 @@ class DockModuleRow extends StatelessWidget {
       detailMaxLines: 1,
       detail: blocked
           ? 'Another source already has a module with this id.'
+          : _withdrawn(installed)
+          ? entry.withdrawnReason ?? 'The registry withdrew this version.'
           : entry.summary,
       onTap: blocked
           ? null

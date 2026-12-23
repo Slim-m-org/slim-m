@@ -221,46 +221,52 @@ class _HoldMusicBadgeState extends ConsumerState<HoldMusicBadge> {
     VoiceSettingsState settings,
     HoldMusicPlayer player,
     bool on,
-  ) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.s8,
-      vertical: AppSpacing.s4,
-    ),
-    decoration: BoxDecoration(
-      color: tokens.surfaceRaised,
-      borderRadius: BorderRadius.circular(AppRadii.full),
-      border: Border.all(color: tokens.borderSubtle),
-      boxShadow: AppShadows.canvasTile,
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _styleButton(settings.holdMusicTrack),
-        const SizedBox(width: AppSpacing.s4),
-        if (!widget.compact) ...[
-          _Timeline(player: player, on: on),
+    // Scaled rather than overflowing where the call is narrower than the pill.
+  ) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s8,
+        vertical: AppSpacing.s4,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.surfaceRaised,
+        borderRadius: BorderRadius.circular(AppRadii.full),
+        border: Border.all(color: tokens.borderSubtle),
+        boxShadow: AppShadows.canvasTile,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _styleButton(settings.holdMusicTrack),
           const SizedBox(width: AppSpacing.s4),
+          if (!widget.compact) ...[
+            _Timeline(player: player, on: on),
+            const SizedBox(width: AppSpacing.s4),
+          ],
+          AppIconButton(
+            icon: on ? AppIcons.pause : AppIcons.play,
+            semanticLabel: on ? 'Pause music' : 'Play music',
+            tooltip: on ? 'Pause music' : 'Play music',
+            size: AppIconButtonSize.sm,
+            iconSize: AppSizes.icon16,
+            onPressed: () => _playOrPause(settings.holdMusicEnabled),
+          ),
+          AppIconButton(
+            icon: settings.holdMusicVolume == 0
+                ? AppIcons.speakerOff
+                : AppIcons.speaker,
+            semanticLabel: _volumeOpen
+                ? 'Hide music volume'
+                : _musicVolumeLabel,
+            tooltip: _musicVolumeLabel,
+            size: AppIconButtonSize.sm,
+            iconSize: AppSizes.icon16,
+            active: _volumeOpen,
+            onPressed: () => setState(() => _volumeOpen = !_volumeOpen),
+          ),
         ],
-        AppIconButton(
-          icon: on ? AppIcons.pause : AppIcons.play,
-          semanticLabel: on ? 'Pause music' : 'Play music',
-          tooltip: on ? 'Pause music' : 'Play music',
-          size: AppIconButtonSize.sm,
-          iconSize: AppSizes.icon16,
-          onPressed: () => _playOrPause(settings.holdMusicEnabled),
-        ),
-        AppIconButton(
-          icon: settings.holdMusicVolume == 0
-              ? AppIcons.speakerOff
-              : AppIcons.speaker,
-          semanticLabel: _volumeOpen ? 'Hide music volume' : _musicVolumeLabel,
-          tooltip: _musicVolumeLabel,
-          size: AppIconButtonSize.sm,
-          iconSize: AppSizes.icon16,
-          active: _volumeOpen,
-          onPressed: () => setState(() => _volumeOpen = !_volumeOpen),
-        ),
-      ],
+      ),
     ),
   );
 

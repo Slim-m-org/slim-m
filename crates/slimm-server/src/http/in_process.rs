@@ -6,8 +6,10 @@
 //! caller is already authenticated, which it proves with a request extension:
 //! nothing in a request from outside can set one.
 
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 
 use super::extract::user_limit_key;
@@ -66,6 +68,8 @@ impl Payer {
 pub(crate) struct SentAs {
     /// The name to show on it: a bot posting through its webhook.
     pub(crate) name: Option<String>,
+    /// The picture to show on it, an address or one of our own by name.
+    pub(crate) picture: Option<String>,
     /// Whether its links never get a preview.
     pub(crate) hides_previews: bool,
     /// Whom it mentions, who come into the private thread it is posted in.
@@ -102,6 +106,17 @@ impl Meter {
 
     pub(crate) fn note(&self, class: Class) {
         *self.charged.lock().unwrap_or_else(PoisonError::into_inner) = Some(class);
+    }
+}
+
+/// Whether a request was made by the server itself, as a handler's argument.
+pub(crate) struct FromInside(pub(crate) bool);
+
+impl<S: Sync> FromRequestParts<S> for FromInside {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+        Ok(Self(is_inside(parts)))
     }
 }
 

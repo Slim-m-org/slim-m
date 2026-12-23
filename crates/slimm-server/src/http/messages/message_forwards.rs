@@ -23,10 +23,12 @@ use serde::Serialize;
 
 use super::super::AppState;
 use super::super::error::ApiError;
+use super::super::link_preview::LinkPreviews;
+use super::super::own_pictures;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{ForwardCascade, ForwardSource, ForwardSummary};
+use crate::store::{ForwardCascade, ForwardSource, ForwardSummary, Store};
 
 /// What a message was forwarded from, or absent on a message that forwards
 /// nothing.
@@ -47,6 +49,9 @@ pub(crate) struct ForwardedDto {
     /// Lets a client build the author's avatar URL without a second lookup,
     /// and bust its cache when they change it.
     pub author_avatar_updated_at: Option<i64>,
+    /// The original's own `webhook_username` and `webhook_avatar_token`, as on a message.
+    pub webhook_username: Option<String>,
+    pub webhook_avatar_token: Option<String>,
     /// When the original was sent, unix milliseconds - not when it was
     /// forwarded, which is the carrying message's own `created_at`.
     pub created_at: i64,
@@ -58,14 +63,17 @@ pub(crate) struct ForwardedDto {
     pub removed: bool,
 }
 
-impl From<ForwardSummary> for ForwardedDto {
-    fn from(summary: ForwardSummary) -> Self {
+impl ForwardedDto {
+    pub(crate) fn new(link_previews: &LinkPreviews, summary: ForwardSummary) -> Self {
+        let picture = summary.webhook_picture.as_deref();
         Self {
             message_id: summary.origin.message_id.to_string(),
             channel_id: summary.origin.channel_id.to_string(),
             author_id: summary.origin.author_id.map(|id| id.to_string()),
             author_display_name: summary.author_display_name,
             author_avatar_updated_at: summary.author_avatar_updated_at,
+            webhook_avatar_token: picture.and_then(|url| link_previews.embed_image_token(url)),
+            webhook_username: summary.webhook_username,
             created_at: summary.origin.created_at,
             content: summary.origin.content,
             removed: summary.removed,
@@ -115,13 +123,23 @@ pub(crate) async fn for_messages(
     state: &AppState,
     message_ids: &[MessageId],
 ) -> anyhow::Result<HashMap<MessageId, ForwardedDto>> {
-    Ok(state
-        .store
-        .forwards_for_messages(message_ids)
-        .await?
+    let shown = |summary| ForwardedDto::new(&state.link_previews, summary);
+    let summaries = summaries(&state.store, message_ids).await?;
+    Ok(summaries
         .into_iter()
-        .map(|(message_id, summary)| (message_id, summary.into()))
+        .map(|(message_id, summary)| (message_id, shown(summary)))
         .collect())
+}
+
+/// What each message forwards, with this server's own pictures as they are now.
+pub(crate) async fn summaries(
+    store: &Store,
+    message_ids: &[MessageId],
+) -> anyhow::Result<Vec<(MessageId, ForwardSummary)>> {
+    let mut found = store.forwards_for_messages(message_ids).await?;
+    let pictures = found.iter_mut().map(|(_, one)| &mut one.webhook_picture);
+    own_pictures::as_they_are(store, pictures).await?;
+    Ok(found)
 }
 
 /// Tells live clients what became of the forwarded copies of a deleted

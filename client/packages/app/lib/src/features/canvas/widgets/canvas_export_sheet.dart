@@ -99,7 +99,6 @@ class _CanvasExportSheetState extends ConsumerState<_CanvasExportSheet> {
     });
     final toasts = ref.read(toastsProvider.notifier);
     final exporter = ref.read(canvasExporterProvider);
-    final navigator = Navigator.of(context);
     final router = GoRouter.of(context);
     final category = _category ?? noCategory;
     try {
@@ -111,7 +110,7 @@ class _CanvasExportSheetState extends ConsumerState<_CanvasExportSheet> {
         voiceEnabled: _call,
         clearSource: _clear,
       );
-      if (mounted) navigator.pop();
+      if (mounted) dismissAppSheet<void>(context);
       toasts.show(
         _confirmation(result),
         severity: AppToastSeverity.success,

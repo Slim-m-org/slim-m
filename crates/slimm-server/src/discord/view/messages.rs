@@ -25,6 +25,7 @@ use super::people::deleted_user;
 use crate::discord::cdn;
 use crate::discord::extras::{Extras, InteractionExtra, WebhookExtra};
 use crate::discord::native::dto::{Attachment as NativeFile, Message};
+use crate::http::{OwnPicture, webhook_pictures};
 use crate::ids::{ChannelId, MessageId, RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::store::Embed;
@@ -34,8 +35,24 @@ pub(super) struct Page {
     names: DiscordNames,
     pub(super) extras: HashMap<MessageId, Extras>,
     pub(super) embeds: HashMap<MessageId, Vec<Embed>>,
+    /// The pictures of posts through webhooks, for those who have one.
+    hook_pictures: HashMap<MessageId, Option<String>>,
     pinned: HashSet<MessageId>,
     key: [u8; 32],
+}
+
+impl Page {
+    /// The account and the hash of the picture a post was shown with, if it is an account's here.
+    fn hook_picture(&self, id: MessageId) -> Option<(Uuid, String)> {
+        let name = self.hook_pictures.get(&id)?.as_deref()?;
+        match OwnPicture::read(name)? {
+            OwnPicture::Avatar(UserId(account), at) => {
+                let hash = super::picture_hash(&self.key, "avatar", account, at);
+                Some((account, hash))
+            }
+            _ => None,
+        }
+    }
 }
 
 impl View {
@@ -137,6 +154,7 @@ impl View {
                 .await?
                 .into_iter()
                 .collect(),
+            hook_pictures: webhook_pictures::of(self.store(), &ids).await?,
             pinned: self.store().pinned_among(&ids).await?,
             key: self.store().discord_key().await?,
         })
@@ -206,8 +224,16 @@ impl View {
         let through = extras.webhook.as_ref();
         let author = match through {
             Some(webhook) => {
-                let stored = message.webhook_username.as_deref();
-                self.hook_user(webhook, stored).await?
+                let mut user = self
+                    .hook_user(webhook, message.webhook_username.as_deref())
+                    .await?;
+                // Only the webhook's own has an address below its number.
+                if let Some((account, hash)) = page.hook_picture(id)
+                    && self.store().account_of_webhook(webhook.id).await? == Some(account)
+                {
+                    user.avatar = Some(hash);
+                }
+                user
             }
             None => self.author(message).await?,
         };
@@ -248,7 +274,13 @@ impl View {
         };
         if wire.flags & FLAG_COMPONENTS_V2 != 0 {
             match extras.text_of(&message.content) {
-                Some(_) => wire.embeds.clear(),
+                Some(_) => {
+                    wire.embeds.clear();
+                    wire.content.clear();
+                    let placed = super::layout::placed(&extras.layout);
+                    wire.attachments
+                        .retain(|file| !placed.contains(&file.filename));
+                }
                 None => wire.flags &= !FLAG_COMPONENTS_V2,
             }
         }
@@ -468,17 +500,19 @@ impl View {
         (page, extras): (&Page, &Extras),
     ) -> Attachment {
         let id = cdn::file_id(message, &file.id);
-        let shown = match file.spoiler {
+        let shown = match super::layout::is_named_spoiler(file, extras) {
             true => format!("SPOILER_{}", file.filename),
             false => file.filename.clone(),
         };
         let place = cdn::FileLink {
             channel,
             id,
-            hash: &file.id,
             name: &shown,
-            reader: self.bot().0,
-            private: file.private,
+            signature: cdn::Signed {
+                hash: &file.id,
+                reader: self.bot().0,
+                access: cdn::Access::on_message(file.private),
+            },
         };
         let url = self.origin.http(&place.signed_path(&page.key));
         Attachment {

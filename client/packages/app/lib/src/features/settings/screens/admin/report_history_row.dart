@@ -149,7 +149,7 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
   api.AuditLogAction.nicknameSet => (AppBadgeVariant.tag, 'Nickname set'),
   api.AuditLogAction.nicknameClear => (AppBadgeVariant.tag, 'Nickname cleared'),
   api.AuditLogAction.voiceMove => (AppBadgeVariant.tag, 'Moved between calls'),
-  api.AuditLogAction.voiceKick => (AppBadgeVariant.warn, 'Removed from a call'),
+  api.AuditLogAction.voiceKick => (AppBadgeVariant.warn, 'Ejected from a call'),
   api.AuditLogAction.voiceSilence => (
     AppBadgeVariant.warn,
     'Muting in calls changed',
@@ -172,6 +172,10 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
   api.AuditLogAction.discordClaim => (
     AppBadgeVariant.tag,
     'Discord account claimed',
+  ),
+  api.AuditLogAction.botItemsRevoked => (
+    AppBadgeVariant.warn,
+    'Bot links revoked',
   ),
   api.AuditLogAction.unknown => (AppBadgeVariant.tag, 'Other action'),
 };

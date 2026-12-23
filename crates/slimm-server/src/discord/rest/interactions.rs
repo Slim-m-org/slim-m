@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::caller::{Ask, At, switch};
 use super::visit::Visit;
 use crate::discord::Discord;
-use crate::discord::compose::{Uploaded, draft, read};
+use crate::discord::compose::{Uploaded, change, draft, read};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::interactions::answer::Answering;
 use crate::discord::interactions::{modal, number, wire_kind};
@@ -152,7 +152,7 @@ async fn first(visit: &Visit, callback: Callback, files: Vec<Uploaded>) -> Answe
         reply::UPDATE => {
             let id = pressed()?;
             let body: MessageBody = data(&callback)?;
-            let draft = draft(view, interaction.channel_id, body, files).await?;
+            let draft = change(view, (interaction.channel_id, id), body, files).await?;
             let message = answering.edit(id, draft, true).await?;
             store.set_discord_original(interaction.id, Some(id)).await?;
             // An update that names no controls went through routes that know nothing of the press.
@@ -177,7 +177,8 @@ async fn open(answering: Answering<'_>, callback: &Callback) -> Answer<Done> {
     if wire_kind(interaction.kind) == Some(MODAL_SUBMIT) {
         return Err(wrong_kind());
     }
-    let form = modal::form(&data::<Modal>(callback)?)?;
+    let mut form = modal::form(&data::<Modal>(callback)?)?;
+    modal::to_native_ids(answering.bot.view, &mut form).await?;
     let sent = callback
         .data
         .as_ref()

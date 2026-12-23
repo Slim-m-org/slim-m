@@ -14,6 +14,7 @@ pub(super) async fn purge_credentials(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: UserId,
 ) -> anyhow::Result<()> {
+    hand_over_webhooks(tx, user_id).await?;
     // Deleting devices cascades sessions and their tokens.
     keep_dropped_refresh_tokens(tx, user_id, None, DropCause::AccountDeleted).await?;
     exec!(tx, "DELETE FROM devices WHERE user_id = ?", user_id);
@@ -44,6 +45,24 @@ pub(super) async fn purge_credentials(
         "DELETE FROM user_totp_factors WHERE user_id = ?",
         user_id
     );
+    Ok(())
+}
+
+/// A webhook keeps working when the bot that was shown its URL is deleted. From then on the URL
+/// counts as shown to whoever was shown the bot's token at the time, for a removal of theirs to
+/// find it; afterwards nothing leads from it to them.
+async fn hand_over_webhooks(tx: &mut Transaction<'_, Sqlite>, bot: UserId) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE webhooks SET token_issued_by = (
+           SELECT t.created_by FROM bot_tokens t
+           WHERE t.bot_user_id = ?1 AND t.created_at <= webhooks.token_issued_at
+             AND (t.revoked_at IS NULL OR webhooks.token_issued_at <= t.revoked_at)
+           ORDER BY t.created_at DESC LIMIT 1)
+         WHERE token_issued_by = ?1 AND EXISTS (SELECT 1 FROM bot_tokens WHERE bot_user_id = ?1)",
+        bot
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

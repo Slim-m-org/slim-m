@@ -14,6 +14,7 @@ use tower::ServiceExt;
 
 use super::description::judge;
 use super::support::app::TestApp;
+use super::webhooks::{MANAGES, address, make, native_webhook};
 use super::world::{PLAIN, World};
 
 pub fn form(payload: &str, files: &[(&str, &str, &str)]) -> String {
@@ -102,6 +103,33 @@ async fn a_form_with_bare_line_feeds_is_taken_and_its_files_stay_as_they_are() {
     assert_eq!(stored.unwrap(), lines);
 }
 
+/// The longest RFC 2046 allows, for a route that takes files and one that reads past them.
+#[tokio::test]
+async fn a_boundary_is_as_long_as_the_standard_allows() {
+    let world = World::with("files-boundary", MANAGES).await;
+    let (id, token) = native_webhook(&world).await;
+    let routes = [
+        format!("/channels/{}/messages", world.general),
+        format!("/webhooks/{id}/{token}?wait=true"),
+    ];
+    for route in routes {
+        for (length, status) in [(70, 200), (71, 400)] {
+            let edge = "e".repeat(length);
+            let head = format!(
+                "--{edge}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n"
+            );
+            let body = format!("{head}{{\"content\":\"hi\"}}\r\n--{edge}--\r\n");
+            let mut request = posted(&world, body.into());
+            *request.uri_mut() = format!("/api/v10{route}").parse().unwrap();
+            let kind = format!("multipart/form-data; boundary={edge}");
+            let kind = kind.parse().unwrap();
+            request.headers_mut().insert("content-type", kind);
+            let reply = world.raw(request).await;
+            assert_eq!(reply.status, status, "{route} {length}: {}", reply.body);
+        }
+    }
+}
+
 pub fn posted(world: &World, body: Body) -> Request<Body> {
     Request::post(format!("/api/v10/channels/{}/messages", world.general))
         .header("authorization", format!("Bot {}", world.bot))
@@ -112,9 +140,12 @@ pub fn posted(world: &World, body: Body) -> Request<Body> {
 
 /// Pieces of one MiB, made as they are read, and how many were.
 fn pieces(head: &str, count: usize, tail: &str) -> (Body, Arc<AtomicUsize>) {
+    repeated(head, (Bytes::from(vec![b' '; 1 << 20]), count), tail)
+}
+
+fn repeated(head: &str, (piece, count): (Bytes, usize), tail: &str) -> (Body, Arc<AtomicUsize>) {
     let read = Arc::new(AtomicUsize::new(0));
     let counted = read.clone();
-    let piece = Bytes::from(vec![b' '; 1 << 20]);
     let middle = (0..count).map(move |_| {
         counted.fetch_add(1, Ordering::Relaxed);
         piece.clone()
@@ -159,6 +190,40 @@ async fn a_form_is_limited_as_a_whole() {
         assert_eq!(reply.status, 413, "{}", reply.body);
         let read = read.load(Ordering::Relaxed);
         assert!(read < 8, "{read} MiB were read first");
+    }
+}
+
+#[tokio::test]
+async fn what_stands_around_the_parts_has_its_own_limit() {
+    let world = World::with("files-around", MANAGES).await;
+    let own = format!("/api/v10/channels/{}/messages", world.general);
+    let hook = format!("/api/v10{}", address(&make(&world, "h").await));
+    for end in ["\r\n", "\n"] {
+        let header = format!("--b{end}A: ");
+        let second = format!("--b{end}A: 1{end}{end}x{end}--b{end}A: ");
+        let blank = format!("{end}{end}x{end}--b--{end}");
+        let whole = JSON_PART.replace("\r\n", end);
+        let whole = format!("{whole}{{\"content\":\"hi\"}}{end}--b--{end}");
+        for head in [&header, &second, "no boundary", "--b", &whole] {
+            for path in [&own, &hook] {
+                let (body, read) = pieces(head, 300, &blank);
+                let mut request = posted(&world, body);
+                *request.uri_mut() = path.parse().unwrap();
+                if path == &hook {
+                    request.headers_mut().remove("authorization");
+                }
+                let reply = world.raw(request).await;
+                assert_eq!(reply.status, 400, "{head:?}: {}", reply.body);
+                let read = read.load(Ordering::Relaxed);
+                assert!(read < 8, "{read} MiB were read first");
+            }
+        }
+        let tiny = format!("--b{end}Content-Disposition: form-data; name=\"x\"{end}{end}{end}");
+        let tiny = tiny.repeat((1 << 20) / tiny.len());
+        let (body, read) = repeated("", (tiny.into(), 300), &format!("--b--{end}"));
+        assert_eq!(world.raw(posted(&world, body)).await.status, 400);
+        let read = read.load(Ordering::Relaxed);
+        assert!(read < 8, "{read} MiB of parts were read first");
     }
 }
 

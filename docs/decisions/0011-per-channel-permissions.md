@@ -272,3 +272,16 @@ A category holding a sub-category the caller is not listed is not theirs to move
 That is the one existence leak accepted on purpose: such a category is listed with `fileable` true and `manageable` false, which says it holds at least one sub-category the caller cannot see, and a move of it answers 404 where a rename succeeds. It cannot be closed without letting the move take the hidden sub-category along. No answer names the hidden sub-category or its id.
 Deleting a category the caller manages still moves the channels in it they cannot see to where its own go (uncategorised, or its parent), and deleting a sub-category moves its channels into its parent even when that parent is only a heading to them. Accepted: the answer is 204 either way, nothing about the hidden channels is said, and every moved channel keeps its own overwrites, so nobody's view changes.
 A create naming the id of a deleted category answers 409 to everyone rather than handing back the stored row.
+
+## Amended 2026-12-23: filtering the audit log must not reveal what it hides
+
+`GET /space/audit-log` takes filters.
+A row about a channel or category its reader cannot see keeps its action, actor, time and target id, and nothing else.
+It never matches `target`, and matches `q` only by its actor's name.
+What the reader may see is worked out for every channel and category before any text is compared, so a name they may not see is never searched at all.
+A category is judged by its own rows, as `GET /categories/{id}/overwrites` judges it; one channel inside it being visible does not open it.
+Who a permission write changed, and which rights, is told only to a reader who could read those overrides on their own route.
+Everybody else sees that permissions changed, and neither `target` nor `q` matches on the details.
+`target` searches only what a row kept, so an override left out past the 36th is not found by it.
+Rows about invites never match `target`, since their stored target is a live code.
+A permission write records whose override changed and which bits, inside the row's detail, so redaction covers it with the rest; before and after are read inside the write's own transaction.

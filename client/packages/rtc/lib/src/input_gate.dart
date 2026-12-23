@@ -60,7 +60,11 @@ class InputGateReading {
     this.strongestActive = false,
     this.levelerGainDb = 0.0,
     this.step = kInputGateDisplayInterval,
+    this.measured = true,
   });
+
+  /// False when the chain is not running, so [levelDb] and [voice] are placeholders, not what the mic did.
+  final bool measured;
 
   /// The loudest 10ms frame since the last reading, in dBFS: the signal that
   /// is sent, after noise suppression and before the gate, and the very level
@@ -142,6 +146,7 @@ class InputGateMonitor {
   bool _polling = false;
   int _failures = 0;
   bool _voice = false;
+  bool _measured = true;
   InputGateRate _rate = InputGateRate.display;
   void Function()? _onVoiceChanged;
 
@@ -154,6 +159,12 @@ class InputGateMonitor {
   bool get voice => _voice;
 
   bool get running => _started;
+
+  /// Whether the last reading came from a running chain; true until one says otherwise.
+  bool get measured => _measured;
+
+  /// The voice state to draw the own speaking ring from; null leaves it to the SFU's report.
+  bool? get localVoice => fast && measured ? voice : null;
 
   InputGateRate get rate => _rate;
 
@@ -231,6 +242,7 @@ class InputGateMonitor {
     _started = false;
     _onVoiceChanged = null;
     _voice = false;
+    _measured = true;
   }
 
   void _giveUp(void Function() onVoiceChanged) {
@@ -253,7 +265,9 @@ class InputGateMonitor {
         strongestActive: raw['strongestNoiseSuppression'] == true,
         levelerGainDb: (raw['levelerGainDb'] as num?)?.toDouble() ?? 0.0,
         step: kInputGateDisplayInterval * _rate.multiple,
+        measured: raw['unavailable'] != true,
       );
+      _measured = reading.measured;
       if (!_levels.isClosed) _levels.add(reading);
       if (reading.voice != _voice) {
         _voice = reading.voice;

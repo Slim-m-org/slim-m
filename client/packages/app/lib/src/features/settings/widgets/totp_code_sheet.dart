@@ -97,7 +97,7 @@ class _TotpCodeSheetState extends State<_TotpCodeSheet> {
     final failure = await widget.onSubmit(_code);
     if (!mounted) return;
     if (failure == null) {
-      Navigator.of(context).pop(true);
+      dismissAppSheet(context, true);
       return;
     }
     setState(() {

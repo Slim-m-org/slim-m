@@ -43,14 +43,15 @@ class SettingsMeterRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: AppSpacing.s12,
+            runSpacing: AppSpacing.s4,
             children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: AppText.ui.copyWith(color: tokens.textPrimary),
-                ),
+              Text(
+                label,
+                style: AppText.ui.copyWith(color: tokens.textPrimary),
               ),
               Text.rich(
                 TextSpan(

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The data backfills inside migrations 0125 (a bot's assigned prefix), 0144
 //! (a canvas clear's affected count), 0194 (voice data per message), 0197
-//! (the Space owner) and 0198 (distinct role positions), run against rows that existed before them.
+//! (the Space owner), 0198 (distinct role positions), 0247 (kept nicknames) and 0248 (when a
+//! webhook's URL was issued), run against rows that existed before them.
 
 use std::path::Path;
 
@@ -372,4 +373,73 @@ async fn roles_tied_at_the_default_take_distinct_positions_in_the_order_they_wer
         positions,
         expected.map(|(name, at)| (name.to_owned(), at)).to_vec()
     );
+}
+
+#[tokio::test]
+async fn a_closed_account_loses_the_nicknames_the_log_kept_for_it() {
+    let (pool, full, _guard) = pool_before(247).await;
+    let (gone, living) = (id(1), id(2));
+    seed(
+        &pool,
+        &format!(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, deleted_at, is_anonymized) VALUES
+               ({gone}, 'deleted-x', 'Deleted User', NULL, 1, 5, 1),
+               ({living}, 'living', 'Living', 'h', 1, NULL, 0);
+             INSERT INTO moderation_audit_log (actor_id, subject_id, action, reason, created_at) VALUES
+               ({living}, {gone}, 'nickname_set', 'Old name', 2),
+               ({gone}, {living}, 'nickname_set', 'Kept name', 3),
+               ({living}, {gone}, 'voice_kick', 'General', 3),
+               ({living}, {gone}, 'remove', 'spam', 4),
+               (NULL, {gone}, 'nickname_set', 'Later name', 4)"
+        ),
+    )
+    .await;
+
+    full.run(&pool).await.unwrap();
+
+    let reasons: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT reason FROM moderation_audit_log ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let kept = |name: &str| Some(name.to_owned());
+    assert_eq!(
+        reasons,
+        vec![None, kept("Kept name"), kept("General"), kept("spam"), None]
+    );
+}
+
+#[tokio::test]
+async fn a_webhook_takes_the_time_of_its_last_replacement_the_log_still_holds() {
+    let (pool, full, _guard) = pool_before(248).await;
+    let (channel, never, twice, pruned) = (id(10), id(1), id(2), id(3));
+    seed(
+        &pool,
+        &format!(
+            "INSERT INTO channels (id, name, kind, position, created_at)
+               VALUES ({channel}, 'general', 'text', 0, 0);
+             INSERT INTO users (id, username, display_name, created_at, is_webhook) VALUES
+               ({never}, 'never', 'Never', 5, 1),
+               ({twice}, 'twice', 'Twice', 6, 1),
+               ({pruned}, 'pruned', 'Pruned', 7, 1);
+             INSERT INTO webhooks (id, user_id, channel_id, token_hash, label, created_at) VALUES
+               ({never}, {never}, {channel}, 'a', 'Alerts', 5),
+               ({twice}, {twice}, {channel}, 'b', 'Alerts', 6),
+               ({pruned}, {pruned}, {channel}, 'c', 'Alerts', 7);
+             INSERT INTO moderation_audit_log (id, actor_id, subject_id, action, created_at) VALUES
+               (1, {never}, {twice}, 'webhook_rotate', 20),
+               (2, {never}, {twice}, 'webhook_rotate', 30),
+               (3, {never}, {twice}, 'webhook_rename', 40),
+               (4, {never}, {pruned}, 'webhook_create', 7)",
+        ),
+    )
+    .await;
+
+    full.run(&pool).await.unwrap();
+
+    let issued: Vec<i64> = sqlx::query_scalar("SELECT token_issued_at FROM webhooks ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(issued, [5, 30, 7]);
 }

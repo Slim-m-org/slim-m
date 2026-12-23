@@ -48,7 +48,8 @@
         <service
             android:name=".UploadKeepAliveService"
             android:exported="false"
-            android:foregroundServiceType="dataSync"/>
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="true"/>
         <!-- singleTask so a share from the system chooser reaches the running activity instead of starting a second task and Flutter engine; see docs/dependencies.md. -->
         <activity
             android:name=".MainActivity"

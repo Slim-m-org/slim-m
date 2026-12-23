@@ -260,7 +260,7 @@ async fn channel_frame(
             lookups,
         }) => {
             super::message_frames::edited(
-                store,
+                (store, link_previews),
                 ctx.user_id,
                 (*message).clone(),
                 (

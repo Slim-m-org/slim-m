@@ -16,9 +16,11 @@ class _DeadOpens {
   int failures;
   int opened = 0;
   int closed = 0;
+  final lastTries = <bool>[];
 
-  Future<QueryExecutor> call() async {
+  Future<QueryExecutor> call({required bool lastTry}) async {
     opened++;
+    lastTries.add(lastTry);
     final fail = failures-- > 0;
     return LazyDatabase(() async {
       if (fail) throw StateError('sqlite3.wasm did not load');
@@ -61,9 +63,15 @@ void main() {
     );
     expect(opens.opened, _noWait.length + 1);
     expect(opens.closed, opens.opened);
+    expect(
+      opens.lastTries,
+      [false, false, false, true],
+      reason: 'only the last one may settle for a worker of its own',
+    );
   });
 
-  test('a failure that took too long is reported, not tried again', () async {
+  test('after a failure that took too long only the last try is made',
+      () async {
     final opens = _DeadOpens(99);
 
     await expectLater(
@@ -74,7 +82,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(opens.opened, 1);
+    expect(opens.opened, 2);
   });
 
   test('without retries the database is opened once and not queried', () async {
@@ -83,6 +91,7 @@ void main() {
     addTearDown(() => db.close().onError<Object>((_, __) {}));
 
     expect(opens.opened, 1);
+    expect(opens.lastTries, [true]);
   });
 
   test('the name shown is the cause, not the wrapper around it', () async {

@@ -64,3 +64,14 @@ POST /auth/login the response property `refresh_token` became optional for the s
 POST /auth/refresh the response property `refresh_token` became optional for the status `200`
 POST /auth/register the response property `refresh_token` became optional for the status `200`
 POST /auth/totp/verify the response property `refresh_token` became optional for the status `200`
+GET /channels/{channelId}/messages added the new `success` enum value to the `items/components/items/buttons/items/style` response property for the response status `200`
+POST /channels/{channelId}/messages added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
+POST /channels/{channelId}/messages/apps added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
+POST /channels/{channelId}/messages/polls added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
+GET /channels/{channelId}/messages/search added the new `success` enum value to the `items/components/items/buttons/items/style` response property for the response status `200`
+GET /channels/{channelId}/messages/{messageId} added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
+PATCH /channels/{channelId}/messages/{messageId} added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
+PUT /channels/{channelId}/messages/{messageId}/components added the new `success` enum value to the `components/items/buttons/items/style` response property for the response status `200`
+GET /search/messages added the new `success` enum value to the `items/components/items/buttons/items/style` response property for the response status `200`
+POST /sync added the new `success` enum value to the `scopes/items/messages/items/components/items/buttons/items/style` response property for the response status `200`
+GET /invite/{code} removed the media type `application/json` for the response with the status `429`

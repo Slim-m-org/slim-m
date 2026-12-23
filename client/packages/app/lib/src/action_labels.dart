@@ -23,6 +23,22 @@ abstract final class ActionLabels {
   /// The confirm button of that dialog, without the ellipsis.
   static const confirmRemoveFromSpace = 'Remove from Space';
 
+  /// Disconnects from a call, nothing lasting; [channelName] where the viewer is not in that call.
+  static String ejectFromCall(String? channelName) => channelName == null
+      ? 'Eject from call...'
+      : 'Eject from call in #${_short(channelName, 12)}...';
+
+  /// Lasts until somebody gives it back, so it never says "remove from" a call's channel.
+  static String removeAccess(String channelName) =>
+      'Remove access to #${_short(channelName, 16)}...';
+  static String noAccess(String channelName) => 'No access to #$channelName';
+  static const giveAccessBack = 'Give access back';
+
+  // A menu row cuts its own end, which is where the action's "..." is, so the name gives way first.
+  static String _short(String name, int max) => name.runes.length <= max
+      ? name
+      : '${String.fromCharCodes(name.runes.take(max - 1)).trimRight()}\u2026';
+
   /// This device's media and cache options, not the Space's limits.
   static const mediaAndCache = 'Media and cache';
 

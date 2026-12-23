@@ -229,6 +229,31 @@ impl Sessions {
         twins.map(|(_, one)| one.orders.clone()).collect()
     }
 
+    /// The sessions of a bot that the server's own events go to.
+    fn of(&self, bot: UserId) -> Vec<mpsc::Sender<Order>> {
+        let all = self.all();
+        let theirs = all.sessions.values().filter(|one| one.bot == bot);
+        theirs.map(|one| one.orders.clone()).collect()
+    }
+
+    pub(crate) fn any_of(&self, bot: UserId) -> bool {
+        self.all().sessions.values().any(|one| one.bot == bot)
+    }
+
+    /// Tells a bot that it is in no call any more.
+    pub(crate) async fn call_ended(&self, bot: UserId) {
+        for session in self.of(bot) {
+            let _ = session.send(Order::CallEnded).await;
+        }
+    }
+
+    /// Tells a bot to open the voice connection of its call again.
+    pub(crate) async fn call_restarted(&self, bot: UserId, token: &str) {
+        for session in self.of(bot) {
+            let _ = session.send(Order::CallRestarted(token.to_owned())).await;
+        }
+    }
+
     pub(super) fn find(&self, id: &str, bot: UserId) -> Option<mpsc::Sender<Order>> {
         let all = self.all();
         let found = all.sessions.get(id).filter(|one| one.bot == bot)?;

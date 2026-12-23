@@ -15,7 +15,7 @@ use super::world::{PLAIN, World};
 
 const MANAGES: i64 = PLAIN | Permissions::MANAGE_SERVER.bits();
 
-fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
+pub fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
     let image = format!("data:image/{kind};base64,{}", STANDARD.encode(bytes));
     json!({"name": name, "image": image, "roles": []})
 }
@@ -242,11 +242,11 @@ async fn emoji_have_a_budget_of_their_own() {
     let (world, limiter, key) = limited_with("emoji-budget", PLAIN).await;
     leave(&limiter, Class::Upload, &key, 0.0);
     let own = own_shelf(&world);
-    leave(&limiter, Class::BotEmoji, &key, 1.0);
+    leave(&limiter, Class::BotOwnEmoji, &key, 1.0);
     world.ok("POST", &own, still("blob")).await;
     let late = world.call("POST", &own, still("blob2")).await;
     assert_eq!(late.status, 429);
-    leave(&limiter, Class::BotEmoji, &key, 2.0);
+    leave(&limiter, Class::BotOwnEmoji, &key, 2.0);
     let large = asked("large", "png", &vec![0; 1024 * 1024 + 1]);
     let said = world.refused(("POST", &own), large, 400, 50035).await;
     assert!(said["errors"]["image"].is_object(), "{said}");
@@ -259,6 +259,43 @@ async fn emoji_have_a_budget_of_their_own() {
             == 200
     );
     assert_eq!(world.get(&own).await["items"].as_array().unwrap().len(), 1);
+}
+
+/// Two processes of one bot put up the same set, so half of it is refused for its name.
+#[tokio::test]
+async fn only_a_picture_that_is_checked_counts_for_the_hour() {
+    let (world, limiter, key) = limited_with("emoji-hour-names", PLAIN).await;
+    let own = own_shelf(&world);
+    leave(&limiter, Class::BotOwnEmojiHourly, &key, 2.0);
+    world.ok("POST", &own, still("blob")).await;
+    for _ in 0..3 {
+        world
+            .refused(("POST", &own), still("blob"), 400, 50035)
+            .await;
+    }
+    let broken = asked("broken", "png", b"no picture");
+    world.refused(("POST", &own), broken, 400, 50035).await;
+    let late = world.call("POST", &own, still("blob2")).await;
+    assert_eq!(late.status, 429, "{}", late.body);
+}
+
+/// Adding and deleting over and over ends for the hour, and the Space's emoji are not touched.
+#[tokio::test]
+async fn a_bot_adds_no_more_of_its_own_than_its_hour_allows() {
+    let (world, limiter, key) = limited_with("emoji-hour", MANAGES).await;
+    let own = own_shelf(&world);
+    leave(&limiter, Class::BotOwnEmojiHourly, &key, 1.0);
+    let made = world.call("POST", &own, still("blob")).await;
+    assert_eq!(made.headers["x-ratelimit-limit"], "15");
+    world.ok("DELETE", &at(&own, &made.body), Value::Null).await;
+    let late = world.call("POST", &own, still("blob")).await;
+    assert_eq!(late.status, 429);
+    assert!(
+        late.body["retry_after"].as_f64().unwrap() > 1.0,
+        "{}",
+        late.body
+    );
+    world.ok("POST", &shelf(&world), still("blob")).await;
 }
 
 /// Its address is a third longer than the picture itself.

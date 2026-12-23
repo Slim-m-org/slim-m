@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::caller::{Ask, At, Caller};
 use crate::discord::Discord;
-use crate::discord::compose::{draft, read, read_json};
+use crate::discord::compose::{change, draft, read, read_json};
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::native::dto;
 use crate::ids::ChannelId;
@@ -140,7 +140,7 @@ async fn edit(
     let place = caller.place(channel, message).await?;
     let (body, files) =
         read::<MessageBody>(request, (&caller.discord, &caller.native), place.0).await?;
-    let draft = draft(&caller.view, place.0, body, files).await?;
+    let draft = change(&caller.view, place, body, files).await?;
     // What a bot said through its webhook is the webhook's to change.
     if !draft.is_only_flags() && caller.view.extras_of(place.1).await?.webhook.is_some() {
         return Err(error::EDIT_OTHERS_MESSAGE.into());

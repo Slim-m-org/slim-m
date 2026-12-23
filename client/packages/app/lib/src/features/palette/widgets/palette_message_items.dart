@@ -13,6 +13,7 @@ import '../../channels/providers/dms.dart' show dmChannelKind;
 import '../../members/providers/user_profiles.dart';
 import '../../messages/providers/message_search.dart'
     show matchedAttachmentName, matchedVoiceTranscript;
+import '../../messages/providers/posted_as.dart';
 import '../../messages/widgets/author_label.dart';
 import '../../messages/widgets/message_inline.dart' show rewriteMentions;
 import '../../messages/widgets/message_jump.dart';
@@ -37,7 +38,7 @@ List<PaletteResultItem> buildMessageItems(
     messageResultItem(
       message,
       channelLabel: paletteHitChannelLabel(message, channelsById),
-      authorName: message.authorDisplayName,
+      authorName: _spokenAuthor(message),
       mentionNames: mentionNames,
       onSelect: (context, ref) async => jumpToMessage(
         GoRouter.of(context),
@@ -49,6 +50,12 @@ List<PaletteResultItem> buildMessageItems(
       ),
     ),
 ];
+
+/// No badge is read with a hit, so a name a webhook chose says what it is.
+String? _spokenAuthor(api.Message message) => switch (postedAsOf(message)) {
+  (name: final name?, picture: _) => postedNameInWords(name),
+  _ => message.authorDisplayName,
+};
 
 /// One message hit as a palette row: its text, or the file's name when only
 /// the file matched, and where it was said. A caller that has resolved
@@ -127,11 +134,13 @@ class PaletteMessageAuthor extends ConsumerWidget {
     super.key,
     required this.authorId,
     required this.cachedDisplayName,
+    this.posted = postedAsNobody,
     this.style,
   });
 
   final String? authorId;
   final String? cachedDisplayName;
+  final PostedAs posted;
 
   /// Defaults to the micro secondary style a trailing label used to have.
   final TextStyle? style;
@@ -150,16 +159,17 @@ class PaletteMessageAuthor extends ConsumerWidget {
         (m) => authorResolution(m, authorId ?? ''),
       ),
     );
-    final name = authorLabelResolved(
+    final author = shownAuthor(
       authorId: authorId,
       cachedDisplayName: cachedDisplayName,
       resolution: resolution,
+      posted: posted,
     );
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _maxWidth),
       child: AuthorNameLine(
-        name: name,
-        profile: resolution.profile,
+        name: author.name,
+        profile: author.profile,
         style: style ?? AppText.micro.copyWith(color: tokens.textSecondary),
       ),
     );

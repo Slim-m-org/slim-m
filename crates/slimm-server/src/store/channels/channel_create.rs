@@ -145,13 +145,7 @@ impl Store {
             });
         }
 
-        let mut channel = match insert_channel_in_tx(&mut tx, new, now).await {
-            Ok(channel) => channel,
-            Err(err) => {
-                tx.commit().await?;
-                return Err(err);
-            }
-        };
+        let mut channel = insert_channel_in_tx(&mut tx, new, now).await?;
         beginning.write(&mut tx, &mut channel).await?;
         tx.commit().await?;
         Ok(CreatedChannel {

@@ -86,4 +86,25 @@ void main() {
       expect(session.inputThresholdDb, -30);
     });
   });
+
+  test('the native gate is left alone while another account holds it',
+      () async {
+    final fake = _FakeGate();
+    var free = false;
+    final session = VoiceSession(
+      inputGate: InputGateMonitor(invoke: fake.invoke, supported: true),
+      micPort: _OpenMic(),
+      mayConfigureInputGate: () => free,
+    );
+
+    session.setInputGate(enabled: true, thresholdDb: -35);
+    await pumpEventQueue();
+    expect(fake.configured, isEmpty);
+    expect(session.inputThresholdDb, -35);
+
+    free = true;
+    session.setInputGate(enabled: true, thresholdDb: -35);
+    await pumpEventQueue();
+    expect(fake.configured, [-35.0]);
+  });
 }

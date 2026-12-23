@@ -4,7 +4,7 @@
 use slimm_discord::attachment::Attachment;
 use slimm_discord::component::{
     BUTTON, Component, Media, STRING_SELECT, STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY,
-    STYLE_SECONDARY, SelectOption, answered, numbered,
+    STYLE_SECONDARY, STYLE_SUCCESS, SelectOption, answered, numbered,
 };
 
 use crate::components::select::Select;
@@ -65,6 +65,7 @@ fn button(button: Button, extras: &Extras) -> Component {
     let native = match button.style {
         ButtonStyle::Primary => STYLE_PRIMARY,
         ButtonStyle::Secondary => STYLE_SECONDARY,
+        ButtonStyle::Success => STYLE_SUCCESS,
         ButtonStyle::Danger => STYLE_DANGER,
         ButtonStyle::Link => STYLE_LINK,
     };

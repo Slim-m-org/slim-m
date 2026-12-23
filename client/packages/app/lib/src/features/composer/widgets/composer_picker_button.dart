@@ -83,7 +83,7 @@ class _ComposerPickerButtonState extends State<ComposerPickerButton> {
       _tab = ComposerPickerTab.gif;
       _gifQuery = query;
     });
-    _controller.show();
+    _show();
   }
 
   /// Closes the panel if it is open, otherwise opens it above this button.
@@ -97,6 +97,12 @@ class _ComposerPickerButtonState extends State<ComposerPickerButton> {
       _tab = ComposerPickerTab.emoji;
       _gifQuery = '';
     });
+    _show();
+  }
+
+  void _show() {
+    // Not a route, so no observer lets go of the field its search takes focus from.
+    dropFocusFromHiddenKeyboard(context);
     _controller.show();
   }
 

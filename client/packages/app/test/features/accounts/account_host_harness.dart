@@ -4,9 +4,11 @@
 library;
 
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/accounts/providers/account.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_databases.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_host.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_providers.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_restore.dart';
@@ -15,6 +17,7 @@ import 'package:slimm_app/src/features/accounts/providers/account_store.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart';
@@ -22,6 +25,7 @@ import 'package:slimm_platform/platform.dart' show CrossTab;
 import 'package:slimm_platform/testing.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/dead_voice_session.dart';
 import '../../support/fake_sync.dart';
 import '../../support/fake_voice.dart';
 
@@ -32,7 +36,10 @@ String _nameOf(String host) =>
 /// Stands in for a call on one container: set it to put that account in a call.
 final testCallProvider = StateProvider<VoiceFlags>((ref) => const VoiceFlags());
 
-const connectedCall = VoiceFlags(state: VoiceSessionState.connected);
+const connectedCall = VoiceFlags(
+  state: VoiceSessionState.connected,
+  channelId: 'c1',
+);
 
 /// The controller state whose flags are [f], so synchronous selects off the controller see the call too.
 VoiceState _callState(VoiceFlags f) => VoiceState(
@@ -58,9 +65,21 @@ VoiceState _callState(VoiceFlags f) => VoiceState(
   justLeftAt: f.justLeftAt,
 );
 
+/// Draws every feed as a keyed box, so a floating window has something to show.
+class _ViewSession extends DeadVoiceSession {
+  @override
+  Widget screenShareViewFor(String identity) =>
+      SizedBox(key: Key('fake-share-view-$identity'));
+
+  @override
+  Widget cameraViewFor(String identity) =>
+      SizedBox(key: Key('fake-camera-view-$identity'));
+}
+
 FakeVoiceController _testCall(Ref ref) {
   final voice = FakeVoiceController(
     ref,
+    session: _ViewSession(),
     initial: _callState(ref.read(testCallProvider)),
   );
   ref.listen(testCallProvider, (_, f) => voice.set(_callState(f)));
@@ -76,21 +95,27 @@ class AccountHarness {
     this.extraOverrides = const [],
     CrossTab? crossTab,
     String Function()? newDbFile,
+    AccountDatabases Function(AccountStore store)? databases,
   }) : keys = keys ?? InMemoryKeyStore() {
     store = AccountStore(this.keys);
     host = AccountHost(
       store: store,
       crossTab: crossTab,
+      databases: databases?.call(store),
       newDbFile: newDbFile ?? newDatabaseFile,
       createContainer: _container,
       startServices: (_) async {},
       onActivate: (runtime) => onActivate(runtime),
       readSession: (r) => restoreAccountSession(store, r),
-      signOutRuntime: (r) async {
+      signOutRuntime: (r, {deleteTrial = false}) async {
+        if (deleteTrial) deletedTrials.add(r.account!.origin);
         r.container.read(sessionProvider).clear();
       },
     );
   }
+
+  /// The origins whose sign-out asked to delete a trial account.
+  final deletedTrials = <String>[];
 
   final InMemoryKeyStore keys;
   final List<Override> extraOverrides;
@@ -106,6 +131,17 @@ class AccountHarness {
 
   ProviderContainer _container(AccountSlot slot) => ProviderContainer(
     overrides: [
+      // A profile that answers at once, so a sign-out question never waits on a server this harness does not have.
+      meProvider.overrideWith(
+        (ref) async => const api.Me(
+          id: 'me',
+          username: 'me',
+          displayName: 'Me',
+          createdAt: 0,
+          permissions: 0,
+        ),
+      ),
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       ...extraOverrides,
       keyStoreProvider.overrideWithValue(keys),
       accountSlotProvider.overrideWithValue(slot),

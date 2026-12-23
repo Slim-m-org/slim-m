@@ -63,6 +63,7 @@ class AppListRow extends StatefulWidget {
     this.subtitle,
     this.subtitleIcon,
     this.subtitleColor,
+    this.detail,
   });
 
   final String label;
@@ -90,6 +91,9 @@ class AppListRow extends StatefulWidget {
 
   /// Wins over the subtitle's default colour; the caller keeps it readable.
   final Color? subtitleColor;
+
+  /// Drawn in place of [subtitle] and may hold a control; the caller raises [height].
+  final Widget? detail;
 
   /// A control rendered after [trailing] (or the unread dot it falls back
   /// to), still inside the same tinted [AnimatedContainer] the row's hover
@@ -339,16 +343,13 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
           ),
         ),
       Expanded(
-        // Excluded because the Semantics wrapper below already names this
-        // row; without it a screen reader announces "general, general".
-        child: ExcludeSemantics(
-          child: AppListRowLabel(
-            label: widget.label,
-            subtitle: widget.subtitle,
-            subtitleIcon: widget.subtitleIcon,
-            subtitleColor: widget.subtitleColor,
-            labelStyle: labelStyle,
-          ),
+        child: AppListRowLabel(
+          label: widget.label,
+          subtitle: widget.subtitle,
+          subtitleIcon: widget.subtitleIcon,
+          subtitleColor: widget.subtitleColor,
+          labelStyle: labelStyle,
+          detail: widget.detail,
         ),
       ),
       if (widget.meta != null)

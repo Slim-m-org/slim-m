@@ -2,14 +2,15 @@
 //! The object a bot is sent when somebody uses its command, control or form.
 
 use serde_json::{Map, Value, json};
-use slimm_discord::component::{BUTTON, Component, STRING_SELECT, TEXT_INPUT};
+use slimm_discord::component::{BUTTON, STRING_SELECT, numbered};
 use slimm_discord::ids::Kind;
 use slimm_discord::interaction::{Interaction as Wire, InteractionData, Modal, Resolved};
 
 use super::resolved::Finder;
+use super::submitted::answered;
 use super::{Pass, number, wire_kind};
 use crate::discord::view::View;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 use crate::store::{Channel, CommandRun, Interaction, InteractionInput, InteractionKind};
 
 const IN_GUILD: u8 = 0;
@@ -99,7 +100,7 @@ async fn data(
     channel: &Channel,
 ) -> anyhow::Result<InteractionData> {
     if let Some(run) = &input.command {
-        return command(view, run, channel.id).await;
+        return command(view, run, (channel.id, interaction.clicker_id)).await;
     }
     let mut data = InteractionData {
         custom_id: Some(interaction.custom_id.clone()),
@@ -112,14 +113,22 @@ async fn data(
                 None => None,
             };
             let modal = modal.and_then(|sent| serde_json::from_str::<Modal>(&sent).ok());
-            data.components = answered(modal.unwrap_or_default().components, input);
+            let sent = numbered(modal.unwrap_or_default().components);
+            let mut finder = Finder::new(view, channel.id, interaction.clicker_id);
+            let chosen = finder.form(&sent, interaction, input).await?;
+            data.components = answered(sent, &input.answers.fields, &chosen);
+            data.resolved = finder.done();
         }
         InteractionKind::Select => {
             let kind = menu_kind(view, interaction).await?;
-            let mut finder = Finder::new(view, channel.id);
-            finder.menu(kind, &input.values).await?;
+            let mut finder = Finder::new(view, channel.id, interaction.clicker_id);
+            let mut values = Vec::with_capacity(input.values.len());
+            for value in &input.values {
+                values.extend(finder.number(kind, value).await?);
+            }
+            finder.menu(kind, &values).await?;
             data.component_type = Some(kind);
-            data.values = Some(input.values.clone());
+            data.values = Some(values);
             data.resolved = finder.done();
         }
         _ => data.component_type = Some(BUTTON),
@@ -139,39 +148,12 @@ async fn menu_kind(view: &View, interaction: &Interaction) -> anyhow::Result<u8>
         .unwrap_or(STRING_SELECT))
 }
 
-/// The form's layout with nothing left but each field and what was typed into it.
-fn answered(components: Vec<Component>, input: &InteractionInput) -> Vec<Component> {
-    let answer = |one: Component| -> Component {
-        let typed = one.custom_id.as_ref().and_then(|id| input.fields.get(id));
-        match one.kind {
-            TEXT_INPUT => Component {
-                kind: TEXT_INPUT,
-                id: one.id,
-                value: Some(typed.cloned().unwrap_or_default()),
-                custom_id: one.custom_id,
-                ..Component::default()
-            },
-            _ => Component {
-                kind: one.kind,
-                id: one.id,
-                components: answered(one.components, input),
-                component: one.component.map(|child| {
-                    let mut child = answered(vec![*child], input);
-                    Box::new(child.pop().unwrap_or_default())
-                }),
-                ..Component::default()
-            },
-        }
-    };
-    components.into_iter().map(answer).collect()
-}
-
 async fn command(
     view: &View,
     run: &CommandRun,
-    channel: ChannelId,
+    (channel, person): (ChannelId, UserId),
 ) -> anyhow::Result<InteractionData> {
-    let mut finder = Finder::new(view, channel);
+    let mut finder = Finder::new(view, channel, person);
     let mut options = run.options.clone();
     super::texts::to_discord_texts(view, &mut options).await?;
     finder.options(&options).await?;
@@ -200,31 +182,4 @@ async fn command(
 /// Left out when empty, as Discord does.
 pub(super) fn unless_empty(resolved: Resolved) -> Option<Resolved> {
     (!resolved.is_empty()).then_some(resolved)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_form_is_answered_in_the_layout_it_was_sent_in() {
-        let sent = json!([
-            {"type": 1, "components": [{"type": 4, "custom_id": "a", "label": "A", "style": 1}]},
-            {"type": 18, "label": "B", "component": {"type": 4, "custom_id": "b", "style": 2}},
-        ]);
-        let input = InteractionInput {
-            fields: [
-                ("a".to_owned(), "x".to_owned()),
-                ("b".to_owned(), "y".to_owned()),
-            ]
-            .into(),
-            ..InteractionInput::default()
-        };
-        let back = answered(serde_json::from_value(sent).unwrap(), &input);
-        let expected = json!([
-            {"type": 1, "components": [{"type": 4, "custom_id": "a", "value": "x"}]},
-            {"type": 18, "component": {"type": 4, "custom_id": "b", "value": "y"}},
-        ]);
-        assert_eq!(serde_json::to_value(back).unwrap(), expected);
-    }
 }

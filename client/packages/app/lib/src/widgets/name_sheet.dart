@@ -140,7 +140,7 @@ class _NameSheetState extends ConsumerState<_NameSheet>
     final ok = await guard(whatFailed: whatFailed, action: action);
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pop(true);
+      dismissAppSheet(context, true);
       return;
     }
     setState(() => _busy = false);

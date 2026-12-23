@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_data/data.dart';
 
 import '../../features/channels/providers/channel_history.dart';
 import '../../features/channels/providers/category_nesting.dart';
@@ -17,6 +18,7 @@ import '../../features/members/providers/member_presence.dart';
 import '../../features/members/providers/presence_activity.dart';
 import '../../features/members/providers/presence_controller.dart';
 import '../../features/members/providers/presence_devices.dart';
+import '../../features/app_commands/providers/app_command_runs.dart';
 import '../../features/messages/providers/ephemeral_messages.dart';
 import '../../features/messages/providers/message_extras.dart';
 import '../../features/voice/providers/dm_call_activity.dart';
@@ -58,19 +60,22 @@ import 'sync_status.dart';
 /// the server's own 40-second stale-heartbeat sweep noticed. `leave()`
 /// bumps its own call generation and is safe to call when not in a call,
 /// so the explicit Sign Out path calling it first costs nothing here.
-Future<void> clearSessionState(Ref ref) async {
+Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.invalidate(channelHistoryProvider);
   ref.invalidate(meProvider);
   ref.invalidate(initialSyncCompleteProvider);
   ref.invalidate(hasFailedSinceLiveProvider);
   ref.invalidate(syncFailureProvider);
   ref.invalidate(ephemeralMessagesProvider);
+  ref.invalidate(appCommandRunsProvider);
+  ref.invalidate(usedCommandNamesProvider);
   ref.invalidate(lastTextChannelProvider);
   ref.invalidate(previousTextChannelProvider);
   ref.invalidate(deletedChannelsProvider);
   ref.invalidate(deletedGroupDmsProvider);
   ref.invalidate(lostChannelsProvider);
   ref.invalidate(removedRoomsProvider);
+  ref.invalidate(forcedChannelProvider);
   ref.invalidate(dockedThreadsProvider);
   ref.invalidate(slowModeLastSentProvider);
   ref.invalidate(categoriesNestProvider);
@@ -94,9 +99,14 @@ Future<void> clearSessionState(Ref ref) async {
   unawaited(ref.read(voiceControllerProvider.notifier).leave());
   try {
     final store = await ref.read(storeProvider.future);
-    final channelIds = [for (final c in await store.allChannels()) c.id];
-    await store.clear();
-    await clearDeliveredFor(ref, channelIds);
+    // Somebody signed in while this waited: the store is settled as theirs, so what is left in it is not the last person's.
+    if (!ref.read(sessionProvider).isSignedIn) {
+      // Another tab on the same store may have handed it to somebody else meanwhile.
+      final channelIds = leaver == null
+          ? await _clearAll(store)
+          : await clearStoreOf(store, leaver);
+      if (channelIds != null) await clearDeliveredFor(ref, channelIds);
+    }
   } catch (error, stack) {
     AppLog.swallowed(
       LogTag.sync,
@@ -115,4 +125,10 @@ Future<void> clearSessionState(Ref ref) async {
       stack,
     );
   }
+}
+
+Future<List<String>> _clearAll(MessageStore store) async {
+  final channelIds = [for (final c in await store.allChannels()) c.id];
+  await store.clear();
+  return channelIds;
 }

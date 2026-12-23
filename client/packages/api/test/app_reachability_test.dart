@@ -34,30 +34,15 @@ import 'package:test/test.dart';
 
 import 'package:slimm_test_support/source_gates.dart';
 
-const _importScreens = 'the screens for copying a Discord server are the '
-    'next step of docs/discord-compat (2026-12-22)';
-
 /// Methods with no caller in `packages/app/lib`, and why that is not drift.
 ///
 /// Each of these is a real gap rather than a decision, except the first. They
 /// are listed so the gap is visible and counted, not so it is forgiven.
 const Map<String, String> _allowlist = {
-  'getDiscordImport': _importScreens,
-  'beginDiscordImport': _importScreens,
-  'cancelDiscordImport': _importScreens,
-  'renewDiscordImportCode': _importScreens,
-  'listDiscordImportChannels': _importScreens,
-  'startDiscordImport': _importScreens,
-  'pauseDiscordImport': _importScreens,
-  'setDiscordImportNames': _importScreens,
-  'answerDiscordImportGone': _importScreens,
-  'eraseDiscordImportPerson': _importScreens,
-  'issueDiscordClaimCode': _importScreens,
-  'lookUpDiscordClaim': _importScreens,
-  'claimDiscordPerson': _importScreens,
-  'removeDiscordImport': _importScreens,
   'clearReactions': 'moderation bots take reactions off a message; the app has '
       'no control for it yet (2026-12-22)',
+  'getUser': 'one profile for bots and API clients; the app asks for profiles '
+      'in batches through listUsers (2026-12-23)',
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
       'region it paints and follows the op stream (2026-11-27)',
   'canvasObject': 'one object by id for HTTP-only agents; the app already '
@@ -114,18 +99,6 @@ const Map<String, String> _allowlist = {
   'createPrivateThread':
       'bots run the thread through the Discord-shaped API; the app has '
           'no way to start one yet (2026-12-22)',
-  'setThreadLock':
-      'bots run the thread through the Discord-shaped API; the app has '
-          'no thread members or lock control yet (2026-12-22)',
-  'listThreadMembers':
-      'bots run the thread through the Discord-shaped API; the app has '
-          'no thread members or lock control yet (2026-12-22)',
-  'addThreadMember':
-      'bots run the thread through the Discord-shaped API; the app has '
-          'no thread members or lock control yet (2026-12-22)',
-  'removeThreadMember':
-      'bots run the thread through the Discord-shaped API; the app has '
-          'no thread members or lock control yet (2026-12-22)',
   'uploadAttachmentStream': 'the single-request half of '
       'uploadAttachmentAuto, which is what the composer calls: it picks this '
       'for small files and for servers without upload sessions, so the app '

@@ -192,7 +192,10 @@ void main() {
     });
 
     test('an edit op records as an edit and keeps its disclosed actor', () {
-      final log = CanvasActivityLog(isBlocked: (_) => false);
+      final log = CanvasActivityLog(
+        isBlocked: (_) => false,
+        kindOf: (_) => 'note',
+      );
       addTearDown(log.dispose);
 
       log.recordOp(

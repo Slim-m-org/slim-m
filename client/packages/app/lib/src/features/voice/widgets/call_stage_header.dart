@@ -102,9 +102,38 @@ class _Facts extends StatelessWidget {
       child: AnimatedOpacity(
         opacity: covered ? 0 : 1,
         duration: AppMotion.reduced(context, AppMotion.base),
-        child: CallHeaderLine(channelId: channelId, showTitle: false),
+        child: _ScaledToRoom(
+          child: CallHeaderLine(channelId: channelId, showTitle: false),
+        ),
       ),
     ),
+  );
+}
+
+/// Shrinks the facts rather than let them run past a stage narrower than they are.
+class _ScaledToRoom extends StatelessWidget {
+  const _ScaledToRoom({required this.child});
+
+  /// The count, timer, ping and marks laid out without squeezing.
+  static const _factsWidth = 240.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final natural = MediaQuery.textScalerOf(context).scale(_factsWidth);
+      // A FittedBox round an empty line has no paint transform, so it is only used when needed.
+      if (box.maxWidth >= natural) return child;
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: natural),
+          child: child,
+        ),
+      );
+    },
   );
 }
 
@@ -122,6 +151,7 @@ class _Slot extends StatelessWidget {
       duration: AppMotion.reduced(context, AppMotion.base),
       switchInCurve: AppMotion.entrance,
       switchOutCurve: AppMotion.exit,
+      layoutBuilder: fadeSwitcherLayout,
       child: switch (notice) {
         final notice? => Center(key: ValueKey(notice.id), child: notice.child),
         null => const SizedBox.shrink(),

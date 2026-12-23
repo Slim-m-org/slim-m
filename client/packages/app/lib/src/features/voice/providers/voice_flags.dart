@@ -263,10 +263,16 @@ final autoInputThresholdProvider = StreamProvider.autoDispose<double>((ref) {
 final localMicLevelProvider = Provider<double>((ref) {
   if (ref.watch(voiceControllerProvider.notifier).input.supportsInputGate) {
     final ballistics = ref.watch(micLevelBallisticsProvider);
-    final raw = ref.watch(inputGateReadingProvider).valueOrNull?.levelDb;
-    final fraction = inputLevelFraction(ballistics.step(raw ?? kInputFloorDb));
-    // Twenty steps is as fine as the bar can show, and spares the rebuilds.
-    return (fraction * 20).round() / 20;
+    final gate = ref.watch(inputGateReadingProvider).valueOrNull;
+    // An unmeasured reading is a placeholder, so the SFU's report draws the bar.
+    if (gate == null || gate.measured) {
+      final raw = gate?.levelDb;
+      final fraction = inputLevelFraction(
+        ballistics.step(raw ?? kInputFloorDb),
+      );
+      // Twenty steps is as fine as the bar can show, and spares the rebuilds.
+      return (fraction * 20).round() / 20;
+    }
   }
   final reported = ref.watch(localReportedLevelProvider).valueOrNull ?? 0;
   return (reported * 20).round() / 20;

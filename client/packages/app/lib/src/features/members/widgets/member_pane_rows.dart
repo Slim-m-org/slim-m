@@ -48,6 +48,9 @@ void debugResetMemberRowBuildCounts() => debugMemberRowBuildCounts.clear();
 /// Below this row width module badges beside a voice chip crowd the name out.
 const double _badgeAndChipMinRow = 300;
 
+/// A Bot tag keeps this much whatever the name's length, since it is what marks a bot.
+const double _botTagRoom = 40;
+
 /// A member row's height, which is also the side of its selection circle's tap target.
 const double _rowHeight = 36;
 
@@ -198,44 +201,53 @@ class MemberRow extends ConsumerWidget {
       surface: tokens.surfaceSunken,
     );
     final row = LayoutBuilder(
-      builder: (context, box) => AppListRow(
-        // Taller than a channel row: a 28px avatar's corner status dot crops at the default height.
-        height: _rowHeight,
-        label: displayed.displayName,
-        labelColor: offline ? dimmed(nameColor) : nameColor,
-        // What they are playing wins over a typed status; the card shows the activity.
-        subtitle: personLine(activity, statusText),
-        subtitleIcon: activity.isEmpty
-            ? null
-            : activityIcon(activity.first.kind),
-        subtitleColor: offline ? dimmed(null) : null,
-        muted: offline,
-        // On screen presence is only a dot and an opacity; this is how it is spoken.
-        stateDescription: status.word,
-        trailing: _trailing(
-          tag,
-          moduleBadges,
-          displayed.isBot,
-          box.maxWidth,
-          memberRowBadgeRoom(
+      builder: (context, box) {
+        // The Bot tag leaves no room for a channel's name beside it.
+        final chipBelow = inVoice && displayed.isBot;
+        return AppListRow(
+          // Taller than a channel row: a 28px avatar's corner status dot crops at the default height.
+          height: chipBelow ? _chipBelowHeight(context) : _rowHeight,
+          detail: chipBelow ? _chipBelow(selecting: selecting) : null,
+          label: displayed.displayName,
+          labelColor: offline ? dimmed(nameColor) : nameColor,
+          // What they are playing wins over a typed status; the card shows the activity.
+          subtitle: personLine(activity, statusText),
+          subtitleIcon: activity.isEmpty
+              ? null
+              : activityIcon(activity.first.kind),
+          subtitleColor: offline ? dimmed(null) : null,
+          muted: offline,
+          // On screen presence is only a dot and an opacity; this is how it is spoken.
+          stateDescription: status.word,
+          trailing: _trailing(
+            tag,
+            moduleBadges,
             box.maxWidth,
-            _nameWidth(context, displayed.displayName),
+            math.max(
+              displayed.isBot
+                  ? MediaQuery.textScalerOf(context).scale(_botTagRoom)
+                  : 0,
+              memberRowBadgeRoom(
+                box.maxWidth,
+                _nameWidth(context, displayed.displayName),
+              ),
+            ),
+            inVoice: inVoice && !chipBelow,
+            chipTappable: !selecting,
           ),
-          inVoice: inVoice,
-          chipTappable: !selecting,
-        ),
-        leading: UserAvatar.known(
-          userId: profile.id,
-          avatarUpdatedAt: displayed.avatarUpdatedAt,
-          profileColour: profileColourOfUser(displayed),
-          name: displayed.displayName,
-          size: AppAvatarSize.s32,
-          presence: true,
-        ),
-        selected: selected,
-        // Opens the profile, which is where every verb about a member lives now.
-        onTap: onTap,
-      ),
+          leading: UserAvatar.known(
+            userId: profile.id,
+            avatarUpdatedAt: displayed.avatarUpdatedAt,
+            profileColour: profileColourOfUser(displayed),
+            name: displayed.displayName,
+            size: AppAvatarSize.s32,
+            presence: true,
+          ),
+          selected: selected,
+          // Opens the profile, which is where every verb about a member lives now.
+          onTap: onTap,
+        );
+      },
     );
 
     return GestureDetector(
@@ -251,21 +263,35 @@ class MemberRow extends ConsumerWidget {
     );
   }
 
-  /// A narrow row that is in a call drops its module badges, which are one tap
-  /// away on the card; a Bot tag stays, since it is what marks a bot.
+  /// Starts where the name does, although the chip keeps room for its focus ring.
+  Widget _chipBelow({required bool selecting}) => Transform.translate(
+    offset: const Offset(-(focusRingGap + focusRingWidth), 0),
+    child: MemberVoiceChip(
+      userId: profile.id,
+      isBot: true,
+      enabled: !selecting,
+    ),
+  );
+
+  double _chipBelowHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(AppText.ui.fontSize!) *
+          AppText.ui.height! +
+      MemberVoiceChip.heightIn(context) +
+      AppSpacing.s4;
+
+  /// A narrow row that is in a call drops its badges, which are one tap away on the card.
   Widget? _trailing(
     String? label,
     List<api.ModuleBadge> moduleBadges,
-    bool isBot,
     double rowWidth,
     double badgeRoom, {
     required bool inVoice,
     required bool chipTappable,
   }) {
     final voiceCap = inVoice ? rowWidth * 0.25 : 0.0;
-    final badge = inVoice && !isBot && rowWidth < _badgeAndChipMinRow
+    final badge = inVoice && rowWidth < _badgeAndChipMinRow
         ? null
-        : _badge(label, moduleBadges, isBot, badgeRoom - voiceCap);
+        : _badge(label, moduleBadges, badgeRoom - voiceCap);
     if (!inVoice) return badge;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -293,7 +319,6 @@ class MemberRow extends ConsumerWidget {
   Widget? _badge(
     String? label,
     List<api.ModuleBadge> moduleBadges,
-    bool isBot,
     double room,
   ) {
     if (room <= 0 || (label == null && moduleBadges.isEmpty)) return null;

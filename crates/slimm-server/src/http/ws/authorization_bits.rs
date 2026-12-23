@@ -57,6 +57,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::ChannelCreated(..)
         | Event::ChannelUpdated(..)
         | Event::OverwriteChanged { .. }
+        | Event::ThreadChanged { .. }
         // The same VIEW_CHANNEL gate the roster read route itself uses.
         | Event::VoiceActivityChanged { .. }
         | Event::VoiceParticipantJoined { .. }
@@ -99,7 +100,6 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
-        | Event::ThreadChanged { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }

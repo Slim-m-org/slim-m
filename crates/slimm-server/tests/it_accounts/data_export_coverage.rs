@@ -189,6 +189,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "origin_author_id",
         Fate::Excluded(SOMEONE_ELSE),
     ),
+    ("message_command_causes", "user_id", Fate::Excluded(DERIVED)),
     ("message_mentions", "user_id", Fate::Excluded(DERIVED)),
     ("message_ops", "actor_id", Fate::Excluded(STAFF_RECORD)),
     (
@@ -347,6 +348,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "discord_vouched",
         "user_id",
         Fate::Excluded("which copied account became theirs; its messages export as their own"),
+    ),
+    (
+        "discord_thread_members",
+        "user_id",
+        Fate::Excluded("what the last copy found on Discord, kept to compare with the next one"),
     ),
     (
         "discord_members",

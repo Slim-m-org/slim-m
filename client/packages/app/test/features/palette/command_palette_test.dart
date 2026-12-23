@@ -105,6 +105,28 @@ void main() {
     await teardown(tester, setup.container, setup.db);
   });
 
+  testWidgets('a query typed again while its results still fade shows once', (
+    tester,
+  ) async {
+    final setup = setupPalette();
+    await MessageStore(setup.db).upsertChannels(const [
+      api.Channel(id: 'ch1', name: 'general', kind: 'text', createdAt: 0),
+    ]);
+    await pump(tester, setup.container);
+    await pressCtrlK(tester);
+    final input = find.byKey(const Key('command-palette-input'));
+    await tester.enterText(input, 'g');
+    await tester.pump();
+    await tester.pump(AppMotion.slow);
+    for (final query in ['ge', 'g', 'gen', 'g']) {
+      await tester.enterText(input, query);
+      await tester.pump(const Duration(milliseconds: 15));
+      expect(tester.takeException(), isNull);
+    }
+
+    await teardown(tester, setup.container, setup.db);
+  });
+
   testWidgets('selecting a channel result navigates to it and closes', (
     tester,
   ) async {

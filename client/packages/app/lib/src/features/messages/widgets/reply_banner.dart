@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_preview.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../providers/posted_as.dart';
 import '../providers/message_extras.dart';
 import '../../../providers/providers.dart';
 import '../providers/reply_mention_preference.dart';
@@ -45,14 +46,23 @@ class ReplyBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final label = authorLabelResolved(
+    final author = shownAuthor(
       authorId: message.authorId,
       cachedDisplayName: message.authorDisplayName,
+      posted: ref.watch(
+        messageExtrasProvider.select(
+          (extras) => extras[message.id]?.posted ?? postedAsNobody,
+        ),
+      ),
       resolution: ref.watch(
         batchProfilesControllerProvider.select(
           (m) => authorResolution(m, message.authorId ?? ''),
         ),
       ),
+    );
+    final nameStyle = AppText.caption.copyWith(
+      color: tokens.textPrimary,
+      fontWeight: AppWeights.semi,
     );
     final attachments = ref.watch(
       messageExtrasProvider.select(
@@ -92,36 +102,47 @@ class ReplyBanner extends ConsumerWidget {
                   : Icon(AppIcons.reply, size: 14, color: tokens.textSecondary),
               const SizedBox(width: AppSpacing.s8),
               Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'Replying to $label',
-                        style: AppText.caption.copyWith(
-                          color: tokens.textPrimary,
-                          fontWeight: AppWeights.semi,
+                child: authorBadges(author.profile).isNotEmpty
+                    // The badge keeps its width however long the name is.
+                    ? AuthorNameLine(
+                        name: 'Replying to ${author.name}',
+                        profile: author.profile,
+                        style: nameStyle,
+                        secondary: snippet.isEmpty ? null : snippet,
+                        secondarySource: message.content,
+                        secondaryStyle: AppText.caption.copyWith(
+                          color: tokens.textSecondary,
                         ),
-                      ),
-                      if (snippet.isNotEmpty)
+                      )
+                    : Text.rich(
                         TextSpan(
-                          style: AppText.caption.copyWith(
-                            color: tokens.textSecondary,
-                          ),
                           children: [
-                            const TextSpan(text: '  '),
-                            ...previewEmojiSpans(
-                              snippet,
-                              source: message.content,
-                              customEmoji: ref.watch(customEmojiIndexProvider),
-                              size: previewEmojiSize(AppText.caption),
+                            TextSpan(
+                              text: 'Replying to ${author.name}',
+                              style: nameStyle,
                             ),
+                            if (snippet.isNotEmpty)
+                              TextSpan(
+                                style: AppText.caption.copyWith(
+                                  color: tokens.textSecondary,
+                                ),
+                                children: [
+                                  const TextSpan(text: '  '),
+                                  ...previewEmojiSpans(
+                                    snippet,
+                                    source: message.content,
+                                    customEmoji: ref.watch(
+                                      customEmojiIndexProvider,
+                                    ),
+                                    size: previewEmojiSize(AppText.caption),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
               if (message.authorId != ref.watch(_selfId))
                 const _MentionToggle(),
@@ -156,6 +177,7 @@ class _MentionToggle extends ConsumerWidget {
         toggled: on,
         label: 'Mention the author',
         excludeSemantics: true,
+        onTap: () => ref.read(replyMentionProvider.notifier).set(!on),
         child: AppTouchHitArea(
           child: InkWell(
             onTap: () => ref.read(replyMentionProvider.notifier).set(!on),

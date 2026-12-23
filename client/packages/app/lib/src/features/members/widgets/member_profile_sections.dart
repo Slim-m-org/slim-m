@@ -104,35 +104,31 @@ class MemberProfileHeader extends ConsumerWidget {
           )
         : null;
 
-    final name = handleOnly
+    final tag = profile.isImported
+        ? 'From Discord'
+        : profile.trial
+        ? 'Trial'
+        : null;
+    final plainName = handleOnly
         ? handleLine
         // The avatar above already announces the name, with presence.
         : ExcludeSemantics(
-            child: profile.trial
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          profile.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: nameStyle,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s8),
-                      const AppBadge(
-                        variant: AppBadgeVariant.tag,
-                        label: 'Trial',
-                      ),
-                    ],
-                  )
-                : Text(
-                    profile.displayName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: nameStyle,
-                  ),
+            child: Text(
+              profile.displayName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: nameStyle,
+            ),
+          );
+    final name = tag == null
+        ? plainName
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpacing.s8,
+            children: [
+              Flexible(child: plainName),
+              AppBadge(variant: AppBadgeVariant.tag, label: tag),
+            ],
           );
 
     // Its own node: on the settings preview the card's texts would otherwise run into the name and repeat it.
@@ -217,10 +213,12 @@ class MemberProfileHeader extends ConsumerWidget {
             ignoring: isSelf,
             child: Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.s12),
-              child: MemberProfileJoined(
-                createdAt: profile.createdAt,
-                inviteCode: inviteCode,
-              ),
+              child: profile.isImported
+                  ? null
+                  : MemberProfileJoined(
+                      createdAt: profile.createdAt,
+                      inviteCode: inviteCode,
+                    ),
             ),
           ),
         ],

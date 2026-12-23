@@ -32,6 +32,8 @@ async fn here(side: &Side) -> HashMap<Uuid, sqlx::sqlite::SqliteRow> {
                 (SELECT COALESCE(SUM(count), 0) FROM imported_poll_votes WHERE message_id = m.id) AS votes,
                 (SELECT origin_content FROM message_forwards WHERE message_id = m.id) AS forward,
                 (SELECT username FROM webhook_message_usernames WHERE message_id = m.id) AS shown_as,
+                (SELECT url FROM webhook_message_pictures WHERE message_id = m.id) AS shown_with,
+                (SELECT multiple FROM polls WHERE message_id = m.id) AS several,
                 EXISTS (SELECT 1 FROM pinned_messages WHERE message_id = m.id) AS pinned,
                 (SELECT COUNT(*) FROM channels WHERE parent_message_id = m.id AND deleted_at IS NULL) AS threads,
                 (SELECT body FROM imported_message_extras WHERE message_id = m.id) AS extras
@@ -85,6 +87,7 @@ async fn every_part_of_every_message_is_here() {
         "poll",
         "forward",
         "webhook",
+        "webhook picture",
         "reply",
         "edited",
         "pinned",
@@ -198,6 +201,10 @@ fn compare(
             .map(|c| c["count"].as_i64().unwrap())
             .sum();
         assert_eq!(row.get::<i64, _>("votes"), votes);
+        assert_eq!(
+            row.get::<Option<bool>, _>("several"),
+            there["poll"]["allow_multiselect"].as_bool()
+        );
         has("poll");
     }
     if there["message_reference"]["type"] == 1 {
@@ -213,6 +220,13 @@ fn compare(
             row.get::<Option<String>, _>("shown_as").as_deref(),
             there["author"]["username"].as_str()
         );
+        let shown_with: Option<String> = row.get("shown_with");
+        let picture = there["author"]["avatar"].as_str();
+        assert_eq!(shown_with.is_some(), picture.is_some(), "{}", about());
+        if let (Some(url), Some(picture)) = (shown_with, picture) {
+            assert!(url.contains(picture), "{}", about());
+            has("webhook picture");
+        }
         has("webhook");
     }
     if there["type"] == 19 {

@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../composer/widgets/poll_view.dart' show pollCardMaxWidth;
-import '../providers/message_actions.dart';
+import '../providers/poll_votes.dart';
 import '../providers/poll_vote_failure.dart';
 
 class PollVoteFailureLine extends ConsumerWidget {
@@ -29,9 +29,10 @@ class PollVoteFailureLine extends ConsumerWidget {
         constraints: const BoxConstraints(maxWidth: pollCardMaxWidth),
         child: AppErrorState(
           message: failure.message,
-          onRetry: () => unawaited(switch (ballot.ranking) {
-            final ranking? => castRanking(ref, messageId, ranking),
-            null => castVote(ref, messageId, ballot.option!),
+          onRetry: () => unawaited(switch (ballot) {
+            PollBallot(:final ranking?) => castRanking(ref, messageId, ranking),
+            PollBallot(:final picks?) => castPicks(ref, messageId, picks),
+            _ => castVote(ref, messageId, ballot.option!),
           }),
           onDismiss: () => failures.put(messageId, null),
         ),

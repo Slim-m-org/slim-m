@@ -31,6 +31,7 @@ class SceneBusyIndicator extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: AnimatedSwitcher(
       duration: AppMotion.base,
+      layoutBuilder: fadeSwitcherLayout,
       child: busy
           ? Semantics(
               key: const ValueKey('busy'),

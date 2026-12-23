@@ -3,7 +3,7 @@
 //! against it on 2026-12-22): text takes whole numbers and booleans, numbers take text that
 //! spells one, booleans take `"true"`. Bots send all of these without noticing.
 
-use serde::de::Error;
+use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
@@ -37,6 +37,16 @@ where
     let number =
         number.ok_or_else(|| D::Error::custom(format!("{} is not a number here", kind(&sent))))?;
     Ok(Some(number))
+}
+
+/// A large part of a body, read into a `Value` first. Bodies come as bytes, as text and inside
+/// other bodies, and the code that reads such a part would be in the binary once for each.
+pub fn nested<'de, D, T>(from: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    serde_json::from_value(Value::deserialize(from)?).map_err(D::Error::custom)
 }
 
 /// A number of a channel, whose decimals are cut off: a bot that divides milliseconds sends 0.005

@@ -145,6 +145,9 @@ class _ComposerAutocompleteState extends State<ComposerAutocomplete>
   }
 }
 
+/// The most of a row its name takes while a detail stands beside it.
+const double _labelShare = 0.6;
+
 class _Row extends StatefulWidget {
   const _Row({
     required this.suggestion,
@@ -193,6 +196,7 @@ class _RowState extends State<_Row> {
       label: autocompleteSemanticLabel(suggestion),
       button: true,
       excludeSemantics: true,
+      onTap: onTap,
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -207,56 +211,67 @@ class _RowState extends State<_Row> {
               color: selected ? tokens.accentSoft : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.control),
             ),
-            child: Row(
-              children: [
-                AutocompleteLeading(suggestion),
-                const SizedBox(width: AppSpacing.s8),
-                Flexible(
-                  child: Text(
-                    suggestion.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.ui.copyWith(
-                      color: suggestion.offline
-                          ? tokens.textDisabled
-                          : tokens.textPrimary,
-                    ),
-                  ),
-                ),
-                if (suggestion.detail != null) ...[
+            child: LayoutBuilder(
+              builder: (context, room) => Row(
+                children: [
+                  AutocompleteLeading(suggestion),
                   const SizedBox(width: AppSpacing.s8),
-                  Flexible(
-                    child: Text(
-                      suggestion.detail!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: AppText.code.copyWith(
-                        fontSize: 11,
-                        color: suggestion.offline
-                            ? tokens.textDisabled
-                            : tokens.textSecondary,
+                  // Beside a detail the name keeps its width up to a share, and the detail has all the rest.
+                  if (suggestion.detail == null)
+                    Flexible(child: _label(tokens))
+                  else
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: room.maxWidth * _labelShare,
+                      ),
+                      child: _label(tokens),
+                    ),
+                  if (suggestion.detail != null) ...[
+                    const SizedBox(width: AppSpacing.s8),
+                    Flexible(
+                      child: Text(
+                        suggestion.detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: AppText.code.copyWith(
+                          fontSize: 11,
+                          color: suggestion.offline
+                              ? tokens.textDisabled
+                              : tokens.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-                // Its own unshrinking cell, so a long detail ellipsizes before this does.
-                if (suggestion.offline) ...[
-                  const SizedBox(width: AppSpacing.s8),
-                  Text(
-                    'offline',
-                    maxLines: 1,
-                    style: AppText.code.copyWith(
-                      fontSize: 11,
-                      color: tokens.textDisabled,
+                  ],
+                  // Its own unshrinking cell, so a long detail ellipsizes before this does.
+                  if (suggestion.offline) ...[
+                    const SizedBox(width: AppSpacing.s8),
+                    Text(
+                      'offline',
+                      maxLines: 1,
+                      style: AppText.code.copyWith(
+                        fontSize: 11,
+                        color: tokens.textDisabled,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _label(AppTokens tokens) => Text(
+    widget.suggestion.label,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: AppText.ui.copyWith(
+      color: widget.suggestion.offline
+          ? tokens.textDisabled
+          : tokens.textPrimary,
+    ),
+  );
 }

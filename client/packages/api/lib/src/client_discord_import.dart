@@ -73,15 +73,16 @@ extension SlimmApiDiscordImport on SlimmApi {
       );
 
   /// Deletes what was copied from a channel in [DiscordImportOverview.gone], or keeps
-  /// it for good.
+  /// it for good. A [ConflictException] when [question] is not the open one any more.
   Future<void> answerDiscordImportGone(
     String channelId, {
+    required int question,
     required bool delete,
   }) =>
       send(
         'POST',
         '/discord-import/gone/$channelId',
-        body: {'delete': delete},
+        body: {'question': question, 'delete': delete},
         expectNoContent: true,
       );
 

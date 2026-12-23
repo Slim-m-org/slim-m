@@ -23,6 +23,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../app_commands/providers/app_commands.dart';
 import '../../members/providers/known_mention_names.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/bot_ui_uses.dart';
@@ -32,9 +33,11 @@ import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../messages/providers/ephemeral_messages.dart';
 import '../../members/providers/member_presence.dart';
 import '../../messages/providers/message_actions.dart';
+import '../../messages/providers/poll_votes.dart';
 import '../../messages/providers/message_editing.dart';
 import '../../messages/providers/message_context_window.dart';
 import '../../messages/providers/message_jump.dart';
+import '../../messages/providers/message_search.dart' show ProviderReader;
 import '../../messages/providers/repost_blocks.dart';
 import '../providers/pins_controller.dart';
 import '../../../providers/providers.dart';
@@ -129,7 +132,8 @@ class ChannelTranscriptPane extends ConsumerWidget {
   final void Function(int seq, int lastReadSeq, bool manuallyUnread) onMarkRead;
 
   /// `_ChannelScreenState._startReply`: shows the reply banner above the
-  /// composer, which lives outside this pane entirely.
+  /// composer, which lives outside this pane entirely; does nothing once the
+  /// screen is gone or shows another channel.
   final ValueChanged<Message> onReply;
 
   /// `ChannelScreen.fitContent`: as tall as the messages, not the space given.
@@ -144,13 +148,27 @@ class ChannelTranscriptPane extends ConsumerWidget {
   void _submitEdit(BuildContext context, Message message, String content) =>
       unawaited(submitMessageEdit(context, message, content));
 
-  Future<void> _onEditFailed(WidgetRef ref, Message message) async {
-    composer.text = message.content;
-    final read = ref.read;
+  /// [read] is the container's, since the chat can be closed before the store has answered.
+  Future<void> _onEditFailed(ProviderReader read, Message message) async {
+    final typed = composer.text;
+    composer.text = typed.trim().isEmpty
+        ? message.content
+        : '$typed\n${message.content}';
     final staging = read(attachmentStagingProvider(channelId));
     final store = await read(storeProvider.future);
     staging.restore(await store.pendingAttachmentInfo(message.id));
+    // Before the reply, whose failure would leave a row that is sent again on the next reconnect.
     await discardMessage(read, message);
+    await _restoreReply(store, message);
+  }
+
+  /// Puts the reply banner back for a failed reply, when the message it answered is still held.
+  Future<void> _restoreReply(MessageStore store, Message failed) async {
+    final target = failed.replyToId;
+    if (target == null) return;
+    final held = await store.channelSnapshot(channelId);
+    final replied = held.where((m) => m.id == target).firstOrNull;
+    if (replied != null) onReply(replied);
   }
 
   @override
@@ -172,6 +190,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
     final myPermissions = ref.watch(myChannelPermissionsProvider(channelId));
     final botUi =
         ref.watch(channelBotUiProvider(channelId)).valueOrNull ?? const [];
+    final appCommands = ref.watch(offeredAppCommandsProvider(channelId));
     final pinnedIds = <String>{
       for (final p
           in ref.watch(pinsControllerProvider(channelId)).pinned ??
@@ -263,6 +282,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
             onReply: onReply,
             onEdit: (m) => _startEdit(ref, m),
             botUi: botUi,
+            appCommands: appCommands,
           ),
           onRetry: (m) => unawaited(
             retryMessage(
@@ -277,7 +297,12 @@ class ChannelTranscriptPane extends ConsumerWidget {
             ),
           ),
           // Failed text lands back in the composer to fix and resend; the row is then discarded, so nothing typed is lost.
-          onEditFailed: (m) => unawaited(_onEditFailed(ref, m)),
+          onEditFailed: (m) => unawaited(
+            _onEditFailed(
+              ProviderScope.containerOf(context, listen: false).read,
+              m,
+            ),
+          ),
           onPickReaction: (m, emoji) => unawaited(
             setReaction(
               ref,

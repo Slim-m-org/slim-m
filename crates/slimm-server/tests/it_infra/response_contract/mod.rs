@@ -142,6 +142,10 @@ const UNCOVERED: &[(&str, &str)] = &[
         "answers HTML to a browser, not JSON; tests/it_accounts/invite_page.rs drives both outcomes.",
     ),
     (
+        "getClientDownload",
+        "answers a bodiless redirect whose 404 alone is JSON; tests/it_accounts/get_app.rs drives both.",
+    ),
+    (
         "setVoiceDeafened",
         "its 204 needs a reachable LiveKit room service, which this harness has none \
          of, and the 204 has no body to check. tests/it_voice/voice_deafened.rs drives the \

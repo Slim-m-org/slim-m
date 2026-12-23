@@ -50,12 +50,16 @@ class AttachmentView extends ConsumerStatefulWidget {
     this.tileEdge,
     this.moreCount = 0,
     this.messageId,
+    this.description,
   });
 
   /// The message this attachment sits on; null where it cannot be favorited.
   final String? messageId;
 
   final api.Attachment attachment;
+
+  /// What it shows, for a screen reader, once it is not covered any more.
+  final String? description;
 
   /// Every image on the same message, in the order the message shows them,
   /// so opening one fullscreen can page to the rest. Empty for a caller with
@@ -93,6 +97,16 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
   /// Set once the reader looks behind a spoiler, for the life of this row.
   bool _spoilerRevealed = false;
 
+  @override
+  void didUpdateWidget(AttachmentView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Looking at one file is no consent to see another in its place.
+    if (oldWidget.attachment.id != widget.attachment.id) {
+      _revealed = false;
+      _spoilerRevealed = false;
+    }
+  }
+
   api.Attachment get attachment => widget.attachment;
 
   bool get _isImage => isInlineImage(attachment.contentType);
@@ -102,11 +116,16 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
   @override
   Widget build(BuildContext context) {
     final body = _body(context);
-    if (!attachment.spoiler || _spoilerRevealed) return body;
+    final said = widget.description;
+    final view = said == null
+        ? body
+        : Semantics(container: true, label: said, child: body);
+    if (!attachment.spoiler) return view;
     return AttachmentSpoilerCover(
       filename: attachment.filename,
+      shown: _spoilerRevealed,
       onReveal: () => setState(() => _spoilerRevealed = true),
-      child: body,
+      child: view,
     );
   }
 

@@ -66,7 +66,7 @@ async fn a_redeem_dropped_after_it_committed_still_announces_the_role() {
         .await
         .unwrap();
     assert!(retry.status().is_success());
-    let announced = count_events(&mut events, |event| {
+    let announced = count_events(&mut events, 1, |event| {
         matches!(event, Event::MemberRoleChanged { user_id, granted: true, .. } if *user_id == joiner.id)
     })
     .await;
@@ -108,7 +108,7 @@ async fn an_account_deletion_dropped_after_it_committed_still_announces_the_memb
     })
     .await;
 
-    let announced = count_events(&mut events, |event| {
+    let announced = count_events(&mut events, 1, |event| {
         matches!(event, Event::MemberRemoved { user_id, deleted: true } if *user_id == member.id)
     })
     .await;
@@ -151,6 +151,7 @@ async fn a_device_removal_dropped_after_it_committed_still_closes_its_sockets() 
 
     let closed = count_events(
         &mut events,
+        1,
         |event| matches!(event, Event::SessionRevoked(id) if *id == lost.session_id),
     )
     .await;
@@ -194,6 +195,7 @@ async fn a_replayed_refresh_token_dropped_after_it_committed_still_closes_the_se
 
     let closed = count_events(
         &mut events,
+        1,
         |event| matches!(event, Event::SessionRevoked(id) if *id == original.session_id),
     )
     .await;
@@ -242,7 +244,7 @@ async fn a_bulk_removal_dropped_after_it_committed_still_closes_every_socket() {
     })
     .await;
 
-    let announced = count_events(&mut events, |event| match event {
+    let announced = count_events(&mut events, 4, |event| match event {
         Event::SessionRevoked(_) => true,
         Event::MemberRemoved { user_id, .. } => removed.contains(user_id),
         _ => false,
@@ -287,7 +289,7 @@ async fn a_bulk_timeout_dropped_after_it_committed_is_still_announced() {
     .await;
 
     let announced = count_events(
-        &mut events,
+        &mut events, 1,
         |event| matches!(event, Event::MemberTimeoutChanged { user_id, until: Some(_) } if *user_id == member),
     )
     .await;

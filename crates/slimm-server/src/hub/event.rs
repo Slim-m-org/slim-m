@@ -437,8 +437,8 @@ pub enum Event {
         /// What was chosen or typed; carried by the event and never stored.
         input: Arc<crate::store::InteractionInput>,
     },
-    /// A thread was locked, unlocked, named or put away. No native client has a frame for it;
-    /// the bots on the Discord-shaped connection are told what changed in what they see.
+    /// A thread was locked, unlocked, named or put away. Native clients ask again what they may
+    /// do there; the bots on the Discord-shaped connection are told what changed in what they see.
     ThreadChanged { channel_id: ChannelId },
     /// Who is in a thread changed. Only those bots hear it, and only of a thread they see.
     ThreadMembersChanged {

@@ -93,6 +93,8 @@ const Map<String, String> _allowlist = {
   'GET /invites/{}/icon': 'an unauthenticated picture read as raw bytes '
       'through SlimmApi.fetchPublicBytes, under a byte cap, so there is no '
       '_send call to match',
+  'GET /get/{}': 'a redirect a browser follows, opened by address like '
+      '/invite/{code}, never fetched by the client',
   'GET /invite/{}': 'an HTML page a browser loads from a shared https link, '
       'never this client',
   'GET /links/steam/callback': 'where Steam sends the member\'s browser '
@@ -138,13 +140,6 @@ const Map<String, String> _allowlist = {
   'PUT /channels/{}/ephemeral-messages/{}': 'a bot changes its own private '
       'answer from its process; this client only receives another '
       'message.ephemeral frame, the same shape as the POST above',
-  'GET /channels/{}/app-commands': 'the composer completes these from '
-      '/channels/{}/bot-commands and sends them as text until it has a form '
-      'for their options. See docs/discord-compat/client-commands.md',
-  'POST /channels/{}/app-commands/{}/run': 'as GET /channels/{}/app-commands '
-      'above',
-  'POST /channels/{}/app-commands/{}/suggestions': 'as GET '
-      '/channels/{}/app-commands above',
   'PUT /channels/{}/messages/{}/components': 'a bot replaces its own '
       'buttons from its process; this client only receives the '
       'message.components frame. See '

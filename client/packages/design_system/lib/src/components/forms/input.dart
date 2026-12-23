@@ -37,6 +37,7 @@ class AppInput extends StatefulWidget {
     this.errorText,
     this.invalid = false,
     this.enabled = true,
+    this.readOnly = false,
     this.mono = false,
     this.obscureText = false,
     this.autofocus = false,
@@ -84,6 +85,9 @@ class AppInput extends StatefulWidget {
   /// error shown under another one.
   final bool invalid;
   final bool enabled;
+
+  /// The text can still be selected and copied, but no longer changed.
+  final bool readOnly;
 
   /// Switches to `--font-mono`, used for invite codes and server addresses.
   final bool mono;
@@ -340,6 +344,7 @@ class _AppInputState extends State<AppInput> {
       // Live Text is noise in every field here; see its own library.
       contextMenuBuilder: textContextMenuWithoutScanText,
       enabled: widget.enabled,
+      readOnly: widget.readOnly,
       obscureText: widget.obscureText && !_revealed,
       minLines: widget.minLines,
       maxLines: _multiline ? widget.maxLines : 1,

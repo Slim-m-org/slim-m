@@ -48,6 +48,7 @@ import '../../../permissions.dart';
 import '../widgets/canvas_multi_selection_bar.dart';
 import 'canvas_group_actions.dart';
 import 'canvas_pane_scopes.dart';
+import '../../members/widgets/member_list_toggle.dart';
 import '../../members/widgets/member_pane.dart'
     show memberPaneVisibleProvider, memberPaneWanted;
 import '../../../routing/breakpoints.dart';
@@ -65,7 +66,7 @@ import '../widgets/canvas_note_spans.dart';
 import '../widgets/canvas_text_spans.dart';
 import '../providers/canvas_note_emoji_images.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
-import 'canvas_text_tool.dart';
+import 'canvas_typing.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/providers/mention_names.dart' show mentionNamesProvider;
 import '../../channels/providers/channel_permissions.dart';
@@ -83,7 +84,7 @@ import 'canvas_activity_log.dart';
 import 'canvas_call_dock.dart';
 import 'canvas_commit_queue.dart';
 import 'canvas_cursor_relay.dart';
-import 'canvas_text_focus.dart';
+import '../widgets/canvas_text_focus.dart';
 import 'canvas_engine.dart';
 import 'canvas_timeout_banner.dart';
 import 'canvas_forbidden_message.dart';
@@ -99,7 +100,6 @@ import 'canvas_fullscreen.dart';
 import 'canvas_summon_request.dart' show leaveFullscreenThenSettle;
 import 'canvas_image_paste.dart';
 import 'canvas_media_slot_sync.dart';
-import 'canvas_note_editing.dart';
 import 'canvas_ops_controller.dart';
 import 'canvas_pane_body.dart';
 import 'canvas_pane_holds.dart';
@@ -145,19 +145,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
   late final CanvasPaneHolds _holds;
   CanvasShapeKind _shapeKind = CanvasShapeKind.rectangle;
 
-  /// The note whose in-place editor is open, if any.
-  String? _editingNoteId;
-
-  late final _text = CanvasTextTool(
-    engine: _engine,
-    placement: () => _quickPlacement,
-    ref: ref,
-    currentTool: () => _tool,
-    changed: _refresh,
-    onPlaced: (id, tool) => _selectPlaced(id, startedWith: tool),
-    focusBoard: _boardFocusNode.requestFocus,
-    spectating: () => _spectating,
-  );
+  late final CanvasTyping _typing;
 
   final _focusNode = FocusNode(debugLabel: 'canvas pane');
   final _boardFocusNode = FocusNode(debugLabel: 'canvas board');
@@ -176,7 +164,6 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     context,
     listen: false,
   );
-  CanvasNoteEditing? _notesHelper;
   CanvasStampPlacement? _stampPlacementHelper;
 
   /// Captured once: `ref.read` throws while this element unmounts, and [dispose] still needs the engine.
@@ -198,6 +185,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     _engine.attachPane(); // also forces the late field's ref.read now
     _container;
     _engine.viewRelay.followedTile.addListener(_onFollowedTile);
+    _typing = _newTyping();
     _timeoutBanner = CanvasTimeoutBanner.attach(
       ref,
       channelId: widget.channelId,
@@ -239,7 +227,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
   void dispose() {
     _imagePasteHelper?.stop();
     _selectHelper?.dispose();
-    _notesHelper?.dispose();
+    _typing.dispose();
     _stampPlacementHelper?.dispose();
     _timeoutBanner.dispose();
     _boardFocusNode.dispose();
@@ -324,6 +312,8 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
       ),
     );
     final spectating = ref.watch(canvasSpectatingProvider(widget.channelId));
+    // The board being read, an error cleared or a dialog closed may each let refused text come back.
+    _typing.recheck();
     final canDraw = !spectating && !canvasErrorBlocksDrawing(engineState.error);
     // Held here: the layer reports its release from dispose, when ref can no longer be read.
     final interest = ref.read(videoInterestRelayProvider);
@@ -336,8 +326,8 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
       child: CanvasPaneInput(
         shortcuts: {
           // Only bound while there is something to escape from, so Escape keeps reaching whatever else would have handled it.
-          if (_typing)
-            const SingleActivator(LogicalKeyboardKey.escape): _onNoteEditEscape
+          if (_typing.active)
+            const SingleActivator(LogicalKeyboardKey.escape): _typing.escape
           else if (_tool != CanvasTool.pan)
             const SingleActivator(LogicalKeyboardKey.escape): _onEscapeTool
           else if (fullscreen)
@@ -347,7 +337,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           else if (_memberPaneDocked)
             const SingleActivator(LogicalKeyboardKey.escape): _closeMemberPane,
           // None of these while a note is being typed in (its field owns them) or while the log hides the board.
-          if (!_typing && !_activityLogOpen && !spectating)
+          if (!_typing.active && !_activityLogOpen && !spectating)
             ..._canvasEditShortcuts(),
         },
         focusNode: _focusNode,
@@ -397,26 +387,26 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           onSelectEnd: () => unawaited(_select.end()),
           onSelectTap: _select.tap,
           grabsHandleAt: _select.grabsHandleAt,
-          onEditNote: _onEditNote,
-          onStyleNote: _notes.focusBar,
+          onEditNote: _typing.edit,
+          onStyleNote: _typing.notes.focusBar,
           noteSpans: _useNoteSpans(noteSpanStyle),
           textSpans: _useTextSpans(noteSpanStyle),
           noteSpansRevision: noteSpanStyle.revision,
-          noteEditor: _notes.overlay(
+          noteEditor: _typing.notes.overlay(
             tokens: Theme.of(context).extension<AppTokens>()!,
             tool: _tool,
             mayEdit: (id) => _mayRestyle(id, manageCanvas, me?.id),
-            onTextStyle: _text.restyle,
-            textEditing: _editingNoteId != null || _text.draft != null,
-            textEditor: _textEditor(),
+            onTextStyle: _typing.text.restyle,
+            textEditing: _typing.text.active,
+            textEditor: _typing.text.editor(onEscape: _typing.escape),
             groupBar: _groupBar(manageCanvas),
           ),
-          onNotePlace: (world, [size]) => _notes.placeDraft(world, size),
-          onTextPlace: _text.place,
+          onNotePlace: _typing.notes.placeDraft,
+          onTextPlace: _typing.text.place,
           onFramePlace: ref.watch(canvasFramesSupportedProvider)
               ? (world, [size]) => unawaited(_onFramePlace(world, size))
               : null,
-          onSelectLongPress: _text.longPress,
+          onSelectLongPress: _typing.text.longPress,
           onShapePlace: (world, size, {flipX = false, flipY = false}) =>
               unawaited(_onShapePlace(world, size, flipX: flipX, flipY: flipY)),
           stamping: _stampPlacement,

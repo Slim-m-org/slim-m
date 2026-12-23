@@ -37,6 +37,20 @@ void main() {
     expect(jsonDecode(asked.single.body), {'locked': true});
   });
 
+  test('how it stands is read', () async {
+    final stands = await answering(200, {
+      'locked': true,
+      'invitable': null,
+      'may_invite': true,
+    }).getThreadLock('thread-1');
+    expect(
+      (stands.locked, stands.invitable, stands.mayInvite),
+      (true, null, true),
+    );
+    expect(asked.single.method, 'GET');
+    expect(asked.single.url.path, '/channels/thread-1/thread-lock');
+  });
+
   test('a private thread is started under its channel', () async {
     final made = await answering(200, {
       'id': 'thread-1',

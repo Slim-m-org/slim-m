@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'dock_connector_card.dart' show dockConnectorLabels;
 import 'dock_host_run_ask.dart';
 import 'dock_install_consent.dart' show DockVerifiedBadge;
+import 'dock_withdrawn_note.dart';
 
 /// Resolves true once the admin agrees to everything the connector asks for.
 Future<bool> showDockConnectorConsent(
@@ -19,6 +20,7 @@ Future<bool> showDockConnectorConsent(
   required api.DockManifest manifest,
   required bool verified,
   required bool isUpdate,
+  String? withdrawnReason,
 }) async {
   final agreed = await showAppSheet<bool>(
     context,
@@ -27,6 +29,7 @@ Future<bool> showDockConnectorConsent(
       manifest: manifest,
       verified: verified,
       isUpdate: isUpdate,
+      withdrawnReason: withdrawnReason,
     ),
   );
   return agreed ?? false;
@@ -37,11 +40,15 @@ class _ConnectorConsent extends StatefulWidget {
     required this.manifest,
     required this.verified,
     required this.isUpdate,
+    this.withdrawnReason,
   });
 
   final api.DockManifest manifest;
   final bool verified;
   final bool isUpdate;
+
+  /// Why the registry withdrew this version, when it did.
+  final String? withdrawnReason;
 
   @override
   State<_ConnectorConsent> createState() => _ConnectorConsentState();
@@ -82,6 +89,10 @@ class _ConnectorConsentState extends State<_ConnectorConsent> {
                   ),
                   const SizedBox(height: AppSpacing.s8),
                   _standing(tokens),
+                  if (widget.withdrawnReason case final why?) ...[
+                    const SizedBox(height: AppSpacing.s8),
+                    DockWithdrawnNote(reason: why),
+                  ],
                   const SizedBox(height: AppSpacing.s12),
                   Text(
                     widget.manifest.hostRun == null

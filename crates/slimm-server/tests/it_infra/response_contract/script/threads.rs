@@ -68,6 +68,7 @@ async fn thread_care_calls(c: &mut Contract, root: &str, thread: &str, bob: &str
     c.get("listThreadMembers", &people, root).await;
     c.bare("removeThreadMember", "DELETE", &person, root).await;
     let lock = format!("/channels/{thread}/thread-lock");
+    c.get("getThreadLock", &lock, root).await;
     let locked = json!({ "locked": false });
     c.json("setThreadLock", "PUT", &lock, root, locked).await;
 }

@@ -4,7 +4,8 @@
 //! Libraries put that host in front of the hashes and numbers they were given here, whatever
 //! server they talk to, so a bot that shows somebody's picture names one that is only here.
 
-use serde_json::Value;
+use std::collections::BTreeMap;
+
 use slimm_discord::ids::Snowflake;
 use url::Url;
 
@@ -75,17 +76,38 @@ async fn own(discord: &Discord, address: &str) -> anyhow::Result<Option<OwnPictu
     }))
 }
 
-/// Points the pictures of embeds, in the native form, at our own where they mean one.
-pub(crate) async fn point_at_own(discord: &Discord, embeds: &mut [Value]) -> anyhow::Result<()> {
-    for embed in embeds {
-        for part in ["image", "thumbnail"] {
-            let address = embed[part]["url"].as_str().unwrap_or_default();
-            if let Some(picture) = own(discord, address).await? {
-                embed[part]["url"] = picture.to_string().into();
-            }
+/// Which picture of ours an address meant, by that address.
+pub(crate) type Pointed = BTreeMap<String, String>;
+
+/// Points the addresses of pictures at our own where they mean one, and answers which did.
+pub(crate) async fn point_at_own(
+    discord: &Discord,
+    addresses: impl Iterator<Item = &mut String>,
+) -> anyhow::Result<Pointed> {
+    let mut pointed = Pointed::new();
+    for address in addresses {
+        if let Some(picture) = own(discord, address).await? {
+            let before = std::mem::replace(address, picture.to_string());
+            pointed.insert(before, picture.to_string());
         }
     }
-    Ok(())
+    Ok(pointed)
+}
+
+/// The same for an edit, where a bot may send back an address it read in the message: that one
+/// means what it did, though the picture has another by now. `known` is from the message.
+pub(crate) fn point_as_before<'a>(
+    known: &Pointed,
+    addresses: impl Iterator<Item = &'a mut String>,
+) -> Pointed {
+    let mut pointed = Pointed::new();
+    for address in addresses {
+        if let Some((before, picture)) = known.get_key_value(address) {
+            address.clone_from(picture);
+            pointed.insert(before.clone(), picture.clone());
+        }
+    }
+    pointed
 }
 
 #[cfg(test)]

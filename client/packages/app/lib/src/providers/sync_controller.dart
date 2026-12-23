@@ -27,6 +27,7 @@ import '../sync/providers/sync_frame_queue.dart';
 import '../sync/providers/sync_reconnector.dart';
 import '../sync/providers/sync_live_refresh.dart';
 import '../sync/providers/sync_session_end.dart';
+import '../sync/providers/sync_session_follow.dart';
 import '../sync/providers/sync_status.dart';
 
 export '../sync/providers/sync_catch_up.dart'
@@ -53,9 +54,9 @@ export '../sync/providers/sync_status.dart';
 /// Session-driven: starts the moment a session begins, whether that is a
 /// fresh sign-in or one restored from the last launch, and stops the moment
 /// one ends, whether that is a sign-out or a refresh token the server
-/// rejected. Only that 0-to-1 or 1-to-0 edge matters, not every token
-/// rotation in between, so a routine access-token refresh mid-session does
-/// not drop and reconnect the socket for no reason.
+/// rejected. Another person's sign-in taken up from another tab is both, see
+/// [SyncSessionFollow]. A token rotation is neither, so a routine refresh
+/// mid-session does not drop and reconnect the socket for no reason.
 class SyncController extends StateNotifier<SyncStatus> {
   SyncController(
     this._ref, {
@@ -84,27 +85,21 @@ class SyncController extends StateNotifier<SyncStatus> {
       _catchUp.noteUnlistedThread,
     );
     final session = _ref.read(sessionProvider);
-    // Subscribe before reading the current value, so a change landing between the two is never missed.
-    _sessionSubscription = session.changes.listen((tokens) {
-      final signedIn = tokens != null;
-      if (signedIn == _lastSignedIn) return;
-      _lastSignedIn = signedIn;
-      if (signedIn) {
+    _follow = SyncSessionFollow(
+      session,
+      onSignedIn: () {
         // A fresh sign-in reuses this process, so a stale cached identity must not survive it.
         _ref.invalidate(meProvider);
-        unawaited(start());
-      } else {
-        unawaited(_endSession());
-      }
-    });
-    _lastSignedIn = session.isSignedIn;
+        return start();
+      },
+      onEnded: _endSession,
+    );
     _ref.listen(appLifecycleProvider, _reconnector.onLifecycle);
-    if (_lastSignedIn) unawaited(start());
+    if (session.isSignedIn) unawaited(start());
   }
 
   final Ref _ref;
-  late final StreamSubscription<TokenPair?> _sessionSubscription;
-  bool _lastSignedIn = false;
+  late final SyncSessionFollow _follow;
   EventConnection? _connection;
   StreamSubscription<ServerEvent>? _events;
   SerialFrameQueue? _frames;
@@ -474,20 +469,22 @@ class SyncController extends StateNotifier<SyncStatus> {
   /// the session actually ending, which is [_endSession].
   Future<void> stop() async {
     // Supersedes any in-flight start(), even one paused mid-catch-up on a network call.
-    _generation++;
+    final generation = ++_generation;
     _wantsConnection = false;
     _channelRefresher.discardInFlight();
     _reconnector.cancelRetry();
     await _teardown();
-    state = SyncStatus.offline;
+    // Closing a socket can take seconds, and a start meanwhile owns the status.
+    if (generation == _generation) state = SyncStatus.offline;
   }
 
-  /// The session ended, whichever way: stop syncing, then clear what belongs to it.
-  Future<void> _endSession() async {
-    await stop();
+  /// The session ended, whichever way: stop syncing, and clear what belongs to it without waiting for the socket to close.
+  Future<void> _endSession(String leaver) async {
+    final stopped = stop();
     _wasLive = false;
     _catchUp.discardBatch();
-    await clearSessionState(_ref);
+    await clearSessionState(_ref, leaver: leaver);
+    await stopped;
   }
 
   /// Runs a catch-up against the current generation.
@@ -532,7 +529,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     _disposed = true;
     _wantsConnection = false;
     _generation++;
-    unawaited(_sessionSubscription.cancel());
+    _follow.close();
     _identityHold.close();
     _reconnector.cancelRetry();
     unawaited(_teardown());

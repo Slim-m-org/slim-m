@@ -35,6 +35,7 @@ Future<void> showFullscreenImage(
   required Uint8List bytes,
   Object? heroTag,
   String? messageId,
+  bool isWhole = false,
 }) {
   return Navigator.of(context, rootNavigator: true).push<void>(
     PageRouteBuilder<void>(
@@ -55,6 +56,7 @@ Future<void> showFullscreenImage(
           bytes: bytes,
           heroTag: heroTag,
           messageId: messageId,
+          isWhole: isWhole,
         ),
       ),
     ),
@@ -69,7 +71,12 @@ class FullscreenImageViewer extends ConsumerStatefulWidget {
     required this.bytes,
     this.heroTag,
     this.messageId,
+    this.isWhole = false,
   });
+
+  /// Whether [bytes] are all there is of the picture: one from elsewhere, which is no
+  /// attachment to load by its id.
+  final bool isWhole;
 
   /// The message the images sit on, so the menu can offer Add to favorites.
   final String? messageId;
@@ -165,7 +172,9 @@ class _FullscreenImageViewerState extends ConsumerState<FullscreenImageViewer> {
     final image = widget.images[index];
     if (index == widget.index) {
       // The row's bytes are its inline preview: they hold the page up until the original arrives.
-      final original = ref.watch(attachmentBytesProvider(image.id)).valueOrNull;
+      final original = widget.isWhole
+          ? widget.bytes
+          : ref.watch(attachmentBytesProvider(image.id)).valueOrNull;
       return FullscreenImagePage(
         filename: image.filename,
         bytes: original ?? widget.bytes,
@@ -192,7 +201,8 @@ class _FullscreenImageViewerState extends ConsumerState<FullscreenImageViewer> {
         );
   }
 
-  Future<Uint8List> _currentBytes() {
+  Future<Uint8List> _currentBytes() async {
+    if (widget.isWhole) return widget.bytes;
     return ref.read(attachmentBytesProvider(widget.images[_current].id).future);
   }
 

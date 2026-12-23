@@ -233,6 +233,7 @@ class _RolePillState extends State<_RolePill> {
     final crossShown = onRemove != null && (_hovered || _focused);
     Widget mark = AnimatedSwitcher(
       duration: AppMotion.reduced(context, AppMotion.fast),
+      layoutBuilder: fadeSwitcherLayout,
       child: crossShown
           ? Icon(
               AppIcons.dismiss,

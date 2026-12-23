@@ -92,7 +92,10 @@ pub struct GuildCreate {
     pub guild: Guild,
     pub joined_at: String,
     pub large: bool,
-    pub unavailable: bool,
+    /// `false` at sign-in. Left out for a server the bot was just added to, which is how
+    /// discord.py tells the two apart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<bool>,
     pub member_count: i64,
     pub members: Vec<Member>,
     pub channels: Vec<Channel>,

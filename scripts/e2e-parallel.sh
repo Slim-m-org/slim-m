@@ -32,7 +32,7 @@ bash "$ROOT/client/packages/app/tool/fetch_web_assets.sh"
 # A bundle built before the sqlite3.wasm fetch cannot open the local store, so it is rebuilt too.
 if [[ ! -f "$WEB_DIR/main.dart.js" || ! -f "$WEB_DIR/sqlite3.wasm" || -n "${E2E_REBUILD:-}" ]]; then
   rm -rf "$WEB_DIR"
-  ( cd "$ROOT/client/packages/app" && flutter build web --release --no-web-resources-cdn )
+  ( cd "$ROOT/client/packages/app" && flutter build web --release --no-web-resources-cdn --dart-define=SLIMM_WEB_BUILD=e2e-web-build )
 fi
 export E2E_WEB_DIR="${E2E_WEB_DIR:-$WEB_DIR}"
 unset E2E_REBUILD

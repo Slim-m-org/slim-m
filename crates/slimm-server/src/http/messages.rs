@@ -26,6 +26,7 @@ use super::AppState;
 use super::embeds;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, WRITE, enforce};
+use super::in_process::FromInside;
 use super::module_hooks::{Draft, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
@@ -46,6 +47,7 @@ pub(super) mod message_forwards;
 pub(super) mod message_get;
 pub(super) mod message_history;
 mod message_kind;
+pub(super) mod message_layouts;
 pub(super) mod message_mentions;
 mod message_reposts;
 pub(super) mod message_requests;
@@ -221,6 +223,7 @@ async fn edit(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, message_id)): Path<(String, String)>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<EditRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -254,17 +257,16 @@ async fn edit(
     self::message_kind::refuse_card_edit(&state, message_id, ctx.user_id).await?;
 
     // Read once and used three times: whether the note may be emptied, the live frame, and this response.
-    let forwarded = state
-        .store
-        .forwards_for_messages(&[message_id])
+    let forwarded = message_forwards::summaries(&state.store, &[message_id])
         .await?
         .into_iter()
         .next()
         .map(|(_, summary)| summary);
 
     // Built before the text changes, so a refused embed leaves the edit undone rather than half done.
-    let mut replacement = embeds::honored_for_edit(&state, ctx.user_id, req.embeds).await?;
-    let files = self::message_files::honored_for_edit(
+    let mut replacement =
+        embeds::honored_for_edit(&state, (ctx.user_id, &inside), req.embeds).await?;
+    let mut files = self::message_files::honored_for_edit(
         &state,
         ctx.user_id,
         (channel_id, message_id),
@@ -272,7 +274,19 @@ async fn edit(
         &req.spoiler_attachment_ids,
     )
     .await?;
-    let carries_more = forwarded.is_some()
+    let is_alone = req.content.is_empty() && replacement.is_none();
+    let mut layout = message_layouts::honored_for_edit(
+        &state,
+        (&message, &inside),
+        req.layout,
+        (files.as_ref(), is_alone),
+    )
+    .await?;
+    if let (Some(files), Some(layout)) = (&mut files, &layout) {
+        files.follow(layout);
+    }
+    let carries_more = layout.is_some()
+        || forwarded.is_some()
         || self::message_kind::stands_without_text(
             &state,
             ctx.user_id,
@@ -295,8 +309,10 @@ async fn edit(
         .as_mut()
         .map(|list| embeds::text_fields(list))
         .unwrap_or_default();
+    if let Some(layout) = &mut layout {
+        fields.extend(message_layouts::text_fields(layout));
+    }
     let intercepted = guard_write(&state, &draft, &mut fields).await?;
-    let content = intercepted.text(content);
     // Before the text, so a file that may not be sent leaves the message as it was.
     let attachments = match &files {
         Some(files) => {
@@ -305,9 +321,15 @@ async fn edit(
         }
         None => Vec::new(),
     };
+    let relaid = message_layouts::replace(&state, message_id, layout).await?;
+    let mut content = std::borrow::Cow::Borrowed(intercepted.text(content));
+    if let Some(spread) = relaid.as_ref().and_then(|new| new.spread.as_ref()) {
+        content = spread.content.as_str().into();
+        replacement = Some(spread.embeds.clone());
+    }
     let updated = match state
         .store
-        .edit_message(message_id, content, ctx.user_id)
+        .edit_message(message_id, &content, ctx.user_id)
         .await?
     {
         Edited::Gone => return Err(ApiError::NotFound("message not found")),
@@ -351,10 +373,14 @@ async fn edit(
         }
     };
     let mut dto: MessageDto = updated.into();
-    dto.forwarded = forwarded.map(Into::into);
+    dto.forwarded =
+        forwarded.map(|summary| message_forwards::ForwardedDto::new(&state.link_previews, summary));
     dto.attachments = attachments.into_iter().map(Into::into).collect();
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
     dto.embeds =
         embeds::after_edit(&state, channel_id, message_id, ctx.user_id, replacement).await?;
+    if let Some(new) = relaid {
+        message_layouts::announce(&state, (channel_id, message_id), &mut dto, new).await?;
+    }
     Ok(Json(dto))
 }

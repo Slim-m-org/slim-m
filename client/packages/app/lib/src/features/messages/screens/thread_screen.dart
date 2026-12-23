@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
+import '../../channels/providers/last_text_channel.dart';
 import '../../channels/providers/threads.dart';
 import '../../../routing/close_screen.dart';
 import '../../../routing/routes.dart';
@@ -130,7 +131,8 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
         child: ChannelScreen(
           channelId: widget.channelId,
           isThread: true,
-          autofocusComposer: docked,
+          // Docked beside a channel nobody chose, it takes no caret either.
+          autofocusComposer: docked && ref.read(forcedChannelProvider) == null,
         ),
       ),
     );

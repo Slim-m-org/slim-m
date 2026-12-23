@@ -52,6 +52,7 @@ pub mod notifications;
 pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
+pub mod form_files;
 pub mod permissions;
 pub mod presence;
 mod private_files;
@@ -282,6 +283,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         call_audio,
         tts,
         discord_imports,
+        client_downloads: http::get_app::ClientDownloads::new(),
     };
     discord::import::spawn_resume(state.clone());
     admin_alerts::spawn_monitor(

@@ -10,6 +10,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../accounts/providers/account_providers.dart';
+import '../../accounts/widgets/from_container.dart';
 import '../providers/call_mini_player.dart';
 import '../providers/camera_background_pause.dart';
 import '../providers/camera_reach.dart';
@@ -31,16 +33,20 @@ class PictureInPictureGate extends ConsumerWidget {
     ref.watch(videoInterestHostProvider);
     ref.watch(cameraBackgroundHostProvider);
     ref.watch(cameraReachProvider);
-    final feed = ref.watch(pictureInPictureFeedProvider);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        TickerMode(
-          enabled: feed == null,
-          child: Offstage(offstage: feed != null, child: child),
-        ),
-        if (feed != null) Positioned.fill(child: _FloatingFeed(feed: feed)),
-      ],
+    return _FloatingFeedBuilder(
+      builder: (container, feed) => Stack(
+        fit: StackFit.expand,
+        children: [
+          TickerMode(
+            enabled: feed == null,
+            child: Offstage(offstage: feed != null, child: child),
+          ),
+          if (feed != null)
+            Positioned.fill(
+              child: _FloatingFeed(container: container, feed: feed),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -49,28 +55,54 @@ class PictureInPictureGate extends ConsumerWidget {
 /// never covers the floating video, which a picture-in-picture window cannot tap away.
 ///
 /// The child stays mounted, so an ask or a toast still open comes back when the window closes.
-class HiddenInPictureInPicture extends ConsumerWidget {
+class HiddenInPictureInPicture extends StatelessWidget {
   const HiddenInPictureInPicture({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final floating = ref.watch(
-      pictureInPictureFeedProvider.select((feed) => feed != null),
-    );
-    return Visibility(visible: !floating, maintainState: true, child: child);
-  }
+  Widget build(BuildContext context) => _FloatingFeedBuilder(
+    builder: (_, feed) =>
+        Visibility(visible: feed == null, maintainState: true, child: child),
+  );
 }
 
-class _FloatingFeed extends ConsumerWidget {
-  const _FloatingFeed({required this.feed});
+/// Builds with the container that owns the call, which is where the OS reports the window, and the
+/// feed floating there.
+class _FloatingFeedBuilder extends ConsumerWidget {
+  const _FloatingFeedBuilder({required this.builder});
 
-  final MiniPlayerFeed feed;
+  final Widget Function(ProviderContainer container, MiniPlayerFeed? feed)
+  builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(voiceControllerProvider.notifier);
+    // A call of this scope's own shows in the same frame; FromContainer alone takes it one late.
+    ref.watch(pictureInPictureFeedProvider);
+    final own = ProviderScope.containerOf(context);
+    Widget from(ProviderContainer container) => FromContainer<MiniPlayerFeed?>(
+      container: container,
+      provider: pictureInPictureFeedProvider,
+      builder: (_, feed) => builder(container, feed),
+    );
+    final host = ref.read(accountHostProvider);
+    if (host == null) return from(own);
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) => from(host.callRuntime?.container ?? own),
+    );
+  }
+}
+
+class _FloatingFeed extends StatelessWidget {
+  const _FloatingFeed({required this.container, required this.feed});
+
+  final ProviderContainer container;
+  final MiniPlayerFeed feed;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = container.read(voiceControllerProvider.notifier);
     final view = switch (feed.kind) {
       FeedKind.screenShare => controller.screenShareViewFor(feed.identity),
       FeedKind.camera => controller.cameraViewFor(feed.identity),

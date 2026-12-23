@@ -167,7 +167,7 @@ void _registerFailureTests() {
       ),
     );
 
-    expect(find.text('Screen audio'), findsOneWidget);
-    expect(find.text('Mute screen audio'), findsOneWidget);
+    expect(find.text('Stream volume'), findsOneWidget);
+    expect(find.text('Mute stream sound'), findsOneWidget);
   });
 }

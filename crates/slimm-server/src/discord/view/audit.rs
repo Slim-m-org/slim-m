@@ -73,6 +73,8 @@ const ADMIN: &[(&str, u16)] = &[
     ("role.delete", act::ROLE_DELETE),
     ("invite.create", act::INVITE_CREATE),
     ("invite.revoke", act::INVITE_DELETE),
+    ("webhook.avatar", act::WEBHOOK_UPDATE),
+    ("webhook.avatar_remove", act::WEBHOOK_UPDATE),
     ("emoji.create", act::EMOJI_CREATE),
     ("emoji.rename", act::EMOJI_UPDATE),
     ("emoji.delete", act::EMOJI_DELETE),
@@ -356,11 +358,15 @@ impl View {
                 Some(self.ids().user(UserId(id)).await?)
             }
             ("role", Some(id)) => Some(self.ids().role(RoleId(id)).await?),
+            ("webhook", Some(id)) => Some(self.ids().out(Kind::Webhook, id).await?),
             ("emoji", Some(id)) => Some(self.ids().out(Kind::Emoji, id).await?),
             ("soundboard", Some(id)) => Some(self.ids().out(Kind::Sound, id).await?),
             _ => None,
         };
         match line.action.as_str() {
+            "webhook.avatar" | "webhook.avatar_remove" => {
+                told.changes = vec![Change::of("avatar_hash")];
+            }
             "space.icon_set" | "space.icon_clear" => told.changes = vec![Change::of("icon_hash")],
             "space.banner_set" | "space.banner_clear" => {
                 told.changes = vec![Change::of("banner_hash")];

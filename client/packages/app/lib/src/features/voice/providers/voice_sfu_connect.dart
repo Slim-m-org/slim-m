@@ -15,6 +15,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import 'bluetooth_permission_provider.dart';
+import 'call_owner.dart';
 import 'dm_call.dart';
 import 'join_timings_provider.dart';
 import 'other_audio_setting.dart';
@@ -41,6 +42,7 @@ typedef CallSessionBuild =
       JoinTimings? joinTimings,
       SignalSocketOpen? signalOpen,
       void Function(String message, {LogLevel level})? audioLog,
+      bool Function()? mayConfigureInputGate,
     });
 
 /// The session a call runs on when the controller is handed none.
@@ -52,6 +54,7 @@ VoiceSession callSession(
   signalOpen: callSignalOpen(ref),
   audioLog: (line, {level = LogLevel.info}) =>
       AppLog.at(level, LogTag.voice, line),
+  mayConfigureInputGate: () => !otherAccountInCall(ref),
 );
 
 class VoiceSfuConnect {
@@ -61,8 +64,9 @@ class VoiceSfuConnect {
     this._access,
     this._joinMuted,
     this._input,
-    this._rejoin,
-  );
+    this._rejoin, {
+    required this.onSpeakLost,
+  });
 
   final VoiceSession _session;
   final Ref _ref;
@@ -70,6 +74,9 @@ class VoiceSfuConnect {
   final VoiceJoinMuted _joinMuted;
   final VoiceInputSettings _input;
   final VoiceRejoin _rejoin;
+
+  /// Told of a revoke mid-call, so a camera or share between two steps does not go on.
+  final void Function() onSpeakLost;
 
   VoiceState get _current => _access.state;
 
@@ -79,13 +86,25 @@ class VoiceSfuConnect {
 
   void _onPublishPermission(bool canPublish) {
     if (_current.channelId == null || _current.canPublish == canPublish) return;
-    _access.state = canPublish
-        ? _current.copyWith(canPublish: true)
-        : _current.copyWith(
-            canPublish: false,
-            microphoneEnabled: false,
-            cameraEnabled: false,
-          );
+    if (!canPublish) onSpeakLost();
+    _applyPublishRight(canPublish);
+  }
+
+  /// Without Speak nothing is published, so nothing may show as on: a grant that follows would leave it shown on and closed.
+  void _applyPublishRight(bool canPublish) {
+    if (canPublish) {
+      _access.state = _current.copyWith(canPublish: true);
+      return;
+    }
+    _joinMuted.keepForNextCall(_current);
+    _access.state = _current.copyWith(
+      canPublish: false,
+      microphoneEnabled: false,
+      cameraEnabled: false,
+      screenSharing: false,
+      awaitingBroadcast: false,
+      shareAudio: ShareAudio.none,
+    );
   }
 
   /// Connects, turns a refusal into the failure the call shows, and clears `joining` unless a newer call took over.
@@ -167,7 +186,7 @@ class VoiceSfuConnect {
       );
       return;
     }
-    _access.state = _current.copyWith(canPublish: token.canPublish);
+    _applyPublishRight(token.canPublish);
     if (mutedByChannel || mutedByCaller) {
       _access.state = _joinMuted.showMuted(_current);
     }

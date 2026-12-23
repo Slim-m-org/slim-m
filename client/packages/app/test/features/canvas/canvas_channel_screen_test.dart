@@ -2,6 +2,7 @@
 /// A canvas channel's route is its board, with the chat beside it when asked and its own open state per channel.
 library;
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,8 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/canvas/providers/canvas_channel_chat_open.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_bar.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_chat_toggle.dart'
+    show showCanvasChatSheet;
 import 'package:slimm_app/src/features/canvas/screens/canvas_pane.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_screen.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
@@ -195,6 +198,27 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a second tap to read the chat opens it again after it was closed',
+    (tester) async {
+      final s = await _pump(
+        tester,
+        width: 1400,
+        location: Routes.channel('c1', openChat: true),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(s.container.read(canvasChannelChatOpenProvider('c1')), isTrue);
+
+      s.container.read(canvasChannelChatOpenProvider('c1').notifier).state =
+          false;
+      _go(tester, Routes.channel('c1', openChat: true));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(s.container.read(canvasChannelChatOpenProvider('c1')), isTrue);
+      await teardown(tester, s.container, s.db);
+    },
+  );
+
   group('chat state', () {
     const channels = [
       api.Channel(id: 'c1', name: 'designs', kind: 'canvas', createdAt: 0),
@@ -281,6 +305,24 @@ void main() {
       expect(membersLit(tester), isTrue);
       await teardown(tester, s.container, s.db);
     });
+  });
+
+  testWidgets('a chat sheet already shown is not stacked by a second ask', (
+    tester,
+  ) async {
+    final s = await _pump(
+      tester,
+      width: 390,
+      location: Routes.channel('c1', openChat: true),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_of<ChannelScreen>(), findsOneWidget);
+
+    unawaited(showCanvasChatSheet(tester.element(_of<CanvasPane>()), 'c1'));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(_of<ChannelScreen>(), findsOneWidget);
+    await teardown(tester, s.container, s.db);
   });
 
   testWidgets('a phone leaves a canvas channel by its back button, with no '

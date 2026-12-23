@@ -24,6 +24,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/sync/providers/sync_failure.dart';
 import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/features/auth/providers/database_key_store.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_failure.dart';
 import 'package:drift/isolate.dart';
@@ -192,6 +193,20 @@ void main() {
     await _teardown(tester, container);
   });
 
+  test(
+    'a database another browser tab holds says what to do with the tabs',
+    () {
+      const busy = DatabaseInUseByOtherTab('busy');
+      for (final message in [
+        localStoreRailFailure(busy).message,
+        localStoreErrorMessage(busy),
+      ]) {
+        expect(message, contains('Another slim-m tab'));
+        expect(message, contains('reload this one'));
+      }
+    },
+  );
+
   testWidgets('a store that can be neither opened nor replaced says so', (
     tester,
   ) async {
@@ -210,7 +225,7 @@ void main() {
     final container = await _pumpRail(tester, overrides: [_storeFails()]);
 
     expect(
-      find.textContaining('secure storage is locked'),
+      find.textContaining('key to the channels saved on this device'),
       findsOneWidget,
       reason: 'this branch never reached the network, so it must not imply it',
     );

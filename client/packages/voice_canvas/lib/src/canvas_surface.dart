@@ -449,6 +449,9 @@ class _CanvasSurfaceState extends State<CanvasSurface>
                       fit: StackFit.expand,
                       children: [
                         RepaintBoundary(
+                          child: CustomPaint(painter: _painters.frames),
+                        ),
+                        RepaintBoundary(
                           child: CustomPaint(painter: _painters.edges),
                         ),
                         RepaintBoundary(

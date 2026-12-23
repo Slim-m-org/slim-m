@@ -308,7 +308,7 @@ void dispatchCanvasLiveEvent(
         () {
           applyEditedProps(document, objectId, props);
           document.refresh();
-          activityLog?.recordEditedLive(opId);
+          activityLog?.recordEditedLive(opId, objectId);
         },
         replay: api.CanvasEditOp(
           seq: seq,

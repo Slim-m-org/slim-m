@@ -11,12 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../members/providers/bot_commands.dart';
+import '../../app_commands/widgets/app_command_run_line.dart';
+import '../../app_commands/widgets/app_command_sheet.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
-import '../../modules/providers/module_panels.dart';
-import '../../modules/providers/app_launch.dart';
-import '../providers/slash_command.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 import '../../messages/providers/typing_controller.dart';
 import '../providers/command_refused.dart';
@@ -27,7 +25,6 @@ import 'composer_attachment_actions.dart';
 import 'composer_attachment_tray.dart' show attachmentSendBlockReason;
 import 'composer_attachments.dart';
 import 'composer_autocomplete_controller.dart';
-import 'composer_autocomplete_watch.dart';
 import 'composer_autocomplete_strip.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_bot_mention_help.dart';
@@ -46,6 +43,7 @@ import 'composer_edit_last.dart';
 import 'composer_key_handler.dart';
 import 'composer_focus_registration.dart';
 import 'composer_mention_help_state.dart';
+import 'composer_offers.dart';
 import 'composer_text_stats.dart';
 import '../../emoji/widgets/emoji_picker.dart';
 import 'composer_gif_command.dart';
@@ -61,6 +59,7 @@ class Composer extends ConsumerStatefulWidget {
     required this.channelName,
     required this.onSend,
     this.onQueueSend,
+    required this.onTakeLine,
     this.replyToId,
     this.onCommandPosted,
     this.clipboardPasteStart = startClipboardImagePaste,
@@ -84,6 +83,9 @@ class Composer extends ConsumerStatefulWidget {
   /// Takes the composed text now and returns the send to run once the staged
   /// uploads finish, so Send pressed mid-upload still goes out on its own.
   final Future<void> Function(StagedSend) Function()? onQueueSend;
+
+  /// Takes a spoken `/tts` line and the reply as a message to post once the server accepts it.
+  final Future<void> Function(StagedSend) Function(String line) onTakeLine;
 
   /// The message a slash command's output replies to, and what runs once it posted.
   final String? replyToId;
@@ -121,14 +123,18 @@ class _ComposerState extends ConsumerState<Composer> {
   late final _keys = ComposerKeyHandler(
     text: widget.controller,
     autocomplete: _autocomplete,
-    onPasteChord: () => unawaited(
-      pasteClipboardImageFromKeystroke(
-        _actions.stageAttachment,
-        _setAttachmentError,
-        textWins: true,
-        stageFile: _actions.stageFile,
-      ),
-    ),
+    onPasteChord: () {
+      // The staging the paste began in, not whichever one is docked when the clipboard has been read.
+      final target = _attachments;
+      unawaited(
+        pasteClipboardImageFromKeystroke(
+          target.stage,
+          _setAttachmentError,
+          textWins: true,
+          stageFile: target.stageFile,
+        ),
+      );
+    },
     onEditLast: () =>
         editLastOwnMessage(ref, widget.channelId, isMounted: () => mounted),
     onAccept: _accept,
@@ -157,10 +163,9 @@ class _ComposerState extends ConsumerState<Composer> {
   final _drop = ComposerDropRegistration();
 
   final _autocomplete = ComposerAutocompleteController();
-  List<SlashCommand> _slashCommands = const [];
-  List<App> _apps = const [];
-  bool _hasPanels = false;
-  List<ChannelBotCommand> _botCommands = const [];
+
+  /// Refreshed in [build].
+  ComposerOffers _offers = const ComposerOffers.none();
 
   final _mentionHelp = ComposerMentionHelp();
   String? _commandError;
@@ -173,9 +178,33 @@ class _ComposerState extends ConsumerState<Composer> {
     slowModeRemaining: _slowModeRemaining,
   );
 
-  /// Sends only from the channel it was recorded in; after a switch it waits there.
-  void _sendVoice(AttachmentStagingController staging) {
-    if (mounted && identical(staging, _attachments)) unawaited(_send());
+  /// Takes the text and reply at Send, so the clip goes to the channel it was recorded in even after a switch.
+  Future<void> Function(StagedSend)? _takeVoiceSend() {
+    final canTake =
+        widget.onQueueSend != null &&
+        !_commands.running &&
+        _stats.overBy == null &&
+        _slowModeRemaining <= 0 &&
+        !widget.controller.text.trimLeft().startsWith('/');
+    return canTake ? widget.onQueueSend!() : null;
+  }
+
+  /// Without a taken send it goes out only from the channel it was recorded in; after a switch it waits there.
+  void _sendVoice(
+    AttachmentStagingController staging,
+    Future<void> Function(StagedSend)? taken,
+  ) {
+    if (taken != null) {
+      staging.queueSend(taken);
+      if (mounted) {
+        if (identical(staging, _attachments)) {
+          ref.read(messageSentSignalProvider.notifier).state++;
+        }
+        setState(() {});
+      }
+    } else if (mounted && identical(staging, _attachments)) {
+      unawaited(_send());
+    }
   }
 
   @override
@@ -214,11 +243,14 @@ class _ComposerState extends ConsumerState<Composer> {
   void _rebindDropTarget() => _drop.bind(
     ref: ref,
     channelId: widget.channelId,
-    target: () => ComposerAttachmentDropTarget(
-      stage: _actions.stageAttachment,
-      stageFile: _actions.stageFile,
-      setError: _setAttachmentError,
-    ),
+    target: () {
+      final staging = _attachments;
+      return ComposerAttachmentDropTarget(
+        stage: staging.stage,
+        stageFile: staging.stageFile,
+        setError: _setAttachmentError,
+      );
+    },
     isMounted: () => mounted,
   );
 
@@ -275,12 +307,16 @@ class _ComposerState extends ConsumerState<Composer> {
         widget.controller.selection;
     // A range is no caret: its far end may already sit outside the trigger.
     final caret = isCollapsed ? extentOffset : -1;
-    final query = composerQueryAt(widget.controller.text, caret, _botCommands);
+    final query = composerQueryAt(
+      widget.controller.text,
+      caret,
+      _offers.botCommands,
+    );
     final changed = stats.changedFrom(_stats) || query != _autocomplete.query;
     final newlyMentioned = _mentionHelp.unseen(
       mentionedBotUsernames(
         widget.controller.text,
-        _botCommands.map((c) => c.botUsername),
+        _offers.botCommands.map((c) => c.botUsername),
       ),
     );
     if (!changed && newlyMentioned.isEmpty) return;
@@ -295,6 +331,7 @@ class _ComposerState extends ConsumerState<Composer> {
     suggestion,
     widget.controller,
     onGif: () => _openGifSearch(''),
+    onAppCommand: _openAppCommand,
     onInserted: _focus.requestFocus,
   );
 
@@ -303,7 +340,12 @@ class _ComposerState extends ConsumerState<Composer> {
     suggestion,
     widget.controller,
     onGif: () => _openGifSearch(''),
+    onAppCommand: _openAppCommand,
     onInserted: () => reattachFieldAfterButtonSend(context, _focus),
+  );
+
+  void _openAppCommand(AppCommand command) => unawaited(
+    showAppCommandSheet(context, channelId: widget.channelId, command: command),
   );
 
   /// Replaces the current selection (or inserts at the caret) and leaves the
@@ -339,7 +381,7 @@ class _ComposerState extends ConsumerState<Composer> {
 
   void _openActions() => _actions.openActions(
     channelId: widget.channelId,
-    canLaunch: _apps.isNotEmpty || _hasPanels,
+    canLaunch: _offers.canLaunch,
     onInsertCode: _insertCodeFence,
     onCommandError: _reportCommandError,
   );
@@ -383,31 +425,33 @@ class _ComposerState extends ConsumerState<Composer> {
     }
     if (!_gate.canSend) return;
     final staging = _attachments;
+    final channelId = widget.channelId;
     final done = _commands.run(
       ref: ref,
-      channelId: widget.channelId,
+      channelId: channelId,
       controller: widget.controller,
-      apps: _apps,
-      commands: _slashCommands,
+      apps: _offers.apps,
+      commands: _offers.slashCommands,
       hasStagedFile: !_attachments.isEmpty,
       gifSearchEnabled: _gifSearchEnabled,
-      isMounted: () => mounted,
+      isMounted: () => mounted && widget.channelId == channelId,
+      takeLine: widget.onTakeLine,
       openGif: _openGifSearch,
       clearError: () => setState(() => _commandError = null),
       onPosted: () => widget.onCommandPosted?.call(),
       replyToId: widget.replyToId,
+      appCommand: _offers.appCommandIn(widget.controller.text),
+      openAppCommand: _openAppCommand,
       fail: _reportCommandError,
     );
     setState(() {});
     final handled = await done;
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _commandError = handled ? _commandError : null);
     if (handled) return;
-    if (_commandError != null) setState(() => _commandError = null);
     try {
-      await staging.sendReady(widget.onSend);
+      await staging.sendReady(_commands.takeLineSend() ?? widget.onSend);
     } on CommandRefused catch (refused) {
-      _reportCommandError(refused.reason);
-      return;
+      return _reportCommandError(refused.reason);
     }
     if (mounted) {
       ref.read(messageSentSignalProvider.notifier).state++;
@@ -421,22 +465,11 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   Widget build(BuildContext context) {
     final touch = AppTouchTargets.of(context);
-    // In build because both sources are watched and can arrive late.
-    _slashCommands = ref.watch(slashCommandProvider).valueOrNull ?? const [];
-    _apps = ref.watch(appLaunchProvider).valueOrNull ?? const [];
-    _hasPanels =
-        ref.watch(modulePanelsProvider).valueOrNull?.isNotEmpty ?? false;
-    _botCommands =
-        ref.watch(channelBotCommandsProvider(widget.channelId)).valueOrNull ??
-        const [];
+    _offers = ComposerOffers.watch(ref, widget.channelId);
     _autocomplete.setSuggestions(
-      watchAutocompleteSuggestions(
+      _offers.watchSuggestions(
         ref,
         query: _autocomplete.query,
-        channelId: widget.channelId,
-        slashCommands: _slashCommands,
-        apps: _apps,
-        botCommands: _botCommands,
         gifSearch: _gifSearchEnabled,
       ),
     );
@@ -468,7 +501,7 @@ class _ComposerState extends ConsumerState<Composer> {
     children: [
       ComposerBotMentionHelpList(
         visibleUsernames: _mentionHelp.visible,
-        allBotCommands: _botCommands,
+        allBotCommands: _offers.botCommands,
         onDismiss: _dismissMentionHelp,
       ),
       ComposerBanners(
@@ -489,6 +522,7 @@ class _ComposerState extends ConsumerState<Composer> {
         onPick: _acceptTap,
         onHover: _autocomplete.select,
       ),
+      AppCommandRunLine(channelId: widget.channelId),
       Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 2),
         child: TypingIndicator(channelId: widget.channelId),
@@ -504,12 +538,13 @@ class _ComposerState extends ConsumerState<Composer> {
         sendBlockedReason: attachmentSendBlockReason(_attachments),
         canRecord: _gate.canRecord,
         onVoiceSent: _sendVoice,
+        onVoiceTake: _takeVoiceSend,
         onSend: _send,
         onTyping: _onTyping,
         onOpenActions: _openActions,
-        onLaunchApps: _apps.isEmpty && !_hasPanels
-            ? null
-            : () => _actions.launchApps(widget.channelId, _reportCommandError),
+        onLaunchApps: _offers.canLaunch
+            ? () => _actions.launchApps(widget.channelId, _reportCommandError)
+            : null,
         onPickFile: _actions.pickFileFromButton,
         onSendPressed: _sendFromButton,
         onInsertCode: _insertCodeFence,

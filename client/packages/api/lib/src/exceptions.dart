@@ -30,6 +30,11 @@ class UnreadableReplyException extends TransportException {
   const UnreadableReplyException(super.message);
 }
 
+/// The file being uploaded can no longer be read, so no retry can send it.
+class UnreadableFileException extends ApiException {
+  const UnreadableFileException(super.message);
+}
+
 /// The address answered, but not as a slim-m server: no valid `/version`.
 /// Distinct from [TransportException], where nothing answered at all.
 class NotASlimServerException extends ApiException {
@@ -78,6 +83,9 @@ class ForbiddenException extends ApiException {
 
   /// An edit of a message the caller did not write; mirrors `http/messages.rs`.
   static const notAuthorCode = 'not_author';
+
+  /// A moderator muted the caller in calls; mirrors `http/voice/voice_grants.rs`.
+  static const voiceMutedCode = 'voice_muted';
 
   /// The server refused a moderation act on somebody of the caller's own rank.
   bool get isEqualRankRefusal => message == equalRankRefusal;

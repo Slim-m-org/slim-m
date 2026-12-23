@@ -18,13 +18,14 @@ import 'voice_state.dart';
 
 class VoiceJoinMuted {
   bool _restoreOn = false;
+  bool _revokedOn = false;
 
   /// Whether [channelId] asks members to join with the mic off.
   Future<bool> asksFor(Ref ref, String channelId) =>
       ref.read(channelJoinMutedProvider)(channelId);
 
-  /// The mic preference a join starts from, undoing the previous call's mute.
-  bool preferenceAtJoin(bool current) => _take() || current;
+  /// The mic preference a join starts from, undoing the previous call's mute or revoke.
+  bool preferenceAtJoin(bool current) => preferenceAtLeave(current);
 
   /// [call] with the mic shown off, remembering the preference it replaces.
   VoiceState showMuted(VoiceState call) {
@@ -33,8 +34,19 @@ class VoiceJoinMuted {
     return call.copyWith(microphoneEnabled: false, joinedMuted: true);
   }
 
+  /// Keeps a mic that a mid-call revoke is about to close as the preference for the next call.
+  void keepForNextCall(VoiceState call) =>
+      _revokedOn = _revokedOn || call.microphoneEnabled;
+
+  /// The member's own mute choice replaces what a revoke remembered.
+  void forgetRevoked() => _revokedOn = false;
+
   /// The preference to carry out of a call that ends with [current] shown.
-  bool preferenceAtLeave(bool current) => _take() || current;
+  bool preferenceAtLeave(bool current) {
+    final revoked = _revokedOn;
+    _revokedOn = false;
+    return _take() || revoked || current;
+  }
 
   bool _take() {
     final restore = _restoreOn;
