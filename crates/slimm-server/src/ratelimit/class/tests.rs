@@ -140,3 +140,11 @@ fn webhook_delivery_is_throttled_well_under_once_a_second() {
         "webhook burst {burst} does not cover a thirty-item import"
     );
 }
+
+#[test]
+fn a_bot_adds_at_most_six_hundred_emoji_of_its_own_in_an_hour() {
+    let (burst, refill) = Class::BotOwnEmojiHourly.budget();
+    assert_eq!(burst + refill * 3600.0, 600.0);
+    let a_full_set = crate::store::MAX_EMOJI_PER_BOT as f64;
+    assert!(burst >= a_full_set, "one start adds it all");
+}

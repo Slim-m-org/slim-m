@@ -54,6 +54,8 @@ impl Class {
             Class::BotCall => "bot_call",
             Class::BotAnswer => "bot_answer",
             Class::BotEmoji => "bot_emoji",
+            Class::BotOwnEmoji => "bot_own_emoji",
+            Class::BotOwnEmojiHourly => "bot_own_emoji_hourly",
             Class::BotAnnounce => "bot_announce",
             Class::BotFile => "bot_file",
             Class::BotRefusal => "bot_refusal",
