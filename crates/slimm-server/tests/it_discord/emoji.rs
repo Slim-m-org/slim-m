@@ -242,8 +242,9 @@ async fn emoji_have_a_budget_of_their_own() {
     let (world, limiter, key) = limited_with("emoji-budget", PLAIN).await;
     leave(&limiter, Class::Upload, &key, 0.0);
     let own = own_shelf(&world);
-    leave(&limiter, Class::BotOwnEmoji, &key, 1.0);
     world.ok("POST", &own, still("blob")).await;
+    // Five come back in a second, so the last one is taken here and not by a call that may be slow.
+    leave(&limiter, Class::BotOwnEmoji, &key, 0.0);
     let late = world.call("POST", &own, still("blob2")).await;
     assert_eq!(late.status, 429);
     leave(&limiter, Class::BotOwnEmoji, &key, 2.0);
