@@ -231,6 +231,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     route(Method::POST, "/emoji", "emoji.create", None),
     route(Method::POST, "/emoji/bulk", "emoji.bulk_create", None),
     route(
+        Method::PATCH,
+        "/emoji/{emoji_id}",
+        "emoji.rename",
+        Some("emoji_id"),
+    ),
+    route(
         Method::DELETE,
         "/emoji/{emoji_id}",
         "emoji.delete",

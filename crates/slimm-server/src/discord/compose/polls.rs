@@ -9,9 +9,9 @@ use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::view::{View, native_reaction};
 use crate::store::{MAX_OPTIONS, MIN_OPTIONS};
 
-const HOUR_MS: i64 = 60 * 60 * 1000;
+const HOUR_MS: f64 = 60.0 * 60.0 * 1000.0;
 /// The longest a poll is open here, a day less than on Discord.
-const OPEN_MAX_HOURS: i64 = 31 * 24;
+const OPEN_MAX_HOURS: f64 = 31.0 * 24.0;
 
 /// A poll ready to be posted.
 pub(crate) struct NewPoll {
@@ -39,7 +39,7 @@ fn check(asked: &PollRequest, wrong: &mut FieldErrors) {
         let said = "Everybody has one vote in a poll on this server.";
         wrong.add("poll.allow_multiselect", "BASE_TYPE_BAD_VALUE", said);
     }
-    if !(1..=MAX_HOURS).contains(&asked.duration.unwrap_or(DEFAULT_HOURS)) {
+    if !(1.0..=MAX_HOURS).contains(&asked.duration.unwrap_or(DEFAULT_HOURS)) {
         let said = format!("int value should be between 1 and {MAX_HOURS}.");
         wrong.add("poll.duration", "NUMBER_TYPE_MAX", said);
     }
@@ -68,6 +68,6 @@ pub(super) async fn poll(view: &View, asked: PollRequest) -> Answer<NewPoll> {
     Ok(NewPoll {
         question: asked.question.text.unwrap_or_default(),
         options,
-        open_ms: hours * HOUR_MS,
+        open_ms: (hours * HOUR_MS) as i64,
     })
 }

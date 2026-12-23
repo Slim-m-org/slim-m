@@ -10,8 +10,9 @@ use super::world::{World, make_bot};
 
 const POLLS: u64 = EVERYTHING | intent::GUILD_MESSAGE_POLLS;
 
+/// `2.0` is how discord.py writes a whole number of hours.
 fn lunch() -> Value {
-    json!({"question": {"text": "Lunch?"}, "duration": 2, "answers": [
+    json!({"question": {"text": "Lunch?"}, "duration": 2.0, "answers": [
         {"poll_media": {"text": "Pizza", "emoji": {"id": null, "name": "\u{1F355}"}}},
         {"poll_media": {"text": "Soup"}}]})
 }
