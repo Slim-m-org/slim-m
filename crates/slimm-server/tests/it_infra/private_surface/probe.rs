@@ -287,7 +287,7 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"options": [0]})
     } else if template.ends_with("/voice/speaking") {
         json!({"speaking": true})
-    } else if template == "/discord-import" {
+    } else if matches!(template, "/discord-import" | "/discord-import/token") {
         json!({"token": "hello"})
     } else if template == "/discord-import/start" {
         json!({"options": {}})
