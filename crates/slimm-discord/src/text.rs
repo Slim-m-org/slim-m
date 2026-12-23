@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Message text both ways: mentions, custom emoji and timestamps.
+//! Message text both ways: mentions and custom emoji. A time stays as it is.
 //!
 //! slim-m writes a person as `@username`, a role as `@[Name]`, a channel as
 //! `<#uuid>` and a custom emoji as `:name:`. Discord writes ids. Both scans
@@ -15,10 +15,12 @@ use crate::ids::Snowflake;
 mod discord;
 mod native;
 mod shortcodes;
+mod time;
 
 pub use discord::{DiscordToken, scan_discord, to_native};
 pub use native::{NativeToken, scan_native, to_discord};
 pub use shortcodes::{standard_emoji, with_standard_emoji};
+pub use time::with_written_times;
 
 /// What Discord's ids are called here. A missing entry leaves the text as sent.
 #[derive(Debug, Clone, Default)]

@@ -67,7 +67,7 @@ impl Asked {
             return Ok(None);
         }
         let asked = PartialEmoji {
-            id: self.emoji_id.flatten(),
+            id: self.emoji_id.flatten().filter(|id| id.0 != 0),
             name: self.emoji_name.clone().flatten(),
             animated: false,
         };

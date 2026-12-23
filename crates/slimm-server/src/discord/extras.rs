@@ -269,9 +269,9 @@ mod tests {
     #[test]
     fn text_changed_since_is_not_given_back() {
         let mut extras = Extras::default();
-        extras.keep_text("<t:5>", "1970-01-01");
+        extras.keep_text("</play:5>", "/play");
         let read = Extras::read(&extras.write().unwrap());
-        assert_eq!(read.text_of("1970-01-01"), Some("<t:5>"));
+        assert_eq!(read.text_of("/play"), Some("</play:5>"));
         assert_eq!(read.text_of("censored"), None);
     }
 }

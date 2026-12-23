@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{AllowedMentions, NativeNames, code_end, escaped};
+use super::{AllowedMentions, NativeNames, code_end, escaped, time};
 use crate::ids::Snowflake;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub enum DiscordToken<'a> {
     },
     Time {
         unix: i64,
-        style: &'a str,
+        style: char,
     },
     /// `</name sub:id>`: a link to a command.
     Command(&'a str),
@@ -59,12 +59,8 @@ fn read(inside: &str) -> Option<DiscordToken<'_>> {
     if let Some(id) = inside.strip_prefix('#') {
         return Snowflake::parse(id).map(DiscordToken::Channel);
     }
-    if let Some(rest) = inside.strip_prefix("t:") {
-        let (unix, style) = rest.split_once(':').unwrap_or((rest, "f"));
-        return unix
-            .parse()
-            .ok()
-            .map(|unix| DiscordToken::Time { unix, style });
+    if let Some((unix, style)) = time::read(inside) {
+        return Some(DiscordToken::Time { unix, style });
     }
     if let Some(command) = inside.strip_prefix('/') {
         let (name, id) = command.rsplit_once(':')?;
@@ -115,7 +111,8 @@ fn write(
         }
         DiscordToken::Channel(id) => Some(format!("<#{}>", names.channels.get(id)?)),
         DiscordToken::Emoji { name, .. } => Some(format!(":{name}:")),
-        DiscordToken::Time { unix, style } => Some(clock(*unix, style)),
+        // The app draws it on the reader's own clock.
+        DiscordToken::Time { .. } => None,
         DiscordToken::Command(name) => Some(format!("/{name}")),
     }
 }
@@ -153,18 +150,6 @@ fn plain(out: &mut String, text: &str, allowed: Option<&AllowedMentions>) {
         at = next + 1;
     }
     out.push_str(&text[at..]);
-}
-
-/// slim-m has no live clock in text, so a timestamp is written out, always in UTC.
-fn clock(unix: i64, style: &str) -> String {
-    let iso = crate::time::iso(unix.clamp(-62_135_596_800, 253_402_300_799) * 1000);
-    let (date, time) = (&iso[..10], &iso[11..19]);
-    match style {
-        "d" | "D" => date.to_owned(),
-        "t" => format!("{} UTC", &time[..5]),
-        "T" => format!("{time} UTC"),
-        _ => format!("{date} {} UTC", &time[..5]),
-    }
 }
 
 #[cfg(test)]
@@ -220,13 +205,13 @@ mod tests {
     }
 
     #[test]
-    fn a_timestamp_is_written_out() {
-        assert_eq!(plainly("<t:1462015105>"), "2016-04-30 11:18 UTC");
-        assert_eq!(
-            plainly("<t:1462015105:d> <t:1462015105:T>"),
-            "2016-04-30 11:18:25 UTC"
-        );
-        assert!(!plainly("<t:99999999999999999:R>").is_empty());
+    fn a_time_stays_as_it_was_sent() {
+        let sent = "<t:1462015105> <t:1462015105:R> <@1>";
+        assert_eq!(plainly(sent), "<t:1462015105> <t:1462015105:R> @bob");
+        let found = scan_discord("<t:5:x> <t:5> <t:-7:S>");
+        let times: Vec<_> = found.into_iter().map(|(_, token)| token).collect();
+        let time = |unix, style| DiscordToken::Time { unix, style };
+        assert_eq!(times, [time(5, 'f'), time(-7, 'S')]);
     }
 
     #[test]
