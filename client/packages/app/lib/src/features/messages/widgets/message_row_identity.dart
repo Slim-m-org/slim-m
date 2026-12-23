@@ -369,12 +369,12 @@ class MessageRowHeader extends ConsumerWidget {
     );
     final isWebhook = resolution.profile?.isWebhook ?? false;
     final isBot = assumeBot || (resolution.profile?.isBot ?? false);
-    final name = shownAuthor(
+    final author = shownAuthor(
       authorId: message.authorId,
       cachedDisplayName: message.authorDisplayName,
       resolution: resolution,
       posted: posted,
-    ).name;
+    );
     final nameColor = memberNameColor(resolution.profile, tokens.surfaceBase);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s4),
@@ -387,9 +387,9 @@ class MessageRowHeader extends ConsumerWidget {
               reserve: nameReserve,
               child: AuthorProfileTapTarget(
                 authorId: message.authorId,
-                semanticLabel: '$name, view profile',
+                semanticLabel: '${author.spoken}, view profile',
                 child: Text(
-                  name,
+                  author.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.body.copyWith(

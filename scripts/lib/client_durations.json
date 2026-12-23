@@ -970,6 +970,7 @@
 "test/features/composer/poll_several_votes_test.dart": 4.0,
 "test/features/composer/poll_view_redesign_test.dart": 1.9,
 "test/features/composer/poll_view_test.dart": 1.9,
+"test/features/composer/poll_vote_moves_nothing_test.dart": 4.0,
 "test/features/composer/queued_send_test.dart": 1.9,
 "test/features/composer/shared_upload_keep_alive_test.dart": 2.0,
 "test/features/composer/slash_command_test.dart": 0.8,

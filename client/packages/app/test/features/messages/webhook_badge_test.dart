@@ -101,6 +101,9 @@ void main() {
             extras: MessageExtras(webhookUsername: webhookUsername),
           ),
           overrides: [
+            userProfileProvider(
+              profile.id,
+            ).overrideWith((ref) async => profile),
             batchProfilesControllerProvider.overrideWith((ref) {
               controller = BatchProfilesController(ref);
               return controller;
@@ -154,6 +157,20 @@ void main() {
       expect(find.text('BOT'), findsOneWidget);
       expect(find.text('WEBHOOK'), findsNothing);
     });
+
+    for (final (said, profile, label) in [
+      ('Grafana (Webhook)', _profile(isWebhook: true), 'Grafana'),
+      ('CI Bot (Webhook)', _profile(isWebhook: true), null),
+      ('Grafana (Bot)', _profile(isBot: true), 'Grafana'),
+      ('CI Bot (Bot)', _profile(isBot: true), null),
+      ('CI Bot', _profile(), 'Grafana'),
+    ]) {
+      testWidgets('the name of a row is read as "$said"', (tester) async {
+        await pumpRow(tester, profile, webhookUsername: label);
+        final starts = RegExp('^${RegExp.escape(said)}, view profile');
+        expect(find.bySemanticsLabel(starts), findsOneWidget);
+      });
+    }
 
     testWidgets('a username label on a real member is ignored', (tester) async {
       await pumpRow(tester, _profile(), webhookUsername: 'Grafana');

@@ -69,7 +69,8 @@ String _label({
 }
 
 /// Whom a surface shows as a message's author. [picture] is a post's own, as
-/// in [PostedAs], and [spoken] the name where no badge stands beside it.
+/// in [PostedAs], and [spoken] the name with what its badge says, for a label
+/// that is read aloud in place of both.
 typedef ShownAuthor = ({
   String name,
   String spoken,
@@ -102,7 +103,7 @@ ShownAuthor shownAuthor({
       );
   return (
     name: name,
-    spoken: label == null ? name : postedNameInWords(label, isBot: isBot),
+    spoken: isLabelled ? postedNameInWords(name, isBot: isBot) : name,
     picture: isLabelled ? posted.picture : null,
     userId: authorId,
     profile: profile,

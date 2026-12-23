@@ -10,26 +10,16 @@
 /// server called closed, so a skewed clock can hide a few seconds of voting
 /// at worst.
 ///
-/// Each option bar is a track (`borderSubtle`, always visible) with a
-/// proportional fill on top: `borderStrong` for an ordinary option, so the
-/// share reads by contrast alone, and `accentSoft` for the one you voted
-/// for - one of the seven closed accent roles in
-/// `docs/decisions/0004-visual-identity-review.md`. The option's own border
-/// is `borderSubtle` for selection, never accent-coloured: selection is a
-/// fill plus a marker (the checkmark), while an accent outline means
-/// keyboard focus (`AppTokens.focusRing`'s own house rule), and it turns
-/// `focusRing` on real keyboard focus - the one case that rule reserves it
-/// for.
+/// A vote never moves an option: each has its mark and the room for its share
+/// from the start, its label keeps one weight, and what is long enough to wrap
+/// (how to vote, when it closes) stands above the options and is not reworded
+/// by a vote. Otherwise a quick second tap lands on the wrong answer.
 ///
-/// Two more cues, neither of them colour alone. The option strictly ahead
-/// of every other - a unique highest vote count, never a tie - carries
-/// [AppIcons.pollLeading] beside its own percentage plus a semibold label,
-/// in `textSecondary` rather than the accent: the accent's seven roles all
-/// mean "this concerns you", and "this is winning" is not one of them. A
-/// tie at the top marks nobody, since "leading" means ahead of everybody
-/// else. And a poll nobody has voted in yet says so in words (see
-/// [_footerText]) instead of drawing three identical, silent "0%" bars -
-/// that repetition, not the zero itself, is what read as broken.
+/// The option strictly ahead of every other - a unique highest vote count,
+/// never a tie - carries [AppIcons.pollLeading] beside a semibold share. An
+/// option's border turns `focusRing` on keyboard focus only, never for a
+/// selection. A poll nobody has voted in says so in words (see [_voteSummary])
+/// instead of drawing three identical, silent "0%" bars.
 ///
 /// A per-option vote count was considered and dropped: the bar's own width
 /// already carries the share, the percentage names it precisely, and the
@@ -147,9 +137,9 @@ class _PollViewState extends State<PollView> {
               ],
             ],
           ),
-          if (poll.multiple && canVote)
+          if (canVote && !poll.ranked)
             Text(
-              'Select one or more answers.',
+              _hint(poll, now),
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           const SizedBox(height: AppSpacing.s8),
@@ -167,14 +157,14 @@ class _PollViewState extends State<PollView> {
                 votes: option.votes,
                 totalVotes: poll.totalVotes,
                 selected: poll.isOwnVote(option.position),
-                isBox: poll.multiple,
+                mark: poll.multiple ? PollMark.several : PollMark.one,
                 leading: leadingPosition == option.position,
                 onTap: canVote ? () => onVote(option.position) : null,
               ),
               const SizedBox(height: AppSpacing.s4),
             ],
             Text(
-              _footerText(poll, closed: closed, now: now),
+              _voteSummary(poll.totalVotes, closed: closed),
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ],
@@ -205,24 +195,19 @@ int? _leadingPosition(api.Poll poll) {
   return topPosition;
 }
 
-/// What the line under the options says. A poll with no votes yet says so
-/// in words rather than every option drawing an identical, silent "0%" -
-/// see the library doc above for why that read as broken.
-String _footerText(
-  api.Poll poll, {
-  required bool closed,
-  required DateTime now,
-}) {
-  final count = poll.totalVotes;
-  final votes = _voteSummary(count, closed: closed);
+/// How to vote and until when.
+String _hint(api.Poll poll, DateTime now) {
+  final how = poll.multiple
+      ? 'Select one or more answers.'
+      : 'Select one answer.';
   final closeAt = poll.closeAt;
-  if (closed || closeAt == null) return votes;
-  return '$votes ${count == 0 ? '' : '- '}${closesIn(closeAt, now)}'.trim();
+  return closeAt == null ? how : '$how ${closesIn(closeAt, now)}';
 }
 
+/// The line under the options, always short enough for one line.
 String _voteSummary(int count, {required bool closed}) {
   if (count == 0) {
-    return closed ? 'No one voted.' : 'No votes yet. Tap an option to vote.';
+    return closed ? 'No one voted.' : 'No votes yet.';
   }
   return '$count vote${count == 1 ? '' : 's'}';
 }

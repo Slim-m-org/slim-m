@@ -141,9 +141,8 @@ void main() {
     expect(tester.getRect(last).right, lessThanOrEqualTo(360));
     expect(tester.getSize(last).height, lessThan(60), reason: 'on one line');
     final label = find.textContaining('number 2', findRichText: true).first;
-    final share = find.text('0%').at(1);
-    final unused = tester.getRect(share).left - tester.getRect(label).right;
-    expect(unused, lessThan(40), reason: 'the label gets the room');
+    final unused = tester.getRect(last).left - tester.getRect(label).right;
+    expect(unused, lessThan(40), reason: 'room for the arrow, no more');
   });
 
   testWidgets('the dialog offers ten options and several votes', (
