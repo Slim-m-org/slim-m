@@ -198,6 +198,8 @@ async fn a_bot_hears_of_no_vote_and_is_not_told_who_voted() {
     assert_eq!(live.until_quiet().await, [""; 0]);
     let path = at(&world, &sent, "answers/1");
     let said = world.refused(("GET", &path), Value::Null, 403, 50001).await;
+    let text = said["message"].as_str().unwrap();
+    assert!(text.contains("who voted for what is secret"), "{said}");
     assert!(!said.to_string().contains(&world.member_number()));
 }
 

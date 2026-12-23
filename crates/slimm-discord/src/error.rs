@@ -88,6 +88,12 @@ pub const TOO_MANY_COMMANDS: Code = code(
 );
 pub const RATE_LIMITED: Code = code(0, "You are being rate limited.", 429);
 pub const MISSING_ACCESS: Code = code(50_001, "Missing Access", 403);
+/// Discord knows no such refusal, and libraries show the text of the one they know.
+pub const VOTES_ARE_SECRET: Code = code(
+    50_001,
+    "Missing Access: who voted for what is secret on this server",
+    403,
+);
 pub const WIDGET_OFF: Code = code(50_004, "Widget Disabled", 403);
 pub const EDIT_OTHERS_MESSAGE: Code = code(
     50_005,

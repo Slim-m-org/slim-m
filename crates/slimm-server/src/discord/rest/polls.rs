@@ -58,7 +58,7 @@ async fn voters(
 ) -> Answer<StatusCode> {
     caller.charge(Class::AuthedRead)?;
     match find(&caller, channel, id).await?.poll {
-        Some(_) => Err(error::MISSING_ACCESS.into()),
+        Some(_) => Err(error::VOTES_ARE_SECRET.into()),
         None => Err(error::NOT_A_POLL.into()),
     }
 }
