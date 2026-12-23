@@ -30,6 +30,8 @@ pub struct Plan {
     pub no_files: bool,
     /// For how many seconds it says so.
     pub no_files_for: u64,
+    /// Emoji and profile pictures are refused for so many seconds; 0 never.
+    pub no_pictures_for: u64,
     /// The bot's token stopped working.
     pub token_revoked: bool,
     /// Searching answers "not indexed yet", as a new server does.

@@ -123,15 +123,26 @@ pub async fn attachment(
 }
 
 /// Avatars, icons, emoji and stickers: open addresses that never expire.
-pub async fn picture(Path((_kind, name)): Path<(String, String)>) -> Response {
-    picture_named(&name)
+pub async fn picture(
+    State(fake): State<Fake>,
+    Path((_kind, name)): Path<(String, String)>,
+) -> Response {
+    picture_named(&fake, &name)
 }
 
-pub async fn picture_of(Path((_kind, id, _hash)): Path<(String, String, String)>) -> Response {
-    picture_named(&id)
+pub async fn picture_of(
+    State(fake): State<Fake>,
+    Path((_kind, id, _hash)): Path<(String, String, String)>,
+) -> Response {
+    picture_named(&fake, &id)
 }
 
-fn picture_named(name: &str) -> Response {
+fn picture_named(fake: &Fake, name: &str) -> Response {
+    let wait = fake.faults().read(|plan| plan.no_pictures_for);
+    if wait > 0 {
+        let wait = [(header::RETRY_AFTER, wait.to_string())];
+        return (StatusCode::TOO_MANY_REQUESTS, wait).into_response();
+    }
     let id = name.split('.').next().and_then(|id| id.parse().ok());
     let Some(id) = id else {
         return StatusCode::NOT_FOUND.into_response();
