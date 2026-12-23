@@ -94,7 +94,8 @@ pub(super) async fn edit(caller: &Caller, thread: &Thread, change: &Change<'_>) 
     let _in_order = app.hub.channel_news().await;
     // From before the rest is read, so that of two changes at once neither undoes the other.
     let turn = app.store.turn().await?;
-    let mut extras = caller.view.channel_extras(&thread.channel).await?;
+    let extras = turn.store().discord_channel_extras(thread.key()).await?;
+    let mut extras = ChannelExtras::read(extras.as_deref());
     keep(&mut extras, change, named.unwrap_or(&thread.channel.name));
     let extras = extras.write();
     let patch = ThreadPatch {

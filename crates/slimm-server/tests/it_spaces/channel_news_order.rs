@@ -24,7 +24,7 @@ async fn of_orders_made_at_once_the_last_one_stored_is_told_last() {
     let role = app.create_role("Movers", Permissions::MANAGE_CHANNELS.bits());
     let role = RoleId(role.await.parse().unwrap());
     let mut movers = Vec::new();
-    for name in ["ana", "ben", "cleo", "dan"] {
+    for name in ["ana", "ben", "cleo", "dan", "eve", "finn"] {
         let (id, token) = register_id_token(&app.store, name).await;
         app.store.assign_role(id, role).await.unwrap();
         movers.push(token);
@@ -39,7 +39,7 @@ async fn of_orders_made_at_once_the_last_one_stored_is_told_last() {
         .collect()
     };
     let mut known: BTreeMap<String, i64> = listed().await.into_iter().collect();
-    for round in 0..15 {
+    for round in 0..28 {
         let ids: Vec<String> = known.keys().cloned().collect();
         let orders = movers.iter().enumerate().map(|(n, mover)| {
             let mut order = ids.clone();

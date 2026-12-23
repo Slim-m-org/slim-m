@@ -112,7 +112,7 @@ impl Store {
     /// channels. False when it is not a live sub-category.
     pub async fn sync_category_permissions(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         category: ChannelCategoryId,
     ) -> anyhow::Result<bool> {
         let parent = sqlx::query_scalar!(

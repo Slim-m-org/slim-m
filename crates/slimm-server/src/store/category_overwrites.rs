@@ -149,7 +149,7 @@ impl Store {
     /// down through everything synced beneath it; a sub-category's own save un-syncs it.
     pub async fn set_category_overwrites(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         category: ChannelCategoryId,
         entries: &[OverwriteBatchEntry],
     ) -> anyhow::Result<()> {
@@ -196,7 +196,7 @@ impl Store {
     /// Syncs `channel` to its category. False when it has none.
     pub async fn sync_channel_permissions(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         channel: ChannelId,
     ) -> anyhow::Result<bool> {
         let category = sqlx::query_scalar!(

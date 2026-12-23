@@ -193,6 +193,7 @@ For the owner to decide: whether a webhook may show a picture for one message.
 ## Two at once
 
 - **An overwrite is judged in the turn that stores it** (`Store::turn`, `turn_to_judge`). The turn is the one write lock of the database, taken before the caller's rights, the ranks and the old row are read, so nobody changes them in between. Whoever holds it must start no other write.
+  The holder judges through four connections kept for it (`Turn::store`), which cannot write: plain writes wait for the turn while they hold a connection of the others, and a few of them would leave the holder none.
 - **News of a channel leaves in the order the changes were stored** (`Hub::channel_news`). It carries the whole channel, its place too, so an older one told last would stay on the screen until the list is loaded again.
 
 ## Rights that differ

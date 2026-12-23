@@ -424,6 +424,7 @@ pub struct Store {
     /// Lets one [`Store::begin_write`] at a time wait for SQLite's write lock, so
     /// queued writers cannot hold every connection in `pool` while they wait.
     write_gate: Arc<tokio::sync::Semaphore>,
+    judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
     /// `Store` - which is what makes it fresh on every process restart too,
@@ -454,6 +455,7 @@ impl Store {
         Self {
             pool,
             write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
             key_origin: None,

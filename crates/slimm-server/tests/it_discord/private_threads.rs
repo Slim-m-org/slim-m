@@ -150,6 +150,22 @@ async fn a_bot_that_may_write_starts_a_private_thread_and_names_it() {
         .await;
 }
 
+/// The turn to write takes the last connection, and what is judged in it needs no other of them.
+#[tokio::test]
+async fn a_thread_is_edited_with_one_connection_left() {
+    let world = World::with("private-one-left", PLAIN).await;
+    let thread = world.private_thread("Ticket").await;
+    let mut taken = Vec::new();
+    for _ in 1..world.app.store.pool_stats().max {
+        taken.push(world.app.pool.acquire().await.unwrap());
+    }
+    let edit = json!({"name": "Ticket 7", "archived": true});
+    let from = std::time::Instant::now();
+    let named = world.ok("PATCH", &at(&thread), edit).await;
+    assert_eq!(named["name"], "Ticket 7");
+    assert!(from.elapsed().as_secs() < 3, "{:?}", from.elapsed());
+}
+
 /// Who manages threads has the last word over whoever started one.
 #[tokio::test]
 async fn a_locked_private_thread_is_not_reopened_by_its_maker() {

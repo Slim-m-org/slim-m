@@ -99,7 +99,7 @@ async fn batch_set(
     Json(req): Json<BatchSetRequest>,
 ) -> Result<Json<OverwritesDto>, ApiError> {
     require_manage_roles(&state, ctx.user_id).await?;
-    let turn = turn_to_judge(&state).await?;
+    let (state, turn) = turn_to_judge(&state).await?;
     let id = live_category(&state, &category_id).await?.id;
     let caller = manager_in(&state, ctx.user_id, id).await?;
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -190,7 +190,7 @@ async fn sync_category(
 ) -> Result<Json<OverwritesDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_roles(&state, ctx.user_id).await?;
-    let turn = turn_to_judge(&state).await?;
+    let (state, turn) = turn_to_judge(&state).await?;
     let category = live_category(&state, &category_id).await?;
     let own_reach = manager_in(&state, ctx.user_id, category.id).await?;
     let parent_id = category.parent_id.ok_or(ApiError::Conflict(
@@ -221,7 +221,7 @@ async fn sync(
 ) -> Result<Json<OverwritesDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let turn = turn_to_judge(&state).await?;
+    let (state, turn) = turn_to_judge(&state).await?;
     let caller = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let category = state
         .store

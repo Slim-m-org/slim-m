@@ -278,7 +278,7 @@ async fn set(
     Json(req): Json<SetOverwriteRequest>,
 ) -> Result<StatusCode, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let turn = turn_to_judge(&state).await?;
+    let (state, turn) = turn_to_judge(&state).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
 
@@ -374,7 +374,7 @@ async fn batch_set(
     Json(req): Json<BatchSetRequest>,
 ) -> Result<Json<OverwritesDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let turn = turn_to_judge(&state).await?;
+    let (state, turn) = turn_to_judge(&state).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
 
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -477,7 +477,7 @@ async fn clear(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let turn = turn_to_judge(&state).await?;
+    let (state, turn) = turn_to_judge(&state).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
 

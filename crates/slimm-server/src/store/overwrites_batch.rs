@@ -42,7 +42,7 @@ impl Store {
     /// Writes `entries`, then takes away the rows of `removed`, in the turn they were judged in.
     pub async fn change_channel_overwrites(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         channel_id: ChannelId,
         entries: &[OverwriteBatchEntry],
         removed: &[(&'static str, Uuid)],

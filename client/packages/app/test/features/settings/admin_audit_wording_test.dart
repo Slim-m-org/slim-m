@@ -139,7 +139,7 @@ void main() {
           'fields': ['name'],
         },
       ),
-      'renamed #general',
+      'renamed #Solved',
     ),
     (_change('channel.reorder'), 'reordered channels'),
     (

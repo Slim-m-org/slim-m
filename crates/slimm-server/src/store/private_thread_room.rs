@@ -156,7 +156,7 @@ impl Store {
     /// and answers which bound is reached. Otherwise whether anything changed.
     pub async fn edit_thread(
         &self,
-        Turn(mut tx): Turn,
+        Turn { mut tx, .. }: Turn,
         thread: ChannelId,
         patch: ThreadPatch<'_>,
     ) -> anyhow::Result<Result<bool, Whose>> {

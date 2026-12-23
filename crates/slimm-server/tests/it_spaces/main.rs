@@ -44,6 +44,7 @@ mod channels;
 mod data_key_confirm;
 mod first_overwrites;
 mod hide_bots_in_member_list;
+mod judging_turn;
 mod kicks;
 mod member_account_deletion;
 mod member_activity;

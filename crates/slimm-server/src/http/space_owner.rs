@@ -14,11 +14,20 @@ pub(in crate::http) async fn settled_owner(state: &AppState) -> anyhow::Result<O
 }
 
 /// Takes the turn to write before a rule about rank or a row that is there is judged, so that
-/// neither changes until the answer is stored.
-pub(in crate::http) async fn turn_to_judge(state: &AppState) -> anyhow::Result<Turn> {
+/// neither changes until the answer is stored. Everything after it goes by the state it answers,
+/// which reads through [`Turn::store`].
+pub(in crate::http) async fn turn_to_judge(state: &AppState) -> anyhow::Result<(AppState, Turn)> {
     // Naming an heir is a write, which in the turn would wait for the turn itself.
     settled_owner(state).await?;
-    state.store.turn().await
+    let turn = state.store.turn().await?;
+    let store = turn.store().clone();
+    Ok((
+        AppState {
+            store,
+            ..state.clone()
+        },
+        turn,
+    ))
 }
 
 /// The heir's profile now reads `is_owner`, their permissions moved, and a timeout on them ended.

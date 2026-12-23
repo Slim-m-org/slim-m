@@ -195,6 +195,7 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("rest/caller.rs", "message", "sees"),
     ("rest/caller.rs", "thread_parent", "sees"),
     ("rest/thread_edit.rs", "channel", "allowed"),
+    ("rest/thread_edit.rs", "discord_channel_extras", "allowed"),
     ("rest/thread_edit.rs", "edit_thread", "allowed"),
     ("rest/threads.rs", "channel", "hangs_in"),
     ("rest/threads.rs", "set_discord_channel_extras", "hangs_in"),
