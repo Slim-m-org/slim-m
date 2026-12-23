@@ -13,10 +13,10 @@ use axum::response::Response;
 
 use super::AppState;
 use super::error::ApiError;
-use super::extract::{INVITE_CHECK, RateLimited};
+use super::extract::INVITE_CHECK;
 use super::get_app::{System, Visitor, visitor};
 use super::invites::invite_code_key;
-use super::page_shell::{WEB_PROBE, escape, percent_encode, respond, shell};
+use super::page_shell::{PageRateLimited, WEB_PROBE, escape, percent_encode, respond, shell};
 use crate::store::InviteCheck;
 
 pub(super) struct Landing {
@@ -34,7 +34,7 @@ pub(super) fn routes() -> axum::Router<AppState> {
 }
 
 async fn page(
-    _limited: RateLimited<INVITE_CHECK>,
+    _limited: PageRateLimited<INVITE_CHECK>,
     Path(code): Path<String>,
     parts: Parts,
     State(state): State<AppState>,

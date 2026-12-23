@@ -93,6 +93,8 @@ const Map<String, String> _allowlist = {
   'GET /invites/{}/icon': 'an unauthenticated picture read as raw bytes '
       'through SlimmApi.fetchPublicBytes, under a byte cap, so there is no '
       '_send call to match',
+  'GET /get/{}': 'a redirect a browser follows, opened by address like '
+      '/invite/{code}, never fetched by the client',
   'GET /invite/{}': 'an HTML page a browser loads from a shared https link, '
       'never this client',
   'GET /links/steam/callback': 'where Steam sends the member\'s browser '

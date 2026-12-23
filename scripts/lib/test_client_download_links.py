@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LINKS = (
     "client/packages/app/lib/src/features/auth/widgets/client_too_old_actions.dart",
+    "crates/slimm-server/src/http/get_app.rs",
     "crates/slimm-server/src/http/invite_page.rs",
     "docs/INSTALL.md",
 )

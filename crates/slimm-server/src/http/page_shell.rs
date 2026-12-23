@@ -2,8 +2,14 @@
 //! The small self-contained HTML pages a browser tab gets from the server: one
 //! card on a plain background, light or dark, with no external requests.
 
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
+
+use super::AppState;
+use super::error::ApiError;
+use super::extract::RateLimited;
 
 /// Inline script and style only, and nothing may frame or leak the code.
 const CSP: &str = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; \
@@ -23,6 +29,39 @@ pub(super) fn respond(status: StatusCode, html: String) -> Response {
         HeaderValue::from_static("no-referrer"),
     );
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// [`RateLimited`] for a route a person opens in a browser: a refusal is a page, not JSON.
+pub(super) struct PageRateLimited<const C: u8>;
+
+impl<const C: u8> FromRequestParts<AppState> for PageRateLimited<C> {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        match RateLimited::<C>::from_request_parts(parts, state).await {
+            Ok(_) => Ok(Self),
+            Err(ApiError::RateLimited {
+                retry_after_seconds,
+            }) => Err(too_many(retry_after_seconds)),
+            Err(other) => Err(other.into_response()),
+        }
+    }
+}
+
+fn too_many(retry_after_seconds: u64) -> Response {
+    let page = shell(
+        "Try again in a moment - slim-m",
+        "<h1>Too many people at once.</h1><p class=\"muted\">Try again in a moment.</p>",
+        "",
+    );
+    let mut response = respond(StatusCode::TOO_MANY_REQUESTS, page);
+    response
+        .headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from(retry_after_seconds));
     response
 }
 
