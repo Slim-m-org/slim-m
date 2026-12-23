@@ -24,7 +24,6 @@ use crate::discord::Discord;
 use crate::discord::ids::Ids;
 use crate::discord::native::Native;
 use crate::discord::origin::Origin;
-use crate::discord::sign_in::sign_in;
 use crate::http::in_process::Meter;
 use crate::http::ws::bridge::Online;
 use crate::hub::PendingGuard;
@@ -235,7 +234,7 @@ async fn admit(
     token: &str,
 ) -> Step<(SessionContext, Native, Online)> {
     let token = token.strip_prefix("Bot ").unwrap_or(token).trim();
-    let found = sign_in(&discord.app.store, token).await;
+    let found = discord.sign_in(token).await;
     let found = found.map_err(|_| End::Code(Close::UnknownError))?;
     let Some(ctx) = found else {
         discord

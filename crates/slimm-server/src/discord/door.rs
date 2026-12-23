@@ -10,13 +10,31 @@ use slimm_discord::error::Code;
 use super::Discord;
 use super::fault::{Answer, Fault};
 use super::interactions::Pass;
+use super::sign_in::sign_in;
 use crate::http::in_process::Payer;
 use crate::http::user_limit_key;
 use crate::http::ws::bridge;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
+use crate::store::SessionContext;
 
 impl Discord {
+    /// Signs a bot in, or `None` when the token is not good.
+    pub(crate) async fn sign_in(&self, token: &str) -> anyhow::Result<Option<SessionContext>> {
+        let found = sign_in(&self.app.store, token).await?;
+        self.known_tokens.note(token, found.is_some());
+        Ok(found)
+    }
+
+    /// Refuses a token nobody signed in with lately from an address that has shown too many bad
+    /// ones, before it is looked up.
+    pub(crate) fn refuse_stranger(&self, parts: &Parts, token: &str) -> Answer<()> {
+        match self.known_tokens.has(token) {
+            true => Ok(()),
+            false => self.refuse_guesser(parts),
+        }
+    }
+
     /// Charges a bot that has signed in for one call.
     pub(crate) fn admit(&self, bot: UserId) -> Answer<()> {
         let key = user_limit_key(bot);

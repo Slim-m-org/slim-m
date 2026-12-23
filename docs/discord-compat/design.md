@@ -173,6 +173,7 @@ Popular bots rest on that, so there are two kinds now:
   Nobody else is shown it: another bot that may manage webhooks reads the webhook without a token.
   When an administrator gives the webhook a new address, that one is random, and the bot no longer has it.
 - A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins. An address that is over that limit is refused before anything is looked up.
+  The same holds for bot tokens, except for one that was good within the last hour, so a bot goes on working beside another one with a bad token. A bot that starts just then waits as long as the refusal says.
 - What is sent through a webhook is charged to that webhook and not to its bot, so whoever holds one address cannot use up what the bot itself may do.
   All webhooks of one bot together may do three times what one may.
   In a channel with slow mode their messages count as the bot's, since the bot is their author.

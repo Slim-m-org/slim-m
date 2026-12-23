@@ -265,6 +265,10 @@ async fn what_it_says(world: &World, bot: &str, operation: &Operation) -> String
     }
 }
 
+/// How many of them one bot asks for, and more than there are.
+const PER_BOT: usize = 16;
+const NEVER_MOST: usize = 128;
+
 /// Run with `--no-capture` to read the table; docs/discord-compat/operations.md is this output.
 #[tokio::test]
 async fn the_table_of_operations_is_up_to_date() {
@@ -274,7 +278,13 @@ async fn the_table_of_operations_is_up_to_date() {
         "| --- | --- | --- |".to_owned(),
     ];
     let mut counts = [0_usize; 4];
-    let mut bot = String::new();
+    // Known before the calls with a bad token, and several, for no one bot may ask that much.
+    let mut bots = Vec::new();
+    for n in 0..=NEVER_MOST / PER_BOT {
+        let (bot, _) = make_bot(&world.app, &format!("asker{n}"), PLAIN).await;
+        world.call_as(&bot, "GET", "/users/@me", Value::Null).await;
+        bots.push(bot);
+    }
     for operation in &description().operations {
         let address: Vec<&str> = operation
             .path
@@ -290,14 +300,8 @@ async fn the_table_of_operations_is_up_to_date() {
             .await;
         let never = NEVER.iter().find(|(id, _)| operation.id.starts_with(id));
         if let Some((_, why)) = never {
-            // No one bot may ask for this many things at once.
-            if counts[3] % 16 == 0 {
-                bot = make_bot(&world.app, &format!("asker{}", counts[3]), PLAIN)
-                    .await
-                    .0;
-            }
+            let says = what_it_says(&world, &bots[counts[3] / PER_BOT], operation).await;
             counts[3] += 1;
-            let says = what_it_says(&world, &bot, operation).await;
             lines.push(format!(
                 "| {} | `{} {}` | not planned: {why}; {says} |",
                 operation.id, operation.method, operation.path

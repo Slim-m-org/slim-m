@@ -32,6 +32,7 @@ pub(crate) mod gateway;
 pub(crate) mod ids;
 pub mod import;
 pub(crate) mod interactions;
+mod known_tokens;
 pub(crate) mod native;
 pub(crate) mod origin;
 pub(crate) mod posting;
@@ -48,6 +49,7 @@ pub(crate) struct Inner {
     pub(crate) app: AppState,
     /// This server's own router, for calls made in the process.
     pub(crate) native: Router,
+    known_tokens: known_tokens::KnownTokens,
     pub(crate) sessions: gateway::Sessions,
     pub(crate) calls: voice::Calls,
 }
@@ -65,6 +67,7 @@ pub(crate) fn mount(native: Router, app: AppState) -> Router {
     let discord = Discord(Arc::new(Inner {
         app,
         native: native.clone(),
+        known_tokens: known_tokens::KnownTokens::default(),
         sessions: gateway::Sessions::default(),
         calls: voice::Calls::default(),
     }));

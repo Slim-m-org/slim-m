@@ -12,6 +12,16 @@ use super::member_edit::MODERATOR;
 use super::support::app::register_id;
 use super::world::{PLAIN, World, make_bot, now_ms, number};
 
+#[tokio::test]
+async fn a_bot_that_is_known_goes_on_behind_an_address_that_guesses() {
+    let (world, limiter, _) = limited_with("guessed", PLAIN).await;
+    let (stranger, _) = make_bot(&world.app, "stranger", PLAIN).await;
+    leave(&limiter, Class::BotRefusal, "ip:unknown", 0.0);
+    world.get("/users/@me").await;
+    let reply = world.call_as(&stranger, "GET", "/users/@me", Value::Null);
+    assert_eq!(reply.await.status, 429, "it was looked up");
+}
+
 const FIVE: [(&str, &str, &str); 5] = [
     ("files[0]", "a.txt", "one"),
     ("files[1]", "b.txt", "two"),
