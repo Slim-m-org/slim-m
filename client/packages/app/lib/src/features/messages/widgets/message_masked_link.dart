@@ -36,9 +36,11 @@ final _otherDots = RegExp('[\u3002\uFF0E\uFF61\u2024]');
   final said = parse(s.substring(at + 1, close));
   if (said.any(_hides)) return null;
   final words = _each(said);
-  final node = _saysAnotherPlace(words.map(_plain).join(), url)
-      ? InlineLink(url)
-      : InlineMaskedLink(words, url);
+  final node = switch (_read(words.map(_plain).join(), url)) {
+    _Words.anotherPlace => InlineLink(url),
+    _Words.aFile => InlineMaskedLink(words, url, isApart: true),
+    _Words.fine => InlineMaskedLink(words, url),
+  };
   return (node: node, end: end);
 }
 
@@ -117,15 +119,46 @@ String _plain(InlineNode node) => switch (node) {
   InlineSpoiler(:final children) => children.map(_plain).join(),
 };
 
-/// Whether [words] are nothing to see, or read as an address that is not [url].
-bool _saysAnotherPlace(String words, String url) {
+/// Endings that files and libraries have. Some are also the end of a host, so
+/// such words are never the link themselves.
+const _fileEndings = {
+  'bat', 'c', 'cfg', 'conf', 'cpp', 'cs', 'css', 'csv', 'dart', 'exe', 'gif', //
+  'go', 'h', 'hpp', 'html', 'ini', 'jar', 'java', 'jpg', 'js', 'json', 'jsx',
+  'kt', 'lock', 'log', 'lua', 'md', 'mjs', 'net', 'pdf', 'php', 'png', 'py',
+  'rb', 'rs', 'sh', 'sql', 'svg', 'toml', 'ts', 'tsx', 'txt', 'xml', 'yaml',
+  'yml',
+};
+
+enum _Words { fine, aFile, anotherPlace }
+
+/// Whether [words] may stand for [url]: not when there is nothing to see, or
+/// when they read as another address.
+_Words _read(String words, String url) {
   final seen = visibleText(words).replaceAll(_otherDots, '.').toLowerCase();
-  if (seen.isEmpty) return true;
-  if (seen.contains('://')) return seen != url.toLowerCase();
+  if (seen.isEmpty) return _Words.anotherPlace;
+  if (seen.contains('://')) {
+    return seen == url.toLowerCase() ? _Words.fine : _Words.anotherPlace;
+  }
   final host = _bare(destinationHostOf(url)!.toLowerCase());
-  return _hostLike
+  final others = _hostLike
       .allMatches(seen)
-      .any((match) => _bare(match.group(0)!) != host);
+      .where((match) => _bare(match.group(0)!) != host);
+  if (others.isEmpty) return _Words.fine;
+  return others.every((match) => _isFile(seen, match))
+      ? _Words.aFile
+      : _Words.anotherPlace;
+}
+
+/// Whether [name] in [words] has the ending of a file, and nothing around it
+/// that only an address has.
+bool _isFile(String words, Match name) {
+  final said = name.group(0)!;
+  final after = words.substring(name.end);
+  return _fileEndings.contains(said.substring(said.lastIndexOf('.') + 1)) &&
+      !said.startsWith('www.') &&
+      !after.startsWith('/') &&
+      !after.startsWith(':') &&
+      !words.substring(0, name.start).endsWith('@');
 }
 
 String _bare(String host) => host.startsWith('www.') ? host.substring(4) : host;

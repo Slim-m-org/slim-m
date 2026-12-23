@@ -5,8 +5,10 @@
 //! `tests/fixtures/code_fence_vectors.json`; change one and the other's test
 //! fails.
 //!
-//! Marks on lines of their own are paired first. What is left is read as
-//! Discord reads it, where a block opens and closes anywhere in a line.
+//! Marks are read from left to right, as Discord does, and a block opens and closes anywhere in
+//! a line. Two marks that each begin a line belong together, whatever is in the lines between.
+
+use std::collections::HashMap;
 
 const FENCE: &str = "```";
 
@@ -41,11 +43,6 @@ fn fence_open(line: &str) -> Option<&str> {
     tail.chars().all(is_fence_space).then_some(token)
 }
 
-fn is_fence_close(line: &str) -> bool {
-    line.strip_prefix("```")
-        .is_some_and(|rest| rest.chars().all(is_fence_space))
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct FencedBlock {
     pub language: Option<String>,
@@ -59,92 +56,147 @@ struct Span {
     block: FencedBlock,
 }
 
-/// An opening fence with no closing fence after it is plain text, not a block.
+/// Where a line of its own closes a block that a line above it opened.
+struct OwnClose<'a> {
+    language: &'a str,
+    code: usize,
+    close: usize,
+}
+
+/// Where `line` closes a block: at a mark that nothing follows but the mark of the next one.
+fn closes_at(line: &str) -> Option<usize> {
+    let at = line.find(FENCE)?;
+    let rest = &line[at + FENCE.len()..];
+    (rest.chars().all(is_fence_space) || fence_open(rest).is_some()).then_some(at)
+}
+
+/// The blocks whose two marks each begin a line, by where they open.
+fn own_line_blocks(content: &str) -> HashMap<usize, OwnClose<'_>> {
+    let mut found = HashMap::new();
+    let mut next = None;
+    let mut end = content.len();
+    for line in content.rsplit('\n') {
+        let start = end - line.len();
+        if let (Some(language), Some((close, 0))) = (fence_open(line), next) {
+            let code = end + 1;
+            let block = OwnClose {
+                language,
+                code,
+                close,
+            };
+            found.insert(start, block);
+        }
+        if let Some(at) = closes_at(line) {
+            next = Some((start, at));
+        }
+        end = start.saturating_sub(1);
+    }
+    found
+}
+
+/// Reads the marks from left to right. One that nothing closes is plain text, not a block.
 fn fence_spans(content: &str) -> Vec<Span> {
     let mut spans = Vec::new();
-    let mut from = 0;
-    for whole in whole_line_spans(content) {
-        inline_spans(content, from..whole.start, &mut spans);
-        from = whole.end;
-        spans.push(whole);
+    if !content.contains(FENCE) {
+        return spans;
     }
-    inline_spans(content, from..content.len(), &mut spans);
-    spans
-}
-
-/// Whether a block that opened above ends in the text of this line.
-fn ends_in_a_close(line: &str) -> bool {
-    let line = line.trim_end_matches(is_fence_space);
-    line.find(FENCE)
-        .is_some_and(|at| at > 0 && at + FENCE.len() == line.len())
-}
-
-/// The blocks whose two marks have a line each to themselves.
-fn whole_line_spans(content: &str) -> Vec<Span> {
-    let mut at = 0;
-    let lines = content.split('\n').map(|line| {
-        let start = at;
-        at += line.len() + 1;
-        (start, line)
-    });
-    let mut spans = Vec::new();
-    let mut open: Option<(usize, usize, &str)> = None;
-    for (start, line) in lines {
-        match open {
-            None => {
-                open = fence_open(line).map(|token| (start, start + line.len() + 1, token));
-            }
-            Some((opened, code, token)) if is_fence_close(line) => {
-                spans.push(Span {
-                    start: opened,
-                    end: start + FENCE.len(),
-                    block: FencedBlock {
-                        language: (!token.is_empty()).then(|| token.to_owned()),
-                        code: content[code..start.max(code + 1) - 1].to_owned(),
-                    },
-                });
-                open = None;
-            }
-            // Not one of these then, but one of the others.
-            Some(_) if ends_in_a_close(line) => open = None,
-            Some(_) => {}
-        }
-    }
-    spans
-}
-
-/// The blocks in `range` that share a line with other text or have only one.
-fn inline_spans(content: &str, range: std::ops::Range<usize>, spans: &mut Vec<Span>) {
-    let (mut at, mut text_from) = (range.start, range.start);
+    let own_lines = own_line_blocks(content);
+    let last_bars = content.rfind("||");
+    let mut emphasis = Emphasis::default();
+    let (mut at, mut text_from) = (0, 0);
     // A block whose spoiler is still closed would be drawn in the open.
-    let last_bars = content[range.clone()]
-        .rfind("||")
-        .map(|last| range.start + last);
-    let (mut counted, mut in_a_spoiler) = (range.start, false);
-    while let Some(step) = content[at..range.end].find('`') {
+    let (mut counted, mut in_a_spoiler) = (0, false);
+    while let Some(step) = content[at..].find('`') {
         at += step;
-        let rest = &content[at..range.end];
+        let rest = &content[at..];
         if is_escaped(content, at) {
             at += 1;
-        } else if let Some(inside) = rest.strip_prefix(FENCE) {
+            continue;
+        }
+        let Some(inside) = rest.strip_prefix(FENCE) else {
+            at += code_span_len(rest).unwrap_or(1);
+            continue;
+        };
+        let found = if let Some(own) = own_lines.get(&at) {
+            Some(own.span(content, at))
+        } else {
             let Some(length) = inside.find(FENCE) else {
-                return;
+                break;
             };
-            let end = at + length + 2 * FENCE.len();
+            let close = at + FENCE.len() + length;
+            if own_lines.contains_key(&close) && is_in_passing(content, at) {
+                at += FENCE.len();
+                continue;
+            }
+            let end = close + FENCE.len();
             in_a_spoiler ^= content[counted..at].matches("||").count() % 2 == 1;
             counted = end;
             let is_hidden = in_a_spoiler && last_bars.is_some_and(|last| last >= end);
-            let before = &content[text_from..at];
-            if !is_hidden && let Some((start, block)) = inline_block(before, at, &inside[..length])
-            {
-                spans.push(Span { start, end, block });
-                text_from = end;
-                in_a_spoiler = false;
-            }
+            let is_kept = is_hidden || emphasis.is_around(content, text_from, (at, end));
             at = end;
-        } else {
-            at += code_span_len(rest).unwrap_or(1);
+            let before = &content[text_from..close - length - FENCE.len()];
+            (!is_kept)
+                .then(|| inline_block(before, close - length - FENCE.len(), &inside[..length]))
+                .flatten()
+                .map(|(start, block)| Span { start, end, block })
+        };
+        if let Some(span) = found {
+            (at, text_from, counted) = (span.end, span.end, span.end);
+            in_a_spoiler = false;
+            spans.push(span);
         }
+    }
+    spans
+}
+
+impl OwnClose<'_> {
+    fn span(&self, content: &str, start: usize) -> Span {
+        Span {
+            start,
+            end: self.close + FENCE.len(),
+            block: FencedBlock {
+                language: (!self.language.is_empty()).then(|| self.language.to_owned()),
+                code: content[self.code..self.close.max(self.code + 1) - 1].to_owned(),
+            },
+        }
+    }
+}
+
+/// Whether the mark at `at` stands between the words of a line and so may only be spoken of.
+fn is_in_passing(content: &str, at: usize) -> bool {
+    let is_first = at == 0 || content.as_bytes()[at - 1] == b'\n';
+    let line = content[at..].split('\n').next().unwrap_or_default();
+    !is_first && fence_open(line).is_none()
+}
+
+/// Where the marks for bold and struck through words are, in one line at a time.
+#[derive(Default)]
+struct Emphasis {
+    line: std::ops::Range<usize>,
+    marks: [Vec<usize>; 2],
+}
+
+impl Emphasis {
+    /// Whether the block from `at` to `end` stands on one line in words that are bold or struck
+    /// through, which would come apart around it. The words begin after `from`.
+    fn is_around(&mut self, content: &str, from: usize, (at, end): (usize, usize)) -> bool {
+        if content[at..end].contains('\n') {
+            return false;
+        }
+        if !self.line.contains(&at) {
+            let start = content[..at].rfind('\n').map_or(0, |line| line + 1);
+            let length = content[start..].find('\n');
+            self.line = start..length.map_or(content.len(), |length| start + length);
+            let line = &content[self.line.clone()];
+            self.marks = ["**", "~~"].map(|mark| {
+                let found = line.match_indices(mark);
+                found.map(|(position, _)| start + position).collect()
+            });
+        }
+        self.marks.iter().any(|marks| {
+            let before = |place: usize| marks.partition_point(|mark| *mark < place);
+            (before(at) - before(from.min(at))) % 2 == 1 && before(end) < marks.len()
+        })
     }
 }
 
@@ -299,6 +351,8 @@ mod tests {
         cuts_a_block(&text, text.len() / 2);
         // Each closes the one before it, as in Discord.
         assert_eq!(fenced_blocks(&text).len(), 20_000);
+        let line = "**```a``` ".repeat(40_000);
+        assert!(!fenced_blocks(&line).is_empty());
         assert!(began.elapsed() < std::time::Duration::from_secs(5));
     }
 

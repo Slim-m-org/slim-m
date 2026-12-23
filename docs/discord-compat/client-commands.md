@@ -107,7 +107,8 @@ A screen reader hears the words everywhere.
 ## Text written for Discord
 
 - **Code** opens and closes anywhere in a line, as on Discord.
-  Two marks with a line each to themselves pair first, which is how messages here were always read.
+  Marks are read from left to right, and two that each begin a line belong together whatever is between them.
+  Unlike Discord, a mark that is only spoken of in a line does not take the mark of the block below it, and a block on one line in bold or struck through words stays inline code.
   The server reads blocks the same way for mentions and for running code; both sides share `tests/fixtures/code_fence_vectors.json`.
 - **Times** (`<t:seconds:style>`) are drawn in the reader's own time zone and 12 or 24 hour clock, for everybody's messages.
   Relative ones count on, and the whole time is in the tooltip and read out.

@@ -57,9 +57,12 @@ class InlineTime extends InlineNode {
 
 /// `[words](address)`: [children] lead to [url] and hold no link of their own.
 class InlineMaskedLink extends InlineNode {
-  const InlineMaskedLink(this.children, this.url);
+  const InlineMaskedLink(this.children, this.url, {this.isApart = false});
   final List<InlineNode> children;
   final String url;
+
+  /// The words lead nowhere, and the whole address is the link behind them.
+  final bool isApart;
 }
 
 /// A bare http/https URL typed into a message, to render as a tappable link.

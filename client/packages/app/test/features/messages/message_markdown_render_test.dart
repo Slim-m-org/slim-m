@@ -290,6 +290,24 @@ void main() {
     expect(find.text('@nick'), findsOneWidget);
   });
 
+  testWidgets('a list keeps the number it was typed with, also around code', (
+    tester,
+  ) async {
+    Future<List<String?>> markers(String content) async {
+      await tester.pumpWidget(
+        _harness(MessageBody(content: content, knownUsernames: const {})),
+      );
+      final found = find.textContaining(RegExp(r'^\d+\.$'));
+      return [for (final text in tester.widgetList<Text>(found)) text.data];
+    }
+
+    const steps = '1. run ```npm i```\n2. run ```npm start```\n3. open it';
+    expect(await markers(steps), ['1.', '2.', '3.']);
+    expect(await markers('7. a\n7. b'), ['7.', '8.']);
+    expect(await markers('2026. a'), ['2026.']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a three-level numbered list indents each level and restarts '
       'its numbers', (tester) async {
     await tester.pumpWidget(

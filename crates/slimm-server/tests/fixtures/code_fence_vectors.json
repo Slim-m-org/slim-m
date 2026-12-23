@@ -37,5 +37,11 @@
   {"name": "nothing between the marks", "content": "`````` ``` ```", "blocks": []},
   {"name": "marks in inline code", "content": "`a ```b", "blocks": []},
   {"name": "letters of more than one byte", "content": "\u65e5```\u672c\ud83d\ude00```\u8a9e", "blocks": [{"language": null, "code": "\u672c\ud83d\ude00"}]},
-  {"name": "mentions beside a block in a line", "content": "@carol ```@bob``` `@erin` @dave", "blocks": [{"language": null, "code": "@bob"}], "mentions": ["carol", "dave"], "quoted": ["bob", "erin"]}
+  {"name": "mentions beside a block in a line", "content": "@carol ```@bob``` `@erin` @dave", "blocks": [{"language": null, "code": "@bob"}], "mentions": ["carol", "dave"], "quoted": ["bob", "erin"]},
+  {"name": "two blocks, the first opening after its words", "content": "my code: ```js\nlet a = 1\n```\nerror: @carol\n```\n@bob\n```", "blocks": [{"language": "js", "code": "let a = 1"}, {"language": null, "code": "@bob"}], "mentions": ["carol"], "quoted": ["bob"]},
+  {"name": "two blocks, the first with text beside its mark", "content": "```a list\n- one\n```\nand\n```\nb\n```", "blocks": [{"language": null, "code": "a list\n- one"}, {"language": null, "code": "b"}]},
+  {"name": "a mark spoken of, then a block", "content": "I typed ``` once\nand later\n```\nreal\n```", "blocks": [{"language": null, "code": "real"}]},
+  {"name": "one closes and the next opens", "content": "```\na\n``````diff\n+ b\n```", "blocks": [{"language": null, "code": "a"}, {"language": "diff", "code": "+ b"}]},
+  {"name": "one closes after its text and the next opens", "content": "```\na``````diff\n+ b\n```", "blocks": [{"language": null, "code": "a"}, {"language": "diff", "code": "+ b"}]},
+  {"name": "a block in bold words", "content": "**Note: ```x``` is bold** ```y```", "blocks": [{"language": null, "code": "y"}]}
 ]

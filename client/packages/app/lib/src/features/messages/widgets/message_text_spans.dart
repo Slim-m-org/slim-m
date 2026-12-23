@@ -154,6 +154,13 @@ List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
         baseline: TextBaseline.alphabetic,
       ),
       InlineLink(:final url) => _linkSpan(url, ctx, url),
+      InlineMaskedLink(:final children, :final url, isApart: true) => TextSpan(
+        children: [
+          ...buildSpans(children, ctx),
+          const TextSpan(text: ' '),
+          _linkSpan(url, ctx, url),
+        ],
+      ),
       InlineMaskedLink(:final children, :final url) => TextSpan(
         children: [
           ...buildSpans(children, ctx.leadingTo(url)),

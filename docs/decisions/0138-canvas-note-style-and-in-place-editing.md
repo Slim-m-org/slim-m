@@ -129,6 +129,8 @@ A link must never lead somewhere it does not say:
 - The real host stands behind the words, as it does behind the title of an embed, with the whole address on hover and for a screen reader.
 - Only `http` and `https` addresses are links.
 - Words that read as another host than the address, or that show nothing at all, are not drawn: the whole address stands there instead.
+- Words with the name of a file or a library, such as `main.rs` or `Discord.js`, could be a host too.
+  They stay as plain text that leads nowhere, and the whole address is the link behind them.
 - Words with a spoiler in them are not a link, since a link would show what the spoiler hides.
 - It opens like every other outside link, which has no confirmation of its own today.
 

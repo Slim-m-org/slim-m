@@ -102,6 +102,50 @@ void main() {
     }
   });
 
+  test('the name of a file stays, and the address behind it is the link', () {
+    const real = 'https://github.com/a/b';
+    for (final words in [
+      'main.rs',
+      'fix(auth): check main.rs (#12)',
+      'Discord.js Guide',
+      'package.json',
+    ]) {
+      final link = _parse('[$words]($real)').single as InlineMaskedLink;
+      expect(link.isApart, isTrue, reason: words);
+      expect(link.url, real);
+    }
+    for (final words in [
+      'bank.rs/login',
+      'www.bank.rs',
+      'bank.rs:443',
+      'me@bank.rs',
+      'main.rs at bank.example',
+    ]) {
+      expect(
+        _parse('[$words]($real)').single,
+        isA<InlineLink>(),
+        reason: words,
+      );
+    }
+  });
+
+  testWidgets('a press on the name of a file leads nowhere', (tester) async {
+    await _pump(tester, '[main.rs](https://github.com/a/b)');
+    final links = <String>[];
+    tester
+        .widgetList<RichText>(find.bySubtype<RichText>())
+        .first
+        .text
+        .visitChildren((span) {
+          if (span is TextSpan && span.recognizer != null) {
+            links.add(span.text!);
+          }
+          return true;
+        });
+    expect(links, ['https://github.com/a/b']);
+    expect(find.textContaining('main.rs', findRichText: true), findsWidgets);
+  });
+
   testWidgets('a link shows its words and the host behind them, and opens', (
     tester,
   ) async {

@@ -51,12 +51,16 @@ class ListItem {
     this.depth,
     this.text, {
     this.ordered = false,
+    this.number = 1,
     this.checked,
     this.line = -1,
   });
   final int depth;
   final String text;
   final bool ordered;
+
+  /// The number as typed. Only the first of a list counts, the others follow it.
+  final int number;
 
   /// Null for a plain item; a task item is ticked or not. Only parsed when notes ask for it.
   final bool? checked;
@@ -92,7 +96,7 @@ final RegExp _heading = RegExp(r'^(#{1,3})[ \t]+(.*)$');
 /// hand-typed nested quotes still do.
 final RegExp _quoteMarker = RegExp(r'^(?:>[ \t]?)+(.*)$');
 final RegExp _bullet = RegExp(r'^( {0,5})[-*][ \t]+(.*)$');
-final RegExp _ordered = RegExp(r'^( {0,5})\d+\.[ \t]+(.*)$');
+final RegExp _ordered = RegExp(r'^( {0,5})(\d+)\.[ \t]+(.*)$');
 
 int _depthOf(String indent) => (indent.length ~/ 2).clamp(0, kMaxListDepth - 1);
 
@@ -239,12 +243,14 @@ class _BlockSplitter {
       _flushList();
     }
     if (_listItems.isEmpty) _listOrdered = isOrdered;
-    final task = notes && !isOrdered ? _task.firstMatch(item.group(2)!) : null;
+    final text = item.group(isOrdered ? 3 : 2)!;
+    final task = notes && !isOrdered ? _task.firstMatch(text) : null;
     _listItems.add(
       ListItem(
         depth,
-        task == null ? item.group(2)! : task.group(2)!,
+        task == null ? text : task.group(2)!,
         ordered: isOrdered,
+        number: isOrdered ? int.tryParse(item.group(2)!) ?? 1 : 1,
         checked: task == null ? null : task.group(1) != ' ',
         line: _line,
       ),
@@ -326,8 +332,9 @@ class MarkdownList extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: AppSpacing.s20,
+                Container(
+                  constraints: const BoxConstraints(minWidth: AppSpacing.s20),
+                  padding: const EdgeInsets.only(right: AppSpacing.s4),
                   child: Text(
                     markers[i],
                     style: style.copyWith(color: tokens.textSecondary),
@@ -342,17 +349,20 @@ class MarkdownList extends StatelessWidget {
   }
 }
 
-/// One marker per item: a bullet glyph per depth, or a number that restarts
-/// whenever a shallower item intervenes, the way a nested sub-list counts.
+/// One marker per item: a bullet glyph per depth, or a number that counts on
+/// from the first one typed, and starts again whenever a shallower item
+/// intervenes, the way a nested sub-list counts.
 List<String> _markersFor(List<ListItem> items) {
   const bullets = ['•', '–', '◦'];
-  final counts = List.filled(kMaxListDepth, 0);
+  final counts = List<int?>.filled(kMaxListDepth, null);
   return [
     for (final item in items)
       () {
-        counts.fillRange(item.depth + 1, kMaxListDepth, 0);
-        counts[item.depth]++;
-        return item.ordered ? '${counts[item.depth]}.' : bullets[item.depth];
+        counts.fillRange(item.depth + 1, kMaxListDepth, null);
+        final last = counts[item.depth];
+        final number = last == null ? item.number : last + 1;
+        counts[item.depth] = item.ordered ? number : null;
+        return item.ordered ? '$number.' : bullets[item.depth];
       }(),
   ];
 }
