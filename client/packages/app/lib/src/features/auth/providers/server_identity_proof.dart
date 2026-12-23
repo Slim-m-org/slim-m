@@ -24,6 +24,9 @@ enum IdentityAnswer {
   /// It answered, but not with a slim-m `/version`.
   notSlim,
 
+  /// Something answered in its place: a 5xx or a web page. No verdict either.
+  foreign,
+
   /// It said it is busy (429 or 503), which says nothing about its key.
   busy,
 
@@ -53,6 +56,11 @@ bool serverAnswered(Object error) =>
 bool serverBusy(Object error) =>
     error is api.RateLimitedException || error is api.UnavailableException;
 
+/// Whether [error] is a reply no working slim-m server gives, such as a proxy's 502 or web page while the server is away.
+bool notFromServer(Object error) =>
+    error is api.UnreadableReplyException ||
+    (error is api.ServerException && error.statusCode >= 500);
+
 /// Asks [client] to sign a fresh challenge and checks it against [identity]'s key.
 Future<IdentityAnswer> challengeIdentity(
   api.SlimmApi client,
@@ -73,6 +81,7 @@ Future<IdentityAnswer> challengeIdentity(
       stack,
     );
     if (serverBusy(error)) return IdentityAnswer.busy;
+    if (notFromServer(error)) return IdentityAnswer.foreign;
     return serverAnswered(error)
         ? IdentityAnswer.unproven
         : IdentityAnswer.unanswered;
@@ -111,6 +120,24 @@ Future<bool> verifyIdentityProof(
   );
 }
 
+/// A [IdentityAnswer.foreign] reply to the challenge only waits where [key] has
+/// proven itself at [server] before; elsewhere it reads as a server without the route.
+Future<IdentityAnswer> weighAnswer(
+  KeyStore keyStore,
+  Uri server,
+  String key,
+  IdentityAnswer answer,
+) async {
+  if (answer != IdentityAnswer.foreign) return answer;
+  try {
+    final proved = await keyStore.read(identityProofHandleFor(server));
+    return proved == key ? answer : IdentityAnswer.unproven;
+  } catch (error, stack) {
+    api.reportFailure(api.LogTag.auth, 'read a proved key', error, stack);
+    return answer;
+  }
+}
+
 /// The handle the last key an address proved is stored under, beside its pin.
 String identityProofHandleFor(Uri address) =>
     'server_identity_proved:${address.origin}';
@@ -134,6 +161,7 @@ Future<bool> holdsPinnedKey(
     case IdentityAnswer.unproven:
       return await keyStore.read(handle) != pinned;
     case IdentityAnswer.unanswered ||
+        IdentityAnswer.foreign ||
         IdentityAnswer.busy ||
         IdentityAnswer.notSlim ||
         IdentityAnswer.disproven:

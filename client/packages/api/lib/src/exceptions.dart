@@ -200,6 +200,11 @@ class UnavailableException extends ApiException {
   const UnavailableException(super.message);
 }
 
+/// Something answered in the server's place: nothing secret was sent, and it is worth trying again.
+class ServerNotAnsweringException extends UnavailableException {
+  const ServerNotAnsweringException(super.message);
+}
+
 /// The deployment does not offer this feature at all, as opposed to offering it
 /// and being briefly unable to serve it.
 ///

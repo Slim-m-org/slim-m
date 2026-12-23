@@ -66,33 +66,6 @@ void main() {
     expect(rig.server.bearers, {'Bearer access-1'});
   });
 
-  for (final answer in [
-    VersionAnswer.serverError,
-    VersionAnswer.notFoundPage,
-  ]) {
-    test('a pinned server answering /version with ${answer.name} is held '
-        'until accepted', () async {
-      final rig = await identityRig();
-      rig.server.probe = answer;
-      rig.container.read(syncControllerProvider.notifier);
-
-      final mismatch = await rig.container.read(
-        serverIdentityChangeProvider.future,
-      );
-      await rig.quiet();
-      expect(mismatch?.presented, isNull);
-      expect(rig.server.signedIn, isEmpty);
-      expect(rig.server.socketsOpened, 0);
-
-      rig.server.probe = VersionAnswer.answers;
-      rig.container
-          .read(serverIdentityChangeProvider.notifier)
-          .acceptMissingIdentity();
-      await rig.untilLive();
-      expect(rig.server.bearers, {'Bearer access-1'});
-    });
-  }
-
   test('a /version that hangs up lets the session through', () async {
     final rig = await identityRig();
     rig.server.probe = VersionAnswer.hangsUp;

@@ -10,7 +10,7 @@ import '../../../providers/sync_controller.dart';
 import 'server_identity_proof.dart';
 
 /// One read of `/version`: [answered] is false only when nothing came back,
-/// so a reply that is not a slim-m `/version` can be told apart from an outage.
+/// so the gate can tell a dropped connection from something answering in the server's place.
 typedef VersionRead = ({api.Version? version, bool answered});
 
 /// How long to wait before asking again after an answer that was not a slim-m

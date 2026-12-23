@@ -47,6 +47,17 @@ final identityRecheckEpochProvider = StateProvider<int>((ref) => 0);
 class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
   bool _missingAccepted = false;
 
+  /// Whether the last read got something that was not this server's answer, so nothing is vouched for yet.
+  bool get unconfirmed => _unconfirmed;
+  bool _unconfirmed = false;
+
+  /// Reads the server again, unless a read is already under way.
+  void askAgain() {
+    if (state.isLoading) return;
+    ref.invalidate(serverVersionReadProvider);
+    ref.invalidateSelf();
+  }
+
   /// Carries on without an identity for the rest of this run, keeping the pin.
   void acceptMissingIdentity() {
     _missingAccepted = true;
@@ -88,27 +99,46 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
   IdentityMismatch? get _missing =>
       _missingAccepted ? null : const IdentityMismatch(null);
 
+  IdentityMismatch? _settled(IdentityMismatch? mismatch) {
+    _unconfirmed = false;
+    return mismatch;
+  }
+
   @override
   Future<IdentityMismatch?> build() async {
     final proven = state.valueOrNull;
     IdentityMismatch? unanswered(String pinned) =>
         proven?.presented?.publicKey == pinned ? null : proven;
-    if (!ref.watch(sessionProvider).isSignedIn) return null;
+    IdentityMismatch? noAnswer(String pinned) {
+      _unconfirmed = true;
+      return unanswered(pinned);
+    }
+
+    if (!ref.watch(sessionProvider).isSignedIn) return _settled(null);
 
     final server = ref.watch(serverUrlProvider);
     final keyStore = ref.watch(keyStoreProvider);
     final pinned = await keyStore.read(identityHandleFor(server));
-    if (pinned == null) return null;
+    if (pinned == null) return _settled(null);
 
     _recheckOnReconnect(server);
     final read = await ref.watch(serverVersionReadProvider.future);
+    _unconfirmed = false;
     final version = read.version;
-    if (version == null) return read.answered ? _missing : unanswered(pinned);
+    if (version == null) {
+      return read.answered ? noAnswer(pinned) : unanswered(pinned);
+    }
     final identity = version.identity;
     if (identity == null) return _missing;
     if (identity.publicKey != pinned) return IdentityMismatch(identity);
 
-    final answer = await challengeIdentity(ref.read(apiProvider), identity);
+    final answer = await weighAnswer(
+      keyStore,
+      server,
+      pinned,
+      await challengeIdentity(ref.read(apiProvider), identity),
+    );
+    if (answer == IdentityAnswer.foreign) return noAnswer(pinned);
     if (answer == IdentityAnswer.unanswered || answer == IdentityAnswer.busy) {
       return unanswered(pinned);
     }

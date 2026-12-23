@@ -37,7 +37,16 @@ Map<String, dynamic> _identity(String key) => {
   'color_strip': [0, 1, 2, 3],
 };
 
-enum VersionAnswer { answers, serverError, notFoundPage, hangsUp }
+enum VersionAnswer {
+  answers,
+  serverError,
+  badGateway,
+  gatewayTimeout,
+  notFoundPage,
+  webPage,
+  empty,
+  hangsUp,
+}
 
 /// How the server meets the identity challenge.
 enum ProofAnswer {
@@ -46,6 +55,9 @@ enum ProofAnswer {
 
   /// Signs it with [IdentityServer.keyPair].
   signs,
+
+  /// 502, as a proxy does when the server goes away between the two requests.
+  badGateway,
 
   /// Answers with a signature no key made, as a host that only copied the key can.
   forges,
@@ -111,15 +123,17 @@ class IdentityServer {
         socket.destroy();
         return;
       case VersionAnswer.serverError:
-        req.response.statusCode = 500;
-        await req.response.close();
-        return;
+        return _page(req, 500, '');
+      case VersionAnswer.badGateway:
+        return _page(req, 502, '<html>Bad gateway</html>');
+      case VersionAnswer.gatewayTimeout:
+        return _page(req, 504, '<html>Gateway timeout</html>');
       case VersionAnswer.notFoundPage:
-        req.response.statusCode = 404;
-        req.response.headers.contentType = ContentType.html;
-        req.response.write('<html>Not found</html>');
-        await req.response.close();
-        return;
+        return _page(req, 404, '<html>Not found</html>');
+      case VersionAnswer.webPage:
+        return _page(req, 200, '<html>Starting up</html>');
+      case VersionAnswer.empty:
+        return _page(req, 200, '');
       case VersionAnswer.answers:
         await Future<void>.delayed(versionDelay);
         req.response.headers.contentType = ContentType.json;
@@ -136,6 +150,13 @@ class IdentityServer {
     }
   }
 
+  Future<void> _page(HttpRequest req, int status, String body) async {
+    req.response.statusCode = status;
+    req.response.headers.contentType = ContentType.html;
+    req.response.write(body);
+    await req.response.close();
+  }
+
   /// Gives the server a real Ed25519 key that it presents and signs with.
   Future<String> useRealKey() async {
     final pair = await Ed25519().newKeyPair();
@@ -149,6 +170,9 @@ class IdentityServer {
   Future<void> _proof(HttpRequest req) async {
     proofsAsked++;
     final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
+    if (proof == ProofAnswer.badGateway) {
+      return _page(req, 502, '<html>Bad gateway</html>');
+    }
     if (proof == ProofAnswer.absent) {
       req.response.statusCode = 404;
       await req.response.close();

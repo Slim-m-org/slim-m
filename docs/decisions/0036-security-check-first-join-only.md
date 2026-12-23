@@ -78,3 +78,17 @@ The pin now needs a proof, and only no answer at all still fails open.
   https servers keep reconnect-first: the certificate already ties the host to its name.
 
 What this still does not stop: an attacker that drops the connection on `/version` or on the challenge gets the same fail-open as an unreachable server during a session, and a relay that forwards everything to the real server proves the real key.
+
+## A server that is away is not a changed one (2026-12-23)
+
+A server stopped behind a proxy that answers 502 raised the warning for a restart, the warning stayed, and backing out of it signed the person out.
+This replaces "any error status, a page from something else, an unreadable reply is a change" above.
+
+- Only a slim-m `/version` can raise the warning: another key, no identity, or a failed proof.
+- Anything else in its place (any error status, a web page, an empty or unreadable reply) is no answer.
+  Signed-in calls fail as unreachable without being sent, sync shows offline and retries, and each retry asks `/version` again.
+  Nothing raises the step and the session is kept.
+- A 5xx or unreadable reply to the challenge is treated the same way where the key has proven itself before.
+- At sign-in a pinned address that answers this way gets no password and reads as out of reach.
+- A dropped connection and a 429 or 503 behave as before.
+
