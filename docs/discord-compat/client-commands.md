@@ -78,7 +78,7 @@ Some bots send a message as a layout instead of a text with embeds.
 The server flattens the layout, in reading order: all texts become the message's text, pictures become picture embeds below it, and buttons and menus become rows at the bottom.
 Everything can be read and pressed, but what belongs together is torn apart: a button beside a text ends up under the whole message, the coloured frame and the dividers are gone, and there are at most five rows of controls.
 A picture that the bot uploaded with the message is shown among the attachments, not at its place.
-The bot reads its own message back as it sent it.
+The bot reads its own message back as it sent it, with what Discord fills in and without the keys it left empty.
 
 ### What the server has to send for it
 

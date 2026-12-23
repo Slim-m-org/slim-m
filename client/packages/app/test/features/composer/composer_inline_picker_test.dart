@@ -16,6 +16,7 @@ import 'package:slimm_app/src/features/composer/providers/composer_panel.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_inline_picker.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_picker_switch.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
 import 'package:slimm_design_system/design_system.dart';
@@ -34,6 +35,7 @@ ProviderContainer _container([List<Override> extra = const []]) =>
     ProviderContainer(
       overrides: [
         ...extra,
+        liveEventsProvider.overrideWithValue(const Stream.empty()),
         keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
         sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
         databaseProvider.overrideWith((ref) async {

@@ -2,7 +2,9 @@
 //! Messages laid out with the newer components, shown here as text, pictures and controls.
 
 use serde_json::Value;
-use slimm_discord::component::{ACTION_ROW, BUTTON, CONTAINER, Component, SECTION, TEXT_DISPLAY};
+use slimm_discord::component::{
+    ACTION_ROW, BUTTON, CONTAINER, Component, GALLERY, SECTION, TEXT_DISPLAY, THUMBNAIL,
+};
 use slimm_discord::embed::{Embed, EmbedMedia};
 use slimm_discord::error::FieldErrors;
 
@@ -10,8 +12,6 @@ use super::components::check_control;
 use super::controls;
 use crate::components::{MAX_BUTTONS_PER_ROW, MAX_ROWS};
 
-const THUMBNAIL: u8 = 11;
-const GALLERY: u8 = 12;
 const COMPONENTS_MAX: usize = 40;
 const TEXT_MAX: usize = 4000;
 const PICTURES_MAX: usize = 10;
@@ -68,12 +68,9 @@ fn collect(component: &Component, texts: &mut Vec<String>, flat: &mut Flat) {
         ACTION_ROW => flat.rows.push(component.clone()),
         BUTTON => flat.rows.push(Component::row(vec![component.clone()])),
         SECTION | CONTAINER => {
-            for child in &component.components {
+            let beside = component.accessory.as_deref();
+            for child in component.components.iter().chain(beside) {
                 collect(child, texts, flat);
-            }
-            let beside = component.extra.get("accessory").cloned();
-            if let Some(beside) = beside.and_then(|sent| serde_json::from_value(sent).ok()) {
-                collect(&beside, texts, flat);
             }
         }
         THUMBNAIL => flat.pictures.extend(picture(component.extra.get("media"))),

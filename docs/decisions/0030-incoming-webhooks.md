@@ -419,4 +419,5 @@ Not done, and worth a card: deleting a channel could delete its webhooks in the 
 The Discord-compatible API (`docs/discord-compat/design.md`, "Webhooks") lets a bot make webhooks as it would on Discord.
 Such a webhook is not the credential this decision is about: it stands for the bot that made it, posts as that bot and may do what that bot may, so its token can also read, change and delete the messages it posted.
 Everything above still holds for every webhook a person makes, in this API and in that one.
-A bot's webhook that an administrator gives a new address becomes one of those.
+A bot's webhook stays one when somebody gives it a new address: whoever holds that address may do with it what the bot may, and nothing once the bot may not.
+At the address this decision describes, such a webhook therefore needs a bot with a token that sees the channel and may post in it, and answers 404 or 403 otherwise.

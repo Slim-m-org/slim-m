@@ -25,6 +25,16 @@ pub struct CreatedFacts {
 }
 
 impl CreatedLookups {
+    /// For a new message whose previews were hidden, or not, as it was sent.
+    pub fn of_new(previews_removed: bool) -> Self {
+        Self(OnceCell::new(), OnceCell::new_with(Some(previews_removed)))
+    }
+
+    /// Whether the message was sent without previews; no lookup, as only a send can say so.
+    pub fn sent_without_previews(&self) -> bool {
+        self.1.get().copied().unwrap_or_default()
+    }
+
     /// The facts for `message_id`, loading them on first use. A failed load
     /// leaves the cell empty, so the next connection tries again.
     pub async fn get(&self, store: &Store, message_id: MessageId) -> anyhow::Result<&CreatedFacts> {

@@ -21,6 +21,7 @@ mod reads;
 
 pub use self::end::PollEnd;
 use self::reads::outcome_in;
+use super::messages::message_link_previews::hide_new_previews;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
 use super::poll_runoff::Runoff;
 use super::{Sent, Store, now_ms};
@@ -44,6 +45,8 @@ pub struct NewPoll<'a> {
     pub close_at: Option<i64>,
     /// Voters rank the options and the result is an instant runoff.
     pub ranked: bool,
+    /// Whether the links beside it never get a preview.
+    pub hides_previews: bool,
 }
 
 /// One option within a poll, with its current public tally.
@@ -177,6 +180,7 @@ impl Store {
             options,
             close_at,
             ranked,
+            hides_previews,
         } = poll;
         if options.len() < MIN_OPTIONS || options.len() > MAX_OPTIONS {
             return Err(CreatePollError::InvalidOptionCount);
@@ -262,6 +266,9 @@ impl Store {
             .await?;
         }
 
+        if hides_previews {
+            hide_new_previews(&mut tx, id, now).await?;
+        }
         tx.commit().await?;
         Ok(Sent {
             message,

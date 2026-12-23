@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! One message for many bots: translated once, then made each bot's own.
 
+use slimm_discord::component::readdress;
 use slimm_discord::ids::Snowflake;
 use slimm_discord::member::Member;
 use slimm_discord::message::Message as WireMessage;
@@ -137,6 +138,7 @@ impl View {
                 hash: &native.id,
                 name: &shown.filename,
                 reader: self.bot().0,
+                private: native.private,
             };
             let own = self.origin.http(&link.signed_path(&key));
             let before = std::mem::replace(&mut shown.url, own.clone());
@@ -146,6 +148,8 @@ impl View {
                     address.clone_from(&own);
                 }
             }
+            let change = |address: &str| (address == before).then(|| own.clone());
+            readdress(&mut wire.components, &change);
         }
         Ok(())
     }

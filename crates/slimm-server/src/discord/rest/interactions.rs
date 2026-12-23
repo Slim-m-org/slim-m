@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
-use slimm_discord::interaction::{Callback, Modal, Suggestions, reply};
+use slimm_discord::interaction::{Callback, Modal, ReplyFlags, Suggestions, reply};
 use slimm_discord::message::{FLAG_EPHEMERAL, Message, MessageBody};
 use uuid::Uuid;
 
@@ -65,7 +65,7 @@ async fn answer(
     if visit.is_question() {
         return suggest(&visit, callback).map(IntoResponse::into_response);
     }
-    let ephemeral = data::<Flags>(&callback)?.flags & FLAG_EPHEMERAL != 0;
+    let ephemeral = data::<ReplyFlags>(&callback)?.is_private();
     let store = view.store();
     if !store
         .claim_discord_answer(interaction.id, kind, ephemeral)
@@ -102,18 +102,11 @@ async fn answer(
     Ok(Json(said).into_response())
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Flags {
-    flags: i64,
-}
-
 fn data<T: DeserializeOwned + Default>(callback: &Callback) -> Answer<T> {
     let Some(data) = callback.data.clone().filter(|data| !data.is_null()) else {
         return Ok(T::default());
     };
-    serde_json::from_value(data)
-        .map_err(|wrong| FieldErrors::one("data", "BASE_TYPE_BAD_TYPE", wrong.to_string()).into())
+    serde_json::from_value(data).map_err(|wrong| FieldErrors::unreadable("data", &wrong).into())
 }
 
 async fn first(visit: &Visit, callback: Callback, files: Vec<Uploaded>) -> Answer<Done> {
@@ -134,8 +127,7 @@ async fn first(visit: &Visit, callback: Callback, files: Vec<Uploaded>) -> Answe
             })
         }
         reply::DEFERRED_MESSAGE => {
-            let Flags { flags } = data(&callback)?;
-            let ephemeral = flags & FLAG_EPHEMERAL != 0;
+            let ephemeral = data::<ReplyFlags>(&callback)?.is_private();
             let promised = Uuid::now_v7();
             store
                 .promise_discord_original(interaction.id, promised)

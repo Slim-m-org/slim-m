@@ -292,6 +292,51 @@ async fn a_webhook_a_person_made_posts_and_does_nothing_else() {
     }
 }
 
+/// Discord takes longer names, and characters that people are not shown here.
+#[tokio::test]
+async fn both_kinds_of_webhook_take_the_same_names() {
+    let world = World::with("post-names", MANAGES).await;
+    let (id, token) = native_webhook(&world).await;
+    let hook = make(&world, "Bridge").await;
+    let messages = format!("/channels/{}/messages", world.general_uuid);
+    for path in [format!("/webhooks/{id}/{token}"), address(&hook)] {
+        for (sent, shown) in [
+            ("x".repeat(70), "x".repeat(64)),
+            ("M\u{200d}ia".to_owned(), "Mia".to_owned()),
+        ] {
+            let body = json!({"content": "x", "username": sent});
+            let reply = world.bare("POST", &path, body).await;
+            assert_eq!(reply.status, 204, "{}", reply.body);
+            let read = world.member_reads(&messages).await;
+            assert_eq!(read[0]["webhook_username"], shown);
+        }
+        let body = json!({"content": "x", "username": "x".repeat(81)});
+        let reply = world.bare("POST", &path, body).await;
+        assert!(
+            reply.body["errors"]["username"].is_object(),
+            "{}",
+            reply.body
+        );
+        let body = json!({"content": "x", "username": " "});
+        assert_eq!(world.bare("POST", &path, body).await.status, 204);
+    }
+}
+
+#[tokio::test]
+async fn a_name_that_was_moderated_is_not_given_back() {
+    let world = World::with("post-moderated", MANAGES).await;
+    let hook = make(&world, "Bridge").await;
+    let sent = post(&world, &hook, json!({"content": "x", "username": "Rude"})).await;
+    // What a moderation module leaves behind.
+    sqlx::query("UPDATE webhook_message_usernames SET username = 'masked'")
+        .execute(&world.app.pool)
+        .await
+        .unwrap();
+    let path = format!("{}/messages/{}", address(&hook), text(&sent["id"]));
+    let read = world.bare("GET", &path, Value::Null).await;
+    assert_eq!(read.body["author"]["username"], "masked");
+}
+
 #[tokio::test]
 async fn a_title_makes_a_forum_post_of_what_a_webhook_says() {
     let world = World::with("post-forum", KEEPER | MANAGES).await;

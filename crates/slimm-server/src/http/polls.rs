@@ -26,14 +26,14 @@ use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
-use super::in_process::{Mentioned, PostedUnder};
+use super::in_process::SentAs;
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use super::viewable_message::viewable_message;
 use super::webhooks::{USERNAME_MAX_CHARS, post_name};
-use crate::hub::{CastBallot, Event, MessageEvent};
+use crate::hub::{CastBallot, CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
@@ -260,8 +260,7 @@ async fn create(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
-    under: Option<Extension<PostedUnder>>,
-    mentioned: Option<Extension<Mentioned>>,
+    sent_as: Option<Extension<SentAs>>,
     Json(req): Json<CreatePollMessageRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -272,7 +271,10 @@ async fn create(
     super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let content = &*validate_content(&req.content, true)?;
-    let mut under = post_name(under.as_ref().map(|Extension(name)| name.0.as_str()))?;
+    let sent_as = sent_as
+        .map(|Extension(sent_as)| sent_as)
+        .unwrap_or_default();
+    let mut under = post_name(sent_as.name.as_deref())?;
     refuse_hidden_poll_text(&req.question, &req.options)?;
     let id = MessageId(parse_uuid(&req.id)?);
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
@@ -314,6 +316,7 @@ async fn create(
                 options: &options,
                 close_at: req.close_at,
                 ranked: req.ranked,
+                hides_previews: sent_as.hides_previews,
             },
             slow_mode_window_ms,
         )
@@ -363,9 +366,7 @@ async fn create(
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
         }
-        if let Some(Extension(Mentioned(people))) = &mentioned {
-            super::thread_care::bring_in(&state, ctx.user_id, channel_id, people).await;
-        }
+        super::thread_care::bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",
@@ -398,7 +399,7 @@ async fn create(
             embeds: Arc::new(Vec::new()),
             call: None,
             components: std::sync::Arc::new(Vec::new()),
-            lookups: Default::default(),
+            lookups: Arc::new(CreatedLookups::of_new(sent_as.hides_previews)),
         }));
         state.push.notify_message(
             state.store.clone(),
@@ -418,6 +419,7 @@ async fn create(
     }
 
     dto.webhook_username = under;
+    dto.link_previews_removed = sent_as.hides_previews;
     Ok(Json(dto))
 }
 

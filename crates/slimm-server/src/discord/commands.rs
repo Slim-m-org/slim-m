@@ -8,9 +8,10 @@ use slimm_discord::ids::Kind;
 use super::ids::Ids;
 use crate::store::StoredCommand;
 
-/// The body as sent; it was checked before it was stored.
+/// The body as sent, without anything that the check has only refused since it was stored.
 pub(crate) fn body_of(stored: &StoredCommand) -> CommandBody {
-    serde_json::from_str(&stored.body).unwrap_or_default()
+    let body: CommandBody = serde_json::from_str(&stored.body).unwrap_or_default();
+    body.mended()
 }
 
 pub(crate) async fn wire(ids: Ids<'_>, stored: &StoredCommand) -> anyhow::Result<Command> {

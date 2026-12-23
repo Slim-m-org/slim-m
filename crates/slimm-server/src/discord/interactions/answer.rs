@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::cause;
 use crate::discord::compose::{Draft, native_ids};
+use crate::discord::edited_files::{describe, files_after};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::posting::Bot;
 use crate::discord::view::View;
@@ -80,17 +81,13 @@ impl<'a> Answering<'a> {
             let said = "This server has no polls that only one person sees.";
             return Err(FieldErrors::one("poll", "BASE_TYPE_BAD_VALUE", said).into());
         }
-        let ids = [
-            native_ids(&draft.files, false),
-            native_ids(&draft.files, true),
-        ]
-        .concat();
         let body = json!({
             "interaction_id": self.interaction.id.0,
             "content": draft.content.unwrap_or_default(),
             "embeds": draft.embeds.unwrap_or_default(),
             "components": draft.components.unwrap_or_default(),
-            "attachment_ids": ids,
+            "attachment_ids": native_ids(&draft.files, false),
+            "spoiler_attachment_ids": native_ids(&draft.files, true),
         });
         let path = format!("/channels/{}/ephemeral-messages", self.channel());
         let made = match self.bot.native.post::<Made>(&path, &body).await {
@@ -137,12 +134,14 @@ impl<'a> Answering<'a> {
     }
 
     async fn edit_private(self, id: MessageId, draft: Draft, press: bool) -> Answer<WireMessage> {
-        if !draft.files.is_empty() {
-            let said = "This server cannot add files to a private message that was already sent.";
-            return Err(FieldErrors::one("attachments", "ATTACHMENTS_NOT_EDITABLE", said).into());
-        }
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;
+        let held = before.message.attachments.iter();
+        let files = files_after((id.0, held.map(|file| file.id.as_str())), &draft)?;
+        if let Some(files) = &files {
+            describe(&mut extras, files, &draft);
+        }
+        let ids = files.map(|files| files.into_iter().map(|(id, _)| id).collect::<Vec<_>>());
         let kept = match draft.embeds {
             Some(embeds) => serde_json::Value::from(embeds),
             None => self.view().native_embeds(&before)?,
@@ -150,6 +149,8 @@ impl<'a> Answering<'a> {
         let body = json!({
             "content": draft.content.unwrap_or_else(|| before.message.content.clone()),
             "embeds": kept,
+            "attachment_ids": ids,
+            "spoiler_attachment_ids": native_ids(&draft.files, true),
             "components": draft.components.unwrap_or_else(|| before.message.components.clone()),
             "interaction_id": press.then_some(self.interaction.id.0),
         });

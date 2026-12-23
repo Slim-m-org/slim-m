@@ -37,8 +37,18 @@ impl View {
             .embeds
             .iter()
             .map(|one| super::wire_embed(one.embed.clone()));
-        let (bodies, _) =
+        let (mut bodies, _) =
             crate::discord::compose::embed_bodies(embeds.collect(), &NativeNames::default());
+        for (body, one) in bodies.iter_mut().zip(&held.message.embeds) {
+            for (part, url) in [
+                ("image", &one.embed.image_url),
+                ("thumbnail", &one.embed.thumbnail_url),
+            ] {
+                if let Some(url) = url {
+                    body[part] = serde_json::json!({"url": url});
+                }
+            }
+        }
         Ok(serde_json::Value::from(bodies))
     }
 
@@ -80,6 +90,7 @@ impl View {
                 voice: false,
                 duration_ms: None,
                 waveform: None,
+                private: held.own_files.contains(&file.id),
             });
         let message = Message {
             id: sent.id.0,

@@ -220,7 +220,7 @@ fn button(sent: &Component, extras: &mut Extras) -> Button {
             _ => ButtonStyle::Primary,
         },
         custom_id: match dead {
-            true => Some(format!("dead-link-{}", extras.controls.len())),
+            true => Some(format!("dead-link-{}", uuid::Uuid::now_v7())),
             false => sent.custom_id.clone().filter(|_| address.is_none()),
         },
         url: opens,
