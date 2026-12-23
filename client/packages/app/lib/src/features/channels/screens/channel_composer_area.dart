@@ -105,6 +105,9 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
   /// The last settled answer to whether Send is missing here; see [_readOnlyNow].
   bool _readOnly = false;
 
+  /// Holds the focus of everything in the composer; it takes none itself.
+  final _composerFocus = FocusNode(debugLabel: 'composer area');
+
   /// Why a reply, an edit or a share in progress just went away, until dismissed.
   String? _goneNotice;
 
@@ -127,6 +130,7 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
   @override
   void dispose() {
     unawaited(_deletes?.cancel());
+    _composerFocus.dispose();
     super.dispose();
   }
 
@@ -253,12 +257,18 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
                 ),
         ),
         // Kept mounted across the swap, so Send coming back does not refocus the field as if just opened.
-        ComposerAutofocus(
-          channelId: channelId,
-          focusOnMount: widget.autofocus,
-          focusRequests: widget.focusRequests,
-          // No composer at all while read-only, so no drop or share can stage into it; the staging and the draft outlive it.
-          child: readOnly ? const ComposerReadOnlyBar() : composer,
+        Focus(
+          focusNode: _composerFocus,
+          canRequestFocus: false,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: ComposerAutofocus(
+            channelId: channelId,
+            focusOnMount: widget.autofocus,
+            focusRequests: widget.focusRequests,
+            // No composer at all while read-only, so no drop or share can stage into it; the staging and the draft outlive it.
+            child: readOnly ? const ComposerReadOnlyBar() : composer,
+          ),
         ),
       ],
     );
@@ -267,10 +277,7 @@ class _ChannelComposerAreaState extends ConsumerState<ChannelComposerArea> {
   /// Send was taken away while somebody types: the keys go nowhere, not on to the composer that
   /// had the caret before, which for a docked thread is its channel's.
   void _dropCaret() {
-    final focused = FocusManager.instance.primaryFocus;
-    final area = focused?.context
-        ?.findAncestorStateOfType<_ChannelComposerAreaState>();
-    if (area == this) focused!.unfocus();
+    if (_composerFocus.hasFocus) _composerFocus.unfocus();
   }
 
   /// A share handed here has no composer to land in, so it is dropped with a word rather than left waiting.
