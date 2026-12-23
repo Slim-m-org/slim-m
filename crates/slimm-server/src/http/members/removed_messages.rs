@@ -143,11 +143,9 @@ pub(crate) fn log_what_is_left() {
 
 async fn clear_later(state: AppState, act: Act, later: Later, _place: SemaphorePermit<'static>) {
     let target = later.target;
-    let ended = match clear_rest(&state, act, &later).await {
-        Ok(ended) => ended,
-        // What went wrong is in the log already.
-        Err(_) => "it failed",
-    };
+    // What went wrong is in the log already.
+    let ended = clear_rest(&state, act, &later).await;
+    let ended = ended.unwrap_or("it failed");
     tracing::info!(member = %target, ended, "deleting messages of a removed member ended");
 }
 
