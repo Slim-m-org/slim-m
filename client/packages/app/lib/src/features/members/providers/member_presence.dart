@@ -36,6 +36,11 @@ const _maxMemberPages = 500;
 /// The longest one live profile refetch may hold back the ones behind it.
 const memberRefetchLimit = Duration(seconds: 10);
 
+/// How long a failed refetch of an edit waits when nothing else asks sooner,
+/// and how many times it is asked again before the held copy is left as it is.
+const memberRefetchRetryDelay = Duration(seconds: 30);
+const memberRefetchRetries = 3;
+
 /// How long a burst of roster events settles before the roster is refetched.
 const memberRosterRefetchDelay = Duration(milliseconds: 400);
 
@@ -265,6 +270,11 @@ class MemberProfileOverridesController
   final Set<String> _edited = {};
   final Set<String> _rosterRefetched = {};
 
+  /// Failed edits waiting to be asked again, and how often each has been.
+  final Set<String> _owed = {};
+  final Map<String, int> _tries = {};
+  Timer? _retry;
+
   /// Applies a profile the caller already knows is current - the response of
   /// its own successful `PATCH /me` - without waiting on that same edit's
   /// [api.ProfileChanged] echo to round-trip back down this connection.
@@ -284,6 +294,9 @@ class MemberProfileOverridesController
     _pending.clear();
     _edited.clear();
     _rosterRefetched.clear();
+    _owed.clear();
+    _tries.clear();
+    _cancelRetry();
     state = const {};
   }
 
@@ -291,6 +304,13 @@ class MemberProfileOverridesController
     _pending.remove(id);
     _edited.remove(id);
     _rosterRefetched.remove(id);
+    _owed.remove(id);
+    _tries.remove(id);
+  }
+
+  void _cancelRetry() {
+    _retry?.cancel();
+    _retry = null;
   }
 
   /// Asks for [ids] again. One request is out at a time and everything that
@@ -299,8 +319,21 @@ class MemberProfileOverridesController
     for (final id in ids) {
       _lookups[id] = ++_ticket;
       _pending.add(id);
+      _owed.remove(id);
+      _tries.remove(id);
       (rosterRefetched ? _rosterRefetched : _edited).add(id);
     }
+    _start();
+  }
+
+  void _askOwed() {
+    _retry = null;
+    _pending.addAll(_owed);
+    _owed.clear();
+    _start();
+  }
+
+  void _start() {
     if (_fetching || _pending.isEmpty) return;
     _fetching = true;
     final round = _round;
@@ -313,6 +346,8 @@ class MemberProfileOverridesController
   Future<void> _drain(int round) async {
     try {
       while (mounted && round == _round && _pending.isNotEmpty) {
+        _pending.addAll(_owed);
+        _owed.clear();
         final asked = {for (final id in _pending) id: _lookups[id]};
         _pending.clear();
         final found = await _lookUp([...asked.keys]);
@@ -363,7 +398,22 @@ class MemberProfileOverridesController
     final rosterBehind =
         found == null &&
         dropped.any((id) => _edited.contains(id) && state.containsKey(id));
-    answered.forEach(_forgetAsk);
+    // Nothing else would ask again about an edit whose request failed.
+    final again = {
+      for (final id in answered)
+        if (found == null &&
+            !_rosterRefetched.contains(id) &&
+            (_tries[id] ?? 0) < memberRefetchRetries)
+          id,
+    };
+    for (final id in answered) {
+      if (!again.contains(id)) _forgetAsk(id);
+    }
+    for (final id in again) {
+      _tries[id] = (_tries[id] ?? 0) + 1;
+      _owed.add(id);
+    }
+    if (_owed.isNotEmpty) _retry ??= Timer(memberRefetchRetryDelay, _askOwed);
     state = {...state}
       ..removeWhere((id, _) => dropped.contains(id))
       ..addAll({
@@ -378,6 +428,7 @@ class MemberProfileOverridesController
 
   @override
   void dispose() {
+    _cancelRetry();
     unawaited(_sub.cancel());
     super.dispose();
   }

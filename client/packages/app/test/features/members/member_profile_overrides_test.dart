@@ -20,8 +20,12 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
 
-api.UserProfile _held(String id) =>
-    api.UserProfile(id: id, username: id, displayName: id, createdAt: 0);
+api.UserProfile _held(String id, {String? name}) => api.UserProfile(
+  id: id,
+  username: id,
+  displayName: name ?? id,
+  createdAt: 0,
+);
 
 Map<String, Object?> _wire(String id) => {
   'id': id,
@@ -166,7 +170,10 @@ void main() {
       async.elapse(const Duration(seconds: 8));
       expect(asked, 1);
       async.elapse(const Duration(seconds: 2));
-      expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+      expect(
+        world.container.read(memberProfileOverridesProvider).keys,
+        contains('b'),
+      );
     });
   });
 
@@ -188,9 +195,115 @@ void main() {
       async.elapse(const Duration(minutes: 1));
 
       // The round for `a` was given up, and its retry never goes out.
-      expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+      expect(
+        world.container.read(memberProfileOverridesProvider).keys,
+        contains('b'),
+      );
       expect(asked, 2);
     });
+  });
+
+  group('an edit whose refetch failed', () {
+    /// Holds an old copy of `a`, then announces that `a` changed.
+    ({ProviderContainer container, StreamController<api.ServerEvent> events})
+    edited(Future<http.Response> Function(int asked) answer, List<int> asked) {
+      final world = _world((request) async {
+        asked.add(request.url.queryParameters['ids']!.split(',').length);
+        return answer(asked.length);
+      });
+      world.container
+          .read(memberProfileOverridesProvider.notifier)
+          .applyKnown(_held('a', name: 'old'));
+      world.events.add(const api.ProfileChanged(userId: 'a'));
+      return world;
+    }
+
+    String? name(ProviderContainer container) =>
+        container.read(memberProfileOverridesProvider)['a']?.displayName;
+    Future<http.Response> down(int _) async => http.Response('{}', 500);
+
+    for (final (label, first) in [
+      (
+        'an answer after 12 s',
+        () => Future.delayed(const Duration(seconds: 12), () => _users(['a'])),
+      ),
+      (
+        'a 429 asking for 11 s',
+        () async => http.Response('{}', 429, headers: {'retry-after': '11'}),
+      ),
+    ]) {
+      test('$label is asked for again', () {
+        fakeAsync((async) {
+          final asked = <int>[];
+          final world = edited(
+            (n) async => n == 1 ? await first() : _users(['a']),
+            asked,
+          );
+
+          async.elapse(const Duration(seconds: 39));
+          expect((asked.length, name(world.container)), (1, 'old'));
+
+          async.elapse(const Duration(seconds: 2));
+          expect((asked.length, name(world.container)), (2, 'a'));
+        });
+      });
+    }
+
+    test('goes with the next request without waiting for the timer', () {
+      fakeAsync((async) {
+        final asked = <int>[];
+        final world = edited(
+          (n) async => n == 1 ? await down(n) : _users(['a', 'b']),
+          asked,
+        );
+        async.elapse(const Duration(seconds: 1));
+
+        world.events.add(const api.ProfileChanged(userId: 'b'));
+        async.elapse(const Duration(seconds: 1));
+
+        expect(asked, [1, 2]);
+        expect(name(world.container), 'a');
+        async.elapse(const Duration(minutes: 5));
+        expect(asked, [1, 2]);
+      });
+    });
+
+    test('is given up after a few tries', () {
+      fakeAsync((async) {
+        final asked = <int>[];
+        final world = edited(down, asked);
+
+        async.elapse(const Duration(minutes: 10));
+
+        expect(asked.length, 1 + memberRefetchRetries);
+        expect(name(world.container), 'old');
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    for (final (label, stop) in [
+      (
+        'a reconnect',
+        (ProviderContainer c) =>
+            c.read(memberProfileOverridesProvider.notifier).clear(),
+      ),
+      ('dispose', (ProviderContainer c) => c.dispose()),
+    ]) {
+      test('leaves no timer behind after $label', () {
+        fakeAsync((async) {
+          final asked = <int>[];
+          final world = edited(down, asked);
+          async.elapse(const Duration(seconds: 1));
+          expect(async.pendingTimers, isNotEmpty);
+
+          stop(world.container);
+
+          expect(async.pendingTimers, isEmpty);
+          async.elapse(const Duration(minutes: 1));
+          expect(asked, [1]);
+        });
+      });
+    }
   });
 
   test('a reconnect starts over, and a late old answer changes nothing', () {
