@@ -18,6 +18,7 @@ import '../../providers/admin_audit_filter.dart';
 import '../../providers/admin_audit_folding.dart';
 import '../../providers/admin_audit_log_controller.dart';
 import '../../providers/admin_audit_names.dart';
+import '../../providers/admin_audit_wording.dart';
 import '../../widgets/admin/audit_log_filter_bar.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
@@ -99,28 +100,11 @@ class AuditLogPane extends ConsumerWidget {
                         unawaited(controller.setFilter(const AuditFilter())),
                   ),
                 for (final day in groupAuditLog(list))
-                  SettingsSectionCard(
-                    title: formatMessageDay(day.first.first.createdAt),
-                    children: [
-                      for (final run in day)
-                        if (run.length == 1)
-                          AuditLogRow(
-                            key: ValueKey(run.first.id),
-                            change: run.first,
-                            names: names,
-                            onFilterActor: canFilter ? filterActor : null,
-                            onFilterTarget: canFilter ? filterTarget : null,
-                          )
-                        else
-                          AuditLogRun(
-                            // By the newest change, since a later page only extends the run's end.
-                            key: ValueKey('run-${run.first.id}'),
-                            run: run,
-                            names: names,
-                            onFilterActor: canFilter ? filterActor : null,
-                            onFilterTarget: canFilter ? filterTarget : null,
-                          ),
-                    ],
+                  _AuditDay(
+                    day: day,
+                    names: names,
+                    onFilterActor: canFilter ? filterActor : null,
+                    onFilterTarget: canFilter ? filterTarget : null,
                   ),
                 if (list.isNotEmpty && (log.more || log.error != null))
                   ReportsLoadMoreRow(
@@ -135,6 +119,46 @@ class AuditLogPane extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// One day's card, a row per change or per folded run of them.
+class _AuditDay extends StatelessWidget {
+  const _AuditDay({
+    required this.day,
+    required this.names,
+    required this.onFilterActor,
+    required this.onFilterTarget,
+  });
+
+  final List<List<api.AdminChange>> day;
+  final AuditNames names;
+  final void Function(String id)? onFilterActor;
+  final void Function(String id)? onFilterTarget;
+
+  @override
+  Widget build(BuildContext context) => SettingsSectionCard(
+    title: formatMessageDay(day.first.first.createdAt),
+    children: [
+      for (final run in day)
+        if (run.length == 1)
+          AuditLogRow(
+            key: ValueKey(run.first.id),
+            change: run.first,
+            names: names,
+            onFilterActor: onFilterActor,
+            onFilterTarget: onFilterTarget,
+          )
+        else
+          AuditLogRun(
+            // By the newest change, since a later page only extends the run's end.
+            key: ValueKey('run-${run.first.id}'),
+            run: run,
+            names: names,
+            onFilterActor: onFilterActor,
+            onFilterTarget: onFilterTarget,
+          ),
+    ],
+  );
 }
 
 class _Empty extends StatelessWidget {

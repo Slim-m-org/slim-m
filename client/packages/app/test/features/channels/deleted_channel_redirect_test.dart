@@ -20,6 +20,7 @@ import 'package:slimm_app/src/features/composer/widgets/composer_read_only_bar.d
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
+import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_data/data.dart';
 
 import '../settings/home_shell_harness.dart';
@@ -193,6 +194,26 @@ void main() {
       await MessageStore(db).removeChannel('c2');
     }),
   );
+
+  testWidgets('the landing channel, left and opened again by hand, takes the '
+      'caret', (tester) async {
+    final s = await _open(tester, 1400);
+    await _delete(s.container, s.db);
+    await _settle(tester);
+    expect(_location(tester), '/channels/c1');
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+
+    _router(tester).go(Routes.personalSettings);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Message #general'), findsNothing, reason: 'left');
+    _router(tester).go('/channels/c1');
+    await tester.pump(const Duration(seconds: 1));
+    await _settle(tester);
+
+    expect(tester.testTextInput.hasAnyClients, isTrue, reason: 'asked for');
+    await teardown(tester, s.container, s.db);
+  });
 
   for (final width in [1400.0, 390.0]) {
     testWidgets('at $width, a deleted open channel goes back with a notice', (

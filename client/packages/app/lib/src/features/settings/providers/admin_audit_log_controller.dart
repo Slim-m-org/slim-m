@@ -103,12 +103,14 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
             .listAdminChanges(
               before: before,
               limit: adminAuditPageSize,
-              actor: filter.actorId,
-              group: filter.group?.wire,
-              target: filter.targetId,
-              q: filter.query,
-              afterTime: _bounds.after,
-              beforeTime: _bounds.before,
+              filter: api.AdminChangeFilter(
+                actor: filter.actorId,
+                group: filter.group?.wire,
+                target: filter.targetId,
+                q: filter.query,
+                afterTime: _bounds.after,
+                beforeTime: _bounds.before,
+              ),
             );
       }, wait: _ref.read(rateLimitWaitProvider));
       if (!mounted || generation != _generation) return;

@@ -64,6 +64,7 @@ import '../features/modules/screens/web_app_screen.dart';
 import 'breakpoints.dart';
 import 'chat_arrival_tracker.dart';
 import 'cold_modal_launch.dart';
+import 'forced_move_tracker.dart';
 import 'launch_route.dart';
 import 'modal_page.dart';
 import 'page_transitions.dart';
@@ -373,6 +374,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   final stopChatArrivals = trackChatArrivals(router, ref.container);
   ref.onDispose(stopChatArrivals);
+  ref.onDispose(trackForcedMoves(router, ref.container));
   return router;
 });
 

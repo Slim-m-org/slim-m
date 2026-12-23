@@ -13,15 +13,12 @@ import '../../accounts/widgets/sign_out_confirm.dart';
 
 /// Where a build that cannot self-update sends someone instead: the server's
 /// own route, which hands out this system's file where a release list cannot.
-Uri downloadUrl(Uri server) {
-  final system = isWindowsHost
-      ? 'windows'
-      : isMacOSHost
-      ? 'macos'
-      : isAndroidHost
-      ? 'android'
-      : 'linux';
-  return server.resolve('/get/$system');
+Uri downloadUrl(Uri server) => server.resolve('/get/${_downloadSystem()}');
+
+String _downloadSystem() {
+  if (isWindowsHost) return 'windows';
+  if (isMacOSHost) return 'macos';
+  return isAndroidHost ? 'android' : 'linux';
 }
 
 const playListingUrl = 'market://details?id=top.npcserver.slimm';

@@ -133,8 +133,9 @@ class MemberCardRig {
         channelByIdProvider.overrideWith(
           (ref, id) => Stream.value(channel ?? voiceChannel()),
         ),
-        myVisibleChannelsProvider.overrideWith(
-          (ref) async => [
+        myVisibleChannelsProvider.overrideWith((ref) async {
+          channelListReads++;
+          return [
             api.Channel(
               id: voiceId,
               name: 'voice',
@@ -142,8 +143,8 @@ class MemberCardRig {
               createdAt: 0,
               permissions: permissions,
             ),
-          ],
-        ),
+          ];
+        }),
         currentVoiceRosterProvider.overrideWith(
           (ref, id) => AsyncData([
             if (listed)
@@ -201,6 +202,9 @@ class MemberCardRig {
 
   /// A status the hidden-channels read fails with, until a test clears it.
   int? hiddenStatus;
+
+  /// How often the whole channel list was asked for.
+  int channelListReads = 0;
 
   /// How often a pumped menu asked to be closed.
   int closed = 0;

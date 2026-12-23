@@ -61,13 +61,9 @@ bool memberIsAdministrator(api.UserProfile profile, List<api.Role>? roles) =>
         ) ??
         false);
 
-/// Whether this viewer could give anything back, so whether to ask at all: rank first, then the right.
-bool _mayAskForHidden(
-  WidgetRef ref,
-  String? channelId,
-  api.UserProfile profile,
-) {
-  if (!ref.watch(roleLadderProvider).outranks(profile)) return false;
+/// Whether a failed read is worth showing: only to somebody who could give something back.
+/// Asked after the failure alone, since it may read `GET /channels`.
+bool _managesSomewhere(WidgetRef ref, String? channelId) {
   bool manages(int bits) => bits.hasPermission(Perm.manageRoles);
   return manages(ref.watch(myPermissionsProvider)) ||
       (channelId != null &&
@@ -85,10 +81,11 @@ bool offersChannelAccess(
   String? channelId,
   api.UserProfile profile,
 ) {
-  if (!_mayAskForHidden(ref, channelId, profile)) return false;
+  // The route answers anybody, and cheaply, so rank is all that is checked before asking.
+  if (!ref.watch(roleLadderProvider).outranks(profile)) return false;
   final read = ref.watch(memberHiddenChannelsProvider(profile.id));
   // A failed read still opens the view, which says so and offers another go.
-  if (read.hasError) return true;
+  if (read.hasError) return _managesSomewhere(ref, channelId);
   final restorable = (read.valueOrNull ?? const <String>[]).any(
     (id) => _isAccessSubject(
       ref,
@@ -124,11 +121,15 @@ class MemberChannelAccessSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!_mayAskForHidden(ref, channelId, profile)) {
+    if (!ref.watch(roleLadderProvider).outranks(profile)) {
       return const SizedBox.shrink();
     }
     final hidden = ref.watch(memberHiddenChannelsProvider(profile.id));
-    if (hidden.hasError) return _section([_unread(ref)]);
+    if (hidden.hasError) {
+      return _managesSomewhere(ref, channelId)
+          ? _section([_unread(ref)])
+          : const SizedBox.shrink();
+    }
     // No row until it answers, rather than the wrong one.
     if (!hidden.hasValue) return const SizedBox.shrink();
     final rows = <Widget>[];
@@ -209,33 +210,48 @@ class MemberChannelAccessSection extends ConsumerWidget {
     _refresh(container, channel);
     final views = await _views(container, channel);
     if (views == null || !host.mounted) return;
-    if (!views) {
-      final yes = await confirmChoice(
-        host,
-        title: 'Their roles do not open #${channel.name}',
-        message: 'Let $name in personally?',
-        confirmLabel: 'Let them in',
-        cancelLabel: 'Not now',
-      );
-      if (!yes) return;
-      if (!await _allow(container, channel, Perm.viewChannel)) return;
-      final now = await _views(container, channel);
-      if (now == null) return;
-      if (!now) {
-        // The app-level host shows it, so the card gets out of its way.
-        if (context.mounted) onDone();
-        container.read(memberModerationErrorProvider.notifier).state =
-            '$name still cannot see #${channel.name}. '
-            'Check what their roles or their bot approval allow.';
-        return;
-      }
-    }
+    if (!views && !await _letIn(context, container, channel)) return;
     if (!channel.hostsCall) return;
     // Their own denial alone after a plain give back; the roles count too once they were let in by name.
+    await _offerConnect(container, channel, byName: !views);
+  }
+
+  /// Offers the allow by name where their roles do not open the channel; false ends the way back.
+  Future<bool> _letIn(
+    BuildContext context,
+    ProviderContainer container,
+    Channel channel,
+  ) async {
+    final name = profile.displayName;
+    final yes = await confirmChoice(
+      host,
+      title: 'Their roles do not open #${channel.name}',
+      message: 'Let $name in personally?',
+      confirmLabel: 'Let them in',
+      cancelLabel: 'Not now',
+    );
+    if (!yes) return false;
+    if (!await _allow(container, channel, Perm.viewChannel)) return false;
+    final now = await _views(container, channel);
+    if (now ?? true) return now ?? false;
+    // The app-level host shows it, so the card gets out of its way.
+    if (context.mounted) onDone();
+    container.read(memberModerationErrorProvider.notifier).state =
+        '$name still cannot see #${channel.name}. '
+        'Check what their roles or their bot approval allow.';
+    return false;
+  }
+
+  Future<void> _offerConnect(
+    ProviderContainer container,
+    Channel channel, {
+    required bool byName,
+  }) async {
+    final name = profile.displayName;
     final lacks = await _lacksConnect(
       container,
       channel,
-      views ? null : container.read(rolesProvider).valueOrNull,
+      byName ? container.read(rolesProvider).valueOrNull : null,
     );
     if (!lacks || !host.mounted) return;
     final join = await confirmChoice(
@@ -309,13 +325,17 @@ class MemberChannelAccessSection extends ConsumerWidget {
     }
   }
 
-  Future<void> _remove(BuildContext context, Channel channel) async {
-    final container = ProviderScope.containerOf(context, listen: false);
+  /// Asks, saying what goes; in their call, ejecting is offered beside it.
+  Future<ConfirmAnswer> _confirmRemoval(
+    Channel channel, {
+    required bool follows,
+  }) {
     final name = profile.displayName;
-    final follows = await _followsCategory(container, channel);
-    if (!host.mounted) return;
-    var mayEject = false;
-    final answer = await confirmDangerousActionOr(
+    final lost = channel.hostsCall ? 'see or join' : 'see';
+    final unfollows = follows
+        ? ' #${channel.name} stops following its category.'
+        : '';
+    return confirmDangerousActionOr(
       host,
       title: "Remove $name's access to #${channel.name}?",
       confirmLabel: 'Remove access',
@@ -323,19 +343,25 @@ class MemberChannelAccessSection extends ConsumerWidget {
         final inCall =
             channel.hostsCall &&
             (watchInCall(ref, profile.id, channel.id) ?? false);
-        mayEject = inCall && mayEjectFrom(ref, profile, channel.id);
+        final mayEject = inCall && mayEjectFrom(ref, profile, channel.id);
+        final endsCall = inCall ? ' It also ends their call.' : '';
         return (
           message:
-              'They can no longer ${channel.hostsCall ? 'see or join' : 'see'} '
-              '#${channel.name} until somebody gives access back. '
-              'They stay in the Space.'
-              '${inCall ? ' It also ends their call.' : ''}'
-              '${follows ? ' #${channel.name} stops following its category.' : ''}',
+              'They can no longer $lost #${channel.name} until somebody gives '
+              'access back. They stay in the Space.$endsCall$unfollows',
           otherLabel: mayEject ? 'Eject from call instead' : null,
           canConfirm: true,
         );
       },
     );
+  }
+
+  Future<void> _remove(BuildContext context, Channel channel) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final name = profile.displayName;
+    final follows = await _followsCategory(container, channel);
+    if (!host.mounted) return;
+    final answer = await _confirmRemoval(channel, follows: follows);
     switch (answer) {
       case ConfirmAnswer.cancel:
         return;

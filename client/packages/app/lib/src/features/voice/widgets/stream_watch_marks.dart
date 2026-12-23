@@ -101,11 +101,8 @@ class StreamWatchMark extends StatelessWidget {
 
   String get _words {
     final verb = own ? 'Show' : 'Watch';
-    return !paired
-        ? verb
-        : screenShare
-        ? '$verb screen'
-        : '$verb camera';
+    if (!paired) return verb;
+    return screenShare ? '$verb screen' : '$verb camera';
   }
 
   String get _label {
