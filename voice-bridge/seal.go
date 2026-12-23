@@ -89,25 +89,14 @@ func (s *Seal) open(packet []byte) (Heard, error) {
 		return none, errPacket
 	}
 	if extended {
-		words := packet[head-2 : head]
-		if s.lite {
-			if len(plain) < 4 {
-				return none, errPacket
-			}
-			words, plain = plain[2:4], plain[4:]
+		if plain, err = s.pastExtension(packet[:head], plain); err != nil {
+			return none, err
 		}
-		skip := 4 * int(binary.BigEndian.Uint16(words))
-		if skip > len(plain) {
-			return none, errPacket
-		}
-		plain = plain[skip:]
 	}
-	if packet[0]&0x20 != 0 && len(plain) > 0 {
-		padding := int(plain[len(plain)-1])
-		if padding == 0 || padding > len(plain) {
-			return none, errPacket
+	if packet[0]&0x20 != 0 {
+		if plain, err = unpadded(plain); err != nil {
+			return none, err
 		}
-		plain = plain[:len(plain)-padding]
 	}
 	return Heard{
 		Seq:     binary.BigEndian.Uint16(packet[2:]),
@@ -115,6 +104,34 @@ func (s *Seal) open(packet []byte) (Heard, error) {
 		Nonce:   binary.BigEndian.Uint32(packet[end:]),
 		Payload: plain,
 	}, nil
+}
+
+// pastExtension skips an RTP header extension, whose length ends the head or, for lite, begins what was sealed.
+func (s *Seal) pastExtension(head, plain []byte) ([]byte, error) {
+	words := head[len(head)-2:]
+	if s.lite {
+		if len(plain) < 4 {
+			return nil, errPacket
+		}
+		words, plain = plain[2:4], plain[4:]
+	}
+	skip := 4 * int(binary.BigEndian.Uint16(words))
+	if skip > len(plain) {
+		return nil, errPacket
+	}
+	return plain[skip:], nil
+}
+
+// unpadded drops RTP padding, whose length is its last byte.
+func unpadded(plain []byte) ([]byte, error) {
+	if len(plain) == 0 {
+		return plain, nil
+	}
+	padding := int(plain[len(plain)-1])
+	if padding == 0 || padding > len(plain) {
+		return nil, errPacket
+	}
+	return plain[:len(plain)-padding], nil
 }
 
 // close builds a packet in buf, which is reused by the next call.

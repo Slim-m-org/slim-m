@@ -49,6 +49,8 @@ const (
 	quiet = 3 * heartbeats
 	// kept is how many numbered messages can be sent again.
 	kept = 128
+	// sessionGone is what a bot is told of a session it cannot go on with.
+	sessionGone = "Session is no longer valid."
 )
 
 type incoming struct {
@@ -124,21 +126,7 @@ func (c *Call) told(line *Line, message incoming, known *bool) error {
 		line.send(outgoing{Op: opHeartbeatAck, Data: beat(message.Data)})
 		return nil
 	case opIdentify, opResume:
-		if *known {
-			return &fault{code: closeAlready, reason: "Already authenticated."}
-		}
-		var who identity
-		if json.Unmarshal(message.Data, &who) != nil {
-			return &fault{code: closeProtocol, reason: "Failed to decode payload."}
-		}
-		if !c.is(who) {
-			return &fault{code: closeFailed, reason: "Authentication failed."}
-		}
-		*known = true
-		if message.Op == opResume {
-			return c.resume(line, who.Seq)
-		}
-		return c.identify(line)
+		return c.greet(line, message, known)
 	}
 	if !*known {
 		return &fault{code: closeNotAuthenticated, reason: "Not authenticated."}
@@ -157,6 +145,25 @@ func (c *Call) told(line *Line, message incoming, known *bool) error {
 		}
 	}
 	return nil
+}
+
+// greet takes a bot's first message, which begins a session or goes on with one.
+func (c *Call) greet(line *Line, message incoming, known *bool) error {
+	if *known {
+		return &fault{code: closeAlready, reason: "Already authenticated."}
+	}
+	var who identity
+	if json.Unmarshal(message.Data, &who) != nil {
+		return &fault{code: closeProtocol, reason: "Failed to decode payload."}
+	}
+	if !c.is(who) {
+		return &fault{code: closeFailed, reason: "Authentication failed."}
+	}
+	*known = true
+	if message.Op == opResume {
+		return c.resume(line, who.Seq)
+	}
+	return c.identify(line)
 }
 
 // beat answers a heartbeat the way it was asked: version 8 sends an object, older ones a number.
@@ -195,14 +202,14 @@ func (c *Call) resume(line *Line, seq *int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.media == nil || c.media.ssrc == 0 || !c.settled || c.ended {
-		return &fault{code: closeInvalidSession, reason: "Session is no longer valid."}
+		return &fault{code: closeInvalidSession, reason: sessionGone}
 	}
 	last := -1
 	if seq != nil {
 		last = *seq
 	}
 	if len(c.said) > 0 && c.said[0].Seq > max(last, 0)+1 {
-		return &fault{code: closeInvalidSession, reason: "Session is no longer valid."}
+		return &fault{code: closeInvalidSession, reason: sessionGone}
 	}
 	c.swap(line)
 	for _, message := range c.said {
@@ -218,7 +225,7 @@ func (c *Call) choose(line *Line, chosen choice) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.line != line || c.media == nil {
-		return &fault{code: closeInvalidSession, reason: "Session is no longer valid."}
+		return &fault{code: closeInvalidSession, reason: sessionGone}
 	}
 	if !slices.Contains(modes, chosen.Data.Mode) {
 		return &fault{code: closeMode, reason: "Unknown encryption mode."}
