@@ -1059,6 +1059,7 @@
 "test/features/members/bot_menu_entries_test.dart": 1.4,
 "test/features/members/bot_ui_failure_rebuild_test.dart": 1.0,
 "test/features/members/canvas_presence_roster_test.dart": 0.9,
+"test/features/members/channel_bot_ui_access_test.dart": 3.0,
 "test/features/members/channel_bot_ui_live_test.dart": 0.8,
 "test/features/members/channel_rail_test.dart": 1.6,
 "test/features/members/composer_bot_mention_help_test.dart": 1.7,

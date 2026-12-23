@@ -11,8 +11,8 @@ import 'bot_presence_refetch.dart';
 
 final channelBotCommandsProvider = FutureProvider.autoDispose
     .family<List<api.ChannelBotCommand>, String>((ref, channelId) async {
-      // A bot going offline or coming back flips its rows, so they refetch.
-      final presence = watchBotPresence(ref);
+      // A bot going offline, coming back, or gaining or losing the channel changes the rows.
+      final presence = watchBotPresence(ref, channelId);
       final commands = await ref
           .watch(apiProvider)
           .listChannelBotCommands(channelId);
