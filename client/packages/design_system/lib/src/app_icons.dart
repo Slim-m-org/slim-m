@@ -53,6 +53,9 @@ abstract final class AppIcons {
   static const IconData back = LucideIcons.arrowLeft300;
   static const IconData add = LucideIcons.plus300;
   static const IconData search = LucideIcons.search300;
+
+  /// Narrowing a list by who, what, where or when.
+  static const IconData filter = LucideIcons.listFilter300;
   static const IconData info = LucideIcons.info300;
 
   /// Connected to the server over its own network rather than the internet.
