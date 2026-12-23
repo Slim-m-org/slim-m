@@ -24,6 +24,7 @@ use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{ChannelId, MessageId, UserId, WebhookId};
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::removals::must_be_here;
 use super::{Store, now_ms};
 
 /// A webhook, as an operator will see it once the admin surface exists.
@@ -84,6 +85,7 @@ impl Store {
         let username = format!("webhook-{user_id}");
 
         let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, created_by).await?;
         sqlx::query!(
             "INSERT INTO users (id, username, display_name, created_at, is_webhook)
              VALUES (?, ?, ?, ?, 1)",
@@ -96,8 +98,9 @@ impl Store {
         .await?;
         sqlx::query!(
             "INSERT INTO webhooks
-               (id, user_id, channel_id, token_hash, label, created_at, created_by, token_issued_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+               (id, user_id, channel_id, token_hash, label, created_at, created_by, token_issued_by,
+                token_issued_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             webhook_id,
             user_id,
             channel_id,
@@ -105,7 +108,8 @@ impl Store {
             label,
             now,
             created_by,
-            created_by
+            created_by,
+            now
         )
         .execute(&mut *tx)
         .await?;
@@ -367,11 +371,15 @@ impl Store {
         let token = generate_secret();
         let token_hash = hash_secret(&token);
         let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, rotated_by).await?;
+        let now = now_ms();
         let user_id = sqlx::query_scalar!(
-            r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ? WHERE id = ?
+            r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ?, token_issued_at = ?
+               WHERE id = ?
                RETURNING user_id AS "user_id!: UserId""#,
             token_hash,
             rotated_by,
+            now,
             webhook_id
         )
         .fetch_optional(&mut *tx)
@@ -387,7 +395,7 @@ impl Store {
                 action: ModerationAction::WebhookRotate,
                 reason: None,
                 until: None,
-                created_at: now_ms(),
+                created_at: now,
             },
         )
         .await?;
