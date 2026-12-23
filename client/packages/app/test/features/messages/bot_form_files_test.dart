@@ -185,7 +185,7 @@ void main() {
       findsOneWidget,
     );
     expect(submitButton(tester).disabled, isTrue);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Remove notes.txt')));
+    await tester.tap(find.bySemanticsLabel('Remove attachment notes.txt'));
     await _settle(tester);
     expect(find.text('notes.txt'), findsNothing);
   }, variant: _desktop);
