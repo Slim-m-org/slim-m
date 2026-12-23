@@ -25,16 +25,6 @@ class AdminChangeFilter {
   final String? q;
   final int? afterTime;
   final int? beforeTime;
-
-  Map<String, String> toQuery() => {
-        if (actor != null) 'actor': actor!,
-        if (action != null) 'action': action!,
-        if (group != null) 'group': group!,
-        if (target != null) 'target': target!,
-        if (q?.isNotEmpty ?? false) 'q': q!,
-        if (afterTime != null) 'after_time': '$afterTime',
-        if (beforeTime != null) 'before_time': '$beforeTime',
-      };
 }
 
 /// The admin audit log: the `space` tag's `GET /space/audit-log`.
@@ -47,11 +37,7 @@ extension SlimmApiAdminAudit on SlimmApi {
     int? limit,
     AdminChangeFilter filter = const AdminChangeFilter(),
   }) async {
-    final query = <String, String>{
-      if (before != null) 'before': '$before',
-      if (limit != null) 'limit': '$limit',
-      ...filter.toQuery(),
-    };
+    final query = _auditQuery(before, limit, filter);
     final json = await send(
       'GET',
       '/space/audit-log',
@@ -63,3 +49,18 @@ extension SlimmApiAdminAudit on SlimmApi {
     ];
   }
 }
+
+// One literal, so the request contract test can read the keys from source.
+Map<String, String> _auditQuery(
+        int? before, int? limit, AdminChangeFilter filter) =>
+    {
+      if (before != null) 'before': '$before',
+      if (limit != null) 'limit': '$limit',
+      if (filter.actor != null) 'actor': filter.actor!,
+      if (filter.action != null) 'action': filter.action!,
+      if (filter.group != null) 'group': filter.group!,
+      if (filter.target != null) 'target': filter.target!,
+      if (filter.q?.isNotEmpty ?? false) 'q': filter.q!,
+      if (filter.afterTime != null) 'after_time': '${filter.afterTime}',
+      if (filter.beforeTime != null) 'before_time': '${filter.beforeTime}',
+    };
