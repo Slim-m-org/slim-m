@@ -26,6 +26,7 @@ use super::AppState;
 use super::embeds;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, WRITE, enforce};
+use super::in_process::FromInside;
 use super::module_hooks::{Draft, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
@@ -213,6 +214,7 @@ async fn edit(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, message_id)): Path<(String, String)>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<EditRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -255,7 +257,8 @@ async fn edit(
         .map(|(_, summary)| summary);
 
     // Built before the text changes, so a refused embed leaves the edit undone rather than half done.
-    let mut replacement = embeds::honored_for_edit(&state, ctx.user_id, req.embeds).await?;
+    let mut replacement =
+        embeds::honored_for_edit(&state, (ctx.user_id, &inside), req.embeds).await?;
     let files = self::message_files::honored_for_edit(
         &state,
         ctx.user_id,

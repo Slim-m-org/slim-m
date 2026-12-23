@@ -26,10 +26,14 @@ pub fn parse(text: &str) -> Option<i64> {
         return None;
     }
     let (year, month, date) = (num(&b[0..4])?, num(&b[5..7])?, num(&b[8..10])?);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&date) {
+    if !(1..=12).contains(&month) {
         return None;
     }
     let days = days_from_civil(year, month, date);
+    // A day the month does not have lands in another one.
+    if civil(days) != (year, month, date) {
+        return None;
+    }
     if b.len() == 10 {
         return Some(days * DAY_MS);
     }
@@ -74,7 +78,11 @@ fn offset_minutes(tail: &[u8]) -> Option<i64> {
     match tail {
         [] | [b'Z' | b'z'] => Some(0),
         [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] | [sign @ (b'+' | b'-'), h1, h2, m1, m2] => {
-            let minutes = num(&[*h1, *h2])? * 60 + num(&[*m1, *m2])?;
+            let (hours, minutes) = (num(&[*h1, *h2])?, num(&[*m1, *m2])?);
+            if hours > 23 || minutes > 59 {
+                return None;
+            }
+            let minutes = hours * 60 + minutes;
             Some(if *sign == b'-' { -minutes } else { minutes })
         }
         _ => None,
@@ -136,6 +144,8 @@ mod tests {
         ] {
             assert_eq!(parse(text), at, "{text}");
         }
+        assert!(parse("2016-02-29").is_some() && parse("2000-02-29").is_some());
+        assert!(parse("2016-04-30T11:18:25+23:59").is_some());
         assert_eq!(parse("2016-04-30"), Some(1_461_974_400_000));
         for bad in [
             "",
@@ -143,6 +153,13 @@ mod tests {
             "2016-13-01",
             "2016-04-30T25:00:00Z",
             "2016-04-30T11:18:25.",
+            "2016-02-31T11:18:25Z",
+            "2015-02-29",
+            "1900-02-29",
+            "2016-04-31",
+            "2016-04-00",
+            "2016-04-30T11:18:25+24:00",
+            "2016-04-30T11:18:25-02:60",
         ] {
             assert_eq!(parse(bad), None, "{bad}");
         }

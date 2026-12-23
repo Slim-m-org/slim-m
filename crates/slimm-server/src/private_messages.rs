@@ -39,6 +39,13 @@ impl Weight {
     }
 }
 
+/// When the bot last said that files are there for its message, and until when they were kept.
+#[derive(Debug, Clone, Copy)]
+struct Kept {
+    at: i64,
+    until: i64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Held {
     pub message: Arc<EphemeralMessage>,
@@ -50,8 +57,7 @@ pub struct Held {
     bytes: usize,
     /// Those of its files that are the bot's own uploads. They are there for this message.
     pub own_files: Vec<String>,
-    /// When the bot last said that they are.
-    files_at: i64,
+    files_kept: Kept,
 }
 
 /// A file whose last private message is gone, for whoever deletes it.
@@ -61,6 +67,8 @@ pub struct EndedFile {
     pub id: String,
     /// The bot had uploaded it by then. A later upload is for something else.
     pub uploaded_by: i64,
+    /// Until when the message had it kept. Kept longer, it is there for a newer message.
+    pub kept_until: i64,
 }
 
 impl Held {
@@ -118,20 +126,25 @@ impl Shelf {
     fn end(&mut self, id: MessageId) {
         let Some(gone) = self.take(id) else { return };
         for file in gone.own_files {
-            self.end_file(gone.message.author_id, file, gone.files_at);
+            self.end_file(gone.message.author_id, file, gone.files_kept);
         }
     }
 
     /// Leaves the file to another message that has it too, or else to whoever deletes it.
-    fn end_file(&mut self, bot: UserId, id: String, uploaded_by: i64) {
+    fn end_file(&mut self, bot: UserId, id: String, kept: Kept) {
         let has_it =
             |held: &&mut Held| held.message.author_id == bot && held.own_files.contains(&id);
         match self.held.values_mut().find(has_it) {
-            Some(other) => other.files_at = other.files_at.max(uploaded_by),
+            Some(other) => {
+                let theirs = &mut other.files_kept;
+                theirs.at = theirs.at.max(kept.at);
+                theirs.until = theirs.until.max(kept.until);
+            }
             None => self.ended.push(EndedFile {
                 bot,
                 id,
-                uploaded_by,
+                uploaded_by: kept.at,
+                kept_until: kept.until,
             }),
         }
     }
@@ -158,14 +171,18 @@ impl PrivateMessages {
     }
 
     /// Keeps a new message, or the new form of one already held. `own_files` are those of its
-    /// files that the bot uploaded.
+    /// files that the bot uploaded, and until when they are kept.
     pub fn hold(
         &self,
         recipient_id: UserId,
         message: Arc<EphemeralMessage>,
-        own_files: Vec<String>,
+        (own_files, kept_until): (Vec<String>, i64),
     ) {
         let now = now_ms();
+        let kept = Kept {
+            at: now,
+            until: kept_until,
+        };
         let bytes = message.size();
         let mut shelf = self.shelf();
         if shelf.all.messages > SWEEP_ABOVE {
@@ -173,8 +190,8 @@ impl PrivateMessages {
         }
         let bot = message.author_id;
         let (extras, before, files_before) = match shelf.take(message.id) {
-            Some(before) => (before.extras, before.own_files, before.files_at),
-            None => (None, Vec::new(), now),
+            Some(before) => (before.extras, before.own_files, before.files_kept),
+            None => (None, Vec::new(), kept),
         };
         let mut dropped = before;
         dropped.retain(|file| !own_files.contains(file));
@@ -185,7 +202,7 @@ impl PrivateMessages {
             bytes,
             message,
             own_files,
-            files_at: now,
+            files_kept: kept,
         });
         for file in dropped {
             shelf.end_file(bot, file, files_before);
@@ -291,10 +308,10 @@ mod tests {
         let held = PrivateMessages::default();
         let person = UserId(Uuid::from_u128(9));
         let (other, first) = (message(1, 1), message(2, 1));
-        held.hold(person, other.clone(), Vec::new());
-        held.hold(person, first.clone(), Vec::new());
+        held.hold(person, other.clone(), none());
+        held.hold(person, first.clone(), none());
         for _ in 0..PER_BOT.messages {
-            held.hold(person, message(2, 1), Vec::new());
+            held.hold(person, message(2, 1), none());
         }
         assert!(held.get(first.id).is_none() && held.get(other.id).is_some());
         assert_eq!(held.of(UserId(Uuid::from_u128(2))).len(), PER_BOT.messages);
@@ -305,9 +322,9 @@ mod tests {
         let held = PrivateMessages::default();
         let person = UserId(Uuid::from_u128(9));
         let first = message(2, PER_BOT.bytes / 2);
-        held.hold(person, first.clone(), Vec::new());
+        held.hold(person, first.clone(), none());
         let second = message(2, 1);
-        held.hold(person, second.clone(), Vec::new());
+        held.hold(person, second.clone(), none());
         held.set_extras(second.id, Some("x".repeat(PER_BOT.bytes / 2)));
         assert!(held.get(first.id).is_none() && held.get(second.id).is_some());
         held.forget(second.id);
@@ -317,8 +334,14 @@ mod tests {
             (0, 0, 0)
         );
     }
-    fn own(names: &[&str]) -> Vec<String> {
-        names.iter().map(|&name| name.to_owned()).collect()
+
+    fn own(names: &[&str]) -> (Vec<String>, i64) {
+        let names = names.iter().map(|&name| name.to_owned());
+        (names.collect(), now_ms())
+    }
+
+    fn none() -> (Vec<String>, i64) {
+        own(&[])
     }
 
     fn ended(held: &PrivateMessages, now: i64) -> Vec<String> {
@@ -381,13 +404,13 @@ mod tests {
         let person = UserId(Uuid::from_u128(9));
         held.hold(person, message(2, 1), own(&["a"]));
         for _ in 0..PER_BOT.messages {
-            held.hold(person, message(2, 1), Vec::new());
+            held.hold(person, message(2, 1), none());
         }
         assert_eq!(ended(&held, now_ms()), ["a"]);
     }
 
     #[test]
-    fn the_file_left_to_another_message_counts_as_uploaded_by_the_later_of_the_two() {
+    fn the_file_left_to_another_message_counts_as_uploaded_and_kept_as_the_later_of_the_two() {
         let held = PrivateMessages::default();
         let person = UserId(Uuid::from_u128(9));
         let (first, second) = (message(2, 1), message(2, 1));
@@ -395,10 +418,14 @@ mod tests {
         held.hold(person, second.clone(), own(&["a"]));
         let later = now_ms() + 5;
         let mut shelf = held.shelf();
-        shelf.held.get_mut(&second.id).unwrap().files_at = later;
+        shelf.held.get_mut(&second.id).unwrap().files_kept = Kept {
+            at: later,
+            until: later + 1,
+        };
         drop(shelf);
         held.forget(second.id);
         held.forget(first.id);
-        assert_eq!(held.take_ended(now_ms())[0].uploaded_by, later);
+        let ended = &held.take_ended(now_ms())[0];
+        assert_eq!((ended.uploaded_by, ended.kept_until), (later, later + 1));
     }
 }

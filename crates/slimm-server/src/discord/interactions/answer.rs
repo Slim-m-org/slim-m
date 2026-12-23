@@ -133,7 +133,12 @@ impl<'a> Answering<'a> {
         Ok(self.view().message(changed).await?)
     }
 
-    async fn edit_private(self, id: MessageId, draft: Draft, press: bool) -> Answer<WireMessage> {
+    async fn edit_private(
+        self,
+        id: MessageId,
+        mut draft: Draft,
+        press: bool,
+    ) -> Answer<WireMessage> {
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;
         let held = before.message.attachments.iter();
@@ -142,6 +147,7 @@ impl<'a> Answering<'a> {
             describe(&mut extras, files, &draft);
         }
         let ids = files.map(|files| files.into_iter().map(|(id, _)| id).collect::<Vec<_>>());
+        draft.keep_pictures(&extras);
         let kept = match draft.embeds {
             Some(embeds) => serde_json::Value::from(embeds),
             None => self.view().native_embeds(&before)?,

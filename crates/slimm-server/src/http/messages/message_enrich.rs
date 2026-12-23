@@ -52,7 +52,7 @@ pub(crate) async fn with_reactions(
     ) = tokio::try_join!(
         state.store.code_runs_for_messages(&ids),
         state.store.calls_for_messages(&ids),
-        state.store.embeds_for_messages(&ids),
+        embeds::stored_embeds_of(state, &ids),
         state.store.webhook_usernames_for_messages(&ids),
     )?;
     // The thread unread counts need the thread channels found above; empty when no message on this page has a thread.

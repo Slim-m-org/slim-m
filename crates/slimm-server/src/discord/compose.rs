@@ -16,7 +16,7 @@ use slimm_discord::text::{
 };
 use uuid::Uuid;
 
-use super::cdn::point_at_own;
+use super::cdn::{point_as_before, point_at_own};
 use super::extras::{Extras, Named};
 use super::fault::{Answer, Fault};
 use super::view::View;
@@ -75,6 +75,14 @@ impl Draft {
             flags,
         } = self.named;
         flags && !content && !embeds && !components && self.files.is_empty() && self.keep.is_none()
+    }
+
+    /// Leaves the pictures of ours that the message already has, by the addresses it was sent with.
+    pub(crate) fn keep_pictures(&mut self, message: &Extras) {
+        if let Some(embeds) = &mut self.embeds {
+            let kept = point_as_before(&message.pictures, embeds);
+            self.extras.pictures.extend(kept);
+        }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -146,7 +154,7 @@ pub(crate) async fn draft(
     }
     if let Some(sent) = embeds {
         let (mut native, kept) = embeds::to_bodies(sent, &names);
-        point_at_own(&view.discord, &mut native).await?;
+        draft.extras.pictures = point_at_own(&view.discord, &mut native).await?;
         draft.embeds = Some(native);
         draft.extras.embeds = kept;
     }

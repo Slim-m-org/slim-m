@@ -86,3 +86,22 @@ pub(crate) fn addresses(embed: &mut Embed) -> impl Iterator<Item = &mut String> 
     let footer = embed.footer.as_mut().and_then(|f| f.icon_url.as_mut());
     pictures.chain(author).chain(footer)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_kept_by_name_is_not_told_as_an_address() {
+        let stored = |url: &str| StoredEmbed {
+            title: Some("t".to_owned()),
+            image_url: Some(url.to_owned()),
+            thumbnail_url: Some(url.to_owned()),
+            ..StoredEmbed::default()
+        };
+        let named = embed(stored("slimm-picture:stand-in/1"));
+        assert_eq!((named.image, named.thumbnail), (None, None));
+        let outside = embed(stored("https://example.org/a.png"));
+        assert!(outside.image.is_some() && outside.thumbnail.is_some());
+    }
+}

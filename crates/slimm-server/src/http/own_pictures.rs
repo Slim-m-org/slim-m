@@ -5,6 +5,7 @@
 //! outside, whether links are previewed or not. Every kind there is may be seen by each member
 //! already. A file on a message is none of them: who may see that one depends on its channel.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use axum::http::header::CACHE_CONTROL;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 use super::AppState;
 use super::error::ApiError;
 use crate::ids::{EmojiId, UserId};
+use crate::store::{Embed, Store};
 
 /// The moment is when the picture was last changed. Apps keep pictures by their token, so a new
 /// one needs a token of its own.
@@ -60,8 +62,93 @@ impl OwnPicture {
     }
 }
 
-/// The picture as it is now, or a 404 when it is gone.
+/// Names our own pictures in `embeds` as they are now, and takes out those that are gone.
+///
+/// Apps show what they kept under a token without asking again, so a message read after a change
+/// has to come with another one.
+pub(super) async fn as_they_are(
+    store: &Store,
+    embeds: impl Iterator<Item = &mut Embed>,
+) -> anyhow::Result<()> {
+    let places = embeds.flat_map(|embed| [&mut embed.image_url, &mut embed.thumbnail_url]);
+    let ours = places.filter_map(|place| Some((OwnPicture::read(place.as_deref()?)?, place)));
+    let ours: Vec<_> = ours.collect();
+    if ours.is_empty() {
+        return Ok(());
+    }
+    let now = Now::of(store, ours.iter().map(|(picture, _)| *picture)).await?;
+    for (picture, place) in ours {
+        *place = now.of_same(picture).map(|picture| picture.to_string());
+    }
+    Ok(())
+}
+
+/// What there is now of the pictures asked for.
+#[derive(Default)]
+struct Now {
+    people: HashMap<UserId, (Option<i64>, Option<i64>)>,
+    icon: Option<i64>,
+    banner: Option<i64>,
+    emoji: HashSet<EmojiId>,
+}
+
+impl Now {
+    async fn of(store: &Store, pictures: impl Iterator<Item = OwnPicture>) -> anyhow::Result<Self> {
+        let (mut people, mut space, mut emoji) = (HashSet::new(), false, false);
+        for picture in pictures {
+            match picture {
+                OwnPicture::Avatar(user, _) | OwnPicture::Banner(user, _) => {
+                    people.insert(user);
+                }
+                OwnPicture::SpaceIcon(_) | OwnPicture::SpaceBanner(_) => space = true,
+                OwnPicture::Emoji(_) => emoji = true,
+                OwnPicture::StandIn(_) => {}
+            }
+        }
+        let mut now = Self::default();
+        let people: Vec<UserId> = people.into_iter().collect();
+        for one in store.user_profiles(&people).await? {
+            let changed = (one.avatar_updated_at, one.banner_updated_at);
+            now.people.insert(one.id, changed);
+        }
+        if space {
+            let landing = store.space_landing().await?;
+            (now.icon, now.banner) = (landing.icon_updated_at, landing.banner_updated_at);
+        }
+        if emoji {
+            let all = store.list_custom_emoji().await?;
+            now.emoji = all
+                .iter()
+                .filter_map(|one| Uuid::parse_str(&one.id).ok())
+                .map(EmojiId)
+                .collect();
+        }
+        Ok(now)
+    }
+
+    /// The picture that is now where `old` was.
+    fn of_same(&self, old: OwnPicture) -> Option<OwnPicture> {
+        let person = |user| self.people.get(&user).copied().unwrap_or_default();
+        match old {
+            OwnPicture::Avatar(user, _) => person(user).0.map(|at| OwnPicture::Avatar(user, at)),
+            OwnPicture::Banner(user, _) => person(user).1.map(|at| OwnPicture::Banner(user, at)),
+            OwnPicture::SpaceIcon(_) => self.icon.map(OwnPicture::SpaceIcon),
+            OwnPicture::SpaceBanner(_) => self.banner.map(OwnPicture::SpaceBanner),
+            OwnPicture::Emoji(id) => self.emoji.contains(&id).then_some(old),
+            OwnPicture::StandIn(_) => Some(old),
+        }
+    }
+}
+
+/// The picture, or a 404 when it is gone or another took its place: an app would go on showing
+/// that one under the old token.
 pub(super) async fn serve(state: &AppState, picture: OwnPicture) -> Result<Response, ApiError> {
+    let now = Now::of(&state.store, std::iter::once(picture)).await?;
+    if now.of_same(picture) != Some(picture) {
+        return Err(ApiError::NotFound(
+            "that preview image is no longer available",
+        ));
+    }
     let mut response = match picture {
         OwnPicture::Avatar(user, _) => super::avatar_of(state, user).await?,
         OwnPicture::Banner(user, _) => super::banner_of(state, user).await?,

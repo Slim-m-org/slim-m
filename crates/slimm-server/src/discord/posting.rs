@@ -122,7 +122,7 @@ impl Bot<'_> {
         after.or_unknown(error::UNKNOWN_MESSAGE)
     }
 
-    async fn change(self, before: &Message, draft: Draft, press: Option<Uuid>) -> Answer<()> {
+    async fn change(self, before: &Message, mut draft: Draft, press: Option<Uuid>) -> Answer<()> {
         let id = MessageId(before.id);
         let held = before.attachments.iter().map(|file| file.id.as_str());
         let files = files_after((before.id, held), &draft)?;
@@ -132,6 +132,7 @@ impl Bot<'_> {
         if let Some(files) = &files {
             describe(&mut extras, files, &draft);
         }
+        draft.keep_pictures(&extras);
         extras.replace(draft.extras, draft.named);
         store
             .set_discord_extras(id, extras.write().as_deref())
