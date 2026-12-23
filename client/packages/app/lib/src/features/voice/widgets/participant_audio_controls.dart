@@ -156,7 +156,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
   bool get _screen => widget.channel == LocalAudioChannel.screen;
 
   String get _label =>
-      widget.label ?? (_screen ? 'Screen audio' : 'Volume for you');
+      widget.label ?? (_screen ? 'Stream volume' : 'Volume for you');
 
   /// The slider owns its position while it is being dragged. Reading it back
   /// from the session on every frame would make the drag depend on a round
@@ -360,7 +360,7 @@ class _ParticipantScreenAudioSectionState
           ),
         ),
         AppMenuItem(
-          label: muted ? 'Unmute screen audio' : 'Mute screen audio',
+          label: muted ? 'Unmute stream sound' : 'Mute stream sound',
           leading: muted ? AppIcons.speakerOff : AppIcons.speaker,
           selected: muted,
           onTap: () async {

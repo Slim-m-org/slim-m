@@ -22,6 +22,7 @@ import '../../channels/providers/channel_permissions.dart';
 import '../../voice/providers/member_voice_channel.dart';
 import '../providers/member_actions.dart';
 import '../providers/member_channel_access.dart';
+import '../providers/member_moderation_error.dart';
 import '../providers/member_presence.dart' show channelMembersProvider;
 import 'member_eject.dart';
 
@@ -136,15 +137,46 @@ class MemberChannelAccessSection extends ConsumerWidget {
   Future<void> _restore(BuildContext context, Channel channel) async {
     final container = ProviderScope.containerOf(context, listen: false);
     final key = (channelId: channel.id, memberId: profile.id);
+    var result = ChannelAccessRestore.restored;
     final ok = await guard(
       whatFailed: 'give ${profile.displayName} access to #${channel.name} back',
-      action: () => container
-          .read(memberActionsProvider)
-          .restoreChannelAccess(key, isVoice: channel.hostsCall),
+      action: () async {
+        result = await container
+            .read(memberActionsProvider)
+            .restoreChannelAccess(
+              profile,
+              channel.id,
+              isVoice: channel.hostsCall,
+              roles: container.read(rolesProvider).valueOrNull,
+              viewerPermissions: container.read(
+                myChannelPermissionsProvider(channel.id),
+              ),
+            );
+      },
     );
     if (!ok) return;
     container.invalidate(memberAccessRemovedProvider(key));
     container.invalidate(channelMembersProvider(channel.id));
+    final problem = _restoreProblem(result, channel);
+    if (problem == null) return;
+    // The app-level host shows it, so the card gets out of its way.
+    onDone();
+    container.read(memberModerationErrorProvider.notifier).state = problem;
+  }
+
+  String? _restoreProblem(ChannelAccessRestore result, Channel channel) {
+    final name = profile.displayName;
+    final still = '$name still has no access to #${channel.name}.';
+    final reach = channel.hostsCall ? 'see and join' : 'see';
+    return switch (result) {
+      ChannelAccessRestore.restored => null,
+      ChannelAccessRestore.viewerCannotGrant =>
+        '$still Only somebody who can $reach it can give it back.',
+      ChannelAccessRestore.rolesUnknown =>
+        '$still Only somebody who manages roles can give it back.',
+      ChannelAccessRestore.stillHidden =>
+        '$still Check what their roles or their bot approval allow.',
+    };
   }
 
   Widget _removeRow(BuildContext context, WidgetRef ref, Channel channel) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The people under a voice channel in the rail open their member card and a
-/// menu without the viewer joining the call (owner backlog 221).
+/// menu without the viewer joining the call (owner backlog 221); volume and mute need the call.
 library;
 
 import 'package:flutter/services.dart';
@@ -18,6 +18,7 @@ import 'package:slimm_app/src/features/channels/widgets/rail_voice_participants.
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import '../../support/fake_api.dart';
 import '../../support/menu_gestures.dart';
 import '../voice/voice_controller_harness.dart' show FakeSession;
@@ -65,6 +66,13 @@ Future<void> _pump(
         membersProvider.overrideWith((ref) async => [_bobProfile]),
         myPermissionsProvider.overrideWithValue(permissions),
         liveEventsProvider.overrideWithValue(const Stream.empty()),
+        // Per-person audio is offered only for the call this device is in.
+        voiceFlagsProvider.overrideWithValue(
+          const VoiceFlags(
+            channelId: 'voice-1',
+            state: VoiceSessionState.connected,
+          ),
+        ),
         voiceControllerProvider.overrideWith(
           (ref) => VoiceController(ref, session: FakeSession()),
         ),

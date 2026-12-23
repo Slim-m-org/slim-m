@@ -58,6 +58,15 @@ class ScreenAudioSession extends FakeSession {
   bool hasScreenAudio(String identity) => true;
 }
 
+/// The base role of an open Space: everybody sees and joins.
+const everyoneRole = api.Role(
+  id: 'role-everyone',
+  name: 'everyone',
+  permissions: Perm.viewChannel | Perm.connect,
+  isEveryone: true,
+  createdAt: 0,
+);
+
 data.Channel voiceChannel() => const data.Channel(
   id: voiceId,
   name: 'voice',
@@ -90,6 +99,9 @@ class MemberCardRig {
     api.Me? me,
     this.overwrite,
     this.listed = true,
+    this.roles = const [everyoneRole],
+    this.roleOverwrites = const [],
+    this.seenByServer = true,
   }) : session = ScreenAudioSession() {
     container = ProviderContainer(
       overrides: [
@@ -98,7 +110,7 @@ class MemberCardRig {
         myPermissionsProvider.overrideWithValue(permissions),
         syncControllerProvider.overrideWith(NoopSyncController.new),
         membersProvider.overrideWith((ref) async => [member]),
-        rolesProvider.overrideWith((ref) async => const <api.Role>[]),
+        rolesProvider.overrideWith((ref) async => roles),
         visibleVoiceChannelsProvider.overrideWith(
           (ref) => Stream.value([voiceChannel()]),
         ),
@@ -135,6 +147,14 @@ class MemberCardRig {
   /// The member's own overwrite on the voice channel, as allow and deny bits.
   final ({int allow, int deny})? overwrite;
 
+  final List<api.Role> roles;
+
+  /// Role overwrites on the voice channel, `@everyone`'s among them.
+  final List<({String id, int allow, int deny})> roleOverwrites;
+
+  /// Whether the server lists the member in the channel once access is given back.
+  final bool seenByServer;
+
   final ScreenAudioSession session;
   late final ProviderContainer container;
   final List<String> requests = [];
@@ -159,6 +179,8 @@ class MemberCardRig {
     } else if (path == '/channels/$voiceId/overwrites') {
       body = {
         'overwrites': [
+          for (final o in roleOverwrites)
+            {'kind': 'role', 'id': o.id, 'allow': o.allow, 'deny': o.deny},
           if (overwrite case final o?)
             {
               'kind': 'member',
@@ -168,6 +190,16 @@ class MemberCardRig {
             },
         ],
       };
+    } else if (path == '/members') {
+      body = [
+        if (seenByServer && !request.url.queryParameters.containsKey('after'))
+          {
+            'id': member.id,
+            'username': member.username,
+            'display_name': member.displayName,
+            'created_at': 0,
+          },
+      ];
     } else if (path.endsWith('/note')) {
       body = {'body': null, 'updated_at': null};
     }

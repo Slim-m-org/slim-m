@@ -107,10 +107,20 @@ class MemberActions {
     required bool isVoice,
   }) => denyMemberChannel(_api, key, isVoice: isVoice);
 
-  Future<void> restoreChannelAccess(
-    ChannelMember key, {
+  Future<ChannelAccessRestore> restoreChannelAccess(
+    UserProfile member,
+    String channelId, {
     required bool isVoice,
-  }) => restoreMemberChannel(_api, key, isVoice: isVoice);
+    required List<Role>? roles,
+    required int viewerPermissions,
+  }) => restoreMemberChannel(
+    _api,
+    member,
+    channelId,
+    isVoice: isVoice,
+    roles: roles,
+    viewerPermissions: viewerPermissions,
+  );
 
   Future<void> kickVoiceParticipant(String channelId, String userId) =>
       _api.kickVoiceParticipant(channelId, userId);
