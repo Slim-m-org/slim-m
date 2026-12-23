@@ -2737,7 +2737,8 @@ paths:
               description: Seconds until another request is accepted.
               schema:
                 type: integer
-                format: int64
+                format: int32
+                minimum: 1
           content:
             text/html:
               schema:
@@ -2787,7 +2788,8 @@ paths:
               description: Seconds until another request is accepted.
               schema:
                 type: integer
-                format: int64
+                format: int32
+                minimum: 1
           content:
             text/html:
               schema:

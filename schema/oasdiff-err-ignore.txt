@@ -62,3 +62,4 @@ POST /auth/login the response property `refresh_token` became optional for the s
 POST /auth/refresh the response property `refresh_token` became optional for the status `200`
 POST /auth/register the response property `refresh_token` became optional for the status `200`
 POST /auth/totp/verify the response property `refresh_token` became optional for the status `200`
+GET /invite/{code} removed the media type `application/json` for the response with the status `429`
