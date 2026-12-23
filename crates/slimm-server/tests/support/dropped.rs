@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use slimm_server::hub::Event;
 use tokio::sync::broadcast::Receiver;
+use tokio::time::Instant;
 
 /// Polls `request` one step at a time and drops it at its first wait once `committed` holds.
 ///
@@ -27,11 +28,28 @@ where
     }
 }
 
-/// How many events `matches` accepts before the hub goes quiet, looking inside the sequence stamp.
-pub async fn count_events(events: &mut Receiver<Event>, matches: impl Fn(&Event) -> bool) -> usize {
+/// How long an announcement may take; only a missing one costs it.
+const TOLD_WITHIN: Duration = Duration::from_secs(30);
+
+/// How many events `matches` accepts, looking inside the sequence stamp.
+///
+/// The work may still be finishing on a task of its own, so this waits for the `expected` ones and
+/// only then takes a quiet hub as the end.
+pub async fn count_events(
+    events: &mut Receiver<Event>,
+    expected: usize,
+    matches: impl Fn(&Event) -> bool,
+) -> usize {
     let mut seen = 0;
-    while let Ok(Ok(event)) = tokio::time::timeout(Duration::from_millis(500), events.recv()).await
-    {
+    let told_by = Instant::now() + TOLD_WITHIN;
+    loop {
+        let until = match seen < expected {
+            true => told_by,
+            false => Instant::now() + Duration::from_millis(500),
+        };
+        let Ok(Ok(event)) = tokio::time::timeout_at(until, events.recv()).await else {
+            return seen;
+        };
         let inner = match &event {
             Event::Stamped { event, .. } => event,
             other => other,
@@ -40,5 +58,4 @@ pub async fn count_events(events: &mut Receiver<Event>, matches: impl Fn(&Event)
             seen += 1;
         }
     }
-    seen
 }

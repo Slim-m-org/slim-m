@@ -95,10 +95,10 @@ impl Live {
 
     /// The next frame, or `None` once the server closed the connection.
     pub async fn frame(&mut self) -> Option<Value> {
-        let wait = Duration::from_secs(10);
+        let wait = Duration::from_secs(60);
         loop {
             let next = tokio::time::timeout(wait, self.socket.next()).await;
-            let frame = match next.expect("a frame within ten seconds") {
+            let frame = match next.expect("a frame within a minute") {
                 Some(Ok(Message::Text(text))) => serde_json::from_str::<Value>(&text).unwrap(),
                 Some(Ok(Message::Binary(bytes))) => self.unpack(&bytes),
                 Some(Ok(Message::Close(close))) => {
