@@ -120,13 +120,6 @@ pub(crate) async fn farewell_calls(
     )
     .await;
 
-    c.get(
-        "getMemberHiddenChannels",
-        &format!("/members/{erin_id}/hidden-channels"),
-        root,
-    )
-    .await;
-
     bulk_member_calls(c, root, &erin_id).await;
 
     member_account::nickname_calls(c, root, &erin_id).await;
