@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE webhooks SET token_hash = ?, token_issued_by = ? WHERE id = ?\n               RETURNING user_id AS \"user_id!: UserId\"",
+  "query": "UPDATE webhooks SET token_hash = ?, token_issued_by = ?, token_issued_at = ?\n               WHERE id = ?\n               RETURNING user_id AS \"user_id!: UserId\"",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       false
     ]
   },
-  "hash": "ce16b88125b1fe409f75b5b4c958705ff809b8d31f38be28e7c5be25303604c8"
+  "hash": "cf6818a655569dfdeceb6bfc1fc7a42af7b7d68f32fc0ab4866c6de1b1e13661"
 }
