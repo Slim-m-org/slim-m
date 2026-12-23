@@ -21,6 +21,7 @@ import '../../../../widgets/run_guarded.dart';
 import '../../providers/secret_reveal.dart';
 import '../../widgets/admin_token_password.dart';
 import '../../widgets/settings_section_header.dart';
+import 'bot_look_sheet.dart';
 import 'bot_permissions_sheet.dart';
 import 'bot_prefix_sheet.dart';
 import 'bot_row_line.dart';
@@ -133,6 +134,14 @@ class _BotRowState extends ConsumerState<BotRow>
             unawaited(showBotPrefixSheet(context, bot));
           },
         ),
+      AppMenuItem(
+        label: 'Picture and banner',
+        leading: AppIcons.image,
+        onTap: () {
+          close();
+          unawaited(showBotLookSheet(context, bot));
+        },
+      ),
       AppMenuItem(
         label: 'Re-issue token',
         leading: AppIcons.resetCode,

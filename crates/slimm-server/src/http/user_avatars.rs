@@ -42,6 +42,15 @@ pub(super) async fn upload_avatar(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
+    store_avatar(&state, ctx.user_id, &body).await
+}
+
+/// The checks and the write behind every avatar upload, whoever it is for.
+pub(super) async fn store_avatar(
+    state: &AppState,
+    target: UserId,
+    body: &[u8],
+) -> Result<Json<UserDto>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
     }
@@ -49,7 +58,7 @@ pub(super) async fn upload_avatar(
         return Err(ApiError::BadRequest("avatar is too large"));
     }
     super::still_picture::require_still_picture(
-        &body,
+        body,
         &super::still_picture::Refusals {
             unsupported: "unsupported avatar type",
             animated: "avatar must be a still image",
@@ -57,7 +66,7 @@ pub(super) async fn upload_avatar(
         },
     )?;
 
-    let user_id = ctx.user_id.to_string();
+    let user_id = target.to_string();
     let body = media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?;
     let _guard = state.media.profile_guard().await;
     state
@@ -71,11 +80,11 @@ pub(super) async fn upload_avatar(
 
     let user = state
         .store
-        .set_avatar_updated(ctx.user_id)
+        .set_avatar_updated(target)
         .await?
         .ok_or(ApiError::Unauthorized)?;
     // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
-    state.hub.publish(Event::ProfileChanged(ctx.user_id));
+    state.hub.publish(Event::ProfileChanged(target));
     Ok(Json(to_dto(&state.store, user).await?))
 }
 
@@ -86,19 +95,27 @@ pub(super) async fn delete_avatar(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::ProfileEdit)?;
+    remove_avatar(&state, ctx.user_id).await
+}
+
+/// The removal behind every avatar delete, whoever it is for.
+pub(super) async fn remove_avatar(
+    state: &AppState,
+    target: UserId,
+) -> Result<StatusCode, ApiError> {
     let _guard = state.media.profile_guard().await;
     let had_avatar = state
         .store
-        .user_profile(ctx.user_id)
+        .user_profile(target)
         .await?
         .is_some_and(|user| user.avatar_updated_at.is_some());
-    state.store.clear_avatar(ctx.user_id).await?;
-    if let Err(err) = state.media.delete_avatar(&ctx.user_id.to_string()).await {
+    state.store.clear_avatar(target).await?;
+    if let Err(err) = state.media.delete_avatar(&target.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared avatar file");
     }
     // Only when a picture was there: clearing nothing changes nothing for anyone to refetch.
     if had_avatar {
-        state.hub.publish(Event::ProfileChanged(ctx.user_id));
+        state.hub.publish(Event::ProfileChanged(target));
     }
     Ok(StatusCode::NO_CONTENT)
 }

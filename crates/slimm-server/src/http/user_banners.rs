@@ -26,25 +26,31 @@ pub(super) async fn upload_banner(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
+    store_banner(&state, ctx.user_id, &body).await
+}
+
+/// The checks and the write behind every banner upload, whoever it is for.
+pub(super) async fn store_banner(
+    state: &AppState,
+    target: UserId,
+    body: &[u8],
+) -> Result<Json<UserDto>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("banner is empty"));
     }
     if body.len() as u64 > AVATAR_MAX_BYTES {
         return Err(ApiError::BadRequest("banner is too large"));
     }
-    media::check_image(
-        &body,
-        Motion::AnimatedAllowed,
-        media::MAX_PROFILE_IMAGE_SIDE,
-    )
-    .map_err(|problem| {
-        ApiError::BadRequest(match problem {
-            ImageProblem::Unsupported | ImageProblem::Animated => "unsupported banner type",
-            ImageProblem::TooLarge => "banner must be at most 4096 pixels on a side",
-        })
-    })?;
+    media::check_image(body, Motion::AnimatedAllowed, media::MAX_PROFILE_IMAGE_SIDE).map_err(
+        |problem| {
+            ApiError::BadRequest(match problem {
+                ImageProblem::Unsupported | ImageProblem::Animated => "unsupported banner type",
+                ImageProblem::TooLarge => "banner must be at most 4096 pixels on a side",
+            })
+        },
+    )?;
 
-    let user_id = ctx.user_id.to_string();
+    let user_id = target.to_string();
     let body = media::fit_profile_image(body.to_vec(), media::BANNER_SIDE).await?;
     let _guard = state.media.profile_guard().await;
     state
@@ -57,10 +63,10 @@ pub(super) async fn upload_banner(
         })?;
     let user = state
         .store
-        .set_banner_updated(ctx.user_id)
+        .set_banner_updated(target)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    state.hub.publish(Event::ProfileChanged(ctx.user_id));
+    state.hub.publish(Event::ProfileChanged(target));
     Ok(Json(to_dto(&state.store, user).await?))
 }
 
@@ -71,22 +77,26 @@ pub(super) async fn delete_banner(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::ProfileEdit)?;
+    remove_banner(&state, ctx.user_id).await
+}
+
+/// The removal behind every banner delete, whoever it is for.
+pub(super) async fn remove_banner(
+    state: &AppState,
+    target: UserId,
+) -> Result<StatusCode, ApiError> {
     let _guard = state.media.profile_guard().await;
     let had_banner = state
         .store
-        .user_profile(ctx.user_id)
+        .user_profile(target)
         .await?
         .is_some_and(|user| user.banner_updated_at.is_some());
-    state.store.clear_banner(ctx.user_id).await?;
-    if let Err(err) = state
-        .media
-        .delete_user_banner(&ctx.user_id.to_string())
-        .await
-    {
+    state.store.clear_banner(target).await?;
+    if let Err(err) = state.media.delete_user_banner(&target.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared banner file");
     }
     if had_banner {
-        state.hub.publish(Event::ProfileChanged(ctx.user_id));
+        state.hub.publish(Event::ProfileChanged(target));
     }
     Ok(StatusCode::NO_CONTENT)
 }

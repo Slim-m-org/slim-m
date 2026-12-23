@@ -31,6 +31,7 @@ mod attachment_voice;
 mod attachments;
 mod auth;
 mod bot_commands;
+mod bot_look;
 mod bot_ui;
 mod bots;
 pub mod build_id;
@@ -381,6 +382,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(read_states::routes())
         .merge(threads::routes())
         .merge(bots::routes())
+        .merge(bot_look::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
         .merge(ephemeral_messages::routes())
