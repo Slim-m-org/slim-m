@@ -205,7 +205,8 @@ mod tests {
             sent
         });
         let answer = reqwest::get(address).await.unwrap();
-        assert_eq!(super::body_of(answer, 1 << 20).await.unwrap(), None);
+        let body = super::body_of(answer, 1 << 20).await.unwrap();
+        assert!(body.is_none(), "it read {:?} bytes", body.map(|b| b.len()));
         let sent = endless.await.unwrap();
         // What the two sockets hold is sent as well.
         assert!(sent < 64 << 20, "{sent}");
