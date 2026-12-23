@@ -25,7 +25,7 @@ use crate::discord::channel_extras::{ChannelExtras, ThreadExtra, plain_name};
 use crate::discord::compose::{Draft, draft, read, read_json};
 use crate::discord::extras::SentText;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
-use crate::discord::native::Refusal;
+use crate::discord::native::{Native, Refusal};
 use crate::ids::{ChannelId, MessageId};
 use crate::ratelimit::Class;
 use crate::store::Channel;
@@ -161,7 +161,7 @@ async fn from_message(
         return Err(error::HAS_THREAD.into());
     }
     let extra = wanted.extra(&caller, name, "");
-    let thread = open(&caller, (channel.id, message), extra).await?;
+    let thread = open(&caller, &caller.native, (channel.id, message), extra).await?;
     settle(&caller, thread).await?;
     Ok((StatusCode::CREATED, Json(made(&caller, thread).await?)))
 }
@@ -183,9 +183,11 @@ fn not_opened(refusal: Refusal) -> Fault {
     }
 }
 
-/// Opens the native thread on a message of the channel.
+/// Opens the native thread on a message of the channel. `native` is a free one after the message
+/// was sent and paid for, for a second charge that is refused has the library send it again.
 async fn open(
     caller: &Caller,
+    native: &Native,
     (channel, message): (ChannelId, MessageId),
     extra: ThreadExtra,
 ) -> Answer<ChannelId> {
@@ -204,7 +206,7 @@ async fn open(
         .set_discord_channel_extras(key, kept.as_deref())
         .await?;
     let path = format!("/channels/{channel}/messages/{message}/thread");
-    let opened = caller.native.post::<Opened>(&path, &json!({})).await;
+    let opened = native.post::<Opened>(&path, &json!({})).await;
     match opened {
         Ok(opened) => Ok(ChannelId(opened.id)),
         Err(refusal) => {
@@ -241,7 +243,13 @@ async fn create(
         let draft = titled(&caller, channel.id, &name, (body, files)).await?;
         let sent = caller.bot().send(channel.id, draft, None).await?;
         let place = (channel.id, MessageId(sent.id));
-        let thread = open(&caller, place, wanted.extra(&caller, &name, "")).await?;
+        let thread = open(
+            &caller,
+            &caller.native.lookup(),
+            place,
+            wanted.extra(&caller, &name, ""),
+        )
+        .await?;
         settle(&caller, thread).await?;
         let mut shown = serde_json::to_value(made(&caller, thread).await?).unwrap_or_default();
         shown["message"] = json!(caller.view.message(sent).await?);
@@ -258,7 +266,13 @@ async fn create(
             let draft = draft(&caller.view, channel.id, body, Vec::new()).await?;
             let sent = caller.bot().send(channel.id, draft, None).await?;
             let place = (channel.id, MessageId(sent.id));
-            let thread = open(&caller, place, wanted.extra(&caller, &name, "")).await?;
+            let thread = open(
+                &caller,
+                &caller.native.lookup(),
+                place,
+                wanted.extra(&caller, &name, ""),
+            )
+            .await?;
             settle(&caller, thread).await?;
             thread
         }

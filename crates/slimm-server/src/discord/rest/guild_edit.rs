@@ -22,6 +22,7 @@ use crate::discord::Discord;
 use crate::discord::channel_extras::plain_name;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, Fault};
+use crate::discord::native::Native;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -151,37 +152,40 @@ async fn edit(caller: Caller, At(id): At<Snowflake>, request: Request) -> Answer
     let settings = settings(&caller, &wanted, &now).await?;
     let afk = afk(&caller, &wanted).await?;
 
-    let native = &caller.native;
-    // The native route takes no empty change, and what changes nothing is paid for as well.
-    match settings.as_object().is_none_or(Map::is_empty) {
-        true => caller.charge(Class::Write)?,
-        false => {
-            let path = "/space/settings";
-            native.done(Method::PATCH, path, Some(&settings)).await?;
-        }
+    // Paid for once and first: see "One path" in docs/discord-compat/design.md.
+    let is_upload = [&icon, &banner]
+        .into_iter()
+        .any(|one| matches!(one, Some(Picture::New(_))));
+    caller.charge(if is_upload {
+        Class::Upload
+    } else {
+        Class::Write
+    })?;
+    let native = &caller.native.lookup();
+    // The native route takes no empty change.
+    if settings.as_object().is_some_and(|all| !all.is_empty()) {
+        let path = "/space/settings";
+        native.done(Method::PATCH, path, Some(&settings)).await?;
     }
     if let Some(afk) = afk {
         native.done(Method::PATCH, "/space/afk", Some(&afk)).await?;
     }
     for (path, picture) in [("/space/icon", icon), ("/space/banner", banner)] {
-        put_up(&caller, path, picture).await?;
+        put_up(native, path, picture).await?;
     }
     Ok(Json(caller.look_again().guild().await?))
 }
 
-async fn put_up(caller: &Caller, path: &str, picture: Option<Picture>) -> Answer<()> {
+async fn put_up(native: &Native, path: &str, picture: Option<Picture>) -> Answer<()> {
     match picture {
         None => {}
         Some(Picture::Gone) => {
-            caller
-                .native
-                .done(Method::DELETE, path, None::<&()>)
-                .await?;
+            native.done(Method::DELETE, path, None::<&()>).await?;
         }
         Some(Picture::New(bytes)) => {
             let request = Request::post(path).body(Body::from(bytes));
             let request = request.map_err(|error| Fault::Broken(error.into()))?;
-            caller.native.raw(request).await?;
+            native.raw(request).await?;
         }
     }
     Ok(())

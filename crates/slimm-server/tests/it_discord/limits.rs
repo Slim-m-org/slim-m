@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
+use slimm_server::permissions::Permissions;
 use slimm_server::ratelimit::{Class, RateLimiter};
 
 use super::interactions::stage_in;
@@ -212,6 +213,34 @@ async fn one_interaction_takes_only_so_many_answers() {
         (429, &json!(false))
     );
     assert_eq!(stage.answer(&second, json!({"type": 5})).await.status, 200);
+}
+
+/// A library repeats a refused call once a single one is allowed again, so a call that needs two
+/// would never get through, and what its first part does would be done every time.
+#[tokio::test]
+async fn a_call_of_several_native_steps_takes_the_last_one_left() {
+    let (world, limiter, key) = limited("one-left").await;
+    world
+        .give_everyone(PLAIN | Permissions::MANAGE_SERVER.bits())
+        .await;
+    let guild = format!("/guilds/{}", world.guild);
+    leave(&limiter, Class::Write, &key, 1.0);
+    let change = json!({"name": "Renamed", "icon": null, "banner": null, "afk_channel_id": null});
+    let reply = world.call("PATCH", &guild, change).await;
+    assert_eq!(
+        (reply.status.as_u16(), &reply.body["name"]),
+        (200, &json!("Renamed"))
+    );
+    let messages = format!("/channels/{}/messages", world.general);
+    let before = world.get(&messages).await.as_array().unwrap().len();
+    leave(&limiter, Class::Write, &key, 1.0);
+    let path = format!("/channels/{}/threads", world.general);
+    let reply = world
+        .call("POST", &path, json!({"name": "Talk", "type": 11}))
+        .await;
+    assert_eq!(reply.status, 201);
+    let after = world.get(&messages).await.as_array().unwrap().len();
+    assert_eq!(after, before + 1);
 }
 
 #[tokio::test]
