@@ -85,6 +85,7 @@ async fn start(
         by: ctx.user_id,
         invitable: req.invitable,
     };
+    let in_order = state.hub.channel_news().await;
     let made = match state.store.start_private_thread(new).await {
         Ok(made) => made,
         Err(PrivateThreadError::NoPlace) => {
@@ -100,14 +101,10 @@ async fn start(
     if made.fresh {
         let channel = Arc::new(made.channel.clone());
         state.hub.publish(Event::ChannelCreated(channel, true));
-    } else if !holds(
-        &state,
-        ctx.user_id,
-        made.channel.id,
-        Permissions::VIEW_CHANNEL,
-    )
-    .await?
-    {
+    }
+    drop(in_order);
+    let reader = (ctx.user_id, made.channel.id);
+    if !made.fresh && !holds(&state, reader.0, reader.1, Permissions::VIEW_CHANNEL).await? {
         // Taken out of it since, so what it is called now is no longer theirs to read.
         return Err(ApiError::Forbidden);
     }
