@@ -302,7 +302,8 @@ Every operation Discord's published description offers to a bot token, and what 
 - **The webhooks in the audit log** are those that still exist, without a token, and only for a bot that may manage the server. A deleted webhook keeps its number in the log and in its messages.
 - **Cleared reactions** are in no log, on Discord as here. The bot's own log has to say who asked for it.
 - **GUILD_AUDIT_LOG_ENTRY_CREATE** comes up to a second after the act.
-- **An entry about a channel the bot cannot see** has `0` as the channel's id.
+- **A channel the bot cannot see in the audit log.** Where an entry says in which channel a message was, or where somebody was moved to, it says `0`.
+  An entry about the channel itself carries the channel's number, without its name or fields.
 - **Voice regions.** There is one, the server itself.
 
 ## What "not planned" means

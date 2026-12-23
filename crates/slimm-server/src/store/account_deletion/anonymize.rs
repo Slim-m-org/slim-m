@@ -50,6 +50,13 @@ pub(super) async fn anonymize_authored_content(
         "UPDATE moderation_audit_log SET actor_id = NULL WHERE actor_id = ?",
         user_id
     );
+    // A new nickname is kept as the line's reason, and it names the person.
+    exec!(
+        tx,
+        "UPDATE moderation_audit_log SET reason = NULL
+         WHERE subject_id = ? AND action = 'nickname_set'",
+        user_id
+    );
     exec!(
         tx,
         "UPDATE admin_audit_log SET actor_id = NULL WHERE actor_id = ?",

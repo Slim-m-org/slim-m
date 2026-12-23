@@ -271,7 +271,13 @@ impl View {
                 let until = json!(until(line.until));
                 told.changes = vec![Change::from("communication_disabled_until", until)];
             }
-            "nickname_set" => told.changes = vec![Change::to("nick", json!(line.reason))],
+            // The name is gone once its account is.
+            "nickname_set" => {
+                told.changes = vec![match line.reason {
+                    Some(name) => Change::to("nick", json!(name)),
+                    None => Change::of("nick"),
+                }];
+            }
             "nickname_clear" => told.changes = vec![Change::of("nick")],
             "voice_silence" => {
                 let words = line.reason.unwrap_or_default();

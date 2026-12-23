@@ -2,9 +2,13 @@
 //! A bot that leaves, and the answers for what slim-m has no counterpart for.
 
 use serde_json::{Value, json};
+use slimm_server::ratelimit::{Class, RateLimiter};
+use uuid::Uuid;
 
-use super::socket::{EVERYTHING, Live};
-use super::support::app::call;
+use super::interactions::{Stage, button, stage};
+use super::limits::leave as leave_budget;
+use super::socket::{EVERYTHING, Live, listen};
+use super::support::app::{TestApp, call};
 use super::world::{PLAIN, World, make_bot};
 
 #[tokio::test]
@@ -74,4 +78,86 @@ async fn a_bot_sees_its_own_application_only() {
         .await;
     let regions = world.get("/voice/regions").await;
     assert_eq!(regions[0]["optimal"], true);
+}
+
+/// A leaving the server refuses has not happened, so nothing says that it did.
+#[tokio::test]
+async fn a_bot_that_may_not_leave_yet_is_not_told_that_it_left() {
+    let limiter = RateLimiter::new();
+    let shared = limiter.clone();
+    let app = TestApp::start_with("discord-leave-later", |state| state.limiter(shared)).await;
+    let world = World::in_app(app, PLAIN).await;
+    let mut live = Live::start(&world, EVERYTHING).await;
+    let key = format!("u:{}", world.bot_uuid);
+    leave_budget(&limiter, Class::Write, &key, 0.0);
+    let path = format!("/users/@me/guilds/{}", world.guild);
+    let left = world.call("DELETE", &path, Value::Null).await;
+    assert_eq!(left.status.as_u16(), 429);
+    let still = world.call("GET", "/users/@me", Value::Null).await;
+    assert_eq!(still.status.as_u16(), 200);
+    assert!(!live.until_quiet().await.iter().any(|n| n == "GUILD_DELETE"));
+    // Nor does the owner turning it off later count as its own leaving.
+    let revoke = format!("/bots/{}/revoke", world.bot_uuid);
+    let admin = world.app.admin.token.clone();
+    let (status, _) = world.app.call("POST", &revoke, &admin, None).await;
+    assert!(status.is_success());
+    while let Some(frame) = live.frame().await {
+        assert_ne!(frame["t"], "GUILD_DELETE");
+    }
+}
+
+#[tokio::test]
+async fn only_the_leaving_bot_is_told_that_it_left() {
+    let world = World::start("leave-alone").await;
+    let (other, _) = make_bot(&world.app, "other", PLAIN).await;
+    let mut stays = Live::open(listen(&world).await, "").await;
+    stays.identify(&other, EVERYTHING).await;
+    stays.next("GUILD_CREATE").await;
+    let mut goes = [
+        Live::start(&world, EVERYTHING).await,
+        Live::start(&world, EVERYTHING).await,
+    ];
+    let path = format!("/users/@me/guilds/{}", world.guild);
+    world.ok("DELETE", &path, Value::Null).await;
+    for one in &mut goes {
+        one.next("GUILD_DELETE").await;
+        while one.frame().await.is_some() {}
+        assert_eq!(one.closed, Some(4004));
+    }
+    let names = stays.until_quiet().await;
+    assert!(!names.iter().any(|n| n == "GUILD_DELETE"), "{names:?}");
+    assert_eq!(stays.closed, None);
+}
+
+#[tokio::test]
+async fn nothing_of_a_bot_that_left_can_still_be_used() {
+    let command = json!({"name": "roll", "description": "x"});
+    let mut stage = stage("leave-nothing", command).await;
+    let run = stage.run(json!([]), None).await;
+    let hook = stage.webhook(&run);
+    let answer = json!({"type": 4, "data": {"content": "hi", "components": [button("b")]}});
+    assert!(stage.answer(&run, answer).await.status.is_success());
+    let Stage { world, .. } = stage;
+    let list = format!("/channels/{}/messages?limit=50", world.general_uuid);
+    let shown = world.member_reads(&list).await;
+    let mut shown = shown.as_array().unwrap().iter();
+    let message = shown.find(|one| one["content"] == "hi").unwrap()["id"].clone();
+    let path = format!("/users/@me/guilds/{}", world.guild);
+    world.ok("DELETE", &path, Value::Null).await;
+
+    for list in ["app-commands", "bot-commands"] {
+        let path = format!("/channels/{}/{list}", world.general_uuid);
+        assert_eq!(world.member_reads(&path).await, json!([]), "{list}");
+    }
+    let press = format!(
+        "/channels/{}/messages/{}/interactions",
+        world.general_uuid,
+        message.as_str().unwrap()
+    );
+    let body = json!({"id": Uuid::now_v7(), "custom_id": "b"});
+    let member = world.app.member.token.clone();
+    let (status, _) = world.app.call("POST", &press, &member, Some(body)).await;
+    assert!(!status.is_success(), "{status}");
+    let reply = world.call("POST", &hook, json!({"content": "ghost"})).await;
+    assert!(!reply.status.is_success(), "{}", reply.body);
 }
