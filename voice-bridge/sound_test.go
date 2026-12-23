@@ -239,3 +239,48 @@ func TestOnlyAWholeQuestionIsOne(t *testing.T) {
 		}
 	}
 }
+
+// A voice that is still published after a short mute goes on in the same track, where LiveKit drops
+// whatever is older than the newest packet.
+func TestAfterAMuteTheSameTrackGoesOn(t *testing.T) {
+	for name, after := range map[string]struct {
+		filled bool
+		time   uint32
+	}{
+		"silence is first":         {true, 12 * frame},
+		"the bot is first":         {false, 12 * frame},
+		"the bot's clock began":    {false, 0},
+		"silence, then a new time": {true, 1 << 31},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var sent frames
+			var mouth Mouth
+			mouth.into(&sent)
+			say := func(seq, time uint32) {
+				mouth.say(Heard{Seq: uint16(seq), Time: time, Payload: []byte("\x78a loud word")})
+			}
+			mouth.fill(time.Now().Add(-time.Hour))
+			for i := range uint32(10) {
+				say(i, i*frame)
+			}
+			mouth.into(nil)
+			say(10, 10*frame)
+			mouth.into(&sent)
+			if after.filled {
+				mouth.fill(time.Now().Add(time.Second))
+			}
+			for i := range uint32(3) {
+				say(12+i, after.time+i*frame)
+			}
+			if len(sent) < 14 {
+				t.Fatalf("only %d packets", len(sent))
+			}
+			for i := 1; i < len(sent); i++ {
+				step := int32(sent[i].Timestamp - sent[i-1].Timestamp)
+				if step <= 0 || sent[i].SequenceNumber != sent[i-1].SequenceNumber+1 {
+					t.Fatalf("packet %d: number %d after %d, time %+d", i, sent[i].SequenceNumber, sent[i-1].SequenceNumber, step)
+				}
+			}
+		})
+	}
+}
