@@ -44,8 +44,6 @@ type live struct {
 	room   *lksdk.Room
 	// stall holds publishing up for a moment, in which LiveKit can take the right.
 	stall atomic.Bool
-	// linger holds back that something was published, while LiveKit can take it again.
-	linger atomic.Bool
 	// mics counts the microphones of the bot that the person sees.
 	mics func() int
 	// The packets that reached the bot and the person.
@@ -62,13 +60,7 @@ func (s stalled) publish() (voice, error) {
 	if s.live.stall.Load() {
 		time.Sleep(100 * time.Millisecond)
 	}
-	made, err := s.hall.publish()
-	if s.live.linger.CompareAndSwap(true, false) {
-		s.live.may(false)
-		s.live.may(true)
-		time.Sleep(200 * time.Millisecond)
-	}
-	return made, err
+	return s.hall.publish()
 }
 
 // may gives the bot its right in LiveKit, or takes it, as the server does.
@@ -232,18 +224,32 @@ func TestLiveFullReconnect(t *testing.T) {
 	l.flows("with one microphone")
 }
 
-func TestLiveDroppedBeforePublishingReturns(t *testing.T) {
+// LiveKit gives no answer to publishing if the right went at that moment, and the SDK waits 10 s.
+func TestLiveRightGoesWhilePublishing(t *testing.T) {
 	l := newLive(t)
 	l.order(map[string]any{"op": "rights", "speak": false})
 	time.Sleep(700 * time.Millisecond)
-	l.linger.Store(true)
+	l.stall.Store(true)
 	l.order(map[string]any{"op": "rights", "speak": true})
-	eventually(t, "nothing was published", func() bool { return !l.linger.Load() })
-	l.flows("after the right went unseen")
+	time.Sleep(20 * time.Millisecond)
+	l.may(false)
+	time.Sleep(300 * time.Millisecond)
+	l.stall.Store(false)
+	l.may(true)
+	at, before := time.Now(), l.person.Load()
+	for l.person.Load() < before+20 {
+		if time.Since(at) > 6*time.Second {
+			t.Fatal("silent for more than 6 s after the right came back")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Logf("heard again after %v", time.Since(at).Round(time.Millisecond))
 }
 
-// The SDK waits 10 s for an answer to publishing, and LiveKit gives none if the right went meanwhile.
-const silentForGood = 20 * time.Second
+const (
+	tooLate       = 5 * time.Second
+	silentForGood = 20 * time.Second
+)
 
 type storm struct {
 	mu                   sync.Mutex
@@ -269,8 +275,8 @@ func TestLiveStorm(t *testing.T) {
 			})
 		}
 	})
-	t.Logf("%d rounds, %d times silent for good, %d times for more than 2 s, longest wait %v", s.rounds, s.silent, s.late, s.longest)
-	if s.silent > 0 || s.rounds == 0 {
+	t.Logf("%d rounds, %d times silent for good, %d times for more than 5 s, longest wait %v", s.rounds, s.silent, s.late, s.longest)
+	if s.silent > 0 || s.late > 0 || s.rounds == 0 {
 		t.Fail()
 	}
 }
@@ -294,7 +300,7 @@ func (s *storm) over(l *live) {
 		s.rounds += 6
 		if silent {
 			s.silent++
-		} else if s.longest = max(s.longest, wait); wait > 2*time.Second {
+		} else if s.longest = max(s.longest, wait); wait > tooLate {
 			s.late++
 		}
 		s.mu.Unlock()

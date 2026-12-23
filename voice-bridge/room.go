@@ -16,6 +16,9 @@ const lookAgain = 500 * time.Millisecond
 // lookForSilence is how soon it shows that a bot stopped sending.
 const lookForSilence = 100 * time.Millisecond
 
+// answersWithin is far more than LiveKit takes to say that something was published.
+const answersWithin = 2 * time.Second
+
 // Room is the call's place in LiveKit. It makes the bot's sound and what the bot hears what the
 // rights say, each in a goroutine of its own, because LiveKit may take its time over either.
 type Room struct {
@@ -102,19 +105,14 @@ func (r *Room) settleSound() {
 	r.mu.Lock()
 	speak, voice := r.speak, r.voice
 	r.mu.Unlock()
-	r.hall.tidy(voice)
 	may := speak && r.hall.mayPublish()
 	switch {
 	case may && voice == nil:
-		published, err := r.hall.publish()
-		if err != nil {
-			slog.Warn("a bot's sound could not be published", "bot", r.call.start.User, "error", err)
-			return
-		}
-		r.give(published)
+		r.publish()
 	case may && !voice.isLost():
+		r.hall.tidy(voice)
 		// A right that went and came back at once left the voice published and unused.
-		r.give(voice)
+		r.give()
 	case voice != nil:
 		// Without the right, or lost: then the next look publishes another.
 		r.unpublished(func(one any) bool { return one == voice })
@@ -122,13 +120,49 @@ func (r *Room) settleSound() {
 	}
 }
 
-// give lets the bot speak through a voice, unless the right went meanwhile.
-func (r *Room) give(voice voice) {
+// publish does not wait long: LiveKit gives no answer at all if the right went at that moment, and
+// the SDK would wait 10 s for it. What is answered late still counts if the bot has no voice yet.
+func (r *Room) publish() {
+	done := make(chan struct{})
+	go r.call.safely(func() {
+		defer close(done)
+		made, err := r.hall.publish()
+		if err != nil {
+			slog.Warn("a bot's sound could not be published", "bot", r.call.start.User, "error", err)
+			return
+		}
+		r.adopt(made)
+	})
+	select {
+	case <-done:
+	case <-time.After(answersWithin):
+		r.again()
+	case <-r.call.ctx.Done():
+	}
+}
+
+// adopt makes a new voice the bot's, unless it has one by now.
+func (r *Room) adopt(made voice) {
+	r.mu.Lock()
+	isFirst := r.voice == nil
+	if isFirst {
+		r.voice = made
+	}
+	r.mu.Unlock()
+	if !isFirst {
+		made.unpublish()
+		return
+	}
+	r.give()
+	r.again()
+}
+
+// give lets the bot speak through the voice it has now, unless either went meanwhile.
+func (r *Room) give() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.voice = voice
-	if r.speak {
-		r.call.mouth.into(voice)
+	if r.speak && r.voice != nil {
+		r.call.mouth.into(r.voice)
 	}
 }
 

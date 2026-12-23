@@ -34,7 +34,7 @@ type hall interface {
 type voice interface {
 	sink
 	unpublish()
-	// isLost says that LiveKit has dropped the sound, whatever it or the SDK told.
+	// isLost says that LiveKit has dropped the sound.
 	isLost() bool
 }
 

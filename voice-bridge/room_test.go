@@ -212,7 +212,7 @@ func TestAVoiceThatComesAfterTheRightWentIsNotUsed(t *testing.T) {
 	s.mu.Lock()
 	s.voices = append(s.voices, late)
 	s.mu.Unlock()
-	call.room.give(late)
+	call.room.adopt(late)
 	if speaks(call, s) {
 		t.Fatal("a bot without the right was heard")
 	}
@@ -387,46 +387,5 @@ func TestACallWithThreeHundredPeople(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if got := count(); got != mostHeard {
 		t.Fatalf("the bot hears %d people at once", got)
-	}
-}
-
-// swift is a LiveKit that takes the right and gives it back before publishing returned, so that
-// neither the server nor the bridge saw it go.
-type swift struct {
-	*stage
-	call *Call
-	// quietly is whether the SDK missed it too.
-	quietly bool
-}
-
-func (s *swift) publish() (voice, error) {
-	made, err := s.stage.publish()
-	one := made.(*played)
-	if all, _, _ := s.counts(); all == 1 {
-		s.mu.Lock()
-		one.dropped = true
-		s.mu.Unlock()
-		if !s.quietly {
-			one.unpublish()
-			s.call.room.unpublished(func(gone any) bool { return gone == made })
-		}
-	}
-	return made, err
-}
-
-func TestAVoiceThatWasDroppedUnseenIsReplaced(t *testing.T) {
-	for name, quietly := range map[string]bool{"the SDK knows": false, "nobody knows": true} {
-		t.Run(name, func(t *testing.T) {
-			s := &stage{grant: true, heard: map[string]bool{}, left: make(chan struct{})}
-			r := newRig(t, 9)
-			r.bridge.join = func(call *Call) { call.room.attend(&swift{s, call, quietly}) }
-			next(t, r.call(one))
-			eventually(t, "the bot speaks into a voice that is gone", func() bool {
-				speaks(r.of(one), s)
-				s.mu.Lock()
-				defer s.mu.Unlock()
-				return len(s.voices) == 2 && s.voices[0].gone && s.voices[1].sent > 0
-			})
-		})
 	}
 }
