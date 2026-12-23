@@ -125,7 +125,7 @@ void main() {
     await tester.tap(find.widgetWithText(AppButton, 'Link'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Connections'), findsNothing);
+    expect(find.text('Linked accounts'), findsNothing);
     expect(find.text('Discord'), findsNothing);
     await _unmount(tester);
   });
@@ -146,7 +146,7 @@ void main() {
       return _json(404, {});
     });
 
-    expect(find.text('Connections'), findsNothing);
+    expect(find.text('Linked accounts'), findsNothing);
     expect(h.requests, isNot(contains('POST /me/links/discord/start')));
     await _unmount(tester);
   });
@@ -182,7 +182,7 @@ void main() {
 
     expect(find.byType(AppErrorState), findsOneWidget);
     expect(errorToasts(tester), isEmpty);
-    expect(find.text('Connections'), findsOneWidget);
+    expect(find.text('Linked accounts'), findsOneWidget);
     await _unmount(tester);
   });
 
@@ -196,7 +196,7 @@ void main() {
     expect(find.text('Not linked'), findsOneWidget);
 
     linked = true;
-    await tester.tap(find.byTooltip('Refresh connections'));
+    await tester.tap(find.byTooltip('Refresh linked accounts'));
     await tester.pumpAndSettle();
     expect(find.text('Nick (nick_d)'), findsOneWidget);
 

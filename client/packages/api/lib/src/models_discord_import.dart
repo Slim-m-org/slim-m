@@ -201,6 +201,8 @@ class DiscordImport {
     this.code,
     this.codeSecondsLeft,
     this.problem,
+    this.problemCode,
+    this.inviteUrl,
     this.report,
     this.finishedAt,
   });
@@ -226,12 +228,22 @@ class DiscordImport {
   final String? guildId;
   final String? guildName;
 
-  /// What the owner types after `/move`, while [state] is waiting.
+  /// What the owner gives the bot's `/move start` as `code`, while [state] is waiting.
   final String? code;
   final int? codeSecondsLeft;
 
   /// Why it paused by itself or failed.
   final String? problem;
+
+  /// What kind of [problem] it is, such as [tokenRefused]; null when nothing
+  /// is wrong, and a later server may name kinds unknown here.
+  final String? problemCode;
+
+  /// Discord's page that adds the bot to a server, while its token is held.
+  final String? inviteUrl;
+
+  /// Discord takes the bot's token no longer; the copy waits for another one.
+  static const tokenRefused = 'token_refused';
   final DiscordImportReport? report;
   final int? finishedAt;
 
@@ -260,6 +272,8 @@ class DiscordImport {
       code: json['code'] as String?,
       codeSecondsLeft: json['code_seconds_left'] as int?,
       problem: json['problem'] as String?,
+      problemCode: json['problem_code'] as String?,
+      inviteUrl: json['invite_url'] as String?,
       report: report == null ? null : DiscordImportReport.fromJson(report),
       finishedAt: json['finished_at'] as int?,
     );
@@ -421,6 +435,8 @@ class DiscordImportChannel {
     this.messages,
     this.privateThreads,
     this.historyHidden = false,
+    this.isNew = false,
+    this.isCounting = false,
   });
 
   /// Discord's id.
@@ -438,6 +454,12 @@ class DiscordImportChannel {
   /// Somebody sees it on Discord but not its history, and will not see the copy.
   final bool historyHidden;
 
+  /// Discord made it after the last copy of this server.
+  final bool isNew;
+
+  /// [messages] is not known yet, and asking again in a while says it.
+  final bool isCounting;
+
   factory DiscordImportChannel.fromJson(Map<String, dynamic> json) =>
       DiscordImportChannel(
         id: json['id'] as String,
@@ -447,5 +469,7 @@ class DiscordImportChannel {
         messages: json['messages'] as int?,
         privateThreads: json['private_threads'] as int?,
         historyHidden: json['history_hidden'] as bool? ?? false,
+        isNew: json['is_new'] as bool? ?? false,
+        isCounting: json['counting'] as bool? ?? false,
       );
 }

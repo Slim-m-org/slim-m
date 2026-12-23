@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -11,6 +12,54 @@ Container _outerContainer(WidgetTester tester) =>
     tester.widget<Container>(find.byType(Container).first);
 
 void main() {
+  testWidgets('a focused primary button shows a ring that is not its fill', (
+    tester,
+  ) async {
+    const button = Key('button');
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    for (final (brightness, tokens) in [
+      (Brightness.dark, AppTokens.dark),
+      (Brightness.light, AppTokens.light),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(brightness, tokens),
+          home: Center(
+            child: AppButton(
+              key: button,
+              label: 'Create bot',
+              variant: AppButtonVariant.primary,
+              focusNode: node,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      node.requestFocus();
+      await tester.pump(const Duration(milliseconds: 300));
+      final inks = <Color>[];
+      expect(
+        find.byKey(button),
+        paints
+          ..everything((method, arguments) {
+            if (method == #drawDRRect) {
+              inks.add((arguments.last as Paint).color);
+            }
+            return true;
+          }),
+      );
+      expect(
+        inks.any((ink) => contrastRatio(ink, tokens.accentFill) >= 3),
+        isTrue,
+        reason: '$brightness: $inks on ${tokens.accentFill}',
+      );
+      node.unfocus();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  });
+
   testWidgets('draws no ring, but reserves its space, until focused', (
     tester,
   ) async {

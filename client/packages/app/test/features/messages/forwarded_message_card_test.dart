@@ -138,6 +138,24 @@ Future<void> _pumpForwardOf(WidgetTester tester, api.UserProfile author) async {
 }
 
 void main() {
+  testWidgets('an original Discord did not name is no deleted user', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      origin: _channel(name: 'general'),
+      forwarded: const ForwardedMessage(
+        messageId: '00000000-0000-0000-0000-000000000000',
+        channelId: 'c-origin',
+        createdAt: 0,
+        content: 'the original text',
+      ),
+    );
+    expect(find.text('Unknown author'), findsOneWidget);
+    expect(find.text('Deleted user'), findsNothing);
+    expect(find.byIcon(AppIcons.shapeArrow), findsNothing);
+  });
+
   for (final (isBot, said) in [(true, 'read the rules'), (false, '](')]) {
     testWidgets('a forwarded link reads "$said" when a bot is $isBot', (
       tester,
@@ -216,6 +234,8 @@ void main() {
       forwarded: const ForwardedMessage(
         messageId: '00000000-0000-0000-0000-000000000000',
         channelId: 'c-origin',
+        authorId: 'u-alice',
+        authorDisplayName: 'Alice',
         createdAt: 0,
         content: 'the original text',
       ),

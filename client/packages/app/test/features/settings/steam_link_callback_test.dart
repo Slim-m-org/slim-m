@@ -161,7 +161,7 @@ void main() {
     expect(rig.completions.map(jsonDecode), [
       {'code': _code},
     ]);
-    expect(rig.location, Routes.personalSettingsPane('profile'));
+    expect(rig.location, Routes.personalSettingsPane(connectionsPane));
     await _teardown(tester, rig);
   });
 

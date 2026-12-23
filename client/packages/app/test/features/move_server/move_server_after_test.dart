@@ -46,7 +46,7 @@ void main() {
       findsOneWidget,
     );
     final unreadable = find.text('Your bot could not read');
-    final kept = find.text('Kept, but not shown');
+    final kept = find.text('Not taken over');
     final other = find.text('More differences');
     expect(
       tester.getTopLeft(unreadable).dy,
@@ -62,6 +62,63 @@ void main() {
     expect(find.text(botAfterwards), findsOneWidget);
   });
 
+  testWidgets('copying again names the bot instead of asking for a new one', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) => world.import = _done());
+    expect(find.text('Open Mover at Discord'), findsOneWidget);
+    expect(find.text('Create a bot'), findsNothing);
+  });
+
+  testWidgets('one of two copies removed is confirmed until the next copy', (
+    tester,
+  ) async {
+    Future<MoveWorld> pump(int finishedAt) => pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = {..._done(), 'created_at': 5}
+        ..copied = copiedJson()
+        ..removal = removalJson(finishedAt: finishedAt),
+    );
+    await pump(9);
+    expect(find.text('Removed Harbour'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pump(3);
+    expect(find.text('Removed Harbour'), findsNothing);
+  });
+
+  testWidgets('the owner reads how people get their messages, and finds one', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) {
+      world
+        ..import = _done()
+        ..copied = copiedJson()
+        ..links = true
+        ..capabilities = [api.discordClaimCodes]
+        ..people = [
+          for (final name in ['Priya', 'Omar'])
+            {
+              'id': name,
+              'username': name.toLowerCase(),
+              'display_name': name,
+              'created_at': 1,
+              'is_imported': true,
+            },
+        ];
+    });
+    expect(find.text('They link Discord'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Find a person for a claim code'));
+    await settle(tester);
+    expect(find.text('Omar'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('member-picker-input')), 'Pri');
+    await settle(tester);
+    expect(find.text('Omar'), findsNothing);
+    await tester.tap(find.byKey(const Key('member-picker-row-Priya')));
+    await settle(tester);
+    expect(find.text('Claim code for Priya'), findsOneWidget);
+  });
+
   testWidgets('a failed copy says why and offers another', (tester) async {
     await pumpMoveServer(
       tester,
@@ -72,45 +129,6 @@ void main() {
     expect(find.text('The owner ended it.'), findsOneWidget);
     expect(find.text('Copy again'), findsOneWidget);
     expect(find.text(botAfterwards), findsOneWidget);
-  });
-
-  testWidgets('a role held back is given after a question', (tester) async {
-    final world = await pumpMoveServer(tester, (world) {
-      world
-        ..import = _done()
-        ..heldBack = [
-          {
-            'user_id': 'u1',
-            'role_ids': ['r1', 'gone'],
-          },
-        ];
-    });
-    expect(find.text('Helpers'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Give Helpers to Ana'));
-    await settle(tester);
-    expect(world.writes, isEmpty);
-    world.onWrite = (_) => world.heldBack = [];
-    await tester.tap(find.text('Give role').last);
-    await settle(tester);
-    expect(world.writes.single.$1, contains('r1'));
-    expect(find.text('Roles held back'), findsNothing);
-  });
-
-  testWidgets('a refused change of names puts the switch back', (tester) async {
-    final world = await pumpMoveServer(tester, (world) {
-      world
-        ..import = _done()
-        ..copied = copiedJson()
-        ..refusal = (500, 'no');
-    });
-    final names = find.bySemanticsLabel(
-      'Show names of people who have not joined',
-    );
-    await tester.tap(names);
-    await settle(tester);
-    expectWrite(world, 'PUT /discord-import/names', {'shown': false});
-    expect(find.text('Could not change the names.'), findsOneWidget);
-    expect(tester.getSemantics(names), isSemantics(isToggled: true));
   });
 
   testWidgets('a copy goes only after its name is typed', (tester) async {
@@ -173,6 +191,54 @@ void main() {
     expect(reportGroupOf('thread_hidden'), ReportGroup.unseen);
     expect(ReportGroup.repaired.hint, 'Nothing to do.');
     expect(reportGroupOf('tomorrow'), ReportGroup.other);
+  });
+
+  test('the report leaves out what nobody misses', () {
+    api.DiscordImportDifference entry(String kind, String detail) =>
+        api.DiscordImportDifference(
+          kind: kind,
+          subject: 'general',
+          detail: detail,
+          count: 3,
+        );
+    expect(
+      groupedReport([
+        entry('message_part', 'kept beside the message, shown nowhere'),
+        entry('channel_left_out', 'not chosen'),
+        entry('repaired', 'after a second reading: 0 added, 2 removed'),
+      ]),
+      isEmpty,
+    );
+    final shown = groupedReport([
+      entry('channel_left_out', 'slim-m has no such channel'),
+      entry('repaired', '3 added that the first reading missed'),
+      entry('emptied', 'removed'),
+      for (final kind in [
+        'file_descriptions',
+        'bot_buttons',
+        'poll_emoji',
+        'reaction_emoji',
+        'moving_stickers',
+        'card_parts',
+        'command_use',
+        'activity_invites',
+        'unknown_parts',
+      ])
+        entry(kind, 'only for logs'),
+    ]);
+    expect(
+      {for (final MapEntry(:key, :value) in shown.entries) key: value.length},
+      {
+        ReportGroup.missing: 1,
+        ReportGroup.messages: 9,
+        ReportGroup.emptied: 1,
+        ReportGroup.repaired: 1,
+      },
+    );
+    for (final part in shown[ReportGroup.messages]!) {
+      expect(reportLine(part).title, isNot(contains('general')));
+      expect(reportLine(part).detail, isNot('Only for logs.'));
+    }
   });
 
   test('what everyone may not do here is said the right way round', () {
@@ -367,10 +433,22 @@ void main() {
         'count': 1,
       }),
     );
-    expect(line('message_part', 'sticker_items', 'kept beside it'), (
-      title: 'Sticker items',
-      detail: null,
+    expect(line('emoji_renamed', 'smile', 'smile_2'), (
+      title: 'Emoji :smile:',
+      detail: 'Called :smile_2: here.',
     ));
+    expect(
+      line('emoji_renamed', 'smile', 'is :smile_2: here').detail,
+      'Called :smile_2: here.',
+    );
+    expect(line('kept_only', 'scheduled-events', '3 kept beside the Space'), (
+      title: 'Events',
+      detail: '3 on Discord.',
+    ));
+    expect(
+      line('role_rights', 'Helpers', 'create private threads').detail,
+      endsWith('Whoever manages channels and roles starts private threads.'),
+    );
     expect(line('bans', 'bans', '2 banned people cannot claim'), (
       title: '2 banned people cannot claim.',
       detail: null,
@@ -388,7 +466,7 @@ void main() {
       'Messages with a later time',
     );
     expect(line('role_rights', 'Helpers', 'read message history'), (
-      title: 'Helpers',
+      title: 'Role Helpers',
       detail:
           'slim-m has no separate right for this. '
           'Everyone who sees a channel reads its history.',

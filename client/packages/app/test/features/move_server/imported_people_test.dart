@@ -359,7 +359,7 @@ void main() {
 
   testWidgets('connections name both ways to old messages', (tester) async {
     await _pump(tester, (_) => const ConnectionsSection());
-    expect(find.textContaining('Linking brings your old'), findsOneWidget);
+    expect(find.textContaining('Linking Discord above'), findsOneWidget);
     expect(find.text('Claim an old account'), findsOneWidget);
   });
 }

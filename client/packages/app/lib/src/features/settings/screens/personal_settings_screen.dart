@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart' show isDesktopHost;
 
 import '../../../routing/routes.dart';
+import '../providers/connections_offered.dart';
 import '../providers/settings_index.dart' show aboutPane;
 import '../providers/totp_status.dart';
 import '../widgets/settings_section_header.dart';
@@ -99,10 +100,16 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   const AvatarSettingsSection(),
                   ProfileFieldsSection(focusAbout: focusAbout),
                   const ActivitySharingSection(),
-                  const ConnectionsSection(),
                 ],
               ),
             ),
+            if (ref.watch(connectionsOfferedProvider.select((o) => o.any)))
+              SettingsPane(
+                id: connectionsPane,
+                label: 'Connections',
+                icon: AppIcons.link,
+                builder: (context) => const ConnectionsSection(),
+              ),
             SettingsPane(
               id: accountDevicesPane,
               label: 'Account and security',

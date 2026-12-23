@@ -10,14 +10,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../external_link.dart';
 import '../../../providers/toasts.dart';
 import '../../../widgets/run_guarded.dart';
+import '../../settings/providers/linked_accounts.dart'
+    show externalUrlLauncherProvider;
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
-import '../../settings/widgets/settings_value_row.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
+import 'move_server_token.dart';
 
 const _newCodeWords = 'make a new code';
 const _cancelWords = 'cancel the copy';
@@ -49,11 +52,12 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
   Future<void> _cancel() =>
       _run(_cancelWords, ref.read(moveServerActionsProvider).cancel);
 
-  void _copy(String command) {
-    unawaited(Clipboard.setData(ClipboardData(text: command)));
+  /// The code alone: a slash command pasted as text is only a message there.
+  void _copy(String code) {
+    unawaited(Clipboard.setData(ClipboardData(text: code)));
     ref
         .read(toastsProvider.notifier)
-        .show('Command copied.', severity: AppToastSeverity.success);
+        .show('Code copied.', severity: AppToastSeverity.success);
   }
 
   @override
@@ -64,15 +68,44 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
     final left = import.codeSecondsLeft ?? 0;
     final works = code != null && left > 0;
     return SettingsSectionCard(
-      title: 'The owner has to agree',
-      description: 'The owner of the Discord server types this command there.',
+      title: 'Two things on Discord',
+      description: 'Both happen in the server you want to move.',
       children: [
+        MoveServerStep(
+          1,
+          title: 'Add ${import.botName} to your server',
+          detail:
+              'Keep Administrator ticked, so that it sees every channel. '
+              'Already there? Go on with 2.',
+          action: switch (import.inviteUrl) {
+            null => null,
+            final url => AppButton(
+              label: 'Add the bot',
+              semanticLabel: 'Add the bot to your server',
+              icon: AppIcons.externalLink,
+              size: AppButtonSize.sm,
+              onPressed: () => unawaited(
+                openExternalHttpUrl(
+                  url,
+                  launcher: ref.read(externalUrlLauncherProvider),
+                ),
+              ),
+            ),
+          },
+        ),
+        const MoveServerStep(
+          2,
+          title: 'The owner types $discordAgreeCommand',
+          detail:
+              'Choose it from the list Discord shows, then paste the code '
+              'into "$discordCodeOption".',
+        ),
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
             if (works) ...[
               SelectableText(
-                '/move $code',
+                code,
                 style: AppText.title.copyWith(
                   fontFamily: AppFonts.mono,
                   color: tokens.textPrimary,
@@ -94,11 +127,10 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
               children: [
                 if (works)
                   AppButton(
-                    label: 'Copy',
-                    semanticLabel: 'Copy command',
+                    label: 'Copy code',
                     icon: AppIcons.copy,
                     variant: AppButtonVariant.primary,
-                    onPressed: () => _copy('/move $code'),
+                    onPressed: () => _copy(code),
                   ),
                 AppButton(
                   label: 'New code',
@@ -122,18 +154,20 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
               AppErrorState(message: error, onDismiss: clearActionError),
           ],
         ),
-        SettingsValueRow(label: 'Bot', value: import.botName),
         // Compared letter by letter, so it wraps and is never cut.
         SettingsDetailRow(
           title: 'Address the owner is shown',
           detail: import.space,
           monoDetail: true,
         ),
+        const SettingsInfoLine(
+          'The bot answers with this address. The owner compares it and '
+          'presses "$discordAgreeButton".',
+        ),
         if (!import.spaceConfirmed)
           const SettingsInfoLine(
-            'Compare this address together. Whoever runs this server can '
-            'settle it with SLIMM_DISCORD_REDIRECT_URI.',
-            warn: true,
+            'It is the address you opened slim-m with. If Discord shows the '
+            'owner another one, stop.',
           ),
       ],
     );

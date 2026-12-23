@@ -29,6 +29,39 @@ extension SlimmApiDiscordImport on SlimmApi {
     return DiscordImport.fromJson(json as Map<String, dynamic>);
   }
 
+  /// Another token of the same bot, after Discord refused the last one. What
+  /// was going on goes on.
+  Future<DiscordImport> replaceDiscordImportToken(String token) async {
+    final json = await send(
+      'POST',
+      '/discord-import/token',
+      body: {'token': token},
+    );
+    return DiscordImport.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// People copied from Discord whose account nobody has claimed, by a part of
+  /// their name; none while their names are hidden. [peopleOnly] leaves out bots.
+  Future<List<UserProfile>> listImportedPeople({
+    String query = '',
+    int? limit,
+    bool peopleOnly = false,
+  }) async {
+    final json = await send(
+      'GET',
+      '/imported-people',
+      query: {
+        if (query.isNotEmpty) 'q': query,
+        if (limit != null) 'limit': '$limit',
+        if (peopleOnly) 'people_only': 'true',
+      },
+    );
+    return [
+      for (final person in json as List<dynamic>)
+        UserProfile.fromJson(person as Map<String, dynamic>),
+    ];
+  }
+
   /// Stops for good; what is copied stays.
   Future<DiscordImport> cancelDiscordImport() async {
     final json = await send('DELETE', _copy);

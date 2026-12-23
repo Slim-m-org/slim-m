@@ -17,6 +17,7 @@ import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_moderation_error.dart';
 import '../providers/move_server.dart';
+import '../providers/move_server_words.dart';
 import 'claim_code_sheet.dart';
 
 class ImportedMemberSection extends ConsumerWidget {
@@ -42,7 +43,7 @@ class ImportedMemberSection extends ConsumerWidget {
       return 'A $what on Discord. What it wrote came with the copy.';
     }
     return 'Wrote on Discord and has not joined yet. If this is you, '
-        '${signIn ? 'link Discord under Settings, Connections' : 'ask an administrator'}.';
+        '${signIn ? 'link Discord under $connectionsPlace' : 'ask an administrator'}.';
   }
 
   @override

@@ -303,6 +303,7 @@ class _Describer {
     'module.auto_disable' => 'turned off ${_module()} after repeated failures',
     'discord_import.begin' => 'connected a Discord server to copy',
     'discord_import.code' => 'made a new code for the Discord server\'s owner',
+    'discord_import.token' => 'gave the Discord copy a new token',
     'discord_import.start' => 'started copying the Discord server',
     'discord_import.pause' => 'paused copying the Discord server',
     'discord_import.cancel' => 'stopped copying the Discord server',

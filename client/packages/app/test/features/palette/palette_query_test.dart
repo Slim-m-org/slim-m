@@ -5,8 +5,10 @@ library;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/providers/message_search_query.dart';
 import 'package:slimm_app/src/features/palette/providers/palette_query.dart';
+import 'package:slimm_app/src/features/palette/providers/person_names.dart';
 import 'package:slimm_app/src/features/palette/widgets/palette_filter_suggestions.dart';
 import 'package:slimm_data/data.dart' show Channel;
 
@@ -29,6 +31,45 @@ void main() {
     expect(taken.filters, [const SearchFilter(SearchKey.from, 'nick')]);
     expect(taken.value.text, 'roadmap draft');
     expect(taken.value.selection.baseOffset, 'roadmap draft'.length);
+  });
+
+  group('a person called by a name with spaces', () {
+    api.UserProfile person(String username, String name) => api.UserProfile(
+      id: username,
+      username: username,
+      displayName: name,
+      createdAt: 0,
+    );
+    final names = PersonNames([
+      person('p2', 'Person 2'),
+      person('p21', 'Person 21'),
+      person('nick', 'Nick Miller'),
+    ]);
+
+    test('stays one word while a name goes on behind it', () {
+      for (final text in ['from:Person 2', 'from: Person ', 'from:nick ']) {
+        expect(wordBeforeCaret(_at('hi $text'), names: names).word, text);
+        expect(
+          takeFinishedFilters(_at(text), names: names).filters,
+          isEmpty,
+          reason: text,
+        );
+      }
+    });
+
+    test('becomes the chip of whoever has the whole name', () {
+      for (final (text, username, rest) in [
+        ('from:Person 21 ', 'p21', ''),
+        ('from: @person 2 plan', 'p2', 'plan'),
+        ('from:nick draft', 'nick', 'draft'),
+        ('mentions:Nick Miller draft', 'nick', 'draft'),
+        ('from:"Person 21" plan', 'p21', 'plan'),
+      ]) {
+        final taken = takeFinishedFilters(_at(text), names: names);
+        expect(taken.filters.single.value, username, reason: text);
+        expect(taken.value.text, rest);
+      }
+    });
   });
 
   test('the word still being typed is never taken, nor a non-filter', () {

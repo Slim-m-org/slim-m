@@ -41,6 +41,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
 
   /// The channels left out; what Discord adds meanwhile is copied.
   final _without = <String>{};
+  bool _preselected = false;
   bool _busy = false;
   bool _cancelling = false;
 
@@ -50,6 +51,18 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       discordImportProvider.select((o) => o.valueOrNull?.copied?.guildId),
     );
     return here != null && here == widget.import.guildId;
+  }
+
+  /// What the server proposes: on a later copy the channels copied before.
+  void _preselect(List<api.DiscordImportChannel> list) {
+    if (_preselected) return;
+    _preselected = true;
+    final proposed = _asked.channels;
+    if (proposed == null) return;
+    _without.addAll([
+      for (final channel in list)
+        if (!proposed.contains(channel.id)) channel.id,
+    ]);
   }
 
   Map<api.DiscordImportCheck, String> _checks(bool again) =>
@@ -102,6 +115,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     final provider = discordImportChannelsProvider(widget.import.id);
     final channels = ref.watch(provider);
     final list = channels.valueOrNull;
+    if (list != null) _preselect(list);
     final again = _again;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,9 +124,12 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
           title: widget.import.guildName ?? 'Your server',
           description: 'The owner agreed; choose what comes over.',
           children: [
-            if (list != null)
-              ..._channelRows(list)
-            else if (channels.hasError)
+            if (list != null) ..._channelRows(list),
+            if (wantsAnotherToken(widget.import))
+              const SettingsInfoLine(
+                'The channels come once the bot has its new token.',
+              )
+            else if (channels.hasError && !channels.isLoading)
               SettingsCardBlock(
                 children: [
                   AppErrorState(
@@ -121,7 +138,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                   ),
                 ],
               )
-            else
+            else if (list == null)
               const _Counting(),
           ],
         ),
@@ -138,6 +155,9 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   List<Widget> _channelRows(List<api.DiscordImportChannel> list) {
     final chosen = _chosen(list);
     final hidden = chosen.where((channel) => channel.historyHidden).length;
+    final newOnes = list
+        .where((c) => c.isNew && _without.contains(c.id))
+        .length;
     return [
       SettingsDisclosure(
         toggleKey: const Key('move-server-channels'),
@@ -147,6 +167,11 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
             : '${formatCount(chosen.length)} of ${formatCount(list.length)}',
         children: _channelList(list),
       ),
+      if (newOnes > 0)
+        SettingsInfoLine(
+          '${countOf(newOnes, 'channel is', 'channels are')} new on Discord '
+          'and not chosen.',
+        ),
       if (hidden > 0)
         SettingsInfoLine(
           'Some people cannot read the history of '
@@ -162,7 +187,9 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     for (final channel in list) {
       (byCategory[channel.category ?? ''] ??= []).add(channel);
     }
-    final counted = list.any((channel) => channel.messages != null);
+    final counted = list.any(
+      (channel) => channel.messages != null || channel.isCounting,
+    );
     return [
       SettingsActionRow(
         message: 'Turn off what should stay behind.',
@@ -206,17 +233,22 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     ),
   );
 
-  /// Null when Discord counted no channel at all, rather than saying so on every row.
+  /// The number is left out when Discord counted no channel at all, rather than
+  /// saying so on every row.
   String? _channelDetail(
     api.DiscordImportChannel channel, {
     required bool counted,
   }) {
-    final messages = channel.messages;
-    if (!counted) return channel.historyHidden ? 'Not for everyone' : null;
-    final count = messages == null
-        ? 'Not counted'
-        : countOf(messages, 'message', 'messages');
-    return channel.historyHidden ? '$count, not for everyone' : count;
+    final said = [
+      if (channel.isNew) 'new on Discord',
+      if (counted)
+        switch (channel.messages) {
+          final messages? => countOf(messages, 'message', 'messages'),
+          null => channel.isCounting ? 'counting messages' : 'not counted',
+        },
+      if (channel.historyHidden) 'not for everyone',
+    ].join(', ');
+    return said.isEmpty ? null : '${said[0].toUpperCase()}${said.substring(1)}';
   }
 
   Widget _optionsCard(
@@ -343,6 +375,9 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     if (chosen.isEmpty) return 'Choose at least one channel.';
     if (again && _chosenCheck(again) == api.DiscordImportCheck.quick) {
       return 'Takes less time than the first copy.';
+    }
+    if (chosen.any((c) => c.isCounting && c.messages == null)) {
+      return 'Discord is still counting the messages. You can start already.';
     }
     final seconds = estimatedSeconds(chosen);
     if (seconds == null) return 'Discord did not say how much there is.';

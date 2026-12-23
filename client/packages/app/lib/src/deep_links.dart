@@ -213,7 +213,7 @@ Future<void> _finishLink(
   final router = container.read(routerProvider);
   if (router.routeInformationProvider.value.uri.path !=
       Routes.personalSettings) {
-    unawaited(router.push<void>(Routes.personalSettingsPane('profile')));
+    unawaited(router.push<void>(Routes.personalSettingsPane(connectionsPane)));
   }
   await finishLinkHandBack(container.read, handBack);
 }

@@ -33,7 +33,10 @@ void main() {
     final rig = SpotifyRig();
     addTearDown(rig.dispose);
     await rig.start();
-    expect(_found(rig, 'spotify'), unorderedEquals(['Spotify', 'Connections']));
+    expect(
+      _found(rig, 'spotify'),
+      unorderedEquals(['Spotify', 'Linked accounts']),
+    );
     expect(_found(rig, 'listening'), ["Show what I'm listening to"]);
   });
 
@@ -45,7 +48,7 @@ void main() {
     await rig.linker.handleCallback(rig.redirect());
     expect(
       _found(rig, 'spotify'),
-      unorderedEquals(['Spotify', 'Show my Spotify track', 'Connections']),
+      unorderedEquals(['Spotify', 'Show my Spotify track', 'Linked accounts']),
     );
     expect(_found(rig, 'listening'), contains('Show my Spotify track'));
   });

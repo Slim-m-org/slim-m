@@ -58,6 +58,7 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
   Widget build(BuildContext context) {
     final import = widget.import;
     final paused = import.state == api.DiscordImportState.paused;
+    final wantsToken = wantsAnotherToken(import);
     final progress = import.progress;
     final left = progress.secondsLeft;
     return SettingsSectionCard(
@@ -65,7 +66,7 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
           ? '${import.guildName ?? 'The copy'} is paused'
           : 'Copying ${import.guildName ?? 'your server'}',
       children: [
-        if (paused && import.problem != null)
+        if (paused && !wantsToken && import.problem != null)
           SettingsCardBlock(
             children: [AppErrorState(message: sentenceCase(import.problem!))],
           ),
@@ -91,37 +92,44 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
               '${formatCount(progress.channelsDone)} of '
               '${formatCount(progress.channels)}',
         ),
-        if (progress.filesWaiting > 0)
+        // Always there, so that the buttons below stay where they are.
+        if (import.options.files)
           SettingsValueRow(
             label: 'Files on their way',
-            value: formatCount(progress.filesWaiting),
+            value: progress.filesFailed > 0
+                ? '${formatCount(progress.filesWaiting)}, '
+                      '${formatCount(progress.filesFailed)} failed'
+                : formatCount(progress.filesWaiting),
           ),
-        if (progress.filesFailed > 0)
-          SettingsValueRow(
-            label: 'Files that failed',
-            value: formatCount(progress.filesFailed),
-          ),
-        if (!paused && left != null)
-          SettingsValueRow(label: 'Time left', value: roughTime(left)),
-        SettingsInfoLine(
-          paused
-              ? 'Continue goes on from the same place.'
-              : '${workWords(import)} Everybody can use the Space '
-                    'meanwhile.',
+        SettingsValueRow(
+          label: 'Time left',
+          value: paused
+              ? 'Paused'
+              : left == null
+              ? 'Not known yet'
+              : roughTime(left),
         ),
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
-            _buttons(paused),
+            _buttons(paused, canContinue: !wantsToken),
             if (actionError case final error?)
               AppErrorState(message: error, onDismiss: clearActionError),
           ],
+        ),
+        SettingsInfoLine(
+          paused
+              ? wantsToken
+                    ? 'It goes on once the bot has its new token.'
+                    : 'Continue goes on from the same place.'
+              : '${workWords(import)} Everybody can use the Space '
+                    'meanwhile.',
         ),
       ],
     );
   }
 
-  Widget _buttons(bool paused) {
+  Widget _buttons(bool paused, {required bool canContinue}) {
     final actions = ref.read(moveServerActionsProvider);
     return Wrap(
       spacing: AppSpacing.s8,
@@ -133,6 +141,7 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
                 icon: AppIcons.play,
                 variant: AppButtonVariant.primary,
                 busy: _busy,
+                disabled: !canContinue,
                 onPressed: () =>
                     unawaited(_run('continue the copy', actions.resume)),
               )

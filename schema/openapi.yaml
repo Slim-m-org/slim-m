@@ -13626,7 +13626,7 @@ paths:
         `limit` rows unless the log ends. A row about a channel or category
         the caller cannot see keeps its action, actor and target id only
         (`detail` is `{"redacted": true}`); it never matches `target`, and
-        matches `q` only by its actor's name. Who was changed by a permission
+        matches `q` only by its actor's name or its action. Who was changed by a permission
         write, and which rights, is told only to a caller who could read those
         overrides on their own route; for anybody else the row says
         `overwrites_withheld` and neither `target` nor `q` matches on them.
@@ -13676,6 +13676,15 @@ paths:
             Text found in the actor's name, a target's current or recorded
             name, or a module id. Case and accents are ignored. At most 100
             characters.
+          schema:
+            type: string
+        - name: text_actions
+          in: query
+          required: false
+          description: >
+            Action names `q` finds as well, whatever the row names, separated
+            by commas: those whose sentence in the client holds the text. At
+            most 100. Ignored without `q`.
           schema:
             type: string
         - name: after_time
@@ -16997,7 +17006,7 @@ paths:
       description: >
         The owner of this Space only. The token is checked with Discord, stored sealed and
         deleted when the copy ends. Nothing is read from the server's channels until
-        its current owner sent the returned `code` with the bot's `/move` command and
+        its current owner gave the returned `code` to the bot's `/move start` command and
         pressed the button there. A bot without the Message Content intent is refused.
       requestBody:
         required: true
@@ -26206,7 +26215,7 @@ components:
             comes from the request that began the copy, and the owner is warned.
         code:
           type: [string, "null"]
-          description: What the owner types after `/move`, while `state` is `waiting`.
+          description: What the owner gives the bot's `/move start` command as `code`, while `state` is `waiting`.
         code_seconds_left:
           type: [integer, "null"]
           format: int64

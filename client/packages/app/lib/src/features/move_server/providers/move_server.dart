@@ -68,11 +68,42 @@ bool changesByItself(DiscordImportOverview overview) {
 bool removalGoesOn(DiscordImportOverview overview) =>
     overview.removal != null && overview.removal!.finishedAt == null;
 
-/// What can be chosen in the copy with this id; up to ten seconds, because
-/// Discord counts slowly.
+/// How often the channels are asked for while Discord still counts.
+final moveServerCountIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 5),
+);
+
+/// What can be chosen in the copy with this id, asked again until every
+/// channel is counted. A refusal can be news about the copy itself, such as a
+/// token Discord no longer takes.
 final discordImportChannelsProvider = FutureProvider.autoDispose
-    .family<List<DiscordImportChannel>, String>(
-      (ref, importId) => ref.watch(apiProvider).listDiscordImportChannels(),
+    .family<List<DiscordImportChannel>, String>((ref, importId) async {
+      var disposed = false;
+      Timer? timer;
+      ref.onDispose(() {
+        disposed = true;
+        timer?.cancel();
+      });
+      final List<DiscordImportChannel> channels;
+      try {
+        channels = await ref.watch(apiProvider).listDiscordImportChannels();
+      } on ConflictException {
+        if (!disposed) ref.invalidate(discordImportProvider);
+        rethrow;
+      }
+      if (!disposed && channels.any((channel) => channel.isCounting)) {
+        final interval = ref.read(moveServerCountIntervalProvider);
+        timer = Timer(interval, ref.invalidateSelf);
+      }
+      return channels;
+    });
+
+/// Copied people nobody has claimed, by a part of their name.
+final copiedPeopleProvider = FutureProvider.autoDispose
+    .family<List<UserProfile>, String>(
+      (ref, query) => ref
+          .watch(apiProvider)
+          .listImportedPeople(query: query, limit: 50, peopleOnly: true),
     );
 
 /// Whether this server hands out codes for claiming a copied account.
@@ -85,6 +116,15 @@ final claimCodesOfferedProvider = Provider<bool>(
           ?.contains(discordClaimCodes) ??
       false,
 );
+
+/// Discord refused the token of a copy that is not over.
+bool wantsAnotherToken(DiscordImport? import) =>
+    import != null &&
+    !import.state.isOver &&
+    import.problemCode == DiscordImport.tokenRefused;
+
+/// A role from Discord that waits to be given to a member.
+typedef HeldBackRole = ({String userId, String roleId});
 
 /// The writes; each leaves [discordImportProvider] to be asked again.
 class MoveServerActions {
@@ -104,6 +144,11 @@ class MoveServerActions {
 
   Future<void> begin(String token) =>
       _then(_api.beginDiscordImport(token: token));
+
+  Future<void> replaceToken(String token) async {
+    await _then(_api.replaceDiscordImportToken(token));
+    _ref.invalidate(discordImportChannelsProvider);
+  }
 
   Future<void> newCode() => _then(_api.renewDiscordImportCode());
 
@@ -133,6 +178,50 @@ class MoveServerActions {
 
   Future<void> giveRole({required String userId, required String roleId}) =>
       _then(_api.assignRole(userId: userId, roleId: roleId));
+
+  /// Gives each of [gifts] in turn, waiting where the server asks for it. A
+  /// gift that is refused does not hold up the others; answers how many were
+  /// given and the first failure.
+  Future<({int given, ApiException? failure})> giveRoles(
+    List<HeldBackRole> gifts,
+  ) => _then(_giveEach(_api, gifts));
+
+  static Future<({int given, ApiException? failure})> _giveEach(
+    SlimmApi api,
+    List<HeldBackRole> gifts,
+  ) async {
+    var given = 0;
+    ApiException? failure;
+    for (final gift in gifts) {
+      try {
+        await _patiently(
+          () => api.assignRole(userId: gift.userId, roleId: gift.roleId),
+        );
+        given++;
+      } on ApiException catch (error) {
+        failure ??= error;
+        final isAboutThisOne =
+            error is ForbiddenException ||
+            error is NotFoundException ||
+            error is BadRequestException;
+        if (!isAboutThisOne) break;
+      }
+    }
+    return (given: given, failure: failure);
+  }
+
+  static Future<void> _patiently(Future<void> Function() send) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await send();
+      } on RateLimitedException catch (error) {
+        if (attempt == 5) rethrow;
+        await Future<void>.delayed(
+          error.retryAfter ?? const Duration(seconds: 2),
+        );
+      }
+    }
+  }
 
   Future<void> erasePerson(String userId) =>
       _then(_api.eraseDiscordImportPerson(userId));

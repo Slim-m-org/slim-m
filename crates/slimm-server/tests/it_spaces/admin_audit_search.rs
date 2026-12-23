@@ -193,6 +193,12 @@ async fn actor_action_group_target_time_and_text_each_narrow_and_combine() {
     assert_eq!(get(&router, t, "q=old%20loun").await.len(), 1);
     assert_eq!(get(&router, t, "q=%25").await.len(), 0);
     assert_eq!(get(&router, t, "q=_").await.len(), 0);
+    // An app that puts an action into words with the text in them names it; alone it finds nothing.
+    let said = "q=WORD-gu&text_actions=role.assign,role.create";
+    let by_sentence = get(&router, t, said).await;
+    assert_eq!(actions(&by_sentence), ["role.assign", "module.install"]);
+    let narrowed = get(&router, t, &format!("{said}&group=modules")).await;
+    assert_eq!(actions(&narrowed), ["module.install"]);
 
     let all = get(&router, t, "").await;
     let middle = all[2]["created_at"].as_i64().unwrap();

@@ -25,7 +25,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 ## Only the server's owner can start a copy
 
 - The owner's rule of 2026-12-22: nobody but the owner of the Discord server may copy it, not even an administrator.
-- The Space shows a one-time code. The owner runs the bot's `/move` command in their Discord server with that code, sees which Space address will receive what, and presses the button to agree.
+- The Space shows a one-time code. The owner runs the bot's `/move start` command in their Discord server with that code, sees which Space address will receive what, and presses the button to agree.
 - The command and the button are checked against the server's current `owner_id`, read fresh from Discord, never against a role or permission. Anyone else gets a private refusal, and nothing is read before the owner agreed.
 - An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk checks it before every start and on every gateway event that touches it.
 - The same rule holds when somebody uses a bot of their own.

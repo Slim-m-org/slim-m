@@ -67,7 +67,27 @@ http.Client fakeClient({
   bool searchForbidden = false,
   void Function(Uri url)? onSearch,
   List<Map<String, dynamic>> Function(Uri url)? hitsFor,
+  List<String> copied = const [],
 }) => MockClient((request) async {
+  if (request.url.path == '/imported-people') {
+    final asked = request.url.queryParameters['q']?.toLowerCase() ?? '';
+    final found = copied.where((name) => name.toLowerCase().contains(asked));
+    return http.Response(
+      jsonEncode([
+        for (final name in found.take(
+          int.parse(request.url.queryParameters['limit']!),
+        ))
+          {
+            'id': name,
+            'username': 'copied_${name.toLowerCase().replaceAll(' ', '_')}',
+            'display_name': name,
+            'created_at': 0,
+            'is_imported': true,
+          },
+      ]),
+      200,
+    );
+  }
   if (request.url.path == '/blocks') {
     return http.Response(jsonEncode(blocked), 200);
   }
@@ -114,6 +134,7 @@ http.Client fakeClient({
   List<Override> overrides = const [],
   void Function(Uri url)? onSearch,
   List<Map<String, dynamic>> Function(Uri url)? hitsFor,
+  List<String> copied = const [],
 }) {
   final db = SlimmDatabase(NativeDatabase.memory());
   final container = ProviderContainer(
@@ -130,6 +151,7 @@ http.Client fakeClient({
             searchForbidden: searchForbidden,
             onSearch: onSearch,
             hitsFor: hitsFor,
+            copied: copied,
           ),
         );
         ref.onDispose(client.close);

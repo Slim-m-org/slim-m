@@ -25,5 +25,5 @@ Future<void> handleSpotifyCallback(ProviderContainer container, Uri uri) async {
   final router = container.read(routerProvider);
   final open = router.state.uri.path;
   if (open == Routes.personalSettings) return;
-  await router.push(Routes.personalSettingsPane('profile'));
+  await router.push(Routes.personalSettingsPane(connectionsPane));
 }

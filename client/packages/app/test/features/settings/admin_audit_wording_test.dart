@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/settings/providers/admin_audit_actions.dart';
 import 'package:slimm_app/src/features/settings/providers/admin_audit_wording.dart';
 
 api.AdminChange _change(
@@ -333,6 +334,21 @@ void main() {
       expect(describeAdminChange(change, _names), expected);
     });
   }
+
+  test('a search text finds the actions whose sentence holds it', () {
+    expect(auditActionsSaying('Discord'), [
+      for (final action in auditActions)
+        if (action.startsWith('discord_import.')) action,
+    ]);
+    expect(auditActionsSaying('renamed'), contains('channel.update'));
+    expect(auditActionsSaying('  '), isEmpty);
+    expect(
+      {
+        for (final (change, _) in table) change.action,
+      }.difference(auditActions.toSet()),
+      isEmpty,
+    );
+  });
 
   test('an unknown action reads as a neutral line', () {
     expect(

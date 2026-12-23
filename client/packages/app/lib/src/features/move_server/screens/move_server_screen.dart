@@ -17,12 +17,14 @@ import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
 import '../widgets/move_server_begin.dart';
 import '../widgets/move_server_choose.dart';
+import '../widgets/move_server_claiming.dart';
 import '../widgets/move_server_consent.dart';
 import '../widgets/move_server_gone.dart';
 import '../widgets/move_server_outcome.dart';
 import '../widgets/move_server_people.dart';
 import '../widgets/move_server_progress.dart';
 import '../widgets/move_server_removal.dart';
+import '../widgets/move_server_token.dart';
 
 const moveServerTitle = 'Move from Discord';
 
@@ -56,7 +58,12 @@ class MoveServerPane extends ConsumerWidget {
         error: overview.error,
       ),
       center: false,
-      errorMessage: 'Could not load the copy.',
+      errorMessage: switch (overview.valueOrNull) {
+        final known? when changesByItself(known) =>
+          'This server does not answer right now. The page goes on by itself '
+              'once it is back.',
+        _ => 'Could not load the copy.',
+      },
       onRetry: () => ref.invalidate(discordImportProvider),
       data: (context, answer) => answer.overview == null
           ? const _Nothing(
@@ -99,7 +106,10 @@ class _States extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (removal != null && _isNews(removal, import))
+          MoveServerRemoved(removal),
         if (overview.gone.isNotEmpty) MoveServerGone(overview.gone),
+        if (wantsAnotherToken(import)) MoveServerNewToken(import!),
         ...switch (import?.state) {
           api.DiscordImportState.waiting => [MoveServerConsent(import!)],
           api.DiscordImportState.ready => [
@@ -118,18 +128,24 @@ class _States extends StatelessWidget {
     );
   }
 
+  /// Until the next copy begins; one of two servers can go while the other's copy is the newest.
+  static bool _isNews(
+    api.DiscordImportRemoval removal,
+    api.DiscordImport? import,
+  ) => import == null || (removal.finishedAt ?? 0) >= import.createdAt;
+
   /// Nothing is being copied: what the last copy came to, and a new one.
   List<Widget> _beginning() {
     final import = overview.import;
-    final removal = overview.removal;
     return [
-      if (import == null) ...[
-        if (removal != null) MoveServerRemoved(removal),
-        const MoveServerContents(),
-      ] else
+      if (import == null)
+        const MoveServerContents()
+      else
         MoveServerOutcome(import),
+      if (overview.copied?.hasPeople ?? false)
+        MoveServerClaiming(namesShown: overview.namesShown),
       if (overview.heldBack.isNotEmpty) MoveServerHeldBack(overview),
-      MoveServerBegin(again: import != null),
+      MoveServerBegin(lastBot: import?.botName),
     ];
   }
 }

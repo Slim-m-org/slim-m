@@ -34,7 +34,7 @@ const _comesWith = {
 const _ownSentence = {
   'read message history': 'Everyone who sees a channel reads its history.',
   'create private threads':
-      'Threads are never private: whoever sees a channel sees its threads.',
+      'Whoever manages channels and roles starts private threads.',
   'use activities': 'Each app has its own list of roles that may open it.',
 };
 

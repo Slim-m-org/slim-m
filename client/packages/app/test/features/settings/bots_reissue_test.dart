@@ -202,11 +202,19 @@ void main() {
         theirs,
       ].map((text) => tester.getRect(find.text(text)).top).toList();
       expect(order, [...order]..sort());
-      for (final label in ['Copy token', 'Copy Discord token']) {
+      for (final label in [
+        'Copy token',
+        'Copy Discord token',
+        'Copy address',
+      ]) {
         await tester.tap(find.widgetWithText(AppButton, label));
         await tester.pump();
       }
-      expect(copied, [_newToken, theirs]);
+      expect(copied, [_newToken, theirs, 'http://localhost:8080']);
+      expect(
+        find.text('Address, instead of https://discord.com'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.widgetWithText(AppButton, 'Done'));

@@ -201,8 +201,8 @@ class _BotsPaneState extends ConsumerState<BotsPane>
       LabeledField(
         label: 'Command prefix',
         helper:
-            'Typed before a command. Bots can share one while '
-            'their commands differ.',
+            'Typed before a command; bots can share one while their commands '
+            'differ.',
         child: AppInput(
           maxLength: api.InputLimits.botPrefix,
           inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
@@ -285,13 +285,15 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     );
   }
 
+  /// Written the way it stands in for `https://discord.com`, without a slash.
+  static String _address(Uri server) =>
+      server.toString().replaceFirst(RegExp(r'/+$'), '');
+
   Widget _reveal(api.NewBot created) => SettingsSecretReveal(
     key: _revealKey,
     warning:
-        'This is the only time ${created.bot.username}\'s token is '
-        'shown. Copy it now - the server keeps only a hash, so it '
-        'cannot be shown again. Re-issue it from the bot\'s row if '
-        'you lose it.',
+        'Copy ${created.bot.username}\'s token now, because it is shown only '
+        'this once. If you lose it, choose Re-issue token in the bot\'s menu.',
     value: created.token,
     valueSemanticsLabel: 'Bot token for ${created.bot.username}',
     copyLabel: 'Copy token',
@@ -308,6 +310,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
         value: token,
         valueSemanticsLabel: 'Discord-style token for ${created.bot.username}',
         copyLabel: 'Copy Discord token',
+        beside: (
+          label: 'Address, instead of https://discord.com',
+          value: _address(ref.read(serverUrlProvider)),
+          copyLabel: 'Copy address',
+        ),
       ),
     },
     onDismiss: () => ref.read(botSecretRevealProvider.notifier).state = null,
