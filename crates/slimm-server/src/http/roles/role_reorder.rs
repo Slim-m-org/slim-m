@@ -2,6 +2,7 @@
 //! Setting the deployment's role order: `PATCH /roles/reorder`. The roles at or above the caller's
 //! highest stay where they are and every role moved stays below them; see [`super::super::role_ladder`].
 
+use crate::http::space_owner::turn_for;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
@@ -47,6 +48,7 @@ async fn reorder(
     State(state): State<AppState>,
     Json(req): Json<ReorderRolesRequest>,
 ) -> Result<Json<Vec<RoleDto>>, ApiError> {
+    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
 
     let ordered = req
@@ -68,7 +70,7 @@ async fn reorder(
     let caller = (!ladder.exempt()).then_some(ctx.user_id);
     let reordered = state
         .store
-        .reorder_roles_below(&ordered, caller, expected.as_deref())
+        .reorder_roles_below_in(turn, &ordered, caller, expected.as_deref())
         .await;
     match reordered {
         Ok(outcome) => {

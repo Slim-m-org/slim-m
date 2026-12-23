@@ -6,6 +6,7 @@
 //! reversible and the account still reads its own name in its own session.
 //! Each set and clear is audited in the transaction that makes it.
 
+use crate::store::Turn;
 use std::collections::HashMap;
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
@@ -22,8 +23,19 @@ impl Store {
         nickname: &str,
         actor: UserId,
     ) -> anyhow::Result<Option<bool>> {
+        let turn = Turn(self.begin_write().await?);
+        self.set_nickname_in(turn, subject, nickname, actor).await
+    }
+
+    /// [`Self::set_nickname`] in a turn the caller judged under.
+    pub async fn set_nickname_in(
+        &self,
+        Turn(mut tx): Turn,
+        subject: UserId,
+        nickname: &str,
+        actor: UserId,
+    ) -> anyhow::Result<Option<bool>> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         let live = sqlx::query_scalar!(
             r#"SELECT 1 AS "one!: i64" FROM users WHERE id = ? AND deleted_at IS NULL"#,
             subject
@@ -76,8 +88,18 @@ impl Store {
 
     /// Removes `subject`'s nickname. Idempotent: answers whether one was there.
     pub async fn clear_nickname(&self, subject: UserId, actor: UserId) -> anyhow::Result<bool> {
+        let turn = Turn(self.begin_write().await?);
+        self.clear_nickname_in(turn, subject, actor).await
+    }
+
+    /// [`Self::clear_nickname`] in a turn the caller judged under.
+    pub async fn clear_nickname_in(
+        &self,
+        Turn(mut tx): Turn,
+        subject: UserId,
+        actor: UserId,
+    ) -> anyhow::Result<bool> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         let removed = sqlx::query!("DELETE FROM member_nicknames WHERE user_id = ?", subject)
             .execute(&mut *tx)
             .await?

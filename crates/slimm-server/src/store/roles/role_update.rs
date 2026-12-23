@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The one write behind `PATCH /roles/{id}`, split from `roles.rs` for the file budget.
 
+use crate::store::Turn;
 use sqlx::QueryBuilder;
 
 use super::super::Store;
@@ -54,6 +55,17 @@ impl Store {
         role_id: RoleId,
         changes: RoleChanges<'_>,
     ) -> Result<Option<Role>, RoleGuardError> {
+        let turn = Turn(self.begin_write().await?);
+        self.update_role_in(turn, role_id, changes).await
+    }
+
+    /// [`Self::update_role`] in a turn the caller judged under.
+    pub async fn update_role_in(
+        &self,
+        Turn(mut tx): Turn,
+        role_id: RoleId,
+        changes: RoleChanges<'_>,
+    ) -> Result<Option<Role>, RoleGuardError> {
         let RoleChanges {
             name,
             permissions,
@@ -61,7 +73,6 @@ impl Store {
             hoist,
             color,
         } = changes;
-        let mut tx = self.begin_write().await?;
         if let Some(name) = name
             && role_name_guard::name_taken(&mut tx, name, role_id).await?
         {

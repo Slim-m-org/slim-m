@@ -20,6 +20,7 @@
 //! list already removed, which is `canvas_ops_apply`'s validate-all-then-write
 //! rule and the reason the store side runs as a single transaction.
 
+use crate::http::space_owner::turn_for;
 use std::collections::HashSet;
 
 use futures_util::stream::{self, StreamExt};
@@ -97,12 +98,13 @@ async fn bulk_remove(
     Json(req): Json<BulkRemovalRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
+    let turn = turn_for(&state, ctx.user_id).await?;
     authorize_all(&state, ctx.user_id, &targets, Permissions::BAN_MEMBERS).await?;
 
     let reason = validate_reason(req.reason.as_deref(), false)?;
     match state
         .store
-        .bulk_remove_members(&targets, ctx.user_id, reason.as_deref())
+        .bulk_remove_members_in(turn, &targets, ctx.user_id, reason.as_deref())
         .await
     {
         Ok(revoked) => session_revocation::sessions_revoked_by_id(&state, revoked),
@@ -134,6 +136,7 @@ async fn bulk_timeout(
     Json(req): Json<BulkTimeoutRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
+    let turn = turn_for(&state, ctx.user_id).await?;
     authorize_all(&state, ctx.user_id, &targets, Permissions::KICK_MEMBERS).await?;
 
     if req.duration_seconds <= 0 {
@@ -150,7 +153,7 @@ async fn bulk_timeout(
     let reason = validate_reason(req.reason.as_deref(), false)?;
     let changed = state
         .store
-        .bulk_timeout_members(&targets, until, reason.as_deref(), ctx.user_id)
+        .bulk_timeout_members_in(turn, &targets, until, reason.as_deref(), ctx.user_id)
         .await?;
 
     for target in &changed {

@@ -28,6 +28,7 @@ mod bot_command_options;
 mod bot_commands;
 mod bot_prefix;
 mod bot_token;
+mod bot_turns;
 mod bot_ui;
 mod bots;
 mod calls;
@@ -310,7 +311,7 @@ pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
     NewPoll, Poll, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::PoolStats;
+pub use pool_access::{PoolStats, Turn};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;

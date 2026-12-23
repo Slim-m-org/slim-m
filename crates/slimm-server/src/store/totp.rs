@@ -13,6 +13,7 @@
 
 use crate::auth::hash_secret;
 use crate::ids::{SessionId, UserId};
+use crate::store::Turn;
 use crate::totp;
 
 use super::sessions::revoke_session_rows;
@@ -373,8 +374,18 @@ impl Store {
         actor_id: Option<UserId>,
         user_id: UserId,
     ) -> Result<Vec<SessionId>, TotpError> {
+        let turn = Turn(self.begin_write().await?);
+        self.clear_totp_factor_in(turn, actor_id, user_id).await
+    }
+
+    /// [`Self::clear_totp_factor`] in a turn the caller judged under.
+    pub async fn clear_totp_factor_in(
+        &self,
+        Turn(mut tx): Turn,
+        actor_id: Option<UserId>,
+        user_id: UserId,
+    ) -> Result<Vec<SessionId>, TotpError> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
 
         let removed = sqlx::query!("DELETE FROM user_totp_factors WHERE user_id = ?", user_id)
             .execute(&mut *tx)

@@ -7,6 +7,7 @@
 //! types carrying them are not `Debug` for the same reason
 //! [`crate::store::IssuedTokens`] is not.
 
+use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -298,13 +299,17 @@ async fn admin_clear(
             "turn off your own two-factor sign-in with your current code instead",
         ));
     }
+    // Judged again in the turn: the password check above is too slow to hold it through.
+    let turn = turn_for(&state, ctx.user_id).await?;
+    super::extract::require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR)
+        .await?;
     super::role_ladder::Ladder::of(&state, ctx.user_id)
         .await?
         .reach_other(&state, user_id)
         .await?;
     state
         .store
-        .clear_totp_factor(Some(ctx.user_id), user_id)
+        .clear_totp_factor_in(turn, Some(ctx.user_id), user_id)
         .await
         .map_err(|err| match err {
             TotpError::NotEnrolled => {

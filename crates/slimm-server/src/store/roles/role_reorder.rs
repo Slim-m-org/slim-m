@@ -8,6 +8,7 @@
 //! no explicit membership, so it can never sit below anyone's "own highest
 //! held role" ceiling, and reordering it would be meaningless.
 
+use crate::store::Turn;
 use std::collections::{HashMap, HashSet};
 
 use sqlx::SqliteConnection;
@@ -191,7 +192,19 @@ impl Store {
         caller: Option<UserId>,
         expected: Option<&[RoleId]>,
     ) -> Result<RoleReorderOutcome, ReorderRolesError> {
-        let mut tx = self.begin_write().await?;
+        let turn = Turn(self.begin_write().await?);
+        self.reorder_roles_below_in(turn, ordered, caller, expected)
+            .await
+    }
+
+    /// [`Self::reorder_roles_below`] in a turn the caller judged under.
+    pub async fn reorder_roles_below_in(
+        &self,
+        Turn(mut tx): Turn,
+        ordered: &[RoleId],
+        caller: Option<UserId>,
+        expected: Option<&[RoleId]>,
+    ) -> Result<RoleReorderOutcome, ReorderRolesError> {
         if let Some(expected) = expected
             && live_order(&mut tx).await? != expected
         {

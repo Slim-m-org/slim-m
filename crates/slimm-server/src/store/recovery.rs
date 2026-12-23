@@ -14,6 +14,7 @@
 
 use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{SessionId, UserId};
+use crate::store::Turn;
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::sessions::revoke_session_rows;
@@ -77,12 +78,21 @@ impl Store {
         issued_by: UserId,
         user_id: UserId,
     ) -> Result<(String, i64), IssueResetError> {
+        let turn = Turn(self.begin_write().await?);
+        self.issue_reset_code_in(turn, issued_by, user_id).await
+    }
+
+    /// [`Self::issue_reset_code`] in a turn the caller judged under.
+    pub async fn issue_reset_code_in(
+        &self,
+        Turn(mut tx): Turn,
+        issued_by: UserId,
+        user_id: UserId,
+    ) -> Result<(String, i64), IssueResetError> {
         let now = now_ms();
         let expires_at = now + RESET_CODE_TTL_MS;
         let code = generate_secret();
         let hash = hash_secret(&code);
-
-        let mut tx = self.begin_write().await?;
         let target = sqlx::query!(
             r#"SELECT is_bot AS "is_bot!: bool", is_webhook AS "is_webhook!: bool"
                FROM users WHERE id = ? AND deleted_at IS NULL"#,

@@ -11550,6 +11550,7 @@ paths:
         first). Recorded in the moderation history as `bot_token_reissue`.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder, since its token acts with all of it; refused as a 403, with `code` `role_hierarchy` for the ladder.
         For a bot that holds ADMINISTRATOR the caller must also send their own password.
+        A 409 also answers a bot whose permissions changed while the request ran; send it again.
       requestBody:
         required: false
         content:

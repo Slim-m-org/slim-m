@@ -12,6 +12,7 @@
 //! budget, the same reasoning `messages_bulk`/`messages_bulk_window` split
 //! on.
 
+use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -172,6 +173,7 @@ async fn grant(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
     let role = state
@@ -183,7 +185,7 @@ async fn grant(
 
     match state
         .store
-        .grant_module_permission(role_id, &module_id, &perm_key)
+        .grant_module_permission_in(turn, role_id, &module_id, &perm_key)
         .await
     {
         Ok(()) => {
@@ -207,6 +209,7 @@ async fn revoke(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    let turn = turn_for(&state, ctx.user_id).await?;
     require_manage_roles(&state, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
     // A missing role is skipped, not 404ed: revoking from it stays the idempotent no-op it was.
@@ -216,7 +219,7 @@ async fn revoke(
 
     state
         .store
-        .revoke_module_permission(role_id, &module_id, &perm_key)
+        .revoke_module_permission_in(turn, role_id, &module_id, &perm_key)
         .await?;
     state.hub.publish(Event::RoleChanged {
         role_id,

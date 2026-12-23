@@ -7,6 +7,7 @@
 //! is not a moderation act. The account's own `display_name` is never
 //! written, so a clear restores it.
 
+use crate::http::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -64,10 +65,15 @@ async fn apply_set(
     target: UserId,
     raw: &str,
 ) -> Result<StatusCode, ApiError> {
+    let turn = turn_for(state, caller).await?;
     authorize_nickname(state, caller, target).await?;
     let nickname = raw.trim();
     validate_label(nickname, "nickname must be 1 to 64 characters")?;
-    match state.store.set_nickname(target, nickname, caller).await? {
+    match state
+        .store
+        .set_nickname_in(turn, target, nickname, caller)
+        .await?
+    {
         None => return Err(ApiError::NotFound("no such member")),
         Some(true) => state.hub.publish(Event::ProfileChanged(target)),
         Some(false) => {}
@@ -80,8 +86,9 @@ async fn apply_clear(
     caller: UserId,
     target: UserId,
 ) -> Result<StatusCode, ApiError> {
+    let turn = turn_for(state, caller).await?;
     authorize_nickname(state, caller, target).await?;
-    if state.store.clear_nickname(target, caller).await? {
+    if state.store.clear_nickname_in(turn, target, caller).await? {
         state.hub.publish(Event::ProfileChanged(target));
     }
     Ok(StatusCode::NO_CONTENT)

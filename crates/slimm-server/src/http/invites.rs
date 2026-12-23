@@ -12,6 +12,7 @@
 //! demonstrated. See [`crate::store::InviteCheck`] for where that boundary is
 //! enforced.
 
+use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -294,6 +295,11 @@ async fn create(
         }
     };
 
+    // Held from the judging of the grant to the writing of the invite that carries it.
+    let mut turn = match req.role_grant {
+        Some(_) => Some(turn_for(&state, ctx.user_id).await?),
+        None => None,
+    };
     let role_grant = match req.role_grant.as_deref() {
         None => None,
         Some(raw) => Some(resolve_grant(&state, ctx.user_id, raw).await?),
@@ -325,6 +331,11 @@ async fn create(
             .ok_or(ApiError::BadRequest(
                 "revoke an invite before making another",
             ))?
+    } else if let Some(turn) = turn.take() {
+        state
+            .store
+            .create_invite_with_in(turn, ctx.user_id, role_grant, max_uses, expires_at, false)
+            .await?
     } else {
         state
             .store

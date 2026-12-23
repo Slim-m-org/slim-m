@@ -16,6 +16,7 @@ use super::platform::write_platform;
 use super::{DockProvenance, InstallModuleRequest, InstalledModule};
 use crate::ids::{SessionId, UserId};
 use crate::permissions::Permissions;
+use crate::store::Turn;
 use crate::store::bot_token::{mint_bot_token, revoke_bot_tokens};
 use crate::store::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use crate::store::roles::role_bots::{assign_to_bot, ensure_bots_role, set_managed_role};
@@ -45,9 +46,18 @@ impl Store {
         &self,
         install: ConnectorInstall<'_>,
     ) -> anyhow::Result<InstalledConnector> {
+        let turn = Turn(self.begin_write().await?);
+        self.install_connector_in(turn, install).await
+    }
+
+    /// [`Self::install_connector`] in a turn the caller judged under.
+    pub async fn install_connector_in(
+        &self,
+        Turn(mut tx): Turn,
+        install: ConnectorInstall<'_>,
+    ) -> anyhow::Result<InstalledConnector> {
         let req = &install.module;
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         insert_module_metadata(&mut tx, req).await?;
         let approved = install.approved.bits();
         let manifest = install.provenance.manifest_json;
@@ -123,8 +133,19 @@ impl Store {
         module_id: &str,
         reissued_by: UserId,
     ) -> anyhow::Result<Option<(String, Vec<SessionId>)>> {
+        let turn = Turn(self.begin_write().await?);
+        self.reissue_connector_token_in(turn, module_id, reissued_by)
+            .await
+    }
+
+    /// [`Self::reissue_connector_token`] in a turn the caller judged under.
+    pub async fn reissue_connector_token_in(
+        &self,
+        Turn(mut tx): Turn,
+        module_id: &str,
+        reissued_by: UserId,
+    ) -> anyhow::Result<Option<(String, Vec<SessionId>)>> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         let Some(principal) = live_principal(&mut tx, module_id).await? else {
             return Ok(None);
         };

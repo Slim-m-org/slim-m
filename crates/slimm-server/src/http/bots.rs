@@ -5,6 +5,7 @@
 //! The token is returned exactly once, by [`create`], and unrecoverable
 //! afterwards.
 
+use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -224,18 +225,7 @@ async fn create(
     // Effective, like `http::roles::create`'s identical read; see this file's own doc.
     let caller_effective = state.store.base_permissions(ctx.user_id).await?;
     let permissions = grantable(caller_effective, body.permissions)?;
-    let shared = state
-        .store
-        .list_roles()
-        .await?
-        .into_iter()
-        .find(|role| role.is_bots_role);
-    // The new bot holds the shared Bots role, and its own role starts at the bottom.
-    Ladder::of(&state, ctx.user_id)
-        .await?
-        .reach_role(shared.as_ref().map_or(0, |role| role.position.max(0)))?;
-    let shared_grant = shared.map_or(Permissions::NONE, |role| role.permissions);
-    escalation_guard(caller_granted(&state, ctx.user_id).await?, shared_grant)?;
+    let shared_grant = reach_new_bot(&state, ctx.user_id).await?;
     require_password_for_admin_token(
         &state,
         ctx.user_id,
@@ -252,9 +242,14 @@ async fn create(
         None => DEFAULT_BOT_PREFIX.to_owned(),
     };
 
+    let turn = turn_for(&state, ctx.user_id).await?;
+    let now_held = state.store.base_permissions(ctx.user_id).await?;
+    grantable(now_held, body.permissions)?;
+    reach_new_bot(&state, ctx.user_id).await?;
     match state
         .store
-        .create_bot_with_prefix(
+        .create_bot_with_prefix_in(
+            turn,
             username,
             display_name,
             permissions,
@@ -275,6 +270,23 @@ async fn create(
     }
 }
 
+/// Refuses unless `caller` may make a bot, and says what the shared Bots role would hand it.
+async fn reach_new_bot(state: &AppState, caller: UserId) -> Result<Permissions, ApiError> {
+    let shared = state
+        .store
+        .list_roles()
+        .await?
+        .into_iter()
+        .find(|role| role.is_bots_role);
+    // The new bot holds the shared Bots role, and its own role starts at the bottom.
+    Ladder::of(state, caller)
+        .await?
+        .reach_role(shared.as_ref().map_or(0, |role| role.position.max(0)))?;
+    let shared_grant = shared.map_or(Permissions::NONE, |role| role.permissions);
+    escalation_guard(caller_granted(state, caller).await?, shared_grant)?;
+    Ok(shared_grant)
+}
+
 /// Revokes a bot's token and session. The account and its roles stay.
 async fn revoke(
     State(state): State<AppState>,
@@ -285,8 +297,9 @@ async fn revoke(
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_server(&state, ctx.user_id).await?;
     let bot_id = UserId(parse_uuid(&bot_id)?);
+    let turn = turn_for(&state, ctx.user_id).await?;
     guard_over_bot(&state, ctx.user_id, bot_id).await?;
-    let Some(revoked) = state.store.revoke_bot(bot_id, ctx.user_id).await? else {
+    let Some(revoked) = state.store.revoke_bot_in(turn, bot_id, ctx.user_id).await? else {
         return Err(ApiError::NotFound("no such bot"));
     };
     super::session_revocation::sessions_revoked(&state, bot_id, &revoked);
@@ -308,7 +321,17 @@ async fn reissue_token(
     let held = state.store.granted_base_permissions(bot_id).await?;
     let password = password_in_body(&body)?;
     require_password_for_admin_token(&state, ctx.user_id, held, password.as_deref()).await?;
-    match state.store.reissue_bot_token(bot_id, ctx.user_id).await {
+    // Judged again in the turn: the password check is too slow to hold it through.
+    let turn = turn_for(&state, ctx.user_id).await?;
+    guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    if state.store.granted_base_permissions(bot_id).await? != held {
+        return Err(ApiError::Conflict("that bot's permissions just changed"));
+    }
+    match state
+        .store
+        .reissue_bot_token_in(turn, bot_id, ctx.user_id)
+        .await
+    {
         Ok(reissued) => {
             super::session_revocation::sessions_revoked(&state, bot_id, &reissued.revoked);
             Ok(Json(NewBotDto {
@@ -349,9 +372,16 @@ async fn set_permissions(
     require_password_for_admin_token(&state, ctx.user_id, permissions, req.password.as_deref())
         .await?;
 
+    let turn = turn_for(&state, ctx.user_id).await?;
+    let (ladder, current) = guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    ladder.reach_role(current.as_ref().map_or(0, |role| role.position))?;
+    grantable(
+        state.store.base_permissions(ctx.user_id).await?,
+        req.permissions,
+    )?;
     match state
         .store
-        .update_bot_permissions(bot_id, ctx.user_id, permissions)
+        .update_bot_permissions_in(turn, bot_id, ctx.user_id, permissions)
         .await
     {
         Ok(bot) => {
@@ -380,11 +410,12 @@ async fn set_prefix(
     require_manage_server(&state, ctx.user_id).await?;
     require_human(&state, ctx.user_id).await?;
     let bot_id = UserId(parse_uuid(&bot_id)?);
+    let turn = turn_for(&state, ctx.user_id).await?;
     guard_over_bot(&state, ctx.user_id, bot_id).await?;
     let prefix = req.prefix.trim();
     validate_bot_prefix(prefix).map_err(ApiError::BadRequest)?;
 
-    match state.store.set_bot_prefix(bot_id, prefix).await {
+    match state.store.set_bot_prefix_in(turn, bot_id, prefix).await {
         Ok(()) => {}
         Err(SetBotPrefixError::NoSuchBot) => return Err(ApiError::NotFound("no such bot")),
         Err(SetBotPrefixError::Overlap(names)) => {

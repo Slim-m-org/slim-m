@@ -4,6 +4,7 @@
 //! principal and a token that can never reach past that approval, and shows
 //! the token once.
 
+use crate::http::space_owner::turn_for;
 use axum::extract::{Path, State};
 use serde::Serialize;
 
@@ -68,6 +69,7 @@ pub(super) async fn install(
             "a module with this id is installed; uninstall it before installing the connector",
         ));
     }
+    let turn = turn_for(state, actor).await?;
     match &installed_before {
         Some(existing) => guard_over_connector(state, actor, existing).await?,
         None => guard_new_principal(state, actor).await?,
@@ -105,21 +107,24 @@ pub(super) async fn install(
     };
     let installed = state
         .store
-        .install_connector(ConnectorInstall {
-            module: InstallModuleRequest {
-                id: &manifest.id,
-                name: &manifest.name,
-                version: &manifest.version,
-                artifact_sha256: &manifest.artifact.sha256,
-                approved_capabilities: &[],
-                runtime_limits: &ModuleRuntimeLimits::default(),
-                permissions: &permissions,
-                extension_points: &extension_points,
+        .install_connector_in(
+            turn,
+            ConnectorInstall {
+                module: InstallModuleRequest {
+                    id: &manifest.id,
+                    name: &manifest.name,
+                    version: &manifest.version,
+                    artifact_sha256: &manifest.artifact.sha256,
+                    approved_capabilities: &[],
+                    runtime_limits: &ModuleRuntimeLimits::default(),
+                    permissions: &permissions,
+                    extension_points: &extension_points,
+                },
+                provenance: &provenance,
+                approved,
+                installed_by: actor,
             },
-            provenance: &provenance,
-            approved,
-            installed_by: actor,
-        })
+        )
         .await?;
     state.dock.slot_cache().invalidate_module(&manifest.id);
     let role_after = managed_role(state, installed.module.bot_user_id).await?;
@@ -175,9 +180,14 @@ pub(super) async fn reissue_token(
                 .await?;
         }
     }
+    // Judged again in the turn: the password check above is too slow to hold it through.
+    let turn = turn_for(&state, ctx.user_id).await?;
+    if let Some(connector) = state.store.installed_module(&id).await? {
+        guard_over_connector(&state, ctx.user_id, &connector).await?;
+    }
     let (token, revoked) = state
         .store
-        .reissue_connector_token(&id, ctx.user_id)
+        .reissue_connector_token_in(turn, &id, ctx.user_id)
         .await?
         .ok_or(ApiError::NotFound("no connector is installed with that id"))?;
     close_sessions(&state, revoked);

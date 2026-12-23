@@ -27,6 +27,7 @@ use super::removals::remove_one;
 use super::timeouts::{Issue, TimeoutError, timeout_one};
 use super::{RemoveMemberError, Store, now_ms};
 use crate::ids::{SessionId, UserId};
+use crate::store::Turn;
 
 impl Store {
     /// Removes every member in `user_ids`, as one transaction.
@@ -44,11 +45,23 @@ impl Store {
         removed_by: UserId,
         reason: Option<&str>,
     ) -> Result<Vec<SessionId>, RemoveMemberError> {
+        let turn = Turn(self.begin_write().await?);
+        self.bulk_remove_members_in(turn, user_ids, removed_by, reason)
+            .await
+    }
+
+    /// [`Self::bulk_remove_members`] in a turn the caller judged under.
+    pub async fn bulk_remove_members_in(
+        &self,
+        Turn(mut tx): Turn,
+        user_ids: &[UserId],
+        removed_by: UserId,
+        reason: Option<&str>,
+    ) -> Result<Vec<SessionId>, RemoveMemberError> {
         if user_ids.is_empty() {
             return Ok(Vec::new());
         }
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
 
         let mut revoked = Vec::new();
         for user_id in user_ids {
@@ -79,11 +92,24 @@ impl Store {
         reason: Option<&str>,
         issued_by: UserId,
     ) -> Result<Vec<UserId>, TimeoutError> {
+        let turn = Turn(self.begin_write().await?);
+        self.bulk_timeout_members_in(turn, user_ids, until, reason, issued_by)
+            .await
+    }
+
+    /// [`Self::bulk_timeout_members`] in a turn the caller judged under.
+    pub async fn bulk_timeout_members_in(
+        &self,
+        Turn(mut tx): Turn,
+        user_ids: &[UserId],
+        until: i64,
+        reason: Option<&str>,
+        issued_by: UserId,
+    ) -> Result<Vec<UserId>, TimeoutError> {
         if user_ids.is_empty() {
             return Ok(Vec::new());
         }
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
 
         let mut changed = Vec::new();
         for user_id in user_ids {

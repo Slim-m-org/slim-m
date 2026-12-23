@@ -17,6 +17,7 @@ use uuid::Uuid;
 use super::super::Store;
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
+use crate::store::Turn;
 
 /// One grantable module permission, joined to its module's current display
 /// name so a role editor can label the row without a second lookup.
@@ -144,7 +145,19 @@ impl Store {
         module_id: &str,
         perm_key: &str,
     ) -> Result<(), GrantModulePermissionError> {
-        let mut tx = self.begin_write().await?;
+        let turn = Turn(self.begin_write().await?);
+        self.grant_module_permission_in(turn, role_id, module_id, perm_key)
+            .await
+    }
+
+    /// [`Self::grant_module_permission`] in a turn the caller judged under.
+    pub async fn grant_module_permission_in(
+        &self,
+        Turn(mut tx): Turn,
+        role_id: RoleId,
+        module_id: &str,
+        perm_key: &str,
+    ) -> Result<(), GrantModulePermissionError> {
         let exists = sqlx::query_scalar!(
             r#"SELECT 1 AS "one!: i64" FROM module_permissions
                WHERE module_id = ? AND perm_key = ?"#,
@@ -177,6 +190,19 @@ impl Store {
         module_id: &str,
         perm_key: &str,
     ) -> anyhow::Result<()> {
+        let turn = Turn(self.begin_write().await?);
+        self.revoke_module_permission_in(turn, role_id, module_id, perm_key)
+            .await
+    }
+
+    /// [`Self::revoke_module_permission`] in a turn the caller judged under.
+    pub async fn revoke_module_permission_in(
+        &self,
+        Turn(mut tx): Turn,
+        role_id: RoleId,
+        module_id: &str,
+        perm_key: &str,
+    ) -> anyhow::Result<()> {
         sqlx::query!(
             "DELETE FROM role_module_permissions
              WHERE role_id = ? AND module_id = ? AND perm_key = ?",
@@ -184,8 +210,9 @@ impl Store {
             module_id,
             perm_key
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 

@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::Store;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::{Overwrite, Permissions, evaluate};
+use crate::store::Turn;
 
 pub(super) mod channel_overwrites;
 pub(super) mod connector_cap;
@@ -132,15 +133,27 @@ pub(super) struct Evaluated {
 impl Store {
     /// Grants a role to a member. Idempotent, and never stores `@everyone`, which everyone holds.
     pub async fn assign_role(&self, user_id: UserId, role_id: RoleId) -> anyhow::Result<bool> {
+        let turn = Turn(self.begin_write().await?);
+        self.assign_role_in(turn, user_id, role_id).await
+    }
+
+    /// [`Self::assign_role`] in a turn the caller judged under.
+    pub async fn assign_role_in(
+        &self,
+        Turn(mut tx): Turn,
+        user_id: UserId,
+        role_id: RoleId,
+    ) -> anyhow::Result<bool> {
         let inserted = sqlx::query!(
             "INSERT OR IGNORE INTO member_roles (user_id, role_id)
              SELECT ?, id FROM roles WHERE id = ? AND is_everyone = 0",
             user_id,
             role_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         Ok(inserted > 0)
     }
 
