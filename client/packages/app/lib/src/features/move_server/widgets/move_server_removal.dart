@@ -254,11 +254,18 @@ class MoveServerRemoved extends StatelessWidget {
           SettingsDetailRow(
             icon: AppIcons.members,
             title: '${formatCount(kept)} stayed, because members use them',
-            detail: removal.kept.length < kept
-                ? '${removal.kept.join(', ')} and others'
-                : removal.kept.join(', '),
+            detail: _someOf(removal.kept, kept),
           ),
       ],
     );
   }
+}
+
+/// The first few names, so that hundreds do not bury what follows.
+String _someOf(List<String> names, int total) {
+  final shown = names.take(5).toList();
+  final more = total - shown.length;
+  return more > 0
+      ? '${shown.join(', ')} and ${formatCount(more)} more'
+      : shown.join(', ');
 }

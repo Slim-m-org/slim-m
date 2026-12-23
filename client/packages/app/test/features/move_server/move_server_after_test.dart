@@ -70,6 +70,21 @@ void main() {
     expect(find.text('Create a bot'), findsNothing);
   });
 
+  testWidgets('many channels that stayed are named only in part', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world.removal = {
+        ...removalJson(finishedAt: 9),
+        'channels_kept': 266,
+        'roles_kept': 0,
+        'kept': [for (var i = 1; i <= 200; i++) '#c$i'],
+      },
+    );
+    expect(find.text('#c1, #c2, #c3, #c4, #c5 and 261 more'), findsOneWidget);
+  });
+
   testWidgets('one of two copies removed is confirmed until the next copy', (
     tester,
   ) async {
@@ -177,7 +192,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
     expect(find.text('Removed Harbour'), findsOneWidget);
-    expect(find.text('#general, @Helpers and others'), findsOneWidget);
+    expect(find.text('#general, @Helpers and 1 more'), findsOneWidget);
     expect(find.text('Check the bot'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
