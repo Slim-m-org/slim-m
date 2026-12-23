@@ -182,7 +182,9 @@ For the owner to decide: whether a webhook may show a picture for one message.
 - A bot needs Send Messages in the channel, and to see it. People need Manage Channels and Manage Roles there as well, as before, until the app has a place for private threads.
   The rule is one function, `needed` in `http/private_threads.rs`, and a test there holds the `Create Private Threads` that bots are shown to it.
 - The stricter rule guarded against a room that hides from those who run the server, or gives somebody more than they had. Neither can happen: whoever manages channels there always sees every thread, and a thread gives nobody a right they lack in its channel.
-- What is left is noise, which is bounded: 250 threads that are not locked for one account, 500 in a channel, 2000 in the server, and 20 started at once and then ten a minute (`Class::PrivateThread`).
+- What is left is noise, which is bounded: 250 open threads for one account, 500 in a channel, 2000 in the server, and 20 started at once and then ten a minute (`Class::PrivateThread`).
+- Only open ones count, as on Discord. One that is locked or put away gives its place back, and needs one again to be opened (`store/private_thread_room.rs`). A message opens one that was put away: a bot's is refused when there is no place, a person's goes through and counts.
+- All of them together, closed ones too, are at most 5000, which Discord does not have. Each is judged for everybody who lists the channels: with 5000 the list took 61 ms for a member and 161 ms for a manager, who is sent 2 MB (development build on a busy machine; 1 ms without any). A bot that reaches it is told to delete some.
 - Whoever started one may name it, put it away and take it out again for as long as they can write in it, as on Discord. Locking stays with those who manage it, and a locked one is not taken out by its maker.
 - The admin log names the account, the channel and the thread.
 
@@ -193,8 +195,8 @@ They hold for bots over this API alone; people, and the same bot over the app's 
 The checks are in `http/discord_rights.rs`.
 
 - **An overwrite that only gives needs no rank.** A ticket bot lets in whoever asked for help, and that may be the owner.
-  So a bot may write an overwrite on a person above it if it denies nothing, keeps every right the person's overwrite there allowed before, and gives only what the bot holds in that channel.
-  Denying, dropping a right and deleting the overwrite stay refused, and so do roles above the bot and the overwrites of a category.
+  So a bot may write an overwrite on a person above it if none that denies something stands there, it denies nothing, keeps every right the person's overwrite there allowed before, and gives only what the bot holds in that channel.
+  Denying, lifting what somebody denied, dropping a right and deleting the overwrite stay refused, and so do roles above the bot and the overwrites of a category.
 - **Emoji have a budget of their own**: 15 at once and then 30 a minute for one bot (`Class::BotEmoji`), where other uploads get 10 and then three a minute. Bots put up their whole set when they start. The limits on size and number are the app's.
 - **A new channel leaves out overwrites on nobody.** When the number is no role's and no person's, the row is dropped and the channel is made, as measured on Discord. Changing a channel still names it as unknown.
   A row that gives a role's number for a person's, or the other way round, is refused, since dropping it could leave the channel open to somebody.

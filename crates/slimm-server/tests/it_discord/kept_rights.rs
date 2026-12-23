@@ -285,7 +285,7 @@ async fn every_way_to_ask_agrees_who_writes_in_a_locked_thread() {
     let thread = json!({"id": world.members_thread().await});
     let thread = ChannelId(world.native_thread(&thread).await.parse().unwrap());
     let store = &world.app.store;
-    store.set_thread_lock(thread, true).await.unwrap();
+    store.set_thread_lock(thread, true).await.unwrap().unwrap();
     let ids = [
         world.bot_uuid.clone(),
         plain,

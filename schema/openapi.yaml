@@ -3260,7 +3260,8 @@ paths:
         MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
         gone from every permission answer about the thread. Requires that same
         bit. Setting what is already set changes nothing. A private thread
-        also takes `invitable` here.
+        also takes `invitable` here, and unlocking one needs a place among
+        the open private threads.
       requestBody:
         required: true
         content:
@@ -3285,6 +3286,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "429":

@@ -65,7 +65,9 @@ async fn a_move_leaves_what_a_person_moves_at_the_same_time() {
     let theirs_here = world.native_of(&theirs).await;
     let moved_here = world.native_of(&moved).await;
     let (theirs_at, moved_at) = (at(&theirs), at(&moved));
-    for place in [0, 1, 0] {
+    // With another change first, so that the move falls into the time of the order.
+    for n in 0..8 {
+        let change = json!({"topic": "x".repeat(n % 4 + 1), "position": n % 2});
         world
             .ok("PATCH", &theirs_at, json!({"parent_id": null}))
             .await;
@@ -75,7 +77,7 @@ async fn a_move_leaves_what_a_person_moves_at_the_same_time() {
         ]});
         tokio::join!(
             world.native(admin, "PUT", "/channels/order", order),
-            world.ok("PATCH", &moved_at, json!({"position": place})),
+            world.ok("PATCH", &moved_at, change),
         );
         assert_eq!(world.get(&theirs_at).await["parent_id"], desk["id"]);
     }

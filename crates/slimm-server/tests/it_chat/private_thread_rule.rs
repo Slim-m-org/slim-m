@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Who may start a private thread, how many, and what having started one gives.
+//! Who may start a private thread, and what having started one gives.
 
 use serde_json::{Value, json};
 use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
 use uuid::Uuid;
 
-use super::private_threads::{Desk, id};
-use crate::support::app::{Account, register_account};
+use super::private_threads::Desk;
+use crate::support::app::register_account;
 
 const VIEW: i64 = Permissions::VIEW_CHANNEL.bits();
 const SEND: i64 = Permissions::SEND_MESSAGES.bits();
 const STARTS: i64 = Permissions::MANAGE_CHANNELS.bits() | Permissions::MANAGE_ROLES.bits();
 
 impl Desk {
-    async fn bot(&self, permissions: i64) -> (String, UserId) {
+    pub async fn bot(&self, permissions: i64) -> (String, UserId) {
         let admin = &self.app.admin.token;
         let body = json!({"username": "helper", "permissions": permissions});
         let (status, made) = self.ask(admin, "POST", "/bots", Some(body)).await;
@@ -22,28 +22,6 @@ impl Desk {
         let user = made["bot"]["user_id"].as_str().unwrap();
         let user = UserId(Uuid::parse_str(user).unwrap());
         (made["token"].as_str().unwrap().to_owned(), user)
-    }
-
-    /// Threads as they are after a while, without asking for each.
-    async fn add_threads(&self, count: usize, under: &str, by: UserId) {
-        let mut tx = self.app.pool.begin().await.unwrap();
-        for n in 0..count {
-            let thread = Uuid::now_v7();
-            let row = "INSERT INTO channels (id, name, kind, position, created_at, private_under)
-                       VALUES (?, ?, 'text', 1, 1, ?)";
-            let row = sqlx::query(row).bind(thread).bind(format!("t{n}"));
-            row.bind(id(under)).execute(&mut *tx).await.unwrap();
-            let row = "INSERT INTO private_threads (channel_id, made_by) VALUES (?, ?)";
-            let row = sqlx::query(row).bind(thread).bind(by);
-            row.execute(&mut *tx).await.unwrap();
-        }
-        tx.commit().await.unwrap();
-    }
-
-    async fn refused(&self, who: &Account) -> String {
-        let (status, said) = self.start(&who.token, Uuid::now_v7()).await;
-        assert_eq!(status, 409, "{said}");
-        said.to_string()
     }
 }
 
@@ -103,44 +81,6 @@ async fn the_id_of_another_accounts_thread_says_nothing_of_it() {
     let out = format!("/channels/{own}/thread-members/{bot}");
     assert_eq!(desk.ask(admin, "DELETE", &out, None).await.0, 204);
     assert_eq!(desk.start(&token, own).await.0, 403, "no longer in it");
-}
-
-#[tokio::test]
-async fn one_account_starts_only_so_many_until_some_are_locked() {
-    let desk = Desk::open("private-rule-maker").await;
-    let (admin, member) = (&desk.app.admin, &desk.app.member);
-    desk.above(member.id, STARTS, 0).await;
-    let elsewhere = desk.app.create_channel("elsewhere").await;
-    desk.add_threads(249, &elsewhere, member.id).await;
-    let (status, last) = desk.start(&member.token, Uuid::now_v7()).await;
-    assert_eq!(status, 200, "{last}");
-    let said = desk.refused(member).await;
-    assert!(said.contains("not locked"), "{said}");
-    assert_eq!(desk.start(&admin.token, Uuid::now_v7()).await.0, 200);
-    let lock = format!("/channels/{}/thread-lock", last["id"].as_str().unwrap());
-    let shut = Some(json!({"locked": true}));
-    assert_eq!(desk.ask(&admin.token, "PUT", &lock, shut).await.0, 204);
-    assert_eq!(desk.start(&member.token, Uuid::now_v7()).await.0, 200);
-}
-
-#[tokio::test]
-async fn the_server_and_a_channel_have_only_so_many() {
-    let desk = Desk::open("private-rule-server").await;
-    let (admin, member) = (&desk.app.admin, &desk.app.member);
-    desk.add_threads(499, &desk.under, member.id).await;
-    let said = desk.refused(admin).await;
-    assert!(said.contains("the channel has"), "{said}");
-    let elsewhere = desk.app.create_channel("elsewhere").await;
-    desk.add_threads(1500, &elsewhere, member.id).await;
-    let path = format!("/channels/{}", desk.thread);
-    assert_eq!(desk.ask(&admin.token, "DELETE", &path, None).await.0, 204);
-    assert_eq!(desk.start(&admin.token, Uuid::now_v7()).await.0, 200);
-    let third = desk.app.create_channel("third").await;
-    let path = format!("/channels/{third}/private-threads");
-    let body = json!({"id": Uuid::now_v7(), "name": "ticket"});
-    let (status, said) = desk.ask(&admin.token, "POST", &path, Some(body)).await;
-    assert_eq!(status, 409);
-    assert!(said.to_string().contains("the server has"), "{said}");
 }
 
 #[tokio::test]

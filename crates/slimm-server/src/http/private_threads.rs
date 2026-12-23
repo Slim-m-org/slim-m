@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::post;
 use serde::Deserialize;
@@ -92,11 +93,7 @@ async fn start(
             ));
         }
         Err(PrivateThreadError::TooMany(whose)) => {
-            return Err(ApiError::Conflict(match whose {
-                Whose::Channel => "the channel has too many threads",
-                Whose::Maker => "you have too many private threads that are not locked",
-                Whose::Server => "the server has too many private threads",
-            }));
+            return Err(too_many(whose));
         }
         Err(PrivateThreadError::Channel(err)) => return Err(err.into()),
     };
@@ -115,6 +112,49 @@ async fn start(
         return Err(ApiError::Forbidden);
     }
     Ok(Json(ChannelDto::with_restricted(made.channel, true)))
+}
+
+/// Beside the refusal of one more open thread, and of one more at all.
+pub(crate) const TOO_MANY_OPEN: &str = "too_many_open_private_threads";
+pub(crate) const TOO_MANY: &str = "too_many_private_threads";
+
+pub(super) fn too_many(whose: Whose) -> ApiError {
+    let (code, message) = match whose {
+        Whose::Channel => (
+            TOO_MANY_OPEN,
+            "the channel has too many open private threads",
+        ),
+        Whose::Maker => (
+            TOO_MANY_OPEN,
+            "whoever started it has too many open private threads",
+        ),
+        Whose::Server => (
+            TOO_MANY_OPEN,
+            "the server has too many open private threads",
+        ),
+        Whose::All => (
+            TOO_MANY,
+            "the server has too many private threads, closed ones included; delete some",
+        ),
+    };
+    ApiError::Coded {
+        status: StatusCode::CONFLICT,
+        message,
+        code,
+    }
+}
+
+/// Refuses a bot's message in a thread that was put away and has no place to be open again, as
+/// the message would open it. A person's always goes through.
+pub(super) async fn refuse_reopening(
+    state: &AppState,
+    author: UserId,
+    channel: ChannelId,
+) -> Result<(), ApiError> {
+    match state.store.no_place_to_reopen(channel).await? {
+        Some(whose) if state.store.is_bot(author).await? => Err(too_many(whose)),
+        _ => Ok(()),
+    }
 }
 
 async fn holds(

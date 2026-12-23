@@ -346,10 +346,7 @@ async fn private(
     let made = caller.native.done(Method::POST, &path, Some(&body)).await;
     if let Err(refusal) = made {
         store.set_discord_channel_extras(id, None).await?;
-        return Err(match refusal.status {
-            StatusCode::CONFLICT => error::TOO_MANY_THREADS.into(),
-            _ => refusal.into(),
-        });
+        return Err(refusal.into());
     }
     Ok(id)
 }

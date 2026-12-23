@@ -290,6 +290,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Who may be added to a thread:** everybody who sees the channel it belongs to; others are refused (50001).
 - **Threads are never put away by themselves.** The time for it is kept and shown, and a bot may put one away, which only bots notice. A new message takes it out again.
 - **Manage Threads** is Manage Channels. A bot can also be approved for it alone (see "Rights kept beside a bot" in design.md), and then names, locks, puts away and deletes the public threads of the channels it sees. An overwrite cannot name it alone: denying Manage Channels in a channel denies its threads too. A locked thread takes messages only from those who manage threads.
+- **Too many private threads** is refused with 160006, as on Discord: 250 open ones for one bot, 500 in a channel, 2000 in the server. Here all of them together, archived and locked ones too, are at most 5000, and the refusal then says to delete some. A locked one counts as closed, where Discord still counts it.
 - **Slow mode** exists in private threads. A public thread has that of its channel, and asking for its own is left out.
 - **Whoever writes in a thread is in it**, but THREAD_MEMBERS_UPDATE is sent only when somebody is added, joins, leaves or is taken out by the calls for it.
 - **A thread whose first message is deleted** is no longer shown to bots.

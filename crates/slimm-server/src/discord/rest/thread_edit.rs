@@ -104,8 +104,17 @@ pub(super) async fn edit(
         let done = native.done(Method::PATCH, &path, Some(&body)).await;
         done.or_unknown(error::UNKNOWN_CHANNEL)?;
     }
-    settings(caller, native, thread, change.own).await?;
-    keep(caller, thread, change, &native_name).await?;
+    // In this order, so that one unlocked as it is put away needs no place in between.
+    match change.own.archived {
+        Some(true) => {
+            keep(caller, thread, change, &native_name).await?;
+            settings(caller, native, thread, change.own).await?;
+        }
+        _ => {
+            settings(caller, native, thread, change.own).await?;
+            keep(caller, thread, change, &native_name).await?;
+        }
+    }
     // After everything is stored, for whoever is told of the thread reads it then.
     caller
         .discord
@@ -135,10 +144,8 @@ async fn keep(
         extra.rest_minutes = change.own.auto_archive_duration;
     }
     let (store, kept) = (caller.view.store(), extras.write());
-    store
-        .set_discord_channel_extras(thread.key(), kept.as_deref())
-        .await?;
-    Ok(())
+    let stored = store.set_thread_extras(thread.channel.id, thread.key(), kept.as_deref());
+    stored.await?.map_err(|_| error::TOO_MANY_THREADS.into())
 }
 
 /// `locked` and who may bring in others, which are one native change.

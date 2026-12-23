@@ -45,16 +45,6 @@ pub struct ThreadPeople {
 }
 
 impl Store {
-    /// Whether anything changed.
-    pub async fn set_thread_lock(&self, thread: ChannelId, locked: bool) -> anyhow::Result<bool> {
-        let query = match locked {
-            true => "INSERT INTO thread_locks (channel_id) VALUES (?) ON CONFLICT DO NOTHING",
-            false => "DELETE FROM thread_locks WHERE channel_id = ?",
-        };
-        let done = sqlx::query(query).bind(thread).execute(&self.pool).await?;
-        Ok(done.rows_affected() > 0)
-    }
-
     pub async fn thread_is_locked(&self, thread: ChannelId) -> anyhow::Result<bool> {
         let found: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM thread_locks WHERE channel_id = ?")

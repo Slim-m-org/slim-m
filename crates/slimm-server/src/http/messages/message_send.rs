@@ -17,6 +17,7 @@ use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::in_process::{Mentioned, PostedUnder};
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::super::post_commit::after_commit;
+use super::super::private_threads::refuse_reopening;
 use super::super::thread_care::bring_in;
 use super::super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use super::message_requests::SendRequest;
@@ -78,6 +79,7 @@ pub(super) async fn send(
         needed = needed.union(Permissions::ATTACH_FILES);
     }
     super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
+    refuse_reopening(&state, ctx.user_id, channel_id).await?;
 
     let id = MessageId(parse_uuid(&req.id)?);
     let mut under = post_name(under.as_ref().map(|Extension(name)| name.0.as_str()))?;

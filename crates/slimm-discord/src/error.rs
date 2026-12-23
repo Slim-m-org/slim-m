@@ -134,6 +134,12 @@ pub const HAS_THREAD: Code = code(
     400,
 );
 pub const TOO_MANY_THREADS: Code = code(160_006, "Maximum number of active threads reached", 400);
+/// Not one of Discord's, which keeps any number of threads that are put away.
+pub const TOO_MANY_THREADS_KEPT: Code = code(
+    160_006,
+    "Maximum number of private threads reached, archived ones included. Delete some of them",
+    400,
+);
 pub const OVERLOADED: Code = code(
     130_000,
     "API resource is currently overloaded. Try again a little later",

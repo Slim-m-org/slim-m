@@ -270,6 +270,7 @@ async fn create(
     // ordinary send: view plus send, evaluated in this channel specifically.
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
+    super::private_threads::refuse_reopening(&state, ctx.user_id, channel_id).await?;
 
     let content = &*validate_content(&req.content, true)?;
     let mut under = post_name(under.as_ref().map(|Extension(name)| name.0.as_str()))?;

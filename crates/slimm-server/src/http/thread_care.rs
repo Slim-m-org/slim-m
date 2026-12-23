@@ -20,6 +20,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::private_threads::too_many;
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -158,7 +159,8 @@ async fn lock(
     if !may_manage_thread(&state, &parts, who, thread.id).await? {
         return Err(ApiError::Forbidden);
     }
-    let mut changed = state.store.set_thread_lock(thread.id, req.locked).await?;
+    let locked = state.store.set_thread_lock(thread.id, req.locked).await?;
+    let mut changed = locked.map_err(too_many)?;
     if let Some(invitable) = req.invitable {
         if thread.private_under.is_none() {
             return Err(ApiError::BadRequest("only a private thread has that"));

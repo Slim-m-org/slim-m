@@ -49,7 +49,7 @@ async fn a_locked_one_takes_words_from_managers_only() {
     let both = [admin.id, member];
     let writers = || store.holders_among(thread, &both, Permissions::SEND_MESSAGES);
     assert_eq!(writers().await.unwrap().len(), 2);
-    store.set_thread_lock(thread, true).await.unwrap();
+    store.set_thread_lock(thread, true).await.unwrap().unwrap();
     assert_eq!(writers().await.unwrap(), [admin.id]);
     assert_eq!(store.viewers_among(thread, &both).await.unwrap().len(), 2);
 }
