@@ -25,7 +25,7 @@ use axum::routing::{get, patch, post};
 use serde::Deserialize;
 
 use self::channel_discard::discard_hidden_canvas;
-pub(crate) use self::channel_dto::ChannelDto;
+pub(crate) use self::channel_dto::{ChannelDto, restricted_after_write};
 use self::channel_slow_mode::validate_slow_mode_seconds;
 use self::channel_update_checks::KindSensitive;
 use self::channel_validation::{
@@ -279,7 +279,7 @@ async fn create(
         )
         .await?;
     let channel = created.channel;
-    let restricted = state.store.channel_restricted(channel.id).await?;
+    let restricted = restricted_after_write(&state.store, channel.id).await;
     // An idempotent retry must not fan out again; see the note on `CreatedChannel::fresh`.
     if created.fresh {
         state
@@ -403,14 +403,7 @@ async fn update(
             .ok_or(ApiError::NotFound("channel not found"))?
     };
     // Read after the change has committed, so a failure must not stop the announcement or the call's end.
-    let restricted = state
-        .store
-        .channel_restricted(channel_id)
-        .await
-        .unwrap_or_else(|err| {
-            tracing::warn!(%err, channel = %channel_id, "updated, but could not read its visibility");
-            true
-        });
+    let restricted = restricted_after_write(&state.store, channel_id).await;
     state
         .hub
         .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));

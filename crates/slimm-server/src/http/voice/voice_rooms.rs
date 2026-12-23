@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use super::super::AppState;
 use super::super::channel_validation::{validate_channel_name, validate_user_limit};
-use super::super::channels::ChannelDto;
+use super::super::channels::{ChannelDto, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
@@ -78,7 +78,7 @@ async fn open_room(
         .store
         .open_voice_room(&lobby, ctx.user_id, &format!("{short}'s room"))
         .await?;
-    let restricted = state.store.channel_restricted(room.id).await?;
+    let restricted = restricted_after_write(&state.store, room.id).await;
     if created {
         state
             .hub
@@ -147,7 +147,7 @@ async fn update_room(
         )
         .await?
         .ok_or(ApiError::NotFound("room not found"))?;
-    let restricted = state.store.channel_restricted(channel_id).await?;
+    let restricted = restricted_after_write(&state.store, channel_id).await;
     // A name, lock or limit moves nobody's permissions, so the cache epoch stays.
     state
         .hub

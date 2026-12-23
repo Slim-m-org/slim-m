@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::super::AppState;
 use super::super::category_sight::CategorySight;
 use super::super::channels::channel_validation::validate_channel_name;
-use super::super::channels::{ChannelDto, require_manager_who_sees};
+use super::super::channels::{ChannelDto, require_manager_who_sees, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{CANVAS_EXPORT, Json};
 use super::super::messages::parse_uuid;
@@ -204,7 +204,7 @@ async fn export(
         })
         .await
         .map_err(export_error)?;
-    let restricted = state.store.channel_restricted(done.channel.id).await?;
+    let restricted = restricted_after_write(&state.store, done.channel.id).await;
     if done.fresh {
         state.hub.publish(Event::ChannelCreated(
             Arc::new(done.channel.clone()),
