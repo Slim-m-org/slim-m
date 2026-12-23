@@ -76,3 +76,23 @@ async fn copied_people_are_found_by_name_unless_their_names_are_hidden() {
         assert!(names(query).await.is_empty(), "{query}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_can_view_no_channel_finds_nobody() {
+    let side = Side::new("import-found-unread", Spec::default()).await;
+    side.copy(Options::default()).await;
+    let member = token_with(&side, Permissions::SEND_MESSAGES).await;
+    let find = async || {
+        let (status, found) = ask(&side, &member, ("GET", "/imported-people"), Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{found}");
+        found.as_array().unwrap().len()
+    };
+    assert!(find().await > 0);
+    for sql in [
+        "DELETE FROM channel_overwrites",
+        "UPDATE roles SET permissions = 0 WHERE is_everyone = 1",
+    ] {
+        sqlx::query(sql).execute(&side.pool).await.unwrap();
+    }
+    assert_eq!(find().await, 0);
+}

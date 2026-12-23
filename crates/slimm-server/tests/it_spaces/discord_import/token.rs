@@ -6,7 +6,7 @@ use std::time::Duration;
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_fake_discord::rest::TOKEN;
-use slimm_server::discord::import::{Options, Refusal, Status};
+use slimm_server::discord::import::{self, Options, Refusal, Status};
 use slimm_server::ids::ChannelId;
 
 use super::world::Side;
@@ -278,4 +278,46 @@ async fn nothing_is_counted_any_more_once_it_copies() {
     side.fake.faults().change(|plan| plan.latency_ms = 50);
     side.start(Options::default()).await;
     assert!(!counting().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn going_on_after_a_restart_is_given_up_after_an_hour() {
+    let mut side = Side::new("import-gives-up", small()).await;
+    side.begin_agreed().await;
+    side.restarted().await;
+    // It was running, and every try fails.
+    let sql =
+        "UPDATE discord_imports SET state = 'running', phase = 'history', token = 'enc1:broken'";
+    sqlx::query(sql).execute(&side.pool).await.unwrap();
+    let hour = Duration::from_secs(60 * 60);
+    assert!(import::go_on(&side.state, hour - Duration::from_secs(1)).await);
+    assert_eq!(side.status().await.state, "running");
+    assert!(!import::go_on(&side.state, hour).await);
+    let status = side.status().await;
+    assert_eq!(status.state, "paused");
+    assert_eq!(status.problem_code.as_deref(), Some("server_problem"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_word_about_the_old_token_does_not_cost_the_new_one() {
+    let side = Side::new("import-token-late", small()).await;
+    side.begin_agreed().await;
+    reset(&side);
+    side.fake.faults().change(|plan| plan.latency_ms = 1500);
+    let late = side.imports().choices(&side.state);
+    let given = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        side.fake.faults().change(|plan| plan.latency_ms = 0);
+        // Another request was refused first.
+        side.imports().halt().await;
+        let sql = "UPDATE discord_imports SET token = NULL, problem_code = 'token_refused'";
+        sqlx::query(sql).execute(&side.pool).await.unwrap();
+        side.imports().give_token(&side.state, NEW).await.unwrap()
+    };
+    let (late, given) = tokio::join!(late, given);
+    assert!(late.is_err());
+    assert_eq!((given.state, given.problem_code), ("ready", None));
+    let status = side.status().await;
+    assert_eq!((status.state, status.problem_code), ("ready", None));
+    assert!(side.imports().choices(&side.state).await.is_ok());
 }

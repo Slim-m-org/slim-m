@@ -182,3 +182,28 @@ async fn two_sweeps_at_once_count_each_message_once() {
     }
     assert_eq!(side.count(all).await, before - wrote);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_copy_does_not_bring_the_number_back() {
+    let side = copied("import-erase-again").await;
+    let world = side.fake.world();
+    // The topics name this one.
+    let id = world.people.id(3);
+    let who = UserId(side.id(Kind::User, id).await);
+    let kept = async || {
+        let sql = "SELECT (SELECT COUNT(*) FROM discord_channels WHERE instr(raw, ?1) > 0),
+                          (SELECT COUNT(*) FROM imported_message_extras WHERE instr(body, ?1) > 0)";
+        let kept = sqlx::query_as::<_, (i64, i64)>(sql).bind(id.to_string());
+        kept.fetch_one(&side.pool).await.unwrap()
+    };
+    assert_ne!(kept().await, (0, 0));
+    erased(&side, who).await;
+    assert_eq!(kept().await, (0, 0));
+    let channel = world.channels[7].id;
+    let said = side
+        .fake
+        .say(channel, 4, &format!("ask <@{id}> or <@!{id}>"));
+    side.copy(Options::default()).await;
+    assert!(side.held(channel).await.contains(&said));
+    assert_eq!(kept().await, (0, 0));
+}

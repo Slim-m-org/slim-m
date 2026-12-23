@@ -3,6 +3,7 @@
 
 use sqlx::Row;
 
+use super::blocks::LeftOut;
 use super::jobs::words;
 use super::{FIRST_LIVE_SEQ, SEQ_STEP, from_column, to_column};
 use crate::ids::ChannelId;
@@ -113,7 +114,10 @@ impl Store {
         (guild, seen_at): (i64, i64),
         channels: &[ListedChannel],
     ) -> anyhow::Result<()> {
+        let key = self.discord_key().await?;
         let mut tx = self.begin_write().await?;
+        // Asked where it is written: whoever was removed before this is not brought back by it.
+        let left_out = LeftOut::read(&mut tx, &key).await?;
         for listed in channels {
             let channel = &listed.row;
             sqlx::query(
@@ -138,7 +142,7 @@ impl Store {
             .bind(channel.expected)
             .bind(channel.top.map(to_column))
             .bind(FIRST_LIVE_SEQ - SEQ_STEP)
-            .bind(&listed.raw)
+            .bind(left_out.out_of(&listed.raw))
             .bind(seen_at)
             .bind(serde_json::to_string(&listed.readers)?)
             .execute(&mut *tx)

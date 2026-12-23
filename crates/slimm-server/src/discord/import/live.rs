@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slimm_discord_reader::{Reader, Source};
+use tokio::sync::oneshot;
 use tokio::task::{AbortHandle, JoinHandle};
 use uuid::Uuid;
 
@@ -72,15 +73,18 @@ impl Drop for Live {
     }
 }
 
-/// Stops the work and waits until it wrote its last.
-pub(super) async fn stop(state: &AppState, work: Option<JoinHandle<()>>) -> anyhow::Result<()> {
+/// Waits until work that was let go has written its last.
+async fn wait_for(state: &AppState, work: Option<JoinHandle<()>>) {
     let Some(work) = work else {
-        return Ok(());
+        return;
     };
     work.abort();
-    tokio::time::timeout(LAST_STEP, work).await.ok();
+    work.await.ok();
     // A page may still be on its way into the database, and nobody writes beside it.
-    state.store.wait_for_writers().await
+    while let Err(err) = state.store.wait_for_writers().await {
+        tracing::warn!(error = %err, "it is not known yet whether a stopped Discord import wrote its last");
+        tokio::time::sleep(LAST_STEP).await;
+    }
 }
 
 impl Imports {
@@ -123,22 +127,51 @@ impl Imports {
         *self.0.live.lock().await = None;
     }
 
-    /// Ends the copy, and is done once nothing more is written for it. A removal waits as well.
+    /// Ends the copy, and is done once nothing more is written for it, or it is clear that this
+    /// takes longer: a removal and the next start wait for it as well. Goes on whoever stops
+    /// waiting, because a copy that is over must not have a bot signed in.
     pub(super) async fn finish(
         &self,
         state: &AppState,
         id: Uuid,
-        (end, why): (ImportState, Option<&Problem>),
+        (end, why): (ImportState, Option<Problem>),
     ) -> anyhow::Result<()> {
+        let (imports, state) = (self.clone(), state.clone());
+        let (ended, is_ended) = oneshot::channel();
+        let stopped = tokio::spawn(async move {
+            let _stopping = imports.0.stopping.lock().await;
+            // First, and without waiting for anybody: whoever is just connecting for it looks here.
+            let store = &state.store;
+            let why = why.as_ref().map(Problem::kept);
+            let written = store.end_discord_import(id, end, why, None).await;
+            let is_written = written.is_ok();
+            ended.send(written).ok();
+            if is_written {
+                imports.0.cancelled.notify_waiters();
+                let work = imports.forget(id).await;
+                wait_for(&state, work).await;
+            }
+        });
+        is_ended.await??;
+        tokio::time::timeout(LAST_STEP, stopped).await.ok();
+        Ok(())
+    }
+
+    /// Says that a running copy is paused and lets its work go, in one step for whoever starts it
+    /// again. False when something else stopped it before, whose reason stays.
+    pub(super) async fn put_down(&self, state: &AppState, id: Uuid) -> anyhow::Result<bool> {
+        // Held until the work wrote its last, because the next one must not walk beside it.
         let _stopping = self.0.stopping.lock().await;
-        // First, and without waiting for anybody: whoever is just connecting for it looks here.
-        state
-            .store
-            .end_discord_import(id, end, why.map(Problem::kept), None)
-            .await?;
-        self.0.cancelled.notify_waiters();
-        let work = self.forget(id).await;
-        stop(state, work).await
+        let work = {
+            let mut live = self.0.live.lock().await;
+            if !state.store.pause_discord_import(id, None).await? {
+                return Ok(false);
+            }
+            let live = live.as_mut().filter(|live| live.id == id);
+            live.and_then(|live| live.work.take())
+        };
+        wait_for(state, work).await;
+        Ok(true)
     }
 
     /// Signs the bot out, and hands over the work that may still be at its last step.

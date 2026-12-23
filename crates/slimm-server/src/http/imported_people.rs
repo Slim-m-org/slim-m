@@ -11,6 +11,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json};
 use super::users::{UserDto, to_dtos};
+use crate::discord::import::Search;
 
 const LIMIT: usize = 20;
 const LIMIT_MAX: usize = 50;
@@ -32,7 +33,7 @@ struct FindParams {
 }
 
 async fn find(
-    AuthedLimited(_ctx): AuthedLimited<AUTHED_READ>,
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     Query(params): Query<FindParams>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<UserDto>>, ApiError> {
@@ -44,10 +45,15 @@ async fn find(
     if text.chars().count() > QUERY_MAX {
         return Err(ApiError::BadRequest("q must be at most 100 characters"));
     }
+    let wanted = Search {
+        text,
+        people_only: params.people_only,
+        limit,
+    };
     let store = &state.store;
     let found = state
         .discord_imports
-        .find_people(store, text, params.people_only, limit)
+        .find_people(store, ctx.user_id, wanted)
         .await?;
     // The order of the names, which reading the profiles does not keep.
     let mut users = store.user_profiles(&found).await?;
