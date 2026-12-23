@@ -99,20 +99,6 @@ async fn a_channel_menu_names_no_channel_its_reader_cannot_see() {
     assert_eq!(press["data"]["values"], json!([numbered]));
     let resolved = &press["data"]["resolved"]["channels"][&numbered];
     assert_eq!(resolved["name"], "for-the-member", "{press}");
-    let path = format!("/channels/{theirs}/overwrites/member/{member}");
-    let quiet = json!({"allow": Permissions::VIEW_CHANNEL.bits(), "deny": Permissions::SEND_MESSAGES.bits()});
-    let admin = &stage.world.app.admin.token;
-    stage.world.native(admin, "PUT", &path, quiet).await;
-    let (status, said) = picks(&stage, &id, json!([theirs])).await;
-    assert_eq!(status, 200, "{said}");
-    let press = stage.interaction().await;
-    let resolved = &press["data"]["resolved"]["channels"][&numbered];
-    let writes = |field: &str| {
-        let bits: i64 = resolved[field].as_str().unwrap().parse().unwrap();
-        bits & (1 << 11) != 0
-    };
-    assert!(!writes("permissions"), "the person's own: {press}");
-    assert!(writes("app_permissions"), "the bot's: {press}");
 
     for wrong in [
         json!([secret]),
@@ -133,6 +119,31 @@ async fn a_channel_menu_names_no_channel_its_reader_cannot_see() {
     let frame = read_frame_of_type(&mut client, "message.ephemeral").await;
     let shown = names(&frame["message"]["components"]);
     assert_eq!(shown, ["for-the-member", "general"], "the reader's own");
+}
+
+/// A bot checks its own rights in the channel somebody picked before it takes it.
+#[tokio::test]
+async fn a_picked_channel_says_what_the_person_and_the_bot_may_do_there() {
+    let mut stage = stage("picks-rights", json!({"name": "x", "description": "x"})).await;
+    let member = stage.world.app.member.id;
+    let quiet = stage.world.app.create_channel("quiet").await;
+    let path = format!("/channels/{quiet}/overwrites/member/{member}");
+    let deny = json!({"allow": 0, "deny": Permissions::SEND_MESSAGES.bits()});
+    let admin = &stage.world.app.admin.token;
+    stage.world.native(admin, "PUT", &path, deny).await;
+    let menu = json!({"content": "x", "components": [menu(CHANNELS)]});
+    stage.world.say(menu).await;
+    let id = seen(&stage.world).await["id"].as_str().unwrap().to_owned();
+    let (status, said) = picks(&stage, &id, json!([quiet])).await;
+    assert_eq!(status, 200, "{said}");
+    let press = stage.interaction().await;
+    let resolved = &press["data"]["resolved"]["channels"][&number(&quiet)];
+    let writes = |field: &str| {
+        let bits: i64 = resolved[field].as_str().unwrap().parse().unwrap();
+        bits & (1 << 11) != 0
+    };
+    assert!(!writes("permissions"), "the person's own: {press}");
+    assert!(writes("app_permissions"), "the bot's: {press}");
 }
 
 #[tokio::test]

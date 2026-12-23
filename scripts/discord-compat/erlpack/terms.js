@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /** One connection in JSON and three in Erlang's terms, read by Discord's own erlpack: all have to hear the same. */
 const { deepStrictEqual } = require('node:assert');
+const { setTimeout } = require('node:timers/promises');
 const zlib = require('node:zlib');
 const { pack, unpack } = require('erlpack');
 const WebSocket = require('ws');
 
 const { API, TOKEN } = process.env;
 const say = (step, value = true) => console.log(JSON.stringify({ step, value }));
-process.on('unhandledRejection', (error) => say('error', String(error?.stack ?? error)));
 
+/** How long one event may take, in milliseconds. */
+const PATIENCE = 15_000;
 const INTENTS = 1 | 1 << 1 | 1 << 9 | 1 << 10 | 1 << 15;
 const COMPARED = ['GUILD_CREATE', 'MESSAGE_CREATE', 'MESSAGE_UPDATE', 'MESSAGE_REACTION_ADD', 'GUILD_MEMBERS_CHUNK'];
 
@@ -41,8 +43,16 @@ function listen(encoding, compress) {
       take(whole);
     }));
   });
+  let trouble = '';
+  socket.on('error', (error) => { trouble = ` (${error.message})`; });
   const closed = new Promise((done) => { socket.on('close', done); });
-  const next = (name) => (name in heard ? Promise.resolve() : new Promise((done) => { waiting[name] = done; })).then(() => heard[name]);
+  const next = async (name) => {
+    if (name in heard) return heard[name];
+    const came = new Promise((done) => { waiting[name] = () => done(true); });
+    const why = await Promise.race([came, closed.then((code) => `closed with ${code}${trouble}`), setTimeout(PATIENCE, 'too late')]);
+    if (why !== true) throw new Error(`${encoding} ${compress ?? 'plain'}: no ${name}, ${why}; heard ${Object.keys(heard)}`);
+    return heard[name];
+  };
   return { closed, heard, next, send: (frame) => socket.send(write(frame)), raw: (bytes) => socket.send(bytes), end: () => socket.close(1000) };
 }
 
@@ -82,9 +92,10 @@ async function main() {
   broken.raw(Buffer.from([131, 104, 1, 97, 1]));
   say('broken', await broken.closed);
   say('done');
+  process.exit(0);
 }
 
 main().catch((error) => {
-  console.error(error);
+  say('error', String(error?.stack ?? error));
   process.exit(1);
 });

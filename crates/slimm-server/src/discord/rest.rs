@@ -39,6 +39,7 @@ mod hook_posts;
 mod interactions;
 mod invites;
 mod kicks;
+mod leftover;
 mod limits;
 mod member_edit;
 mod member_roles;
@@ -157,6 +158,7 @@ fn guarded(all: Router, at_once: usize) -> Router {
         ));
     cap_inflight(timed, at_once, INFLIGHT_WAIT)
         .layer(from_fn(limits::finish))
+        .layer(from_fn(leftover::read_out))
         .layer(RequestBodyTimeoutLayer::new(BODY_READ_TIMEOUT))
 }
 

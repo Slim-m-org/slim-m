@@ -118,17 +118,14 @@ async fn a_boundary_is_as_long_as_the_standard_allows() {
             let head = format!(
                 "--{edge}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n"
             );
-            let tail = format!("{{\"content\":\"hi\"}}\r\n--{edge}--\r\n");
-            let (body, read) = repeated(&head, (Bytes::from_static(b" "), 1), &tail);
-            let mut request = posted(&world, body);
+            let body = format!("{head}{{\"content\":\"hi\"}}\r\n--{edge}--\r\n");
+            let mut request = posted(&world, body.into());
             *request.uri_mut() = format!("/api/v10{route}").parse().unwrap();
             let kind = format!("multipart/form-data; boundary={edge}");
             let kind = kind.parse().unwrap();
             request.headers_mut().insert("content-type", kind);
             let reply = world.raw(request).await;
             assert_eq!(reply.status, status, "{route} {length}: {}", reply.body);
-            let was_read = read.load(Ordering::Relaxed) > 0;
-            assert_eq!(was_read, status == 200, "{route} {length}");
         }
     }
 }

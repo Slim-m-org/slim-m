@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Starts the check of Erlang's terms, which erlpack reads and compares with JSON. Arguments as person.py."""
 
+import json
 import pathlib
 import sys
 import time
@@ -24,7 +25,7 @@ def main():
     for step, good in zip(SAID, found):
         print(f"{'ok  ' if good else 'FAIL'} erlpack: {step}", flush=True)
     if not all(found):
-        print(bot.said[-3:])
+        print(json.dumps(bot.said[-12:], indent=1))
     bot.stop()
     sys.exit(0 if all(found) else 1)
 
