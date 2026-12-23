@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
+use super::sign_in::Said;
+
 /// Far more bots than one server has.
 const MOST: usize = 1000;
 const KEPT_FOR: Duration = Duration::from_secs(60 * 60);
@@ -17,8 +19,11 @@ type Hash = [u8; 32];
 #[derive(Default)]
 pub(super) struct KnownTokens(Mutex<HashMap<Hash, Instant>>);
 
-fn hash(token: &str) -> Hash {
-    Sha256::digest(token).into()
+/// Of the bot a token names and its secret. The same number can be spelled in many ways, and each
+/// would take a place of its own.
+fn hash(token: &Said) -> Hash {
+    let named = token.named.map_or(0, |bot| bot.0);
+    Sha256::digest(format!("{named} {}", token.plain)).into()
 }
 
 impl KnownTokens {
@@ -26,13 +31,13 @@ impl KnownTokens {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn has(&self, token: &str) -> bool {
+    pub(super) fn has(&self, token: &Said) -> bool {
         let seen = self.all().get(&hash(token)).copied();
         seen.is_some_and(|seen| seen.elapsed() < KEPT_FOR)
     }
 
     /// Notes how signing in with `token` went.
-    pub(super) fn note(&self, token: &str, is_good: bool) {
+    pub(super) fn note(&self, token: &Said, is_good: bool) {
         let hash = hash(token);
         let mut all = self.all();
         if !is_good {
@@ -51,19 +56,41 @@ impl KnownTokens {
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD_NO_PAD;
+
     use super::*;
 
     #[test]
     fn a_token_is_known_until_it_fails_and_the_oldest_makes_room() {
         let known = KnownTokens::default();
-        known.note("good", true);
-        assert!(known.has("good"));
-        known.note("good", false);
-        assert!(!known.has("good"));
+        let good = Said::from("good");
+        known.note(&good, true);
+        assert!(known.has(&good));
+        known.note(&good, false);
+        assert!(!known.has(&good));
+        let number = |n: usize| Said::from(n.to_string().as_str());
         for n in 0..=MOST {
-            known.note(&n.to_string(), true);
+            known.note(&number(n), true);
         }
         assert_eq!(known.all().len(), MOST);
-        assert!(!known.has("0") && known.has(&MOST.to_string()));
+        assert!(!known.has(&number(0)) && known.has(&number(MOST)));
+    }
+
+    #[test]
+    fn a_token_is_one_however_its_number_is_written() {
+        let known = KnownTokens::default();
+        let secret = "aB3-_xyzaB3-_xyzaB3-_xyzaB3-_xyzaB3-_xyz012";
+        let spelled = |number: &str| {
+            let number = STANDARD_NO_PAD.encode(number);
+            let (middle, rest) = secret.split_at(6);
+            Said::from(format!("{number}.{middle}.{rest}0").as_str())
+        };
+        for number in ["4200", "04200", "004200"] {
+            known.note(&spelled(number), true);
+        }
+        assert_eq!(known.all().len(), 1);
+        assert!(known.has(&spelled("0004200")));
+        assert!(!known.has(&spelled("4201")), "another bot");
     }
 }
