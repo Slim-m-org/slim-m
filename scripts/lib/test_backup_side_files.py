@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""The space banner and icon, profile banners, linked pictures and kept originals are backed up.
+"""The space banner and icon, profile banners, linked pictures, pictures of copied posts and kept originals are backed up.
 
 A backup that passed its drill once restored into a server answering 500 for
 all of these, because only attachments and users' own avatars were mirrored.
@@ -63,6 +63,11 @@ class SideFilesTestCase(unittest.TestCase):
             "avatar_updated_at) VALUES (?, 'discord', '42', 'someone', 0, 1)",
             (self.user,),
         )
+        post = uuid.uuid4()
+        self._execute(
+            "INSERT INTO discord_post_pictures (id, address, name, stored_at) VALUES (?, 'a', 'b', 0)",
+            (post.bytes,),
+        )
         self._execute(
             "UPDATE attachments SET original_size = ? WHERE sha256 = ?",
             (len(b"the original photo"), self.original_of),
@@ -72,6 +77,7 @@ class SideFilesTestCase(unittest.TestCase):
             "avatars/space-icon": b"space icon",
             f"avatars/banner-{self.user_name}": b"profile banner",
             f"avatars/link-discord-{self.user_name}": b"linked picture",
+            f"avatars/post-{post}": b"picture of a copied post",
             f"attachments/{self.original_of.hex()}.orig": b"the original photo",
         }
         if write_files:
