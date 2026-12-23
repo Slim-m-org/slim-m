@@ -33,6 +33,9 @@ const _memberPageLimit = 200;
 /// rather than looping forever.
 const _maxMemberPages = 500;
 
+/// The longest one live profile refetch may hold back the ones behind it.
+const memberRefetchLimit = Duration(seconds: 10);
+
 /// How long a burst of roster events settles before the roster is refetched.
 const memberRosterRefetchDelay = Duration(milliseconds: 400);
 
@@ -238,7 +241,7 @@ class MemberProfileOverridesController
         ],
         _ => const <String>[],
       };
-      _queue(ids);
+      _queue(ids, rosterRefetched: event is! api.ProfileChanged);
     });
   }
 
@@ -254,12 +257,20 @@ class MemberProfileOverridesController
   final Set<String> _pending = {};
   bool _fetching = false;
 
+  /// Counts [clear] calls, so a request from before one changes nothing.
+  int _round = 0;
+
+  /// Why each unanswered id was asked for: an edit of its profile, and/or an
+  /// event that makes the roster refetch too.
+  final Set<String> _edited = {};
+  final Set<String> _rosterRefetched = {};
+
   /// Applies a profile the caller already knows is current - the response of
   /// its own successful `PATCH /me` - without waiting on that same edit's
   /// [api.ProfileChanged] echo to round-trip back down this connection.
   void applyKnown(api.UserProfile profile) {
     _lookups[profile.id] = ++_ticket;
-    _pending.remove(profile.id);
+    _forgetAsk(profile.id);
     state = {...state, profile.id: profile};
   }
 
@@ -267,66 +278,101 @@ class MemberProfileOverridesController
   /// [api.ProfileChanged] frames behind them. Lookups still in flight are
   /// dropped too: they were asked before the connection that replaced them.
   void clear() {
+    _round++;
+    _fetching = false;
     _lookups.clear();
     _pending.clear();
+    _edited.clear();
+    _rosterRefetched.clear();
     state = const {};
+  }
+
+  void _forgetAsk(String id) {
+    _pending.remove(id);
+    _edited.remove(id);
+    _rosterRefetched.remove(id);
   }
 
   /// Asks for [ids] again. One request is out at a time and everything that
   /// arrives meanwhile rides the next, so a burst of events costs a few.
-  void _queue(List<String> ids) {
+  void _queue(List<String> ids, {required bool rosterRefetched}) {
     for (final id in ids) {
       _lookups[id] = ++_ticket;
       _pending.add(id);
+      (rosterRefetched ? _rosterRefetched : _edited).add(id);
     }
     if (_fetching || _pending.isEmpty) return;
     _fetching = true;
-    scheduleMicrotask(_drain);
+    final round = _round;
+    scheduleMicrotask(() => _drain(round));
   }
 
   /// [api.ProfileChanged] carries only an id (see its own doc comment), so
   /// this is what "re-ask" means in practice: fetch those profiles and merge
   /// them in, rather than a refetch of the whole roster.
-  Future<void> _drain() async {
+  Future<void> _drain(int round) async {
     try {
-      await _drainPending();
+      while (mounted && round == _round && _pending.isNotEmpty) {
+        final asked = {for (final id in _pending) id: _lookups[id]};
+        _pending.clear();
+        final found = await _lookUp([...asked.keys]);
+        if (!mounted) return;
+        _merge(asked, found);
+      }
     } finally {
-      _fetching = false;
+      if (round == _round) _fetching = false;
     }
   }
 
-  Future<void> _drainPending() async {
-    while (mounted && _pending.isNotEmpty) {
-      final asked = {for (final id in _pending) id: _lookups[id]};
-      _pending.clear();
-      var found = const <api.UserProfile>[];
-      try {
-        final client = _ref.read(apiProvider);
-        found = await retryWhenRateLimited(
-          () => client.listUsers([...asked.keys]),
-          wait: _ref.read(rateLimitWaitProvider),
-        );
-      } on api.ApiException catch (error, stack) {
-        api.reportFailure(
-          api.LogTag.ui,
-          "refresh a member's profile",
-          error,
-          stack,
-        );
-      }
-      if (!mounted) return;
-      // One that failed or is gone is dropped, so the roster's newer copy shows.
-      final answered = [
-        for (final id in asked.keys)
-          if (_lookups[id] == asked[id]) id,
-      ];
-      final byId = {for (final profile in found) profile.id: profile};
-      state = {...state}
-        ..removeWhere((id, _) => answered.contains(id))
-        ..addAll({
-          for (final id in answered)
-            if (byId[id] case final profile?) id: profile,
-        });
+  /// Null when the request failed or outlasted [memberRefetchLimit].
+  Future<List<api.UserProfile>?> _lookUp(List<String> ids) async {
+    var abandoned = false;
+    try {
+      final client = _ref.read(apiProvider);
+      return await retryWhenRateLimited(
+        () async =>
+            abandoned ? const <api.UserProfile>[] : await client.listUsers(ids),
+        wait: _ref.read(rateLimitWaitProvider),
+      ).timeout(memberRefetchLimit);
+    } on Exception catch (error, stack) {
+      abandoned = true;
+      api.reportFailure(
+        api.LogTag.ui,
+        "refresh a member's profile",
+        error,
+        stack,
+      );
+      return null;
+    }
+  }
+
+  void _merge(Map<String, int?> asked, List<api.UserProfile>? found) {
+    final answered = [
+      for (final id in asked.keys)
+        if (_lookups[id] == asked[id]) id,
+    ];
+    final byId = {
+      for (final profile in found ?? const <api.UserProfile>[])
+        profile.id: profile,
+    };
+    // A failed edit keeps the held copy: nothing else brings the roster up to it.
+    final dropped = [
+      for (final id in answered)
+        if (found != null || _rosterRefetched.contains(id)) id,
+    ];
+    final rosterBehind =
+        found == null &&
+        dropped.any((id) => _edited.contains(id) && state.containsKey(id));
+    answered.forEach(_forgetAsk);
+    state = {...state}
+      ..removeWhere((id, _) => dropped.contains(id))
+      ..addAll({
+        for (final id in dropped)
+          if (byId[id] case final profile?) id: profile,
+      });
+    if (rosterBehind) {
+      _ref.invalidate(membersProvider);
+      _ref.invalidate(channelMembersProvider);
     }
   }
 
