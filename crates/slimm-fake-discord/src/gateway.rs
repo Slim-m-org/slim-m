@@ -7,7 +7,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use serde_json::{Value, json};
 
-use crate::rest::{Fake, TOKEN, guild};
+use crate::rest::{Fake, guild};
 
 pub async fn connect(State(fake): State<Fake>, upgrade: WebSocketUpgrade) -> Response {
     upgrade.on_upgrade(|socket| async move {
@@ -64,7 +64,7 @@ async fn run(socket: WebSocket, fake: Fake) -> Result<(), axum::Error> {
                 let asked: Value = serde_json::from_str(&text).unwrap_or_default();
                 match asked["op"].as_u64() {
                     Some(1) => session.send(json!({ "op": 11 })).await?,
-                    Some(2) if asked["d"]["token"] == TOKEN => {
+                    Some(2) if asked["d"]["token"] == fake.token() => {
                         intents = Some(asked["d"]["intents"].as_u64().unwrap_or(0));
                         greet(&mut session, &fake).await?;
                     }

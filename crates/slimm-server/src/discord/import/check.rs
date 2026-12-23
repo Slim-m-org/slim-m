@@ -25,6 +25,9 @@ use crate::store::discord_import::{
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Repairs {
     added: usize,
+    /// Those of them that were said only after the first reading began.
+    #[serde(default)]
+    new: usize,
     pub removed: usize,
     edited: usize,
     unplaced: usize,
@@ -43,6 +46,7 @@ impl Repairs {
 
     pub fn add(&mut self, more: Self) {
         self.added += more.added;
+        self.new += more.new;
         self.removed += more.removed;
         self.edited += more.edited;
         self.unplaced += more.unplaced;
@@ -55,30 +59,32 @@ pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> a
     if repairs == Repairs::default() {
         return Ok(());
     }
-    let Repairs {
-        added,
-        removed,
-        edited,
-        unplaced,
-        restored,
-        recounted,
-    } = repairs;
-    if unplaced > 0 {
+    let store = &job.state.store;
+    if repairs.unplaced > 0 {
         let why = "are missing: there is no place left between the messages around them";
         let missing = Note {
-            count: unplaced as i64,
+            count: repairs.unplaced as i64,
             ..job::note("no_room", &channel.name, why)
         };
-        let store = &job.state.store;
         store.note_discord_import(job.id, &[missing]).await?;
     }
-    if added + removed + edited + restored + recounted == 0 {
+    // Edits, reactions, deletions and what was said since are no faults of the first reading.
+    let missed = repairs.added.saturating_sub(repairs.new);
+    if missed + repairs.restored == 0 {
         return Ok(());
     }
-    let detail = format!(
-        "after a second reading: {added} added, {removed} removed, {edited} edited, {restored} brought back, {recounted} with other reactions or votes"
-    );
-    job.note("repaired", &channel.name, &detail).await
+    let mut said = Vec::new();
+    if missed > 0 {
+        said.push(format!("{missed} added that the first reading missed"));
+    }
+    if repairs.restored > 0 {
+        said.push(format!("{} brought back", repairs.restored));
+    }
+    let repaired = Note {
+        count: (missed + repairs.restored) as i64,
+        ..job::note("repaired", &channel.name, &said.join(", "))
+    };
+    store.note_discord_import(job.id, &[repaired]).await
 }
 
 /// So many missing messages are kept before they are written.
@@ -98,6 +104,7 @@ struct Pass<'a> {
     /// So many of those are written down already.
     noted: usize,
     repairs: Repairs,
+    is_newest: bool,
 }
 
 /// What is here and was not on Discord any more, and whether Discord showed anything at all.
@@ -105,6 +112,9 @@ struct Pass<'a> {
 pub(super) struct Missed {
     pub gone: Vec<MessageId>,
     pub is_shown: bool,
+    /// What is missing above everything of Discord's that is here was said last, so it goes after
+    /// what members wrote here before it.
+    pub is_newest: bool,
 }
 
 /// Reads a stretch of a channel again and makes what is here equal to it, but for what was
@@ -133,6 +143,7 @@ pub(super) async fn read_again(
         roof: above.unwrap_or(i64::MAX),
         missing: Vec::new(),
         noted: missed.gone.len(),
+        is_newest: missed.is_newest,
         missed,
         repairs: Repairs::default(),
     };
@@ -331,6 +342,10 @@ impl Pass<'_> {
     /// much room, half of it stays free for what comes.
     async fn fill_some(&mut self) -> Result<(), Trouble> {
         let store = &self.job.state.store;
+        // They are written oldest first, which is the one that is read last.
+        if self.is_newest && self.roof == i64::MAX {
+            return Ok(());
+        }
         while self.missing.len() >= HELD_AT_MOST {
             // Copied ones above the hole that were not met yet would end up on its wrong side.
             let above = store
@@ -396,7 +411,8 @@ impl Pass<'_> {
         let store = &self.job.state.store;
         // Discord has nothing newer that is here, and no number is left under the live ones.
         let is_newest = self.roof == i64::MAX
-            && below.is_some_and(|below| below + missing.len() as i64 >= self.above);
+            && (self.is_newest
+                || below.is_some_and(|below| below + missing.len() as i64 >= self.above));
         let added = match is_newest {
             true => self.append(place, missing.clone()).await?,
             false => {
@@ -406,7 +422,18 @@ impl Pass<'_> {
             }
         };
         self.repairs.added += added;
-        self.repairs.unplaced += missing.len() - added;
+        let is_new = |m: &PlacedMessage| self.channel.top.is_some_and(|top| m.snowflake > top);
+        if !self.is_newest {
+            let new = missing.iter().filter(|(m, _)| is_new(m)).count();
+            self.repairs.new += new.min(added);
+        }
+        let mut unplaced = missing.len() - added;
+        if unplaced > 0 {
+            let numbers = missing.iter().map(|(m, _)| m.snowflake);
+            let taken = store.discord_ids_taken(place.0, numbers).await?;
+            unplaced = unplaced.saturating_sub(taken);
+        }
+        self.repairs.unplaced += unplaced;
         self.job.new_files.notify_waiters();
         Ok(())
     }

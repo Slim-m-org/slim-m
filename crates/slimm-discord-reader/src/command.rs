@@ -38,7 +38,7 @@ pub async fn register(reader: &Arc<Reader>) -> Result<(), ReadError> {
         "options": [
             { "type": 1, "name": "start", "description": "Agree to a copy with the code your Space shows.",
               "options": [{ "type": 3, "name": "code", "description": "The code from your Space.", "required": true }] },
-            { "type": 1, "name": "stop", "description": "Stop the copy and the link to your Space." },
+            { "type": 1, "name": "stop", "description": "Stop the copy to your Space." },
         ],
     });
     let app = reader.bot().application;

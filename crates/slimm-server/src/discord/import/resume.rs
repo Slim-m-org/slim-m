@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use super::problem::SERVER_PROBLEM;
 use super::{Imports, Refusal, Status};
 use crate::state::AppState;
 use crate::store::discord_import::{ImportState, Phase};
@@ -14,6 +15,7 @@ const RECONNECT_EVERY: Duration = Duration::from_secs(30);
 pub fn spawn_resume(state: AppState) {
     super::removal::spawn(state.clone());
     super::gone::spawn(state.clone());
+    super::expire::spawn(state.clone());
     tokio::spawn(async move {
         if let Err(err) = super::sweep(&state).await {
             tracing::error!(error = %err, "claims and removals of imported people could not go on");
@@ -32,11 +34,17 @@ pub fn spawn_resume(state: AppState) {
             };
             let result = match import.state {
                 ImportState::Running => imports.start(&state, None).await.map(drop),
-                _ => imports.woken(&state, &import).await,
+                _ => {
+                    let mut live = imports.0.live.lock().await;
+                    imports.woken(&state, &mut live, &import).await
+                }
             };
             match result {
                 Err(Refusal::Discord(why)) => {
                     tracing::warn!(why, "Discord import waits for Discord")
+                }
+                Err(Refusal::Read(why)) => {
+                    tracing::warn!(%why, "Discord import waits for Discord")
                 }
                 Err(Refusal::Internal(err)) => {
                     tracing::error!(error = %err, "Discord import could not go on")
@@ -46,7 +54,7 @@ pub fn spawn_resume(state: AppState) {
                     if !imports.is_working(import.id).await {
                         let store = &state.store;
                         let paused = store
-                            .set_discord_import_state(import.id, ImportState::Paused, Some(why))
+                            .rest_discord_import(import.id, (SERVER_PROBLEM, why))
                             .await;
                         if let Err(err) = paused {
                             tracing::error!(error = %err, "a Discord import that cannot go on still says it runs");

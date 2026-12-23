@@ -70,6 +70,10 @@ pub(crate) struct Import {
     pub agreed_at: Option<i64>,
     pub options: String,
     pub problem: Option<String>,
+    pub problem_code: Option<String>,
+    /// The bot's application, whose token this is.
+    pub application: Option<i64>,
+    pub has_token: bool,
     pub report: Option<String>,
     pub created_at: i64,
     pub finished_at: Option<i64>,
@@ -88,7 +92,16 @@ pub(crate) struct Note {
 }
 
 const COLUMNS: &str = "id, state, phase, bot_name, only_guild, guild_id, guild_name, owner_id, space, \
-                       agreed_at, options, problem, report, created_at, finished_at, active_ms";
+                       agreed_at, options, problem, problem_code, application, token IS NOT NULL AS has_token, \
+                       report, created_at, finished_at, active_ms";
+
+/// A copy that begins.
+pub(crate) struct NewImport<'a> {
+    pub bot_name: &'a str,
+    pub application: i64,
+    pub space: &'a str,
+    pub only_guild: Option<i64>,
+}
 
 fn import_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Import> {
     Ok(Import {
@@ -104,6 +117,9 @@ fn import_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Import> {
         agreed_at: row.try_get("agreed_at")?,
         options: row.try_get("options")?,
         problem: row.try_get("problem")?,
+        problem_code: row.try_get("problem_code")?,
+        application: row.try_get("application")?,
+        has_token: row.try_get("has_token")?,
         report: row.try_get("report")?,
         created_at: row.try_get("created_at")?,
         finished_at: row.try_get("finished_at")?,
@@ -117,23 +133,23 @@ impl Store {
         &self,
         by: UserId,
         token: &str,
-        about: (&str, &str, Option<i64>),
+        new: NewImport<'_>,
     ) -> anyhow::Result<Option<Uuid>> {
-        let (bot_name, space, only_guild) = about;
         let id = Uuid::now_v7();
         let sealed = self.data_key.seal(TOKEN, token)?;
         let now = now_ms();
         let made = sqlx::query(
-            "INSERT INTO discord_imports (id, state, token, bot_name, space, only_guild, started_by, created_at, updated_at)
-             SELECT ?1, 'waiting', ?2, ?3, ?4, ?5, ?6, ?7, ?7
+            "INSERT INTO discord_imports (id, state, token, bot_name, space, only_guild, application, started_by, created_at, updated_at)
+             SELECT ?1, 'waiting', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8
               WHERE NOT EXISTS (SELECT 1 FROM discord_imports
                                  WHERE state IN ('waiting', 'ready', 'running', 'paused'))",
         )
         .bind(id)
         .bind(sealed)
-        .bind(bot_name)
-        .bind(space)
-        .bind(only_guild)
+        .bind(new.bot_name)
+        .bind(new.space)
+        .bind(new.only_guild)
+        .bind(new.application)
         .bind(by)
         .bind(now)
         .execute(&self.pool)
@@ -212,24 +228,91 @@ impl Store {
         Ok(())
     }
 
-    /// Moves between states that are not the end; false when it already is over.
-    pub(crate) async fn set_discord_import_state(
+    /// Forgets a token Discord refused. A copy that ran waits for another; the rest stay where they are.
+    pub(crate) async fn refuse_discord_token(
         &self,
         id: Uuid,
-        state: ImportState,
-        problem: Option<&str>,
-    ) -> anyhow::Result<bool> {
-        let done = sqlx::query(
-            "UPDATE discord_imports SET state = ?, problem = ?, updated_at = ?
+        (code, problem): (&str, &str),
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE discord_imports SET state = CASE state WHEN 'running' THEN 'paused' ELSE state END,
+                    token = NULL, problem_code = ?, problem = ?, updated_at = ?
               WHERE id = ? AND state IN ('waiting', 'ready', 'running', 'paused')",
         )
-        .bind(state.as_str())
+        .bind(code)
         .bind(problem)
         .bind(now_ms())
         .bind(id)
         .execute(&self.pool)
         .await?;
+        Ok(())
+    }
+
+    /// Another token of the same bot, for a copy that waits for one.
+    pub(crate) async fn renew_discord_token(&self, id: Uuid, token: &str) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE discord_imports SET token = ?, problem_code = NULL, problem = NULL, updated_at = ?
+              WHERE id = ? AND token IS NULL AND state IN ('waiting', 'ready', 'paused')",
+        )
+        .bind(self.data_key.seal(TOKEN, token)?)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
         Ok(done.rows_affected() == 1)
+    }
+
+    /// Somebody still waits for the owner; false once there is an answer.
+    pub(crate) async fn renew_discord_code(&self, id: Uuid) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE discord_imports SET problem_code = NULL, problem = NULL, updated_at = ?
+              WHERE id = ? AND state = 'waiting'",
+        )
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Moves between states that are not the end; false when it already is over.
+    pub(crate) async fn set_discord_import_state(
+        &self,
+        id: Uuid,
+        state: ImportState,
+        problem: Option<(&str, &str)>,
+    ) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = ?, problem_code = ?, problem = ?, updated_at = ?
+              WHERE id = ? AND state IN ('waiting', 'ready', 'running', 'paused')",
+        )
+        .bind(state.as_str())
+        .bind(problem.map(|(code, _)| code))
+        .bind(problem.map(|(_, words)| words))
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Pauses a copy that still says it runs, and leaves one alone that says something else by now.
+    pub(crate) async fn rest_discord_import(
+        &self,
+        id: Uuid,
+        (code, problem): (&str, &str),
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE discord_imports SET state = 'paused', problem_code = ?, problem = ?, updated_at = ?
+              WHERE id = ? AND state = 'running'",
+        )
+        .bind(code)
+        .bind(problem)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     pub(crate) async fn set_discord_import_phase(
@@ -247,11 +330,14 @@ impl Store {
     }
 
     pub(crate) async fn add_discord_import_time(&self, id: Uuid, ms: i64) -> anyhow::Result<()> {
-        sqlx::query("UPDATE discord_imports SET active_ms = active_ms + ? WHERE id = ?")
-            .bind(ms)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE discord_imports SET active_ms = active_ms + ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(ms)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
@@ -260,21 +346,46 @@ impl Store {
         &self,
         id: Uuid,
         state: ImportState,
-        problem: Option<&str>,
+        problem: Option<(&str, &str)>,
         report: Option<&str>,
     ) -> anyhow::Result<bool> {
         debug_assert!(state.is_over());
         let now = now_ms();
         let done = sqlx::query(
-            "UPDATE discord_imports SET state = ?1, problem = ?2, report = COALESCE(?3, report),
+            "UPDATE discord_imports SET state = ?1, problem = ?2, problem_code = ?6, report = COALESCE(?3, report),
                     token = NULL, updated_at = ?4, finished_at = ?4
               WHERE id = ?5 AND state IN ('waiting', 'ready', 'running', 'paused')",
         )
         .bind(state.as_str())
-        .bind(problem)
+        .bind(problem.map(|(_, words)| words))
         .bind(report)
         .bind(now)
         .bind(id)
+        .bind(problem.map(|(code, _)| code))
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// [`Self::end_discord_import`] as failed, if nothing happened with it since `since`.
+    /// One that still runs only waits for this server to start again.
+    pub(crate) async fn expire_discord_import(
+        &self,
+        id: Uuid,
+        since: i64,
+        (code, problem): (&str, &str),
+    ) -> anyhow::Result<bool> {
+        let now = now_ms();
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = 'failed', problem = ?1, problem_code = ?5, token = NULL,
+                    updated_at = ?2, finished_at = ?2
+              WHERE id = ?3 AND updated_at < ?4 AND state IN ('waiting', 'ready', 'paused')",
+        )
+        .bind(problem)
+        .bind(now)
+        .bind(id)
+        .bind(since)
+        .bind(code)
         .execute(&self.pool)
         .await?;
         Ok(done.rows_affected() == 1)

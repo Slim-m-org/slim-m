@@ -13,6 +13,7 @@ use super::world::{Side, about, linked};
 
 const MANAGE_ROLES: u64 = 1 << 28;
 const MANAGE_MESSAGES: u64 = 1 << 13;
+const MENTION_EVERYONE: u64 = 1 << 17;
 
 fn small() -> Spec {
     Spec {
@@ -127,12 +128,15 @@ async fn a_small_channel_without_history_is_not_taken_for_emptied() {
 #[tokio::test(flavor = "multi_thread")]
 async fn everyone_gets_no_power_over_others() {
     let side = Side::new("import-everyone", small()).await;
-    let rights = VIEW | 1 << 11 | MANAGE_ROLES | 1 << 1;
+    let rights = VIEW | 1 << 11 | MANAGE_ROLES | 1 << 1 | MENTION_EVERYONE;
     side.fake.set_everyone(rights);
     let report = side.copy(Options::default()).await;
     let here = everyone(&side).await;
     assert!(here.contains(Permissions::SEND_MESSAGES));
-    assert!(!here.intersects(Permissions::MANAGE_ROLES.union(Permissions::KICK_MEMBERS)));
+    let powers = Permissions::MANAGE_ROLES
+        .union(Permissions::KICK_MEMBERS)
+        .union(Permissions::MENTION_EVERYONE);
+    assert!(!here.intersects(powers));
     assert_eq!(about(&report, "everyone_held_back").len(), 1, "{report:?}");
 }
 
@@ -218,6 +222,16 @@ async fn a_member_who_linked_before_the_copy_keeps_their_own_picture() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rule_of_a_channel_gives_nobody_a_power_unseen() {
+    let powers = [
+        (MANAGE_MESSAGES, Permissions::MANAGE_MESSAGES),
+        (MENTION_EVERYONE, Permissions::MENTION_EVERYONE),
+    ];
+    for (there, here) in powers {
+        gives_nobody(there, here).await;
+    }
+}
+
+async fn gives_nobody(there: u64, power: Permissions) {
     let side = Side::new("import-rule-powers", small()).await;
     let world = side.fake.world();
     let (channel, helpers) = (world.channels[7].id, world.roles[3]);
@@ -225,12 +239,12 @@ async fn a_rule_of_a_channel_gives_nobody_a_power_unseen() {
     let person = |target| Overwrite {
         target,
         is_person: true,
-        allow: VIEW | MANAGE_MESSAGES,
+        allow: VIEW | there,
         deny: 0,
     };
     let rules = [
-        role(world.guild, MANAGE_MESSAGES, 0),
-        role(helpers, MANAGE_MESSAGES, 0),
+        role(world.guild, there, 0),
+        role(helpers, there, 0),
         person(early),
     ];
     side.fake.set_rules(channel, &rules);
@@ -243,7 +257,6 @@ async fn a_rule_of_a_channel_gives_nobody_a_power_unseen() {
     assert_eq!(said.subject, "off-topic");
     assert!(said.detail.contains("everyone") && said.detail.contains("single people"));
     let store = &side.state.store;
-    let power = Permissions::MANAGE_MESSAGES;
     assert!(!may(&side, early, channel, power).await);
 
     let member = linked(&side, "sam", late).await;

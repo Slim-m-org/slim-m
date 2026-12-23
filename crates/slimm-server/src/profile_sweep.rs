@@ -31,6 +31,8 @@ enum Kind {
     Avatar,
     Banner,
     Linked(&'static str),
+    /// Of copied posts; the id is its own.
+    Post,
 }
 
 /// The owner and kind of a per-user picture file name; `None` for the Space's own files.
@@ -42,6 +44,9 @@ fn classify(name: &str) -> Option<(UserId, Kind)> {
     if let Some(rest) = name.strip_prefix("link-") {
         let id = rest.strip_prefix(DISCORD_LINK)?;
         return user(id).map(|id| (id, Kind::Linked("discord")));
+    }
+    if let Some(id) = name.strip_prefix("post-") {
+        return user(id).map(|id| (id, Kind::Post));
     }
     user(name).map(|id| (id, Kind::Avatar))
 }
@@ -60,6 +65,7 @@ async fn is_wanted(store: &Store, user: UserId, kind: &Kind) -> anyhow::Result<b
             .await?
             .is_some_and(|profile| profile.banner_updated_at.is_some()),
         Kind::Linked(provider) => store.has_linked_avatar(user, provider).await?,
+        Kind::Post => store.is_post_picture(user.0).await?,
     })
 }
 
@@ -93,6 +99,15 @@ pub async fn reconcile_profile_files(store: &Store, media: &Media) -> anyhow::Re
     Ok(recorded)
 }
 
+/// Takes away the pictures of copied posts that no post names any more.
+pub(crate) async fn drop_unused_post_pictures(store: &Store, media: &Media) -> anyhow::Result<()> {
+    let _guard = media.profile_guard().await;
+    for id in store.forget_unused_post_pictures().await? {
+        media.delete_post_picture(id).await?;
+    }
+    Ok(())
+}
+
 /// Removes stale temp files and old profile pictures nothing points at; returns how many went.
 /// Brings the pictures' rows in line with their files first.
 pub async fn collect_profile_files(
@@ -101,6 +116,7 @@ pub async fn collect_profile_files(
     now: SystemTime,
 ) -> anyhow::Result<usize> {
     reconcile_profile_files(store, media).await?;
+    drop_unused_post_pictures(store, media).await?;
     let mut removed = 0;
     for (name, modified) in media.profile_files().await? {
         let age = now.duration_since(modified).unwrap_or_default();

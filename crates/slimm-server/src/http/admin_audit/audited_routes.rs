@@ -54,6 +54,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     ),
     route(
         Method::POST,
+        "/discord-import/token",
+        "discord_import.token",
+        None,
+    ),
+    route(
+        Method::POST,
         "/discord-import/start",
         "discord_import.start",
         None,

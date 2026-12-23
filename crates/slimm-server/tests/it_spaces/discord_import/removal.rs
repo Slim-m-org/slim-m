@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Taking a copied server out again, and what stays because members use it.
 
-use slimm_discord::ids::Kind;
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Imports, Options, Refusal, claimed};
+use slimm_server::discord::import::{Check, Imports, Options, Refusal, claimed};
 use slimm_server::ids::{ChannelId, MessageId, RoleId, UserId};
+use slimm_server::permissions::Permissions;
 use slimm_server::store::{ChannelGone, NewMessage, NewPrivateThread, SendError};
 use uuid::Uuid;
 
-use super::world::{Side, config, discord, linked};
+use super::world::{Side, about, config, discord, linked};
 
 fn small() -> Spec {
     Spec {
@@ -25,7 +26,7 @@ async fn say(side: &Side, who: UserId, channel: ChannelId, text: &str) -> Messag
     id
 }
 
-async fn removed(side: &Side) {
+pub async fn removed(side: &Side) {
     let began = std::time::Instant::now();
     let imports = side.imports();
     while imports
@@ -51,6 +52,11 @@ async fn nothing_of_a_copy_nobody_used_is_left() {
     store.create_channel("lobby", "text").await.unwrap();
     side.copy(Options::default()).await;
     let (imports, state) = (side.imports(), &side.state);
+    // A copy that was stopped while it caught up leaves its list behind.
+    sqlx::query("INSERT INTO discord_caught_up SELECT snowflake, 1 FROM discord_channels")
+        .execute(&side.pool)
+        .await
+        .unwrap();
     let wrong = imports.remove(state, side.admin, "another name").await;
     assert!(matches!(wrong, Err(Refusal::Conflict(_))));
     imports
@@ -82,6 +88,78 @@ async fn nothing_of_a_copy_nobody_used_is_left() {
 
     side.copy(Options::default()).await;
     side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_whose_id_is_in_use_is_passed_over_and_named() {
+    let side = Side::new("import-id-taken", small()).await;
+    side.with_keeper().await;
+    let store = &side.state.store;
+    let lobby = store.create_channel("lobby", "text").await.unwrap().id;
+    side.copy(Options::default()).await;
+    let general = &side.fake.world().channels[6];
+    // Somebody answered it, and the answer must not lead to what has its id then.
+    let (id, answer): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT reply_to_id, id FROM messages WHERE channel_id = ? AND reply_to_id IS NOT NULL LIMIT 1",
+    )
+    .bind(side.id(Kind::Channel, general.id).await)
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    let number = Snowflake::from_uuid(id).unwrap().0;
+    let id = MessageId(id);
+    let mut expected = side.expected(general);
+    expected.retain(|one| *one != number);
+    let imports = side.imports();
+    imports
+        .remove(&side.state, side.admin, &name(&side).await)
+        .await
+        .unwrap();
+    removed(&side).await;
+    let everyone = sqlx::query_scalar("SELECT id FROM roles WHERE is_everyone = 1")
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    let (none, view) = (Permissions::NONE, Permissions::VIEW_CHANNEL);
+    store
+        .set_role_overwrite(lobby, everyone, none, view)
+        .await
+        .unwrap();
+    let message = NewMessage::plain(lobby, side.admin, id, "said here");
+    store.send_message(message).await.unwrap();
+
+    // The second one compares every message with what is here.
+    for check in [Check::Counts, Check::Full] {
+        let options = Options {
+            check,
+            ..Options::default()
+        };
+        let report = side.copy(options).await;
+        assert_eq!(side.held(general.id).await, expected, "{check:?}");
+        let taken: Vec<_> = report.iter().filter(|d| d.kind == "id_taken").collect();
+        assert_eq!(taken.len(), 1, "{report:?}");
+        assert_eq!((taken[0].subject.as_str(), taken[0].count), ("general", 1));
+        assert!(taken[0].detail.ends_with(&format!(": {number}")));
+        for kind in ["lost", "no_room", "count", "repaired", "many_gone"] {
+            assert!(about(&report, kind).is_empty(), "{kind} {report:?}");
+        }
+        let (parent, kept): (Option<Uuid>, String) = sqlx::query_as(
+            "SELECT m.reply_to_id, e.body ->> 'reply_to' FROM messages m
+               JOIN imported_message_extras e ON e.message_id = m.id WHERE m.id = ?",
+        )
+        .bind(answer)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+        assert_eq!((parent, kept), (None, number.to_string()));
+    }
+    let (channel, text): (Uuid, String) =
+        sqlx::query_as("SELECT channel_id, content FROM messages WHERE id = ?")
+            .bind(id)
+            .fetch_one(&side.pool)
+            .await
+            .unwrap();
+    assert_eq!((channel, text.as_str()), (lobby.0, "said here"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

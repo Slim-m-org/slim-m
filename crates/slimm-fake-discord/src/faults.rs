@@ -34,8 +34,16 @@ pub struct Plan {
     pub no_pictures_for: u64,
     /// The bot's token stopped working.
     pub token_revoked: bool,
+    /// Somebody made a new token, and the old one stopped working.
+    pub new_token: Option<String>,
+    /// That token belongs to another bot.
+    pub is_other_bot: bool,
     /// Searching answers "not indexed yet", as a new server does.
     pub no_search: bool,
+    /// Added to every count, as an index does that is behind.
+    pub miscounts_by: i64,
+    /// Channels whose count does not come before they are taken out of here.
+    pub held_counts: HashSet<u64>,
     /// The Message Content Intent is off.
     pub no_content: bool,
     /// The bot may not ask who is in a thread.

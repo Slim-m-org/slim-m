@@ -17,7 +17,21 @@ Two things about one person stay with every administrator: a claim code, and rem
 | `paused` | By hand, or by itself with a `problem`. | The problem, Continue, Cancel. |
 | `done` | Finished. | The report, and a new import that fetches what is new. |
 | `cancelled` | Stopped by hand. What was copied stays. | A new import. |
-| `failed` | The owner ended it, the server changed hands, or the token stopped working. | The problem and a new import, which goes on from what is there. |
+| `failed` | The owner ended it, the server changed hands, the bot was removed, or nothing happened for 14 days. | The problem and a new import, which goes on from what is there. |
+
+`problem_code` says why it waits or failed, as a word the app has its own sentence for; `problem` is the same in English for a word it does not know:
+
+| `problem_code` | What helps |
+| --- | --- |
+| `token_refused` | A field for a new token of the same bot, which goes to `POST /discord-import/token`. A paused copy runs on where it was, `ready` stays, `waiting` gets a new code. A wrong token or one of another bot is refused with 409 and changes nothing. |
+| `no_message_content` | Switch on Message Content Intent, then Continue. |
+| `discord_away` | Continue later. |
+| `disk_full` | Free space on this server, then Continue. |
+| `server_problem` | Continue; the log of the server says more. |
+| `emptied` | Continue looks again, see "While it runs". |
+| `bot_removed`, `owner_stopped`, `owner_changed`, `expired` | It is over; a new import goes on from what is here. |
+
+Discord's refusal of a token is noticed when something is asked of it: at once while it copies, and in `waiting` or `ready` with a new code, the list of channels or Start.
 
 Ask `GET /discord-import` every two or three seconds while a state can change by itself: `waiting` and `running`.
 There is no live event for it.
@@ -31,8 +45,11 @@ Three things go wrong there, so the screen should name them:
 - **Server Members intent** is needed for people who never wrote and for the roles of members. Without it the import runs and the report says what is missing.
 - The bot needs to see every channel that should be copied. Administrator is the simple way, for the time of the import.
 
+The bot need not be in a server yet when its token is typed.
+`invite_url` is the address where the owner of the Discord server lets it in, with the rights it needs; show it as a button while `state` is `waiting`.
 The server answers a refused token with 409 and a sentence that can be shown as it is.
 The token is a password: use a hidden field and do not keep it in the client. No answer ever returns it, and it is deleted when the import ends.
+Discord still takes it after that, so every screen of a copy that is over says: "Reset your bot's token at Discord now, or delete the bot if you no longer need it."
 
 ## The code
 
@@ -44,14 +61,17 @@ The token is a password: use a hidden field and do not keep it in the client. No
 
 ## Choosing channels
 
-`GET /discord-import/channels` may take up to ten seconds, because Discord counts slowly.
-A channel without `messages` was not counted in time.
+The first `GET /discord-import/channels` may take up to ten seconds, because Discord counts slowly.
+The counting goes on after that, the largest channels first: while a channel has `counting`, ask again every few seconds.
+Without `counting`, a missing `messages` is a number Discord did not say.
+When something was copied from this server before, `options` in `GET /discord-import` holds what to choose at first: the channels copied before, and neither the name and picture nor the rights of everyone.
+`is_new` marks channels that were not there then.
 Discord hands out about 100 messages a second for each channel and reads channels side by side, so the largest chosen channel decides how long it takes.
 A channel with `history_hidden` is copied only for those who read its history on Discord, because others see it there but not what was said before. Mark it in the list and say so before Start.
 In a Space nobody else uses yet, the first copy gives everyone the rights they have on Discord. In a Space that is in use they stay as they are, unless `everyone_rights` is on; offer it as a switch, off by default. Rights with power over others are never among them.
 A good line below the list is the largest number divided by 100, as time.
 
-`private_threads` of a channel says how many private threads it has, open and archived; it is missing when Discord took too long, and for channels that cannot have any.
+`private_threads` of a channel says how many private threads it has, open and archived; it is missing while they are counted, and for channels that cannot have any.
 `private_threads_fit` in `GET /discord-import` says how many of them fit into this Space, those copied before included.
 When the chosen channels have more than that together, say before Start: "This server has 6,200 private threads and 4,000 fit. The ones that rested longest stay on Discord. The report names the channels."
 When a number is missing, say that a Space takes at most 4000 and that the report names what stays.
@@ -75,6 +95,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - It pauses at its end when Discord shows nothing in channels that held three quarters or more of everything copied. `problem` says how many. Offer Continue, which looks again, and Cancel, which keeps everything. If it is still so after Continue, the copy ends as usual, with a question for each of those channels.
 - It also pauses when the live line to Discord is down for five minutes, because the owner could not stop the copy meanwhile. Continue works once Discord is back.
 - It also pauses when all messages are read and Discord refuses twenty times in a row to hand out files. Continue goes on with those that are missing.
+- A copy that waits, is ready or is paused holds the bot's token. After 14 days in which nothing happens it ends as `failed`, the token is deleted and what was copied stays. A new import asks for the token again.
 - A short fault of the server itself is tried again without a word. It pauses with a `problem` when that does not help, or when the disk is nearly full; Continue goes on from the same place.
 - Files arrive after their messages. A client that has the message open sees them after it loads the channel again.
 
@@ -91,6 +112,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `not_compared` | The number of messages could not be compared with Discord's, because some private threads of the channel are not here. |
 | `kept_as_here` | A later copy: what it does not change. |
 | `lost` | `count` messages Discord showed while the copy caught up are not here. The text says whether a second reading did not bring them or Discord refused it. |
+| `id_taken` | `count` messages of this channel were passed over, because messages in other channels here have their ids. The text names the first ten by their number on Discord. |
 | `no_room` | `count` messages of this channel are missing, because there was no place left between the messages around them. |
 | `thread_hidden` | These threads are copied, but nobody sees them, administrators neither, because no message leads to them. A later copy that includes their channel puts that right. |
 | `history_hidden` | Somebody sees this channel on Discord but not its history, so they do not see it here until an administrator opens it. |
@@ -100,10 +122,23 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `channel_gone` | A channel or thread was deleted on Discord and is still here; see Questions. |
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
 | `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |
-| `repaired` | The check found and fixed something. Nothing to do; what it could not fix is `no_room`, `lost` or `count`. |
+| `repaired` | `count` messages the first reading missed and a second one added. Nothing to do; what it could not fix is `no_room`, `lost` or `count`. |
+| `emptied` | `count` messages of this channel were removed here, because Discord shows nothing in it any more. |
 | `role_rights`, `role_rules`, `managed_role`, `age_restricted` | Rights that differ. The administrator should read these before inviting people. |
 | `announcement`, `stage`, `forum`, `name_cut`, `topic_cut`, `time_moved`, `emoji_renamed`, `reply_without_original`, `same_file_twice`, `avatars`, `picture`, `bans` | Looks different from Discord. |
-| `message_part`, `kept_only` | Kept but shown nowhere. |
+| `kept_only` | Kept but shown nowhere. |
+| `file_descriptions` | `count` files have a description on Discord that is not shown here. |
+| `bot_buttons` | `count` buttons and menus need the bot that sent them. Buttons that are links work. |
+| `poll_emoji` | `count` answers of polls had an emoji of the server, which is missing beside them. |
+| `reaction_emoji` | `count` reactions used an emoji that is not here. |
+| `moving_stickers` | `count` animated stickers have no picture. |
+| `card_parts` | `count` cards of bots lack their small pictures or a video. |
+| `command_use` | `count` answers of bots do not say who used the command. |
+| `activity_invites` | `count` invitations to an activity. |
+| `unknown_parts` | `count` messages have something this version does not know. It is kept; what Discord calls it is not sent. |
+
+The subject of the last nine is always `messages`.
+`emoji_renamed` has the name here in `detail` and nothing else.
 
 Unknown kinds may come later; show subject and detail.
 
@@ -123,6 +158,7 @@ Emptied channels are named at the end of a copy only. When more than a hundred m
 ## People
 
 - `is_imported` on a profile draws the badge "From Discord". The badge is built. The profile card should offer no direct message, call or moderation, because nobody is behind the account.
+- `GET /imported-people?q=` finds somebody by a part of the name, for a filter such as "from". The member list leaves these people out. While their names are hidden it is empty.
 - A person claims their messages by linking Discord in their account settings. Say so on the profile card of an imported person, and on the screen for linked accounts.
 - Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts an hour, stops working when a role it gives is moved above whoever made it, and a member has eight tries for both, then one every five minutes.
 - The screen that makes a code says before it: "Whoever uses this code gets every message of this person for good. It cannot be taken back once it is used."

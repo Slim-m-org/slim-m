@@ -191,7 +191,7 @@ impl Reader {
     }
 
     /// Whether Discord sends the text of messages, which can be switched off at any time.
-    pub(crate) async fn reads_content_now(&self) -> Result<bool, ReadError> {
+    pub async fn reads_content_now(&self) -> Result<bool, ReadError> {
         let about = self.http.get(FIRST, "/applications/@me").await?;
         let flags = about["flags"].as_u64();
         let flags =

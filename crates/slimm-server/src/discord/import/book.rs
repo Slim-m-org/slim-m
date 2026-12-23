@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::text::{DiscordToken, NativeNames, scan_discord, to_native};
+use slimm_discord::time::iso;
 use uuid::Uuid;
 
 use crate::ids::UserId;
@@ -53,6 +54,36 @@ impl Book {
         }
         out.push_str(&text[copied..]);
         out
+    }
+
+    /// [`Self::text`] for a line that is shown as it stands, such as a topic: names and no ids.
+    pub fn plain(&self, text: &str, channels: &HashMap<Snowflake, String>) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut copied = 0;
+        for (range, token) in scan_discord(text) {
+            out.push_str(&text[copied..range.start]);
+            out.push_str(&self.name_of(&token, channels));
+            copied = range.end;
+        }
+        out.push_str(&text[copied..]);
+        out
+    }
+
+    fn name_of(&self, token: &DiscordToken<'_>, channels: &HashMap<Snowflake, String>) -> String {
+        let or = |name: Option<&String>, else_: &str| name.map_or(else_, |n| n.as_str()).to_owned();
+        match token {
+            DiscordToken::User(id) if self.is_blocked(*id) => "@somebody".to_owned(),
+            DiscordToken::User(id) => format!("@{}", or(self.people.get(id), "somebody")),
+            DiscordToken::Role(id) => format!("@{}", or(self.roles.get(id), "unknown role")),
+            DiscordToken::Channel(id) => format!("#{}", or(channels.get(id), "unknown channel")),
+            DiscordToken::Emoji { name, .. } => format!(":{name}:"),
+            // Nobody's own clock is known here.
+            DiscordToken::Time { unix, .. } => {
+                let time = iso(unix.saturating_mul(1000));
+                format!("{} {} UTC", &time[..10], &time[11..16])
+            }
+            DiscordToken::Command(name) => format!("/{name}"),
+        }
     }
 
     fn token(

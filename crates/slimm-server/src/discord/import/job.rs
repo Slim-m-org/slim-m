@@ -13,10 +13,11 @@ use uuid::Uuid;
 
 use super::book::Book;
 use super::files::LONGEST_REST;
+use super::problem::Problem;
 use super::rights::Rights;
 use crate::ids::RoleId;
 use crate::state::AppState;
-use crate::store::discord_import::{Note, NumberTwice};
+use crate::store::discord_import::Note;
 
 /// How the copy looks for messages it missed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,17 +72,13 @@ pub(super) enum Stop {
     /// Discord does not accept the token any more.
     Token,
     /// Something that may work later: the copy waits, paused.
-    Later(String),
+    Later(Problem),
     /// An error of this server, such as a database that was busy for too long.
     Here,
 }
 
 impl From<anyhow::Error> for Stop {
     fn from(err: anyhow::Error) -> Self {
-        // Trying again cannot help here.
-        if let Some(twice) = err.downcast_ref::<NumberTwice>() {
-            return Self::Later(twice.to_string());
-        }
         tracing::error!(error = %err, "a Discord import stopped on an error of this server");
         Self::Here
     }
@@ -92,7 +89,7 @@ impl From<ReadError> for Stop {
         match err {
             ReadError::Ended(end) => Self::Ended(end),
             ReadError::Token => Self::Token,
-            other => Self::Later(other.to_string()),
+            other => Self::Later(other.into()),
         }
     }
 }

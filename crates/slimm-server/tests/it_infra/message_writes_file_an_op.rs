@@ -15,7 +15,7 @@ const WRITES: [&str; 4] = [
 ];
 
 /// A function that writes message state without filing an op, and why that is fine.
-const NO_OP_NEEDED: [(&str, &str, &str); 9] = [
+const NO_OP_NEEDED: [(&str, &str, &str); 10] = [
     (
         "store/account_deletion/bounded.rs",
         "clear_message_authorship",
@@ -40,6 +40,11 @@ const NO_OP_NEEDED: [(&str, &str, &str); 9] = [
         "store/discord_import/pages.rs",
         "link_replies",
         "history that is still being copied; whoever reads it early sees the quote when they read it again",
+    ),
+    (
+        "store/discord_import/forwards.rs",
+        "link",
+        "a copied forward has its words already; it only learns which message they are from",
     ),
     (
         "store/discord_import/repair.rs",

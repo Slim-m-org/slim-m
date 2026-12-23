@@ -16,7 +16,7 @@ use crate::support::app::call_as;
 const BEGIN: &str = "https://space.example/discord-import";
 
 /// Somebody signed in whose one role has these rights.
-async fn token_with(side: &Side, rights: Permissions) -> String {
+pub async fn token_with(side: &Side, rights: Permissions) -> String {
     let store = &side.state.store;
     let who = store.create_user("asker", "Asker").await.unwrap().id;
     let role = store.create_role("asker", rights, false).await.unwrap();
@@ -65,6 +65,7 @@ async fn only_administrators_reach_any_of_it() {
         ("POST", "/discord-import"),
         ("DELETE", "/discord-import"),
         ("POST", "/discord-import/code"),
+        ("POST", "/discord-import/token"),
         ("GET", "/discord-import/channels"),
         ("POST", "/discord-import/start"),
         ("POST", "/discord-import/pause"),
@@ -151,6 +152,7 @@ async fn moving_a_server_is_for_the_owner_of_the_space_alone() {
         (("GET", "/discord-import"), StatusCode::OK),
         (("POST", BEGIN), StatusCode::CONFLICT),
         (("POST", "/discord-import/code"), StatusCode::OK),
+        (("POST", "/discord-import/token"), StatusCode::CONFLICT),
         (("GET", "/discord-import/channels"), StatusCode::CONFLICT),
         (("POST", "/discord-import/start"), StatusCode::CONFLICT),
         (("POST", "/discord-import/pause"), StatusCode::CONFLICT),

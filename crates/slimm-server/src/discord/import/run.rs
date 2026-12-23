@@ -13,9 +13,13 @@ use tokio::sync::watch;
 use super::family::{TOO_FRESH_MS, head_of};
 use super::job::{Job, Stop};
 use super::layout::chosen;
+use super::problem::{DISCORD_AWAY, DISK_FULL, Problem};
 use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
-use super::{files, gone, people, posts, privates, proof, report, rights, structure, words};
+use super::{
+    files, gone, people, post_pictures, posts, privates, proof, report, rights, structure, topics,
+    words,
+};
 use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
 use crate::store::now_ms;
 
@@ -82,10 +86,10 @@ async fn keep_watch(job: &Job) -> Stop {
         }
         // History alone can fill a disk, and then nobody here can write any more.
         if job.state.media.has_free_floor() && job.state.media.below_free_floor(0, 0) {
-            return Stop::Later(NO_ROOM.to_owned());
+            return Stop::Later(Problem::new(DISK_FULL, NO_ROOM));
         }
         if job.source.is_silent() {
-            return Stop::Later(NO_LINE.to_owned());
+            return Stop::Later(Problem::new(DISCORD_AWAY, NO_LINE));
         }
         if confirmed.elapsed() < CONFIRM_EVERY {
             continue;
@@ -116,6 +120,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     people::copy(job).await?;
     privates::members(job).await?;
     people::emoji(job).await?;
+    topics::name_people(job).await?;
     store
         .set_discord_import_phase(job.id, Phase::History)
         .await?;
@@ -150,6 +155,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     if job.options.avatars {
         people::avatars(job).await?;
     }
+    post_pictures::copy(job, job.options.avatars).await?;
     super::sweep(&job.state).await?;
     gone::ask(job).await?;
     report::finish(job).await?;

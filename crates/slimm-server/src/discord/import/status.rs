@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What an admin sees of a copy, and what they can choose from.
 
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound_space::{Channel, Guild, Place};
 use slimm_discord::reach::Reach;
-use slimm_discord_reader::ReadError;
+use slimm_discord_reader::{ReadError, Source};
 use uuid::Uuid;
 
 use super::Imports;
+use super::connect::invite;
+use super::counts::{Counts, Seen};
 use super::job::Options;
 use super::privates;
 use super::report::{self, Progress, Report};
@@ -23,6 +26,7 @@ pub enum Refusal {
     Conflict(&'static str),
     /// Discord said no.
     Discord(String),
+    Read(ReadError),
     Internal(anyhow::Error),
 }
 
@@ -34,7 +38,7 @@ impl From<anyhow::Error> for Refusal {
 
 impl From<ReadError> for Refusal {
     fn from(err: ReadError) -> Self {
-        Self::Discord(err.to_string())
+        Self::Read(err)
     }
 }
 
@@ -53,6 +57,10 @@ pub struct Status {
     pub code: Option<(String, u64)>,
     pub options: Options,
     pub problem: Option<String>,
+    /// The same as a word for the app; docs/discord-compat/import-screens.md lists them.
+    pub problem_code: Option<String>,
+    /// Where the owner of the Discord server lets the bot in, while there is a token.
+    pub invite: Option<String>,
     pub progress: Progress,
     /// How many private threads of the server have a place here, with those that are here already.
     pub private_places: i64,
@@ -69,14 +77,17 @@ pub struct Choice {
     pub kind: &'static str,
     pub category: Option<String>,
     pub messages: Option<u64>,
-    /// Not known when Discord took too long.
     pub private_threads: Option<u64>,
     /// Somebody sees it on Discord but not its history, and does not see the copy.
     pub hides_history: bool,
+    /// One of the counts is still being made; look again.
+    pub is_counting: bool,
+    /// Something was copied from this server before, when this channel was not there.
+    pub is_new: bool,
 }
 
 impl Imports {
-    /// The channels to choose from, largest unknown until Discord has counted.
+    /// The channels to choose from. What Discord has not counted yet comes with a later look.
     pub async fn choices(&self, state: &AppState) -> Result<Vec<Choice>, Refusal> {
         let import = self.open_import(state).await?;
         if import.state == ImportState::Waiting {
@@ -84,16 +95,14 @@ impl Imports {
                 "the owner of the Discord server has not agreed yet",
             ));
         }
-        self.woken(state, &import).await?;
-        let source = self
-            .0
-            .live
-            .lock()
-            .await
-            .as_ref()
-            .and_then(|live| live.source.clone());
+        let mut live = self.0.live.lock().await;
+        self.woken(state, &mut live, &import).await?;
+        let source = live.as_ref().and_then(|live| live.source.clone());
         let source = source.ok_or(Refusal::Conflict("there is no copy going on"))?;
-        source.confirm().await?;
+        if let Err(err) = source.confirm().await {
+            return Err(self.lost(state, &mut live, import.id, err).await?);
+        }
+        drop(live);
         let guild = source.guild().await?;
         let reach = Guild::read(&guild).map(|guild| Reach::of(&guild));
         let mut channels: Vec<Channel> = source
@@ -103,49 +112,55 @@ impl Imports {
             .filter_map(Channel::read)
             .collect();
         channels.sort_by_key(|c| (c.position, c.id));
-        let names: std::collections::HashMap<_, _> = channels
+        let names: HashMap<_, _> = channels
             .iter()
             .filter(|c| c.place == Place::Category)
             .map(|c| (c.id, c.name.clone()))
             .collect();
-        let counts = futures_util::future::join_all(channels.iter().map(|channel| {
-            let source = &source;
-            async move {
-                match channel.place {
-                    Place::Text | Place::Voice | Place::Forum => source
-                        .count(channel.id.0, (None, None))
-                        .await
-                        .ok()
-                        .flatten(),
-                    _ => None,
-                }
-            }
-        }));
-        let counts = tokio::time::timeout(Duration::from_secs(10), counts);
-        let (counts, private) = tokio::join!(counts, privates::counted(&source, &channels));
-        let counts = counts.unwrap_or_default();
-        Ok(channels
-            .into_iter()
-            .enumerate()
-            .filter_map(|(n, channel)| {
-                Some(Choice {
-                    kind: match channel.place {
-                        Place::Text => "text",
-                        Place::Voice => "voice",
-                        Place::Forum => "forum",
-                        Place::Category | Place::Thread | Place::None => return None,
-                    },
-                    category: channel.parent.and_then(|p| names.get(&p).cloned()),
-                    hides_history: reach
-                        .as_ref()
-                        .is_some_and(|reach| reach.hides_history(&channel.rules)),
-                    messages: counts.get(n).copied().flatten(),
-                    private_threads: private.get(&channel.id).copied(),
-                    id: channel.id,
-                    name: channel.name,
-                })
+        let guild = import.guild_id.unwrap_or(0);
+        let before = state.store.discord_channels_known_before(guild).await?;
+        let mut seen = self.count(import.id, &source, &channels, &before).await?;
+        seen.wait().await;
+        let choice = |channel: Channel| {
+            let (messages, private_threads, is_counting) = seen.of(&channel);
+            Some(Choice {
+                kind: match channel.place {
+                    Place::Text => "text",
+                    Place::Voice => "voice",
+                    Place::Forum => "forum",
+                    Place::Category | Place::Thread | Place::None => return None,
+                },
+                category: channel.parent.and_then(|p| names.get(&p).cloned()),
+                hides_history: reach
+                    .as_ref()
+                    .is_some_and(|reach| reach.hides_history(&channel.rules)),
+                is_new: !before.is_empty() && !before.contains_key(&channel.id),
+                messages,
+                private_threads,
+                is_counting,
+                id: channel.id,
+                name: channel.name,
             })
-            .collect())
+        };
+        Ok(channels.into_iter().filter_map(choice).collect())
+    }
+
+    /// The counts that are being made, or new ones when there are none or they are old.
+    async fn count(
+        &self,
+        id: Uuid,
+        source: &Arc<dyn Source>,
+        channels: &[Channel],
+        before: &HashMap<Snowflake, i64>,
+    ) -> Result<Seen, Refusal> {
+        let mut live = self.0.live.lock().await;
+        let live = live.as_mut().filter(|live| live.id == id);
+        let live = live.ok_or(Refusal::Conflict("there is no copy going on"))?;
+        if live.counts.as_ref().is_none_or(Counts::is_old) {
+            live.counts = None;
+        }
+        let begin = || Counts::begin(source.clone(), channels, before);
+        Ok(live.counts.get_or_insert_with(begin).seen())
     }
 
     pub(super) async fn is_working(&self, id: Uuid) -> bool {
@@ -194,6 +209,8 @@ impl Imports {
             is_settled: self.address() == Some(import.space.as_str()),
             space: import.space,
             problem: import.problem,
+            problem_code: import.problem_code,
+            invite: import.application.filter(|_| import.has_token).map(invite),
             created_at: import.created_at,
             finished_at: import.finished_at,
         }))

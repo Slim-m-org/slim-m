@@ -110,6 +110,12 @@ impl Fake {
         number
     }
 
+    /// The bot's token that works now.
+    pub fn token(&self) -> String {
+        let new = self.faults().read(|plan| plan.new_token.clone());
+        new.unwrap_or_else(|| TOKEN.to_owned())
+    }
+
     pub fn faults(&self) -> &Faults {
         &self.0.faults
     }
@@ -167,6 +173,23 @@ impl Fake {
     /// Writes a message now, as person `who`.
     pub fn say(&self, channel: u64, who: u64, content: &str) -> u64 {
         self.say_as(None, (channel, who), content)
+    }
+
+    /// Forwards a message of any channel into `channel`, with what it says.
+    pub fn forward(&self, (channel, who): (u64, u64), of: (u64, u64), content: &str) -> u64 {
+        let id = self.say_as(None, (channel, who), "");
+        let mut added = self.0.added.lock().expect("no panic holds this");
+        let mut list = added.entry(channel).or_default().iter_mut();
+        let message = list.find(|a| a.id == id).expect("just added");
+        message.value["flags"] = json!(1 << 14);
+        message.value["message_reference"] =
+            json!({ "type": 1, "channel_id": of.0.to_string(), "message_id": of.1.to_string() });
+        message.value["message_snapshots"] = json!([{ "message": {
+            "type": 0, "content": content, "embeds": [], "attachments": [], "components": [],
+            "timestamp": crate::seed::iso(crate::seed::ms_of(of.1)), "edited_timestamp": null,
+            "flags": 0, "mentions": [], "mention_roles": [],
+        } }]);
+        id
     }
 
     /// The first message of a forum post has the number of its thread.
@@ -311,6 +334,7 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
     let (latency, revoked) = fake
         .faults()
         .read(|plan| (plan.latency_ms, plan.token_revoked));
+    let token = fake.token();
     if latency > 0 {
         tokio::time::sleep(Duration::from_millis(latency)).await;
     }
@@ -318,7 +342,7 @@ async fn guarded(State(fake): State<Fake>, request: Request, next: Next) -> Resp
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
-    if revoked || sent != Some(&format!("Bot {TOKEN}")) {
+    if revoked || sent != Some(&format!("Bot {token}")) {
         return error(StatusCode::UNAUTHORIZED, 0, "401: Unauthorized");
     }
     let limits = match fake.0.gate.take(&route) {

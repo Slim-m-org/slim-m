@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Check, Imports, Options, SourceConfig, spawn_resume};
+use slimm_server::discord::import::{Check, Imports, Options, SourceConfig, expire, spawn_resume};
 
 use super::world::{Side, config};
 
@@ -251,4 +251,51 @@ async fn a_copy_rests_when_the_owner_could_not_stop_it() {
     let status = side.until(|s| s.state != "running").await;
     assert_eq!(status.state, "paused");
     assert!(status.problem.unwrap().contains("could not stop"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_nobody_goes_on_with_ends_and_its_token_goes() {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let side = Side::new("import-expires", middle()).await;
+    let rests_for = async |days: i64| {
+        sqlx::query(
+            "UPDATE discord_imports SET updated_at = updated_at - ? WHERE token IS NOT NULL",
+        )
+        .bind(days * DAY)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+        expire(&side.state).await.unwrap()
+    };
+    let tokens = "SELECT COUNT(*) FROM discord_imports WHERE token IS NOT NULL";
+    side.begin().await;
+    assert!(!rests_for(13).await);
+    assert_eq!(side.count(tokens).await, 1);
+    // Asking for another code is a sign of life.
+    side.imports().renew_code(&side.state).await.unwrap();
+    assert!(!rests_for(13).await);
+    assert!(rests_for(2).await, "waiting for the owner");
+    assert_eq!(side.count(tokens).await, 0);
+
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 500).await;
+    assert!(!rests_for(15).await, "somebody works on it");
+    side.imports().halt().await;
+    assert!(!rests_for(15).await, "it goes on when the server is back");
+    side.imports().start(&side.state, None).await.unwrap();
+    side.imports().pause(&side.state).await.unwrap();
+    let here = side.count("SELECT COUNT(*) FROM messages").await;
+    assert!(here > 500);
+    assert!(rests_for(15).await, "paused");
+    let status = side.status().await;
+    assert_eq!(status.state, "failed");
+    assert!(status.problem.unwrap().contains("token was deleted"));
+    assert_eq!(side.count(tokens).await, 0);
+    assert_eq!(side.count("SELECT COUNT(*) FROM messages").await, here);
+
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    side.copy(Options::default()).await;
+    side.assert_same().await;
 }

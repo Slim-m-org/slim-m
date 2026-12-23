@@ -5,7 +5,7 @@
 use serde_json::json;
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Check, Difference, Options};
+use slimm_server::discord::import::{Check, Options};
 use uuid::Uuid;
 
 use super::world::{Side, about};
@@ -278,9 +278,8 @@ async fn a_second_reading_that_is_interrupted_goes_on_where_it_was() {
     for at in [last - 20, 20] {
         assert_eq!(text(&side, all[at + 1]).await, "said otherwise");
     }
-    let is_here = |d: &&Difference| d.kind == "repaired" && d.subject == general.name;
-    let detail = &report.iter().find(is_here).unwrap().detail;
-    assert!(detail.contains("2 removed, 2 edited"), "{detail}");
+    // What changed on Discord since is no repair.
+    assert!(about(&report, "repaired").is_empty(), "{report:?}");
     // Not read twice, so this one is for the next copy, which begins from the newest again.
     assert_ne!(text(&side, late).await, "changed too late");
     let left = "SELECT COUNT(*) FROM discord_second_looks";
