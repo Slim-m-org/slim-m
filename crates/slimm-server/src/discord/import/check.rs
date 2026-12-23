@@ -10,19 +10,19 @@ use slimm_discord_reader::Cursor;
 use uuid::Uuid;
 
 use super::family::{EVERYTHING, Span, id_at};
-use super::job::Job;
+use super::job::{self, Job};
 use super::rights;
 use super::walk::{self, Trouble};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::discord_import::{
-    Below, ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, SEQ_STEP, written_at,
+    Below, ChannelRow, FIRST_LIVE_SEQ, Note, PlacedMessage, SEQ_STEP, written_at,
 };
 
 /// What a second reading of a channel put right.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Repairs {
     added: usize,
-    removed: usize,
+    pub removed: usize,
     edited: usize,
     unplaced: usize,
     restored: usize,
@@ -49,8 +49,20 @@ pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> a
         unplaced,
         restored,
     } = repairs;
+    if unplaced > 0 {
+        let why = "are missing: there is no place left between the messages around them";
+        let missing = Note {
+            count: unplaced as i64,
+            ..job::note("no_room", &channel.name, why)
+        };
+        let store = &job.state.store;
+        store.note_discord_import(job.id, &[missing]).await?;
+    }
+    if added + removed + edited + restored == 0 {
+        return Ok(());
+    }
     let detail = format!(
-        "after a second reading: {added} added, {removed} removed, {edited} edited, {restored} brought back, {unplaced} without room"
+        "after a second reading: {added} added, {removed} removed, {edited} edited, {restored} brought back"
     );
     job.note("repaired", &channel.name, &detail).await
 }
@@ -68,9 +80,15 @@ struct Pass<'a> {
     roof: i64,
     /// Missing ones since then, newest first.
     missing: Vec<(PlacedMessage, Option<UserId>)>,
-    /// What is here and was not on Discord any more.
-    gone: &'a mut Vec<MessageId>,
+    missed: &'a mut Missed,
     repairs: Repairs,
+}
+
+/// What is here and was not on Discord any more, and whether Discord showed anything at all.
+#[derive(Default)]
+pub(super) struct Missed {
+    pub gone: Vec<MessageId>,
+    pub is_shown: bool,
 }
 
 /// Reads a stretch of a channel again and makes what is here equal to it, but for what was
@@ -79,7 +97,7 @@ pub(super) async fn read_again(
     job: &Job,
     channel: &ChannelRow,
     (from, until): Span,
-    gone: &mut Vec<MessageId>,
+    missed: &mut Missed,
 ) -> Result<Repairs, Trouble> {
     let Some(channel_id) = channel.channel_id else {
         return Ok(Repairs::default());
@@ -90,16 +108,15 @@ pub(super) async fn read_again(
         true => None,
         false => store.first_discord_seq_from(channel_id, until).await?,
     };
-    let above = above.unwrap_or(FIRST_LIVE_SEQ);
     let mut pass = Pass {
         job,
         channel,
         channel_id,
-        above,
+        above: above.unwrap_or(FIRST_LIVE_SEQ),
         // What was caught up with later stands above the first live number.
-        roof: if is_whole { i64::MAX } else { above },
+        roof: above.unwrap_or(i64::MAX),
         missing: Vec::new(),
-        gone,
+        missed,
         repairs: Repairs::default(),
     };
     let id = channel.snowflake;
@@ -111,6 +128,7 @@ pub(super) async fn read_again(
     loop {
         let page = job.patiently(|| job.source.page(id.0, cursor, 0)).await?;
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
+        pass.missed.is_shown |= !page.is_empty();
         pass.page(&page).await?;
         pass.fill_some().await?;
         seen = oldest.or(seen);
@@ -150,7 +168,7 @@ impl Pass<'_> {
             })
             .cloned()
             .collect();
-        let saved = store.save_imported_people(&self.job.key, &new).await?;
+        let saved = store.save_imported_people(self.job.server(), &new).await?;
         walk::remember(self.job, &new, &saved);
         let known: HashMap<_, _> = known.into_iter().chain(saved).collect();
         let author_of = |m: &PlacedMessage| m.author.and_then(|id| known.get(&id).copied());
@@ -234,7 +252,7 @@ impl Pass<'_> {
             self.fill(Some(below.seq)).await?;
             self.missing = older;
             if below.is_live && self.is_copied(&below.id) {
-                self.gone.push(below.id);
+                self.missed.gone.push(below.id);
             }
             (self.above, self.roof) = (below.seq, below.seq);
         }
@@ -283,44 +301,7 @@ impl Pass<'_> {
             .into_iter()
             .filter(|id| self.is_copied(id))
             .collect();
-        self.gone.extend(gone);
+        self.missed.gone.extend(gone);
         Ok(())
     }
-}
-
-/// This many may go without anybody looking at it, whatever the size of the channel.
-const FEW: usize = 100;
-/// Of a larger channel, one in so many.
-const SMALL_SHARE: usize = 20;
-
-/// Deletes here what was deleted on Discord. When that would be a good part of the channel, or
-/// all of it, something else may be wrong, so it only says so.
-pub(super) async fn remove(
-    job: &Job,
-    channel: &ChannelRow,
-    gone: Vec<MessageId>,
-) -> anyhow::Result<Repairs> {
-    let mut repairs = Repairs::default();
-    let Some(channel_id) = channel.channel_id.filter(|_| !gone.is_empty()) else {
-        return Ok(repairs);
-    };
-    let held = channel.copied.max(0) as usize;
-    if gone.len() > FEW.max(held / SMALL_SHARE) || gone.len() >= held {
-        let detail = format!(
-            "{} of {held} messages are not on Discord any more; none of them was deleted here",
-            gone.len()
-        );
-        job.note("many_gone", &channel.name, &detail).await?;
-        return Ok(repairs);
-    }
-    let store = &job.state.store;
-    for id in gone {
-        job.state.hub.wait_for_publish_headroom().await;
-        let gone = store
-            .delete_discord_message(&job.key, channel_id, id)
-            .await?;
-        crate::http::announce_deletion(&job.state, (channel_id, id), gone).await;
-        repairs.removed += 1;
-    }
-    Ok(repairs)
 }

@@ -79,7 +79,7 @@ pub(super) async fn is_end(
     seen: Option<Snowflake>,
 ) -> Result<(), Trouble> {
     let answered = Instant::now();
-    if seen.is_none() && channel.top.is_none() {
+    if seen.is_none() && channel.top.is_none() && channel.copied == 0 {
         // Nothing was ever said there, so an older answer will do: a server has many of these.
         let since = answered.checked_sub(FRESH).unwrap_or(answered);
         return Ok(must_read(job, channel, since).await?);

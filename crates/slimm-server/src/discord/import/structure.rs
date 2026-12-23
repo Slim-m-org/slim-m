@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound_space::{Channel, Guild, rights_without_a_place};
 use slimm_discord::permissions::to_slim;
+use slimm_discord::reach::{Reach, Readers};
 use slimm_discord_reader::ReadError;
 
 use super::closed;
@@ -16,7 +17,7 @@ use super::layout::{Layout, chosen, name_of};
 use crate::hub::{Event, Renumbered};
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
-use crate::store::discord_import::{Everyone, Laying, NewRole, POWERS};
+use crate::store::discord_import::{Everyone, Laying, LeftOut, ListedChannel, NewRole, POWERS};
 use crate::store::now_ms;
 
 /// slim-m's role colours, in the order `rolePalette` in the client names them.
@@ -78,7 +79,15 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
             .map(|thread| thread.id)
             .collect(),
     };
-    let rows = Layout::new(job, &guild, &read, &threads);
+    let mut rows = Layout::new(job, &guild, &read, &threads);
+    {
+        let mut book = job.book.write().expect("nothing panics under this lock");
+        let here = rows.known.iter().filter(|row| row.channel_id.is_some());
+        book.channels.extend(here.map(|row| row.snowflake));
+        book.roles
+            .extend(guild.roles.iter().map(|role| (role.id, role.name.clone())));
+        rows.write_topics(&book);
+    }
     let laying = Laying {
         key: &job.key,
         everyone: (job.guild, job.everyone),
@@ -87,12 +96,19 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
             .await?
             .map_or(0, |import| import.created_at),
     };
-    store
+    let mut left_out = store
         .place_discord_categories(&laying, &rows.categories)
         .await?;
-    let made = store
+    let placed = store
         .place_discord_channels(&laying, &rows.channels)
         .await?;
+    left_out.extend(placed.left_out);
+    note_left_out(job, &left_out).await?;
+    let reach = Reach::of(&guild);
+    let readers: HashMap<Snowflake, Readers> = read
+        .iter()
+        .map(|channel| (channel.id, reach.readers(&channel.rules)))
+        .collect();
     let known: Vec<_> = rows
         .known
         .into_iter()
@@ -101,27 +117,17 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
                 .get(&row.snowflake)
                 .cloned()
                 .unwrap_or_else(|| "{}".to_owned());
-            (row, raw)
+            let readers = readers.get(&row.snowflake).cloned().unwrap_or_default();
+            ListedChannel { row, raw, readers }
         })
         .collect();
     store
         .save_discord_channels((job.guild_column(), seen_at), &known)
         .await?;
-    closed::look(job, &guild, &read).await?;
+    closed::look(job, &laying, &guild, &read).await?;
     store.note_discord_import(job.id, &rows.notes).await?;
-    {
-        let mut book = job.book.write().expect("nothing panics under this lock");
-        book.channels.extend(
-            known
-                .iter()
-                .filter(|(row, _)| row.channel_id.is_some())
-                .map(|(row, _)| row.snowflake),
-        );
-        book.roles
-            .extend(guild.roles.iter().map(|role| (role.id, role.name.clone())));
-    }
     job.state.hub.publish(Event::CategoryChanged);
-    for id in made {
+    for id in placed.made {
         if let Some(channel) = store.channel(id).await? {
             let restricted = store.channel_restricted(id).await?;
             job.state.hub.wait_for_publish_headroom().await;
@@ -131,6 +137,22 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
         }
     }
     Ok(listing)
+}
+
+/// Powers over others that a new place would have given to whoever has a role here already.
+async fn note_left_out(job: &Job, left_out: &[LeftOut]) -> anyhow::Result<()> {
+    let notes: Vec<_> = left_out
+        .iter()
+        .map(|left| {
+            let powers = names_of(left.powers).join(", ");
+            let detail = format!(
+                "not given to @{}, which people have here: {powers}",
+                left.role
+            );
+            note("rule_rights", &left.place, &detail)
+        })
+        .collect();
+    job.state.store.note_discord_import(job.id, &notes).await
 }
 
 /// Keeps a list as Discord sent it; a webhook's address is a password and stays out.
@@ -144,11 +166,16 @@ async fn keep(job: &Job, kind: &str, list: &Value) -> anyhow::Result<()> {
                 fields.remove("token");
                 fields.remove("url");
             }
-            let id = slimm_discord::inbound::id(&object["id"]).unwrap_or(Snowflake(n as u64));
+            // What has no number of its own must not meet that of another server.
+            let made = Snowflake(job.guild.0 + n as u64);
+            let id = slimm_discord::inbound::id(&object["id"]).unwrap_or(made);
             (id, object.to_string())
         })
         .collect();
-    job.state.store.keep_discord_objects(kind, &objects).await
+    let store = &job.state.store;
+    store
+        .keep_discord_objects((kind, job.guild), &objects)
+        .await
 }
 
 /// Lists slim-m has no counterpart for. A bot may lack the right to see one; the report says so.
@@ -208,7 +235,9 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
         if role.id == guild.id {
             // Whoever owns the server on Discord may be an ordinary member here.
             let wanted = to_slim(role.permissions, before);
-            everyone_rights = wanted & (!POWERS.bits() | before);
+            // It is about the Space's own channels too, so a copied one says itself who sees it.
+            let view = Permissions::VIEW_CHANNEL.bits();
+            everyone_rights = wanted & (!POWERS.bits() | before) & !view | before & view;
             held_back = Permissions::from_bits(wanted & !everyone_rights);
             continue;
         }
@@ -286,7 +315,9 @@ async fn threads(job: &Job, channels: &[Channel]) -> Result<(Vec<Channel>, Vec<V
                         }
                         before = last;
                     }
-                    Err(ReadError::Forbidden | ReadError::NotFound) => {
+                    // Deleted since it was listed, which its own walk finds as well.
+                    Err(ReadError::NotFound) => break,
+                    Err(ReadError::Forbidden) => {
                         let what = if private {
                             "private threads"
                         } else {

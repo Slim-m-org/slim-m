@@ -10,8 +10,11 @@ mod channels;
 mod claims;
 mod counts;
 mod files;
+mod gone;
 mod jobs;
+mod leftovers;
 mod numbers;
+mod openness;
 mod pages;
 mod parts;
 mod people;
@@ -19,13 +22,16 @@ mod places;
 mod reads;
 mod removal;
 mod repair;
+mod rules;
 mod structure;
 
 pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
-pub(crate) use channels::{ChannelRow, ChannelState};
-pub(crate) use claims::POWERS;
+pub(crate) use channels::{ChannelRow, ChannelState, ListedChannel};
+pub(crate) use claims::{POWERS, is_still_linked};
 pub(crate) use counts::Uneven;
 pub(crate) use files::{OpenFile, StoredFile};
+pub(crate) use gone::Going;
+pub use gone::Gone;
 pub(crate) use jobs::{Import, ImportState, Note, Phase};
 pub(crate) use numbers::{accounts_that_tell, hide_numbers};
 pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
@@ -34,6 +40,7 @@ pub(crate) use reads::with_imported;
 pub(crate) use removal::{Cleared, Copied};
 pub use removal::{Removal, Removed};
 pub(crate) use repair::Below;
+pub(crate) use rules::LeftOut;
 pub(crate) use structure::{Everyone, Laying, NewChannelRow, NewRole};
 
 /// History counts down from here and what is said afterwards counts up.

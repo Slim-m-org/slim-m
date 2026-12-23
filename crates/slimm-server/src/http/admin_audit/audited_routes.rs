@@ -77,6 +77,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         None,
     ),
     route(
+        Method::POST,
+        "/discord-import/gone/{channel_id}",
+        "discord_import.gone",
+        CH,
+    ),
+    route(
         Method::DELETE,
         "/discord-import/people/{user_id}",
         "discord_import.erase",

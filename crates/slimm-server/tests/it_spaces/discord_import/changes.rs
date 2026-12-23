@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What happens on Discord during a copy or between two, and here in the meantime.
 
-use slimm_discord::ids::Kind;
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::permissions::VIEW_CHANNEL as VIEW;
 use slimm_fake_discord::{Overwrite, Spec};
 use slimm_server::discord::import::{Check, Options};
@@ -208,6 +208,16 @@ async fn a_copy_makes_nothing_unread_and_writes_no_mark_per_thread() {
     }
     let here = ChannelId(side.id(Kind::Channel, general).await);
     store.mark_read(early, here, i64::MAX).await.unwrap();
+    // Somebody opens it for the first time in the middle, and nothing after that is news either.
+    let middle: i64 = sqlx::query_scalar(
+        "SELECT seq FROM messages WHERE channel_id = ? ORDER BY seq LIMIT 1 OFFSET 20",
+    )
+    .bind(here)
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    store.mark_read(late, here, middle).await.unwrap();
+    assert_eq!(unread(&side, late, general).await, 0);
 
     // The next copy adds after them: they had read to the end and still have.
     side.fake.say(general, 3, "said since");
@@ -250,4 +260,106 @@ async fn a_deleted_channel_comes_back_with_its_messages() {
     expected.retain(|id| *id != removed);
     assert_eq!(side.held(channel.id).await, expected);
     assert!(store.channel(here).await.unwrap().is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_thread_adds_nothing_to_a_channel_that_is_left_alone() {
+    let side = Side::new("import-late-closed", small()).await;
+    side.copy(Options::default()).await;
+    let world = side.fake.world();
+    let (general, off_topic) = (world.channels[6].id, world.channels[7].id);
+    let here = ChannelId(side.id(Kind::Channel, off_topic).await);
+    let messages = async || -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE channel_id = ?")
+            .bind(here)
+            .fetch_one(&side.pool)
+            .await
+            .unwrap()
+    };
+    let before = messages().await;
+    let thread = side.fake.open_thread(off_topic, None, "a late one");
+    side.fake.say(thread, 5, "said in it");
+    let only = Options {
+        channels: Some(vec![Snowflake(general)]),
+        ..Options::default()
+    };
+    side.copy(only).await;
+    assert_eq!(messages().await, before);
+    let rule = Overwrite {
+        target: world.guild,
+        is_person: false,
+        allow: 0,
+        deny: VIEW,
+    };
+    side.fake.set_rules(off_topic, &[rule]);
+    let report = side.copy(Options::default()).await;
+    assert_eq!(messages().await, before);
+    assert_eq!(about(&report, "closed_on_discord"), ["off-topic"]);
+    assert_eq!(side.held(thread).await, Vec::<u64>::new());
+
+    // Open again, it gets the line the thread hangs off, and nobody has to be told of it.
+    side.fake.set_rules(off_topic, &[]);
+    let report = side.copy(Options::default()).await;
+    assert_eq!(messages().await, before + 1);
+    assert_eq!(about(&report, "thread_hidden").len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn threads_that_nobody_sees_are_in_the_report() {
+    let side = Side::new("import-hidden-threads", small()).await;
+    side.copy(Options::default()).await;
+    let general = side.fake.world().channels[6].id;
+    let thread = side.fake.open_thread(general, None, "a late one");
+    side.fake.say(thread, 5, "said in it");
+    side.copy(Options::default()).await;
+    // The line it hung off is gone, and its channel is not part of the next copy.
+    let id = side.id(Kind::Channel, thread).await;
+    sqlx::query("UPDATE channels SET parent_message_id = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    let only = Options {
+        channels: Some(vec![Snowflake(side.fake.world().channels[7].id)]),
+        ..Options::default()
+    };
+    let report = side.copy(only).await;
+    assert_eq!(about(&report, "thread_hidden"), ["general"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_said_in_a_thread_that_is_archived_at_the_last_moment_arrives() {
+    let side = Side::new("import-archived-last", small()).await;
+    let general = &side.fake.world().channels[6];
+    let on = side.expected(general)[30];
+    let thread = side.fake.open_thread(general.id, Some(on), "short");
+    let first = side.fake.say(thread, 5, "first");
+    side.begin_agreed().await;
+    side.start(Options {
+        files: false,
+        avatars: false,
+        ..Options::default()
+    })
+    .await;
+    side.until(|s| s.phase == "history").await;
+    side.fake.faults().change(|plan| plan.latency_ms = 150);
+    side.until(|s| s.phase == "finishing").await;
+    let asked = |what: &str| side.fake.asked().get(what).copied().unwrap_or(0);
+    // The threads are listed once more, and after that only the open ones are.
+    let begun = asked("guilds/threads/active");
+    let listed = async |more: u64| {
+        while asked("guilds/threads/active") < begun + more {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    listed(1).await;
+    let channels = asked("guilds/channels");
+    while asked("guilds/channels") == channels {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let second = side.fake.say(thread, 6, "second");
+    side.fake.archive(thread);
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    side.done().await;
+    assert_eq!(side.held(thread).await, [first, second]);
 }

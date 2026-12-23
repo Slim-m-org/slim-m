@@ -13,6 +13,7 @@ const RECONNECT_EVERY: Duration = Duration::from_secs(30);
 /// After a restart: a copy that was running goes on, a resting one listens for its end again.
 pub fn spawn_resume(state: AppState) {
     super::removal::spawn(state.clone());
+    super::gone::spawn(state.clone());
     tokio::spawn(async move {
         if let Err(err) = super::sweep(&state).await {
             tracing::error!(error = %err, "claims and removals of imported people could not go on");

@@ -2,13 +2,14 @@
 //! Taking a copied server out again, in blocks. What members wrote or claimed stays, and
 //! with it the channel it stands in.
 
+use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{QueryBuilder, Row, SqliteConnection};
 use uuid::Uuid;
 
 use super::to_column;
-use crate::ids::{ChannelId, MessageId, RoleId, UserId};
+use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::forward_cascade::{ForwardCascade, cascade_to_copies};
 use crate::store::{Store, now_ms};
 
@@ -64,7 +65,27 @@ fn is_copied(id: Uuid, kind: Kind, key: &[u8; 32]) -> bool {
         .is_some_and(|s| s.is_imported(id, kind, key) || s.is_imported(id, kind, &made_up))
 }
 
-async fn delete_by_id(
+/// Whether a live message without an author was written here: by a member who has since deleted
+/// their account, and whose words stay.
+async fn has_words_of_nobody(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    channel: ChannelId,
+) -> anyhow::Result<bool> {
+    let mut ids = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM messages WHERE channel_id = ? AND author_id IS NULL AND deleted_at IS NULL",
+    )
+    .bind(channel)
+    .fetch(conn);
+    while let Some(id) = ids.try_next().await? {
+        if !is_copied(id, Kind::Message, key) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) async fn delete_by_id(
     conn: &mut SqliteConnection,
     head: &'static str,
     ids: &[Uuid],
@@ -110,6 +131,16 @@ impl Store {
         .await?)
     }
 
+    /// Whether anybody from Discord without an account here is left, whose name can be hidden.
+    pub(crate) async fn has_imported_people(&self) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM imported_people p JOIN users u ON u.id = p.user_id
+                             WHERE p.is_webhook = 0 AND u.is_webhook = 1 AND u.deleted_at IS NULL)",
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// False while a copy is not over, or another removal is not.
     pub(crate) async fn begin_discord_removal(
         &self,
@@ -134,6 +165,12 @@ impl Store {
         .await?
         .rows_affected()
             == 1;
+        if done {
+            sqlx::query("DELETE FROM discord_gone WHERE guild_id = ?")
+                .bind(guild)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(done)
     }
@@ -168,9 +205,15 @@ impl Store {
     /// Closes a channel unless members put anything into it: words, or words of theirs on
     /// Discord that they claimed, a thread, something on its canvas, or a module that writes
     /// there. The last channel of a Space stays as well. False when it stays.
-    pub(crate) async fn close_copied_channel(&self, channel: ChannelId) -> anyhow::Result<bool> {
+    pub(crate) async fn close_copied_channel(
+        &self,
+        key: &[u8; 32],
+        channel: ChannelId,
+    ) -> anyhow::Result<bool> {
         let mut tx = self.begin_write().await?;
-        let is_used: bool = sqlx::query_scalar(
+        let is_used = has_words_of_nobody(&mut tx, key, channel).await?;
+        let is_used: bool = is_used
+            || sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM messages m WHERE m.channel_id = ?1 AND m.deleted_at IS NULL
                                AND m.author_id IS NOT NULL
                                AND NOT EXISTS (SELECT 1 FROM imported_people p WHERE p.user_id = m.author_id))
@@ -335,129 +378,6 @@ impl Store {
         .bind(to_column(channel.snowflake))
         .execute(&self.pool)
         .await?;
-        Ok(())
-    }
-
-    /// Copied categories that hold no channel any more.
-    pub(crate) async fn empty_copied_categories(
-        &self,
-        key: &[u8; 32],
-    ) -> anyhow::Result<Vec<crate::ids::ChannelCategoryId>> {
-        let ids: Vec<crate::ids::ChannelCategoryId> = sqlx::query_scalar(
-            "SELECT id FROM channel_categories g WHERE NOT EXISTS
-                (SELECT 1 FROM channels c WHERE c.category_id = g.id AND c.deleted_at IS NULL)",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        let ids = ids.into_iter();
-        Ok(ids
-            .filter(|id| is_copied(id.0, Kind::Channel, key))
-            .collect())
-    }
-
-    pub(crate) async fn forget_copied_category(
-        &self,
-        id: crate::ids::ChannelCategoryId,
-    ) -> anyhow::Result<()> {
-        self.delete_category(id).await?;
-        let mut tx = self.begin_write().await?;
-        for sql in [
-            "UPDATE channels SET category_id = NULL WHERE category_id = ?",
-            "DELETE FROM discord_id_overrides WHERE kind = 2 AND id = ?",
-            "DELETE FROM channel_categories WHERE id = ?",
-        ] {
-            sqlx::query(sql).bind(id).execute(&mut *tx).await?;
-        }
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// Copied roles, and whether a member has each.
-    pub(crate) async fn copied_roles(
-        &self,
-        key: &[u8; 32],
-    ) -> anyhow::Result<Vec<(RoleId, String, bool)>> {
-        let rows: Vec<(RoleId, String, bool)> = sqlx::query_as(
-            "SELECT r.id, r.name, EXISTS (SELECT 1 FROM member_roles m JOIN users u ON u.id = m.user_id
-                                           WHERE m.role_id = r.id AND u.is_webhook = 0 AND u.deleted_at IS NULL)
-               FROM roles r WHERE r.is_everyone = 0 AND r.is_bots_role = 0 ORDER BY r.position DESC",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        let rows = rows.into_iter();
-        Ok(rows
-            .filter(|(id, ..)| is_copied(id.0, Kind::Role, key))
-            .collect())
-    }
-
-    pub(crate) async fn forget_discord_number(&self, kind: Kind, id: Uuid) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM discord_id_overrides WHERE kind = ? AND id = ?")
-            .bind(kind as i64)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Copied people without a message that is still here, some at a time. Their deleted ones
-    /// do not name them any more.
-    pub(crate) async fn forget_some_copied_people(&self) -> anyhow::Result<Vec<UserId>> {
-        let mut tx = self.begin_write().await?;
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT p.user_id FROM imported_people p JOIN users u ON u.id = p.user_id
-              WHERE u.is_webhook = 1
-                AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.author_id = p.user_id AND m.deleted_at IS NULL)
-              LIMIT 100",
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-        if ids.is_empty() {
-            tx.commit().await?;
-            return Ok(Vec::new());
-        }
-        for head in [
-            "UPDATE messages SET author_id = NULL WHERE author_id",
-            "DELETE FROM message_repost_authors WHERE author_id",
-            "DELETE FROM channel_overwrites WHERE target_type = 'member' AND target_id",
-            "DELETE FROM category_overwrites WHERE target_type = 'member' AND target_id",
-            "DELETE FROM discord_id_overrides WHERE kind = 4 AND id",
-            "DELETE FROM users WHERE id",
-        ] {
-            delete_by_id(&mut tx, head, &ids).await?;
-        }
-        tx.commit().await?;
-        Ok(ids.into_iter().map(UserId).collect())
-    }
-
-    /// Whatever is left in the tables of the copy. What was asked to stay away stays away, and
-    /// the Space keeps the server's number, because bots were told it.
-    pub(crate) async fn end_discord_removal(&self, guild: i64) -> anyhow::Result<()> {
-        let mut tx = self.begin_write().await?;
-        sqlx::query("DELETE FROM discord_imports WHERE guild_id = ?")
-            .bind(guild)
-            .execute(&mut *tx)
-            .await?;
-        // Those that never got a channel here.
-        sqlx::query("DELETE FROM discord_channels WHERE guild_id = ? AND channel_id IS NULL")
-            .bind(guild)
-            .execute(&mut *tx)
-            .await?;
-        let others: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM discord_channels WHERE guild_id != ?)",
-        )
-        .bind(guild)
-        .fetch_one(&mut *tx)
-        .await?;
-        if !others {
-            for sql in ["DELETE FROM discord_objects", "DELETE FROM discord_members"] {
-                sqlx::query(sql).execute(&mut *tx).await?;
-            }
-        }
-        sqlx::query("UPDATE discord_removals SET finished_at = ?")
-            .bind(now_ms())
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
         Ok(())
     }
 }

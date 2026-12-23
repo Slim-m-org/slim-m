@@ -6,6 +6,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 use uuid::Uuid;
 
 use super::numbers::take_person_number;
+use super::rules::{OF_CATEGORIES, OF_CHANNELS, keep_out_by_waiting_roles};
 use super::to_column;
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
@@ -64,6 +65,7 @@ impl Store {
         let roles: Vec<u64> = serde_json::from_str(&roles)?;
         let mut claim = welcome(&mut tx, &key, (member, id), (&roles, nickname.as_deref())).await?;
         move_rules(&mut tx, imported, member).await?;
+        keep_out_by_waiting_roles(&mut tx, Some(member), None).await?;
         // A block or a note is about the person, whichever account they use.
         for sql in [
             "INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
@@ -129,6 +131,10 @@ impl Store {
                 .await?;
         let mut moved = 0;
         for (imported, member) in claims {
+            // Whoever took the link back may not be that person at all.
+            if !is_still_linked(&mut *self.pool.acquire().await?, imported.0, member.0).await? {
+                continue;
+            }
             for sql in [
                 "UPDATE messages SET author_id = ?2 WHERE id IN (SELECT id FROM messages WHERE author_id = ?1 LIMIT 500)",
                 "UPDATE polls SET created_by = ?2 WHERE message_id IN (SELECT message_id FROM polls WHERE created_by = ?1 LIMIT 500)",
@@ -153,6 +159,25 @@ impl Store {
         }
         Ok(moved)
     }
+}
+
+/// Whether a member who claimed a copied account still has that person's Discord account linked.
+pub(crate) async fn is_still_linked(
+    conn: &mut SqliteConnection,
+    imported: Uuid,
+    member: Uuid,
+) -> anyhow::Result<bool> {
+    let Some(number) = Snowflake::from_uuid(imported) else {
+        return Ok(false);
+    };
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM linked_accounts
+          WHERE user_id = ? AND provider = 'discord' AND external_id = CAST(? AS TEXT))",
+    )
+    .bind(member)
+    .bind(to_column(number))
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Gives a member the nickname and the roles they had on Discord, the first time they are
@@ -242,15 +267,12 @@ async fn move_rules(
     imported: UserId,
     member: UserId,
 ) -> anyhow::Result<()> {
-    for (table, column) in [
-        ("channel_overwrites", "channel_id"),
-        ("category_overwrites", "category_id"),
-    ] {
+    for (table, column) in [OF_CHANNELS, OF_CATEGORIES] {
         let copy = format!(
             "INSERT INTO {table} ({column}, target_type, target_id, allow, deny)
              SELECT {column}, 'member', ?2, allow & ~?3, deny FROM {table}
               WHERE target_type = 'member' AND target_id = ?1 AND (allow & ~?3 | deny) != 0
-             ON CONFLICT DO NOTHING"
+             ON CONFLICT DO UPDATE SET deny = deny | (excluded.deny & ~allow)"
         );
         sqlx::query(AssertSqlSafe(copy))
             .bind(imported)

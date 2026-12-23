@@ -72,6 +72,19 @@ extension SlimmApiDiscordImport on SlimmApi {
         expectNoContent: true,
       );
 
+  /// Deletes what was copied from a channel in [DiscordImportOverview.gone], or keeps
+  /// it for good.
+  Future<void> answerDiscordImportGone(
+    String channelId, {
+    required bool delete,
+  }) =>
+      send(
+        'POST',
+        '/discord-import/gone/$channelId',
+        body: {'delete': delete},
+        expectNoContent: true,
+      );
+
   /// Shows or hides the names and pictures of people who have no account here.
   Future<void> setDiscordImportNames({required bool shown}) => send(
         'PUT',

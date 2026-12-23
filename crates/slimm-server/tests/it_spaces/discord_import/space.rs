@@ -57,6 +57,12 @@ async fn channels_roles_and_rules_are_laid_out_as_on_discord() {
         .collect();
     assert_eq!(shown, there);
 
+    // A topic names channels by the ids they have here.
+    let general = world.channels[6].id;
+    let topic = store.channel(here(general)).await.unwrap().unwrap().topic;
+    let expected = format!("All about general <#{}>", here(general));
+    assert_eq!(topic.as_deref(), Some(expected.as_str()));
+
     // A stranger sees what Discord's everyone sees, and staff rooms stay shut.
     let stranger = store.create_user("stranger", "Stranger").await.unwrap().id;
     let sees = async |id: u64| {

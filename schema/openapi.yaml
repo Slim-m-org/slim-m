@@ -16095,7 +16095,7 @@ paths:
       tags: [imports]
       summary: Take in the bot of a Discord server and get a code for its owner.
       description: >
-        Administrators only. The token is checked with Discord, stored sealed and
+        The owner of this Space only. The token is checked with Discord, stored sealed and
         deleted when the copy ends. Nothing is read from the server's channels until
         its current owner sent the returned `code` with the bot's `/move` command and
         pressed the button there. A bot without the Message Content intent is refused.
@@ -16207,7 +16207,7 @@ paths:
       tags: [imports]
       summary: Begin to copy, or go on with a paused copy.
       description: >
-        Administrators only. Leave `options` out to go on where it stopped.
+        The owner of this Space only. Leave `options` out to go on where it stopped.
       requestBody:
         required: true
         content:
@@ -16263,7 +16263,7 @@ paths:
       tags: [imports]
       summary: Take the last copied server out again.
       description: >
-        Administrators only, with the server's name as confirmation. Goes on in
+        The owner of this Space only, with the server's name as confirmation. Goes on in
         the background, also after a restart; the overview says how far it is.
         What members wrote or claimed stays, with the channel it is in.
       requestBody:
@@ -16275,6 +16275,45 @@ paths:
       responses:
         "202":
           description: It has begun.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/gone/{channel_id}:
+    post:
+      operationId: answerDiscordImportGone
+      tags: [imports]
+      summary: Decide about a channel that Discord has nothing of any more.
+      description: >
+        Administrators only, for a channel in `gone` of the overview. With `delete`
+        its copied messages go in the background, also after a restart, and the
+        channel with them when it is deleted on Discord and nobody here added
+        anything. Without it they stay, and no later copy asks again about them.
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportGoneRequest"
+      responses:
+        "202":
+          description: It is decided.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -24316,7 +24355,7 @@ components:
           description: Unix milliseconds after which the link answers 404.
     DiscordImportOverview:
       type: object
-      required: [names_shown, import, held_back, removal]
+      required: [names_shown, import, held_back, removal, gone]
       properties:
         names_shown:
           type: boolean
@@ -24337,6 +24376,38 @@ components:
           oneOf:
             - $ref: "#/components/schemas/DiscordImportRemoval"
             - type: "null"
+        gone:
+          type: array
+          description: >
+            Channels and threads that Discord has nothing of any more and that are
+            still here. An administrator decides whether the copy goes too.
+          items:
+            $ref: "#/components/schemas/DiscordImportGone"
+        copied:
+          description: >
+            The server that removing a copy and showing names are about: the last
+            one of which something is here, whatever became of a newer import.
+            Null when nothing from Discord is here. A removal is still refused
+            while an import is not over.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportCopied"
+            - type: "null"
+
+    DiscordImportCopied:
+      type: object
+      required: [guild_id, guild_name, has_people]
+      properties:
+        guild_id:
+          type: string
+          description: Discord's id of the server.
+        guild_name:
+          type: string
+          description: What `guild_name` of a removal has to say.
+        has_people:
+          type: boolean
+          description: >
+            Whether there are people from Discord without an account here, so
+            that showing or hiding their names makes a difference.
 
     DiscordImportRemoval:
       type: object
@@ -24381,6 +24452,34 @@ components:
           description: The first 200 names of what stays, with `#` or `@` before each.
           items:
             type: string
+
+    DiscordImportGone:
+      type: object
+      required: [channel_id, name, is_deleted, messages, is_deleting]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+          description: The copy here, a channel or a thread.
+        name:
+          type: string
+        is_deleted:
+          type: boolean
+          description: Deleted on Discord with its threads, and not only empty there.
+        messages:
+          type: integer
+          format: int64
+          description: How many of its messages were here when it was noticed.
+        is_deleting:
+          type: boolean
+          description: It was decided that they go, and that is going on.
+
+    DiscordImportGoneRequest:
+      type: object
+      required: [delete]
+      properties:
+        delete:
+          type: boolean
 
     DiscordImportRemovalRequest:
       type: object
@@ -24494,9 +24593,11 @@ components:
           type: string
           enum: [counts, full, "off"]
           description: >
-            How missed messages are looked for at the end. `counts` reads a
-            channel again when Discord counts differently, `full` reads all of
-            them a second time. Default `counts`.
+            How messages that were missed, or deleted or edited since an earlier
+            copy, are looked for at the end. `counts` reads a channel again when
+            Discord counts differently, and the last 1000 messages of one that an
+            earlier copy finished; `full` reads all of them a second time.
+            Default `counts`.
 
     DiscordImportProgress:
       type: object
@@ -24588,8 +24689,8 @@ components:
         history_hidden:
           type: boolean
           description: >
-            Somebody sees it on Discord but not what was said before. Only
-            administrators see the copy until one of them opens it.
+            Somebody sees it on Discord but not what was said before. They do not
+            see the copy, because here whoever sees a channel reads all of it.
 
     BeginDiscordImportRequest:
       type: object

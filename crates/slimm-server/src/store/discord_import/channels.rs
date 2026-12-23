@@ -8,6 +8,7 @@ use super::{FIRST_LIVE_SEQ, SEQ_STEP, from_column, to_column};
 use crate::ids::ChannelId;
 use crate::store::Store;
 use slimm_discord::ids::Snowflake;
+use slimm_discord::reach::Readers;
 
 words!(ChannelState {
     Waiting = "waiting",
@@ -33,6 +34,16 @@ pub(crate) struct ChannelRow {
     pub copied: i64,
     /// When it had been deleted here before a later copy brought it back.
     pub revived_at: Option<i64>,
+    /// Finished by an earlier copy; this one looks for what was deleted or edited since.
+    pub reopened: bool,
+}
+
+/// A channel as Discord listed it, and who reads it there.
+#[derive(Debug, Clone)]
+pub(crate) struct ListedChannel {
+    pub row: ChannelRow,
+    pub raw: String,
+    pub readers: Readers,
 }
 
 impl ChannelRow {
@@ -56,8 +67,7 @@ pub(crate) struct Totals {
     pub files_failed: i64,
 }
 
-const COLUMNS: &str =
-    "snowflake, channel_id, parent, kind, name, state, expected, top, before, copied, revived_at";
+const COLUMNS: &str = "snowflake, channel_id, parent, kind, name, state, expected, top, before, copied, revived_at, reopened";
 
 fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
     let id = |name: &str| -> anyhow::Result<Option<Snowflake>> {
@@ -75,6 +85,7 @@ fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
         before: id("before")?,
         copied: row.try_get("copied")?,
         revived_at: row.try_get("revived_at")?,
+        reopened: row.try_get("reopened")?,
     })
 }
 
@@ -83,7 +94,7 @@ impl Store {
     pub(crate) async fn save_discord_channels(
         &self,
         (guild, seen_at): (i64, i64),
-        channels: &[(ChannelRow, String)],
+        channels: &[ListedChannel],
     ) -> anyhow::Result<()> {
         for part in channels.chunks(500) {
             self.save_some_channels((guild, seen_at), part).await?;
@@ -94,16 +105,17 @@ impl Store {
     async fn save_some_channels(
         &self,
         (guild, seen_at): (i64, i64),
-        channels: &[(ChannelRow, String)],
+        channels: &[ListedChannel],
     ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
-        for (channel, raw) in channels {
+        for listed in channels {
+            let channel = &listed.row;
             sqlx::query(
                 "INSERT INTO discord_channels
-                     (snowflake, guild_id, channel_id, parent, kind, name, state, expected, top, next_seq, raw, seen_at, rules)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-                         COALESCE(json_extract(?11, '$.permission_overwrites'), '[]'))
+                     (snowflake, guild_id, channel_id, parent, kind, name, state, expected, top, next_seq, raw, seen_at, readers)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
                  ON CONFLICT (snowflake) DO UPDATE SET
+                     readers = CASE WHEN discord_channels.channel_id IS NULL THEN excluded.readers ELSE discord_channels.readers END,
                      channel_id = COALESCE(discord_channels.channel_id, excluded.channel_id),
                      name = excluded.name, raw = excluded.raw,
                      expected = MAX(discord_channels.expected, excluded.expected),
@@ -120,8 +132,9 @@ impl Store {
             .bind(channel.expected)
             .bind(channel.top.map(to_column))
             .bind(FIRST_LIVE_SEQ - SEQ_STEP)
-            .bind(raw)
+            .bind(&listed.raw)
             .bind(seen_at)
+            .bind(serde_json::to_string(&listed.readers)?)
             .execute(&mut *tx)
             .await?;
         }
@@ -182,7 +195,7 @@ impl Store {
     /// Calls a channel and its threads done once they are checked.
     pub(crate) async fn finish_discord_family(&self, head: Snowflake) -> anyhow::Result<()> {
         sqlx::query(
-            "UPDATE discord_channels SET state = 'done', revived_at = NULL
+            "UPDATE discord_channels SET state = 'done', revived_at = NULL, reopened = 0
               WHERE (snowflake = ?1 OR parent = ?1) AND state = 'checking'",
         )
         .bind(to_column(head))
@@ -251,15 +264,50 @@ impl Store {
         .await?)
     }
 
-    /// What a new copy tries again: channels an earlier one could not read, and with `all` a
-    /// second look at those it finished.
-    pub(crate) async fn reopen_discord_channels(&self, all: bool) -> anyhow::Result<()> {
+    /// What a new copy looks at again: channels an earlier one could not read, and unless
+    /// nothing is to be checked also those it finished.
+    pub(crate) async fn reopen_discord_channels(
+        &self,
+        guild: i64,
+        finished: bool,
+    ) -> anyhow::Result<()> {
         sqlx::query(
-            "UPDATE discord_channels
-                SET state = CASE WHEN state = 'done' THEN 'checking' WHEN before IS NULL THEN 'waiting' ELSE 'reading' END
-              WHERE state = 'no_access' OR (?1 AND state = 'done' AND channel_id IS NOT NULL)",
+            "UPDATE discord_channels SET reopened = state = 'done',
+                    state = CASE WHEN state = 'done' THEN 'checking' WHEN before IS NULL THEN 'waiting' ELSE 'reading' END
+              WHERE guild_id = ?1 AND (state = 'no_access' OR (?2 AND state = 'done' AND channel_id IS NOT NULL))",
         )
-        .bind(all)
+        .bind(guild)
+        .bind(finished)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Channels that were opened again and then passed over are as finished as before.
+    pub(crate) async fn close_passed_over_channels(&self, guild: i64) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE discord_channels SET state = 'done', reopened = 0
+              WHERE guild_id = ? AND state = 'checking' AND reopened = 1",
+        )
+        .bind(guild)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Everything Discord had at `seen_at` is here now, for these channels.
+    pub(crate) async fn discord_channels_are_complete(
+        &self,
+        seen_at: i64,
+        channels: &[Snowflake],
+    ) -> anyhow::Result<()> {
+        let channels: Vec<i64> = channels.iter().map(|id| to_column(*id)).collect();
+        sqlx::query(
+            "UPDATE discord_channels SET seen_at = MAX(seen_at, ?)
+              WHERE snowflake IN (SELECT value FROM json_each(?))",
+        )
+        .bind(seen_at)
+        .bind(serde_json::to_string(&channels)?)
         .execute(&self.pool)
         .await?;
         Ok(())

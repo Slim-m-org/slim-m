@@ -156,15 +156,16 @@ pub(super) async fn settle(
     channel: &ChannelRow,
     result: Result<(), Trouble>,
 ) -> Result<(), Stop> {
-    let (state, why) = match result {
+    let state = match result {
         Ok(()) => return Ok(()),
-        Err(Trouble::Read(ReadError::Forbidden)) => (ChannelState::NoAccess, MAY_NOT_READ),
-        Err(Trouble::Read(ReadError::NotFound)) => {
-            (ChannelState::Gone, "deleted on Discord during the copy")
+        Err(Trouble::Read(ReadError::Forbidden)) => {
+            job.note("no_access", &channel.name, MAY_NOT_READ).await?;
+            ChannelState::NoAccess
         }
+        // The report names it when the administrator is asked about it.
+        Err(Trouble::Read(ReadError::NotFound)) => ChannelState::Gone,
         Err(trouble) => return Err(trouble.into()),
     };
-    job.note("no_access", &channel.name, why).await?;
     job.state
         .store
         .set_discord_channel_state(channel.snowflake, state)
@@ -324,6 +325,7 @@ async fn write(
     let page = Page {
         import: job.id,
         key: &job.key,
+        guild: job.guild,
         channel,
         channel_id,
         messages: &read.messages,

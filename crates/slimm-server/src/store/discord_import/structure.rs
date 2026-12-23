@@ -6,12 +6,11 @@
 
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound_space::Rule;
-use slimm_discord::permissions::to_slim;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use super::claims::{POWERS, account_of};
 use super::numbers::{settle_numbers, share_numbers, take_server_number};
+use super::rules::{LeftOut, OF_CATEGORIES, OF_CHANNELS, has_rules_of_its_category, write_rules};
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
 use crate::store::{Store, now_ms};
@@ -44,54 +43,6 @@ pub(crate) struct NewRole {
     pub mentionable: bool,
 }
 
-/// Where a rule's target lives here: a role, or the account of a person.
-pub(super) async fn target(
-    conn: &mut SqliteConnection,
-    rule: &Rule,
-    everyone: (Snowflake, RoleId),
-    key: &[u8; 32],
-) -> anyhow::Result<(&'static str, Uuid)> {
-    Ok(if !rule.is_role {
-        ("member", account_of(conn, key, rule.target).await?)
-    } else if rule.target == everyone.0 {
-        ("role", everyone.1.0)
-    } else {
-        ("role", rule.target.imported_uuid(Kind::Role, key))
-    })
-}
-
-async fn write_rules(
-    conn: &mut SqliteConnection,
-    (table, column): (&str, &str),
-    owner: Uuid,
-    rules: &[Rule],
-    (everyone, key): ((Snowflake, RoleId), &[u8; 32]),
-) -> anyhow::Result<()> {
-    let sql = format!(
-        "INSERT INTO {table} ({column}, target_type, target_id, allow, deny) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT DO NOTHING"
-    );
-    for rule in rules {
-        let (kind, target) = target(conn, rule, everyone, key).await?;
-        // A role is given by hand when it has a power anywhere; these two would just have it.
-        let is_role = rule.is_role && rule.target != everyone.0;
-        let kept = if is_role { !0 } else { !POWERS.bits() };
-        let (allow, deny) = (to_slim(rule.allow, 0) & kept, to_slim(rule.deny, 0));
-        if allow | deny == 0 {
-            continue;
-        }
-        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-            .bind(owner)
-            .bind(kind)
-            .bind(target)
-            .bind(allow)
-            .bind(deny)
-            .execute(&mut *conn)
-            .await?;
-    }
-    Ok(())
-}
-
 /// What a copy wants everyone to be allowed.
 pub(crate) struct Everyone {
     pub rights: i64,
@@ -117,6 +68,40 @@ pub(crate) struct Laying<'a> {
     pub everyone: (Snowflake, RoleId),
     /// What was deleted here before this comes back; what an admin deletes during a copy does not.
     pub since: i64,
+}
+
+/// The channels that are new, and what their rules on Discord give and do not here.
+#[derive(Debug, Default)]
+pub(crate) struct Placed {
+    pub made: Vec<ChannelId>,
+    pub left_out: Vec<LeftOut>,
+}
+
+impl Placed {
+    fn add(&mut self, more: Self) {
+        self.made.extend(more.made);
+        self.left_out.extend(more.left_out);
+    }
+}
+
+/// Remembers something made here from an object of a server, so that it can go with that server.
+pub(super) async fn note_here(
+    conn: &mut SqliteConnection,
+    (kind, guild): (&str, Snowflake),
+    id: Snowflake,
+    here: Uuid,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO discord_objects (kind, snowflake, guild_id, raw) VALUES (?, ?, ?, json_object('id', ?))
+         ON CONFLICT DO UPDATE SET raw = excluded.raw, guild_id = excluded.guild_id",
+    )
+    .bind(kind)
+    .bind(to_column(id))
+    .bind(to_column(guild))
+    .bind(here.to_string())
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// A server can have tens of thousands of threads; nobody's message waits for all of them.
@@ -182,12 +167,7 @@ impl Store {
             .bind(role.color)
             .execute(&mut *tx)
             .await?;
-            sqlx::query(
-                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES ('role_here', ?, '{}') ON CONFLICT DO NOTHING",
-            )
-            .bind(to_column(role.snowflake))
-            .execute(&mut *tx)
-            .await?;
+            note_here(&mut tx, ("role_here", guild), role.snowflake, *id).await?;
         }
         let ids: Vec<Uuid> = new.iter().map(|(id, _)| *id).collect();
         settle_numbers(&mut tx, key, Kind::Role, &ids).await?;
@@ -200,13 +180,14 @@ impl Store {
         &self,
         laying: &Laying<'_>,
         categories: &[NewChannelRow],
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Vec<LeftOut>> {
         let mut tx = self.begin_write().await?;
         let offset: i64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(position), -1) + 1 FROM channel_categories WHERE deleted_at IS NULL",
         )
         .fetch_one(&mut *tx)
         .await?;
+        let mut left_out = Vec::new();
         for category in categories {
             let made = sqlx::query(
                 "INSERT INTO channel_categories (id, name, position, created_at) VALUES (?, ?, ?, ?)
@@ -220,21 +201,19 @@ impl Store {
             .execute(&mut *tx)
             .await?;
             if made.rows_affected() == 1 {
-                let table = ("category_overwrites", "category_id");
-                write_rules(
-                    &mut tx,
-                    table,
-                    category.id,
-                    &category.rules,
-                    (laying.everyone, laying.key),
-                )
-                .await?;
+                let place = (category.id, category.name.as_str());
+                let rules = &category.rules;
+                left_out.extend(write_rules(&mut tx, OF_CATEGORIES, place, rules, laying).await?);
+                if let Some(number) = Snowflake::from_uuid(category.id) {
+                    let kind = ("category_here", laying.everyone.0);
+                    note_here(&mut tx, kind, number, category.id).await?;
+                }
             }
         }
         let ids: Vec<Uuid> = categories.iter().map(|category| category.id).collect();
         settle_numbers(&mut tx, laying.key, Kind::Channel, &ids).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(left_out)
     }
 
     /// Makes the channels, each with its history counting down from the first live message.
@@ -242,18 +221,18 @@ impl Store {
         &self,
         laying: &Laying<'_>,
         channels: &[NewChannelRow],
-    ) -> anyhow::Result<Vec<ChannelId>> {
+    ) -> anyhow::Result<Placed> {
         let offset: i64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(position), -1) + 1 FROM channels
               WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL",
         )
         .fetch_one(&self.pool)
         .await?;
-        let mut made = Vec::new();
+        let mut placed = Placed::default();
         for part in channels.chunks(CHANNELS_AT_ONCE) {
-            made.extend(self.place_some_channels(laying, offset, part).await?);
+            placed.add(self.place_some_channels(laying, offset, part).await?);
         }
-        Ok(made)
+        Ok(placed)
     }
 
     async fn place_some_channels(
@@ -261,10 +240,13 @@ impl Store {
         laying: &Laying<'_>,
         offset: i64,
         channels: &[NewChannelRow],
-    ) -> anyhow::Result<Vec<ChannelId>> {
+    ) -> anyhow::Result<Placed> {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
-        let mut made = Vec::new();
+        let Placed {
+            mut made,
+            mut left_out,
+        } = Placed::default();
         for channel in channels {
             let deleted_at: Option<i64> =
                 sqlx::query_scalar("SELECT deleted_at FROM channels WHERE id = ?")
@@ -300,14 +282,15 @@ impl Store {
             if let Some(at) = deleted_at {
                 revive(&mut tx, ChannelId(channel.id), at).await?;
             }
-            write_rules(
-                &mut tx,
-                ("channel_overwrites", "channel_id"),
-                channel.id,
-                &channel.rules,
-                (laying.everyone, laying.key),
-            )
-            .await?;
+            let place = (channel.id, channel.name.as_str());
+            left_out
+                .extend(write_rules(&mut tx, OF_CHANNELS, place, &channel.rules, laying).await?);
+            if channel.synced && !has_rules_of_its_category(&mut tx, ChannelId(channel.id)).await? {
+                sqlx::query("UPDATE channels SET permissions_synced = 0 WHERE id = ?")
+                    .bind(channel.id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
             start_counting(&mut tx, ChannelId(channel.id), now).await?;
         }
         let ids = |threads: bool| -> Vec<Uuid> {
@@ -319,23 +302,24 @@ impl Store {
         settle_numbers(&mut tx, laying.key, Kind::Channel, &ids(false)).await?;
         share_numbers(&mut tx, laying.key, &ids(true)).await?;
         tx.commit().await?;
-        Ok(made)
+        Ok(Placed { made, left_out })
     }
 
     /// What was sent about the server itself, kept as it came.
     pub(crate) async fn keep_discord_objects(
         &self,
-        kind: &str,
+        (kind, guild): (&str, Snowflake),
         objects: &[(Snowflake, String)],
     ) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         for (id, raw) in objects {
             sqlx::query(
-                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES (?, ?, ?)
+                "INSERT INTO discord_objects (kind, snowflake, guild_id, raw) VALUES (?, ?, ?, ?)
                  ON CONFLICT DO UPDATE SET raw = excluded.raw",
             )
             .bind(kind)
             .bind(to_column(*id))
+            .bind(to_column(guild))
             .bind(raw)
             .execute(&mut *tx)
             .await?;
@@ -368,7 +352,7 @@ async fn set_everyone(
     let is_chosen = match everyone.chosen_for {
         Some(import) => {
             let done = sqlx::query(
-                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES ('everyone_here', ?1, json_object('import', ?2))
+                "INSERT INTO discord_objects (kind, snowflake, guild_id, raw) VALUES ('everyone_here', ?1, ?1, json_object('import', ?2))
                  ON CONFLICT DO UPDATE SET raw = excluded.raw WHERE raw != excluded.raw",
             )
             .bind(to_column(guild))

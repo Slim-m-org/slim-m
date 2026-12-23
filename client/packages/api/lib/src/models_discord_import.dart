@@ -27,6 +27,8 @@ class DiscordImportOverview {
     this.import,
     this.heldBack = const {},
     this.removal,
+    this.gone = const [],
+    this.copied,
   });
 
   /// Whether people from Discord appear under their own names and pictures.
@@ -41,9 +43,17 @@ class DiscordImportOverview {
   /// The removal of a copy that goes on, or the last one.
   final DiscordImportRemoval? removal;
 
+  /// Channels Discord has nothing of any more, which an administrator decides about.
+  final List<DiscordImportGone> gone;
+
+  /// The server that a removal takes out, also when a newer import never got
+  /// that far; null when nothing from Discord is here.
+  final DiscordImportCopied? copied;
+
   factory DiscordImportOverview.fromJson(Map<String, dynamic> json) {
     final import = json['import'] as Map<String, dynamic>?;
     final removal = json['removal'] as Map<String, dynamic>?;
+    final copied = json['copied'] as Map<String, dynamic>?;
     return DiscordImportOverview(
       namesShown: json['names_shown'] as bool,
       import: import == null ? null : DiscordImport.fromJson(import),
@@ -53,8 +63,69 @@ class DiscordImportOverview {
               (held['role_ids'] as List<dynamic>).cast<String>(),
       },
       removal: removal == null ? null : DiscordImportRemoval.fromJson(removal),
+      gone: [
+        for (final gone in json['gone'] as List<dynamic>? ?? const [])
+          DiscordImportGone.fromJson(gone as Map<String, dynamic>),
+      ],
+      copied: copied == null ? null : DiscordImportCopied.fromJson(copied),
     );
   }
+}
+
+/// A Discord server of which something is here.
+class DiscordImportCopied {
+  const DiscordImportCopied({
+    required this.guildId,
+    required this.guildName,
+    required this.hasPeople,
+  });
+
+  final String guildId;
+
+  /// What a removal wants typed.
+  final String guildName;
+
+  /// Whether people without an account here are left, whom hiding names is about.
+  final bool hasPeople;
+
+  factory DiscordImportCopied.fromJson(Map<String, dynamic> json) =>
+      DiscordImportCopied(
+        guildId: json['guild_id'] as String,
+        guildName: json['guild_name'] as String,
+        hasPeople: json['has_people'] as bool,
+      );
+}
+
+/// A copied channel or thread that Discord has nothing of any more.
+class DiscordImportGone {
+  const DiscordImportGone({
+    required this.channelId,
+    required this.name,
+    required this.isDeleted,
+    required this.messages,
+    required this.isDeleting,
+  });
+
+  final String channelId;
+  final String name;
+
+  /// Deleted on Discord with its threads, and not only empty there.
+  final bool isDeleted;
+
+  /// How many of its messages were here when it was noticed.
+  final int messages;
+
+  /// It was decided that they go, and that is going on.
+  final bool isDeleting;
+
+  factory DiscordImportGone.fromJson(Map<String, dynamic> json) =>
+      DiscordImportGone(
+        channelId: json['channel_id'] as String,
+        name: json['name'] as String,
+        isDeleted: json['is_deleted'] as bool,
+        messages: json['messages'] as int,
+        isDeleting: json['is_deleting'] as bool,
+      );
 }
 
 /// Taking a copied server out again. The counts grow while it goes on.
@@ -341,7 +412,7 @@ class DiscordImportChannel {
   final String? category;
   final int? messages;
 
-  /// Only administrators will see the copy until one of them opens it.
+  /// Somebody sees it on Discord but not its history, and will not see the copy.
   final bool historyHidden;
 
   factory DiscordImportChannel.fromJson(Map<String, dynamic> json) =>

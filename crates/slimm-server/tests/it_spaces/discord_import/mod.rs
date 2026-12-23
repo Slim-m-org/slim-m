@@ -4,9 +4,12 @@
 mod api;
 mod changes;
 mod claims;
+mod erase;
+mod gone;
 mod live;
 mod owner;
 mod parts;
+mod readers;
 mod removal;
 mod resume;
 mod rights;

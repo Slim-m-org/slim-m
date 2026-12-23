@@ -66,7 +66,7 @@ pub struct Choice {
     pub kind: &'static str,
     pub category: Option<String>,
     pub messages: Option<u64>,
-    /// Somebody sees it on Discord but not its history, so only administrators see the copy.
+    /// Somebody sees it on Discord but not its history, and does not see the copy.
     pub hides_history: bool,
 }
 

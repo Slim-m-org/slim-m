@@ -93,6 +93,20 @@ void main() {
               'role_ids': ['r1', 'r2'],
             },
           ],
+          'copied': {
+            'guild_id': '9',
+            'guild_name': 'Old server',
+            'has_people': true,
+          },
+          'gone': [
+            {
+              'channel_id': 'c1',
+              'name': 'old',
+              'is_deleted': true,
+              'messages': 120,
+              'is_deleting': false,
+            },
+          ],
           'removal': {
             'guild_name': 'Old server',
             'started_at': 5,
@@ -116,6 +130,14 @@ void main() {
     });
     expect(overview.removal!.finishedAt, isNull);
     expect(overview.removal!.kept, ['#general']);
+    final copied = overview.copied!;
+    expect(
+      (copied.guildId, copied.guildName, copied.hasPeople),
+      ('9', 'Old server', true),
+    );
+    final gone = overview.gone.single;
+    expect((gone.channelId, gone.name, gone.messages), ('c1', 'old', 120));
+    expect((gone.isDeleted, gone.isDeleting), (true, false));
   });
 
   test('a removal carries the typed name', () async {

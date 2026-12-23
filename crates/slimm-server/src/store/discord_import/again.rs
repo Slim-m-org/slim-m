@@ -5,16 +5,14 @@
 use std::collections::HashMap;
 
 use slimm_discord::ids::Snowflake;
-use slimm_discord::inbound_space::Rule;
+use slimm_discord::reach::Readers;
 use uuid::Uuid;
 
 use super::blocks::blocked_among;
 use super::from_column;
 use super::pages::{PlacedMessage, Target, attach_thread, link_replies};
 use super::parts::insert_parts;
-use super::structure::target;
-use crate::ids::{ChannelId, RoleId, UserId};
-use crate::permissions::{Overwrite, Permissions, evaluate};
+use crate::ids::{ChannelId, UserId};
 use crate::store::{Store, now_ms};
 
 /// Everything of a message that comes from Discord alone and outlives its deletion.
@@ -155,80 +153,22 @@ impl Store {
             .collect())
     }
 
-    /// The rules every channel had on Discord when it was made here.
-    pub(crate) async fn discord_rules_when_placed(
+    /// Who read every channel on Discord when it was made here.
+    pub(crate) async fn discord_readers_when_placed(
         &self,
         guild: i64,
-    ) -> anyhow::Result<HashMap<Snowflake, (ChannelId, serde_json::Value)>> {
+    ) -> anyhow::Result<HashMap<Snowflake, (ChannelId, Readers)>> {
         let rows: Vec<(i64, ChannelId, String)> = sqlx::query_as(
-            "SELECT snowflake, channel_id, rules FROM discord_channels
+            "SELECT snowflake, channel_id, readers FROM discord_channels
               WHERE guild_id = ? AND channel_id IS NOT NULL AND kind NOT IN (4, 10, 11, 12)",
         )
         .bind(guild)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
-            .map(|(id, channel, rules)| {
-                Ok((from_column(id), (channel, serde_json::from_str(&rules)?)))
+            .map(|(id, channel, readers)| {
+                Ok((from_column(id), (channel, serde_json::from_str(&readers)?)))
             })
             .collect()
-    }
-
-    /// Whether somebody with only this role, or this person, sees a channel here. A copied
-    /// person sees nothing: nobody can sign in as one.
-    pub(crate) async fn is_discord_channel_open_to(
-        &self,
-        channel: ChannelId,
-        (is_role, id): (bool, Snowflake),
-        (everyone, key): ((Snowflake, RoleId), &[u8; 32]),
-    ) -> anyhow::Result<bool> {
-        let rule = Rule {
-            is_role,
-            target: id,
-            allow: 0,
-            deny: 0,
-        };
-        let mut conn = self.pool.acquire().await?;
-        let (_, target) = target(&mut conn, &rule, everyone, key).await?;
-        if !is_role {
-            let signs_in: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND is_webhook = 0 AND deleted_at IS NULL)",
-            )
-            .bind(target)
-            .fetch_one(&mut *conn)
-            .await?;
-            drop(conn);
-            let view = Permissions::VIEW_CHANNEL;
-            return Ok(signs_in && self.has_permission(UserId(target), channel, view).await?);
-        }
-        let mut rights = Vec::new();
-        for role in [everyone.1.0, target] {
-            let bits: Option<i64> =
-                sqlx::query_scalar("SELECT permissions FROM roles WHERE id = ?")
-                    .bind(role)
-                    .fetch_optional(&mut *conn)
-                    .await?;
-            // A role that was deleted here lets nobody in.
-            let Some(bits) = bits else { return Ok(false) };
-            let rule: Option<(i64, i64)> = sqlx::query_as(
-                "SELECT allow, deny FROM channel_overwrites
-                  WHERE channel_id = ? AND target_type = 'role' AND target_id = ?",
-            )
-            .bind(channel)
-            .bind(role)
-            .fetch_optional(&mut *conn)
-            .await?;
-            let rule = rule.map(|(allow, deny)| Overwrite {
-                allow: Permissions::from_bits(allow),
-                deny: Permissions::from_bits(deny),
-            });
-            rights.push((Permissions::from_bits(bits), rule));
-        }
-        let own: Vec<Overwrite> = match target == everyone.1.0 {
-            true => Vec::new(),
-            false => rights[1].1.into_iter().collect(),
-        };
-        let seen = evaluate(rights[0].0, &[rights[1].0], rights[0].1, &own, None);
-        Ok(seen.contains(Permissions::VIEW_CHANNEL))
     }
 }

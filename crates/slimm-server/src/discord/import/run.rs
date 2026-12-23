@@ -10,12 +10,14 @@ use slimm_discord::inbound_space::Channel;
 use slimm_discord_reader::{Cursor, ReadError};
 use tokio::sync::watch;
 
-use super::family::head_of;
+use super::family::{TOO_FRESH_MS, head_of};
 use super::job::{Job, Stop};
+use super::layout::chosen;
 use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
-use super::{files, people, posts, report, rights, structure};
+use super::{files, gone, people, posts, report, rights, structure};
 use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
+use crate::store::now_ms;
 
 /// How often the time spent is written down, from which the time left is worked out.
 const CLOCK_EVERY: Duration = Duration::from_secs(5);
@@ -121,6 +123,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
         // What was made or said on Discord while the long walk went on.
         let listing = structure::copy(job).await?;
         walk::copy(job).await?;
+        store.close_passed_over_channels(job.guild_column()).await?;
         posts::of_late_threads(job).await?;
         catch_up(job, listing).await?;
         structure::keep_the_rest(job).await?;
@@ -140,6 +143,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
         people::avatars(job).await?;
     }
     super::sweep(&job.state).await?;
+    gone::ask(job).await?;
     report::finish(job).await?;
     Ok(())
 }
@@ -147,6 +151,8 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
 /// Messages newer than the walk's start, in channels where something new was said.
 /// A thread that was archived since it was listed is in no list of open ones, so it is asked.
 async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
+    // A clock that runs ahead of Discord's must not make a message look older than this.
+    let asked_at = now_ms() - TOO_FRESH_MS;
     let mut now = job.patiently(|| job.source.channels()).await?;
     now.extend(job.patiently(|| job.source.active_threads()).await?);
     let now: Vec<Channel> = now.iter().filter_map(Channel::read).collect();
@@ -158,20 +164,28 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
         open_threads.remove(&channel.id);
         newest.extend(channel.last_message.map(|last| (channel.id, last)));
     }
+    let mut complete = Vec::new();
     for channel in job.state.store.discord_channels(job.guild_column()).await? {
+        let head = head_of(&channel);
+        if !chosen(job, head) || job.is_closed(head) || channel.state != ChannelState::Done {
+            continue;
+        }
         let has_news = newest
             .get(&channel.snowflake)
             .is_some_and(|new| channel.top.is_none_or(|top| *new > top));
         let has_news = has_news || open_threads.contains(&channel.snowflake);
-        if !has_news
-            || job.is_closed(head_of(&channel))
-            || channel.state != ChannelState::Done
-            || channel.is_forum()
-        {
+        if !has_news || channel.is_forum() {
+            complete.push(channel.snowflake);
             continue;
         }
         match newer(job, &channel).await {
-            Ok(()) | Err(Trouble::Read(ReadError::NotFound)) => {}
+            Ok(()) => complete.push(channel.snowflake),
+            Err(Trouble::Read(ReadError::NotFound)) => {
+                let store = &job.state.store;
+                store
+                    .set_discord_channel_state(channel.snowflake, ChannelState::Gone)
+                    .await?;
+            }
             Err(Trouble::Read(ReadError::Forbidden)) => {
                 job.note("no_access", &channel.name, walk::MAY_NOT_READ)
                     .await?;
@@ -179,6 +193,10 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
             Err(trouble) => return Err(trouble.into()),
         }
     }
+    let store = &job.state.store;
+    store
+        .discord_channels_are_complete(asked_at, &complete)
+        .await?;
     Ok(())
 }
 
@@ -200,7 +218,7 @@ async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {
         let saved = job
             .state
             .store
-            .save_imported_people(&job.key, &read.people)
+            .save_imported_people(job.server(), &read.people)
             .await?;
         walk::remember(job, &read.people, &saved);
         let accounts = walk::accounts(job, &read.messages);

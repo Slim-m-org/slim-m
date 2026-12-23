@@ -115,6 +115,11 @@ impl Job {
         self.guild.0 as i64
     }
 
+    /// Whose people these are, and what their accounts here are made with.
+    pub fn server(&self) -> (Snowflake, &[u8; 32]) {
+        (self.guild, &self.key)
+    }
+
     pub fn is_closed(&self, head: Snowflake) -> bool {
         let closed = self.closed.read().expect("nothing panics under this lock");
         closed.contains(&head)

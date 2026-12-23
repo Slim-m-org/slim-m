@@ -366,3 +366,34 @@ async fn a_deleted_account_leaves_no_trace_of_the_discord_number() {
     store.forget_discord_numbers();
     assert_ne!(number(&side, imported).await, discord);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_new_goes_to_somebody_who_took_the_link_back() {
+    let side = copied("import-claim-unlinked").await;
+    let store = &side.state.store;
+    let world = side.fake.world();
+    let (general, person) = (world.channels[6].id, 12);
+    let discord = world.people.id(person) as i64;
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    links(&side, robin, discord).await;
+    import::sweep(&side.state).await.unwrap();
+    let before = written_by(&side, robin).await;
+    assert!(before > 0);
+    assert!(store.unlink_account(robin, "discord").await.unwrap());
+    side.fake.say(general, person, "said after the unlink");
+    side.copy(Options::default()).await;
+    assert_eq!(written_by(&side, robin).await, before);
+    let author = |text: &'static str| {
+        sqlx::query_scalar::<_, Option<UserId>>("SELECT author_id FROM messages WHERE content = ?")
+            .bind(text)
+            .fetch_one(&side.pool)
+    };
+    let said = author("said after the unlink").await.unwrap().unwrap();
+    let profile = store.user_profile(said).await.unwrap().unwrap();
+    assert_eq!(profile.imported, Some(Imported::Person));
+
+    // Linked again, it is theirs as well.
+    links(&side, robin, discord).await;
+    import::sweep(&side.state).await.unwrap();
+    assert_eq!(author("said after the unlink").await.unwrap(), Some(robin));
+}

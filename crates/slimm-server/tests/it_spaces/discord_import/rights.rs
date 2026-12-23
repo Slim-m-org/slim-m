@@ -106,23 +106,6 @@ async fn a_check_that_sees_no_history_deletes_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_check_that_would_empty_a_channel_asks_first() {
-    let side = Side::new("import-many-gone", small()).await;
-    side.copy(Options::default()).await;
-    let general = &side.fake.world().channels[6];
-    let before = side.held(general.id).await;
-    for id in side.expected(general).iter().skip(1).step_by(2) {
-        side.fake.delete(general.id, *id);
-    }
-    let report = side.copy(full()).await;
-    assert_eq!(side.held(general.id).await, before);
-    assert!(
-        about(&report, "many_gone").contains(&"general"),
-        "{report:?}"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn everyone_gets_no_power_over_others() {
     let side = Side::new("import-everyone", small()).await;
     let rights = VIEW | 1 << 11 | MANAGE_ROLES | 1 << 1;
@@ -269,4 +252,43 @@ async fn somebody_who_lost_every_role_on_discord_claims_none() {
     let role = RoleId(side.id(Kind::Role, world.roles[3]).await);
     let has = side.state.store.members_with_role(role).await.unwrap();
     assert_eq!(has, []);
+}
+
+/// How often the server itself was asked for, which every look at the bot's rights does.
+fn looks(side: &Side) -> u64 {
+    side.fake.asked().get("guilds").copied().unwrap_or(0)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn old_rights_do_not_pass_an_empty_page_for_the_end() {
+    let side = Side::new("import-stale-rights", small()).await;
+    side.copy(Options::default()).await;
+    let general = &side.fake.world().channels[6];
+    let before = side.held(general.id).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 60);
+    side.start(full()).await;
+    side.until(|s| s.phase != "structure").await;
+    // An empty channel is through first, and what it asked would do for the others.
+    let begun = looks(&side);
+    while looks(&side) == begun {
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    side.fake.hide_history(general.id);
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    let report = side.done().await.report.unwrap().differences;
+    assert_eq!(side.held(general.id).await, before);
+    assert!(
+        about(&report, "no_access").contains(&"general"),
+        "{report:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rights_are_not_asked_for_with_every_channel() {
+    let side = Side::new("import-rights-once", small()).await;
+    side.copy(Options::default()).await;
+    let channels = side.count("SELECT COUNT(*) FROM discord_channels").await;
+    let looks = looks(&side);
+    assert!(looks * 3 < channels as u64, "{looks} for {channels}");
 }

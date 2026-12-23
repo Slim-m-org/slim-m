@@ -3,12 +3,12 @@
 
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Options, Refusal, claimed};
+use slimm_server::discord::import::{Imports, Options, Refusal, claimed};
 use slimm_server::ids::{ChannelId, MessageId, RoleId, UserId};
 use slimm_server::store::NewMessage;
 use uuid::Uuid;
 
-use super::world::{Side, linked};
+use super::world::{Side, config, discord, linked};
 
 fn small() -> Spec {
     Spec {
@@ -189,4 +189,113 @@ async fn a_removal_goes_on_after_a_restart_and_no_copy_begins_meanwhile() {
     slimm_server::discord::import::spawn_resume(side.state.clone());
     removed(&side).await;
     assert_eq!(side.count("SELECT COUNT(*) FROM messages").await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_one_server_out_leaves_another_alone() {
+    let mut side = Side::new("import-removed-one", small()).await;
+    side.with_keeper().await;
+    side.copy(Options::default()).await;
+    let tables = [
+        "SELECT COUNT(*) FROM roles",
+        "SELECT COUNT(*) FROM custom_emoji",
+        "SELECT COUNT(*) FROM messages WHERE deleted_at IS NULL",
+        "SELECT COUNT(*) FROM users",
+        "SELECT COUNT(*) FROM imported_people",
+        "SELECT COUNT(*) FROM channels WHERE deleted_at IS NULL",
+        "SELECT COUNT(*) FROM channel_categories WHERE deleted_at IS NULL",
+        "SELECT COUNT(*) FROM channel_overwrites",
+        "SELECT COUNT(*) FROM imported_reactions",
+        "SELECT COUNT(*) FROM discord_objects",
+        "SELECT COUNT(*) FROM discord_members",
+    ];
+    let mut before = Vec::new();
+    for sql in tables {
+        before.push(side.count(sql).await);
+    }
+    let spec = Spec {
+        seed: 77,
+        messages: 600,
+        people: 20,
+        ..Spec::default()
+    };
+    let (base, fake) = discord(spec).await;
+    let first = std::mem::replace(&mut side.fake, fake);
+    side.state.discord_imports = Imports::with(config(&base));
+    side.copy(Options::default()).await;
+    assert!(side.count(tables[0]).await > before[0]);
+    side.imports()
+        .remove(&side.state, side.admin, &name(&side).await)
+        .await
+        .unwrap();
+    removed(&side).await;
+    for (sql, was) in tables.into_iter().zip(before) {
+        assert_eq!(side.count(sql).await, was, "{sql}");
+    }
+    side.fake = first;
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn words_of_a_member_whose_account_is_gone_stay() {
+    let side = Side::new("import-removed-nobody", small()).await;
+    side.with_keeper().await;
+    let store = &side.state.store;
+    store.create_channel("lobby", "text").await.unwrap();
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    side.copy(Options::default()).await;
+    let off_topic = side.fake.world().channels[7].id;
+    let here = ChannelId(side.id(Kind::Channel, off_topic).await);
+    let mine = say(&side, robin, here, "written here").await;
+    store.delete_account(robin).await.unwrap();
+    side.imports()
+        .remove(&side.state, side.admin, &name(&side).await)
+        .await
+        .unwrap();
+    removed(&side).await;
+    let left: Vec<(MessageId, String)> =
+        sqlx::query_as("SELECT id, content FROM messages WHERE deleted_at IS NULL")
+            .fetch_all(&side.pool)
+            .await
+            .unwrap();
+    assert_eq!(left, [(mine, "written here".to_owned())]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn words_claimed_right_before_a_removal_stay() {
+    let side = Side::new("import-removed-claim", small()).await;
+    side.with_keeper().await;
+    side.copy(Options::default()).await;
+    let discord = side.fake.world().people.id(12);
+    let sam = linked(&side, "sam", discord).await;
+    claimed(&side.state, sam, &discord.to_string())
+        .await
+        .unwrap();
+    slimm_server::discord::import::sweep(&side.state)
+        .await
+        .unwrap();
+    // As the process leaves them that dies before the first one has moved.
+    let moved = sqlx::query(
+        "UPDATE messages SET author_id = (SELECT imported_id FROM imported_people_claims WHERE user_id = ?1)
+          WHERE author_id = ?1",
+    )
+    .bind(sam)
+    .execute(&side.pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert!(moved > 0);
+    side.imports()
+        .remove(&side.state, side.admin, &name(&side).await)
+        .await
+        .unwrap();
+    removed(&side).await;
+    let left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM messages WHERE author_id = ? AND deleted_at IS NULL",
+    )
+    .bind(sam)
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    assert_eq!(left as u64, moved);
 }

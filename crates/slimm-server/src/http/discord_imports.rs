@@ -18,9 +18,9 @@ use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_base_permi
 use super::invite_page::request_origin;
 use super::messages::parse_uuid;
 use crate::discord::import::{
-    self, Check, Choice, Options, Progress, Refusal, Removal, Removed, Report, Status,
+    self, Check, Choice, Gone, Options, Progress, Refusal, Removal, Removed, Report, Status,
 };
-use crate::ids::UserId;
+use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 
 /// Room for a list of a few thousand chosen channels.
@@ -35,6 +35,7 @@ pub fn routes() -> Router<AppState> {
         .route("/discord-import/start", post(start))
         .route("/discord-import/pause", post(pause))
         .route("/discord-import/removal", post(remove))
+        .route("/discord-import/gone/{channel_id}", post(answer_gone))
         .route("/discord-import/names", put(show_names))
         .route("/discord-import/people/{user_id}", delete(erase))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
@@ -60,6 +61,55 @@ struct OverviewDto {
     held_back: Vec<HeldBackDto>,
     /// Taking a copy out again: the one going on, or the last one.
     removal: Option<RemovalDto>,
+    /// Channels Discord has nothing of any more, for an administrator to decide about.
+    gone: Vec<GoneDto>,
+    /// The server that a removal takes out, whose name it asks for.
+    copied: Option<CopiedDto>,
+}
+
+#[derive(Serialize)]
+struct CopiedDto {
+    guild_id: String,
+    guild_name: String,
+    /// People without an account here are left, whom `names_shown` is about.
+    has_people: bool,
+}
+
+impl CopiedDto {
+    /// The last server of which something is here, whatever became of a newer import.
+    async fn find(state: &AppState) -> anyhow::Result<Option<Self>> {
+        let Some((id, guild_name)) = state.store.copied_discord_server().await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            guild_id: (id as u64).to_string(),
+            guild_name,
+            has_people: state.store.has_imported_people().await?,
+        }))
+    }
+}
+
+#[derive(Serialize)]
+struct GoneDto {
+    channel_id: String,
+    name: String,
+    /// Deleted on Discord, and not only empty there.
+    is_deleted: bool,
+    messages: i64,
+    /// It was decided that they go, and that is going on.
+    is_deleting: bool,
+}
+
+impl From<Gone> for GoneDto {
+    fn from(gone: Gone) -> Self {
+        Self {
+            channel_id: gone.channel.to_string(),
+            name: gone.name,
+            is_deleted: gone.is_deleted,
+            messages: gone.messages,
+            is_deleting: gone.is_going,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -203,7 +253,7 @@ struct ChannelDto {
     category: Option<String>,
     /// How many messages Discord counts; absent while it does not say.
     messages: Option<u64>,
-    /// Only administrators will see the copy, until one of them opens it.
+    /// Somebody sees it on Discord but not its history, and will not see the copy.
     history_hidden: bool,
 }
 
@@ -229,13 +279,26 @@ async fn require_admin(state: &AppState, user: UserId) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// To bring a whole server in, or to take one out, is for whoever owns this Space.
+async fn require_owner(state: &AppState, user: UserId) -> Result<(), ApiError> {
+    if super::space_owner::settled_owner(state).await? != Some(user) {
+        return Err(ApiError::ForbiddenBecause(
+            "only the owner of this Space may do that",
+        ));
+    }
+    Ok(())
+}
+
 async fn show(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<OverviewDto>, ApiError> {
     require_admin(&state, ctx.user_id).await?;
     let held_back = state.store.held_back_discord_roles().await?;
+    let gone = state.discord_imports.gone(&state).await?;
     Ok(Json(OverviewDto {
+        copied: CopiedDto::find(&state).await?,
+        gone: gone.into_iter().map(Into::into).collect(),
         held_back: held_back
             .into_iter()
             .map(|(user, roles)| HeldBackDto {
@@ -262,7 +325,7 @@ async fn begin(
     parts: Parts,
     Json(body): Json<BeginBody>,
 ) -> Result<(StatusCode, Json<ImportDto>), ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     let token = body.token.trim();
     let is_plain = !token.is_empty()
         && token.len() <= TOKEN_MAX
@@ -321,7 +384,7 @@ async fn start(
     State(state): State<AppState>,
     Json(body): Json<StartBody>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     let options = body.options.map(Options::try_from).transpose()?;
     let status = state.discord_imports.start(&state, options).await?;
     Ok(Json(status.into()))
@@ -355,11 +418,31 @@ async fn remove(
     State(state): State<AppState>,
     Json(body): Json<RemovalBody>,
 ) -> Result<StatusCode, ApiError> {
-    require_admin(&state, ctx.user_id).await?;
+    require_owner(&state, ctx.user_id).await?;
     let imports = &state.discord_imports;
     imports
         .remove(&state, ctx.user_id, &body.guild_name)
         .await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+struct GoneBody {
+    /// Delete what was copied from there, or keep it for good.
+    delete: bool,
+}
+
+/// Decides about a channel that Discord has nothing of any more.
+async fn answer_gone(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    Path(channel_id): Path<String>,
+    State(state): State<AppState>,
+    Json(body): Json<GoneBody>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&state, ctx.user_id).await?;
+    let channel = ChannelId(parse_uuid(&channel_id)?);
+    let imports = &state.discord_imports;
+    imports.answer_gone(&state, channel, body.delete).await?;
     Ok(StatusCode::ACCEPTED)
 }
 

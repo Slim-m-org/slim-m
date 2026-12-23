@@ -210,6 +210,8 @@ class _Describer {
     'discord_import.cancel' => 'stopped copying the Discord server',
     'discord_import.names' => 'changed how people from Discord are shown',
     'discord_import.remove' => 'removed what was copied from Discord',
+    'discord_import.gone' =>
+      'decided about a copied channel that is gone on Discord',
     'discord_import.erase' => 'removed a person copied from Discord',
     'module_source.add' => 'added a module source',
     'module_source.remove' => 'removed a module source',

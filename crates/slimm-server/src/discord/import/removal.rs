@@ -67,11 +67,12 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     // First, or words that somebody claimed would still pass for nobody's.
     super::sweep(state).await?;
     let mut done = removal.done.clone();
+    let key = store.discord_key().await?;
     // Counted again from the start: a channel that stays is looked at again after a restart.
     (done.channels_kept, done.roles_kept) = (0, 0);
     done.kept.clear();
     for channel in store.copied_discord_channels(removal.guild).await? {
-        if store.close_copied_channel(channel.id).await? {
+        if store.close_copied_channel(&key, channel.id).await? {
             crate::http::channel_is_gone(state, channel.id, true).await;
             take_out(state, &channel, &mut done).await?;
             done.channels += 1;
@@ -85,10 +86,10 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
         }
         store.note_discord_removal(&done).await?;
     }
-    spaces_and_roles(state, &mut done).await?;
-    emoji(state, &mut done).await?;
+    spaces_and_roles(state, removal.guild, &mut done).await?;
+    emoji(state, removal.guild, &mut done).await?;
     store.note_discord_removal(&done).await?;
-    people(state, &mut done).await?;
+    people(state, removal.guild, &mut done).await?;
     store.note_discord_removal(&done).await?;
     store.end_discord_removal(removal.guild).await?;
     store.forget_discord_numbers();
@@ -152,14 +153,13 @@ async fn empty(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow
     Ok(())
 }
 
-async fn spaces_and_roles(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
+async fn spaces_and_roles(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Result<()> {
     let store = &state.store;
-    let key = store.discord_key().await?;
-    for category in store.empty_copied_categories(&key).await? {
+    for category in store.empty_copied_categories(guild).await? {
         store.forget_copied_category(category).await?;
     }
     state.hub.publish(Event::CategoryChanged);
-    for (role, name, is_held) in store.copied_roles(&key).await? {
+    for (role, name, is_held) in store.copied_roles(guild).await? {
         if is_held {
             done.roles_kept += 1;
             keep_name(done, format!("@{name}"));
@@ -177,9 +177,9 @@ async fn spaces_and_roles(state: &AppState, done: &mut Removed) -> anyhow::Resul
     Ok(())
 }
 
-async fn emoji(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
+async fn emoji(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Result<()> {
     let store = &state.store;
-    for (_, id, _) in store.discord_emoji().await? {
+    for (_, id, _) in store.discord_emoji(Some(guild)).await? {
         if store.delete_custom_emoji(EmojiId(id)).await? {
             done.emoji += 1;
         }
@@ -188,9 +188,9 @@ async fn emoji(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn people(state: &AppState, done: &mut Removed) -> anyhow::Result<()> {
+async fn people(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Result<()> {
     loop {
-        let some = state.store.forget_some_copied_people().await?;
+        let some = state.store.forget_some_copied_people(guild).await?;
         if some.is_empty() {
             return Ok(());
         }

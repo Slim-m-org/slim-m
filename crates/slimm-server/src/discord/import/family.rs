@@ -10,7 +10,8 @@ use slimm_discord::ids::{EPOCH_MS, Snowflake};
 use slimm_discord_reader::ReadError;
 use tokio::task::JoinSet;
 
-use super::check::{self, Repairs};
+use super::check::{self, Missed, Repairs};
+use super::gone;
 use super::job::{Check, Job, Stop};
 use super::walk::settle;
 use crate::store::discord_import::{ChannelRow, ChannelState, written_at};
@@ -24,8 +25,10 @@ const CHEAP: i64 = 1000;
 /// Discord counts about once a second for the whole server; past this, reading is faster.
 const MOST_ASKED: usize = 200;
 /// Discord's count runs about a minute late, and two clocks never quite agree.
-const TOO_FRESH_MS: i64 = 5 * 60 * 1000;
+pub(super) const TOO_FRESH_MS: i64 = 5 * 60 * 1000;
 const AT_ONCE: usize = 16;
+/// No count tells that a message was edited, so a later copy reads this many of the newest again.
+const LATELY: i64 = 1000;
 
 /// The channel a thread belongs to, or the channel itself.
 pub(super) fn head_of(channel: &ChannelRow) -> Snowflake {
@@ -70,6 +73,7 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
     }
     // The counts of a channel that was deleted here cannot tell: a deleted message holds its place.
     let is_back = open.iter().any(|c| c.revived_at.is_some());
+    let is_later = open.iter().any(|c| c.reopened);
     match job.options.check {
         _ if is_back => read_again(job, open, vec![EVERYTHING]).await?,
         Check::Off => {}
@@ -77,14 +81,17 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
         Check::Counts => {
             let until = store.discord_channel_seen_at(head).await? - TOO_FRESH_MS;
             let spans = differing(job, head, until).await?;
-            if !spans.is_empty() {
+            if !spans.is_empty() || is_later {
+                let differs = !spans.is_empty();
                 let readable: Vec<_> = family
                     .iter()
                     .filter(|c| matches!(c.state, ChannelState::Checking | ChannelState::Done))
                     .cloned()
                     .collect();
                 read_again(job, readable, spans).await?;
-                still_differs(job, &family[0], until).await?;
+                if differs {
+                    still_differs(job, &family[0], until).await?;
+                }
             }
         }
     }
@@ -168,13 +175,21 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     let began = written_at(channel.snowflake);
     let mut repairs = Repairs::default();
     let mut result = Ok(());
-    let mut gone = Vec::new();
-    for span in spans.iter() {
+    let mut missed = Missed::default();
+    let mut spans = spans.to_vec();
+    if channel.reopened
+        && spans != [EVERYTHING]
+        && let Some(id) = channel.channel_id
+        && let Some(since) = job.state.store.time_of_last_messages(id, LATELY).await?
+    {
+        spans.push((since, EVERYTHING.1));
+    }
+    for span in &spans {
         let had_begun = began < span.1;
         if !had_begun || channel.top.is_some_and(|top| written_at(top) < span.0) {
             continue;
         }
-        match check::read_again(&job, &channel, *span, &mut gone).await {
+        match check::read_again(&job, &channel, *span, &mut missed).await {
             Ok(more) => repairs.add(more),
             Err(trouble) => {
                 result = Err(trouble);
@@ -184,7 +199,8 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     }
     // Half a reading is no ground to delete anything.
     if result.is_ok() {
-        repairs.add(check::remove(&job, &channel, gone).await?);
+        let Missed { gone, is_shown } = missed;
+        repairs.add(gone::remove(&job, &channel, gone, is_shown).await?);
     }
     check::note(&job, &channel, repairs).await?;
     match result {

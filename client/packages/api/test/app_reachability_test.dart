@@ -50,6 +50,7 @@ const Map<String, String> _allowlist = {
   'startDiscordImport': _importScreens,
   'pauseDiscordImport': _importScreens,
   'setDiscordImportNames': _importScreens,
+  'answerDiscordImportGone': _importScreens,
   'eraseDiscordImportPerson': _importScreens,
   'removeDiscordImport': _importScreens,
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '

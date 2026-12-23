@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::blocks::blocked_among;
 use super::claims::welcome;
+use super::rules::keep_out_by_waiting_roles;
 use super::{from_column, to_column};
 use crate::ids::UserId;
 use crate::limits::MAX_NAME_CHARS;
@@ -58,7 +59,7 @@ fn hidden_username(user: UserId) -> String {
 /// Writes one person, or refreshes what is known about them, and returns their account.
 pub(super) async fn save_person(
     conn: &mut SqliteConnection,
-    key: &[u8; 32],
+    (guild, key): (Snowflake, &[u8; 32]),
     person: &PersonRow,
     names_shown: bool,
 ) -> anyhow::Result<UserId> {
@@ -73,7 +74,11 @@ pub(super) async fn save_person(
     if let Some(member) = linked {
         // Their account is their own: nothing in it follows Discord.
         if let Some(roles) = &person.roles {
-            welcome(conn, key, (member, id), (roles, person.nickname.as_deref())).await?;
+            let names = (roles.as_slice(), person.nickname.as_deref());
+            let claim = welcome(conn, key, (member, id), names).await?;
+            if !claim.held_back.is_empty() {
+                keep_out_by_waiting_roles(conn, Some(member), None).await?;
+            }
         }
         return Ok(member);
     }
@@ -104,13 +109,15 @@ pub(super) async fn save_person(
     }
     sqlx::query(
         "INSERT INTO imported_people (user_id, snowflake, display_name, nickname, is_bot, is_webhook, joined_at,
-                                      roles, banned_reason, is_banned, avatar, keep, username)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                                      roles, banned_reason, is_banned, avatar, keep, username, guilds)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, json_array(?15))
          ON CONFLICT (user_id) DO UPDATE SET
              display_name = excluded.display_name, username = excluded.username, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
              roles = CASE WHEN ?14 THEN excluded.roles ELSE roles END,
              banned_reason = COALESCE(excluded.banned_reason, banned_reason),
              is_banned = MAX(excluded.is_banned, is_banned),
+             guilds = CASE WHEN EXISTS (SELECT 1 FROM json_each(imported_people.guilds) WHERE value = ?15)
+                           THEN guilds ELSE json_insert(guilds, '$[#]', ?15) END,
              avatar = COALESCE(excluded.avatar, avatar), keep = COALESCE(excluded.keep, keep)",
     )
     .bind(user)
@@ -128,6 +135,7 @@ pub(super) async fn save_person(
     .bind(&person.keep)
     .bind(&person.username)
     .bind(person.roles.is_some())
+    .bind(to_column(guild))
     .execute(&mut *conn)
     .await?;
     Ok(user)
@@ -213,7 +221,7 @@ impl Store {
     /// Everybody but those who asked to be left out, so the answer can be shorter than `people`.
     pub(crate) async fn save_imported_people(
         &self,
-        key: &[u8; 32],
+        (guild, key): (Snowflake, &[u8; 32]),
         people: &[PersonRow],
     ) -> anyhow::Result<Vec<(Snowflake, UserId)>> {
         let shown = self.imported_names_shown().await?;
@@ -225,7 +233,7 @@ impl Store {
             if blocked.contains(&Snowflake(person.snowflake)) {
                 continue;
             }
-            let user = save_person(&mut tx, key, person, shown).await?;
+            let user = save_person(&mut tx, (guild, key), person, shown).await?;
             saved.push((Snowflake(person.snowflake), user));
         }
         tx.commit().await?;

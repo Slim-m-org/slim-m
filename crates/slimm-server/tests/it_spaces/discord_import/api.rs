@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_fake_discord::Spec;
 use slimm_fake_discord::rest::TOKEN;
+use slimm_server::discord::import::Options;
 use slimm_server::permissions::Permissions;
 
 use super::world::Side;
@@ -25,6 +26,11 @@ async fn token_with(side: &Side, rights: Permissions) -> String {
         .await
         .unwrap();
     store.open_session(who, "cli").await.unwrap().access_token
+}
+
+async fn owner(side: &Side) -> String {
+    let session = side.state.store.open_session(side.admin, "cli").await;
+    session.unwrap().access_token
 }
 
 async fn ask(
@@ -51,6 +57,7 @@ async fn only_administrators_reach_any_of_it() {
     let rights = Permissions::ALL.remove(Permissions::ADMINISTRATOR);
     let token = token_with(&side, rights).await;
     let somebody = format!("/discord-import/people/{}", side.admin);
+    let gone = format!("/discord-import/gone/{}", uuid::Uuid::now_v7());
     for route in [
         ("GET", "/discord-import"),
         ("POST", "/discord-import"),
@@ -62,8 +69,9 @@ async fn only_administrators_reach_any_of_it() {
         ("POST", "/discord-import/removal"),
         ("PUT", "/discord-import/names"),
         ("DELETE", somebody.as_str()),
+        ("POST", gone.as_str()),
     ] {
-        let body = json!({ "token": TOKEN, "shown": true, "guild_name": "x" });
+        let body = json!({ "token": TOKEN, "shown": true, "guild_name": "x", "delete": true });
         let (status, _) = ask(&side, &token, route, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");
     }
@@ -79,7 +87,8 @@ async fn the_token_is_sealed_never_shown_and_deleted_at_the_end() {
         },
     )
     .await;
-    let token = token_with(&side, Permissions::ADMINISTRATOR).await;
+    side.with_keeper().await;
+    let token = owner(&side).await;
 
     let (status, refused) = ask(
         &side,
@@ -121,4 +130,77 @@ async fn the_token_is_sealed_never_shown_and_deleted_at_the_end() {
         .count("SELECT COUNT(*) FROM discord_imports WHERE token IS NOT NULL")
         .await;
     assert_eq!(left, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_owner_of_the_space_starts_a_copy_or_takes_it_out() {
+    let spec = Spec {
+        messages: 300,
+        ..Spec::default()
+    };
+    let side = Side::new("import-api-owner", spec).await;
+    side.with_keeper().await;
+    let owner = owner(&side).await;
+    let administrator = token_with(&side, Permissions::ADMINISTRATOR).await;
+    side.begin().await;
+    for route in [
+        ("POST", BEGIN),
+        ("POST", "/discord-import/start"),
+        ("POST", "/discord-import/removal"),
+    ] {
+        let body = json!({ "token": TOKEN, "guild_name": "x" });
+        let (status, _) = ask(&side, &administrator, route, body.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{route:?}");
+        let (status, _) = ask(&side, &owner, route, body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{route:?}");
+    }
+    // Looking at it and stopping it are not for the owner alone.
+    let gone = format!("/discord-import/gone/{}", uuid::Uuid::now_v7());
+    for (route, expected) in [
+        (("GET", "/discord-import"), StatusCode::OK),
+        (("POST", gone.as_str()), StatusCode::CONFLICT),
+        (("DELETE", "/discord-import"), StatusCode::OK),
+    ] {
+        let body = match route.0 {
+            "POST" => json!({ "delete": true }),
+            _ => Value::Null,
+        };
+        let (status, _) = ask(&side, &administrator, route, body).await;
+        assert_eq!(status, expected, "{route:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_overview_names_the_copy_that_is_here_and_not_the_newest_try() {
+    let spec = Spec {
+        messages: 300,
+        ..Spec::default()
+    };
+    let side = Side::new("import-api-copied", spec).await;
+    side.with_keeper().await;
+    let owner = owner(&side).await;
+    let copied = async || {
+        let (_, shown) = ask(&side, &owner, ("GET", "/discord-import"), Value::Null).await;
+        shown["copied"].clone()
+    };
+    side.begin().await;
+    assert_eq!(copied().await, Value::Null);
+    side.agree().await;
+    side.start(Options::default()).await;
+    side.done().await;
+    let first = copied().await;
+    let guild = side.fake.world().guild.to_string();
+    assert_eq!(first["guild_id"], json!(guild));
+    assert_eq!(first["has_people"], json!(true));
+
+    // A second try that never gets an answer.
+    side.begin().await;
+    assert_eq!(copied().await, first);
+    let (status, _) = ask(&side, &owner, ("DELETE", "/discord-import"), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(copied().await, first);
+    let name = json!({ "guild_name": first["guild_name"] });
+    let removal = ("POST", "/discord-import/removal");
+    let (status, answer) = ask(&side, &owner, removal, name).await;
+    assert!(status.is_success(), "{status} {answer}");
 }

@@ -118,7 +118,11 @@ async fn save(job: &Job, rows: Vec<PersonRow>) -> anyhow::Result<()> {
     };
     for part in rows.chunks(100) {
         let _turn = job.writing.lock().await;
-        let saved = job.state.store.save_imported_people(&job.key, part).await?;
+        let saved = job
+            .state
+            .store
+            .save_imported_people(job.server(), part)
+            .await?;
         let mut book = job.book.write().expect("nothing panics under this lock");
         for (id, account) in saved {
             book.accounts.insert(id, account);
@@ -136,7 +140,7 @@ pub(super) async fn refresh_book(job: &Job) -> anyhow::Result<()> {
     let known = store.discord_people_names().await?;
     let accounts = store.imported_people_by_id().await?;
     let blocked = store.blocked_people().await?;
-    let emoji = store.discord_emoji().await?;
+    let emoji = store.discord_emoji(None).await?;
     let mut book = job.book.write().expect("nothing panics under this lock");
     book.accounts = accounts;
     book.blocked = blocked;
@@ -227,7 +231,7 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
         let placed = job
             .state
             .store
-            .place_discord_emoji(emoji.id, id, &image.name, &file)
+            .place_discord_emoji((job.guild, emoji.id), id, &image.name, &file)
             .await?;
         drop(placing);
         if placed {

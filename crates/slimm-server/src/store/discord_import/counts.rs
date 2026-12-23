@@ -113,6 +113,22 @@ impl Store {
         )
     }
 
+    /// When the oldest of a channel's last `count` messages was written.
+    pub(crate) async fn time_of_last_messages(
+        &self,
+        channel: ChannelId,
+        count: i64,
+    ) -> anyhow::Result<Option<i64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT MIN(created_at) FROM (SELECT created_at FROM messages
+              WHERE channel_id = ? AND deleted_at IS NULL ORDER BY seq DESC LIMIT ?)",
+        )
+        .bind(channel)
+        .bind(count)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// The number of the first copied message from this moment on.
     pub(crate) async fn first_discord_seq_from(
         &self,

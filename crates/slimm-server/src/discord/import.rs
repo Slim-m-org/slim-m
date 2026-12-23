@@ -10,6 +10,7 @@ mod closed;
 mod erase;
 mod family;
 mod files;
+mod gone;
 mod job;
 mod layout;
 mod map;
@@ -36,7 +37,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
-pub use crate::store::discord_import::{Removal, Removed};
+pub use crate::store::discord_import::{Gone, Removal, Removed};
 pub use erase::{claimed, erase, sweep};
 pub use job::{Check, Options};
 pub use report::{Difference, Progress, Report};
@@ -371,13 +372,15 @@ impl Imports {
             _ if self.is_working(import.id).await => return Err(RUNNING),
             _ => {}
         }
-        if let Some(options) = options {
+        // Only the first start says what to copy; after that there is a place to go on from.
+        if let Some(options) = options.filter(|_| import.state == ImportState::Ready) {
             let text = serde_json::to_string(&options).map_err(anyhow::Error::from)?;
             let store = &state.store;
             store.set_discord_import_options(import.id, &text).await?;
-            store
-                .reopen_discord_channels(options.check == Check::Full)
-                .await?;
+            if let Some(guild) = import.guild_id {
+                let looks_again = options.check != Check::Off;
+                store.reopen_discord_channels(guild, looks_again).await?;
+            }
         }
         self.woken(state, &import).await?;
         self.work(state, import.id).await?;

@@ -4,6 +4,7 @@
 use slimm_discord::ids::Snowflake;
 use sqlx::Row;
 
+use super::structure::note_here;
 use super::{from_column, to_column};
 use crate::ids::MessageId;
 use crate::store::attachment_originals::insert_attachment;
@@ -157,7 +158,7 @@ impl Store {
     /// An emoji under the id its Discord number gives, so old reactions find it.
     pub(crate) async fn place_discord_emoji(
         &self,
-        snowflake: Snowflake,
+        (guild, snowflake): (Snowflake, Snowflake),
         id: uuid::Uuid,
         name: &str,
         file: &StoredFile<'_>,
@@ -184,26 +185,22 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         if done.rows_affected() == 1 {
-            sqlx::query(
-                "INSERT INTO discord_objects (kind, snowflake, raw) VALUES ('emoji_here', ?, json_object('id', ?))
-                 ON CONFLICT DO UPDATE SET raw = excluded.raw",
-            )
-            .bind(to_column(snowflake))
-            .bind(id.to_string())
-            .execute(&mut *tx)
-            .await?;
+            note_here(&mut tx, ("emoji_here", guild), snowflake, id).await?;
         }
         tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 
-    /// Copied emoji that are still here: Discord's number, id and name.
+    /// Copied emoji that are still here, of one server or of all: Discord's number, id and name.
     pub(crate) async fn discord_emoji(
         &self,
+        guild: Option<i64>,
     ) -> anyhow::Result<Vec<(Snowflake, uuid::Uuid, String)>> {
         let known: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT snowflake, json_extract(raw, '$.id') FROM discord_objects WHERE kind = 'emoji_here'",
+            "SELECT snowflake, json_extract(raw, '$.id') FROM discord_objects
+              WHERE kind = 'emoji_here' AND (?1 IS NULL OR guild_id = ?1)",
         )
+        .bind(guild)
         .fetch_all(&self.pool)
         .await?;
         let here: std::collections::HashMap<uuid::Uuid, String> =

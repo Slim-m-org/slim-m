@@ -71,6 +71,7 @@ impl PlacedMessage {
 pub(crate) struct Page<'a> {
     pub import: Uuid,
     pub key: &'a [u8; 32],
+    pub guild: Snowflake,
     pub channel: Snowflake,
     pub channel_id: ChannelId,
     /// Newest first, as Discord sends them.
@@ -112,7 +113,7 @@ impl Store {
         let blocked = blocked_among(&mut tx, page.key, ids).await?;
         let welcome = |person: &&PersonRow| !blocked.contains(&Snowflake(person.snowflake));
         for person in page.people.iter().filter(welcome) {
-            let user = save_person(&mut tx, page.key, person, names_shown).await?;
+            let user = save_person(&mut tx, (page.guild, page.key), person, names_shown).await?;
             people.push((Snowflake(person.snowflake), user));
         }
         let next: i64 =

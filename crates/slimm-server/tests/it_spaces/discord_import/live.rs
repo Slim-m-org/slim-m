@@ -7,6 +7,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::Spec;
 use slimm_fake_discord::world::Form;
 use slimm_server::discord::import::{self, Options};
+use slimm_server::hub::{Event, MessageEvent};
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::store::NewMessage;
 use uuid::Uuid;
@@ -343,6 +344,17 @@ async fn somebody_who_wrote_much_is_removed_a_block_at_a_time() {
         .execute(&side.pool)
         .await
         .unwrap();
+    let mut heard = side.state.hub.subscribe();
+    let deletions = tokio::spawn(async move {
+        let mut at = Vec::new();
+        while at.len() < 600 {
+            let event = heard.recv().await.unwrap();
+            if matches!(event, Event::Message(MessageEvent::Deleted { .. })) {
+                at.push(std::time::Instant::now());
+            }
+        }
+        at
+    });
     let began = std::time::Instant::now();
     assert!(import::erase(&side.state, who).await.unwrap());
     while side.state.store.user_profile(who).await.unwrap().is_some() {
@@ -350,5 +362,9 @@ async fn somebody_who_wrote_much_is_removed_a_block_at_a_time() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     // Three blocks, and everybody connected has a moment to take each in.
-    assert!(began.elapsed() >= Duration::from_millis(600));
+    let at = deletions.await.unwrap();
+    let pauses = at
+        .windows(2)
+        .filter(|two| two[1] - two[0] >= Duration::from_millis(190));
+    assert!(pauses.count() >= 2);
 }

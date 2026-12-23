@@ -8,6 +8,7 @@ use slimm_discord::inbound_space::{Channel, Guild, Place, Rule};
 use slimm_discord::permissions::{VIEW_CHANNEL, to_slim};
 use slimm_discord::reach::Reach;
 
+use super::book::Book;
 use super::job::{Job, note};
 use super::posts::made_up_id;
 use crate::limits::MAX_NAME_CHARS;
@@ -23,6 +24,15 @@ const LONGEST_SLOW_MODE: i64 = 21_600;
 
 fn cut(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
+}
+
+/// Never ends within the mention of a channel, which would show as a piece of its id.
+fn cut_topic(topic: &str) -> String {
+    let mut short = cut(topic, TOPIC_MAX);
+    if let Some(at) = short.rfind("<#").filter(|at| !short[*at..].contains('>')) {
+        short.truncate(at);
+    }
+    short
 }
 
 pub(super) fn name_of(name: &str, fallback: &str) -> String {
@@ -73,6 +83,7 @@ impl Layout {
         for (n, category) in categories.iter().enumerate() {
             let row = NewChannelRow {
                 position: n as i64,
+                rules: reach.rules_for_readers(&category.rules),
                 ..layout.row(job, category)
             };
             layout.categories.push(row);
@@ -87,11 +98,25 @@ impl Layout {
             (category, c.place == Place::Voice, c.position, c.id)
         });
         for (n, channel) in rest.iter().enumerate() {
-            let is_shut = reach.hides_history(&channel.rules);
-            layout.channel(job, channels, (channel, is_shut), n as i64);
+            layout.channel(job, channels, (channel, &reach), n as i64);
         }
         layout.threads(job, threads, rest.len() as i64);
         layout
+    }
+
+    /// Puts the topics into slim-m's words, once it is known which channels are here.
+    pub fn write_topics(&mut self, book: &Book) {
+        for row in &mut self.channels {
+            let Some(topic) = &mut row.topic else {
+                continue;
+            };
+            *topic = book.text(topic, &HashMap::new());
+            if topic.chars().count() > TOPIC_MAX {
+                *topic = cut_topic(topic);
+                let why = "longer than 256 characters; the whole is kept beside it";
+                self.notes.push(note("topic_cut", &row.name, why));
+            }
+        }
     }
 
     /// A role with a right of power is given by hand, but everyone and single people would just have it.
@@ -121,17 +146,6 @@ impl Layout {
             let detail = format!("the name is cut to {MAX_NAME_CHARS} characters");
             self.notes.push(note("name_cut", &channel.name, &detail));
         }
-        if channel
-            .topic
-            .as_ref()
-            .is_some_and(|t| t.chars().count() > TOPIC_MAX)
-        {
-            self.notes.push(note(
-                "topic_cut",
-                &channel.name,
-                "longer than 256 characters; the whole is kept beside it",
-            ));
-        }
         self.note_rule_rights(job, channel);
         NewChannelRow {
             id: channel.id.imported_uuid(Kind::Channel, &job.key),
@@ -141,14 +155,13 @@ impl Layout {
             } else {
                 "text"
             },
-            topic: channel.topic.as_ref().map(|t| cut(t, TOPIC_MAX)),
+            topic: channel.topic.clone(),
             category: channel
                 .parent
                 .map(|p| p.imported_uuid(Kind::Channel, &job.key)),
             slow_mode: channel.slow_mode.clamp(0, LONGEST_SLOW_MODE),
             user_limit: channel.user_limit.clamp(0, MOST_USERS),
             created_at: written_at(channel.id),
-            rules: channel.rules.clone(),
             ..NewChannelRow::default()
         }
     }
@@ -170,16 +183,16 @@ impl Layout {
             before: None,
             copied: 0,
             revived_at: None,
+            reopened: false,
         });
     }
 
-    /// With `is_shut` somebody sees the channel on Discord but not its history, and here
-    /// everybody who sees one reads all of it.
+    /// Here everybody who sees a channel reads all of it, so its rules let in who does both there.
     fn channel(
         &mut self,
         job: &Job,
         all: &[Channel],
-        (channel, is_shut): (&Channel, bool),
+        (channel, reach): (&Channel, &Reach),
         position: i64,
     ) {
         if channel.place == Place::None || !chosen(job, channel.id) {
@@ -195,21 +208,19 @@ impl Layout {
         }
         let parent = channel.parent.and_then(|p| all.iter().find(|c| c.id == p));
         let is_same = parent.is_some_and(|p| rule_set(&p.rules) == rule_set(&channel.rules));
-        let mut row = NewChannelRow {
+        let row = NewChannelRow {
             position,
-            synced: is_same && !is_shut,
+            synced: is_same,
+            rules: reach.rules_for_readers(&channel.rules),
             ..self.row(job, channel)
         };
-        if is_shut {
-            row.rules = for_administrators(&channel.rules, job.guild);
-        }
         self.channels.push(row);
         self.known(job, channel, ChannelState::Waiting);
         for (applies, kind, detail) in [
             (
-                is_shut,
+                reach.hides_history(&channel.rules),
                 "history_hidden",
-                "somebody sees it on Discord but not its history; here only administrators see it until one opens it",
+                "somebody sees it on Discord but not its history; they do not see it here, where whoever does reads all of it",
             ),
             (
                 channel.age_restricted,
@@ -256,10 +267,7 @@ impl Layout {
             {
                 continue;
             }
-            let row = NewChannelRow {
-                rules: Vec::new(),
-                ..self.row(job, thread)
-            };
+            let row = self.row(job, thread);
             if thread.is_private {
                 // A thread here is open to its whole channel, which a private one must not be.
                 let nobody = Rule {
@@ -307,29 +315,6 @@ impl Layout {
     }
 }
 
-/// The rules of a channel, but nobody sees it by them.
-fn for_administrators(rules: &[Rule], everyone: Snowflake) -> Vec<Rule> {
-    let nobody = Rule {
-        is_role: true,
-        target: everyone,
-        allow: 0,
-        deny: 0,
-    };
-    let of_everyone = |r: &&Rule| r.is_role && r.target == everyone;
-    let first = rules.iter().find(of_everyone).copied().unwrap_or(nobody);
-    let others = rules.iter().filter(|r| !of_everyone(r)).copied();
-    std::iter::once(Rule {
-        deny: first.deny | VIEW_CHANNEL,
-        ..first
-    })
-    .chain(others)
-    .map(|rule| Rule {
-        allow: rule.allow & !VIEW_CHANNEL,
-        ..rule
-    })
-    .collect()
-}
-
 /// Whether somebody with two roles would be let in on Discord and kept out here.
 fn roles_disagree(rules: &[Rule], everyone: Snowflake) -> bool {
     let roles = || rules.iter().filter(|r| r.is_role && r.target != everyone);
@@ -340,6 +325,15 @@ fn roles_disagree(rules: &[Rule], everyone: Snowflake) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_topic_is_not_cut_within_a_mention() {
+        let mention = "<#0190a0b0-0000-7000-8000-000000000001>";
+        let long = format!("{}{mention} and more", "a".repeat(240));
+        assert_eq!(cut_topic(&long), "a".repeat(240));
+        let fits = format!("{}{mention}{}", "a".repeat(200), "b".repeat(40));
+        assert_eq!(cut_topic(&fits), fits[..256]);
+    }
 
     #[test]
     fn only_a_deny_and_an_allow_of_the_same_right_disagree() {

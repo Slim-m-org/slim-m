@@ -23,6 +23,7 @@ use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
+use crate::store::discord_import::is_still_linked;
 use crate::store::{Store, now_ms};
 
 /// How many numbers are kept in memory, twice over. One that is not is read again.
@@ -172,11 +173,15 @@ async fn holder(
 /// since, that is the member who claimed it, for as long as messages still name the copy.
 async fn account_behind(conn: &mut SqliteConnection, user: Uuid) -> anyhow::Result<Uuid> {
     let sql = "SELECT user_id FROM imported_people_claims WHERE imported_id = ?";
-    let member = sqlx::query_scalar(sql)
+    let member: Option<Uuid> = sqlx::query_scalar(sql)
         .bind(user)
-        .fetch_optional(conn)
+        .fetch_optional(&mut *conn)
         .await?;
-    Ok(member.unwrap_or(user))
+    Ok(match member {
+        // After they took the link back, new words of that person are not theirs.
+        Some(member) if is_still_linked(conn, user, member).await? => member,
+        _ => user,
+    })
 }
 
 /// The number `id` has already, if nothing has to be written for it.
