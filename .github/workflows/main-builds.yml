@@ -159,7 +159,8 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/server-image-needed.sh "${{ github.sha }}" && bash scripts/web-image-needed.sh "${{ github.sha }}" && bash scripts/listener-image-needed.sh "${{ github.sha }}" && bash scripts/backup-image-needed.sh "${{ github.sha }}" && bash scripts/voice-bridge-image-needed.sh "${{ github.sha }}"
+          PUSHED: ${{ github.sha }}
+        run: bash scripts/server-image-needed.sh "$PUSHED" && bash scripts/web-image-needed.sh "$PUSHED" && bash scripts/listener-image-needed.sh "$PUSHED" && bash scripts/backup-image-needed.sh "$PUSHED" && bash scripts/voice-bridge-image-needed.sh "$PUSHED"
 
   # The Linux build and its portable tarball, which both the rpm below and the copr job downstream are built from.
   # Gated on `packaging` as well as `client`: a change to the rpm spec or the
