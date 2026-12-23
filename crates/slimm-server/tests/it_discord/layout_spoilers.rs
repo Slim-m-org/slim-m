@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::files::{form, posted};
 use super::interactions::{button, stage};
 use super::layouts::{PRIVATE, V2, laid_out, path_of, seen, text};
-use super::support::ws::read_frame_of_type;
+use super::support::ws::{assert_no_frame_of_type, read_frame_of_type};
 use super::world::World;
 
 fn shown_as(name: &str, hidden: bool) -> Value {
@@ -82,6 +82,26 @@ async fn a_file_the_layout_hides_is_a_spoiler_everywhere() {
     assert_eq!(edited["components"][4]["name"], "SPOILER_d.txt");
     let shown = seen(&world).await;
     assert_eq!(files(&shown), all(NAMES, [false, false, false, true]));
+}
+
+#[tokio::test]
+async fn an_open_app_hears_of_a_file_that_a_new_layout_shows() {
+    let stage = stage("layout-shows", json!({"name": "x", "description": "x"})).await;
+    let layout = |hidden: bool| laid_out(json!([shown_as("a.txt", hidden)])).to_string();
+    let body = Body::from(form(&layout(true), &FILES[..1]));
+    let sent = stage.world.raw(posted(&stage.world, body)).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    let path = path_of(&stage.world, &sent.body);
+    let mut client = stage.client().await;
+
+    let same = json!({"components": sent.body["components"]});
+    stage.world.ok("PATCH", &path, same).await;
+    assert_no_frame_of_type(&mut client, "message.attachments").await;
+
+    let open = json!({"components": [shown_as("a.txt", false)]});
+    stage.world.ok("PATCH", &path, open).await;
+    let frame = read_frame_of_type(&mut client, "message.attachments").await;
+    assert_eq!(files(&frame), [("a.txt".to_owned(), false)], "{frame}");
 }
 
 #[tokio::test]
