@@ -243,6 +243,8 @@ async fn delete(
     let closed = CategorySight::of(&state, ctx.user_id)
         .await?
         .closes(category_id);
+    // Its channels move up, and one told of as it was before would bring the category back.
+    let _in_order = state.hub.channel_news().await;
     if !closed && state.store.delete_category(category_id).await? {
         state.hub.publish(Event::CategoryChanged);
     }
