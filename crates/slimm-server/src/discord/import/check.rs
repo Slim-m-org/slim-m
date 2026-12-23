@@ -98,6 +98,7 @@ struct Pass<'a> {
     /// So many of those are written down already.
     noted: usize,
     repairs: Repairs,
+    is_newest: bool,
 }
 
 /// What is here and was not on Discord any more, and whether Discord showed anything at all.
@@ -105,6 +106,9 @@ struct Pass<'a> {
 pub(super) struct Missed {
     pub gone: Vec<MessageId>,
     pub is_shown: bool,
+    /// What is missing above everything of Discord's that is here was said last, so it goes after
+    /// what members wrote here before it.
+    pub is_newest: bool,
 }
 
 /// Reads a stretch of a channel again and makes what is here equal to it, but for what was
@@ -133,6 +137,7 @@ pub(super) async fn read_again(
         roof: above.unwrap_or(i64::MAX),
         missing: Vec::new(),
         noted: missed.gone.len(),
+        is_newest: missed.is_newest,
         missed,
         repairs: Repairs::default(),
     };
@@ -331,6 +336,10 @@ impl Pass<'_> {
     /// much room, half of it stays free for what comes.
     async fn fill_some(&mut self) -> Result<(), Trouble> {
         let store = &self.job.state.store;
+        // They are written oldest first, which is the one that is read last.
+        if self.is_newest && self.roof == i64::MAX {
+            return Ok(());
+        }
         while self.missing.len() >= HELD_AT_MOST {
             // Copied ones above the hole that were not met yet would end up on its wrong side.
             let above = store
@@ -396,7 +405,8 @@ impl Pass<'_> {
         let store = &self.job.state.store;
         // Discord has nothing newer that is here, and no number is left under the live ones.
         let is_newest = self.roof == i64::MAX
-            && below.is_some_and(|below| below + missing.len() as i64 >= self.above);
+            && (self.is_newest
+                || below.is_some_and(|below| below + missing.len() as i64 >= self.above));
         let added = match is_newest {
             true => self.append(place, missing.clone()).await?,
             false => {
@@ -406,7 +416,13 @@ impl Pass<'_> {
             }
         };
         self.repairs.added += added;
-        self.repairs.unplaced += missing.len() - added;
+        let mut unplaced = missing.len() - added;
+        if unplaced > 0 {
+            let numbers = missing.iter().map(|(m, _)| m.snowflake);
+            let taken = store.discord_ids_taken(place.0, numbers).await?;
+            unplaced = unplaced.saturating_sub(taken);
+        }
+        self.repairs.unplaced += unplaced;
         self.job.new_files.notify_waiters();
         Ok(())
     }

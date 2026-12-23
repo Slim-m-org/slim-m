@@ -91,6 +91,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `not_compared` | The number of messages could not be compared with Discord's, because some private threads of the channel are not here. |
 | `kept_as_here` | A later copy: what it does not change. |
 | `lost` | `count` messages Discord showed while the copy caught up are not here. The text says whether a second reading did not bring them or Discord refused it. |
+| `id_taken` | `count` messages of this channel were passed over, because messages in other channels here have their ids. The text names the first ten by their number on Discord. |
 | `no_room` | `count` messages of this channel are missing, because there was no place left between the messages around them. |
 | `thread_hidden` | These threads are copied, but nobody sees them, administrators neither, because no message leads to them. A later copy that includes their channel puts that right. |
 | `history_hidden` | Somebody sees this channel on Discord but not its history, so they do not see it here until an administrator opens it. |

@@ -3,8 +3,9 @@
 //! nothing else would notice a message that Discord showed and that is not here.
 
 use super::check::{self, Missed};
-use super::family::EVERYTHING;
+use super::family::{EVERYTHING, head_of};
 use super::job::{self, Job, Stop};
+use super::layout::chosen;
 use super::walk::settle;
 use crate::store::discord_import::{ChannelState, Note, written_at};
 
@@ -14,7 +15,17 @@ pub(super) async fn look(job: &Job) -> Result<(), Stop> {
     let caught_up = store.discord_channels_caught_up().await?;
     for channel in store.discord_channels(job.guild_column()).await? {
         let place = channel.snowflake;
-        if !caught_up.contains(&place) || channel.state != ChannelState::Done {
+        if !caught_up.contains(&place) {
+            continue;
+        }
+        if channel.state == ChannelState::Gone {
+            store.forget_caught_up(place).await?;
+            continue;
+        }
+        // What this copy leaves alone stays on the list for one that does not.
+        let head = head_of(&channel);
+        let is_closed = job.is_closed(head) || job.is_closed(place);
+        if !chosen(job, head) || is_closed || channel.state != ChannelState::Done {
             continue;
         }
         let lost = store.lost_discord_messages(&job.key, place).await?;
@@ -24,7 +35,11 @@ pub(super) async fn look(job: &Job) -> Result<(), Stop> {
                 "messages Discord showed are not here; they are read again"
             );
             let span = (written_at(oldest), EVERYTHING.1);
-            let read = check::read_again(job, &channel, span, &mut Missed::default()).await;
+            let mut newest = Missed {
+                is_newest: true,
+                ..Missed::default()
+            };
+            let read = check::read_again(job, &channel, span, &mut newest).await;
             let result = match read {
                 Ok(repairs) => Ok(check::note(job, &channel, repairs).await?),
                 Err(trouble) => Err(trouble),

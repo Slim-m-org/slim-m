@@ -40,7 +40,7 @@ pub use gone::Gone;
 pub(crate) use gone::{Going, Settled};
 pub(crate) use jobs::{Import, ImportState, Note, Phase};
 pub(crate) use numbers::{accounts_that_tell, hide_numbers};
-pub(crate) use pages::{NumberTwice, Page, PlacedMessage, WantedFile, WantedForward, written_at};
+pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
 pub(crate) use people::{PersonRow, imported_name};
 pub(crate) use privates::{CopiedPrivate, NewPrivate};
 pub(crate) use reads::with_imported;

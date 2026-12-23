@@ -231,7 +231,7 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     }
     // Half a reading is no ground to delete anything.
     if result.is_ok() {
-        let Missed { gone, is_shown } = missed;
+        let Missed { gone, is_shown, .. } = missed;
         repairs.add(gone::remove(&job, &channel, gone, is_shown).await?);
         if is_everything && is_shown && channel.given_up {
             store.is_shown_again(channel.snowflake).await?;
