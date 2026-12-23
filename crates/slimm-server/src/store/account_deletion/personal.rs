@@ -105,6 +105,11 @@ pub(super) async fn purge_personal_data(
     );
     exec!(tx, "DELETE FROM category_mutes WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM thread_members WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "UPDATE private_threads SET made_by = NULL WHERE made_by = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM web_app_saves WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM web_app_store WHERE user_id = ?", user_id);
     exec!(

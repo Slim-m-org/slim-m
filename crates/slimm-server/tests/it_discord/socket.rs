@@ -17,6 +17,7 @@ use super::world::World;
 /// Guilds, members, messages, reactions, private messages, typing and message content.
 pub const EVERYTHING: u64 = (1 << 0)
     | (1 << 1)
+    | (1 << 6)
     | (1 << 9)
     | (1 << 10)
     | (1 << 11)

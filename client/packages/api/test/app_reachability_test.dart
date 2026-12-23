@@ -88,6 +88,9 @@ const Map<String, String> _allowlist = {
       '"delete this author\'s recent messages" as a single action yet. Same '
       'shape bulkDeleteMessages itself carried in this allowlist until MOD13 '
       'built the multi-select that finally called it',
+  'createPrivateThread':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no way to start one yet (2026-12-22)',
   'setThreadLock':
       'bots run the thread through the Discord-shaped API; the app has '
           'no thread members or lock control yet (2026-12-22)',

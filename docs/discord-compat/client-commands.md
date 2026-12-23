@@ -55,3 +55,16 @@ A bot that registers commands through the Discord-compatible API needs nothing f
 - A bot that deletes a private answer cannot take it off the screen; only its buttons stop working.
 - Nothing says "name used /command" above an answer; bots receive that in `interaction_metadata`, the native message does not carry it.
 - Discord's green buttons are shown as primary ones, and a custom emoji on a button as its name.
+
+## Threads that bots start
+
+- A private thread comes in `GET /channels` like a channel, with its own name and `private_under`.
+  The app lists it as an ordinary channel in the category of the channel it belongs to, so two of them are told apart by name.
+  It should stand under that channel, with a mark that it is private, and without the permissions page, which the server refuses there.
+- People cannot add somebody to a private thread or leave it in the app yet.
+  `GET`, `PUT` and `DELETE /channels/{id}/thread-members` are there for it.
+- A public thread has a name that only bots see.
+  People see the message it hangs off, and in the thread the title "Thread", so two threads differ only by their messages.
+  The name could stand in the thread's title once the native thread carries one.
+- A locked thread refuses the message (403), and `permissions` of the channel lacks Send Messages.
+  For a public thread the app should ask `getChannelPermissions` before it shows the composer.

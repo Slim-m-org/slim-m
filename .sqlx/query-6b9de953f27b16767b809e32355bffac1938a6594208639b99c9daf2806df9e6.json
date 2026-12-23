@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (c.parent_message_id IS NOT NULL OR c.private_under IS NOT NULL)\n                      AS \"is_thread!: bool\"\n               FROM messages m JOIN channels c ON c.id = m.channel_id\n               WHERE m.id = ? AND m.channel_id = ? AND m.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_thread!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6b9de953f27b16767b809e32355bffac1938a6594208639b99c9daf2806df9e6"
+}

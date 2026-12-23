@@ -29,6 +29,9 @@ pub(crate) struct ChannelDto {
     /// docs/decisions/0005-threads.md. A thread never appears in
     /// `listChannels`; reach one through `openThread`.
     pub(super) parent_message_id: Option<String>,
+    /// The channel this one is a private thread of. Whoever sees the one sees the other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) private_under: Option<String>,
     /// The rail section this channel is filed under, or `null` for
     /// uncategorised - rendered as an implicit section above every named
     /// category. Decides placement only: see
@@ -102,6 +105,7 @@ impl From<Channel> for ChannelDto {
             topic: channel.topic,
             position: channel.position,
             parent_message_id: channel.parent_message_id.map(|id| id.to_string()),
+            private_under: channel.private_under.map(|id| id.to_string()),
             category_id: channel.category_id.map(|id| id.to_string()),
             created_at: channel.created_at,
             permissions: None,

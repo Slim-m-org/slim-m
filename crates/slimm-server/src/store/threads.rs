@@ -98,7 +98,8 @@ impl Store {
         let mut tx = self.begin_write().await?;
 
         let row = sqlx::query!(
-            r#"SELECT c.parent_message_id AS "parent_message_id: MessageId"
+            r#"SELECT (c.parent_message_id IS NOT NULL OR c.private_under IS NOT NULL)
+                      AS "is_thread!: bool"
                FROM messages m JOIN channels c ON c.id = m.channel_id
                WHERE m.id = ? AND m.channel_id = ? AND m.deleted_at IS NULL"#,
             message_id,
@@ -109,7 +110,7 @@ impl Store {
         let Some(row) = row else {
             return Err(OpenThreadError::UnknownMessage);
         };
-        if row.parent_message_id.is_some() {
+        if row.is_thread {
             return Err(OpenThreadError::NestedThread);
         }
 
@@ -192,6 +193,7 @@ impl Store {
                 // Never read: a thread is excluded from every position-ordered query.
                 position: 0,
                 parent_message_id: Some(message_id),
+                private_under: None,
                 // Never read: a thread is excluded from every category grouping.
                 category_id: None,
                 created_at: now,

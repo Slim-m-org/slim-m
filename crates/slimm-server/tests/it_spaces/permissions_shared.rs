@@ -14,9 +14,11 @@ async fn shared_overwrites_judge_like_a_reading_of_ones_own() {
         people.push(s.create_user(name, name).await.unwrap().id);
     }
     s.assign_role(people[1], staff).await.unwrap();
-    let mut channels = Vec::new();
+    let (mut channels, mut all) = (Vec::new(), Vec::new());
     for name in ["open", "staff", "guests"] {
-        channels.push(s.create_channel(name, "text").await.unwrap().id);
+        let made = s.create_channel(name, "text").await.unwrap();
+        channels.push(made.id);
+        all.push(made);
     }
     for closed in &channels[1..] {
         s.set_role_overwrite(*closed, everyone, NONE, VIEW)
@@ -32,7 +34,7 @@ async fn shared_overwrites_judge_like_a_reading_of_ones_own() {
     s.set_member_overwrite(channels[0], people[3], NONE, VIEW)
         .await
         .unwrap();
-    let shared = s.shared_overwrites(channels.clone()).await.unwrap();
+    let shared = s.shared_overwrites(&all).await.unwrap();
     let mut counts = Vec::new();
     for person in people {
         let own = s.visible_channels_with_permissions(person).await.unwrap();

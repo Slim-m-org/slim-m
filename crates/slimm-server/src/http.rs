@@ -177,6 +177,7 @@ mod download_links;
 mod favorites;
 mod hold_music;
 mod media_compression;
+mod private_threads;
 mod request_trace;
 mod route_timing;
 mod safety;
@@ -216,8 +217,8 @@ mod version;
 mod viewable_message;
 mod voice;
 pub(crate) use bot_ui::use_call_control;
-pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 pub(crate) use invites::{invite_code_key, may_see_invite, sees_every_invite};
+pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
     voice_transcription, voice_transcripts, voice_tts, voice_webhook,
@@ -395,6 +396,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(read_states::routes())
         .merge(thread_care::routes())
         .merge(threads::routes())
+        .merge(private_threads::routes())
         .merge(bots::routes())
         .merge(app_commands::routes())
         .merge(bot_commands::routes())

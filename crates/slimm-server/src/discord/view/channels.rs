@@ -32,17 +32,9 @@ impl View {
         if is_private(channel) {
             return self.private_channel(channel).await;
         }
-        if channel.parent_message_id.is_some() {
+        if channel.is_thread() {
             return self.thread(channel).await;
         }
-        match self.private_thread(channel).await? {
-            Some((parent, thread)) if self.sees(parent).await? => Ok(thread),
-            _ => self.plain(channel).await,
-        }
-    }
-
-    /// A channel as such, one that bots take for a private thread too.
-    pub(super) async fn plain(&self, channel: &Channel) -> anyhow::Result<WireChannel> {
         let voice = channel.kind == VOICE_CHANNEL_KIND;
         let parent = match channel.category_id {
             Some(category) => Some(self.ids().out(Kind::Channel, category.0).await?),
@@ -152,8 +144,8 @@ impl View {
     /// The categories this bot is shown: each that holds a channel it sees, and, while it may
     /// manage channels, each whose own rows let it look in, as natively.
     pub(crate) async fn categories(&self) -> anyhow::Result<Vec<ChannelCategory>> {
-        let held = self.visible().await?.iter();
-        let held = held.filter_map(|(c, _)| c.category_id).collect();
+        let held = self.server_channels().await?;
+        let held = held.filter_map(|channel| channel.category_id).collect();
         let shown = self.with_managed(held).await?;
         let all = self.store().list_categories().await?;
         Ok(all.into_iter().filter(|c| shown.contains(&c.id)).collect())
@@ -194,10 +186,7 @@ impl View {
             all.push(self.category(&category).await?);
         }
         for channel in self.server_channels().await? {
-            let shown = self.channel(channel).await?;
-            if !shown.is_thread() {
-                all.push(shown);
-            }
+            all.push(self.channel(channel).await?);
         }
         Ok(all)
     }
@@ -205,6 +194,6 @@ impl View {
     /// The channels this bot sees, without categories, threads and private conversations.
     pub(crate) async fn server_channels(&self) -> anyhow::Result<impl Iterator<Item = &Channel>> {
         let all = self.visible().await?.iter().map(|(channel, _)| channel);
-        Ok(all.filter(|one| !is_private(one) && one.parent_message_id.is_none()))
+        Ok(all.filter(|one| !is_private(one) && !one.is_thread()))
     }
 }

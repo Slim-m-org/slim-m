@@ -227,12 +227,14 @@ async fn reorder(caller: Caller, At(guild): At<Snowflake>, request: Request) -> 
 mod tests {
     use super::*;
 
+    type Asked = (char, Option<i64>, Option<Option<ChannelCategoryId>>);
+
     fn home(n: u128) -> Option<ChannelCategoryId> {
         Some(ChannelCategoryId(uuid::Uuid::from_u128(n)))
     }
 
     /// Text channels are small letters and voice channels large ones, `ab` and `VW` in one category.
-    fn after(moves: &[(char, Option<i64>, Option<Option<ChannelCategoryId>>)]) -> Vec<String> {
+    fn after(moves: &[Asked]) -> Vec<String> {
         let row = |(at, id): (usize, char), parent| Row {
             id,
             parent,

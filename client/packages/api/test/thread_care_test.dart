@@ -37,6 +37,25 @@ void main() {
     expect(jsonDecode(asked.single.body), {'locked': true});
   });
 
+  test('a private thread is started under its channel', () async {
+    final made = await answering(200, {
+      'id': 'thread-1',
+      'name': 'Ticket',
+      'kind': 'text',
+      'created_at': 5,
+      'private_under': 'channel-1',
+    }).createPrivateThread('channel-1', id: 'thread-1', name: 'Ticket');
+    expect(made.privateUnder, 'channel-1');
+    expect(made.isThread, isFalse);
+    expect(asked.single.url.path, '/channels/channel-1/private-threads');
+    expect(jsonDecode(asked.single.body), {
+      'id': 'thread-1',
+      'name': 'Ticket',
+      'slow_mode_seconds': 0,
+      'invitable': true,
+    });
+  });
+
   test('people are listed, added and taken out by their id', () async {
     final listed = await answering(200, [
       {'user_id': 'user-2', 'joined_at': 5},

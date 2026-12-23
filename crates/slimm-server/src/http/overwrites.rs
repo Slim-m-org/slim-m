@@ -219,8 +219,11 @@ pub(super) async fn require_writable_here(
 ) -> Result<Permissions, ApiError> {
     let permissions = require_manage_roles_here(state, user_id, channel_id).await?;
     let channel = state.store.channel(channel_id).await?;
-    if channel.is_some_and(|c| c.room.is_room()) {
+    if channel.as_ref().is_some_and(|c| c.room.is_room()) {
         return Err(ApiError::Conflict("a temporary room follows its lobby"));
+    }
+    if channel.is_some_and(|c| c.private_under.is_some()) {
+        return Err(ApiError::Conflict("a private thread follows its channel"));
     }
     Ok(permissions)
 }

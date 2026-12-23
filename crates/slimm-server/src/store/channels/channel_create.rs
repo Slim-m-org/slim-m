@@ -279,6 +279,7 @@ pub(in crate::store) async fn insert_channel_in_tx(
         topic: None,
         position,
         parent_message_id: None,
+        private_under: None,
         // Whatever the caller filed it under; there is no default category (docs/decisions/0006).
         category_id,
         created_at: now,
@@ -328,7 +329,8 @@ where
                   user_limit AS "user_limit!: i64",
                   room_owner_id AS "room_owner_id: crate::ids::UserId",
                   room_lobby_id AS "room_lobby_id: ChannelId",
-                  room_locked AS "room_locked!: bool"
+                  room_locked AS "room_locked!: bool",
+                  private_under AS "private_under: ChannelId"
            FROM channels WHERE id = ?"#,
         id
     )

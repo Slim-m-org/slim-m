@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Who is in a thread, and threads only channel managers may write in (migration 0329).
 //!
-//! Neither changes who may see a thread: that stays the matter of the channel it hangs in.
+//! Neither changes who may see a thread of a message: that stays the matter of the channel it
+//! hangs in. A private thread is seen by its members (`private_threads`).
 
 use std::collections::HashSet;
 
@@ -92,18 +93,36 @@ impl Store {
         Ok(rows.fetch_all(&self.pool).await?)
     }
 
-    pub async fn join_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<()> {
-        sqlx::query(
+    /// The members of a private thread, which nobody is by writing alone: being one is what
+    /// shows it. One who lost sight of the channel above is out of it for as long.
+    pub async fn private_thread_members(
+        &self,
+        thread: ChannelId,
+    ) -> anyhow::Result<Vec<ThreadMember>> {
+        let rows = sqlx::query_as(
+            "SELECT user_id, joined_at FROM thread_members
+             WHERE channel_id = ? AND left_at IS NULL ORDER BY joined_at, user_id",
+        );
+        let mut members: Vec<ThreadMember> = rows.bind(thread).fetch_all(&self.pool).await?;
+        let all: Vec<UserId> = members.iter().map(|member| member.user_id).collect();
+        let seeing: HashSet<UserId> = self
+            .viewers_among(thread, &all)
+            .await?
+            .into_iter()
+            .collect();
+        members.retain(|member| seeing.contains(&member.user_id));
+        Ok(members)
+    }
+
+    /// Whether they were not in it by such a row before.
+    pub async fn join_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<bool> {
+        let done = sqlx::query(
             "INSERT INTO thread_members (channel_id, user_id, joined_at) VALUES (?, ?, ?)
              ON CONFLICT(channel_id, user_id) DO UPDATE SET
-                 joined_at = iif(left_at IS NULL, joined_at, excluded.joined_at), left_at = NULL",
-        )
-        .bind(thread)
-        .bind(user)
-        .bind(now_ms())
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+                 joined_at = excluded.joined_at, left_at = NULL WHERE left_at IS NOT NULL",
+        );
+        let done = done.bind(thread).bind(user).bind(now_ms());
+        Ok(done.execute(&self.pool).await?.rows_affected() > 0)
     }
 
     pub async fn leave_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<()> {

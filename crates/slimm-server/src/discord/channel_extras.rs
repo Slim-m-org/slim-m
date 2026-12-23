@@ -27,17 +27,14 @@ pub(crate) struct ChannelExtras {
 }
 
 /// What a thread has there and not here. For one that hangs off a message this is kept under
-/// the message; a private one is a channel of its own that says here where it belongs.
+/// the message.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct ThreadExtra {
     /// Used only while the native name is still what this one became.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) name: Option<SentText>,
-    /// The channel a private thread belongs to.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) under: Option<Uuid>,
-    /// The bot that made it.
+    /// The bot that made it, for a public one: a private one knows natively.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) owner: Option<Uuid>,
     /// When it was put away. A message after that takes it out again.
@@ -45,8 +42,6 @@ pub(crate) struct ThreadExtra {
     pub(crate) archived_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rest_minutes: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) invitable: Option<bool>,
 }
 
 impl ChannelExtras {

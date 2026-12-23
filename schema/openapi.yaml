@@ -3189,6 +3189,65 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/private-threads:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    post:
+      operationId: createPrivateThread
+      tags: [channels]
+      summary: Start a private thread under a text channel.
+      description: >
+        A channel that only its members see, and whoever holds
+        MANAGE_CHANNELS in the channel it is under. Nobody may do more in it
+        than in that channel, it takes no overwrites, whoever loses sight of
+        that channel loses the thread, and it is deleted together with it. The
+        caller is its first member. Requires VIEW_CHANNEL, SEND_MESSAGES,
+        MANAGE_CHANNELS and MANAGE_ROLES in the channel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                  description: >
+                    A UUIDv7 of the caller's. Asking again with the same one
+                    answers the same thread.
+                name:
+                  type: string
+                  maxLength: 64
+                slow_mode_seconds:
+                  type: integer
+                  format: int64
+                  default: 0
+                invitable:
+                  type: boolean
+                  default: true
+                  description: Whether everybody in it may bring in others.
+      responses:
+        "200":
+          description: The thread, a channel with `private_under`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels/{channelId}/thread-lock:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
@@ -3200,7 +3259,8 @@ paths:
         A locked thread takes no message and no file but from those who hold
         MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
         gone from every permission answer about the thread. Requires that same
-        bit. Setting what is already set changes nothing.
+        bit. Setting what is already set changes nothing. A private thread
+        also takes `invitable` here.
       requestBody:
         required: true
         content:
@@ -3211,6 +3271,11 @@ paths:
               properties:
                 locked:
                   type: boolean
+                invitable:
+                  type: [boolean, "null"]
+                  description: >
+                    Of a private thread only: whether everybody in it may
+                    bring in others. Left out or null, it stays as it is.
       responses:
         "204":
           description: The thread is as asked.
@@ -3236,7 +3301,8 @@ paths:
         The author of the message it hangs off, everybody who wrote in it and
         whoever was asked in, less those who left and did not write since.
         They are told of its replies. Being in a thread shows nobody what they
-        could not see already. Requires VIEW_CHANNEL.
+        could not see already. The people in a private thread are those it was
+        opened to, and who else writes in it is not. Requires VIEW_CHANNEL.
       responses:
         "200":
           description: The people in the thread, by when they joined it.
@@ -3272,7 +3338,9 @@ paths:
       description: >
         Joining needs VIEW_CHANNEL, bringing in somebody else SEND_MESSAGES as
         well. They have to see the thread already; one who does not answers
-        404 like one who is no member.
+        404 like one who is no member. For a private thread they have to see
+        the channel it is under, and one that is not `invitable` takes the
+        account that started it or MANAGE_CHANNELS.
       responses:
         "204":
           description: They are in the thread.
@@ -20870,9 +20938,19 @@ components:
         usable:
           type: boolean
           description: Whether the invite can be redeemed right now.
+        created_by:
+          type: [string, "null"]
+          format: uuid
+          description: The account that issued it, or null when it is gone.
         created_by_name:
           type: [string, "null"]
           description: Who issued it; null when they are gone, and on a just-created invite.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it was made for, which bots show with it. Null for
+            none, and for one the caller does not see.
         allow_trial:
           type: boolean
           description: >
@@ -22477,6 +22555,13 @@ components:
             message's own channel, resolved live rather than copied. A
             thread never appears in `listChannels`; reach one through
             `openThread`.
+        private_under:
+          type: string
+          format: uuid
+          description: >
+            Set only on a private thread: the channel it belongs to, which
+            whoever sees the thread sees too. Unlike a thread of a message it
+            is listed in `listChannels`.
         category_id:
           type: [string, "null"]
           format: uuid

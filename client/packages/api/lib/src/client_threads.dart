@@ -51,12 +51,44 @@ extension SlimmApiThreads on SlimmApi {
         .toList(growable: false);
   }
 
+  /// Starts a private thread under the text channel [channelId]: a channel
+  /// only its members see, with the caller as the first. Safe to repeat with
+  /// the same [id].
+  Future<Channel> createPrivateThread(
+    String channelId, {
+    required String id,
+    required String name,
+    int slowModeSeconds = 0,
+    bool invitable = true,
+  }) async {
+    final json = await send(
+      'POST',
+      '/channels/$channelId/private-threads',
+      body: {
+        'id': id,
+        'name': name,
+        'slow_mode_seconds': slowModeSeconds,
+        'invitable': invitable,
+      },
+    );
+    return Channel.fromJson(json as Map<String, dynamic>);
+  }
+
   /// Locks or unlocks the thread [channelId]: while locked, only holders of
-  /// MANAGE_CHANNELS write in it. Requires that bit.
-  Future<void> setThreadLock(String channelId, {required bool locked}) => send(
+  /// MANAGE_CHANNELS write in it. Requires that bit. [invitable] is for a
+  /// private thread: whether everybody in it may bring in others.
+  Future<void> setThreadLock(
+    String channelId, {
+    required bool locked,
+    bool? invitable,
+  }) =>
+      send(
         'PUT',
         '/channels/$channelId/thread-lock',
-        body: {'locked': locked},
+        body: {
+          'locked': locked,
+          if (invitable != null) 'invitable': invitable,
+        },
         expectNoContent: true,
       );
 

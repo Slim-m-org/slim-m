@@ -141,7 +141,7 @@ impl Session {
         Ok(Some(told))
     }
 
-    /// A thread is told of once, when its first message makes it.
+    /// A thread is told of once, when it is made.
     pub(super) async fn thread(
         &mut self,
         view: &View,
@@ -176,9 +176,6 @@ pub(super) async fn thread_people(
     let Some(channel) = view.store().channel(thread).await? else {
         return Ok(Vec::new());
     };
-    if !view.is_thread(&channel).await? {
-        return Ok(Vec::new());
-    }
     let people = view.thread_people(&channel).await?;
     let (mut came, mut left) = (Vec::new(), Vec::new());
     for user in added.iter().filter(is_told) {

@@ -491,17 +491,27 @@ async fn delete(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
 
+    let private = state.store.private_threads_under(channel_id).await?;
     match state.store.delete_channel(channel_id).await {
         Ok(deleted) => {
             super::module_rooms::end_channel(&state, channel_id);
             // Only a genuine delete is worth publishing; a retry changes nothing.
             if deleted {
+                // They went with it, and are told of first, while clients still know where they were.
+                for &channel_id in &private {
+                    super::module_rooms::end_channel(&state, channel_id);
+                    state.hub.publish(Event::ChannelDeleted { channel_id });
+                }
                 state.hub.publish(Event::ChannelDeleted { channel_id });
             }
             // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
             end_voice_room(&state, channel_id).await;
             if deleted {
                 forget_transcripts_in_background(&state, channel_id);
+                for thread in private {
+                    end_voice_room(&state, thread).await;
+                    forget_transcripts_in_background(&state, thread);
+                }
             }
             Ok(StatusCode::NO_CONTENT)
         }

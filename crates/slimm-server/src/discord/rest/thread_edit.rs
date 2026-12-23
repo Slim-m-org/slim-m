@@ -102,9 +102,7 @@ pub(super) async fn edit(
         let done = native.done(Method::PATCH, &path, Some(&body)).await;
         done.or_unknown(error::UNKNOWN_CHANNEL)?;
     }
-    if let Some(locked) = change.own.locked {
-        lock(caller, native, thread, locked).await?;
-    }
+    settings(caller, native, thread, change.own).await?;
     keep(caller, thread, change, &native_name).await?;
     // After everything is stored, for whoever is told of the thread reads it then.
     caller
@@ -134,9 +132,6 @@ async fn keep(
     if change.own.auto_archive_duration.is_some() {
         extra.rest_minutes = change.own.auto_archive_duration;
     }
-    if change.own.invitable.is_some() && thread.is_private() {
-        extra.invitable = change.own.invitable;
-    }
     let (store, kept) = (caller.view.store(), extras.write());
     store
         .set_discord_channel_extras(thread.key(), kept.as_deref())
@@ -144,29 +139,17 @@ async fn keep(
     Ok(())
 }
 
-/// A private thread is shut by its everyone role: whoever was let in by name was given the
-/// view only, so none of them writes any more.
-async fn lock(caller: &Caller, native: &Native, thread: &Thread, locked: bool) -> Answer<()> {
+/// `locked` and who may bring in others, which are one native change.
+async fn settings(caller: &Caller, native: &Native, thread: &Thread, own: &Wanted) -> Answer<()> {
     let id = thread.channel.id;
-    if !thread.is_private() {
-        let body = json!({"locked": locked});
-        let path = format!("/channels/{id}/thread-lock");
-        let done = native.done(Method::PUT, &path, Some(&body)).await;
-        return done.or_unknown(error::UNKNOWN_CHANNEL);
-    }
-    let store = caller.view.store();
-    let everyone = store.everyone_role_id().await?;
-    let rows = store.channel_overwrites(id).await?;
-    let held = rows.iter().find(|row| Some(row.target_id) == everyone);
-    let deny = held.map_or(Permissions::VIEW_CHANNEL, |row| row.deny);
-    let deny = match locked {
-        true => deny.union(Permissions::SEND_MESSAGES),
-        false => deny.remove(Permissions::SEND_MESSAGES),
+    let invitable = own.invitable.filter(|_| thread.is_private());
+    let locked = match own.locked {
+        Some(locked) => locked,
+        None if invitable.is_none() => return Ok(()),
+        None => caller.view.store().thread_is_locked(id).await?,
     };
-    let allow = held.map_or(0, |row| row.allow.bits());
-    let row = json!({"kind": "role", "id": everyone, "allow": allow, "deny": deny.bits()});
-    let body = json!({"overwrites": [row]});
-    let path = format!("/channels/{id}/overwrites");
+    let body = json!({"locked": locked, "invitable": invitable});
+    let path = format!("/channels/{id}/thread-lock");
     let done = native.done(Method::PUT, &path, Some(&body)).await;
     done.or_unknown(error::UNKNOWN_CHANNEL)
 }

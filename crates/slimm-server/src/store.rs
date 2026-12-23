@@ -128,6 +128,7 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_threads;
 mod safety;
 mod saved_messages;
 mod screen_stamps;
@@ -313,6 +314,7 @@ pub use polls::{
     NewPoll, Poll, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::PoolStats;
+pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;

@@ -118,6 +118,26 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Deleting what the person wrote needs Ban Members as well, for a kick too.
 - A kick ends the person's sessions and takes their roles. Their invites, their bots and their webhooks go on working, and they come back by signing in.
 
+## Private threads
+
+- A private thread is a channel with `private_under`, the channel it belongs to (migration 0331).
+  It has no overwrites and takes none.
+- Whoever is in it, or manages channels in that channel, has there exactly what they have in that channel, less what a lock takes. Everybody else has nothing.
+  So nobody gains a right through one, somebody who loses sight of the channel loses the thread, and nobody can be added who does not see the channel.
+- A trigger deletes it together with that channel. A kick ends the membership; somebody who comes back is not in it.
+- One function decides (`store/private_threads.rs`, `narrowed`), and every way of working out rights calls it. `tests/it_chat/private_threads.rs` compares them.
+
+**Open: what starting one takes.**
+On Discord it is Create Private Threads and Send Messages in Threads, and many ticket bots ask for nothing more.
+Today it takes Send Messages, Manage Channels and Manage Roles here (`NEEDED` in `http/private_threads.rs`), as for a private channel, until this is reviewed.
+
+Recommended: Send Messages alone for bots, and for people as before until the app has a place for private threads.
+
+- What the strict rule guards against is a room that hides from those who run the server, or that gives somebody more than they had. Neither can happen: managers of the channel see every thread under it, and it gives nobody a right they lack in the channel.
+- What is left is noise: a bot could start up to 500 in a channel, each a line in the channel list of those who are in it and of the managers. The write limit slows it, and a manager can take Send Messages from the bot.
+- A bot that starts one could then not rename it, because that takes Manage Channels natively. The account that started a thread (`private_threads.made_by`) has to be let past that check for the name alone in the same change.
+- The answer to `Create Private Threads` in the permissions a bot is shown has to follow the same rule, or libraries refuse before they ask.
+
 ## The link
 
 - Runs with the public bot or the owner's own bot, never a user token. No private messages.

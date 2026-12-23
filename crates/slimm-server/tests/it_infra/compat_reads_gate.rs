@@ -12,6 +12,10 @@ use crate::support::{code_only, rust_files_under};
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
     ("afk_channel", "an id, and shown only past `sees`"),
+    (
+        "afk_settings",
+        "minutes, and a channel shown only past `sees`",
+    ),
     ("authenticate_bot", "is the check who somebody is"),
     (
         "base_permissions",
@@ -81,7 +85,12 @@ const OPEN: &[(&str, &str)] = &[
         "set_discord_original",
         "the interaction the token was made for",
     ),
+    ("space_landing", "every member sees the server's page"),
     ("space_owner", "every member sees who owns the server"),
+    (
+        "space_welcome",
+        "whether, and a channel shown only past `sees`",
+    ),
     (
         "user_ids_for_usernames",
         "every member sees the member list",
@@ -155,22 +164,20 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("view/shown.rs", "is_mentioned", "read_message"),
     ("rest/caller.rs", "message", "sees"),
     ("rest/caller.rs", "thread_parent", "sees"),
-    ("rest/thread_edit.rs", "channel_overwrites", "allowed"),
+    ("rest/thread_edit.rs", "thread_is_locked", "allowed"),
     (
         "rest/thread_edit.rs",
         "set_discord_channel_extras",
         "allowed",
     ),
-    ("rest/thread_members.rs", "channel_overwrites", "at"),
     ("rest/threads.rs", "channel", "hangs_in"),
-    ("rest/threads.rs", "channel_overwrites", "hangs_in"),
     ("rest/threads.rs", "set_discord_channel_extras", "hangs_in"),
     ("view/threads.rs", "channel", "visible"),
-    ("view/threads.rs", "channel_overwrites", "visible"),
     ("view/threads.rs", "discord_channel_extras", "visible"),
     ("view/threads.rs", "live_threads_of", "visible"),
     ("view/threads.rs", "message", "visible"),
-    ("view/threads.rs", "newest_message_of", "visible"),
+    ("view/threads.rs", "private_thread", "visible"),
+    ("view/threads.rs", "private_thread_members", "visible"),
     ("view/threads.rs", "thread_is_locked", "visible"),
     ("view/threads.rs", "thread_members", "visible"),
     ("view/threads.rs", "thread_parent", "visible"),

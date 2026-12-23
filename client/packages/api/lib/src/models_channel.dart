@@ -19,6 +19,7 @@ class Channel {
     this.dmParticipantId,
     this.dmMemberIds = const [],
     this.parentMessageId,
+    this.privateUnder,
     this.categoryId,
     this.permissions,
     this.slowModeSeconds = 0,
@@ -80,6 +81,10 @@ class Channel {
   /// thread never appears in [SlimmApi.listChannels] - reach one through
   /// [SlimmApiThreads.openThread] or a message's own `threadChannelId`.
   final String? parentMessageId;
+
+  /// The channel this one is a private thread of. Only its members see it, and
+  /// unlike a thread of a message it is listed among the channels.
+  final String? privateUnder;
 
   /// The rail section this channel is filed under, or null for
   /// uncategorised - rendered as an implicit section above every named
@@ -175,6 +180,7 @@ class Channel {
         },
         position: json['position'] as int? ?? 0,
         parentMessageId: json['parent_message_id'] as String?,
+        privateUnder: json['private_under'] as String?,
         categoryId: json['category_id'] as String?,
         permissions: json['permissions'] as int?,
         slowModeSeconds: json['slow_mode_seconds'] as int? ?? 0,

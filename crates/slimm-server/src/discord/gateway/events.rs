@@ -160,6 +160,9 @@ impl Session {
             Event::VoiceParticipantLeft { user_id, .. } => {
                 people::voice(view, None, *user_id).await?
             }
+            Event::ChannelCreated(channel, _) if channel.is_thread() => {
+                self.thread(view, channel.id).await?
+            }
             Event::RoleChanged { role_id, change } => {
                 let created = matches!(change.as_deref(), Some(RoleChange::Created(_)));
                 places::role(view, *role_id, created).await?

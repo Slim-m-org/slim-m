@@ -2,8 +2,7 @@
 //! Starting threads and forum posts.
 //!
 //! A public thread hangs off a message, as natively; one started without a message gets one
-//! that says its name. A private thread has no native counterpart, so it is a channel of its
-//! own beside the one it belongs to, which only those see who are let in by name.
+//! that says its name. A private one is a native private thread, which only its members see.
 
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
@@ -28,9 +27,8 @@ use crate::discord::extras::SentText;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::Refusal;
 use crate::ids::{ChannelId, MessageId};
-use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{Channel, ChannelOverwrite};
+use crate::store::Channel;
 
 const NAME_MAX: usize = 100;
 const SLOW_MODE_MAX: i64 = 21_600;
@@ -67,7 +65,7 @@ impl Thread {
     }
 
     pub(super) fn is_private(&self) -> bool {
-        self.channel.parent_message_id.is_none()
+        self.channel.private_under.is_some()
     }
 
     /// Whose name the parts are kept under that only bots know.
@@ -307,42 +305,18 @@ fn draft_is_empty(body: &MessageBody, no_files: bool) -> bool {
     text.trim().is_empty() && no_embeds && no_components && no_files
 }
 
-/// A channel only its members see: nobody else is let in, whoever is denied something by name
-/// or by a role in the channel it belongs to is denied it here, and the bot is its first member.
 async fn private(
     caller: &Caller,
     under: &Channel,
     wanted: &Wanted,
     name: &str,
 ) -> Answer<ChannelId> {
-    let store = caller.view.store();
-    let everyone = store.everyone_role_id().await?;
-    let rows = store.channel_overwrites(under.id).await?;
-    let bot = caller.view.bot().0;
-    let mut first = vec![
-        json!({"kind": "role", "id": everyone, "allow": 0,
-            "deny": Permissions::VIEW_CHANNEL.bits()}),
-        json!({"kind": "member", "id": bot, "allow": own_rights(caller).await?.bits(), "deny": 0}),
-    ];
-    let denied = |row: &ChannelOverwrite| row.deny.remove(Permissions::VIEW_CHANNEL);
-    for row in rows {
-        let is_own = Some(row.target_id) == everyone || row.target_id == bot;
-        if !is_own && denied(&row) != Permissions::NONE {
-            let deny = denied(&row).bits();
-            first.push(json!({"kind": row.target_type, "id": row.target_id,
-                "allow": 0, "deny": deny}));
-        }
-    }
     let native_name = plain_name(name);
     let extras = ChannelExtras {
-        thread: Some(ThreadExtra {
-            under: Some(under.id.0),
-            invitable: Some(wanted.invitable.unwrap_or(true)),
-            ..wanted.extra(caller, name, &native_name)
-        }),
+        thread: Some(wanted.extra(caller, name, &native_name)),
         ..ChannelExtras::default()
     };
-    let id = ChannelId(Uuid::now_v7());
+    let (store, id) = (caller.view.store(), ChannelId(Uuid::now_v7()));
     let kept = extras.write();
     store
         .set_discord_channel_extras(id, kept.as_deref())
@@ -350,29 +324,17 @@ async fn private(
     let body = json!({
         "id": id.to_string(),
         "name": native_name,
-        "kind": "text",
-        "category_id": under.category_id.map(|id| id.to_string()),
         "slow_mode_seconds": wanted.rate_limit_per_user.unwrap_or(0),
-        "overwrites": first,
+        "invitable": wanted.invitable.unwrap_or(true),
     });
-    let made = caller
-        .native
-        .done(Method::POST, "/channels", Some(&body))
-        .await;
+    let path = format!("/channels/{}/private-threads", under.id);
+    let made = caller.native.done(Method::POST, &path, Some(&body)).await;
     if let Err(refusal) = made {
         store.set_discord_channel_extras(id, None).await?;
-        return Err(refusal.into());
+        return Err(match refusal.status {
+            StatusCode::CONFLICT => error::TOO_MANY_THREADS.into(),
+            _ => refusal.into(),
+        });
     }
     Ok(id)
-}
-
-/// Natively nobody gives themselves by name what not everybody has.
-async fn own_rights(caller: &Caller) -> Answer<Permissions> {
-    let roles = caller.view.roles().await?;
-    let everyone = roles.iter().find(|role| role.is_everyone);
-    let writes = everyone.is_some_and(|role| role.permissions.contains(Permissions::SEND_MESSAGES));
-    Ok(match writes {
-        true => Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES),
-        false => Permissions::VIEW_CHANNEL,
-    })
 }

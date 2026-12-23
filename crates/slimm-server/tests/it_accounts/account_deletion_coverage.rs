@@ -120,6 +120,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("channel_notification_prefs", "user_id", OnDelete::Purge),
     ("channels", "room_owner_id", OnDelete::Anonymize),
     ("thread_members", "user_id", OnDelete::Purge),
+    ("private_threads", "made_by", OnDelete::Anonymize),
     ("custom_emoji", "uploader_id", OnDelete::Anonymize),
     ("soundboard_clips", "uploader_id", OnDelete::Anonymize),
     ("screen_stamps", "sender_id", OnDelete::Keep(STAMP_ROW)),

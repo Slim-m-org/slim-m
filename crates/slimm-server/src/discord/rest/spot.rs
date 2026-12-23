@@ -26,7 +26,7 @@ impl Spot {
         let channel = caller.channel(id).await?;
         Ok(match channel.kind == DM_CHANNEL_KIND {
             true => Self::Private(channel),
-            false if caller.view.is_thread(&channel).await? => Self::Thread(channel),
+            false if channel.is_thread() => Self::Thread(channel),
             false => Self::Channel(channel),
         })
     }

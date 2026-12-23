@@ -19,7 +19,7 @@ const MOD_PER_MEMBER: &str = "moderation_audit_log row per member";
 const MOD_NOT_AUTHOR: &str = "moderation_audit_log row when the actor is not the author";
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
-const THREAD_PEOPLE: &str = "who is told of a thread's replies, which gives and takes no sight";
+const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
