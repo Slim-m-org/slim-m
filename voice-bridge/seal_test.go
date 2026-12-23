@@ -29,8 +29,10 @@ func TestAPacketOpensOnlyUnchangedAndWithItsOwnKey(t *testing.T) {
 		for i := range packet {
 			changed := bytes.Clone(packet)
 			changed[i] ^= 1
-			if _, err := seal.open(changed); err == nil {
-				t.Fatalf("%s: a change in byte %d went unnoticed", mode, i)
+			// The old mode does not protect sequence, time and number in the header.
+			unprotected := seal.lite && i >= 2 && i < rtpHeader
+			if _, err := seal.open(changed); (err == nil) != unprotected {
+				t.Fatalf("%s: a change in byte %d: %v", mode, i, err)
 			}
 		}
 		other, _ := newSeal(mode, bytes.Repeat([]byte{8}, 32))
@@ -40,8 +42,35 @@ func TestAPacketOpensOnlyUnchangedAndWithItsOwnKey(t *testing.T) {
 	}
 }
 
+func TestAnOldPacketWithAnExtensionIsOpened(t *testing.T) {
+	seal := sealFor(t, modeLite)
+	for sealed, want := range map[string]string{
+		"\xbe\xde\x00\x01\x10\xff\x00\x00opus": "opus",
+		"\xbe\xde\x00\x09opus":                 "",
+		"\xbe\xde":                             "",
+	} {
+		packet := seal.close(nil, Said{Payload: []byte(sealed)}, 5)
+		packet[0] |= 0x10
+		heard, err := seal.open(packet)
+		if string(heard.Payload) != want || (err == nil) != (want != "") {
+			t.Fatalf("%q opened as %q, %v", sealed, heard.Payload, err)
+		}
+	}
+}
+
+func TestTheOldModeIsTheLastResort(t *testing.T) {
+	if modes[len(modes)-1] != modeLite || len(modes) != 3 {
+		t.Fatal(modes)
+	}
+}
+
 func TestShortAndOddPacketsAreRefused(t *testing.T) {
-	seal := sealFor(t, modeAES)
+	for _, mode := range modes {
+		shortAndOdd(t, sealFor(t, mode))
+	}
+}
+
+func shortAndOdd(t *testing.T, seal *Seal) {
 	for size := range 80 {
 		for _, first := range []byte{0x80, 0x90, 0x8f, 0xbf, 0x00} {
 			packet := make([]byte, size)

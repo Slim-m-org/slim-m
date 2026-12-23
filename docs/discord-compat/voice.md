@@ -36,6 +36,13 @@ That is a rule of Discord's server. The version is chosen by the server in Sessi
 So the answer here is version 0. The transport encryption stays, as between a slim-m client and LiveKit.
 The sound is readable inside the bridge, as it already is inside LiveKit; v1 promises transport encryption only.
 
+### Bots from before the change of encryption
+
+JDA 4 and @discordjs/voice up to 0.17 know only the `xsalsa20_poly1305` modes that Discord ended on 2024-11-18, so bots such as JMusicBot 0.4.3 are silent on Discord until somebody updates them.
+The bridge still takes `xsalsa20_poly1305_lite`, listed last, so a library that knows a newer mode never picks it.
+The sound is sealed as well as with the others; what it does not protect is the packet's header, its sequence number, time and SSRC.
+Somebody between the bot and the bridge could therefore put packets in a wrong order, and no more than that: which bot a packet belongs to is decided by its key, and each number after the packet counts once.
+
 ## Where it runs: a process of its own
 
 `slimm-voice-bridge` is a small Go program in `voice-bridge/`, in its own container, off unless the operator turns it on.

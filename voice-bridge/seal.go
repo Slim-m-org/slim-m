@@ -15,6 +15,8 @@ import (
 const (
 	modeAES     = "aead_aes256_gcm_rtpsize"
 	modeXChaCha = "aead_xchacha20_poly1305_rtpsize"
+	// modeLite is what libraries from before late 2024 have. Discord itself no longer takes it.
+	modeLite = "xsalsa20_poly1305_lite"
 
 	rtpHeader = 12
 	// nonceTail is the counter that every packet carries behind its sealed part.
@@ -25,14 +27,18 @@ const (
 	receiverReport = 201
 )
 
-// modes is what a bot may choose from, the preferred one first.
-var modes = []string{modeAES, modeXChaCha}
+// modes is what a bot may choose from, the preferred one first. Libraries take the first that they
+// know, so the old one, which leaves a packet's header open to changes on the way, goes only to
+// those that have no other.
+var modes = []string{modeAES, modeXChaCha, modeLite}
 
 var errPacket = errors.New("not a sound packet of this call")
 
 // Seal opens and closes the packets of one call.
 type Seal struct {
 	aead cipher.AEAD
+	// lite packets have all that follows the fixed header sealed, an extension's own header too.
+	lite bool
 }
 
 func newSeal(mode string, key []byte) (*Seal, error) {
@@ -43,10 +49,12 @@ func newSeal(mode string, key []byte) (*Seal, error) {
 			return nil, err
 		}
 		aead, err := cipher.NewGCM(block)
-		return &Seal{aead}, err
+		return &Seal{aead: aead}, err
 	case modeXChaCha:
 		aead, err := chacha20poly1305.NewX(key)
-		return &Seal{aead}, err
+		return &Seal{aead: aead}, err
+	case modeLite:
+		return &Seal{aead: secretBox([32]byte(key)), lite: true}, nil
 	}
 	return nil, errors.New("unknown encryption mode")
 }
@@ -67,7 +75,7 @@ func (s *Seal) open(packet []byte) (Heard, error) {
 	}
 	head := rtpHeader + 4*int(packet[0]&0x0f)
 	extended := packet[0]&0x10 != 0
-	if extended {
+	if extended && !s.lite {
 		head += 4
 	}
 	end := len(packet) - nonceTail
@@ -82,7 +90,14 @@ func (s *Seal) open(packet []byte) (Heard, error) {
 		return none, errPacket
 	}
 	if extended {
-		skip := 4 * int(binary.BigEndian.Uint16(packet[head-2:]))
+		words := packet[head-2 : head]
+		if s.lite {
+			if len(plain) < 4 {
+				return none, errPacket
+			}
+			words, plain = plain[2:4], plain[4:]
+		}
+		skip := 4 * int(binary.BigEndian.Uint16(words))
 		if skip > len(plain) {
 			return none, errPacket
 		}
