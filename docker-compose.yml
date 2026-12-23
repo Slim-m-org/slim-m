@@ -159,9 +159,8 @@ services:
   voice-bridge:
     <<: *hardened
     profiles: ["voice-bridge"]
-    build:
-      context: .
-      dockerfile: docker/voice-bridge.Dockerfile
+    # The server's version, because the two speak one protocol.
+    image: ghcr.io/slim-m-org/slim-m-voice-bridge:${SLIMM_VERSION:-latest}
     restart: unless-stopped
     environment:
       # The bridge refuses to start with fewer than 32 characters. Not `:?`, which compose would check even with the profile off.

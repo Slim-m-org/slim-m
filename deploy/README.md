@@ -253,7 +253,7 @@ To turn it on:
 
 1. Generate a secret: `openssl rand -hex 32`. Put it in `.env` as `SLIMM_VOICE_BRIDGE_SECRET`.
 2. Set `SLIMM_VOICE_BRIDGE_URL=ws://voice-bridge-api:9500` and `SLIMM_VOICE_BRIDGE_LIVEKIT_URL=ws://livekit-api:7880` in `.env`.
-3. Add `voice-bridge` to `COMPOSE_PROFILES` and run `docker compose up -d`. The image is built from this checkout, which takes about a minute.
+3. Add `voice-bridge` to `COMPOSE_PROFILES` and run `docker compose up -d`.
 4. Open one more port:
 
 | From `.env` | Default | Carries |
@@ -980,7 +980,7 @@ A later release will refuse to start on it.
 
 ## Verifying the images
 
-Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
+Release images (`slim-m-server`, `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge` and `slim-m-supervisor`) are signed with cosign in keyless mode, so there is no key to download.
 The signature names the GitHub workflow that built the image, and that name includes the repository's owner.
 The project moved from `NC1107/slim-m` to `Slim-m-org/slim-m`, so an image signed before the move carries the old owner and one signed after carries the new one.
 Accept both:
@@ -988,11 +988,11 @@ Accept both:
 ```
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image)\.yml@refs/' \
+  --certificate-identity-regexp '^https://github\.com/(NC1107|Slim-m-org)/slim-m/\.github/workflows/(release|web-image|backup-image|voice-bridge-image)\.yml@refs/' \
   ghcr.io/slim-m-org/slim-m-server:<version>
 ```
 
-Swap in `slim-m-web`, `slim-m-backup` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
+Swap in `slim-m-web`, `slim-m-backup`, `slim-m-voice-bridge` or `slim-m-supervisor` for the other images, and `ghcr.io/nc1107/...` for an image published before the move.
 The continuous `main` and `latest` tags of `slim-m-server` are not signed; only release versions are.
 
 ## Files
