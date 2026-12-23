@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'hover_reveal.dart';
+import 'keyboard_focus_within.dart';
 
 /// How close to the bottom edge a pointer must come to reveal a collapsed dock.
 const dockRevealZone = 56.0;
@@ -52,7 +53,7 @@ class _DockCollapseState extends State<DockCollapse> {
   bool _pinned = false;
   bool _hovering = false;
   int _popupPins = 0;
-  bool _focusWithin = false;
+  late final KeyboardFocusWithin _keyboard;
   bool _pressed = false;
 
   /// Folded by hand: [DockCollapse.awake] no longer brings it up, the handle and the edge still do.
@@ -70,8 +71,14 @@ class _DockCollapseState extends State<DockCollapse> {
       _hovering ||
       _popupPins > 0 ||
       _pressed ||
-      _focusWithin ||
+      _keyboard.holds ||
       (widget.awake && !_folded);
+
+  @override
+  void initState() {
+    super.initState();
+    _keyboard = KeyboardFocusWithin(() => setState(() {}));
+  }
 
   @override
   void didUpdateWidget(covariant DockCollapse oldWidget) {
@@ -80,7 +87,7 @@ class _DockCollapseState extends State<DockCollapse> {
       _hideTimer?.cancel();
       _pinned = false;
       _hovering = false;
-      _focusWithin = false;
+      _keyboard.reset();
       _pressed = false;
       _folded = false;
     }
@@ -96,6 +103,7 @@ class _DockCollapseState extends State<DockCollapse> {
   void dispose() {
     _hideTimer?.cancel();
     _graceTimer?.cancel();
+    _keyboard.dispose();
     // A popup that goes with the dock can no longer reach the view through it.
     final outer = _outer;
     final held = _popupPins;
@@ -141,23 +149,15 @@ class _DockCollapseState extends State<DockCollapse> {
     if (_pressed != down) setState(() => _pressed = down);
   }
 
-  // Focus a mouse press left behind does not count, or a clicked slider would hold the dock open for good.
-  void _onFocusChange(bool focused) {
-    final visible =
-        focused &&
-        !_hovering &&
-        !_pressed &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    if (_focusWithin != visible) setState(() => _focusWithin = visible);
-  }
-
   void _toggle() {
     _hideTimer?.cancel();
+    final show = !_revealed || _justHovered;
     setState(() {
-      _pinned = !_revealed || _justHovered;
-      _folded = !_pinned;
+      // With the view driving it, showing only unfolds: a pin would keep it over the picture for good.
+      _pinned = show && !widget.awake;
+      _folded = !show;
       _hovering = false;
-      _focusWithin = false;
+      _keyboard.reset();
       _justHovered = false;
     });
   }
@@ -174,7 +174,9 @@ class _DockCollapseState extends State<DockCollapse> {
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            onFocusChange: _onFocusChange,
+            // A press's focus does not count, or a clicked slider would hold the dock open for good.
+            onFocusChange: (focused) =>
+                _keyboard.changed(focused, byPointer: _hovering || _pressed),
             child: Listener(
               onPointerDown: (_) => _press(true),
               onPointerUp: (_) => _press(false),
