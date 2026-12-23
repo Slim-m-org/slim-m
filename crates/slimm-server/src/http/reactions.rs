@@ -90,8 +90,9 @@ async fn add(
     if !super::reaction_emoji::is_reaction(&emoji) {
         return Err(ApiError::BadRequest("that is not a usable emoji"));
     }
-    super::reaction_emoji::require_known_shortcode(&state, &emoji).await?;
     let emoji = canonical(&emoji).into_owned();
+    let on = (emoji.as_str(), Some(message_id));
+    super::bot_emoji::require_usable(&state, ctx.user_id, on).await?;
 
     let added = match state
         .store

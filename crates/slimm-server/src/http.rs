@@ -31,7 +31,9 @@ mod attachment_uploads;
 mod attachment_voice;
 mod attachments;
 mod auth;
+mod bot_announce;
 mod bot_commands;
+pub(crate) mod bot_emoji;
 mod bot_ui;
 mod bots;
 pub mod build_id;
@@ -402,6 +404,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(thread_care::routes())
         .merge(threads::routes())
         .merge(bots::routes())
+        .merge(bot_announce::routes())
         .merge(app_commands::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())

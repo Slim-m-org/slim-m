@@ -12711,6 +12711,46 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /bots/{botId}/announce:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: announceSpaceToBot
+      tags: [bots]
+      summary: Tell a bot once more that it was added to the Space.
+      description: >-
+        For a bot written for Discord that sets a server up only when it is added while it runs.
+        Its open connections to the Discord-compatible API are told that it left the server and
+        then that it joined it. Nothing changes in the Space.
+        Needs MANAGE_SERVER and a person, and works three times in a row for one bot, then once
+        every 20 minutes. Recorded in the admin audit log as `bot.announce`.
+      responses:
+        "204":
+          description: The bot was told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            `code` `bot_not_connected`: the bot has no connection to the Discord-compatible API.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /bots/{botId}/prefix:
     parameters:
       - name: botId
@@ -17037,6 +17077,22 @@ components:
         created_at:
           type: integer
           format: int64
+        bot:
+          type: object
+          description: >-
+            Set on an emoji that only one bot writes with. Draw it where text or
+            a reaction names it, and offer it to nobody. `DELETE /emoji/{id}`
+            removes it like any other; only the bot renames it.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              description: The bot's user id.
+            name:
+              type: string
+              description: >-
+                What the bot calls it. The emoji's own `name` is made by the
+                server, and is what text and reactions hold.
         same_image_as:
           type: string
           description: >-

@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use super::events::{Outcome, Translator};
 use super::leftovers::{Ended, Lately, asked};
 use super::line::{Line, Out};
-use super::members;
+use super::{members, ready};
 use crate::discord::Discord;
 use crate::discord::fault::Fault;
 use crate::discord::native::Native;
@@ -49,6 +49,8 @@ pub(super) struct Terms {
     pub(super) has_guild: bool,
     /// Whether it is the part private messages go to.
     pub(super) has_dms: bool,
+    /// With more members than this it is told of a part and asks for the rest.
+    pub(super) large: usize,
     pub(super) origin: Origin,
 }
 
@@ -67,7 +69,7 @@ pub(super) struct Session {
     pub(super) translator: Translator,
     line: Line,
     pub(super) lately: Lately,
-    _listening: Listening,
+    listening: Listening,
 }
 
 /// The next audit line, or never for a bot that did not ask for them.
@@ -89,7 +91,7 @@ impl Session {
         let bots = discord.app.hub.listening_bots();
         let listening = bots.listen(bot, terms.has_guild, terms.has_dms);
         Self {
-            _listening: listening,
+            listening,
             translator: Translator::default(),
             line: Line::new(share),
             lately: Lately::default(),
@@ -259,6 +261,12 @@ impl Session {
                     self.discord.sessions.give_back_start(bot);
                     return Some(Out::Restart);
                 }
+                () = self.listening.announced() => {
+                    if let Err(error) = self.announce().await {
+                        tracing::warn!(%error, "a bot was not told of the server once more");
+                    }
+                    continue;
+                }
                 line = next_line(&mut audit) => {
                     if let Some(line) = line
                         && let Err(error) = self.tell_audit(line).await
@@ -295,8 +303,15 @@ impl Session {
         }
     }
 
+    /// The server goes and comes, as if the bot had just been added to it.
+    async fn announce(&mut self) -> anyhow::Result<()> {
+        self.tell_left().await?;
+        ready::tell_server(self).await
+    }
+
     pub(super) async fn tell_left(&mut self) -> anyhow::Result<()> {
-        let guild = json!({"id": self.view().guild_id().await?, "unavailable": false});
+        // With `unavailable` a library takes it for an outage and says nothing to the bot.
+        let guild = json!({"id": self.view().guild_id().await?});
         self.tell("GUILD_DELETE", guild, false)
     }
 

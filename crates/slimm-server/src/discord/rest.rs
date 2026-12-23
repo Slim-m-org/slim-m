@@ -19,12 +19,14 @@ use crate::http::load_limits::{
     BODY_READ_TIMEOUT, INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_inflight,
 };
 
+mod app_emoji;
 mod application;
 mod audit_log;
 mod bans;
 mod caller;
 mod channel_edit;
 mod channel_order;
+mod channel_rights;
 mod channels;
 mod commands;
 mod emoji;
@@ -65,11 +67,13 @@ const TIMEOUT: Duration = Duration::from_secs(600);
 
 fn area() -> Router<Discord> {
     Router::new()
+        .merge(app_emoji::routes())
         .merge(application::routes())
         .merge(audit_log::routes())
         .merge(bans::routes())
         .merge(channel_edit::routes())
         .merge(channel_order::routes())
+        .merge(channel_rights::routes())
         .merge(channels::routes())
         .merge(commands::routes())
         .merge(emoji::routes())

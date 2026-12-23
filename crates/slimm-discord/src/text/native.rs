@@ -79,11 +79,10 @@ pub fn to_discord(text: &str, names: &DiscordNames) -> String {
                 .get(&name.to_lowercase())
                 .map(|id| format!("<@&{id}>")),
             NativeToken::Channel(id) => names.channels.get(id).map(|id| format!("<#{id}>")),
-            NativeToken::Emoji(name) => {
-                names.emoji.get(&name.to_lowercase()).map(|(id, animated)| {
-                    format!("<{}:{name}:{id}>", if *animated { "a" } else { "" })
-                })
-            }
+            NativeToken::Emoji(name) => names.emoji.get(&name.to_lowercase()).map(|emoji| {
+                let a = if emoji.animated { "a" } else { "" };
+                format!("<{a}:{}:{}>", emoji.name, emoji.id)
+            }),
         };
         let Some(written) = written else { continue };
         out.push_str(&text[copied..range.start]);
@@ -98,28 +97,34 @@ pub fn to_discord(text: &str, names: &DiscordNames) -> String {
 mod tests {
     use super::*;
     use crate::ids::Snowflake;
+    use crate::text::NamedEmoji;
 
     const CHANNEL: &str = "01900000-0000-7000-8000-000000000001";
+
+    fn emoji(native: &str, name: &str, id: u64) -> (String, NamedEmoji) {
+        let emoji = NamedEmoji {
+            id: Snowflake(id),
+            name: name.to_owned(),
+            animated: native != name,
+        };
+        (native.to_owned(), emoji)
+    }
 
     fn names() -> DiscordNames {
         DiscordNames {
             users: [("bob".to_owned(), Snowflake(1))].into(),
             roles: [("core team".to_owned(), Snowflake(2))].into(),
             channels: [(CHANNEL.to_owned(), Snowflake(3))].into(),
-            emoji: [
-                ("blob".to_owned(), (Snowflake(4), false)),
-                ("wave".to_owned(), (Snowflake(5), true)),
-            ]
-            .into(),
+            emoji: [emoji("blob", "blob", 4), emoji("wave_9f", "Wave", 5)].into(),
         }
     }
 
     #[test]
     fn names_become_ids() {
-        let text = format!("hi @Bob, @[Core Team] in <#{CHANNEL}> :blob: :wave:");
+        let text = format!("hi @Bob, @[Core Team] in <#{CHANNEL}> :blob: :wave_9f:");
         assert_eq!(
             to_discord(&text, &names()),
-            "hi <@1>, <@&2> in <#3> <:blob:4> <a:wave:5>"
+            "hi <@1>, <@&2> in <#3> <:blob:4> <a:Wave:5>"
         );
         assert_eq!(to_discord("thanks @bob.", &names()), "thanks <@1>.");
     }
@@ -148,6 +153,7 @@ mod tests {
             users: [(Snowflake(1), "bob".to_owned())].into(),
             roles: [(Snowflake(2), "Core Team".to_owned())].into(),
             channels: [(Snowflake(3), CHANNEL.to_owned())].into(),
+            emoji: [(Snowflake(4), "blob".to_owned())].into(),
         };
         let sent = "<@1> \u{65e5} <@&2> <#3> <:blob:4>";
         assert_eq!(

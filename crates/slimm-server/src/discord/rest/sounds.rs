@@ -74,7 +74,7 @@ impl Asked {
         if asked.id.is_none() && asked.name.is_none() {
             return Ok(Some(None));
         }
-        let known = caller.view.emoji_names().await?;
+        let known = caller.view.usable_emoji().await?;
         let found = native_reaction(&asked, &known).or_unknown(error::UNKNOWN_EMOJI)?;
         Ok(Some(Some(found)))
     }

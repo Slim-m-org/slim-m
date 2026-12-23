@@ -24,25 +24,25 @@ pub fn still(name: &str) -> Value {
     asked(name, "png", &small_png())
 }
 
-fn shelf(world: &World) -> String {
+pub fn shelf(world: &World) -> String {
     format!("/guilds/{}/emojis", world.guild)
 }
 
-fn own_shelf(world: &World) -> String {
+pub fn own_shelf(world: &World) -> String {
     format!("/applications/{}/emojis", world.bot_id)
 }
 
-fn at(shelf: &str, emoji: &Value) -> String {
+pub fn at(shelf: &str, emoji: &Value) -> String {
     format!("{shelf}/{}", emoji["id"].as_str().unwrap())
 }
 
-fn names(emoji: &Value) -> Vec<&str> {
+pub fn names(emoji: &Value) -> Vec<&str> {
     let all = emoji.as_array().unwrap().iter();
     all.map(|one| one["name"].as_str().unwrap()).collect()
 }
 
 /// An emoji a person added in the app.
-async fn native_emoji(world: &World, name: &str) {
+pub async fn native_emoji(world: &World, name: &str) {
     let image = json!({"name": name, "data": STANDARD.encode(animated_gif())});
     let body = json!({"images": [image]});
     let token = &world.app.admin.token;
@@ -154,11 +154,9 @@ async fn a_bot_without_the_right_changes_no_emoji() {
     native_emoji(&world, "party").await;
     let all = world.get(&shelf(&world)).await;
     let path = at(&shelf(&world), &all[0]);
-    for shelf in [shelf(&world), own_shelf(&world)] {
-        world
-            .refused(("POST", &shelf), still("blob"), 403, 50013)
-            .await;
-    }
+    world
+        .refused(("POST", &shelf(&world)), still("blob"), 403, 50013)
+        .await;
     for body in [json!({"name": "feast"}), json!({"roles": []})] {
         world.refused(("PATCH", &path), body, 403, 50013).await;
     }
@@ -195,41 +193,10 @@ async fn a_refusal_names_the_field_it_is_about() {
     assert!(said["errors"]["name"].is_object(), "{said}");
 }
 
-#[tokio::test]
-async fn an_applications_emoji_are_those_its_own_bot_added() {
-    let world = World::with("emoji-app", MANAGES).await;
-    native_emoji(&world, "party").await;
-    let own = own_shelf(&world);
-    assert_eq!(world.get(&own).await, json!({"items": []}));
-    let made = world.ok("POST", &own, still("blob")).await;
-    assert_eq!(world.get(&own).await, json!({"items": [made]}));
-    let everybodys = world.get(&shelf(&world)).await;
-    assert_eq!(names(&everybodys), ["party", "blob"]);
-
-    let path = at(&own, &made);
-    world.ok("PATCH", &path, json!({"name": "drop"})).await;
-    assert_eq!(world.get(&path).await["name"], "drop");
-    let others = at(&own, &everybodys[0]);
-    for method in ["GET", "PATCH", "DELETE"] {
-        let body = json!({"name": "mine"});
-        world.refused((method, &others), body, 404, 10014).await;
-    }
-    world.ok("DELETE", &path, Value::Null).await;
-    assert_eq!(world.get(&own).await, json!({"items": []}));
-
-    let foreign = format!("/applications/{}/emojis", world.member_number());
-    world
-        .refused(("GET", &foreign), Value::Null, 404, 10002)
-        .await;
-    world
-        .refused(("POST", &foreign), still("blob"), 404, 10002)
-        .await;
-}
-
 /// A bot puts up its whole set when it starts.
 #[tokio::test]
 async fn emoji_have_a_budget_of_their_own() {
-    let (world, limiter, key) = limited_with("emoji-budget", MANAGES).await;
+    let (world, limiter, key) = limited_with("emoji-budget", PLAIN).await;
     leave(&limiter, Class::Upload, &key, 0.0);
     let own = own_shelf(&world);
     leave(&limiter, Class::BotEmoji, &key, 1.0);
@@ -238,7 +205,8 @@ async fn emoji_have_a_budget_of_their_own() {
     assert_eq!(late.status, 429);
     leave(&limiter, Class::BotEmoji, &key, 2.0);
     let large = asked("large", "png", &vec![0; 1024 * 1024 + 1]);
-    assert_eq!(world.call("POST", &own, large).await.status, 413);
+    let said = world.refused(("POST", &own), large, 400, 50035).await;
+    assert!(said["errors"]["image"].is_object(), "{said}");
     let path = at(&own, &world.get(&own).await["items"][0]);
     assert!(
         world
@@ -248,4 +216,18 @@ async fn emoji_have_a_budget_of_their_own() {
             == 200
     );
     assert_eq!(world.get(&own).await["items"].as_array().unwrap().len(), 1);
+}
+
+/// Its address is a third longer than the picture itself.
+#[tokio::test]
+async fn a_picture_of_the_largest_size_fits() {
+    let world = World::with("emoji-heavy", MANAGES).await;
+    let mut heavy = small_png();
+    heavy.resize(1024 * 1024, 0);
+    for shelf in [own_shelf(&world), shelf(&world)] {
+        let made = world
+            .call("POST", &shelf, asked("heavy", "png", &heavy))
+            .await;
+        assert!(made.status.is_success(), "{shelf} {}", made.body);
+    }
 }

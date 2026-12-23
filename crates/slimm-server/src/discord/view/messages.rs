@@ -14,12 +14,13 @@ use slimm_discord::message::{
     Message as WireMessage, Reference, TYPE_CHAT_INPUT_COMMAND, TYPE_CONTEXT_MENU_COMMAND,
     TYPE_DEFAULT, TYPE_REPLY,
 };
-use slimm_discord::text::{DiscordNames, NativeToken, scan_native, to_discord};
+use slimm_discord::text::{DiscordNames, NamedEmoji, NativeToken, scan_native, to_discord};
 use slimm_discord::time::{iso, iso_opt};
 use slimm_discord::user::User;
 use uuid::Uuid;
 
 use super::View;
+use super::emoji::shown_name;
 use super::people::deleted_user;
 use crate::discord::cdn;
 use crate::discord::extras::{Extras, InteractionExtra, WebhookExtra};
@@ -182,7 +183,11 @@ impl View {
         }
         if emoji {
             for emoji in self.custom_emoji().await? {
-                let known = (self.emoji_id(emoji).await?, emoji.animated);
+                let known = NamedEmoji {
+                    id: self.emoji_id(emoji).await?,
+                    name: shown_name(emoji).to_owned(),
+                    animated: emoji.animated,
+                };
                 names.emoji.insert(emoji.name.to_lowercase(), known);
             }
         }

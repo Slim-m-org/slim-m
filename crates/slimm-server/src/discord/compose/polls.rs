@@ -50,7 +50,7 @@ pub(super) async fn poll(view: &View, asked: PollRequest) -> Answer<NewPoll> {
     check(&asked, &mut wrong);
     wrong.done()?;
     let known = match asked.answers.iter().any(|a| a.poll_media.emoji.is_some()) {
-        true => view.emoji_names().await?,
+        true => view.usable_emoji().await?,
         false => Vec::new(),
     };
     let mut options = Vec::with_capacity(asked.answers.len());

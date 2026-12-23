@@ -22,7 +22,7 @@ async fn a_bot_that_leaves_is_told_so_and_its_token_ends() {
     let reply = world.call("DELETE", &path, Value::Null).await;
     assert_eq!(reply.status.as_u16(), 204);
     let told = live.next("GUILD_DELETE").await;
-    assert_eq!(told, json!({"id": world.guild, "unavailable": false}));
+    assert_eq!(told, json!({"id": world.guild}));
     let after = world.call("GET", "/users/@me", Value::Null).await;
     assert_eq!(after.status.as_u16(), 401);
 

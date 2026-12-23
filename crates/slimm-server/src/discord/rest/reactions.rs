@@ -45,7 +45,7 @@ type Place = (Snowflake, Snowflake, String);
 
 /// An emoji of an address, as it is stored here.
 async fn native_name(caller: &Caller, emoji: &str) -> Answer<String> {
-    let known = caller.view.emoji_names().await?;
+    let known = caller.view.every_emoji().await?;
     let emoji = native_reaction(&PartialEmoji::parse_path(emoji), &known);
     emoji.or_unknown(error::UNKNOWN_EMOJI)
 }

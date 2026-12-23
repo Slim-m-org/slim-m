@@ -69,7 +69,7 @@ async fn preview(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<Value>> {
     })))
 }
 
-fn rights(bits: u64) -> Json<Value> {
+pub(super) fn rights(bits: u64) -> Json<Value> {
     Json(json!({"permissions": bits.to_string()}))
 }
 

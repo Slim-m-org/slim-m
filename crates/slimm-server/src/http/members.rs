@@ -187,6 +187,11 @@ pub(in crate::http) async fn announce_member_gone(state: &AppState, target: User
         user_id: target,
         deleted,
     });
+    // A deleted account no longer says whether it was a bot, and is rare enough to tell anyway.
+    match deleted {
+        true => super::bot_emoji::tell(state),
+        false => super::bot_emoji::removed(state, &[target]).await,
+    }
     evict_from_voice(state, target).await;
 }
 

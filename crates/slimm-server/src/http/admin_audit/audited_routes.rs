@@ -127,6 +127,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         "bot.prefix",
         Some("bot_id"),
     ),
+    route(
+        Method::POST,
+        "/bots/{bot_id}/announce",
+        "bot.announce",
+        Some("bot_id"),
+    ),
     route(Method::POST, "/channels", "channel.create", None),
     route(Method::PUT, "/channels/order", "channel.reorder", None),
     route(

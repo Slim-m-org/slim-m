@@ -169,7 +169,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
         Event::CategoryChanged,
         Event::SpaceSettingsChanged,
         Event::SpaceThemesChanged,
-        Event::EmojiChanged,
+        Event::EmojiChanged { in_space: true },
         Event::OverwriteChanged {
             channel_id: channel,
             previously_visible_to: Default::default(),

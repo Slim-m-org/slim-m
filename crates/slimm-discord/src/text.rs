@@ -27,6 +27,8 @@ pub struct NativeNames {
     pub roles: HashMap<Snowflake, String>,
     /// The channel's UUID, as slim-m writes it between `<#` and `>`.
     pub channels: HashMap<Snowflake, String>,
+    /// Those the writer may use, as text here holds them.
+    pub emoji: HashMap<Snowflake, String>,
 }
 
 /// What our names are called on Discord. Names are looked up in lower case.
@@ -35,7 +37,15 @@ pub struct DiscordNames {
     pub users: HashMap<String, Snowflake>,
     pub roles: HashMap<String, Snowflake>,
     pub channels: HashMap<String, Snowflake>,
-    pub emoji: HashMap<String, (Snowflake, bool)>,
+    pub emoji: HashMap<String, NamedEmoji>,
+}
+
+/// A custom emoji, with the name Discord's side knows it by.
+#[derive(Debug, Clone)]
+pub struct NamedEmoji {
+    pub id: Snowflake,
+    pub name: String,
+    pub animated: bool,
 }
 
 /// Whom a bot's message may ping. Absent fields allow everything, as on Discord.

@@ -3,27 +3,47 @@
 //!
 //! Presence cannot say it: a bot's native socket has no frame for a command, and a session
 //! whose connection just broke still keeps what happens for the bot that comes back to it.
+//! The same list carries the wish that a bot be told of the server once more.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use tokio::sync::watch;
 
 use crate::ids::UserId;
 
 /// How many sessions of one bot hear of the server, and how many of private messages.
 type Ears = [usize; 2];
 
+#[derive(Default)]
+struct Heard {
+    ears: Ears,
+    /// Rises when the bot is to be told of the server once more.
+    announced: watch::Sender<u64>,
+}
+
 #[derive(Clone, Default)]
-pub struct ListeningBots(Arc<Mutex<HashMap<UserId, Ears>>>);
+pub struct ListeningBots(Arc<Mutex<HashMap<UserId, Heard>>>);
 
 /// One session that listens; dropping it takes the session off the list.
 pub struct Listening {
     bots: ListeningBots,
     bot: UserId,
     ears: Ears,
+    announced: watch::Receiver<u64>,
+}
+
+impl Listening {
+    /// Returns when the bot is to be told of the server once more.
+    pub async fn announced(&mut self) {
+        if self.announced.changed().await.is_err() {
+            std::future::pending().await
+        }
+    }
 }
 
 impl ListeningBots {
-    fn all(&self) -> MutexGuard<'_, HashMap<UserId, Ears>> {
+    fn all(&self) -> MutexGuard<'_, HashMap<UserId, Heard>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -32,22 +52,35 @@ impl ListeningBots {
         let ears = [usize::from(to_server), usize::from(to_private)];
         let mut all = self.all();
         let known = all.entry(bot).or_default();
-        for (known, more) in known.iter_mut().zip(ears) {
+        for (known, more) in known.ears.iter_mut().zip(ears) {
             *known += more;
         }
+        let announced = known.announced.subscribe();
         drop(all);
         Listening {
             bots: self.clone(),
             bot,
             ears,
+            announced,
         }
+    }
+
+    /// Has the sessions of `bot` that hear of the server tell it of the server once more. `false`
+    /// when there is none.
+    pub fn announce(&self, bot: UserId) -> bool {
+        let all = self.all();
+        let heard = all.get(&bot).filter(|heard| heard.ears[0] > 0);
+        heard.is_some_and(|heard| {
+            heard.announced.send_modify(|times| *times += 1);
+            true
+        })
     }
 
     /// Whether some session of `bot` hears of a command given in such a place.
     pub fn hears(&self, bot: UserId, is_private: bool) -> bool {
         let all = self.all();
         all.get(&bot)
-            .is_some_and(|ears| ears[usize::from(is_private)] > 0)
+            .is_some_and(|heard| heard.ears[usize::from(is_private)] > 0)
     }
 }
 
@@ -57,10 +90,10 @@ impl Drop for Listening {
         let Some(known) = all.get_mut(&self.bot) else {
             return;
         };
-        for (known, less) in known.iter_mut().zip(self.ears) {
+        for (known, less) in known.ears.iter_mut().zip(self.ears) {
             *known = known.saturating_sub(less);
         }
-        if *known == [0, 0] {
+        if known.ears == [0, 0] {
             all.remove(&self.bot);
         }
     }
@@ -79,11 +112,13 @@ mod tests {
         assert_eq!(hears(), (false, false));
         let server = bots.listen(bot, true, false);
         assert_eq!(hears(), (true, false));
+        assert!(bots.announce(bot));
         let both = bots.listen(bot, true, true);
         drop(server);
         assert_eq!(hears(), (true, true));
         drop(both);
         assert_eq!(hears(), (false, false));
+        assert!(!bots.announce(bot));
         assert!(bots.all().is_empty());
     }
 }

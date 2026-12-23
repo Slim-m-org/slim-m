@@ -270,6 +270,9 @@ async fn native_names(view: &View, texts: &[&str]) -> anyhow::Result<NativeNames
                     names.channels.insert(id, channel.to_string());
                 }
             }
+            DiscordToken::Emoji { .. } if names.emoji.is_empty() => {
+                names.emoji = view.usable_emoji().await?.into_iter().collect();
+            }
             _ => {}
         }
     }

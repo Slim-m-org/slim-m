@@ -116,6 +116,7 @@ pub(super) async fn anonymize_authored_content(
     );
     exec!(tx, "DELETE FROM voice_silences WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM discord_commands WHERE bot_id = ?", user_id);
+    exec!(tx, "DELETE FROM custom_emoji WHERE bot_id = ?", user_id);
     exec!(
         tx,
         "UPDATE voice_silences SET set_by = NULL WHERE set_by = ?",
