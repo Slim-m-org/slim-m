@@ -2,6 +2,7 @@
 //! Why something could not be read.
 
 use std::fmt;
+use std::time::Duration;
 
 /// What ended the owner's agreement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,8 @@ pub enum ReadError {
     Refused { status: u16, code: u64 },
     /// The bot may not read the text of messages, so everything it gets is empty.
     NoContent,
+    /// Too much was asked at once. Nothing more before this time is over.
+    Busy(Duration),
     /// No answer after several tries; asking again later may work.
     Unavailable(String),
 }
@@ -53,6 +56,7 @@ impl fmt::Display for ReadError {
             Self::Refused { status, code } => {
                 write!(f, "Discord refused with {status} (code {code})")
             }
+            Self::Busy(wait) => write!(f, "Discord asks to wait {} seconds", wait.as_secs()),
             Self::Unavailable(why) => write!(f, "Discord did not answer: {why}"),
         }
     }

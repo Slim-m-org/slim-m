@@ -3,12 +3,18 @@
 //! is only followed to a host the configuration names.
 
 use std::pin::Pin;
+use std::time::Duration;
 
 use futures_util::{Stream, TryStreamExt};
-use reqwest::StatusCode;
+use reqwest::{StatusCode, header};
 use url::Url;
 
 use crate::error::ReadError;
+
+/// How long to wait when the file store refuses without saying for how long.
+const UNTOLD_WAIT: Duration = Duration::from_secs(5);
+/// A longer one is no answer to rely on, and could not be added to a clock.
+const LONGEST_WAIT: Duration = Duration::from_secs(86_400);
 
 pub type Bytes = Pin<Box<dyn Stream<Item = Result<Vec<u8>, std::io::Error>> + Send>>;
 
@@ -44,12 +50,19 @@ impl Files {
             .send()
             .await
             .map_err(|err| ReadError::Unavailable(err.without_url().to_string()))?;
-        match answer.status() {
+        let wait = answer.headers().get(header::RETRY_AFTER);
+        let wait = wait.and_then(|wait| wait.to_str().ok()?.trim().parse().ok());
+        let wait = wait.map(|seconds| Duration::from_secs(seconds).min(LONGEST_WAIT));
+        match (answer.status(), wait) {
+            (StatusCode::TOO_MANY_REQUESTS, wait) => {
+                Err(ReadError::Busy(wait.unwrap_or(UNTOLD_WAIT)))
+            }
+            (StatusCode::SERVICE_UNAVAILABLE, Some(wait)) => Err(ReadError::Busy(wait)),
             // An address that ran out answers 404 or 403.
-            StatusCode::NOT_FOUND | StatusCode::FORBIDDEN | StatusCode::GONE => {
+            (StatusCode::NOT_FOUND | StatusCode::FORBIDDEN | StatusCode::GONE, _) => {
                 Err(ReadError::NotFound)
             }
-            status if status.is_success() => Ok(FileStream {
+            (status, _) if status.is_success() => Ok(FileStream {
                 length: answer.content_length(),
                 bytes: Box::pin(
                     answer
@@ -58,7 +71,7 @@ impl Files {
                         .map_err(|err| std::io::Error::other(err.without_url())),
                 ),
             }),
-            status => Err(ReadError::Unavailable(format!("status {status}"))),
+            (status, _) => Err(ReadError::Unavailable(format!("status {status}"))),
         }
     }
 }

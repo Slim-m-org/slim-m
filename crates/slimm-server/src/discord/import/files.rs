@@ -1,27 +1,75 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Files, several at once, streamed to disk and hung on messages that are there already.
+//! Files, several at once, streamed to disk, stored in groups and hung on messages that are there already.
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use slimm_discord::inbound::{self, From as Origin, Message};
 use slimm_discord_reader::ReadError;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
-use super::job::{Job, Stop};
+use super::job::{Job, Stop, tally};
+use super::pace::Pace;
 use crate::http::storage_room::{Incoming, reserve_room};
-use crate::media::{self, StreamError};
-use crate::store::discord_import::{OpenFile, StoredFile};
+use crate::media::{self, PreparedAttachment, Reservation, StreamError};
+use crate::store::discord_import::{Note, OpenFile, StoredFile};
 
-const AT_ONCE: usize = 16;
+/// Files stored in one step, which waits for the disk once.
+const STORED_AT_ONCE: usize = 32;
+/// Fetched files that wait for their step; they are on disk, and closed.
+const HELD_AT_MOST: usize = 64;
 const BATCH: i64 = 64;
 const TRIES: i64 = 3;
+/// Between two tries while Discord refuses every file and messages are still read.
+const SHUT_OUT_REST: Duration = Duration::from_secs(60);
+const SHUT_OUT: &str =
+    "Discord refuses to hand out more files for now; go on later, nothing is lost";
+
+/// A fetched file, on disk under a name of its own.
+struct Fetched {
+    id: i64,
+    file: PreparedAttachment,
+    sha256: Vec<u8>,
+    size: i64,
+    content_type: &'static str,
+    filename: String,
+    /// Held until its row counts.
+    room: Reservation,
+}
+
+enum Outcome {
+    Fetched(Box<Fetched>),
+    /// Not this file's fault, so it is no try of its own.
+    Refused(Duration),
+    /// It got no whole answer in time.
+    Slow,
+    Failed,
+}
+
+/// What goes on at the same time.
+struct Files {
+    job: Arc<Job>,
+    /// Those of a number in here are not begun again.
+    busy: HashSet<i64>,
+    pace: Pace,
+    fetching: JoinSet<(i64, Instant, Result<Outcome, Stop>)>,
+    ready: Vec<Fetched>,
+    storing: JoinSet<Result<Vec<i64>, Stop>>,
+}
 
 /// Fetches until `last` says that no more will be asked for and none is left.
 pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Result<(), Stop> {
-    let mut busy = HashSet::new();
-    let mut running: JoinSet<(i64, Result<(), Stop>)> = JoinSet::new();
+    let mut files = Files {
+        job: job.clone(),
+        busy: HashSet::new(),
+        pace: Pace::default(),
+        fetching: JoinSet::new(),
+        ready: Vec::new(),
+        storing: JoinSet::new(),
+    };
     let mut after = 0;
     loop {
         let waiting = job.new_files.notified();
@@ -30,20 +78,17 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
         let is_empty = open.is_empty();
         for file in open {
             after = file.id;
-            if !busy.insert(file.id) {
-                continue;
+            files.begin(file).await?;
+            if files.pace.is_shut_out() {
+                // Not before all messages are here: this would end their reading as well.
+                if *last.borrow() {
+                    return Err(Stop::Later(SHUT_OUT.to_owned()));
+                }
+                let is_last = last.wait_for(|is_last| *is_last);
+                tokio::time::timeout(SHUT_OUT_REST, is_last).await.ok();
             }
-            while running.len() >= AT_ONCE {
-                finish(&mut running, &mut busy).await?;
-            }
-            let job = job.clone();
-            running.spawn(async move { (file.id, one(&job, &file).await) });
         }
-        if !is_empty {
-            continue;
-        }
-        if !running.is_empty() {
-            finish(&mut running, &mut busy).await?;
+        if !is_empty || files.step().await? {
             continue;
         }
         if after > 0 {
@@ -61,20 +106,118 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
     }
 }
 
-async fn finish(
-    running: &mut JoinSet<(i64, Result<(), Stop>)>,
-    busy: &mut HashSet<i64>,
-) -> Result<(), Stop> {
-    if let Some(done) = running.join_next().await {
-        let (id, result) = done.map_err(anyhow::Error::from)?;
-        busy.remove(&id);
-        result?;
+impl Files {
+    async fn begin(&mut self, file: OpenFile) -> Result<(), Stop> {
+        if !self.busy.insert(file.id) {
+            return Ok(());
+        }
+        loop {
+            let wait = self.pace.wait();
+            let is_full =
+                self.fetching.len() >= self.pace.at_once() || self.ready.len() >= HELD_AT_MOST;
+            if !is_full && wait.is_none() {
+                break;
+            }
+            if !self.step().await?
+                && let Some(until) = wait
+            {
+                tokio::time::sleep_until(until).await;
+            }
+        }
+        let job = self.job.clone();
+        let began = Instant::now();
+        self.fetching
+            .spawn(async move { (file.id, began, one(&job, &file).await) });
+        Ok(())
     }
-    Ok(())
+
+    /// Waits until something is over. False when nothing goes on.
+    async fn step(&mut self) -> Result<bool, Stop> {
+        if self.storing.is_empty() && !self.ready.is_empty() {
+            let some = self.ready.len().min(STORED_AT_ONCE);
+            let some: Vec<Fetched> = self.ready.drain(..some).collect();
+            let job = self.job.clone();
+            self.storing.spawn(async move { store(&job, some).await });
+        }
+        tokio::select! {
+            Some(done) = self.fetching.join_next() => {
+                let (id, began, outcome) = done.map_err(anyhow::Error::from)?;
+                self.fetched(id, began, outcome?);
+            }
+            Some(done) = self.storing.join_next() => {
+                for id in done.map_err(anyhow::Error::from)?? {
+                    self.busy.remove(&id);
+                }
+            }
+            else => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn fetched(&mut self, id: i64, began: Instant, outcome: Outcome) {
+        match outcome {
+            Outcome::Fetched(file) => {
+                self.pace.went_well();
+                self.ready.push(*file);
+                return;
+            }
+            Outcome::Refused(wait) => self.pace.refused(began, wait),
+            Outcome::Slow => _ = self.pace.slow_down(began),
+            Outcome::Failed => {}
+        }
+        self.busy.remove(&id);
+    }
+}
+
+/// Gives fetched files their names, waits until those are on disk, and then writes their rows.
+async fn store(job: &Job, files: Vec<Fetched>) -> Result<Vec<i64>, Stop> {
+    let ids: Vec<i64> = files.iter().map(|file| file.id).collect();
+    let (mut rows, mut placed, mut rooms) = (Vec::new(), Vec::new(), Vec::new());
+    for file in files {
+        rows.push((
+            file.id,
+            file.sha256,
+            file.size,
+            file.content_type,
+            file.filename,
+        ));
+        placed.push(file.file);
+        rooms.push(file.room);
+    }
+    let rows: Vec<(i64, StoredFile)> = rows
+        .iter()
+        .map(|(id, sha256, size, content_type, filename)| {
+            let file = StoredFile {
+                sha256,
+                size: *size,
+                content_type,
+                filename,
+            };
+            (*id, file)
+        })
+        .collect();
+    let placing = job.state.media.blob_guard().await;
+    media::together::commit_together(placed)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let twice = job.state.store.finish_discord_files(&rows).await?;
+    drop(placing);
+    drop(rooms);
+    if twice > 0 {
+        let what = "a message had the same file twice and keeps it once";
+        let note = Note {
+            count: twice,
+            ..tally("same_file_twice", "files", what)
+        };
+        job.state.store.note_discord_import(job.id, &[note]).await?;
+    }
+    Ok(ids)
 }
 
 /// What went wrong with one file, and whether another try may help.
 enum Failure {
+    Refused(Duration),
+    Slow(String),
     Again(String),
     Never(String),
     Stop(Stop),
@@ -84,6 +227,8 @@ impl From<ReadError> for Failure {
     fn from(err: ReadError) -> Self {
         match err {
             ReadError::Ended(_) | ReadError::Token => Self::Stop(err.into()),
+            ReadError::Busy(wait) => Self::Refused(wait),
+            ReadError::Unavailable(_) => Self::Slow(err.to_string()),
             other => Self::Again(other.to_string()),
         }
     }
@@ -95,23 +240,25 @@ impl From<anyhow::Error> for Failure {
     }
 }
 
-async fn one(job: &Job, file: &OpenFile) -> Result<(), Stop> {
+async fn one(job: &Job, file: &OpenFile) -> Result<Outcome, Stop> {
     let store = &job.state.store;
-    let problem = match fetch(job, file).await {
-        Ok(()) => return Ok(()),
+    let is_last = file.tries + 1 >= TRIES;
+    let (problem, outcome) = match fetch(job, file).await {
+        Ok(fetched) => return Ok(Outcome::Fetched(Box::new(fetched))),
         Err(Failure::Stop(stop)) => return Err(stop),
-        Err(Failure::Never(why)) => Some(why),
-        Err(Failure::Again(why)) => (file.tries + 1 >= TRIES).then_some(why),
+        Err(Failure::Refused(wait)) => return Ok(Outcome::Refused(wait)),
+        Err(Failure::Never(why)) => (Some(why), Outcome::Failed),
+        Err(Failure::Slow(why)) => (is_last.then_some(why), Outcome::Slow),
+        Err(Failure::Again(why)) => (is_last.then_some(why), Outcome::Failed),
     };
     if problem.is_none() {
         renew(job, file).await?;
     }
     store.fail_discord_file(file.id, problem.as_deref()).await?;
-    Ok(())
+    Ok(outcome)
 }
 
-async fn fetch(job: &Job, file: &OpenFile) -> Result<(), Failure> {
-    let store = &job.state.store;
+async fn fetch(job: &Job, file: &OpenFile) -> Result<Fetched, Failure> {
     let source = &job.source;
     let stream = match file.address.contains("://") {
         true => source.file(file.address.clone()).await?,
@@ -130,7 +277,7 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<(), Failure> {
                 "it is larger than this server accepts".to_owned(),
             ));
         }
-        Err(StreamError::Body) => return Err(Failure::Again("the transfer broke off".to_owned())),
+        Err(StreamError::Body) => return Err(Failure::Slow("the transfer broke off".to_owned())),
         Err(StreamError::Io(err)) => return Err(anyhow::Error::from(err).into()),
     };
     // An empty file has nothing to store, but its name still belongs to the message.
@@ -143,7 +290,7 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<(), Failure> {
         pending.abandon().await.ok();
         return Err(match why {
             "it is empty" => Failure::Never(why.to_owned()),
-            _ => Failure::Again(why.to_owned()),
+            _ => Failure::Slow(why.to_owned()),
         });
     }
     let size = pending.size() as i64;
@@ -158,26 +305,16 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<(), Failure> {
     let hex = pending.hex_id().to_owned();
     let sha256 = media::from_hex(&hex).expect("a hex id from sha256 is well-formed hex");
     let prepared = pending.prepare().await.map_err(anyhow::Error::from)?;
-    let placing = job.state.media.blob_guard().await;
-    prepared.commit().await.map_err(anyhow::Error::from)?;
-    let stored = StoredFile {
-        sha256: &sha256,
+    prepared.sync().await.map_err(anyhow::Error::from)?;
+    Ok(Fetched {
+        id: file.id,
+        file: prepared,
+        sha256,
         size,
         content_type,
-        filename: &file.filename,
-    };
-    let is_new = store.finish_discord_file(file.id, &stored).await?;
-    drop(placing);
-    drop(room);
-    if !is_new {
-        job.tally(
-            "same_file_twice",
-            "files",
-            "a message had the same file twice and keeps it once",
-        )
-        .await?;
-    }
-    Ok(())
+        filename: file.filename.clone(),
+        room,
+    })
 }
 
 /// Reads the message again for addresses that have not run out.

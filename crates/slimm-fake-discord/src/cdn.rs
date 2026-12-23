@@ -111,6 +111,10 @@ pub async fn attachment(
         )
             .into_response();
     }
+    let _turn = match fake.faults().file_turn().await {
+        Ok(turn) => turn,
+        Err(refusal) => return *refusal,
+    };
     if let Some(answer) = fake.faults().next_failure() {
         return answer;
     }

@@ -74,6 +74,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - It pauses when the Message Content Intent is switched off meanwhile, because every message would come empty. `problem` says so; Continue after it is on again, nothing is lost.
 - It pauses at its end when Discord shows nothing in channels that held three quarters or more of everything copied. `problem` says how many. Offer Continue, which looks again, and Cancel, which keeps everything. If it is still so after Continue, the copy ends as usual, with a question for each of those channels.
 - It also pauses when the live line to Discord is down for five minutes, because the owner could not stop the copy meanwhile. Continue works once Discord is back.
+- It also pauses when all messages are read and Discord refuses twenty times in a row to hand out files. Continue goes on with those that are missing.
 - A short fault of the server itself is tried again without a word. It pauses with a `problem` when that does not help, or when the disk is nearly full; Continue goes on from the same place.
 - Files arrive after their messages. A client that has the message open sees them after it loads the channel again.
 

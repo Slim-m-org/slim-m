@@ -57,45 +57,48 @@ impl Store {
             .collect()
     }
 
-    /// Hangs a stored file on its message. False when the message already has the
-    /// same bytes, which slim-m keeps once per message.
-    pub(crate) async fn finish_discord_file(
+    /// Hangs stored files on their messages, in one transaction. Returns how many of them a message
+    /// had already, because slim-m keeps the same bytes once per message.
+    pub(crate) async fn finish_discord_files(
         &self,
-        id: i64,
-        file: &StoredFile<'_>,
-    ) -> anyhow::Result<bool> {
+        files: &[(i64, StoredFile<'_>)],
+    ) -> anyhow::Result<i64> {
+        let mut twice = 0;
         let mut tx = self.begin_write().await?;
-        insert_attachment(
-            &mut tx,
-            file.sha256,
-            file.size,
-            file.content_type,
-            file.filename,
-            None,
-        )
-        .await?;
-        // A picture that says it is a voice message stays a file.
-        let sounds = file.content_type.starts_with("audio/");
-        let linked = sqlx::query(
-            "INSERT INTO message_attachments
-                 (message_id, sha256, position, filename, spoiler, voice_duration_ms, voice_waveform)
-             SELECT message_id, ?1, position, ?2, spoiler,
-                    CASE WHEN ?3 THEN duration_ms END, CASE WHEN ?3 THEN waveform END
-               FROM discord_import_files WHERE id = ?4
-             ON CONFLICT DO NOTHING",
-        )
-        .bind(file.sha256)
-        .bind(file.filename)
-        .bind(sounds)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query("DELETE FROM discord_import_files WHERE id = ?")
+        for (id, file) in files {
+            insert_attachment(
+                &mut tx,
+                file.sha256,
+                file.size,
+                file.content_type,
+                file.filename,
+                None,
+            )
+            .await?;
+            // A picture that says it is a voice message stays a file.
+            let sounds = file.content_type.starts_with("audio/");
+            let linked = sqlx::query(
+                "INSERT INTO message_attachments
+                     (message_id, sha256, position, filename, spoiler, voice_duration_ms, voice_waveform)
+                 SELECT message_id, ?1, position, ?2, spoiler,
+                        CASE WHEN ?3 THEN duration_ms END, CASE WHEN ?3 THEN waveform END
+                   FROM discord_import_files WHERE id = ?4
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(file.sha256)
+            .bind(file.filename)
+            .bind(sounds)
             .bind(id)
             .execute(&mut *tx)
             .await?;
+            twice += i64::from(linked.rows_affected() == 0);
+            sqlx::query("DELETE FROM discord_import_files WHERE id = ?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
-        Ok(linked.rows_affected() == 1)
+        Ok(twice)
     }
 
     /// One more failed try; with `problem` it was the last and the report names it.

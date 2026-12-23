@@ -22,6 +22,7 @@ use super::blob_ledger::BlobLedger;
 use super::blob_store::{Sealing, UploadedFile};
 use super::content_place::{ContentKind, ContentTarget, Prepared, place_prepared, prepare_temp};
 use super::durable::Name;
+use super::durable::Settling;
 use super::sealed_blob::{BlobKeys, Sealer};
 use super::{remove, to_hex};
 
@@ -154,10 +155,23 @@ impl PreparedAttachment {
     /// Only a successful placing marks the upload committed, so [`Drop`] takes
     /// the temp file away after a failed one (full disk, permissions).
     pub async fn commit(self) -> io::Result<()> {
+        self.settle(Settling::Alone).await
+    }
+
+    pub(super) async fn settle(self, settling: Settling) -> io::Result<()> {
         let Self { mut pending, copy } = self;
-        place_prepared(copy, &pending.ledger).await?;
+        place_prepared(copy, settling, &pending.ledger).await?;
         pending.committed = true;
         Ok(())
+    }
+
+    /// Has the bytes on disk ahead of [`super::together::commit_together`], which waits for nothing but names.
+    pub async fn sync(&self) -> io::Result<()> {
+        self.copy.sync().await
+    }
+
+    pub(super) fn dir(&self) -> &Path {
+        &self.pending.dir
     }
 
     /// Removes the temp file without storing it, as [`PendingAttachment::abandon`] does.

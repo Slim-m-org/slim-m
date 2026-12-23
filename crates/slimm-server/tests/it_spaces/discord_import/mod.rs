@@ -8,6 +8,7 @@ mod claim_codes;
 mod claims;
 mod empty;
 mod erase;
+mod files;
 mod gone;
 mod live;
 mod owner;
