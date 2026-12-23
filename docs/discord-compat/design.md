@@ -91,6 +91,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - The permissions of a member, on interactions, members and channels, are computed from the roles and overwrites of the moment. Bits that have no counterpart here follow the nearest one that has.
 - The rate limit headers show the native budget that will be charged. A 429 carries `Via`, without which discord.py takes it for a ban by a proxy.
 - A call that takes several native steps is charged once, before the first, and the steps run on `lookup()`. A library repeats a refused call as soon as one step can be paid for; with a charge for each, the first step would use that up every time and the call would never end.
+  Replacing a member's roles is the exception: every role is charged, and a repeated call goes on where the last one stopped.
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent. A field name or value of nothing but invisible characters is a spacer, not a mistake.
 - READY carries `private_channels` and `relationships` (Discord.Net).

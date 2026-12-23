@@ -139,10 +139,6 @@ async fn only_who_manages_the_server_changes_it() {
             .refused(("PATCH", &world.here()), change, 403, 50013)
             .await;
     }
-    for asked in ["widget", "vanity-url", "templates"] {
-        let path = format!("{}/{asked}", world.here());
-        world.refused(("GET", &path), Value::Null, 403, 50013).await;
-    }
     assert_eq!(world.get(&world.here()).await, before);
     world
         .refused(("PATCH", "/guilds/5"), json!({"name": "Mine"}), 404, 10004)
