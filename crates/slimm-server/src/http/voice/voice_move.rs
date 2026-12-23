@@ -15,7 +15,7 @@ use super::super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::Channel;
+use crate::store::{Channel, NEUTRAL_ROOM_NAME};
 use crate::voice::VoiceError;
 
 #[derive(Deserialize)]
@@ -148,6 +148,15 @@ async fn participants(state: &AppState, id: ChannelId) -> Result<Vec<UserId>, Ap
     }
 }
 
+/// The lobby a room came from, which the server's managers name, or the neutral name without one.
+async fn lobby_name(state: &AppState, lobby: Option<ChannelId>) -> anyhow::Result<String> {
+    let lobby = match lobby {
+        Some(id) => state.store.channel(id).await?,
+        None => None,
+    };
+    Ok(lobby.map_or_else(|| NEUTRAL_ROOM_NAME.to_owned(), |c| c.name))
+}
+
 /// Writes the kick into the moderation history; kicking yourself is leaving, not moderation.
 pub(super) async fn record_kick(
     state: &AppState,
@@ -159,10 +168,14 @@ pub(super) async fn record_kick(
         return Ok(());
     }
     let channel = state.store.channel(channel_id).await?;
-    let name = channel.as_ref().map(|c| c.name.as_str());
+    let name = match channel {
+        // A temporary room is named after its owner, and the log outlives the account.
+        Some(room) if room.room.is_room() => Some(lobby_name(state, room.room.lobby_id).await?),
+        other => other.map(|c| c.name),
+    };
     state
         .store
-        .record_voice_kick(actor, target, name.filter(|n| !n.is_empty()))
+        .record_voice_kick(actor, target, name.as_deref().filter(|n| !n.is_empty()))
         .await?;
     Ok(())
 }

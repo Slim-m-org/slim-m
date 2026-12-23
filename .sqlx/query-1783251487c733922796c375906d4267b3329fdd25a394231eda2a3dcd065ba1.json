@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE moderation_audit_log SET reason = ?1\n             WHERE action = 'voice_kick' AND reason = ?2\n               AND EXISTS (SELECT 1 FROM channels\n                           WHERE room_owner_id = ?3 AND name = ?2\n                             AND created_at <= moderation_audit_log.created_at\n                             AND (deleted_at IS NULL\n                                  OR deleted_at >= moderation_audit_log.created_at))\n               AND NOT EXISTS (SELECT 1 FROM channels\n                               WHERE room_owner_id IS NOT ?3 AND name = ?2\n                                 AND created_at <= moderation_audit_log.created_at\n                                 AND (deleted_at IS NULL\n                                      OR deleted_at >= moderation_audit_log.created_at))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1783251487c733922796c375906d4267b3329fdd25a394231eda2a3dcd065ba1"
+}

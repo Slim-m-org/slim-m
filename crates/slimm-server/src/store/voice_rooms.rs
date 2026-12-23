@@ -7,6 +7,9 @@ use uuid::Uuid;
 use super::{Channel, Store, now_ms};
 use crate::ids::{ChannelId, UserId};
 
+/// What a temporary room is called where its owner must not be named.
+pub const NEUTRAL_ROOM_NAME: &str = "Voice room";
+
 /// Replaces each live room's overwrites with `lobby`'s; every write to a lobby's
 /// rows calls it in the same transaction, so a room never lets in anyone its lobby does not.
 pub(super) async fn copy_lobby_overwrites_into_rooms(

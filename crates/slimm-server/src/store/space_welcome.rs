@@ -4,7 +4,7 @@
 use anyhow::Context;
 
 use super::{Store, now_ms};
-use crate::ids::{ChannelId, UserId};
+use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Longest template, in characters. Enforced in Rust so it can move without a migration.
 pub const MAX_WELCOME_MESSAGE_CHARS: usize = 500;
@@ -28,6 +28,16 @@ impl SpaceWelcome {
             &self.message
         }
     }
+}
+
+/// Fills `{user}` with how the joiner is named and `{space}` with the deployment name.
+pub fn render_welcome(template: &str, who: &str, space: &str) -> String {
+    template.replace("{user}", who).replace("{space}", space)
+}
+
+/// The id of `joiner`'s welcome post, so a retried join cannot post a second.
+pub fn welcome_message_id(joiner: UserId) -> MessageId {
+    MessageId(uuid::Uuid::new_v5(&joiner.0, b"slimm-welcome"))
 }
 
 impl Store {

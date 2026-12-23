@@ -20423,8 +20423,11 @@ components:
             they became the owner. `message_pin_changed` and
             `message_preview_removed` are a moderator's act on another
             member's message, which is the subject; `webhook_rename`'s
-            reason is the new label. `voice_kick`'s reason is the name of the
-            channel whose call the subject was disconnected from.
+            reason is the new label. `nickname_set`'s reason is the new name,
+            and is null once the subject's account is deleted. `voice_kick`'s reason is the name of the
+            channel whose call the subject was disconnected from. For a
+            temporary room it is the lobby's name, so no owner is named, or
+            `Voice room` when the lobby is gone.
         reason:
           type: [string, "null"]
         until:

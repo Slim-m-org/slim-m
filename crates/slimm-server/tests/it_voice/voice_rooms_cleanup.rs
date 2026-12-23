@@ -2,7 +2,7 @@
 //! Removing an emptied temporary voice room, and keeping it while a join is in flight.
 
 use axum::http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::voice_rooms::{signed_webhook, world};
@@ -71,4 +71,36 @@ async fn the_last_person_leaving_removes_the_room_through_the_webhook() {
         !w.listed(&w.alice.0, &id).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn a_kick_from_a_temporary_room_is_logged_under_its_lobby_not_its_owner() {
+    let w = world("slimm-rooms-kick-log").await;
+    let room = w.open_room(&w.alice.0).await;
+    let room = room["id"].as_str().unwrap().to_owned();
+    let kick = format!("/channels/{room}/voice/participants/{}/kick", w.bob.1);
+    let (status, body) = w.call("POST", &kick, &w.admin, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let lobby = format!("/channels/{}", w.lobby);
+    let (status, body) = w.call("DELETE", &lobby, &w.admin, Value::Null).await;
+    assert!(status.is_success(), "{status} {body}");
+    let (status, body) = w.call("POST", &kick, &w.admin, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let (_, history) = w
+        .call("GET", "/reports/history", &w.admin, Value::Null)
+        .await;
+    let reasons: Vec<&Value> = history
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["action"] == "voice_kick")
+        .map(|entry| &entry["reason"])
+        .collect();
+    assert_eq!(
+        reasons,
+        [&json!("Voice room"), &json!("join-to-create")],
+        "newest first: {history}"
+    );
 }
