@@ -2,8 +2,9 @@
 # Node 18, since erlpack does not build on a newer one.
 FROM node:18-bookworm AS build
 WORKDIR /bot
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+# Only erlpack is built, the package this check is about.
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm rebuild erlpack
 
 FROM node:18-bookworm-slim
 WORKDIR /bot

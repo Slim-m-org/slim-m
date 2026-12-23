@@ -74,11 +74,16 @@ async function compare(compress) {
   return answer;
 }
 
-(async () => {
+async function main() {
   for (const compress of [undefined, 'zlib-stream']) say(compress ?? 'plain', await compare(compress));
   const broken = listen('etf');
   await broken.next('GUILD_CREATE');
   broken.raw(Buffer.from([131, 104, 1, 97, 1]));
   say('broken', await broken.closed);
   say('done');
-})();
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
