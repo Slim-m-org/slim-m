@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Both ends of the one-time code for an account copied from Discord: an
+/// administrator issues it, and the person behind the account spends it.
+/// For somebody who cannot link their Discord account.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
+
+import '../../../api_failure.dart';
+import '../../../widgets/labeled_field.dart';
+import '../../auth/widgets/reauth_sheet.dart';
+import '../../members/widgets/one_time_code_sheet.dart';
+import '../providers/move_server.dart';
+import '../providers/move_server_words.dart';
+
+const _maxPasteChars = 128;
+
+/// Asks for the administrator's password, then shows the code for [profile].
+Future<void> showIssueClaimCodeSheet(
+  BuildContext context, {
+  required api.UserProfile profile,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final title = 'Claim code for ${profile.displayName}';
+  api.ResetCodeIssued? issued;
+  final proved = await showReauthSheet(
+    context,
+    title: title,
+    description: 'Whoever uses it becomes the author of their messages.',
+    submitLabel: 'Generate code',
+    onSubmit: (password, _) async {
+      try {
+        issued = await container
+            .read(moveServerActionsProvider)
+            .issueClaimCode(profile.id, password: password);
+        return null;
+      } on api.ApiException catch (e, stack) {
+        api.reportFailure(api.LogTag.ui, 'issue a claim code', e, stack);
+        return reauthFailure(e, 'issue a claim code');
+      }
+    },
+  );
+  final code = issued;
+  if (proved != true || code == null || !context.mounted) return;
+  await showOneTimeCodeSheet(
+    context,
+    title: title,
+    issued: code,
+    whenSpent: 'They enter it under Settings, Connections.',
+  );
+}
+
+/// Where a member types the code they were given.
+Future<void> showClaimAccountSheet(BuildContext context) =>
+    showAppSheet<void>(context, builder: (_) => const _ClaimSheet());
+
+class _ClaimSheet extends ConsumerStatefulWidget {
+  const _ClaimSheet();
+
+  @override
+  ConsumerState<_ClaimSheet> createState() => _ClaimSheetState();
+}
+
+class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _refused;
+  String? _failure;
+  api.DiscordClaim? _claimed;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final code = _code.text.trim();
+    if (_busy || code.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _refused = null;
+      _failure = null;
+    });
+    api.DiscordClaim? claimed;
+    String? refused;
+    String? failure;
+    try {
+      claimed = await ref.read(moveServerActionsProvider).claim(code);
+    } on api.ApiException catch (error, stack) {
+      final said = reportFailureSentence(
+        api.LogTag.ui,
+        'claim the account',
+        error,
+        stack,
+      );
+      switch (error) {
+        case api.NotFoundException():
+          refused = 'That code is not right, or it was used already.';
+        case api.BadRequestException() || api.ConflictException():
+          refused = sentenceCase(error.message);
+        default:
+          failure = said;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _refused = refused;
+      _failure = failure;
+      _claimed = claimed;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      AppSpacing.s16,
+      0,
+      AppSpacing.s16,
+      AppSpacing.s16 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: switch (_claimed) {
+        final claimed? => _done(claimed),
+        null => _form(),
+      },
+    ),
+  );
+
+  List<Widget> _form() => [
+    const AppSheetHeader(
+      'Claim your old account',
+      padding: EdgeInsets.only(bottom: AppSpacing.s12),
+    ),
+    LabeledField(
+      label: 'Claim code',
+      helper: 'An administrator of this Space gives it to you.',
+      child: AppInput(
+        key: const Key('claim-code-field'),
+        controller: _code,
+        maxLength: _maxPasteChars,
+        counterNearLimit: false,
+        autofocus: true,
+        autocorrect: false,
+        mono: true,
+        semanticLabel: 'Claim code',
+        errorText: _refused,
+        onChanged: (_) => setState(() => _refused = null),
+        onSubmitted: (_) => _submit(),
+      ),
+    ),
+    if (_failure case final failure?) ...[
+      const SizedBox(height: AppSpacing.s8),
+      AppErrorState(
+        message: failure,
+        onDismiss: () => setState(() => _failure = null),
+      ),
+    ],
+    const SizedBox(height: AppSpacing.s12),
+    AppButton(
+      label: 'Claim',
+      variant: AppButtonVariant.primary,
+      full: true,
+      busy: _busy,
+      disabled: _code.text.trim().isEmpty,
+      onPressed: _submit,
+    ),
+  ];
+
+  List<Widget> _done(api.DiscordClaim claimed) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final words = AppText.ui.copyWith(color: tokens.textSecondary);
+    return [
+      AppSheetHeader(
+        'You are ${claimed.displayName}',
+        padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+      ),
+      Text(
+        '${countOf(claimed.messages, 'message', 'messages')} from Discord '
+        '${claimed.messages == 1 ? 'is' : 'are'} yours now.',
+        style: words,
+      ),
+      if (claimed.heldBack.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.s8),
+        Text(
+          'An administrator still has to give you: '
+          '${claimed.heldBack.join(', ')}.',
+          style: words,
+        ),
+      ],
+      const SizedBox(height: AppSpacing.s16),
+      AppButton(
+        label: 'Done',
+        variant: AppButtonVariant.primary,
+        full: true,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+    ];
+  }
+}

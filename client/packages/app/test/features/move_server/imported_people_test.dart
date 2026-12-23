@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// People copied from Discord: the card that offers nothing somebody would
+/// have to answer, and the one-time code from both ends.
+library;
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
+import 'package:slimm_app/src/features/move_server/widgets/claim_code_sheet.dart';
+import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
+import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_test_support/slimm_test_support.dart';
+
+import 'move_server_harness.dart' show settle;
+
+const _copied = api.UserProfile(
+  id: 'u9',
+  username: 'priya',
+  displayName: 'Priya',
+  createdAt: 1788000000000,
+  isImported: true,
+);
+
+typedef _Request = (String, Map<String, dynamic>);
+
+Future<List<_Request>> _pump(
+  WidgetTester tester,
+  Widget Function(BuildContext context) body, {
+  int permissions = 0,
+  bool codes = true,
+  http.Response Function(String path)? answer,
+}) async {
+  tester.view.physicalSize = const Size(500, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final requests = <_Request>[];
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        myPermissionsProvider.overrideWithValue(permissions),
+        membersProvider.overrideWith((ref) async => const []),
+        rolesProvider.overrideWith((ref) async => const []),
+        claimCodesOfferedProvider.overrideWithValue(codes),
+        apiProvider.overrideWith((ref) {
+          final client = testApi((request) async {
+            final path = request.url.path;
+            if (request.method == 'GET') {
+              return jsonHttpResponse(const <Object>[]);
+            }
+            requests.add((
+              '${request.method} $path',
+              request.body.isEmpty
+                  ? const {}
+                  : jsonDecode(request.body) as Map<String, dynamic>,
+            ));
+            return answer?.call(path) ?? http.Response('', 204);
+          });
+          ref.onDispose(client.close);
+          return client;
+        }),
+      ],
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: SingleChildScrollView(child: Builder(builder: body)),
+        ),
+      ),
+    ),
+  );
+  await settle(tester);
+  return requests;
+}
+
+Widget _card(BuildContext context) => MemberProfileBody(
+  profile: _copied,
+  compact: false,
+  host: context,
+  onDone: () {},
+);
+
+void main() {
+  testWidgets('the card offers no message, call or moderation', (tester) async {
+    await _pump(tester, _card, permissions: Perm.all);
+    expect(find.text('FROM DISCORD'), findsOneWidget);
+    expect(find.textContaining('has not joined yet'), findsOneWidget);
+    expect(find.text('Report user'), findsOneWidget);
+    expect(find.text('Block'), findsOneWidget);
+    for (final absent in ['Message', 'Moderate...']) {
+      expect(find.text(absent), findsNothing, reason: absent);
+    }
+    expect(find.textContaining('Joined '), findsNothing);
+  });
+
+  testWidgets('a member gets neither the code nor the removal', (tester) async {
+    await _pump(tester, _card);
+    expect(find.text('Code to claim this account...'), findsNothing);
+    expect(find.text('Remove what they wrote...'), findsNothing);
+  });
+
+  testWidgets('a server without claim codes offers none', (tester) async {
+    await _pump(tester, _card, permissions: Perm.all, codes: false);
+    expect(find.text('Code to claim this account...'), findsNothing);
+    expect(find.text('Remove what they wrote...'), findsOneWidget);
+  });
+
+  testWidgets('removing what they wrote asks first', (tester) async {
+    final requests = await _pump(tester, _card, permissions: Perm.all);
+    await tester.tap(find.text('Remove what they wrote...'));
+    await settle(tester);
+    expect(requests, isEmpty);
+    await tester.tap(find.text('Remove for good'));
+    await settle(tester);
+    expect(requests.single.$1, 'DELETE /discord-import/people/u9');
+  });
+
+  testWidgets('an administrator proves who they are and sees the code once', (
+    tester,
+  ) async {
+    final requests = await _pump(
+      tester,
+      _card,
+      permissions: Perm.all,
+      answer: (_) => jsonHttpResponse({'code': 'K7QD', 'expires_at': 1}),
+    );
+    await tester.tap(find.text('Code to claim this account...'));
+    await settle(tester);
+    await tester.enterText(find.bySubtype<EditableText>().first, 'pw');
+    await tester.pump();
+    await tester.tap(find.text('Generate code'));
+    await settle(tester);
+    await settle(tester);
+    expect(requests.single.$1, 'POST /discord-import/people/u9/claim-code');
+    expect(requests.single.$2, {'password': 'pw'});
+    expect(find.text('K7QD'), findsOneWidget);
+  });
+
+  testWidgets('a wrong claim code stays in the field, a right one tells', (
+    tester,
+  ) async {
+    var right = false;
+    final requests = await _pump(
+      tester,
+      (context) => TextButton(
+        onPressed: () => showClaimAccountSheet(context),
+        child: const Text('open'),
+      ),
+      answer: (_) => right
+          ? jsonHttpResponse({
+              'display_name': 'Priya',
+              'messages': 1204,
+              'held_back': ['Helpers'],
+            })
+          : jsonHttpResponse({'error': 'not found'}, 404),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('claim-code-field')), ' ab ');
+    await tester.pump();
+    await tester.tap(find.text('Claim'));
+    await settle(tester);
+    expect(find.textContaining('That code is not right'), findsOneWidget);
+    right = true;
+    await tester.tap(find.text('Claim'));
+    await settle(tester);
+    expect(requests.last.$1, 'POST /me/discord-claim');
+    expect(requests.last.$2, {'code': 'ab'});
+    expect(find.text('You are Priya'), findsOneWidget);
+    expect(find.textContaining('1,204 messages'), findsOneWidget);
+    expect(find.textContaining('Helpers'), findsOneWidget);
+  });
+
+  testWidgets('connections name both ways to old messages', (tester) async {
+    await _pump(tester, (_) => const ConnectionsSection());
+    expect(find.textContaining('Linking brings your old'), findsOneWidget);
+    expect(find.text('Claim an old account'), findsOneWidget);
+  });
+}

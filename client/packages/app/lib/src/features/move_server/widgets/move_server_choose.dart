@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Choosing the channels and what comes with them, once the owner agreed.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
+
+import '../../../format.dart';
+import '../../../widgets/run_guarded.dart';
+import '../../settings/widgets/settings_detail_row.dart';
+import '../../settings/widgets/settings_disclosure.dart';
+import '../../settings/widgets/settings_info_line.dart';
+import '../../settings/widgets/settings_section_header.dart';
+import '../../settings/widgets/settings_select_row.dart';
+import '../../settings/widgets/settings_toggle_row.dart';
+import '../providers/move_server.dart';
+import '../providers/move_server_words.dart';
+
+class MoveServerChoose extends ConsumerStatefulWidget {
+  const MoveServerChoose(this.import, {super.key});
+
+  final api.DiscordImport import;
+
+  @override
+  ConsumerState<MoveServerChoose> createState() => _MoveServerChooseState();
+}
+
+class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
+    with GuardedActionState<MoveServerChoose> {
+  late final api.DiscordImportOptions _asked = widget.import.options;
+  late bool _identity = _asked.identity;
+  late bool _files = _asked.files;
+  late bool _avatars = _asked.avatars;
+  late bool _privateThreads = _asked.privateThreads;
+  late bool _everyoneRights = _asked.everyoneRights;
+  late api.DiscordImportCheck _check = _asked.check;
+
+  /// The channels left out; what Discord adds meanwhile is copied.
+  final _without = <String>{};
+  bool _busy = false;
+
+  Future<void> _start(List<api.DiscordImportChannel> channels) async {
+    setState(() => _busy = true);
+    await guard(
+      whatFailed: 'start the copy',
+      action: () => ref
+          .read(moveServerActionsProvider)
+          .start(
+            api.DiscordImportOptions(
+              channels: _without.isEmpty
+                  ? null
+                  : [
+                      for (final channel in channels)
+                        if (!_without.contains(channel.id)) channel.id,
+                    ],
+              identity: _identity,
+              files: _files,
+              avatars: _avatars,
+              privateThreads: _privateThreads,
+              everyoneRights: _everyoneRights,
+              check: _check,
+            ),
+          ),
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _cancel() => guard(
+    whatFailed: 'cancel the copy',
+    action: ref.read(moveServerActionsProvider).cancel,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = discordImportChannelsProvider(widget.import.id);
+    final channels = ref.watch(provider);
+    final list = channels.valueOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSectionCard(
+          title: widget.import.guildName ?? 'Your server',
+          description: 'The owner agreed; choose what comes over.',
+          children: [
+            if (list != null)
+              ..._channelRows(list)
+            else if (channels.hasError)
+              SettingsCardBlock(
+                children: [
+                  AppErrorState(
+                    message: 'Could not load the channels.',
+                    onRetry: () => ref.invalidate(provider),
+                  ),
+                ],
+              )
+            else
+              const _Counting(),
+          ],
+        ),
+        _optionsCard(),
+        _startCard(list),
+      ],
+    );
+  }
+
+  Iterable<api.DiscordImportChannel> _chosen(
+    List<api.DiscordImportChannel> list,
+  ) => list.where((channel) => !_without.contains(channel.id));
+
+  List<Widget> _channelRows(List<api.DiscordImportChannel> list) {
+    final chosen = _chosen(list);
+    final hidden = chosen.where((channel) => channel.historyHidden).length;
+    return [
+      SettingsDisclosure(
+        toggleKey: const Key('move-server-channels'),
+        title: 'Channels',
+        summary: _without.isEmpty
+            ? 'All ${formatCount(list.length)}'
+            : '${formatCount(chosen.length)} of ${formatCount(list.length)}',
+        children: _channelList(list),
+      ),
+      if (hidden > 0)
+        SettingsInfoLine(
+          '${countOf(hidden, 'channel', 'channels')} will be open to '
+          'administrators only: on Discord somebody cannot read the history.',
+          warn: true,
+        ),
+    ];
+  }
+
+  List<Widget> _channelList(List<api.DiscordImportChannel> list) {
+    final byCategory = <String, List<api.DiscordImportChannel>>{};
+    for (final channel in list) {
+      (byCategory[channel.category ?? ''] ??= []).add(channel);
+    }
+    final counted = list.any((channel) => channel.messages != null);
+    return [
+      SettingsActionRow(
+        message: 'Turn off what should stay behind.',
+        action: AppButton(
+          label: _without.isEmpty ? 'None' : 'All',
+          size: AppButtonSize.sm,
+          semanticLabel: _without.isEmpty
+              ? 'Choose no channel'
+              : 'Choose all channels',
+          onPressed: () => setState(() {
+            _without.isEmpty
+                ? _without.addAll([for (final channel in list) channel.id])
+                : _without.clear();
+          }),
+        ),
+      ),
+      for (final MapEntry(key: name, value: channels)
+          in byCategory.entries) ...[
+        if (name.isNotEmpty) SettingsGroupLabelRow(name),
+        for (final channel in channels) _channelRow(channel, counted: counted),
+      ],
+    ];
+  }
+
+  Widget _channelRow(
+    api.DiscordImportChannel channel, {
+    required bool counted,
+  }) => SettingsToggleRow(
+    key: ValueKey(channel.id),
+    label: channel.name,
+    semanticLabel: 'Copy ${channel.name}',
+    description: _channelDetail(channel, counted: counted),
+    leading: Icon(
+      channel.kind == 'voice' ? AppIcons.voice : AppIcons.hash,
+      size: AppSizes.icon16,
+      color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+    ),
+    value: !_without.contains(channel.id),
+    onChanged: (on) => setState(
+      () => on ? _without.remove(channel.id) : _without.add(channel.id),
+    ),
+  );
+
+  /// Null when Discord counted no channel at all, rather than saying so on every row.
+  String? _channelDetail(
+    api.DiscordImportChannel channel, {
+    required bool counted,
+  }) {
+    final messages = channel.messages;
+    if (!counted) return channel.historyHidden ? 'Administrators only' : null;
+    final count = messages == null
+        ? 'Not counted'
+        : countOf(messages, 'message', 'messages');
+    return channel.historyHidden ? '$count, administrators only' : count;
+  }
+
+  Widget _optionsCard() => SettingsSectionCard(
+    title: 'What comes with them',
+    children: [
+      SettingsToggleRow(
+        label: 'Server name and picture',
+        semanticLabel: 'Copy the server name and picture',
+        description: 'This Space takes them over.',
+        value: _identity,
+        onChanged: (on) => setState(() => _identity = on),
+      ),
+      SettingsToggleRow(
+        label: 'Files',
+        semanticLabel: 'Copy files',
+        description: 'Pictures, videos and other attachments.',
+        value: _files,
+        onChanged: (on) => setState(() => _files = on),
+      ),
+      SettingsToggleRow(
+        label: 'Pictures of people',
+        semanticLabel: 'Copy pictures of people',
+        value: _avatars,
+        onChanged: (on) => setState(() => _avatars = on),
+      ),
+      SettingsToggleRow(
+        label: 'Private threads',
+        semanticLabel: 'Copy private threads',
+        value: _privateThreads,
+        onChanged: (on) => setState(() => _privateThreads = on),
+      ),
+      SettingsToggleRow(
+        label: 'Rights of everyone',
+        semanticLabel: 'Copy the rights of everyone',
+        description: 'Changes what everyone may do in a Space already in use.',
+        value: _everyoneRights,
+        onChanged: (on) => setState(() => _everyoneRights = on),
+      ),
+      SettingsDisclosure(
+        title: 'Advanced',
+        summary: _checkLabels[_check]!,
+        children: [
+          SettingsSelectRow<api.DiscordImportCheck>(
+            label: 'Check at the end',
+            description: 'Reading everything again takes twice as long.',
+            value: _check,
+            choices: [
+              for (final MapEntry(:key, :value) in _checkLabels.entries)
+                SettingsChoice(value: key, label: value),
+            ],
+            onChanged: (check) => setState(() => _check = check),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _startCard(List<api.DiscordImportChannel>? list) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final nothing = list == null || _chosen(list).isEmpty;
+    return SettingsSectionCard(
+      children: [
+        SettingsCardBlock(
+          gap: AppSpacing.s12,
+          children: [
+            Text(
+              list == null
+                  ? 'Waiting for the channels.'
+                  : _forecast(_chosen(list)),
+              style: AppText.ui.copyWith(color: tokens.textPrimary),
+            ),
+            Wrap(
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s8,
+              children: [
+                AppButton(
+                  label: 'Start copying',
+                  variant: AppButtonVariant.primary,
+                  busy: _busy,
+                  disabled: nothing,
+                  onPressed: () => unawaited(_start(list!)),
+                ),
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  disabled: _busy,
+                  onPressed: () => unawaited(_cancel()),
+                ),
+              ],
+            ),
+            if (actionError case final error?)
+              AppErrorState(message: error, onDismiss: clearActionError),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _forecast(Iterable<api.DiscordImportChannel> chosen) {
+    if (chosen.isEmpty) return 'Choose at least one channel.';
+    final seconds = estimatedSeconds(chosen);
+    if (seconds == null) return 'Discord did not say how much there is.';
+    final uncounted = chosen.any((channel) => channel.messages == null);
+    return 'Takes ${roughTime(seconds)}${uncounted ? ' or longer' : ''}.';
+  }
+}
+
+const _checkLabels = {
+  api.DiscordImportCheck.counts: 'Compare the numbers',
+  api.DiscordImportCheck.full: 'Read everything again',
+  api.DiscordImportCheck.off: 'No check',
+};
+
+class _Counting extends StatelessWidget {
+  const _Counting();
+
+  @override
+  Widget build(BuildContext context) => SettingsCardBlock(
+    gap: AppSpacing.s8,
+    children: [
+      const LinearProgressIndicator(),
+      Text(
+        'Discord is counting the messages. This can take ten seconds.',
+        style: AppText.caption.copyWith(
+          color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+        ),
+      ),
+    ],
+  );
+}

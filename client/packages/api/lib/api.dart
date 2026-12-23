@@ -63,6 +63,8 @@ export 'src/client.dart'
         SlimmApiDiagnostics,
         SlimmApiDownloadLinks,
         DownloadLink,
+        SlimmApiDiscordClaims,
+        SlimmApiDiscordImport,
         SlimmApiExports,
         SlimmApiDirectRoute,
         SlimmApiEdge,

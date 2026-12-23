@@ -45,6 +45,7 @@ import '../features/settings/screens/admin/roles_screen.dart';
 import '../features/settings/screens/admin/server_metrics_screen.dart';
 import '../features/settings/screens/admin/audit_log_screen.dart';
 import '../features/settings/screens/admin/debug_logs_screen.dart';
+import '../features/move_server/screens/move_server_screen.dart';
 import '../features/settings/screens/admin/export_screen.dart';
 import '../features/settings/screens/admin/storage_screen.dart';
 import '../features/settings/screens/admin/webhooks_screen.dart';
@@ -198,6 +199,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.adminExport,
         pageBuilder: (context, state) =>
             modalPage(context, const ExportScreen()),
+      ),
+      GoRoute(
+        path: Routes.adminMoveServer,
+        pageBuilder: (context, state) =>
+            modalPage(context, const MoveServerScreen()),
       ),
       GoRoute(
         path: Routes.adminAccountRecovery,

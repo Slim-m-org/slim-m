@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Taking a copied server out again: the question, the work and what stayed.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
+
+import '../../../format.dart';
+import '../../../widgets/labeled_field.dart';
+import '../../../widgets/run_guarded.dart';
+import '../../settings/widgets/settings_danger_card.dart';
+import '../../settings/widgets/settings_detail_row.dart';
+import '../../settings/widgets/settings_info_line.dart';
+import '../../settings/widgets/settings_section_header.dart';
+import '../../settings/widgets/settings_value_row.dart';
+import '../providers/move_server.dart';
+import '../providers/move_server_words.dart';
+
+class MoveServerRemoval extends StatelessWidget {
+  const MoveServerRemoval(this.import, {super.key});
+
+  final api.DiscordImport import;
+
+  @override
+  Widget build(BuildContext context) => SettingsDangerCard(
+    title: 'Remove the copy',
+    message: 'Takes out what was copied and keeps what members wrote here.',
+    action: AppButton(
+      label: 'Remove...',
+      variant: AppButtonVariant.danger,
+      size: AppButtonSize.sm,
+      onPressed: () => unawaited(
+        showAppSheet<void>(
+          context,
+          builder: (_) => _RemovalSheet(import.guildName!),
+        ),
+      ),
+    ),
+  );
+}
+
+const _goes = [
+  'Copied messages, with files, reactions and threads',
+  'Channels nobody here used',
+  'Roles nobody here has, and copied emoji',
+  'People who did not claim their account',
+];
+
+const _stays = [
+  'Everything members wrote here, and the channels they used',
+  'Messages somebody claimed as theirs',
+  'Roles a member has',
+  'Name and picture of this Space',
+];
+
+class _RemovalSheet extends ConsumerStatefulWidget {
+  const _RemovalSheet(this.guildName);
+
+  final String guildName;
+
+  @override
+  ConsumerState<_RemovalSheet> createState() => _RemovalSheetState();
+}
+
+class _RemovalSheetState extends ConsumerState<_RemovalSheet>
+    with GuardedActionState<_RemovalSheet> {
+  final _name = TextEditingController();
+  bool _busy = false;
+
+  late final _asked = typeableName(widget.guildName);
+
+  bool get _matches =>
+      typeableName(_name.text).toLowerCase() == _asked.toLowerCase();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _remove() async {
+    if (!_matches || _busy) return;
+    setState(() => _busy = true);
+    final ok = await guard(
+      whatFailed: 'remove the copy',
+      action: () =>
+          ref.read(moveServerActionsProvider).remove(widget.guildName),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      AppSpacing.s16,
+      0,
+      AppSpacing.s16,
+      AppSpacing.s16 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSheetHeader(
+          'Remove the copy of ${widget.guildName}?',
+          padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+        ),
+        const _Points('This goes for good', _goes, AppIcons.dismiss),
+        const SizedBox(height: AppSpacing.s12),
+        const _Points('This stays', _stays, AppIcons.check),
+        const SizedBox(height: AppSpacing.s16),
+        LabeledField(
+          label: 'Type $_asked to confirm',
+          child: AppInput(
+            key: const Key('move-server-removal-name'),
+            controller: _name,
+            autocorrect: false,
+            semanticLabel: 'Name of the server',
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => unawaited(_remove()),
+          ),
+        ),
+        if (actionError case final error?) ...[
+          const SizedBox(height: AppSpacing.s12),
+          AppErrorState(message: error, onDismiss: clearActionError),
+        ],
+        const SizedBox(height: AppSpacing.s16),
+        Row(
+          spacing: AppSpacing.s8,
+          children: [
+            Expanded(
+              child: AppButton(
+                label: 'Cancel',
+                variant: AppButtonVariant.ghost,
+                full: true,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ),
+            Expanded(
+              child: AppButton(
+                label: 'Remove the copy',
+                variant: AppButtonVariant.danger,
+                full: true,
+                busy: _busy,
+                disabled: !_matches,
+                onPressed: () => unawaited(_remove()),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _Points extends StatelessWidget {
+  const _Points(this.title, this.points, this.icon);
+
+  final String title;
+  final List<String> points;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.s4,
+      children: [
+        Text(
+          title,
+          style: AppText.ui.copyWith(
+            color: tokens.textPrimary,
+            fontWeight: AppWeights.medium,
+          ),
+        ),
+        for (final point in points)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.s8,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  icon,
+                  size: AppSizes.icon16,
+                  color: tokens.textSecondary,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  point,
+                  style: AppText.ui.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// While it goes on; a new copy would be refused, so none is offered.
+class MoveServerRemoving extends StatelessWidget {
+  const MoveServerRemoving(this.removal, {super.key});
+
+  final api.DiscordImportRemoval removal;
+
+  @override
+  Widget build(BuildContext context) => SettingsSectionCard(
+    title: 'Removing ${removal.guildName}',
+    children: [
+      const SettingsCardBlock(children: [LinearProgressIndicator()]),
+      SettingsValueRow(label: 'Messages', value: formatCount(removal.messages)),
+      SettingsValueRow(
+        label: 'Channels and threads',
+        value: formatCount(removal.channels),
+      ),
+      SettingsValueRow(label: 'Roles', value: formatCount(removal.roles)),
+      SettingsValueRow(label: 'Emoji', value: formatCount(removal.emoji)),
+      SettingsValueRow(label: 'People', value: formatCount(removal.people)),
+      const SettingsInfoLine(
+        'It goes on by itself. A new copy can begin afterwards.',
+      ),
+    ],
+  );
+}
+
+class MoveServerRemoved extends StatelessWidget {
+  const MoveServerRemoved(this.removal, {super.key});
+
+  final api.DiscordImportRemoval removal;
+
+  @override
+  Widget build(BuildContext context) {
+    final kept = removal.channelsKept + removal.rolesKept;
+    return SettingsSectionCard(
+      title: 'Removed ${removal.guildName}',
+      children: [
+        SettingsDetailRow(
+          icon: AppIcons.allPassed,
+          title: 'The copy is gone',
+          detail:
+              '${countOf(removal.messages, 'message', 'messages')}, '
+              '${countOf(removal.channels, 'channel or thread', 'channels and threads')}, '
+              '${countOf(removal.people, 'person', 'people')}',
+        ),
+        if (kept > 0)
+          SettingsDetailRow(
+            icon: AppIcons.members,
+            title: '${formatCount(kept)} stayed, because members use them',
+            detail: removal.kept.length < kept
+                ? '${removal.kept.join(', ')} and others'
+                : removal.kept.join(', '),
+          ),
+      ],
+    );
+  }
+}

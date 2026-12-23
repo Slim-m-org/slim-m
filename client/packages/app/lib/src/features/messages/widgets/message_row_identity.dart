@@ -422,6 +422,10 @@ class MessageRowHeader extends ConsumerWidget {
             const SizedBox(width: AppSpacing.s8),
             const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
           ],
+          if (resolution.profile?.isImported ?? false) ...[
+            const SizedBox(width: AppSpacing.s4),
+            const AppBadge(variant: AppBadgeVariant.tag, label: 'From Discord'),
+          ],
           if (resolution.profile?.trial ?? false) ...[
             const SizedBox(width: AppSpacing.s8),
             const AppBadge(variant: AppBadgeVariant.tag, label: 'Trial'),

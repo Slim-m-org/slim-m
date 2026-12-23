@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// The way through a move, from the token to the report, against made-up
+/// answers.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'move_server_harness.dart';
+
+const _token = Key('move-server-token');
+
+void main() {
+  testWidgets('only the owner of the Space sees the start', (tester) async {
+    final world = await pumpMoveServer(tester, (_) {}, owner: false);
+    expect(find.byKey(_token), findsNothing);
+    expect(find.textContaining('Only the owner'), findsOneWidget);
+    expect(world.reads, 0);
+  });
+
+  testWidgets('a server without the routes says so instead of failing', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) => world.knows = false);
+    expect(
+      find.text('This server cannot copy from Discord yet.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(_token), findsNothing);
+  });
+
+  testWidgets('a refused bot shows what to change and keeps the token hidden', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.refusal = (409, 'the bot needs a right'),
+    );
+    await tester.enterText(find.byKey(_token), ' t0ken ');
+    await tester.pump();
+    await tester.tap(find.text('Check the bot'));
+    await settle(tester);
+    expect(find.text('The bot needs a right.'), findsOneWidget);
+    expectWrite(world, 'POST /discord-import', {'token': 't0ken'});
+    expect(
+      tester.widget<EditableText>(find.bySubtype<EditableText>()).obscureText,
+      isTrue,
+    );
+  });
+
+  testWidgets('an accepted bot leads to the command for the owner', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world.onWrite = (_) => world.import = importJson('waiting', {
+        'code': '482913',
+        'code_seconds_left': 840,
+        'space_confirmed': false,
+        'guild_name': null,
+      }),
+    );
+    await tester.enterText(find.byKey(_token), 't');
+    await tester.pump();
+    await tester.tap(find.text('Check the bot'));
+    await settle(tester);
+    expect(find.text('/move 482913'), findsOneWidget);
+    expect(find.textContaining('for about 14 minutes'), findsOneWidget);
+    expect(find.text('https://space.example'), findsOneWidget);
+    expect(find.textContaining('Compare this address'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the wait asks again by itself and stops when it is over', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('waiting', {
+        'code': '1',
+        'code_seconds_left': 9,
+      }),
+    );
+    final before = world.reads;
+    world.import = importJson('ready');
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.text('Start copying'), findsOneWidget);
+    expect(world.reads, before + 1);
+    await tester.pump(const Duration(seconds: 10));
+    expect(world.reads, before + 1);
+  });
+
+  testWidgets('a code that ran out offers a new one first', (tester) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('waiting', {
+        'code': '1',
+        'code_seconds_left': 0,
+      }),
+    );
+    expect(find.text('/move 1'), findsNothing);
+    await tester.tap(find.text('New code'));
+    await settle(tester);
+    expect(world.writes.single.$1, 'POST /discord-import/code');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('starts with the chosen channels and switches', (tester) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('ready'),
+    );
+    expect(find.text('All 3'), findsOneWidget);
+    expect(find.textContaining('about 8 minutes or longer'), findsOneWidget);
+    expect(find.textContaining('administrators only'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('move-server-channels')));
+    await settle(tester);
+    expect(find.text('900 messages, administrators only'), findsOneWidget);
+    expect(find.text('Not counted'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Copy general'));
+    await tester.tap(find.bySemanticsLabel('Copy photos'));
+    await tester.tap(find.bySemanticsLabel('Copy files'));
+    await settle(tester);
+    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('Discord did not say how much there is.'), findsOneWidget);
+
+    await tester.tap(find.text('Start copying'));
+    await settle(tester);
+    final (call, body) = world.writes.single;
+    expect(call, 'POST /discord-import/start');
+    expect(body['options'], {
+      'channels': ['3'],
+      'identity': true,
+      'private_threads': true,
+      'files': false,
+      'avatars': true,
+      'everyone_rights': false,
+      'check': 'counts',
+    });
+  });
+
+  testWidgets('no channel, no start; all channels are not listed', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('ready'),
+    );
+    await tester.tap(find.byKey(const Key('move-server-channels')));
+    await settle(tester);
+    await tester.tap(find.text('None'));
+    await settle(tester);
+    expect(find.text('Choose at least one channel.'), findsOneWidget);
+    await tester.tap(find.text('Start copying'));
+    await settle(tester);
+    expect(world.writes, isEmpty);
+    await tester.tap(find.text('All'));
+    await settle(tester);
+    await tester.tap(find.text('Start copying'));
+    await settle(tester);
+    expect(
+      (world.writes.single.$2['options'] as Map<String, dynamic>).containsKey(
+        'channels',
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets('a running copy counts, pauses, and says why it stands still', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('running'),
+    );
+    expect(find.text('Copying Harbour'), findsOneWidget);
+    expect(find.text('1,200 of 4,000'), findsOneWidget);
+    expect(find.text('about 4 minutes'), findsOneWidget);
+
+    world.onWrite = (_) => world.import = importJson('paused', {
+      'problem': 'The disk is nearly full.',
+    });
+    await tester.tap(find.text('Pause'));
+    await settle(tester);
+    expect(world.writes.last.$1, 'POST /discord-import/pause');
+    expect(find.text('Harbour is paused'), findsOneWidget);
+    expect(find.text('The disk is nearly full.'), findsOneWidget);
+    expect(find.text('about 4 minutes'), findsNothing);
+
+    world.onWrite = (_) => world.import = importJson('running');
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+    expectWrite(world, 'POST /discord-import/start', isEmpty, of: 2);
+    expect(find.text('Pause'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stopping asks first', (tester) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('paused'),
+    );
+    await tester.tap(find.text('Stop copying...'));
+    await settle(tester);
+    await tester.tap(find.text('Keep going'));
+    await settle(tester);
+    expect(world.writes, isEmpty);
+    world.onWrite = (_) => world.import = importJson('cancelled');
+    await tester.tap(find.text('Stop copying...'));
+    await settle(tester);
+    await tester.tap(find.text('Stop copying'));
+    await settle(tester);
+    expect(world.writes.single.$1, 'DELETE /discord-import');
+    expect(find.text('Stopped before the end'), findsOneWidget);
+    expect(find.byKey(_token), findsOneWidget);
+  });
+}

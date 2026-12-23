@@ -24,6 +24,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../channels/providers/channel_permissions.dart';
+import '../../move_server/screens/move_server_screen.dart';
 import '../../../routing/routes.dart';
 import 'admin/account_recovery_screen.dart';
 import 'admin/analytics_screen.dart';
@@ -78,6 +79,7 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
       ref.watch(myVisibleChannelsProvider).valueOrNull ?? const [];
   final access = _SpaceAccess(
     permissions,
+    isOwner: ref.watch(roleLadderProvider).isOwner,
     rolesViaOverwrite: visibleChannels.any(
       (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
     ),
@@ -99,9 +101,14 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
 
 /// The permission gates every pane group here is built from.
 class _SpaceAccess {
-  _SpaceAccess(this.permissions, {required this.rolesViaOverwrite});
+  _SpaceAccess(
+    this.permissions, {
+    required this.isOwner,
+    required this.rolesViaOverwrite,
+  });
 
   final int permissions;
+  final bool isOwner;
   final bool rolesViaOverwrite;
 
   bool get canModerate =>
@@ -190,6 +197,14 @@ SettingsPaneGroup _configurationGroup(_SpaceAccess access) {
           icon: AppIcons.appearance,
           compactRoute: Routes.adminCustomize,
           builder: (_) => const CustomizePane(),
+        ),
+      if (access.isOwner)
+        SettingsPane(
+          id: 'move-server',
+          label: moveServerTitle,
+          icon: AppIcons.moveIntoCategory,
+          compactRoute: Routes.adminMoveServer,
+          builder: (_) => const MoveServerPane(),
         ),
       if (access.canManageRoles)
         SettingsPane(

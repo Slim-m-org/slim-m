@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// The copy of a Discord server into this Space: where it stands, asked again
+/// while it can change by itself, and everything the screens do to it.
+library;
+
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart';
+
+import '../../../providers/providers.dart';
+import '../../../providers/server_info.dart';
+
+/// How often a copy that goes on is asked for; tests shrink it.
+final moveServerPollIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 2),
+);
+
+class _PollState {
+  bool changing = false;
+}
+
+/// Outlives each refresh, so a failed one knows that a copy was going on.
+final _pollStateProvider = Provider<_PollState>((ref) => _PollState());
+
+/// Where the copy stands; null from a server that cannot copy.
+final discordImportProvider =
+    FutureProvider.autoDispose<DiscordImportOverview?>((ref) async {
+      Timer? timer;
+      var disposed = false;
+      ref.onDispose(() {
+        disposed = true;
+        timer?.cancel();
+      });
+      final interval = ref.read(moveServerPollIntervalProvider);
+      final poll = ref.read(_pollStateProvider);
+      void again(Duration delay) {
+        if (!disposed) timer = Timer(delay, ref.invalidateSelf);
+      }
+
+      try {
+        final overview = await ref.watch(apiProvider).getDiscordImport();
+        poll.changing = changesByItself(overview);
+        if (poll.changing) again(interval);
+        return overview;
+      } on NotFoundException catch (error, stack) {
+        AppLog.swallowed(
+          LogTag.ui,
+          'This server cannot copy from Discord',
+          error,
+          stack,
+        );
+        return null;
+      } on Object {
+        if (poll.changing) again(interval * 5);
+        rethrow;
+      }
+    });
+
+/// Whether [overview] can change without anybody here doing something.
+bool changesByItself(DiscordImportOverview overview) {
+  final state = overview.import?.state;
+  return state == DiscordImportState.waiting ||
+      state == DiscordImportState.running ||
+      removalGoesOn(overview);
+}
+
+bool removalGoesOn(DiscordImportOverview overview) =>
+    overview.removal != null && overview.removal!.finishedAt == null;
+
+/// What can be chosen in the copy with this id; up to ten seconds, because
+/// Discord counts slowly.
+final discordImportChannelsProvider = FutureProvider.autoDispose
+    .family<List<DiscordImportChannel>, String>(
+      (ref, importId) => ref.watch(apiProvider).listDiscordImportChannels(),
+    );
+
+/// Whether this server hands out codes for claiming a copied account.
+final claimCodesOfferedProvider = Provider<bool>(
+  (ref) =>
+      ref
+          .watch(serverInfoProvider)
+          .valueOrNull
+          ?.capabilities
+          ?.contains(discordClaimCodes) ??
+      false,
+);
+
+/// The writes; each leaves [discordImportProvider] to be asked again.
+class MoveServerActions {
+  const MoveServerActions(this._ref);
+
+  final Ref _ref;
+
+  SlimmApi get _api => _ref.read(apiProvider);
+
+  Future<T> _then<T>(Future<T> write) async {
+    try {
+      return await write;
+    } finally {
+      _ref.invalidate(discordImportProvider);
+    }
+  }
+
+  Future<void> begin(String token) =>
+      _then(_api.beginDiscordImport(token: token));
+
+  Future<void> newCode() => _then(_api.renewDiscordImportCode());
+
+  Future<void> start(DiscordImportOptions options) =>
+      _then(_api.startDiscordImport(options));
+
+  Future<void> resume() => _then(_api.startDiscordImport());
+
+  Future<void> pause() => _then(_api.pauseDiscordImport());
+
+  Future<void> cancel() => _then(_api.cancelDiscordImport());
+
+  Future<void> remove(String guildName) =>
+      _then(_api.removeDiscordImport(guildName));
+
+  Future<void> showNames(bool shown) =>
+      _then(_api.setDiscordImportNames(shown: shown));
+
+  Future<void> giveRole({required String userId, required String roleId}) =>
+      _then(_api.assignRole(userId: userId, roleId: roleId));
+
+  Future<void> erasePerson(String userId) =>
+      _then(_api.eraseDiscordImportPerson(userId));
+
+  Future<ResetCodeIssued> issueClaimCode(
+    String userId, {
+    required String password,
+  }) => _api.issueDiscordClaimCode(userId, password: password);
+
+  Future<DiscordClaim> claim(String code) => _api.claimDiscordPerson(code);
+}
+
+final moveServerActionsProvider = Provider<MoveServerActions>(
+  MoveServerActions.new,
+);

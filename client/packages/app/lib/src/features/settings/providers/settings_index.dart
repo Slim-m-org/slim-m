@@ -140,6 +140,14 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'profile',
+    'Claim an old account',
+    description:
+        'Messages copied from Discord, with a code instead of linking.',
+    keywords: ['discord', 'connections', 'claim code', 'imported'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    'profile',
     'Spotify',
     keywords: ['connections', 'link', 'unlink', 'music'],
     gate: SettingsGate.spotifyConfigured,

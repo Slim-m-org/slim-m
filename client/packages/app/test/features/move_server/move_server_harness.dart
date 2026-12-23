@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// A made-up server that copies from Discord, in the shapes
+/// docs/discord-compat/import-screens.md names, and the pane against it.
+library;
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/move_server/screens/move_server_screen.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/role_ladder.dart';
+import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_test_support/slimm_test_support.dart';
+
+const _progress = {
+  'channels': 3,
+  'channels_done': 1,
+  'messages': 1200,
+  'messages_expected': 4000,
+  'files_waiting': 7,
+  'files_failed': 0,
+  'seconds_left': 240,
+};
+
+/// An import as the server sends it; [more] replaces fields.
+Map<String, dynamic> importJson(
+  String state, [
+  Map<String, dynamic> more = const {},
+]) => {
+  'id': 'i1',
+  'state': state,
+  'phase': 'history',
+  'bot_name': 'Mover',
+  'space': 'https://space.example',
+  'space_confirmed': true,
+  'options': <String, dynamic>{},
+  'progress': _progress,
+  'created_at': 1,
+  'guild_name': 'Harbour',
+  ...more,
+};
+
+const channelsJson = [
+  {'id': '1', 'name': 'general', 'kind': 'text', 'messages': 48000},
+  {
+    'id': '2',
+    'name': 'photos',
+    'kind': 'text',
+    'category': 'Town',
+    'messages': 900,
+    'history_hidden': true,
+  },
+  {'id': '3', 'name': 'hangout', 'kind': 'voice', 'category': 'Town'},
+];
+
+Map<String, dynamic> removalJson({int? finishedAt}) => {
+  'guild_name': 'Harbour',
+  'started_at': 1,
+  'finished_at': finishedAt,
+  'messages': 88210,
+  'channels': 6,
+  'roles': 4,
+  'emoji': 2,
+  'people': 213,
+  'channels_kept': 2,
+  'roles_kept': 1,
+  'kept': ['#general', '@Helpers'],
+};
+
+class MoveWorld {
+  Map<String, dynamic>? import;
+  Map<String, dynamic>? removal;
+  List<Map<String, dynamic>> heldBack = [];
+  bool namesShown = true;
+
+  /// Whether the server has the routes at all.
+  bool knows = true;
+
+  /// Refuses the next write with this status and sentence.
+  (int, String)? refusal;
+
+  /// Each write's method and path with its body, in order.
+  final List<(String, Map<String, dynamic>)> writes = [];
+
+  /// What a write does to the copy.
+  void Function(String call)? onWrite;
+
+  int reads = 0;
+
+  http.Response answer(http.Request request) {
+    final path = request.url.path;
+    final call = '${request.method} $path';
+    if (!knows) return jsonHttpResponse({'error': 'not found'}, 404);
+    if (call == 'GET /discord-import') {
+      reads++;
+      return jsonHttpResponse({
+        'names_shown': namesShown,
+        'import': import,
+        'held_back': heldBack,
+        'removal': removal,
+      });
+    }
+    if (call == 'GET /discord-import/channels') {
+      return jsonHttpResponse(channelsJson);
+    }
+    if (request.method == 'GET') return jsonHttpResponse(const <Object>[]);
+    writes.add((
+      call,
+      request.body.isEmpty
+          ? const {}
+          : jsonDecode(request.body) as Map<String, dynamic>,
+    ));
+    if (refusal case (final status, final sentence)) {
+      return jsonHttpResponse({'error': sentence}, status);
+    }
+    onWrite?.call(call);
+    final empty =
+        path.contains('/roles') ||
+        path.contains('/people/') ||
+        path.endsWith('/names') ||
+        path.endsWith('/removal');
+    return empty ? http.Response('', 204) : jsonHttpResponse(import);
+  }
+}
+
+const members = [
+  api.UserProfile(id: 'u1', username: 'ana', displayName: 'Ana', createdAt: 1),
+];
+
+final helpers = api.Role.fromJson(const {
+  'id': 'r1',
+  'name': 'Helpers',
+  'permissions': 0,
+  'is_everyone': false,
+  'position': 1,
+  'created_at': 1,
+});
+
+/// The pane for the Space owner, or for somebody else when [owner] is false.
+Future<MoveWorld> pumpMoveServer(
+  WidgetTester tester,
+  void Function(MoveWorld world) arrange, {
+  bool owner = true,
+  Size size = const Size(900, 2400),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final world = MoveWorld();
+  arrange(world);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        roleLadderProvider.overrideWithValue(
+          RoleLadder(permissions: 0, isOwner: owner),
+        ),
+        membersProvider.overrideWith((ref) async => members),
+        rolesProvider.overrideWith((ref) async => [helpers]),
+        apiProvider.overrideWith((ref) {
+          final client = testApi((request) async => world.answer(request));
+          ref.onDispose(client.close);
+          return client;
+        }),
+      ],
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: const Scaffold(
+          body: SingleChildScrollView(child: MoveServerPane()),
+        ),
+      ),
+    ),
+  );
+  await settle(tester);
+  return world;
+}
+
+/// The only write so far, or the last of several.
+void expectWrite(MoveWorld world, String call, Object? body, {int of = 1}) {
+  expect(world.writes, hasLength(of));
+  expect(world.writes.last.$1, call);
+  expect(world.writes.last.$2, body);
+}
+
+/// A round trip and a sheet's entrance; polling never lets a tester settle.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+}

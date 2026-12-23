@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
+import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_detail_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_segmented_row.dart';
@@ -18,6 +19,9 @@ import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/voice/providers/call_stats.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_data/data.dart' show SlimmDatabase;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -40,6 +44,11 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpSettingsAt(
   addTearDown(tester.view.reset);
   final fixture = await fixtureContainer(
     extraOverrides: [
+      // The Move from Discord pane only exists for the owner.
+      roleLadderProvider.overrideWithValue(
+        RoleLadder(permissions: Perm.all, isOwner: true),
+      ),
+      discordImportProvider.overrideWith((ref) async => null),
       // The Call stats pane only exists where the Space transcribes.
       callTranscriptionModeProvider.overrideWith(
         (ref) async => api.CallTranscriptionMode.always,
