@@ -6,7 +6,6 @@ use slimm_discord::command::option;
 use slimm_discord::component::{CHANNEL_SELECT, MENTIONABLE_SELECT, ROLE_SELECT, USER_SELECT};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::interaction::{OptionValue, Resolved};
-use slimm_discord::permissions;
 
 use super::payload::unless_empty;
 use crate::discord::view::View;
@@ -90,7 +89,11 @@ impl<'a> Finder<'a> {
         if let Some(mut member) = self.view.member(user).await? {
             let store = self.view.store();
             let bits = store.permissions_in_channel(user, self.channel).await?;
-            member.permissions = Some(permissions::resolved(bits.bits()).to_string());
+            let bits = self
+                .view
+                .rights_shown(user, bits, Some(self.channel))
+                .await?;
+            member.permissions = Some(bits.to_string());
             let member = serde_json::to_value(member.without_user())?;
             self.found.members.insert(id.to_string(), member);
         }
@@ -126,11 +129,10 @@ impl<'a> Finder<'a> {
             && let Some(channel) = self.view.store().channel(channel).await?
         {
             let mut shown = serde_json::to_value(self.view.channel(&channel).await?)?;
-            let bits = self
-                .view
-                .store()
-                .permissions_in_channel(self.view.bot(), channel.id);
-            let bits = permissions::resolved(bits.await?.bits());
+            let bot = self.view.bot();
+            let store = self.view.store();
+            let bits = store.permissions_in_channel(bot, channel.id).await?;
+            let bits = self.view.rights_shown(bot, bits, Some(channel.id)).await?;
             shown["permissions"] = Value::from(bits.to_string());
             self.found.channels.insert(id.to_string(), shown);
         }

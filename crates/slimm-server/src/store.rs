@@ -24,6 +24,7 @@ mod attachments;
 mod bootstrap;
 mod bot_command_options;
 mod bot_commands;
+mod bot_permissions;
 mod bot_prefix;
 mod bot_token;
 mod bot_ui;
@@ -187,10 +188,11 @@ pub use bot_commands::{
     MAX_BOT_COMMAND_USAGE_LEN, MAX_BOT_COMMANDS, MAX_BOT_PREFIX_LEN, RESERVED_BOT_PREFIXES,
     SetBotCommandsError, VisibleBotCommand, validate_bot_prefix,
 };
+pub use bot_permissions::UpdateBotPermissionsError;
 pub use bot_prefix::SetBotPrefixError;
 pub use bot_token::{ReissueError, ReissuedToken};
 pub use bot_ui::VisibleBotUi;
-pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot, UpdateBotPermissionsError};
+pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot};
 pub use call_transcript_marks::{
     MAX_MARKS_PER_AUTHOR, MAX_MARKS_PER_TRANSCRIPT, MarkKind, MarkSource, NewMark, PutMark,
     TranscriptMark,
@@ -249,6 +251,7 @@ pub use debug_logs::{
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
 pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
 pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::rights::{DiscordRight, DiscordRights};
 pub use discord::webhooks::WebhookHolder;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;

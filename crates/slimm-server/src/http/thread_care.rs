@@ -10,10 +10,12 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::discord_rights::may_manage_thread;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
@@ -146,12 +148,14 @@ struct LockRequest {
 
 async fn lock(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
+    parts: Parts,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<LockRequest>,
 ) -> Result<StatusCode, ApiError> {
     let thread = thread(&state, ctx.user_id, &channel_id).await?;
-    if !thread.held.contains(Permissions::MANAGE_CHANNELS) {
+    let who = (ctx.user_id, thread.held);
+    if !may_manage_thread(&state, &parts, who, thread.id).await? {
         return Err(ApiError::Forbidden);
     }
     let mut changed = state.store.set_thread_lock(thread.id, req.locked).await?;

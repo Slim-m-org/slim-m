@@ -45,21 +45,18 @@ impl Change<'_> {
         Ok(wrong.done()?)
     }
 
-    /// Whoever made the thread may name it and, unless it is private, put it away; the rest is
-    /// for those who manage threads. Anybody who writes there may take out one that is not locked.
+    /// Whoever made the thread may name it, put it away and take it out; the rest is for those who
+    /// manage threads. Anybody who writes there may take out one that is not locked.
     async fn allowed(&self, caller: &Caller, thread: &Thread) -> Answer<()> {
         let (store, bot) = (caller.view.store(), caller.view.bot());
         let held = store.permissions_in_channel(bot, thread.channel.id).await?;
-        if held.contains(Permissions::MANAGE_CHANNELS) {
+        if store.manages_threads(bot, thread.channel.id).await? {
             return Ok(());
         }
         let own = self.own;
-        let more_than_a_name = own.archived == Some(true)
-            || own.invitable.is_some()
-            || own.auto_archive_duration.is_some();
-        let for_managers = own.locked.is_some()
-            || self.slow_mode.is_some()
-            || thread.is_private() && more_than_a_name;
+        let set_for_all = own.invitable.is_some() || own.auto_archive_duration.is_some();
+        let for_managers =
+            own.locked.is_some() || self.slow_mode.is_some() || thread.is_private() && set_for_all;
         let is_own = thread.shown.owner_id == Some(caller.view.ids().user(bot).await?);
         let only_out = own.archived == Some(false)
             && self.name.is_none()

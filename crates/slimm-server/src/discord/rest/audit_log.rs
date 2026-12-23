@@ -99,8 +99,9 @@ async fn list(
     for id in people {
         users.push(caller.view.user_or_gone(UserId(id)).await?);
     }
-    // Which webhooks there are is natively for those who manage the server.
-    let webhooks = match sight.reads_admin() {
+    // Which webhooks there are is for those who manage them.
+    let lists_webhooks = sight.reads_admin() && store.manages_webhooks(caller.view.bot()).await?;
+    let webhooks = match lists_webhooks {
         true => caller.webhooks_named(&lines).await?,
         false => Vec::new(),
     };

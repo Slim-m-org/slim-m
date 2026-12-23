@@ -5,7 +5,11 @@
 
 use axum::http::request::Parts;
 
+use super::AppState;
+use super::error::ApiError;
+use super::extract::require_base_permission;
 use super::in_process::is_inside;
+use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 
 /// The rights an overwrite names, as it is and as it shall be.
@@ -26,6 +30,37 @@ impl Rows {
 /// Whether the bot holds what it gives is checked apart from this, as for everybody.
 pub(super) fn gives_without_rank(parts: &Parts, rows: Rows) -> bool {
     is_inside(parts) && rows.only_give()
+}
+
+/// Refuses whoever may not manage webhooks and answers what the others hold in the whole server:
+/// natively that is for those who manage the server, and through the compatible API for a bot
+/// that was approved for it.
+pub(super) async fn require_webhook_manager(
+    state: &AppState,
+    parts: &Parts,
+    caller: UserId,
+) -> Result<Permissions, ApiError> {
+    if !is_inside(parts) {
+        return require_base_permission(state, caller, Permissions::MANAGE_SERVER).await;
+    }
+    match state.store.manages_webhooks(caller).await? {
+        true => Ok(state.store.base_permissions(caller).await?),
+        false => Err(ApiError::Forbidden),
+    }
+}
+
+/// Whether `caller`, who holds `held` there, may lock this thread they see: natively for those who
+/// manage channels, and through the compatible API for a bot that was approved to manage threads.
+pub(super) async fn may_manage_thread(
+    state: &AppState,
+    parts: &Parts,
+    (caller, held): (UserId, Permissions),
+    thread: ChannelId,
+) -> Result<bool, ApiError> {
+    Ok(match is_inside(parts) {
+        true => state.store.manages_threads(caller, thread).await?,
+        false => held.contains(Permissions::MANAGE_CHANNELS),
+    })
 }
 
 #[cfg(test)]

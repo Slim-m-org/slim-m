@@ -127,7 +127,7 @@ async fn a_bot_that_may_write_starts_a_private_thread_and_names_it() {
     assert_eq!(named["name"], "Ticket 7");
     for more in [
         json!({"locked": true}),
-        json!({"archived": true}),
+        json!({"archived": true, "locked": true}),
         json!({"invitable": true}),
         json!({"rate_limit_per_user": 5}),
         json!({"name": "x", "auto_archive_duration": 60}),
@@ -138,7 +138,33 @@ async fn a_bot_that_may_write_starts_a_private_thread_and_names_it() {
     }
     let gone = world.call("DELETE", &at(&thread), Value::Null).await;
     assert_eq!(gone.body["code"], 50013);
+    for archived in [true, false, true] {
+        let change = json!({"archived": archived});
+        let shown = world.ok("PATCH", &at(&thread), change).await;
+        assert_eq!(shown["thread_metadata"]["archived"], archived);
+    }
     assert_eq!(world.get(&at(&thread)).await["name"], "Ticket 7");
+}
+
+/// Who manages threads has the last word over whoever started one.
+#[tokio::test]
+async fn a_locked_private_thread_is_not_reopened_by_its_maker() {
+    let world = World::with("private-locked-maker", PLAIN).await;
+    let thread = world.private_thread("Ticket").await;
+    let (keeper, _) = make_bot(&world.app, "keeper", KEEPER).await;
+    let shut = json!({"archived": true, "locked": true});
+    let done = world.call_as(&keeper, "PATCH", &at(&thread), shut).await;
+    assert_eq!(done.status, 200, "{}", done.body);
+    for change in [json!({"archived": false}), json!({"name": "x"})] {
+        world
+            .refused(("PATCH", &at(&thread)), change, 403, 50013)
+            .await;
+    }
+    let shown = world.get(&at(&thread)).await["thread_metadata"].clone();
+    assert_eq!(
+        (&shown["archived"], &shown["locked"]),
+        (&json!(true), &json!(true))
+    );
 }
 
 #[tokio::test]

@@ -95,6 +95,7 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("bot_commands", "bot_user_id", OnDelete::Purge),
     ("bot_ui_entries", "bot_user_id", OnDelete::Purge),
     ("bot_tokens", "bot_user_id", OnDelete::Purge),
+    ("discord_bot_rights", "user_id", OnDelete::Purge),
     ("bot_tokens", "created_by", OnDelete::Anonymize),
     ("call_records", "caller_id", OnDelete::Anonymize),
     ("call_transcript_lines", "speaker_id", OnDelete::Purge),

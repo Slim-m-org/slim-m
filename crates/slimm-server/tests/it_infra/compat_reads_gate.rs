@@ -11,6 +11,11 @@ use crate::support::{code_only, rust_files_under};
 
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
+    ("all_discord_rights", "every member sees what a role may do"),
+    ("manages_threads", "is the check"),
+    ("manages_webhooks", "is the check"),
+    ("is_bot", "every member sees who is a bot"),
+    ("roles_held", "every member sees who has which role"),
     ("afk_channel", "an id, and shown only past `sees`"),
     (
         "afk_settings",

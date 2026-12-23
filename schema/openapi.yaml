@@ -21279,12 +21279,28 @@ components:
           description: >-
             The prefix assigned to the bot. Absent for a bot that never
             registered one.
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            What the bot may do through the Discord-compatible API beside its
+            role. Emptied when the bot is revoked or removed; a new token
+            keeps it. An unknown value is a right added later.
         online:
           type: boolean
           description: >-
             The bot has a live WebSocket right now. Follows the connection,
             not the bot's visibility choice, and flips with the same
             `presence.changed` event a member's status does.
+    DiscordRight:
+      type: string
+      enum: [manage_webhooks, manage_threads]
+      description: >-
+        A right Discord has and this server has no permission of its own for.
+        `manage_webhooks` is to make, list, rename and delete webhooks in the
+        channels the bot sees; `manage_threads` is to rename, lock, archive and
+        delete threads there. Only the Discord-compatible API honours them.
     SuggestedBotPrefix:
       type: object
       required: [prefix]
@@ -21331,6 +21347,13 @@ components:
       type: object
       required: [username]
       properties:
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            Absent grants none. The caller needs the permission that covers
+            each, as for `SetBotPermissionsRequest`.
         prefix:
           type: [string, "null"]
           description: >-
@@ -21372,6 +21395,15 @@ components:
       type: object
       required: [permissions]
       properties:
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            Absent leaves them as they are; an empty list takes them away. To
+            give one the caller needs the permission that covers it:
+            MANAGE_SERVER for `manage_webhooks`, MANAGE_CHANNELS for
+            `manage_threads`.
         permissions:
           type: integer
           format: int64

@@ -28,6 +28,7 @@ mod guild_edit;
 mod hidden;
 mod interactions;
 mod invites;
+mod kept_rights;
 mod leaving;
 mod limits;
 mod member_edit;

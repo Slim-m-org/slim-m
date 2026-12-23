@@ -183,7 +183,7 @@ For the owner to decide: whether a webhook may show a picture for one message.
   The rule is one function, `needed` in `http/private_threads.rs`, and a test there holds the `Create Private Threads` that bots are shown to it.
 - The stricter rule guarded against a room that hides from those who run the server, or gives somebody more than they had. Neither can happen: whoever manages channels there always sees every thread, and a thread gives nobody a right they lack in its channel.
 - What is left is noise, which is bounded: 250 threads that are not locked for one account, 500 in a channel, 2000 in the server, and 20 started at once and then ten a minute (`Class::PrivateThread`).
-- Whoever started one may name it for as long as they can write in it, and has no other right in it. On Discord they could also put it away; here that takes Manage Channels.
+- Whoever started one may name it, put it away and take it out again for as long as they can write in it, as on Discord. Locking stays with those who manage it, and a locked one is not taken out by its maker.
 - The admin log names the account, the channel and the thread.
 
 ## Rights that differ
@@ -198,6 +198,26 @@ The checks are in `http/discord_rights.rs`.
 - **Emoji have a budget of their own**: 15 at once and then 30 a minute for one bot (`Class::BotEmoji`), where other uploads get 10 and then three a minute. Bots put up their whole set when they start. The limits on size and number are the app's.
 - **A new channel leaves out overwrites on nobody.** When the number is no role's and no person's, the row is dropped and the channel is made, as measured on Discord. Changing a channel still names it as unknown.
   A row that gives a role's number for a person's, or the other way round, is refused, since dropping it could leave the channel open to somebody.
+
+## Rights kept beside a bot
+
+Decided by the project lead for now (2026-12-23), open for the owner to change.
+
+Discord has a right for webhooks and one for threads; here the first is part of Manage Server and the second of Manage Channels.
+Giving a bot one of those large rights so that it can lock a thread would give it far more than it asked for.
+So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot, in `discord_bot_rights`, in Discord's own bits.
+
+- **Who approves them:** the person who adds the bot or edits it, which takes Manage Server. `POST /bots` and `PATCH /bots/{botId}/permissions` take them as `discord_rights`, a list of `manage_webhooks` and `manage_threads`; leaving the field out of the second changes nothing, and an empty list takes both away. They are empty unless a person sets them; the server and the bot itself never do.
+  Nobody gives what they lack: `manage_webhooks` takes Manage Server and `manage_threads` takes Manage Channels, as the rights that cover them here. Taking one away takes only Manage Server, and counts at once, on open connections too. The moderation log names each change.
+- **How long:** a new token keeps them. Turning the bot off and removing it from the server drop them, so whoever brings it back is asked again. A bot that was added without them has none until somebody adds them in its settings.
+- **What they allow** is in `http/discord_rights.rs` and `store/discord/rights.rs`, and only this API asks there. The app's own API refuses the same bot.
+  Manage Webhooks makes, lists, renames and deletes webhooks in the channels the bot sees; it is never shown the token of one it did not make.
+  Manage Threads names, locks, puts away and deletes public threads. A private thread stays out of sight without membership or Manage Channels, and managing it takes Manage Channels as well.
+- **A large role gives neither.** A bot with Manage Server or Manage Channels that was not approved is refused, as on Discord. Only an administrator holds both.
+- **What a bot is shown is what it may do.** Libraries work rights out from roles and overwrites, so the bot's own role shows the approved bits (the role all bots share, when it has none of its own), and no other role it has shows them. People's roles show them as before.
+- **In one channel** an overwrite cannot hold these bits, for the app has no such rights to store. Two things follow.
+  Denying the bot Manage Channels in a channel denies it that channel's threads too, and the overwrite shows both. A deny counts even where another overwrite there allows Manage Channels, since no overwrite may give the right.
+  Manage Webhooks cannot be denied in one channel other than by hiding the channel. A bot that writes either bit into an overwrite reads it back without.
 
 ## The link
 

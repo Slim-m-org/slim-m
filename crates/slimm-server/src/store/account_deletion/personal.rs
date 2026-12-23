@@ -18,6 +18,11 @@ pub(super) async fn purge_credentials(
     exec!(tx, "DELETE FROM devices WHERE user_id = ?", user_id);
     // A deleted bot's credential goes with it, or its hash outlives the account.
     exec!(tx, "DELETE FROM bot_tokens WHERE bot_user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM discord_bot_rights WHERE user_id = ?",
+        user_id
+    );
     // Same shape as bot_tokens.bot_user_id above: its own data, purged with it.
     exec!(tx, "DELETE FROM webhooks WHERE user_id = ?", user_id);
     exec!(
