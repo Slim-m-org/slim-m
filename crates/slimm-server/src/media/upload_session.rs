@@ -24,7 +24,7 @@ use uuid::Uuid;
 use super::blob_ledger::BlobLedger;
 use super::blob_store::{Sealing, UploadedFile};
 use super::content_place::{ContentKind, ContentTarget, Prepared, place_prepared, prepare_temp};
-use super::durable::Name;
+use super::durable::{Name, Settling};
 use super::sealed_blob::BlobKeys;
 use crate::store::VoiceInfo;
 
@@ -432,7 +432,7 @@ impl Uploads {
     /// Places a session [`prepare`](Self::prepare) made ready, then removes the session.
     pub async fn place_prepared(&self, prepared: PreparedSession) -> io::Result<()> {
         let PreparedSession { copy, dir } = prepared;
-        place_prepared(copy, &self.ledger).await?;
+        place_prepared(copy, Settling::Alone, &self.ledger).await?;
         blocking(move || remove_dir(&dir)).await
     }
 

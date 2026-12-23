@@ -20,7 +20,7 @@ From these follows, whatever the program does:
 - **A whole server gives at most 5,000 messages a second**, so 5 million need at least 50,000 requests and 17 minutes. That takes 50 channels of equal size that are read at the same time.
 - **The largest channel decides.** 5 million messages in under four hours are possible only if no single channel holds more than about 1.4 million. A channel with 3 million takes more than eight hours, however small the rest is.
 - **Every thread costs at least one request**, so 100,000 threads take at least 34 minutes. A thread with pins costs one more.
-- Files come from another host with limits of its own, which are not documented.
+- Files come from another host with limits of its own, which are not documented. The copy finds out how many at once are allowed.
 
 There are ways around these limits, such as several bots or the token of a person.
 They break Discord's terms and are not used.
@@ -61,8 +61,32 @@ The numbers are from made-up data.
 - Killing the server with `SIGKILL` every six seconds cost nothing but the messages people sent in that moment: 6 of 150 failed. It was back after 0.1 to 0.5 s.
   The two copies of the same server, one killed and one not, were compared message by message: 431 channels, no difference.
 - No message was out of order in any run, every one was found by the search, and SQLite's own check was clean.
-- **Files are the slowest step where there are many.** The 33,551 messages took 18 s and their 5,300 files and pictures a minute, 100 to 150 a second with 16 at once on a disk that others used as well.
+- **Files were the slowest step where there are many**, see the next section.
 - The first row was measured with an earlier build, before several of the changes that make a page cheaper to write.
+
+### Many files
+
+The copy begins with eight files at once and stores up to 32 in one step.
+After every 32 files that came through there is one more at once, up to 16.
+At the first refusal, timeout or broken transfer it is half as many, and after a refusal nothing is asked for until the time is over that Discord names.
+A refusal does not count as a try of the file; after 20 refusals without a single file between them the copy pauses, but not before all messages are read.
+Every file is on disk before its row says so, but the names of one step share one wait for the disk.
+Before, each file waited for the disk by itself while no other could be stored.
+Messages never wait for files; at most 64 fetched files wait for their step, on disk and closed.
+
+Measured on a home server, the same 36,854 messages with the same files, without Discord's limits:
+
+| | One at a time | In steps |
+| --- | --- | --- |
+| Whole copy | 132 s | 34 s |
+| Of it after the last message, nearly all files | 93 s | 13 s |
+| A message sent meanwhile: p95, worst | 26, 268 ms | 22, 100 ms |
+| Load of the machine | 11 to 12 | 8 |
+
+Part of the difference may come from the lower load.
+These runs were made with eight at once all the time.
+From Discord itself a file takes about 0.2 s, so eight at once give 30 to 40 a second, 16 perhaps twice that, and storing is not the brake any more.
+Eight at once went well with the real Discord; more was only tried with the made-up one, which refused above three.
 
 ### The copy of 300,000 messages
 
@@ -80,7 +104,7 @@ Then 5,860 messages were deleted on the made-up Discord, 4,546 edited and 1,335 
 - `scripts/discord-compat/against_discord.py` compares, and shares no code with the importer.
 - The two copies differ from each other in what one of them saw before it was deleted: 559 replies still name an original that is gone, which a new copy cannot know. 219 messages kept old details of super reactions beside them; that was a fault and is fixed.
 - The database has 417 MB, about 1.2 KB a message, with the search index.
-- Reading took 1,036 s, because the largest channel has 83,000 messages and gives 100 a second. The files took most of the 880 s after that.
+- Reading took 1,036 s, because the largest channel has 83,000 messages and gives 100 a second. The files took most of the 880 s after that; it was made before they were stored in steps.
 - 7 messages people sent failed in the first copy, which includes the kills. 2 failed in the second without a kill: SQLite's `PRAGMA optimize` held the database for 30 s on the overloaded disk.
 
 ### Runs that did not finish
@@ -96,7 +120,7 @@ This is worked out, not measured.
 
 - At the 546 messages a second of the second try, 5 million take 2.5 hours. It was still getting slower then, so this is no promise; at the 1,500 it began with they would take under an hour.
 - The made-up server has 1.4 million messages in its largest channel. At Discord's limits that channel alone takes 3.9 hours, so there the four hours are only just possible, and only while nothing else holds it up.
-- Files come on top and depend on how many there are. At 100 to 150 a second, a million files take two to three hours, side by side with the text.
+- Files come on top and depend on how many there are. At 30 to 40 a second, which eight at once give, a million files take seven to nine hours, side by side with the text.
 - Memory did not grow with the size of the server in the runs that finished.
 
 ## Running the copy again

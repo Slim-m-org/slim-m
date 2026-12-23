@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use super::blob_ledger::{BlobLedger, LedgerChange, Placement};
 use super::blob_store::{self, BlobName, OwnedName, Sealing, blocking, placement_at, remove_file};
-use super::durable::{self, Name};
+use super::durable::{self, Name, Settling};
 use super::from_hex;
 use super::originals::ORIGINAL_SUFFIX;
 use super::sealed_blob::{self, BlobKeys, Sealer, sealed_len};
@@ -130,7 +130,11 @@ pub(super) async fn prepare_temp(
 }
 
 /// Settles a copy [`prepare_temp`] made ready, under the guard that serializes placing.
-pub(super) async fn place_prepared(prepared: Prepared, ledger: &BlobLedger) -> io::Result<()> {
+pub(super) async fn place_prepared(
+    prepared: Prepared,
+    settling: Settling,
+    ledger: &BlobLedger,
+) -> io::Result<()> {
     let Prepared {
         fresh,
         dir,
@@ -144,7 +148,15 @@ pub(super) async fn place_prepared(prepared: Prepared, ledger: &BlobLedger) -> i
         kind: content,
     };
     let naming = fresh.keys.clone();
-    settle(fresh, &target, naming, kind, ledger).await
+    settle(fresh, &target, naming, (kind, settling), ledger).await
+}
+
+impl Prepared {
+    /// Has the finished copy on disk, before anything waits for its name.
+    pub(super) async fn sync(&self) -> io::Result<()> {
+        let temp = self.fresh.temp.clone();
+        blocking(move || durable::sync_file(&temp)).await
+    }
 }
 
 /// Writes a whole content blob in the format sealing calls for, recording the change.
@@ -170,7 +182,14 @@ pub(super) async fn write_content(
         ContentKind::Attachment => Name::Content,
         ContentKind::Original => Name::Shared,
     };
-    let settled = settle(fresh, &target, sealing.keys_arc(), kind, ledger).await;
+    let settled = settle(
+        fresh,
+        &target,
+        sealing.keys_arc(),
+        (kind, Settling::Alone),
+        ledger,
+    )
+    .await;
     if settled.is_err() {
         let _ = blocking(move || remove_file(&temp)).await;
     }
@@ -184,7 +203,7 @@ async fn settle(
     fresh: Fresh,
     target: &ContentTarget<'_>,
     naming: Option<Arc<BlobKeys>>,
-    kind: Name,
+    (kind, settling): (Name, Settling),
     ledger: &BlobLedger,
 ) -> io::Result<()> {
     let row = recorded(ledger, target).await?;
@@ -199,17 +218,26 @@ async fn settle(
         keys: naming,
         sha256: target.plaintext_sha256(),
     };
+    let copies = [
+        Some(plain.clone()),
+        keyed.as_ref().map(|name| dir.join(name)),
+    ];
+    let is_first = row.is_none();
     let shared_plain = matches!(kind, Name::Shared).then(|| plain.clone());
-    let stored = blocking(move || {
+    let (stored, has_copy) = blocking(move || {
+        let has_copy = copies.iter().flatten().any(|copy| copy.exists());
         if shared_plain.is_some_and(|plain| plain.exists()) {
-            return Ok(Stored::Keep {
+            let kept = Stored::Keep {
                 record: None,
                 named_here: false,
-            });
+            };
+            return Ok((kept, has_copy));
         }
-        existing.judge()
+        Ok((existing.judge()?, has_copy))
     })
     .await?;
+    // Another copy goes after this one, so then the name has to be on disk before that.
+    let is_only_named = settling == Settling::Together && is_first && !has_copy;
     match (stored, fresh.keys, keyed) {
         (Stored::Keep { record, named_here }, _, _) => {
             blocking(move || remove_file(&fresh.temp)).await?;
@@ -235,7 +263,11 @@ async fn settle(
                 put(ledger, target, row.as_ref(), placement).await?;
                 blocking(move || durable::replace(&temp, &dest)).await?;
             } else {
-                blocking(move || durable::replace(&temp, &dest)).await?;
+                blocking(move || match is_only_named {
+                    true => std::fs::rename(&temp, &dest),
+                    false => durable::replace(&temp, &dest),
+                })
+                .await?;
                 put(ledger, target, None, placement).await?;
             }
             blocking(move || remove_file(&plain)).await
@@ -246,7 +278,11 @@ async fn settle(
         (Stored::Replace, None, keyed) => {
             let temp = fresh.temp;
             let into = plain.clone();
-            blocking(move || durable::place(&temp, &into, kind)).await?;
+            blocking(move || match is_only_named {
+                true => std::fs::rename(&temp, &into),
+                false => durable::place(&temp, &into, kind),
+            })
+            .await?;
             if row.is_some() {
                 record(ledger, target, None).await?;
             }
@@ -352,7 +388,14 @@ pub(super) async fn seal_existing(
             placement: Some(placement),
         };
         let _placing = placing.lock().await;
-        settle(fresh, &target, Some(keys), Name::Content, ledger).await
+        settle(
+            fresh,
+            &target,
+            Some(keys),
+            (Name::Content, Settling::Alone),
+            ledger,
+        )
+        .await
     }
     .await;
     if let Err(err) = settled {

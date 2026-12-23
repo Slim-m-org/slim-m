@@ -14,6 +14,7 @@ mod gone;
 mod job;
 mod layout;
 mod map;
+mod pace;
 mod people;
 mod posts;
 mod privates;

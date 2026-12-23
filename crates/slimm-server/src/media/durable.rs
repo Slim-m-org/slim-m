@@ -41,6 +41,19 @@ pub(super) fn write_temp(dir: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     Ok(tmp)
 }
 
+/// Whether a placed file is on disk under its name when the call returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Settling {
+    Alone,
+    /// The caller has synced the bytes and syncs the directory once for several files.
+    Together,
+}
+
+/// Has the bytes of a finished file on disk.
+pub(super) fn sync_file(path: &Path) -> io::Result<()> {
+    File::open(path)?.sync_all()
+}
+
 /// Moves the finished file `temp` to `dest`, or drops it when `dest` already holds those bytes.
 pub(super) fn place(temp: &Path, dest: &Path, name: Name) -> io::Result<()> {
     if holds_the_bytes(temp, dest, name)? {
@@ -51,7 +64,7 @@ pub(super) fn place(temp: &Path, dest: &Path, name: Name) -> io::Result<()> {
 
 /// Moves the finished file `temp` to `dest` over whatever is stored there.
 pub(super) fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
-    File::open(temp)?.sync_all()?;
+    sync_file(temp)?;
     fs::rename(temp, dest)?;
     sync_dir(dest.parent().unwrap_or(Path::new(".")));
     Ok(())
@@ -76,7 +89,7 @@ fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Best effort: a filesystem that cannot sync a directory must not fail an upload that is stored.
-fn sync_dir(dir: &Path) {
+pub(super) fn sync_dir(dir: &Path) {
     if let Err(err) = File::open(dir).and_then(|dir| dir.sync_all()) {
         tracing::warn!(error = %err, "could not sync a media directory after a rename");
     }

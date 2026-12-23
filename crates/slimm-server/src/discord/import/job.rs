@@ -150,6 +150,7 @@ impl Job {
                     tokio::time::sleep(wait).await;
                     wait *= 2;
                 }
+                Err(ReadError::Busy(wait)) => tokio::time::sleep(wait).await,
                 answer => return answer,
             }
         }
