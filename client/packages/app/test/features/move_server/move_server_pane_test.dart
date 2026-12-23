@@ -326,6 +326,37 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a token refused before the owner agreed leaves one thing to do',
+    (tester) async {
+      final world = await pumpMoveServer(
+        tester,
+        (world) => world
+          ..import = importJson('waiting')
+          ..refusal = (
+            409,
+            'Discord does not accept the bot\'s token any more.',
+          ),
+      );
+      world.import = importJson('waiting', {'problem_code': 'token_refused'});
+      await tester.tap(find.text('New code'));
+      await settle(tester);
+      expect(find.text('Your bot needs a new token'), findsOneWidget);
+      expect(find.text('New code'), findsNothing);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.textContaining('Could not make'), findsNothing);
+      world
+        ..refusal = null
+        ..onWrite = (_) => world.import = importJson('waiting');
+      await tester.enterText(find.byKey(_token), 'other');
+      await tester.pump();
+      await tester.tap(find.text('Go on'));
+      await settle(tester);
+      expect(find.text('New code'), findsOneWidget);
+      expect(find.textContaining('Could not make'), findsNothing);
+    },
+  );
+
   testWidgets('stopping asks first', (tester) async {
     final world = await pumpMoveServer(
       tester,

@@ -61,7 +61,33 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
   }
 
   @override
+  void didUpdateWidget(MoveServerConsent old) {
+    super.didUpdateWidget(old);
+    if (wantsAnotherToken(old.import) != wantsAnotherToken(widget.import)) {
+      clearActionError();
+    }
+  }
+
+  Widget get _cancelButton => AppButton(
+    label: 'Cancel',
+    variant: AppButtonVariant.ghost,
+    busy: _busy == _cancelWords,
+    disabled: _busy == _newCodeWords,
+    onPressed: () => unawaited(_cancel()),
+  );
+
+  @override
   Widget build(BuildContext context) {
+    if (wantsAnotherToken(widget.import)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MoveServerNewToken(widget.import, cancel: _cancelButton),
+          if (actionError case final error?)
+            AppErrorState(message: error, onDismiss: clearActionError),
+        ],
+      );
+    }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final import = widget.import;
     final code = import.code;
@@ -141,13 +167,7 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
                   disabled: _busy == _cancelWords,
                   onPressed: () => unawaited(_newCode()),
                 ),
-                AppButton(
-                  label: 'Cancel',
-                  variant: AppButtonVariant.ghost,
-                  busy: _busy == _cancelWords,
-                  disabled: _busy == _newCodeWords,
-                  onPressed: () => unawaited(_cancel()),
-                ),
+                _cancelButton,
               ],
             ),
             if (actionError case final error?)

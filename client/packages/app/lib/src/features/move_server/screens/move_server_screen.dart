@@ -109,7 +109,9 @@ class _States extends StatelessWidget {
         if (removal != null && _isNews(removal, import))
           MoveServerRemoved(removal),
         if (overview.gone.isNotEmpty) MoveServerGone(overview.gone),
-        if (wantsAnotherToken(import)) MoveServerNewToken(import!),
+        if (wantsAnotherToken(import) &&
+            import?.state != api.DiscordImportState.waiting)
+          MoveServerNewToken(import!),
         ...switch (import?.state) {
           api.DiscordImportState.waiting => [MoveServerConsent(import!)],
           api.DiscordImportState.ready => [
