@@ -372,7 +372,7 @@ impl From<anyhow::Error> for ApiError {
             return super::private_threads::too_many(*whose);
         }
         if err.is::<PutOut>() {
-            return ApiError::Unauthorized;
+            return ApiError::bad_token("token_invalid");
         }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal

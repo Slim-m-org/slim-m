@@ -268,7 +268,7 @@ So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot,
 ## How it is checked
 
 - Every reply and event of the bot API is validated against Discord's published description in the tests.
-- Made-up servers and the bots tried while building find bugs. The score comes from a separate agent with 30 bots, one real server and recordings that the builders never see (`~/.slimm-scratch/move-sealed` is off limits to everyone else).
+- Made-up servers and the bots tried while building find bugs. The score comes from a separate agent with 30 bots, one real server and recordings that the builders never see.
 
 ## Rules for this branch
 

@@ -2688,5 +2688,11 @@
 "test/widgets/name_entry_sheet_test.dart": 1.2,
 "test/widgets/name_sheet_test.dart": 1.6,
 "test/widgets/system_bars_test.dart": 0.5,
-"test/widgets/voice_waveform_test.dart": 0.6
+"test/widgets/voice_waveform_test.dart": 0.6,
+"test/features/channels/channel_screen_command_refused_test.dart": 28.1,
+"test/features/members/member_voice_silence_badge_test.dart": 27.8,
+"test/features/messages/embed_formatting_test.dart": 1.6,
+"test/features/messages/message_attachments_frame_test.dart": 1.0,
+"test/providers/custom_emoji_refresh_test.dart": 1.5,
+"test/ui_snapshot_call_bot_tile_test.dart": 3.4
 }

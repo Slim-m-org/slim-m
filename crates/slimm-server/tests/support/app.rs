@@ -309,3 +309,23 @@ impl TestApp {
         body["id"].as_str().unwrap().to_owned()
     }
 }
+
+/// Runs `work` against a removal of `user_id` that another connection has begun and commits.
+#[allow(dead_code)]
+pub async fn while_removed<T>(
+    pool: &sqlx::SqlitePool,
+    user_id: UserId,
+    work: impl Future<Output = T>,
+) -> T {
+    let mut removal = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    sqlx::query("INSERT INTO space_removals (user_id, removed_at) VALUES (?, 1)")
+        .bind(user_id)
+        .execute(&mut *removal)
+        .await
+        .unwrap();
+    let commit = async {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        removal.commit().await.unwrap();
+    };
+    tokio::join!(work, commit).0
+}

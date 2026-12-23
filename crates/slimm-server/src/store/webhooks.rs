@@ -339,11 +339,14 @@ impl Store {
         let token_hash = hash_secret(&token);
         let mut tx = self.begin_write().await?;
         must_be_here(&mut tx, rotated_by).await?;
+        let now = now_ms();
         let user_id = sqlx::query_scalar!(
-            r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ? WHERE id = ?
+            r#"UPDATE webhooks SET token_hash = ?, token_issued_by = ?, token_issued_at = ?
+               WHERE id = ?
                RETURNING user_id AS "user_id!: UserId""#,
             token_hash,
             rotated_by,
+            now,
             webhook_id
         )
         .fetch_optional(&mut *tx)
@@ -359,7 +362,7 @@ impl Store {
                 action: ModerationAction::WebhookRotate,
                 reason: None,
                 until: None,
-                created_at: now_ms(),
+                created_at: now,
             },
         )
         .await?;
@@ -429,8 +432,8 @@ pub(super) async fn mint_webhook(
     .await?;
     sqlx::query!(
         "INSERT INTO webhooks (id, user_id, channel_id, token_hash, label, created_at,
-                               created_by, token_issued_by, is_for_bot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               created_by, token_issued_by, token_issued_at, is_for_bot)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         mint.id,
         user_id,
         mint.channel_id,
@@ -439,6 +442,7 @@ pub(super) async fn mint_webhook(
         now,
         mint.created_by,
         mint.created_by,
+        now,
         mint.is_for_bot
     )
     .execute(&mut *tx)
