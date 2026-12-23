@@ -232,16 +232,6 @@ class CallParticipantTile extends StatelessWidget {
     bool hearsRow = false,
   }) {
     final labelBand = _kCallTileLabelBand + (hearsRow ? _kCallTileHearsRow : 0);
-    final hearsBadge = _botHears && !hearsRow;
-    final stacked =
-        !feed &&
-        badgesReachAvatar(width, avatarSize, participant, hears: hearsBadge);
-    // The tag makes a bot's name wide, so on a small tile a column of badges would cover it.
-    final hearingLeft =
-        isBot &&
-        stacked &&
-        (hearsBadge || participant.isDeafened) &&
-        badgesReachName(_height - labelBand, participant, hears: hearsBadge);
     final caption = _stateCaption(onFace, feed: feed);
     final captionTop = caption == null || captionInLabel
         ? 0.0
@@ -298,35 +288,18 @@ class CallParticipantTile extends StatelessWidget {
             hears: hearsRow,
           ),
         ),
-        // Top corner, so the name keeps the tile's whole width and its "(you)".
-        if (!_pending)
-          Positioned(
-            right: AppSpacing.s8,
-            top: AppSpacing.s8,
-            child: TileStateBadges(
-              participant: participant,
-              shareHidden: shareHidden,
-              hears: hearsBadge,
-              showHearing: !hearingLeft,
-              stacked: stacked,
-            ),
-          ),
-        if (hearingLeft)
-          Positioned(
-            left: AppSpacing.s8,
-            top: AppSpacing.s8,
-            child: TileHearingBadge(deafened: participant.isDeafened),
-          ),
-        // Last, so the sentence it opens paints over the state badges.
-        if (poorConnection && !participant.isLocal && !_pending)
-          Positioned(
-            left: AppSpacing.s8,
-            top: AppSpacing.s8,
-            child: PoorConnectionBadge(
-              participant: participant,
-              maxTextWidth: width - 2 * AppSpacing.s8,
-            ),
-          ),
+        ...callTileBadges(
+          participant,
+          width: width,
+          faceHeight: _height - labelBand,
+          avatarSize: avatarSize,
+          isBot: isBot,
+          hears: _botHears && !hearsRow,
+          feed: feed,
+          shareHidden: shareHidden,
+          poorConnection: poorConnection,
+          pending: _pending,
+        ),
       ],
     );
   }

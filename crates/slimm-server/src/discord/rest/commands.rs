@@ -215,7 +215,7 @@ fn room_for(names: &[(i64, String)]) -> Answer<()> {
 }
 
 mod global {
-    use super::*;
+    use super::{Answer, At, Caller, Class, Command, Json, Request, Shelf, Snowflake, StatusCode};
 
     type App = At<Snowflake>;
     type One = At<(Snowflake, Snowflake)>;
@@ -269,7 +269,7 @@ mod global {
 }
 
 mod guild {
-    use super::*;
+    use super::{Answer, At, Caller, Class, Command, Json, Request, Shelf, Snowflake, StatusCode};
 
     type Place = At<(Snowflake, Snowflake)>;
     type One = At<(Snowflake, Snowflake, Snowflake)>;
