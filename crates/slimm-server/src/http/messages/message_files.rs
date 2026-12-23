@@ -71,6 +71,21 @@ async fn of_message(state: &AppState, id: MessageId) -> anyhow::Result<Vec<Attac
         .unwrap_or_default())
 }
 
+/// Tells everybody the message's files as they now stand.
+pub(super) async fn tell(
+    state: &AppState,
+    (channel_id, message_id): (ChannelId, MessageId),
+) -> anyhow::Result<Vec<AttachmentSummary>> {
+    let now = of_message(state, message_id).await?;
+    let changed = MessageEvent::AttachmentsChanged {
+        channel_id,
+        message_id,
+        attachments: Arc::new(now.clone()),
+    };
+    state.hub.publish(Event::Message(changed));
+    Ok(now)
+}
+
 /// Puts the new list in place and tells everybody, with the files of nobody else gone from disk.
 pub(super) async fn replace(
     state: &AppState,
@@ -90,14 +105,7 @@ pub(super) async fn replace(
         .store
         .set_attachment_spoilers(message_id, &placed, covered);
     marks.await?;
-    let now = of_message(state, message_id).await?;
-    let attachments = Arc::new(now.clone());
-    let changed = MessageEvent::AttachmentsChanged {
-        channel_id,
-        message_id,
-        attachments,
-    };
-    state.hub.publish(Event::Message(changed));
+    let now = tell(state, (channel_id, message_id)).await?;
     for hex in freed {
         crate::blobs::release(&state.store, &state.media, &hex).await;
     }

@@ -85,6 +85,15 @@ void main() {
     expect(list.items.map((i) => i.text), ['one', 'two']);
   });
 
+  test('a long number and a leading zero open no list and stay as typed', () {
+    const typed = '0612345678. call\n007. bond\n1234567890. huge';
+    final blocks = splitMarkdownBlocks(typed);
+    expect(blocks.whereType<ListBlock>(), isEmpty);
+    expect(blocks.whereType<ParagraphBlock>().single.text, typed);
+    final edge = splitMarkdownBlocks('999999999. a\n0. b').single as ListBlock;
+    expect(edge.items.first.number, 999999999);
+  });
+
   test('a numbered list is ordered, regardless of the digits typed', () {
     final blocks = splitMarkdownBlocks('1. first\n5. second');
     final list = blocks.single as ListBlock;

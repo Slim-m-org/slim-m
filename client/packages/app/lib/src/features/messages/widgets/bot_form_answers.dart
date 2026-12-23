@@ -33,6 +33,7 @@ class BotFormAnswers extends ChangeNotifier {
   final _typed = <String, TextEditingController>{};
   final _chosen = <String, List<String>>{};
   final _files = <String, AttachmentStagingController>{};
+  final _searched = <String, String>{};
 
   TextEditingController typed(api.BotFormField field) =>
       _typed[field.customId]!;
@@ -52,31 +53,62 @@ class BotFormAnswers extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What stands in a field to pick from and is no answer yet.
+  String searched(api.BotFormField field) => _searched[field.customId] ?? '';
+
+  void search(api.BotFormField field, String text) {
+    _searched[field.customId] = text.trim();
+    notifyListeners();
+  }
+
   /// Whether closing now would lose something.
   bool get isChanged => form.fields.any(
     (field) => switch (field.kind) {
       api.BotFieldKind.text => typed(field).text != (field.value ?? ''),
       api.BotFieldKind.files => !files(field).isEmpty,
-      _ => !listEquals(chosen(field), field.chosenAtFirst),
+      _ =>
+        searched(field).isNotEmpty ||
+            !listEquals(chosen(field), field.chosenAtFirst),
     },
   );
 
-  bool get isComplete => form.fields.every(_isAnswered);
+  bool get isComplete => form.fields.every((field) => problem(field) == null);
 
-  bool _isAnswered(api.BotFormField field) {
-    if (field.kind == api.BotFieldKind.text) {
-      final text = typed(field).text;
-      if (text.trim().isEmpty) return !field.required;
-      final sent = field.multiline ? text.trimRight() : text.trim();
-      return sent.runes.length >= field.minLength;
+  /// Why [field] cannot be sent as it is, or null.
+  String? problem(api.BotFormField field) {
+    if (field.kind == api.BotFieldKind.text) return _textProblem(field);
+    if (field.kind == api.BotFieldKind.files) return _fileProblem(field);
+    if (searched(field) case final text when text.isNotEmpty) {
+      return '"$text" is not chosen yet. Pick a row from the list or clear it.';
     }
-    if (field.kind != api.BotFieldKind.files) {
-      return _counts(field, chosen(field).length);
-    }
+    if (_counts(field, chosen(field).length)) return null;
+    return switch (field.kind) {
+      api.BotFieldKind.checkbox => 'This has to be ticked.',
+      _ when field.minValues <= 1 => 'Choose one.',
+      _ => 'Choose at least ${field.minValues}.',
+    };
+  }
+
+  String? _textProblem(api.BotFormField field) {
+    final text = typed(field).text;
+    if (text.trim().isEmpty) return field.required ? 'Fill this in.' : null;
+    final sent = field.multiline ? text.trimRight() : text.trim();
+    return sent.runes.length >= field.minLength
+        ? null
+        : 'This needs at least ${field.minLength} characters.';
+  }
+
+  String? _fileProblem(api.BotFormField field) {
     final given = files(field);
-    return !given.hasBlockingAttachment &&
-        given.items.every((file) => refusedFile(field, file) == null) &&
-        _counts(field, given.items.length);
+    if (given.failedCount > 0) return 'Retry or remove the file that failed.';
+    if (given.hasBlockingAttachment) return 'A file is still being uploaded.';
+    if (given.items.any((file) => refusedFile(field, file) != null)) {
+      return 'Remove the file that cannot be used.';
+    }
+    if (_counts(field, given.items.length)) return null;
+    return field.minValues <= 1
+        ? 'Add a file.'
+        : 'Add at least ${field.minValues} files.';
   }
 
   /// None is right wherever a choice is not required, whatever the least is.

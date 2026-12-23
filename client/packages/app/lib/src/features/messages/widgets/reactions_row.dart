@@ -13,6 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import 'reaction_chip_who.dart';
 import '../../emoji/providers/standard_emoji.dart';
@@ -154,7 +155,21 @@ class _ReactionsRowState extends State<ReactionsRow> {
       spoken: spoken,
       onTap: exiting ? null : () => widget.onReactionTap(reaction),
     );
-    final chip = customId == null
+    final isUnknownBots = customId == null && isBotEmojiToken(reaction.emoji);
+    final chip = isUnknownBots
+        ? Consumer(
+            builder: (context, ref, _) => chipOf(
+              spoken: ref.watch(unknownBotEmojiProvider),
+              glyph: BotEmoji(
+                reaction.emoji,
+                named: false,
+                size: MediaQuery.textScalerOf(
+                  context,
+                ).scale(_reactionEmojiSize * widget.scale),
+              ),
+            ),
+          )
+        : customId == null
         ? chipOf()
         : Consumer(
             builder: (context, ref, _) => chipOf(

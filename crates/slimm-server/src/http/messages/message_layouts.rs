@@ -192,6 +192,8 @@ pub(super) struct Relaid {
     layout: Option<Vec<Piece>>,
     /// `None` where the layout was taken away.
     pub(super) spread: Option<Spread>,
+    /// Whether a file that stays on the message was hidden or shown by it.
+    covers_changed: bool,
 }
 
 /// Puts an edit's layout and controls in place, before the text they spell out changes: the
@@ -201,6 +203,7 @@ pub(super) async fn replace(
     id: MessageId,
     layout: Option<Vec<Piece>>,
 ) -> Result<Option<Relaid>, ApiError> {
+    let mut covers_changed = false;
     let spread = match &layout {
         Some(layout) => {
             let spread = spread(state, layout)?;
@@ -208,7 +211,7 @@ pub(super) async fn replace(
             state.store.set_message_components(id, rows).await?;
             let (placed, covered) = (layout::files(layout), layout::covered_files(layout));
             let spoilers = state.store.set_attachment_spoilers(id, &placed, &covered);
-            spoilers.await?;
+            covers_changed = spoilers.await?;
             Some(spread)
         }
         None if state.store.layout_of_message(id).await?.is_none() => return Ok(None),
@@ -218,7 +221,11 @@ pub(super) async fn replace(
         .store
         .set_message_layout(id, layout.as_deref())
         .await?;
-    Ok(Some(Relaid { layout, spread }))
+    Ok(Some(Relaid {
+        layout,
+        spread,
+        covers_changed,
+    }))
 }
 
 /// Tells every viewer the controls and the layout as they now stand, and puts them in `dto`.
@@ -228,6 +235,9 @@ pub(super) async fn announce(
     dto: &mut MessageDto,
     new: Relaid,
 ) -> anyhow::Result<()> {
+    if new.covers_changed {
+        super::message_files::tell(state, (channel_id, message_id)).await?;
+    }
     let rows = state.store.components_for_message(message_id).await?;
     dto.components.clone_from(&rows);
     dto.layout = new

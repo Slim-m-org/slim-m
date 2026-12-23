@@ -17,6 +17,7 @@ const spoilerPlaceholder = '[spoiler]';
 /// [content] flattened to one line of plain text: a fenced block becomes
 /// "[code]", inline code loses its backticks, a spoiler becomes
 /// [spoilerPlaceholder] and bold, italic and strikethrough lose their markers.
+/// Of `[words](address)` only the words are left, whoever wrote it: nothing here is a link.
 /// Walks the same parse the transcript renders, so a preview can never show
 /// what the transcript hides. Empty when nothing is left.
 String plainPreview(String content) {
@@ -25,6 +26,7 @@ String plainPreview(String content) {
   if (onlyCode != null) return onlyCode;
   final text = parseInline(
     _withoutCode(drawable, ' [code] '),
+    maskedLinks: true,
   ).map(_flatten).join();
   return text.replaceAll(_whitespace, ' ').trim();
 }
@@ -72,6 +74,8 @@ String _flatten(InlineNode node) => switch (node) {
   InlineEmoji(:final raw) => raw,
   InlineLink(:final url) => url,
   InlineTime() => describeTime(node),
+  InlineMaskedLink(:final children, :final url, isApart: true) =>
+    '${children.map(_flatten).join()} $url',
   InlineMaskedLink(:final children) => children.map(_flatten).join(),
   InlineMessageLink(:final raw) => raw,
   InlineChannelMention() => '#channel',
@@ -87,7 +91,7 @@ String _flatten(InlineNode node) => switch (node) {
 Set<String> previewEmojiTokens(String content) {
   final found = <String>{};
   final text = _withoutCode(drawableText(content), ' ');
-  for (final node in parseInline(text)) {
+  for (final node in parseInline(text, maskedLinks: true)) {
     _collectEmoji(node, found);
   }
   return found;
@@ -99,7 +103,8 @@ void _collectEmoji(InlineNode node, Set<String> into) {
       into.add(raw);
     case InlineBold(:final children) ||
         InlineItalic(:final children) ||
-        InlineStrikethrough(:final children):
+        InlineStrikethrough(:final children) ||
+        InlineMaskedLink(:final children):
       for (final child in children) {
         _collectEmoji(child, into);
       }

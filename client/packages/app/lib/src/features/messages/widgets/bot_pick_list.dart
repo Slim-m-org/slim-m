@@ -23,6 +23,7 @@ class BotPickList extends StatefulWidget {
     this.prompt,
     this.enabled = true,
     this.autofocus = false,
+    this.onSearch,
   });
 
   final String label;
@@ -39,6 +40,10 @@ class BotPickList extends StatefulWidget {
   final String? prompt;
   final bool enabled;
   final bool autofocus;
+
+  /// Told what is typed and not picked, for whoever would lose it. With it, a
+  /// name typed in full counts as picked once the field is left.
+  final ValueChanged<String>? onSearch;
 
   @override
   State<BotPickList> createState() => _BotPickListState();
@@ -92,6 +97,7 @@ class _BotPickListState extends State<BotPickList> {
             onChanged: (entry) {
               final picked = entry.picked;
               setState(() => _search = picked == null ? entry.text : '');
+              widget.onSearch?.call(_search);
               if (picked != null) widget.onChosen([...chosen, '$picked']);
             },
           ),
@@ -112,6 +118,7 @@ class _BotPickListState extends State<BotPickList> {
       enabled: widget.enabled,
       autofocus: autofocus,
       staysOpen: widget.chosen.length + 1 < widget.maxValues,
+      takesExact: widget.onSearch != null,
       taken: entry.picked == null ? {...widget.chosen} : const {},
       details: _details,
       prompt: widget.prompt,

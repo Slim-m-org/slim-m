@@ -242,13 +242,6 @@ void main() {
     expect(find.text('Ada'), findsNothing);
   });
 
-  testWidgets('who only manages roles has nothing to set here', (tester) async {
-    final server = await _pump(tester, permissions: Perm.manageRoles);
-    expect(find.textContaining('None of your roles'), findsOneWidget);
-    expect(find.text('Locked'), findsNothing);
-    expect(server.requests.where((r) => r.contains('thread')), isEmpty);
-  });
-
   testWidgets('it fits a phone with text twice as large', (tester) async {
     // The test font is twice as wide as the app's own.
     await tester.runAsync(

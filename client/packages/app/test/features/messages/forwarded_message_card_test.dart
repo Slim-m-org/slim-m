@@ -17,10 +17,13 @@ import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider
 import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/messages/widgets/forwarded_message_card.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/fake_blocks.dart';
+import 'message_row_harness.dart' as row;
 
 const _forwarded = ForwardedMessage(
   messageId: 'm-origin',
@@ -80,7 +83,76 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+/// The row of a forward whose original [author] wrote a link with words.
+Future<void> _pumpForwardOf(WidgetTester tester, api.UserProfile author) async {
+  late BatchProfilesController profiles;
+  await tester.pumpWidget(
+    row.harness(
+      MessageRow(
+        message: const Message(
+          id: 'm1',
+          channelId: 'c1',
+          authorId: 'someone',
+          authorDisplayName: 'Priya',
+          seq: 5,
+          content: '',
+          createdAt: 0,
+          pending: false,
+          failed: false,
+          forwarded: ForwardedMessage(
+            messageId: 'm-origin',
+            channelId: 'c-origin',
+            authorId: 'u-alice',
+            createdAt: 0,
+            content: 'read [the rules](https://example.com/rules)',
+          ),
+        ),
+        grouped: false,
+        showNewDivider: false,
+        knownUsernames: const {},
+        actions: row.noActions,
+        editing: false,
+        callbacks: MessageRowCallbacks(
+          onRetry: () {},
+          onDiscard: () {},
+          onPickReaction: (_) {},
+          onReactionTap: (_) {},
+          onVote: (_) {},
+          onSubmitEdit: (_) {},
+          onCancelEdit: () {},
+        ),
+      ),
+      overrides: [
+        channelByIdProvider(
+          'c-origin',
+        ).overrideWith((ref) => Stream.value(null)),
+        batchProfilesControllerProvider.overrideWith(
+          (ref) => profiles = BatchProfilesController(ref),
+        ),
+      ],
+    ),
+  );
+  profiles.state = {...profiles.state, author.id: author};
+  await tester.pump();
+}
+
 void main() {
+  for (final (isBot, said) in [(true, 'read the rules'), (false, '](')]) {
+    testWidgets('a forwarded link reads "$said" when a bot is $isBot', (
+      tester,
+    ) async {
+      final alice = api.UserProfile(
+        id: 'u-alice',
+        username: 'alice',
+        displayName: 'Alice',
+        createdAt: 0,
+        isBot: isBot,
+      );
+      await _pumpForwardOf(tester, alice);
+      expect(find.textContaining(said, findRichText: true), findsOneWidget);
+    });
+  }
+
   testWidgets('a blocked original author shows a stub, not their content', (
     tester,
   ) async {

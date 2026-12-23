@@ -248,7 +248,8 @@ async fn who_may_bring_in_others_depends_on_the_thread() {
     assert!(!held.contains(Permissions::SEND_MESSAGES));
     let (status, stands) = desk.ask(&member.token, "GET", &lock, None).await;
     assert_eq!(status, 200);
-    assert_eq!(stands, json!({"locked": true, "invitable": true}));
+    let expected = json!({"locked": true, "invitable": true, "may_invite": false});
+    assert_eq!(stands, expected);
     let outsider = register_account(&desk.app.store, "outsider").await;
     assert_eq!(desk.ask(&outsider.token, "GET", &lock, None).await.0, 403);
     let plain = format!("/channels/{}/thread-lock", desk.under);

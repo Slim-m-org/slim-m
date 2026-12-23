@@ -27426,7 +27426,7 @@ components:
 
     ThreadLock:
       type: object
-      required: [locked, invitable]
+      required: [locked, invitable, may_invite]
       properties:
         locked:
           type: boolean
@@ -27436,6 +27436,9 @@ components:
           description: >
             Whether everybody in it may bring in others. Null for a thread
             that is not private.
+        may_invite:
+          type: boolean
+          description: Whether you may bring in others.
 
     ThreadMember:
       type: object

@@ -111,6 +111,13 @@ class ChannelSettingsPane extends ConsumerWidget {
   /// Has no overwrites, retention or notification default: its people and the channel it belongs to decide.
   bool get _isPrivateThread => channel.privateUnder != null;
 
+  /// All that whoever only is in a private thread has here.
+  Widget _people({required bool canManage}) => ThreadPeopleSection(
+    thread: channel,
+    canManage: canManage,
+    wasOpen: wasOpen,
+  );
+
   List<Widget> _generalRows({
     required bool canManageRoles,
     required bool canManageServer,
@@ -145,7 +152,10 @@ class ChannelSettingsPane extends ConsumerWidget {
     final canManageServer = permissions.hasPermission(Perm.manageServer);
     final canvasKinds = ref.watch(canvasChannelsSupportedProvider);
 
-    if (!canManageChannels && (!canManageRoles || _isPrivateThread)) {
+    if (_isPrivateThread && !canManageChannels) {
+      return _people(canManage: false);
+    }
+    if (!canManageChannels && !canManageRoles) {
       return const SettingsNotice(
         message: "None of your roles grant access to this channel's settings.",
       );
@@ -171,10 +181,7 @@ class ChannelSettingsPane extends ConsumerWidget {
             detail: 'Change them on the lobby.',
           ),
         if (_isPrivateThread)
-          ThreadPeopleSection(
-            threadId: channel.id,
-            parentId: channel.privateUnder!,
-          )
+          _people(canManage: true)
         else if (canManageRoles && !_isRoom)
           ChannelPermissionsPane(initialChannel: channel, lockChannel: true),
         if (canManageChannels)

@@ -4,11 +4,14 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../sync/providers/sync_status.dart';
 import '../../../widgets/floating_clearance.dart';
 import '../../channels/providers/channel_history.dart';
+import '../../channels/providers/history_copy.dart';
+import 'history_copy_note.dart';
 import 'message_transcript_widgets.dart';
 
 /// The slot at the very top of the loaded window: always present, never
@@ -22,9 +25,10 @@ import 'message_transcript_widgets.dart';
 /// generic copy for a DM now instead of nothing, closing the gap without
 /// reopening the "Welcome to # a person's name" wording it was never meant
 /// to say.
-class TranscriptTopSlot extends StatelessWidget {
+class TranscriptTopSlot extends ConsumerWidget {
   const TranscriptTopSlot({
     super.key,
+    required this.channelId,
     required this.history,
     required this.onRetryOlder,
     required this.channelName,
@@ -35,6 +39,7 @@ class TranscriptTopSlot extends StatelessWidget {
     required this.threadParent,
   });
 
+  final String channelId;
   final ChannelHistory history;
   final VoidCallback onRetryOlder;
   final String? channelName;
@@ -45,12 +50,20 @@ class TranscriptTopSlot extends StatelessWidget {
   final Widget? threadParent;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (!history.atStart) {
       return HistoryTopAffordance(
         failed: history.failed,
         loading: history.loading,
         onRetry: onRetryOlder,
+      );
+    }
+    // Asked only here, where a reader stands at the oldest message there is.
+    final mayBeCopied = channelIsThread || channelName != null;
+    if (mayBeCopied && ref.watch(historyIsCopyingProvider(channelId))) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [if (channelIsThread) ?threadParent, const HistoryCopyNote()],
       );
     }
     if (channelIsThread) return threadParent ?? const SizedBox.shrink();

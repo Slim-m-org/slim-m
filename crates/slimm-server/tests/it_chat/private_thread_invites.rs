@@ -12,6 +12,14 @@ const VIEW: i64 = Permissions::VIEW_CHANNEL.bits();
 const SEND: i64 = Permissions::SEND_MESSAGES.bits();
 const MANAGE: i64 = Permissions::MANAGE_CHANNELS.bits();
 
+/// Whether the thread tells `token` that they may let somebody in.
+async fn told(desk: &Desk, token: &str) -> bool {
+    let path = format!("/channels/{}/thread-lock", desk.thread);
+    let (status, lock) = desk.ask(token, "GET", &path, None).await;
+    assert_eq!(status, 200, "{lock}");
+    lock["may_invite"].as_bool().unwrap()
+}
+
 #[tokio::test]
 async fn its_maker_lets_in_others_for_as_long_as_they_write_there() {
     let mut desk = Desk::open("private-invite-maker").await;
@@ -22,10 +30,13 @@ async fn its_maker_lets_in_others_for_as_long_as_they_write_there() {
     let other = register_account(&desk.app.store, "other").await;
     assert_eq!(desk.member(&token, "PUT", member.id).await, 204);
     // Only its maker and managers, as it was started.
+    assert!(!told(&desk, &member.token).await);
     assert_eq!(desk.member(&member.token, "PUT", other.id).await, 403);
     desk.above(bot, 0, SEND).await;
+    assert!(!told(&desk, &token).await);
     assert_eq!(desk.member(&token, "PUT", other.id).await, 403);
     desk.above(bot, 0, 0).await;
+    assert!(told(&desk, &token).await);
     assert_eq!(desk.member(&token, "PUT", other.id).await, 204);
 }
 
@@ -38,11 +49,14 @@ async fn where_everybody_may_invite_it_still_takes_writing_there() {
     let lock = format!("/channels/{}/thread-lock", desk.thread);
     let open = Some(json!({"locked": false, "invitable": true}));
     assert_eq!(desk.ask(admin, "PUT", &lock, open).await.0, 204);
+    assert!(told(&desk, &member.token).await);
     desk.above(member.id, 0, SEND).await;
+    assert!(!told(&desk, &member.token).await);
     assert_eq!(desk.member(&member.token, "PUT", other.id).await, 403);
     // Whoever manages channels there needs neither to write nor to be in it.
     desk.above(member.id, MANAGE, SEND).await;
     assert_eq!(desk.member(admin, "DELETE", member.id).await, 204);
+    assert!(told(&desk, &member.token).await);
     assert_eq!(desk.member(&member.token, "PUT", other.id).await, 204);
 }
 

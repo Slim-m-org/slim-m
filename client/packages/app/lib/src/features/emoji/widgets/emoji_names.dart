@@ -5,7 +5,7 @@ library;
 
 import 'package:emojis/emoji.dart';
 
-import 'custom_emoji_image.dart' show customEmojiIdFor;
+import '../providers/emoji_keys.dart';
 
 final Map<String, String> _shortNames = () {
   final names = <String, String>{};
@@ -31,16 +31,18 @@ String? standardEmojiShortcode(String glyph) {
 
 /// The name to show for a reaction or inline token: a custom emoji's own
 /// `:shortcode:`, or what the bot it came with calls it ([botNames], by id),
-/// else the standard glyph's.
+/// else the standard glyph's. [unknownBots] is `unknownBotEmojiProvider`'s.
 String? emojiDisplayName(
   String token,
   Map<String, String> customEmoji, {
   Map<String, String> botNames = const {},
+  String unknownBots = 'emoji',
 }) {
   final customId = customEmojiIdFor(token, customEmoji);
   if (customId != null) {
     final own = botNames[customId];
     return own == null ? token : ':$own:';
   }
+  if (isBotEmojiToken(token)) return unknownBots;
   return standardEmojiShortcode(token);
 }

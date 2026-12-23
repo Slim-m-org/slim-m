@@ -37,6 +37,7 @@ class StagedAttachmentTile extends StatelessWidget {
     this.spoiler = false,
     this.onToggleSpoiler,
     this.showSize = false,
+    this.enabled = true,
   });
 
   final StagedAttachment attachment;
@@ -51,6 +52,9 @@ class StagedAttachmentTile extends StatelessWidget {
 
   /// Whether a file that is there says how big it is.
   final bool showSize;
+
+  /// False while the file is being sent, when nothing about it can change.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -120,18 +124,18 @@ class StagedAttachmentTile extends StatelessWidget {
                   : 'Mark ${a.filename} as a spoiler',
               tooltip: spoiler ? 'Remove spoiler' : 'Mark as spoiler',
               active: spoiler,
-              onTap: toggle,
+              onTap: enabled ? toggle : null,
             ),
           if (failed)
             _TileButton(
               icon: AppIcons.retry,
               semanticLabel: 'Retry attaching ${a.filename}',
-              onTap: onRetry,
+              onTap: enabled ? onRetry : null,
             ),
           _TileButton(
             icon: AppIcons.dismiss,
             semanticLabel: 'Remove attachment ${a.filename}',
-            onTap: onRemove,
+            onTap: enabled ? onRemove : null,
           ),
         ],
       ),
@@ -342,7 +346,9 @@ class _TileButton extends StatefulWidget {
 
   final IconData icon;
   final String semanticLabel;
-  final VoidCallback onTap;
+
+  /// Null draws it off, and says so to a screen reader.
+  final VoidCallback? onTap;
   final String? tooltip;
 
   /// On, for a toggle: drawn in the accent, the viewer's own choice.
@@ -357,36 +363,42 @@ class _TileButtonState extends State<_TileButton> {
 
   void _handleTap() {
     AppHaptics.selection();
-    widget.onTap();
+    widget.onTap?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final slot = AppTouchTargets.of(context) ? AppSizes.rowTouch : 20.0;
+    final enabled = widget.onTap != null;
     final button = Semantics(
       button: true,
+      enabled: enabled,
       toggled: widget.tooltip == null ? null : widget.active,
       label: widget.semanticLabel,
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hovered = enabled),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
-          onTap: _handleTap,
+          onTap: enabled ? _handleTap : null,
           behavior: HitTestBehavior.opaque,
           child: Container(
             // A fixed slot that never shrinks: 44 at touch density, the drawn 20 otherwise.
             constraints: BoxConstraints.tightFor(width: slot, height: slot),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _hovered ? tokens.surfaceSunken : Colors.transparent,
+              color: _hovered && enabled
+                  ? tokens.surfaceSunken
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.control),
             ),
             child: Icon(
               widget.icon,
               size: AppSizes.icon16,
-              color: widget.active
+              color: !enabled
+                  ? tokens.textSecondary.withValues(alpha: 0.45)
+                  : widget.active
                   ? tokens.accent
                   : _hovered
                   ? tokens.textPrimary

@@ -147,6 +147,8 @@ struct LockDto {
     locked: bool,
     /// `null` for a thread that is not private.
     invitable: Option<bool>,
+    /// Whether the caller may bring in others.
+    may_invite: bool,
 }
 
 async fn standing(
@@ -159,6 +161,7 @@ async fn standing(
     Ok(Json(LockDto {
         locked: state.store.thread_is_locked(thread.id).await?,
         invitable: private.map(|one| one.invitable),
+        may_invite: thread.may_invite(&state, ctx.user_id).await?,
     }))
 }
 

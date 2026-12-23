@@ -12,6 +12,7 @@ import '../../channels/providers/channel_by_id_provider.dart';
 import '../../../hidden_characters.dart';
 import '../../../routing/routes.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../emoji/widgets/emoji_name_tip.dart';
 import '../../emoji/widgets/emoji_names.dart';
@@ -262,6 +263,10 @@ double _emojiSizeIn(TextStyle style) {
 InlineSpan _emojiSpan(String raw, InlineContext ctx) {
   final id = customEmojiIdFor(raw, ctx.customEmoji);
   final leadsTo = ctx.leadsTo;
+  final size = _emojiSizeIn(ctx.ambientStyle);
+  if (id == null && isBotEmojiToken(raw)) {
+    return _pictureSpan(BotEmoji(raw, size: size), ctx);
+  }
   if (id == null) {
     return leadsTo == null ? TextSpan(text: raw) : _linkSpan(raw, ctx, leadsTo);
   }
@@ -275,12 +280,13 @@ InlineSpan _emojiSpan(String raw, InlineContext ctx) {
         child: child,
       );
     },
-    child: CustomEmojiImage(
-      emojiId: id,
-      label: raw,
-      size: _emojiSizeIn(ctx.ambientStyle),
-    ),
+    child: CustomEmojiImage(emojiId: id, label: raw, size: size),
   );
+  return _pictureSpan(image, ctx);
+}
+
+InlineSpan _pictureSpan(Widget image, InlineContext ctx) {
+  final leadsTo = ctx.leadsTo;
   if (leadsTo == null) return inlineWidgetSpan(image);
   return inlineWidgetSpan(
     TextLink(onOpen: ctx.makeLinkRecognizer(leadsTo).onTap!, child: image),

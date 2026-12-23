@@ -40,6 +40,7 @@ typedef AttachmentStagingFactory =
       String channelId, {
       int limit,
       String holder,
+      bool Function(api.Attachment file)? swapsFor,
     });
 
 /// Makes a staging whose files upload to the server for a channel. Whoever
@@ -50,7 +51,9 @@ final attachmentStagingFactoryProvider = Provider<AttachmentStagingFactory>(
         channelId, {
         limit = kMaxStagedAttachments,
         holder = 'one message holds',
+        swapsFor,
       }) => AttachmentStagingController(
+        swapsFor: swapsFor,
         limit: limit,
         holder: holder,
         holdKeepAlive: () => ref.read(uploadActivityProvider.notifier).hold(),

@@ -41,6 +41,20 @@ void main() {
       expect(plainPreview('run `make test` now'), 'run make test now');
     });
 
+    test('a link with words is its words, unless they pose as a file', () {
+      expect(
+        plainPreview('see [**the** docs](https://example.com/a) now'),
+        'see the docs now',
+      );
+      const posing = '[https://bank.example](https://evil.example)';
+      expect(plainPreview(posing), 'https://evil.example');
+      const file = '[report.pdf](https://example.com/x)';
+      expect(plainPreview(file), 'report.pdf https://example.com/x');
+      expect(previewEmojiTokens('[:smart: go](https://example.com)'), {
+        ':smart:',
+      });
+    });
+
     test('plain text is only flattened to one line', () {
       expect(plainPreview('one\ntwo  three'), 'one two three');
     });

@@ -219,6 +219,28 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the marks of a row are said too', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      permissions: 0,
+      participant: const VoiceParticipant(
+        identity: 'user-bob',
+        name: 'Bob',
+        isLocal: false,
+        isSpeaking: false,
+        isMuted: true,
+        isScreenSharing: true,
+        isCameraOn: true,
+        isDeafened: true,
+      ),
+    );
+    const said =
+        'Bob, sharing their screen, camera on, microphone off, deafened';
+    expect(find.bySemanticsLabel(said), findsOneWidget);
+    semantics.dispose();
+  });
+
   const quickActions = [
     'Mute for me',
     'Message',

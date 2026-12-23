@@ -37,6 +37,7 @@ A press opens at most one form.
 The member submits with `POST /channels/{c}/interactions/{i}/submit`, a new idempotent interaction of kind `form_submit`.
 The server fills every field, rejects unknown keys, empty required fields, overlong text and invisible characters, and the bot receives `fields` and `origin_interaction_id`, the press the form was opened on.
 A press accepts one submission, recorded in the same migration (`submitted_id`, `submitted_fields`) by a conditional write: the same id with the same answers is a retry, anything else gets 409.
+A retry of answers that arrived does not reach the bot a second time, so the app offers one only while the server has not taken them; after that it says that they were sent and that the form has to be opened again.
 Only the member the form was opened for may submit it, and only while the press is inside its 15 minutes.
 
 ## Choices and files in a form (2026-12-23)

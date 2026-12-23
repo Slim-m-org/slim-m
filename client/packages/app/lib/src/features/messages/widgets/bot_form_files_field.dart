@@ -20,30 +20,15 @@ import 'attachment_picker.dart';
 import 'bot_form_answers.dart';
 import 'bot_form_labels.dart';
 
-/// Where a dropped or pasted file goes; a field for one file swaps it.
+/// Where a dropped or pasted file goes.
 ComposerAttachmentDropTarget botFormFileTarget(
-  api.BotFormField field,
   AttachmentStagingController files,
-) {
-  void makeRoom() {
-    if (field.maxValues == 1 && files.isFull) {
-      files.remove(files.items.single.localId);
-    }
-  }
-
-  return ComposerAttachmentDropTarget(
-    stage: (bytes, filename) async {
-      makeRoom();
-      await files.stage(bytes, filename);
-    },
-    stageFile: (file) async {
-      makeRoom();
-      await files.stageFile(file);
-    },
-    setError: (message) =>
-        message == null ? files.dismissRefusal() : files.refuse(message),
-  );
-}
+) => ComposerAttachmentDropTarget(
+  stage: files.stage,
+  stageFile: files.stageFile,
+  setError: (message) =>
+      message == null ? files.dismissRefusal() : files.refuse(message),
+);
 
 class BotFormFilesField extends ConsumerStatefulWidget {
   const BotFormFilesField({
@@ -68,8 +53,7 @@ class BotFormFilesField extends ConsumerStatefulWidget {
 class _BotFormFilesFieldState extends ConsumerState<BotFormFilesField> {
   final _button = FocusNode(debugLabel: 'form files');
 
-  ComposerAttachmentDropTarget get _target =>
-      botFormFileTarget(widget.field, widget.files);
+  ComposerAttachmentDropTarget get _target => botFormFileTarget(widget.files);
 
   @override
   void dispose() {
@@ -144,15 +128,13 @@ class _BotFormFilesFieldState extends ConsumerState<BotFormFilesField> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final files = widget.files;
     return [
-      IgnorePointer(
-        ignoring: !widget.enabled,
-        child: StagedAttachmentTile(
-          key: ValueKey(file.localId),
-          attachment: file,
-          showSize: true,
-          onRemove: () => files.remove(file.localId),
-          onRetry: () => files.retry(file.localId),
-        ),
+      StagedAttachmentTile(
+        key: ValueKey(file.localId),
+        attachment: file,
+        showSize: true,
+        enabled: widget.enabled,
+        onRemove: () => files.remove(file.localId),
+        onRetry: () => files.retry(file.localId),
       ),
       if (refusedFile(widget.field, file) case final said?)
         Semantics(
@@ -177,6 +159,7 @@ class _BotFormFilesFieldState extends ConsumerState<BotFormFilesField> {
       FocusNode? focus,
     }) => AppButton(
       label: label,
+      semanticLabel: '$label: ${widget.field.label}',
       icon: icon,
       focusNode: focus,
       disabled: !widget.enabled,

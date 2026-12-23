@@ -89,7 +89,7 @@ class MessageRowColumn extends ConsumerWidget {
       children: [
         ..._header(),
         ..._body(ref, edited),
-        ..._cards(edited),
+        ..._cards(ref, edited),
         ..._footer(
           ref
               .watch(reactionSizeControllerProvider)
@@ -258,9 +258,9 @@ class MessageRowColumn extends ConsumerWidget {
     );
   }
 
-  List<Widget> _cards(Widget? edited) => [
+  List<Widget> _cards(WidgetRef ref, Widget? edited) => [
     BotUiFailureLine(messageId: message.id),
-    if (message.forwarded case final forwarded?) _forwardedCard(forwarded),
+    if (message.forwarded case final forwarded?) _forwardedCard(ref, forwarded),
     if (edited != null && (message.content.isEmpty || _laidOut))
       Padding(padding: const EdgeInsets.only(top: 2), child: edited),
     if (extras.poll != null)
@@ -293,7 +293,7 @@ class MessageRowColumn extends ConsumerWidget {
       ),
   ];
 
-  Widget _forwardedCard(ForwardedMessage forwarded) {
+  Widget _forwardedCard(WidgetRef ref, ForwardedMessage forwarded) {
     final note = forwarded.content;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s4),
@@ -303,6 +303,9 @@ class MessageRowColumn extends ConsumerWidget {
             ? null
             : MessageBody(
                 content: note,
+                maskedLinks: ref.watch(
+                  writesMaskedLinksProvider(forwarded.authorId),
+                ),
                 knownUsernames: knownUsernames,
                 knownRoleNames: knownRoleNames,
                 customEmoji: customEmoji,

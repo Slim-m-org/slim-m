@@ -35,28 +35,33 @@ impl Store {
     }
 
     /// Of the message's files that a new layout places, hides the `covered` and shows the rest.
+    /// Says whether that changed any.
     pub async fn set_attachment_spoilers(
         &self,
         message_id: MessageId,
         placed: &[&str],
         covered: &[String],
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
         if placed.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
+        let mut changed = 0;
         let mut tx = self.begin_write().await?;
         for id in placed {
-            sqlx::query(
-                "UPDATE message_attachments SET spoiler = ? WHERE message_id = ? AND sha256 = ?",
+            let hidden = covered.iter().any(|one| one == id);
+            changed += sqlx::query(
+                "UPDATE message_attachments SET spoiler = ?1
+                 WHERE message_id = ?2 AND sha256 = ?3 AND spoiler <> ?1",
             )
-            .bind(covered.iter().any(|one| one == id))
+            .bind(hidden)
             .bind(message_id)
             .bind(crate::media::from_hex(id))
             .execute(&mut *tx)
-            .await?;
+            .await?
+            .rows_affected();
         }
         tx.commit().await?;
-        Ok(())
+        Ok(changed > 0)
     }
 
     /// The layout of each of `message_ids` that has one.

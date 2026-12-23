@@ -117,10 +117,12 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
     final hears = botHears(participant, isBot: isBot);
     final glyphs = [
       if (elsewhere) (AppIcons.deviceLaptop, 'On another device'),
-      if (participant.isScreenSharing) (AppIcons.screenShare, null),
-      if (participant.isCameraOn) (AppIcons.camera, null),
-      if (participant.isMuted) (AppIcons.micOff, null),
-      if (participant.isDeafened) (AppIcons.headphonesOff, null),
+      if (participant.isScreenSharing)
+        (AppIcons.screenShare, 'sharing their screen'),
+      if (participant.isCameraOn) (AppIcons.camera, 'camera on'),
+      // Not "muted": the e2e harness takes that word for a tile inside the call.
+      if (participant.isMuted) (AppIcons.micOff, 'microphone off'),
+      if (participant.isDeafened) (AppIcons.headphonesOff, 'deafened'),
     ];
     // On the face, not the tappable wrapper, so a row whose profile is still loading is as tall.
     final face = SizedBox(
@@ -211,7 +213,7 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
               if (participant.isSpeaking) 'speaking',
               if (isBot) 'bot',
               if (hears) kBotHearsLabel,
-              for (final (_, label) in glyphs) ?label,
+              for (final (_, label) in glyphs) label,
             ].join(', '),
             excludeSemantics: true,
             onTap: () => _open(profile),

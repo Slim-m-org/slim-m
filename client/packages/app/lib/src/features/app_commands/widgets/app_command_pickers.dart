@@ -36,6 +36,7 @@ class AppCommandSlot {
     this.onSubmitted,
     this.autofocus = false,
     this.staysOpen = false,
+    this.takesExact = false,
     this.taken = const {},
     this.details = const {},
     this.prompt,
@@ -51,6 +52,9 @@ class AppCommandSlot {
 
   /// Another value can be picked after this one.
   final bool staysOpen;
+
+  /// See [AppCommandPickField.takesExact].
+  final bool takesExact;
 
   /// Values picked elsewhere, which are not offered again.
   final Set<Object> taken;
@@ -91,6 +95,7 @@ AppCommandPickField _field(
   enabled: slot.enabled,
   autofocus: slot.autofocus,
   staysOpen: slot.staysOpen,
+  takesExact: slot.takesExact,
   errorText: slot.problem,
   onText: (text) => slot.onChanged(AppCommandEntry(text: text)),
   onPick: (pick) =>

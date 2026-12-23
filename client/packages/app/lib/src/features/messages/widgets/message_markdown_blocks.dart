@@ -96,7 +96,8 @@ final RegExp _heading = RegExp(r'^(#{1,3})[ \t]+(.*)$');
 /// hand-typed nested quotes still do.
 final RegExp _quoteMarker = RegExp(r'^(?:>[ \t]?)+(.*)$');
 final RegExp _bullet = RegExp(r'^( {0,5})[-*][ \t]+(.*)$');
-final RegExp _ordered = RegExp(r'^( {0,5})(\d+)\.[ \t]+(.*)$');
+// A phone number or `007.` opens no list, so it stays as it was typed.
+final RegExp _ordered = RegExp(r'^( {0,5})(0|[1-9]\d{0,8})\.[ \t]+(.*)$');
 
 int _depthOf(String indent) => (indent.length ~/ 2).clamp(0, kMaxListDepth - 1);
 
@@ -250,7 +251,7 @@ class _BlockSplitter {
         depth,
         task == null ? text : task.group(2)!,
         ordered: isOrdered,
-        number: isOrdered ? int.tryParse(item.group(2)!) ?? 1 : 1,
+        number: isOrdered ? int.parse(item.group(2)!) : 1,
         checked: task == null ? null : task.group(1) != ' ',
         line: _line,
       ),

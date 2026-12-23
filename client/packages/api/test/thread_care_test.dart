@@ -38,9 +38,15 @@ void main() {
   });
 
   test('how it stands is read', () async {
-    final stands = await answering(200, {'locked': true, 'invitable': null})
-        .getThreadLock('thread-1');
-    expect((stands.locked, stands.invitable), (true, null));
+    final stands = await answering(200, {
+      'locked': true,
+      'invitable': null,
+      'may_invite': true,
+    }).getThreadLock('thread-1');
+    expect(
+      (stands.locked, stands.invitable, stands.mayInvite),
+      (true, null, true),
+    );
     expect(asked.single.method, 'GET');
     expect(asked.single.url.path, '/channels/thread-1/thread-lock');
   });

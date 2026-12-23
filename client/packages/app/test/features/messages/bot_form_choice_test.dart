@@ -67,7 +67,6 @@ void main() {
     await tap(find.text('Right'));
     expect(find.byIcon(AppIcons.radioMark.on), findsOneWidget);
     expect(find.byIcon(AppIcons.radioMark.off), findsOneWidget);
-    expect(submitButton(tester).disabled, isFalse);
     await tap(find.text('I read the rules'));
     expect(find.byIcon(AppIcons.boxMark.on), findsOneWidget);
     await tap(find.widgetWithText(AppInput, 'Who comes?'));
@@ -82,6 +81,58 @@ void main() {
       'one': ['r'],
       'rules': ['true'],
       'who': ['u7'],
+    });
+    await tester.pump(botFormTimeout + const Duration(seconds: 1));
+  });
+
+  testWidgets('words typed and not picked are not dropped', (tester) async {
+    final h = await pumpBotForm(tester);
+    await openBotForm(
+      tester,
+      h,
+      const api.BotForm(
+        customId: 'x',
+        title: 'Kinds',
+        submitLabel: 'Set reminder',
+        fields: [
+          api.BotFormField(
+            customId: 'fruit',
+            label: 'Fruit',
+            kind: api.BotFieldKind.select,
+            options: [
+              api.SelectChoice(label: 'Apple', value: 'a'),
+              api.SelectChoice(label: 'Apple pie', value: 'p'),
+            ],
+            required: false,
+          ),
+        ],
+      ),
+    );
+    Future<void> turn() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.enterText(find.bySubtype<TextField>(), 'app');
+    await turn();
+    final submit = find.widgetWithText(AppButton, 'Set reminder');
+    await tester.tap(submit);
+    await turn();
+    expect(find.textContaining('"app" is not chosen yet'), findsOneWidget);
+    expect(h.requests, isEmpty);
+    await tester.tap(find.byTooltip('Close'));
+    await turn();
+    expect(find.text('Close this form?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await turn();
+
+    await tester.enterText(find.bySubtype<TextField>(), 'apple ');
+    await turn();
+    await tester.tap(submit);
+    await turn();
+    expect(h.requests.single['choices'], {
+      'fruit': ['a'],
     });
     await tester.pump(botFormTimeout + const Duration(seconds: 1));
   });

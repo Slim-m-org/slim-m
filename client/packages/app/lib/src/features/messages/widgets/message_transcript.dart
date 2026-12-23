@@ -332,6 +332,7 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     final messages = widget.messages;
     final items = mergePrivateAnswers(messages, widget.privateAnswers);
     final start = TranscriptTopSlot(
+      channelId: widget.channelId,
       history: widget.history,
       onRetryOlder: widget.onRetryOlder,
       channelName: widget.channelName,

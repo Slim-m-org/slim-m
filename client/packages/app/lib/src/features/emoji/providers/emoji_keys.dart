@@ -18,6 +18,19 @@ String? customEmojiIdFor(String token, Map<String, String> index) {
   return index[token.substring(1, token.length - 1).toLowerCase()];
 }
 
+/// The end the server gives the name of a bot's emoji, which no emoji of the Space has.
+final _botName = RegExp(r'^:\w*_z[0-9a-f]{10}:$', caseSensitive: false);
+final _botNames = RegExp(r':(\w*?)_z[0-9a-f]{10}:', caseSensitive: false);
+
+/// Whether [token] is the name the server made for a bot's own emoji.
+bool isBotEmojiToken(String token) => _botName.hasMatch(token);
+
+/// [line] with each such name cut to what the bot called it, for places that draw no picture.
+String withPlainEmojiNames(String line) => line.replaceAllMapped(
+  _botNames,
+  (match) => match[1]!.isEmpty ? 'emoji' : ':${match[1]}:',
+);
+
 final _emojiId = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   caseSensitive: false,
