@@ -262,9 +262,12 @@ void main() {
         expect(tester.takeException(), isNull, reason: at);
         final rects = [
           for (final id in _sharers)
-            for (final screen in [true, false])
-              if (_mark(id, screenShare: screen).evaluate().isNotEmpty)
-                tester.getRect(_mark(id, screenShare: screen)),
+            for (final button in [
+              _mark(id),
+              _mark(id, screenShare: false),
+              find.byKey(StreamWatchMark.choiceKeyFor(id)),
+            ])
+              if (button.evaluate().isNotEmpty) tester.getRect(button),
         ];
         expect(rects, isNotEmpty, reason: at);
         for (var i = 0; i < rects.length; i++) {

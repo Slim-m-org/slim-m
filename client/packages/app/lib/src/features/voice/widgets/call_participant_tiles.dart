@@ -14,6 +14,7 @@ import '../../../format.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
 import 'stream_watch_marks.dart';
+import 'stream_watch_sheet.dart';
 import '../providers/video_pause.dart';
 import 'second_clock.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -171,8 +172,15 @@ class CallParticipantTile extends StatelessWidget {
             style: nameStyle,
           ),
         ),
-        if (participant.isLocal && width >= _kYouLabelMinWidth)
-          Text(' (you)', style: nameStyle),
+        if (participant.isLocal)
+          Builder(
+            // Larger text needs a wider tile for it.
+            builder: (context) =>
+                width >=
+                    MediaQuery.textScalerOf(context).scale(_kYouLabelMinWidth)
+                ? Text(' (you)', style: nameStyle)
+                : const SizedBox.shrink(),
+          ),
         if (caption != null) ...[
           const SizedBox(width: AppSpacing.s8),
           Flexible(child: caption),
@@ -346,6 +354,11 @@ class CallParticipantTile extends StatelessWidget {
     final cornerRoom = (width - avatarSize) / 2 - AppSpacing.s8;
     final cornerIcon =
         touch || marks.length > 1 || cornerRoom < StreamWatchMark.wordRoom;
+    // Two corner buttons that would reach the avatar give way to one that opens the choice.
+    final oneChoice =
+        marks.length > 1 &&
+        AppSpacing.s8 + marks.fold<double>(0, (sum, m) => sum + m.iconWidth) >
+            (width - avatarSize) / 2;
     // This build's own context, so a popover anchors to this tile - see [onTap]'s doc.
     final onTapHere = onTap == null ? null : () => onTap!(context);
     // The whole tile carries speaking, camera or not, so it reads from across a busy grid.
@@ -432,7 +445,14 @@ class CallParticipantTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: AppSpacing.s4,
               children: [
-                for (final mark in marks) cornerIcon ? mark.asIcon() : mark,
+                if (oneChoice)
+                  StreamWatchChoice(
+                    identity: participant.identity,
+                    name: participant.name,
+                    own: participant.isLocal,
+                  )
+                else
+                  for (final mark in marks) cornerIcon ? mark.asIcon() : mark,
               ],
             ),
           ),

@@ -200,6 +200,9 @@ class _Bubble extends StatelessWidget {
               child: Text(
                 text,
                 maxLines: 2,
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.3),
                 overflow: TextOverflow.ellipsis,
                 style: AppText.caption.copyWith(color: tokens.textPrimary),
               ),

@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/channels/providers/rail_width_preference.dart';
 import 'package:slimm_app/src/features/channels/providers/threads.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
+import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
+import 'package:slimm_app/src/features/voice/providers/video_interest_relay.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_text_pane.dart';
 import 'package:slimm_app/src/routing/pane_room.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -201,4 +203,30 @@ void main() {
     }
     expect(builds, 2);
   });
+
+  for (final (width, hidden) in const [(390.0, true), (1100.0, false)]) {
+    testWidgets('video is received only while the call shows, at $width', (
+      tester,
+    ) async {
+      final shell = await _shell(tester, width);
+      final container = shell.container;
+      container.read(shareWatchProvider.notifier).watch('ann');
+      await _rest(tester);
+      final relay = container.read(videoInterestRelayProvider);
+      expect(relay.resolved, contains('screen:ann'));
+
+      final chat = container.read(voiceChatPaneVisibleProvider.notifier);
+      chat.state = true;
+      await _rest(tester);
+      expect(
+        relay.resolved,
+        hidden ? isNot(contains('screen:ann')) : contains('screen:ann'),
+      );
+
+      chat.state = false;
+      await tester.pump();
+      expect(relay.resolved, contains('screen:ann'));
+      await shell.dispose(tester);
+    });
+  }
 }

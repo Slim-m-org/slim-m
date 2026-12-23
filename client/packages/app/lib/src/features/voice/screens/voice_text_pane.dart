@@ -36,6 +36,7 @@ import '../../../widgets/app_panel_reveal.dart';
 import '../../../widgets/header_icon_action.dart';
 import '../providers/voice_chat_unread.dart';
 import '../providers/voice_text_tab.dart' show voiceChatPaneVisibleProvider;
+import '../widgets/video_interest_mount.dart';
 import '../widgets/voice_chat_unread_dot.dart';
 import 'call_details_pane.dart';
 import 'voice_text_surface.dart';
@@ -133,7 +134,7 @@ class VoiceCallWithChatPane extends ConsumerWidget {
               child: ExcludeFocus(
                 key: voiceCallSlotKey,
                 excluding: covered,
-                child: call,
+                child: VideoCoveredScope(covered: covered, child: call),
               ),
             ),
           ),
