@@ -196,7 +196,7 @@ class MoveServerNewToken extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsSectionCard(
     title: 'Your bot needs a new token',
-    description: 'Discord refused the old one. What is copied stays.',
+    description: 'Discord refused the old one; what is copied stays.',
     children: [
       MoveServerStep(
         1,

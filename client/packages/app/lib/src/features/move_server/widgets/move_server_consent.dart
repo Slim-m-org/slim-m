@@ -74,7 +74,9 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
         MoveServerStep(
           1,
           title: 'Add ${import.botName} to your server',
-          detail: 'Already there from an earlier copy? Go on with 2.',
+          detail:
+              'Keep Administrator ticked, so that it sees every channel. '
+              'Already there? Go on with 2.',
           action: switch (import.inviteUrl) {
             null => null,
             final url => AppButton(

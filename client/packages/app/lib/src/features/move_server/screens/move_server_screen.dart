@@ -121,8 +121,6 @@ class _States extends StatelessWidget {
         },
         // The server that is here, which the newest copy need not be about.
         if (overview.copied case final copied?) ...[
-          if (copied.hasPeople && (import == null || import.state.isOver))
-            MoveServerClaiming(namesShown: overview.namesShown),
           if (copied.hasPeople) MoveServerNames(shown: overview.namesShown),
           if (import == null || import.state.isOver) MoveServerRemoval(copied),
         ],
@@ -144,6 +142,8 @@ class _States extends StatelessWidget {
         const MoveServerContents()
       else
         MoveServerOutcome(import),
+      if (overview.copied?.hasPeople ?? false)
+        MoveServerClaiming(namesShown: overview.namesShown),
       if (overview.heldBack.isNotEmpty) MoveServerHeldBack(overview),
       MoveServerBegin(lastBot: import?.botName),
     ];

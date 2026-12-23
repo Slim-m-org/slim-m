@@ -38,7 +38,7 @@ enum ReportGroup {
     'Parts of messages left out',
     'The messages are here, without these parts.',
   ),
-  setUp('Not taken over', 'slim-m does not use these from Discord.'),
+  setUp('Not taken over', 'Set up here yourself what you still need.'),
   emptied(
     'Removed here as well',
     'Discord shows nothing in these channels any more.',
