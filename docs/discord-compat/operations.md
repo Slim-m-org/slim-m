@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-83 done, 31 partly, 54 missing, 77 not planned.
+104 done, 37 partly, 21 missing, 83 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | done |
 | add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | not planned: group conversations are their members'; 403, code 0: People keep their own group conversations. |
 | delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | not planned: group conversations are their members'; 403, code 0: People keep their own group conversations. |
-| send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
+| send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | partly: only a bot in the call |
 | list_thread_members | `GET /channels/{channel_id}/thread-members` | done |
 | join_thread | `PUT /channels/{channel_id}/thread-members/@me` | done |
 | leave_thread | `DELETE /channels/{channel_id}/thread-members/@me` | done |
@@ -89,8 +89,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | trigger_typing_indicator | `POST /channels/{channel_id}/typing` | done |
 | list_my_private_archived_threads | `GET /channels/{channel_id}/users/@me/threads/archived/private` | done |
 | update_voice_channel_status | `PUT /channels/{channel_id}/voice-status` | partly: is the channel's topic, needs Manage Channels |
-| list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | missing |
-| create_webhook | `POST /channels/{channel_id}/webhooks` | missing |
+| list_channel_webhooks | `GET /channels/{channel_id}/webhooks` | done |
+| create_webhook | `POST /channels/{channel_id}/webhooks` | partly: no picture |
 | get_gateway | `GET /gateway` | done |
 | get_bot_gateway | `GET /gateway/bot` | done |
 | get_guild_template | `GET /guilds/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
@@ -242,7 +242,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_webhook | `PATCH /webhooks/{webhook_id}` | partly: the name, not the picture or the channel |
 | delete_webhook | `DELETE /webhooks/{webhook_id}` | done |
 | get_webhook_by_token | `GET /webhooks/{webhook_id}/{webhook_token}` | done |
-| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: no picture for one message, no forums |
+| execute_webhook | `POST /webhooks/{webhook_id}/{webhook_token}` | partly: no picture for one message |
 | update_webhook_by_token | `PATCH /webhooks/{webhook_id}/{webhook_token}` | partly: the name, not the picture |
 | delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | done |
 | execute_github_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/github` | missing |
