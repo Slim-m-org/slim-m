@@ -137,7 +137,8 @@ class _ControlOptionsMenuState extends State<ControlOptionsMenu> {
       opensAbove: widget.opensAbove,
       menuWidth: widget.menuWidth,
       tapRegionGroupId: _group,
-      onOpenChanged: (open) => reveal?.pin(open),
+      // Visibility, not onOpenChanged: a long press must hold the dock too.
+      onVisibilityChanged: (open) => reveal?.pin(open),
       itemsBuilder: (context, close) => [
         for (final entry in widget.options)
           ...controlOptionRows(context, entry, close, widget.menuWidth),

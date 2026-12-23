@@ -72,6 +72,7 @@ class BotCallControls extends ConsumerWidget {
         children: [
           for (var i = 0; i < groups.length; i++)
             _Group(
+              key: ValueKey(groups[i].bot.botUserId),
               channelId: channelId,
               group: groups[i],
               view: views[i],
@@ -107,6 +108,7 @@ class BotCallControls extends ConsumerWidget {
 
 class _Group extends StatelessWidget {
   const _Group({
+    super.key,
     required this.channelId,
     required this.group,
     required this.view,
@@ -210,6 +212,7 @@ class _CompactRow extends StatelessWidget {
       children: [
         for (final control in controls)
           BotCallControlChip(
+            key: ValueKey(control.id),
             control: control,
             pending: uses[control.id]?.pending ?? false,
             offline: offline,

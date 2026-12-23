@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 
+import '../../../widgets/hover_reveal.dart';
+
 /// How long a touch keeps the controls up once nothing holds them.
 const Duration kStreamControlsTouchHold = Duration(seconds: 4);
 
@@ -148,6 +150,10 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
       return;
     }
     _usedTouch = true;
+    _linger();
+  }
+
+  void _linger() {
     _timer?.cancel();
     _timer = Timer(kStreamControlsTouchHold, () {
       if (mounted) setState(() => _touched = false);
@@ -190,6 +196,14 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
     if (!held && _holds == 0 && _usedTouch) _touch(PointerDeviceKind.touch);
   }
 
+  // A menu is outside this region, so closing one with the pointer away must not blink the controls off.
+  void _holdForMenu(bool open) {
+    _hold(open);
+    if (mounted && !open && _holds == 0 && !_hovered) _linger();
+  }
+
+  static void _ignore(bool _) {}
+
   // Focus a mouse click left behind does not count: the pointer is over the strip then, and leaving must hide it.
   void _onFocusChange(bool focused) {
     final visible =
@@ -225,7 +239,15 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
             canRequestFocus: false,
             skipTraversal: true,
             onFocusChange: _onFocusChange,
-            child: widget.builder(context, shown, _hold),
+            // Any menu opened from the controls pins this, so the view stays up while it is open.
+            child: HoverRevealScope(
+              pin: _holdForMenu,
+              reportMenuOpen: _ignore,
+              reportOverlayHover: _ignore,
+              child: Builder(
+                builder: (context) => widget.builder(context, shown, _hold),
+              ),
+            ),
           ),
         ),
       ),
