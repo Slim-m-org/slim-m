@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -31,7 +32,10 @@ Map<String, Object?> _wire(String id) => {
 };
 
 ({ProviderContainer container, StreamController<api.ServerEvent> events})
-_world(Future<http.Response> Function(http.Request) answer) {
+_world(
+  Future<http.Response> Function(http.Request) answer, {
+  void Function()? roster,
+}) {
   final events = StreamController<api.ServerEvent>.broadcast();
   addTearDown(events.close);
   final container = ProviderContainer(
@@ -49,6 +53,10 @@ _world(Future<http.Response> Function(http.Request) answer) {
       ),
       liveEventsProvider.overrideWithValue(events.stream),
       mockApiOverride(answer),
+      membersProvider.overrideWith((ref) async {
+        roster?.call();
+        return const <api.UserProfile>[];
+      }),
     ],
   );
   addTearDown(container.dispose);
@@ -94,19 +102,120 @@ void main() {
     },
   );
 
-  test('a refetch that fails drops the held copy', () async {
-    final world = _world((request) async => http.Response('{}', 500));
-    final notifier = world.container.read(
-      memberProfileOverridesProvider.notifier,
-    );
-    notifier
-      ..applyKnown(_held('a'))
-      ..applyKnown(_held('b'));
+  group('a refetch that fails', () {
+    Future<(Iterable<String>, int)> afterFailing(
+      List<api.ServerEvent> sent,
+    ) async {
+      var rosterFetches = 0;
+      final world = _world(
+        (request) async => http.Response('{}', 500),
+        roster: () => rosterFetches++,
+      );
+      world.container.listen(membersProvider, (_, _) {});
+      world.container.read(memberProfileOverridesProvider.notifier)
+        ..applyKnown(_held('a'))
+        ..applyKnown(_held('b'));
+      await _settle();
+      final before = rosterFetches;
 
-    world.events.add(const api.MemberTimeoutChanged(userId: 'a'));
-    await _settle();
+      sent.forEach(world.events.add);
+      await _settle();
 
-    expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+      final held = world.container.read(memberProfileOverridesProvider);
+      return (held.keys, rosterFetches - before);
+    }
+
+    test('after a timeout drops the held copy', () async {
+      final (held, refetched) = await afterFailing(const [
+        api.MemberTimeoutChanged(userId: 'a'),
+      ]);
+      expect(held, ['b']);
+      expect(refetched, 0);
+    });
+
+    test('after a profile edit keeps it', () async {
+      final (held, refetched) = await afterFailing(const [
+        api.ProfileChanged(userId: 'a'),
+      ]);
+      expect(held, ['a', 'b']);
+      expect(refetched, 0);
+    });
+
+    test('after both drops it and refetches the roster', () async {
+      final (held, refetched) = await afterFailing(const [
+        api.ProfileChanged(userId: 'a'),
+        api.MemberTimeoutChanged(userId: 'a'),
+      ]);
+      expect(held, ['b']);
+      expect(refetched, 1);
+    });
+  });
+
+  test('a request that hangs holds later ones back for 10 s at most', () {
+    fakeAsync((async) {
+      var asked = 0;
+      final world = _world((request) async {
+        if (++asked == 1) return Completer<http.Response>().future;
+        return _users(request.url.queryParameters['ids']!.split(','));
+      });
+      world.container.read(memberProfileOverridesProvider.notifier);
+      world.events.add(const api.ProfileChanged(userId: 'a'));
+      async.elapse(const Duration(seconds: 1));
+      world.events.add(const api.ProfileChanged(userId: 'b'));
+
+      async.elapse(const Duration(seconds: 8));
+      expect(asked, 1);
+      async.elapse(const Duration(seconds: 2));
+      expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+    });
+  });
+
+  test('a long retry-after holds only its own round, for 10 s', () {
+    fakeAsync((async) {
+      var asked = 0;
+      final world = _world((request) async {
+        if (++asked == 1) {
+          return http.Response('{}', 429, headers: {'retry-after': '14'});
+        }
+        return _users(request.url.queryParameters['ids']!.split(','));
+      });
+      world.container.read(memberProfileOverridesProvider.notifier);
+      world.events.add(const api.ProfileChanged(userId: 'a'));
+      async.elapse(const Duration(seconds: 1));
+      world.events.add(const api.ProfileChanged(userId: 'b'));
+      async.elapse(const Duration(seconds: 8));
+      expect(asked, 1);
+      async.elapse(const Duration(minutes: 1));
+
+      // The round for `a` was given up, and its retry never goes out.
+      expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+      expect(asked, 2);
+    });
+  });
+
+  test('a reconnect starts over, and a late old answer changes nothing', () {
+    fakeAsync((async) {
+      final old = Completer<http.Response>();
+      var asked = 0;
+      final world = _world((request) async {
+        if (++asked == 1) return old.future;
+        return _users(request.url.queryParameters['ids']!.split(','));
+      });
+      final notifier = world.container.read(
+        memberProfileOverridesProvider.notifier,
+      );
+      world.events.add(const api.ProfileChanged(userId: 'a'));
+      async.elapse(const Duration(seconds: 1));
+
+      notifier.clear();
+      world.events.add(const api.ProfileChanged(userId: 'b'));
+      async.elapse(const Duration(seconds: 1));
+      expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+
+      old.complete(_users(['a']));
+      async.elapse(const Duration(seconds: 1));
+      expect(world.container.read(memberProfileOverridesProvider).keys, ['b']);
+    });
   });
 
   test('both pictures are fetched by their version', () async {
