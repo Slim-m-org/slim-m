@@ -16,6 +16,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart' show Channel, ChannelKinds;
+import 'package:slimm_design_system/design_system.dart' show AppIcons;
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
@@ -34,6 +35,8 @@ import '../widgets/channel_settings_private_row.dart';
 import '../widgets/channel_settings_retention_row.dart';
 import '../widgets/channel_settings_rooms_section.dart';
 import '../widgets/channel_settings_slow_mode_section.dart';
+import '../widgets/channel_settings_thread_section.dart';
+import '../widgets/thread_people_section.dart';
 import '../../settings/screens/settings_screen_scaffold.dart';
 
 /// What the row's kebab hands the route: the channel, and whether it was the
@@ -73,7 +76,9 @@ class ChannelSettingsScreen extends StatelessWidget {
       );
     }
     return SettingsScreenScaffold(
-      title: 'Channel settings',
+      title: args.channel.privateUnder == null
+          ? 'Channel settings'
+          : 'Thread settings',
       backTooltip: 'Back to ${args.channel.name}',
       backFallback: Routes.channel(args.channel.id),
       child: ChannelSettingsPane(channel: args.channel, wasOpen: args.wasOpen),
@@ -104,6 +109,9 @@ class ChannelSettingsPane extends ConsumerWidget {
 
   bool get _isRoom => channel.roomOwnerId != null;
 
+  /// Has no overwrites, retention or notification default: its people and the channel it belongs to decide.
+  bool get _isPrivateThread => channel.privateUnder != null;
+
   List<Widget> _generalRows({
     required bool canManageRoles,
     required bool canManageServer,
@@ -111,6 +119,12 @@ class ChannelSettingsPane extends ConsumerWidget {
   }) {
     final isDm = channel.kind == 'dm';
     final isVoice = channel.kind == 'voice';
+    if (_isPrivateThread) {
+      return [
+        ChannelSlowModeSection(channel: channel),
+        ChannelThreadSection(threadId: channel.id),
+      ];
+    }
     return [
       if (canManageRoles && !_isRoom) ChannelPrivateRow(channel: channel),
       ChannelSlowModeSection(channel: channel),
@@ -132,7 +146,7 @@ class ChannelSettingsPane extends ConsumerWidget {
     final canManageServer = permissions.hasPermission(Perm.manageServer);
     final canvasKinds = ref.watch(canvasChannelsSupportedProvider);
 
-    if (!canManageChannels && !canManageRoles) {
+    if (!canManageChannels && (!canManageRoles || _isPrivateThread)) {
       return const SettingsNotice(
         message: "None of your roles grant access to this channel's settings.",
       );
@@ -145,6 +159,7 @@ class ChannelSettingsPane extends ConsumerWidget {
         if (canManageChannels)
           ChannelGeneralSection(
             channel: channel,
+            hasTopic: !_isPrivateThread,
             rows: _generalRows(
               canManageRoles: canManageRoles,
               canManageServer: canManageServer,
@@ -156,7 +171,12 @@ class ChannelSettingsPane extends ConsumerWidget {
             message: "This room uses its lobby's permissions.",
             detail: 'Change them on the lobby.',
           ),
-        if (canManageRoles && !_isRoom)
+        if (_isPrivateThread)
+          ThreadPeopleSection(
+            threadId: channel.id,
+            parentId: channel.privateUnder!,
+          )
+        else if (canManageRoles && !_isRoom)
           ChannelPermissionsPane(initialChannel: channel, lockChannel: true),
         if (canManageChannels)
           ChannelDangerZoneSection(

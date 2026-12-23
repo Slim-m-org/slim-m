@@ -31,6 +31,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         }
         Event::ChannelCreated(channel, _) | Event::ChannelUpdated(channel, _) => channel.id,
         Event::OverwriteChanged { channel_id, .. } => *channel_id,
+        Event::ThreadChanged { channel_id } => *channel_id,
         Event::VoiceActivityChanged { channel_id } => *channel_id,
         Event::VoiceParticipantJoined { channel_id, .. } => *channel_id,
         Event::VoiceParticipantLeft { channel_id, .. } => *channel_id,
@@ -95,7 +96,6 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
-        | Event::ThreadChanged { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }

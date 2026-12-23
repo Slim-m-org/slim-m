@@ -74,6 +74,12 @@ extension SlimmApiThreads on SlimmApi {
     return Channel.fromJson(json as Map<String, dynamic>);
   }
 
+  /// Whether the thread [channelId] is locked.
+  Future<ThreadLock> getThreadLock(String channelId) async {
+    final json = await send('GET', '/channels/$channelId/thread-lock');
+    return ThreadLock.fromJson(json as Map<String, dynamic>);
+  }
+
   /// Locks or unlocks the thread [channelId]: while locked, only holders of
   /// MANAGE_CHANNELS write in it. Requires that bit. [invitable] is for a
   /// private thread: whether everybody in it may bring in others.

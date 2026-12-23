@@ -3252,6 +3252,27 @@ paths:
   /channels/{channelId}/thread-lock:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: getThreadLock
+      tags: [channels]
+      summary: Whether a thread is locked.
+      description: >
+        Requires VIEW_CHANNEL, and answers 400 for a channel that is no thread.
+      responses:
+        "200":
+          description: How the thread stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadLock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     put:
       operationId: setThreadLock
       tags: [channels]
@@ -3263,7 +3284,8 @@ paths:
         a bot whose `discord_rights` hold `manage_threads` writes as well.
         Requires MANAGE_CHANNELS, which that right does not replace here. Setting what is already set changes nothing. A private thread
         also takes `invitable` here, and unlocking one needs a place among
-        the open private threads.
+        the open private threads. Whoever sees the thread is sent an
+        overwrite.changed frame when something changed.
       requestBody:
         required: true
         content:
@@ -26409,6 +26431,19 @@ components:
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
 
+    ThreadLock:
+      type: object
+      required: [locked, invitable]
+      properties:
+        locked:
+          type: boolean
+          description: Whether only holders of MANAGE_CHANNELS write in it.
+        invitable:
+          type: [boolean, "null"]
+          description: >
+            Whether everybody in it may bring in others. Null for a thread
+            that is not private.
+
     ThreadMember:
       type: object
       required: [user_id, joined_at]
@@ -28889,7 +28924,8 @@ components:
       required: [type, channel_id]
       description: >
         A permission overwrite was set or cleared for one role or one member
-        in this channel. Carries only the channel id, never the allow/deny
+        in this channel, or the channel is a thread that was locked, unlocked
+        or put away. Carries only the channel id, never the allow/deny
         mask, which is exactly the kind of privileged detail RoleChanged
         withholds too. Reached under the ordinary current-permission check:
         a viewer who gains access is told immediately, while a viewer this

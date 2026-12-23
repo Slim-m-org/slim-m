@@ -186,9 +186,12 @@ pub(super) fn to_frame(
         Event::ChannelUpdated(channel, restricted) => ServerFrame::ChannelUpdated {
             channel: ChannelDto::with_restricted((*channel).clone(), restricted),
         },
-        Event::OverwriteChanged { channel_id, .. } => ServerFrame::OverwriteChanged {
-            channel_id: channel_id.to_string(),
-        },
+        // A lock changes what its people may do there, which is what this frame has a client ask.
+        Event::OverwriteChanged { channel_id, .. } | Event::ThreadChanged { channel_id } => {
+            ServerFrame::OverwriteChanged {
+                channel_id: channel_id.to_string(),
+            }
+        }
         Event::VoiceActivityChanged { channel_id } => ServerFrame::VoiceActivityChanged {
             channel_id: channel_id.to_string(),
         },
@@ -358,7 +361,6 @@ pub(super) fn to_frame(
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
-        | Event::ThreadChanged { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
