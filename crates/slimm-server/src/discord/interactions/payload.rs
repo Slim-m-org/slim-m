@@ -10,7 +10,7 @@ use super::resolved::Finder;
 use super::submitted::answered;
 use super::{Pass, number, wire_kind};
 use crate::discord::view::View;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 use crate::store::{Channel, CommandRun, Interaction, InteractionInput, InteractionKind};
 
 const IN_GUILD: u8 = 0;
@@ -100,7 +100,7 @@ async fn data(
     channel: &Channel,
 ) -> anyhow::Result<InteractionData> {
     if let Some(run) = &input.command {
-        return command(view, run, channel.id).await;
+        return command(view, run, (channel.id, interaction.clicker_id)).await;
     }
     let mut data = InteractionData {
         custom_id: Some(interaction.custom_id.clone()),
@@ -114,14 +114,14 @@ async fn data(
             };
             let modal = modal.and_then(|sent| serde_json::from_str::<Modal>(&sent).ok());
             let sent = numbered(modal.unwrap_or_default().components);
-            let mut finder = Finder::new(view, channel.id);
+            let mut finder = Finder::new(view, channel.id, interaction.clicker_id);
             let chosen = finder.form(&sent, interaction, input).await?;
             data.components = answered(sent, &input.answers.fields, &chosen);
             data.resolved = finder.done();
         }
         InteractionKind::Select => {
             let kind = menu_kind(view, interaction).await?;
-            let mut finder = Finder::new(view, channel.id);
+            let mut finder = Finder::new(view, channel.id, interaction.clicker_id);
             let mut values = Vec::with_capacity(input.values.len());
             for value in &input.values {
                 values.extend(finder.number(kind, value).await?);
@@ -151,9 +151,9 @@ async fn menu_kind(view: &View, interaction: &Interaction) -> anyhow::Result<u8>
 async fn command(
     view: &View,
     run: &CommandRun,
-    channel: ChannelId,
+    (channel, person): (ChannelId, UserId),
 ) -> anyhow::Result<InteractionData> {
-    let mut finder = Finder::new(view, channel);
+    let mut finder = Finder::new(view, channel, person);
     let mut options = run.options.clone();
     super::texts::to_discord_texts(view, &mut options).await?;
     finder.options(&options).await?;

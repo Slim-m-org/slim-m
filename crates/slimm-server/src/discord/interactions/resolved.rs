@@ -15,14 +15,17 @@ use crate::ids::{ChannelId, MessageId, UserId};
 pub(super) struct Finder<'a> {
     pub(super) view: &'a View,
     pub(super) channel: ChannelId,
+    /// Who ran the command, pressed or sent the form.
+    person: UserId,
     found: Resolved,
 }
 
 impl<'a> Finder<'a> {
-    pub(super) fn new(view: &'a View, channel: ChannelId) -> Self {
+    pub(super) fn new(view: &'a View, channel: ChannelId, person: UserId) -> Self {
         Self {
             view,
             channel,
+            person,
             found: Resolved::default(),
         }
     }
@@ -132,13 +135,8 @@ impl<'a> Finder<'a> {
     /// Only a channel the bot sees: whoever ran the command may see more than it does.
     async fn channel_at(&mut self, id: Snowflake) -> anyhow::Result<()> {
         if let Some(category) = self.view.category_at(id).await? {
-            let bot = self.view.bot();
-            let bits = self.view.store().base_permissions(bot).await?;
-            let mut shown = serde_json::to_value(self.view.category(&category).await?)?;
-            let bits = self.view.rights_shown(bot, bits, None).await?;
-            shown["permissions"] = Value::from(bits.to_string());
-            self.found.channels.insert(id.to_string(), shown);
-            return Ok(());
+            let shown = serde_json::to_value(self.view.category(&category).await?)?;
+            return self.keep_channel(id, shown, None).await;
         }
         let Some(channel) = self.view.ids().find_channel(id).await? else {
             return Ok(());
@@ -146,14 +144,32 @@ impl<'a> Finder<'a> {
         if self.view.sees(channel).await?
             && let Some(channel) = self.view.store().channel(channel).await?
         {
-            let mut shown = serde_json::to_value(self.view.channel(&channel).await?)?;
-            let bot = self.view.bot();
-            let store = self.view.store();
-            let bits = store.permissions_in_channel(bot, channel.id).await?;
-            let bits = self.view.rights_shown(bot, bits, Some(channel.id)).await?;
-            shown["permissions"] = Value::from(bits.to_string());
-            self.found.channels.insert(id.to_string(), shown);
+            let shown = serde_json::to_value(self.view.channel(&channel).await?)?;
+            self.keep_channel(id, shown, Some(channel.id)).await?;
         }
+        Ok(())
+    }
+
+    /// With what the person and the bot may do there, or in the whole server for a category.
+    async fn keep_channel(
+        &mut self,
+        id: Snowflake,
+        mut shown: Value,
+        there: Option<ChannelId>,
+    ) -> anyhow::Result<()> {
+        let store = self.view.store();
+        for (field, who) in [
+            ("permissions", self.person),
+            ("app_permissions", self.view.bot()),
+        ] {
+            let held = match there {
+                Some(channel) => store.permissions_in_channel(who, channel).await?,
+                None => store.base_permissions(who).await?,
+            };
+            let bits = self.view.rights_shown(who, held, there).await?;
+            shown[field] = Value::from(bits.to_string());
+        }
+        self.found.channels.insert(id.to_string(), shown);
         Ok(())
     }
 

@@ -99,6 +99,20 @@ async fn a_channel_menu_names_no_channel_its_reader_cannot_see() {
     assert_eq!(press["data"]["values"], json!([numbered]));
     let resolved = &press["data"]["resolved"]["channels"][&numbered];
     assert_eq!(resolved["name"], "for-the-member", "{press}");
+    let path = format!("/channels/{theirs}/overwrites/member/{member}");
+    let quiet = json!({"allow": Permissions::VIEW_CHANNEL.bits(), "deny": Permissions::SEND_MESSAGES.bits()});
+    let admin = &stage.world.app.admin.token;
+    stage.world.native(admin, "PUT", &path, quiet).await;
+    let (status, said) = picks(&stage, &id, json!([theirs])).await;
+    assert_eq!(status, 200, "{said}");
+    let press = stage.interaction().await;
+    let resolved = &press["data"]["resolved"]["channels"][&numbered];
+    let writes = |field: &str| {
+        let bits: i64 = resolved[field].as_str().unwrap().parse().unwrap();
+        bits & (1 << 11) != 0
+    };
+    assert!(!writes("permissions"), "the person's own: {press}");
+    assert!(writes("app_permissions"), "the bot's: {press}");
 
     for wrong in [
         json!([secret]),
