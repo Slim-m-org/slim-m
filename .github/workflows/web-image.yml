@@ -22,6 +22,14 @@ on:
         description: "False builds both arch images and pushes, merges and signs nothing (a pull request's check)"
         type: boolean
         default: true
+      release_latest:
+        description: "A client release: also move :main and :latest, unless main already holds newer web changes"
+        type: boolean
+        default: false
+      digest_artifacts:
+        description: "Artifact name stem for the per-arch digests; two calls in one run need different ones"
+        type: string
+        default: web-image-digest
 
 permissions:
   contents: read
@@ -68,8 +76,8 @@ jobs:
           sbom: true
           provenance: mode=max
           # A versioned build is a release: no cached layer may reach a signed image.
-          cache-from: ${{ inputs.version == '' && format('type=gha,scope=web-{0}', matrix.arch) || '' }}
-          cache-to: ${{ inputs.version == '' && format('type=gha,mode=max,scope=web-{0}', matrix.arch) || '' }}
+          cache-from: ${{ inputs.version == '' && !inputs.release_latest && format('type=gha,scope=web-{0}', matrix.arch) || '' }}
+          cache-to: ${{ inputs.version == '' && !inputs.release_latest && format('type=gha,mode=max,scope=web-{0}', matrix.arch) || '' }}
 
       - name: export digest
         if: inputs.publish
@@ -80,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: inputs.publish
         with:
-          name: web-image-digest-${{ matrix.arch }}
+          name: ${{ inputs.digest_artifacts }}-${{ matrix.arch }}
           path: /tmp/digests/${{ matrix.arch }}
           if-no-files-found: error
 
@@ -97,12 +105,18 @@ jobs:
     env:
       TAGS: ${{ inputs.tags }}
       VERSION: ${{ inputs.version }}
+      RELEASE_LATEST: ${{ inputs.release_latest }}
+      COMMIT: ${{ inputs.ref || github.sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: name the image after this repo's owner, lowercased for GHCR
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/slim-m-web" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          pattern: web-image-digest-*
+          pattern: ${{ inputs.digest_artifacts }}-*
           path: /tmp/digests
           merge-multiple: true
           if-no-files-found: error
@@ -122,6 +136,14 @@ jobs:
           args=()
           first=
           [ -z "$VERSION" ] || TAGS="${VERSION#server-v}"
+          # Asked right before tagging: a later merge's build must not be overwritten by this older one.
+          if [ "$RELEASE_LATEST" = "true" ]; then
+            git fetch --no-tags --depth=1 origin main
+            if [ "$(bash scripts/release-latest-allowed.sh HEAD FETCH_HEAD scripts/web-image-paths.txt)" = "true" ]; then
+              TAGS="${TAGS}"$'\nmain\nlatest'
+            fi
+          fi
+          TAGS="$(bash scripts/drop-stale-latest-tags.sh "$IMAGE" "$COMMIT" <<< "$TAGS")"
           while IFS= read -r tag; do
             [ -n "$tag" ] || continue
             args+=(-t "${IMAGE}:${tag}")

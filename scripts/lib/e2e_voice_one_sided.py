@@ -17,8 +17,8 @@ import re
 import time
 
 import e2e_labels as L
-from e2e_voice import (_click_channel_row, _tap_label, participants_with_mics,
-                       sfu_participants)
+from e2e_channel_row import _click_channel_row
+from e2e_voice import _tap_label, participants_with_mics, sfu_participants
 
 DETECT_SECONDS = float(os.environ.get("E2E_ONE_SIDED_DETECT", "30"))
 # LiveKit closed a session about 15-20 s after its signalling went quiet, on prod and here.

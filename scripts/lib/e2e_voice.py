@@ -19,6 +19,7 @@ import urllib.request
 
 import e2e_api
 import e2e_labels as L
+from e2e_channel_row import click_into_call
 from e2e_voice_thresholds import tile_line
 
 
@@ -86,41 +87,6 @@ def participants_with_mics(room_id, expected=2, timeout=25):
     return parts
 
 
-def _click_channel_row(client, channel, timeout=90):
-    """A plain `client.click(channel)` risks landing on the row's own
-    kebab ('Manage <channel>') instead of the row, once the roster grows
-    a participant count and the row's own text stops being an exact match
-    ('lounge' becomes 'lounge\\n1') - `e2e_js.click`'s containment rule
-    then prefers the kebab, since it sits nested inside the row's own
-    tappable container, the same rule that correctly favours a reply's
-    quote button over its enclosing row for a different search. Picking
-    the row by its own name as a *prefix* sidesteps that rule entirely,
-    without touching it and risking every other scenario that depends on
-    it: `join_call`'s own first click of this channel worked precisely
-    because the roster was still empty then, and this is that same click
-    repeated once the roster is not.
-    """
-    client.tap(*channel_row_point(client, channel, timeout))
-    client.settle(1.5)
-
-
-def channel_row_point(client, channel, timeout=90):
-    """Where the channel row's own text sits, found by prefix so the Manage kebab is never picked.
-
-    Two reads in a row must agree: right after sign in the list above it is still filling, and a tap on the old spot hits nothing.
-    """
-    deadline = time.time() + timeout
-    last = None
-    while time.time() < deadline:
-        at = next(((n["x"], n["y"]) for n in client.nodes()
-                   if n["t"].lower().startswith(channel.lower())), None)
-        if at is not None and at == last:
-            return at
-        last = at
-        time.sleep(0.25)
-    raise AssertionError(f"{client.name}: no row named {channel!r} held still")
-
-
 def join_call(a, b, room_id, channel=L.VOICE_CHANNEL):
     """Both clients into the same room, each publishing and subscribed.
 
@@ -133,7 +99,7 @@ def join_call(a, b, room_id, channel=L.VOICE_CHANNEL):
     # accessibility nodes until the shell stopped letting a modal barrier
     # block them, and nothing but a real run would have noticed.
     for c in (a, b):
-        _click_channel_row(c, channel)
+        click_into_call(c, channel)
         c.wait_for(L.IN_CALL)
 
     for c in (a, b):

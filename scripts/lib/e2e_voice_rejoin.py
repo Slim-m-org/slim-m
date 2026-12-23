@@ -6,7 +6,8 @@ imports the helpers below rather than duplicating them, the same shape
 e2e_canvas_shapes.py already uses against e2e_canvas.py.
 """
 import e2e_labels as L
-from e2e_voice import _click_channel_row, _tap_label, participants_with_mics
+from e2e_channel_row import _click_channel_row
+from e2e_voice import _tap_label, participants_with_mics
 
 
 def rejoin_after_leaving(client, room_id, channel=L.VOICE_CHANNEL):
