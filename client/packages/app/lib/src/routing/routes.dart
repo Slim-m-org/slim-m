@@ -32,6 +32,9 @@ const settingsFocusAbout = 'about';
 /// The id of the personal settings pane that lists signed-in devices.
 const accountDevicesPane = 'account-devices';
 
+/// The id of the personal settings pane where accounts elsewhere are linked and claimed.
+const connectionsPane = 'connections';
+
 /// The id of the personal settings pane for desktop-app behaviour.
 const desktopPane = 'desktop';
 
