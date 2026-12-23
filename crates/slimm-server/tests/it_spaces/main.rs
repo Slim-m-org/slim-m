@@ -85,6 +85,7 @@ mod permissions_in_channels_dms;
 mod permissions_overwrite_targets;
 mod permissions_shared;
 mod removal_minted_credentials;
+mod removed_messages;
 mod reorder_commit;
 mod replay_idempotency;
 mod report_idempotency;

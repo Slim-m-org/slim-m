@@ -4723,7 +4723,10 @@ paths:
                     Also deletes what they wrote in the last so many seconds,
                     in every channel but private conversations, up to 10000
                     messages of each. The first 1000 of all together are gone
-                    with the answer and the rest shortly after it. Anything
+                    with the answer and the rest shortly after it, unless one
+                    of them is let back in before. While too many others still
+                    wait for that it is refused as a 429 with `code`
+                    `message_deletion_busy`, and nobody is removed. Anything
                     above 0 needs BAN_MEMBERS, also for a kick.
       responses:
         "204":
@@ -5293,7 +5296,10 @@ paths:
                     Also deletes what they wrote in the last so many seconds,
                     in every channel but private conversations, up to 10000
                     messages. The first 1000 are gone with the answer and the
-                    rest shortly after it. Anything above 0 needs BAN_MEMBERS,
+                    rest shortly after it, unless they are let back in before.
+                    While too many others still wait for that it is refused as a
+                    429 with `code` `message_deletion_busy`, and nobody is
+                    removed. Anything above 0 needs BAN_MEMBERS,
                     also for a kick.
       responses:
         "204":

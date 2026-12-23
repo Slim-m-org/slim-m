@@ -227,7 +227,7 @@ async fn attachment(
         }
     }
     let reader = match access {
-        Access::Token => sign_in(store, bot_token(&headers).unwrap_or_default()).await,
+        Access::Token => sign_in(store, bot_token(&headers).unwrap_or_default().into()).await,
         Access::Address | Access::FromForm(_) => store.live_bot_session(bot).await,
     };
     let reader = reader.ok().flatten();

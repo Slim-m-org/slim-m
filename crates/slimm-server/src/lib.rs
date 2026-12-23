@@ -242,6 +242,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let hub = hub::Hub::new();
     if !config.discord_api {
         hub.listening_bots().close();
+        tracing::info!("bots written for Discord cannot connect, because SLIMM_DISCORD_API is off");
     }
     tracing::info!(
         trust_proxy_hops = config.trust_proxy_hops,
@@ -485,4 +486,5 @@ async fn shutdown_signal() {
     }
 
     tracing::info!("shutdown signal received, stopping");
+    http::log_what_is_left();
 }

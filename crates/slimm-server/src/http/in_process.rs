@@ -51,13 +51,16 @@ impl Payer {
         class: Class,
         cost: f64,
     ) -> Result<(), RetryAfter> {
-        limiter.admit_weighted(class, &self.key(), cost)?;
+        let own = self.key();
+        limiter.admit_weighted(class, &own, cost)?;
         // Second, so that one webhook asking too often takes nothing from the others.
         match self {
             Self::Account(_) | Self::Webhook(_, None) => Ok(()),
             Self::Webhook(_, Some(bot)) => {
                 let together = format!("webhooks-of:{bot}");
-                limiter.admit_weighted(class, &together, cost / WEBHOOKS_TOGETHER)
+                let paid = limiter.admit_weighted(class, &together, cost / WEBHOOKS_TOGETHER);
+                // The call is not made, so it must not cost this one the next.
+                paid.inspect_err(|_| limiter.give_back(class, &own, cost))
             }
         }
     }
@@ -142,4 +145,26 @@ pub(super) fn pay(
     }
     inside.meter.note(class);
     Some(inside.payer.pay(limiter, class, cost))
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[test]
+    fn a_webhook_pays_nothing_for_a_call_all_of_them_together_may_not_make() {
+        let limiter = RateLimiter::new();
+        let bot = Some(UserId(Uuid::now_v7()));
+        let class = Class::Upload;
+        let (burst, _) = class.budget();
+        let new = || Payer::Webhook(WebhookId(Uuid::now_v7()), bot);
+        for _ in 0..WEBHOOKS_TOGETHER as usize {
+            assert!(new().pay(&limiter, class, burst).is_ok());
+        }
+        let last = new();
+        assert!(last.pay(&limiter, class, burst).is_err());
+        assert_eq!(limiter.remaining(class, &last.key()), burst);
+    }
 }

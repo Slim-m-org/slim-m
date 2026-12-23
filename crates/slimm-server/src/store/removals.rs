@@ -22,6 +22,7 @@ use super::sessions::revoke_session_rows;
 use super::{Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
+mod clearing;
 mod credentials;
 mod held;
 

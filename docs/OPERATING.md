@@ -510,7 +510,14 @@ For its release notes, and to know before updating:
 - A bot that opens many new private conversations is slowed down: twenty at once, then one every five seconds.
 - Bots written for discord can connect from this version on.
   `SLIMM_DISCORD_API=off` closes that part (`/api`, `/gateway` and `/cdn`), including the emoji pictures above.
+  The log says so at the start.
   Copying a discord server still works with it off.
+  It does not switch off the bots themselves: their accounts and their slim-m tokens go on working on slim-m's own API.
+  So it is no answer to a leaked token; revoke that one or give the bot a new one.
+- When somebody is removed together with what they wrote, the first 1,000 messages are gone with the answer and the rest goes shortly after it.
+  Letting them back in ends that, and so does a restart; the log says at the stop how many messages were left.
+- After copying a server from discord, reset the token of the bot you copied it with in discord's developer portal.
+  Until then, whoever got hold of that token can use the bot on discord.
 - Discord voice bots need one more service, the voice bridge (`ghcr.io/slim-m-org/slim-m-voice-bridge`).
   It is off by default, and [deploy/README.md](../deploy/README.md#discord-voice-bots-optional-off-by-default) has the steps to turn it on.
 - Moving a community here is in [discord-compat/guide.md](discord-compat/guide.md).

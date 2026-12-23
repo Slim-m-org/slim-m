@@ -16,7 +16,7 @@ use super::super::messages::parse_uuid;
 use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
-use super::removed_messages::{self, AtOnce};
+use super::removed_messages::{self, AtOnce, Places};
 use super::{BODY_LIMIT, announce_member_gone, authorize, require};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -96,20 +96,28 @@ impl RemovalRequest {
         Ok(ended.collect())
     }
 
+    /// Room for what of the messages does not go at once, or a refusal before anybody is removed.
+    pub(super) fn places(&self, members: usize) -> Result<Option<Places>, ApiError> {
+        match self.delete_messages_seconds {
+            0 => Ok(None),
+            _ => Places::book(members).map(Some),
+        }
+    }
+
     /// Deletes what `targets` wrote within the time asked for; see [`removed_messages`].
     pub(super) async fn clear_messages(
         &self,
         state: &AppState,
         moderator: UserId,
         targets: &[UserId],
-        at_once: AtOnce,
+        (places, at_once): (Option<Places>, AtOnce),
     ) -> Result<(), ApiError> {
-        if self.delete_messages_seconds == 0 {
+        let Some(places) = places else {
             return Ok(());
-        }
+        };
         let now = now_ms();
         let window = (now - self.delete_messages_seconds * 1000, now);
-        removed_messages::clear(state, (moderator, window), targets, at_once).await
+        removed_messages::clear(state, (moderator, window), targets, (places, at_once)).await
     }
 }
 
@@ -173,6 +181,7 @@ async fn remove_member(
     authorize(&state, ctx.user_id, target, req.needed()).await?;
 
     let req = req.checked()?;
+    let places = req.places(1)?;
     let invites = req.invites_lost(&state, &[target]).await?;
     match state.store.apply_removal(target, req.by(ctx.user_id)).await {
         Ok(Some(revoked)) => session_revocation::sessions_revoked_by_id(&state, revoked),
@@ -192,7 +201,7 @@ async fn remove_member(
     for ended in invites {
         state.hub.publish(ended);
     }
-    req.clear_messages(&state, ctx.user_id, &[target], at_once)
+    req.clear_messages(&state, ctx.user_id, &[target], (places, at_once))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

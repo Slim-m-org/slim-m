@@ -57,6 +57,13 @@ pub(crate) enum ApiError {
         message: &'static str,
         code: &'static str,
     },
+    /// Like [`ApiError::Coded`], for what works again after a while.
+    Later {
+        status: StatusCode,
+        message: &'static str,
+        code: &'static str,
+        retry_after_seconds: i64,
+    },
     /// A command that cannot run; its text belongs back in the composer, not in the channel.
     CommandRefused {
         status: StatusCode,
@@ -134,7 +141,7 @@ pub(crate) struct RefusedItem {
 #[derive(Serialize)]
 struct ErrorBody {
     error: Cow<'static, str>,
-    /// Only [`ApiError::SlowMode`] sets this; every other variant omits the
+    /// Only [`ApiError::SlowMode`], [`ApiError::RateLimited`] and [`ApiError::Later`] set this; every other variant omits the
     /// field entirely rather than sending `null`.
     #[serde(skip_serializing_if = "Option::is_none")]
     retry_after_seconds: Option<i64>,
@@ -152,7 +159,7 @@ struct ErrorBody {
     /// Only [`ApiError::AtItem`] sets this: every refused entry, `item_index` first.
     #[serde(skip_serializing_if = "Option::is_none")]
     items: Option<Vec<RefusedItem>>,
-    /// Only [`ApiError::Coded`] and [`ApiError::TimedOut`] set this: why, as a stable word.
+    /// Only [`ApiError::Coded`], [`ApiError::Later`] and [`ApiError::TimedOut`] set this: why, as a stable word.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
     /// Only [`ApiError::TimedOut`] sets these two: when the timeout lifts, and its reason if given.
@@ -210,6 +217,10 @@ impl IntoResponse for ApiError {
         let retry_after_seconds = match &self {
             ApiError::SlowMode {
                 retry_after_seconds,
+            }
+            | ApiError::Later {
+                retry_after_seconds,
+                ..
             } => Some(*retry_after_seconds),
             ApiError::RateLimited {
                 retry_after_seconds,
@@ -231,7 +242,7 @@ impl IntoResponse for ApiError {
             _ => (None, None),
         };
         let code = match &self {
-            ApiError::Coded { code, .. } => Some(*code),
+            ApiError::Coded { code, .. } | ApiError::Later { code, .. } => Some(*code),
             ApiError::TimedOut { .. } => Some(TIMED_OUT_CODE),
             ApiError::CommandRefused { .. } => Some(COMMAND_REFUSED_CODE),
             _ => None,
@@ -262,6 +273,9 @@ impl IntoResponse for ApiError {
                 status, message, ..
             } => (status, message.into()),
             ApiError::Coded {
+                status, message, ..
+            }
+            | ApiError::Later {
                 status, message, ..
             } => (status, message.into()),
             ApiError::TooManyRequests => {
