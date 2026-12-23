@@ -183,6 +183,30 @@ async fn a_command_arrives_with_its_options_and_is_answered() {
     );
 }
 
+/// YAGPDB takes back every deferred answer and says what it has to say after it.
+#[tokio::test]
+async fn a_deferred_answer_can_be_taken_back_before_it_came() {
+    let mut stage = stage("defer-back", json!({"name": "slow", "description": "x"})).await;
+    for flags in [0, 64] {
+        let sent = stage.run(json!([]), None).await;
+        let later = json!({"type": 5, "data": {"flags": flags}});
+        assert_eq!(stage.answer(&sent, later).await.status, 200);
+        let original = format!("{}/messages/@original", stage.webhook(&sent));
+        let world = &stage.world;
+        world.ok("DELETE", &original, Value::Null).await;
+        for method in ["GET", "DELETE"] {
+            let gone = (method, original.as_str());
+            world.refused(gone, Value::Null, 404, 10008).await;
+        }
+        let said = json!({"content": "After all"});
+        let said = world.ok("POST", &stage.webhook(&sent), said).await;
+        assert_eq!(
+            (&said["content"], &said["flags"]),
+            (&json!("After all"), &json!(0))
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_deferred_answer_is_filled_in_followed_up_and_removed() {
     let mut stage = stage("defer", json!({"name": "slow", "description": "x"})).await;

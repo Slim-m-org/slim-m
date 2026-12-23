@@ -129,9 +129,13 @@ async fn edit(At((_, _, name)): Place, visit: Visit, request: Request) -> Answer
 }
 
 async fn delete(At((_, _, name)): Place, visit: Visit) -> Answer<StatusCode> {
-    let id = visit.find(&name).await?;
-    visit.answering().delete(id).await?;
-    if name == ORIGINAL {
+    let is_original = name == ORIGINAL;
+    // Of a promised answer nothing is out yet, so all there is to take back is the promise.
+    if !(is_original && visit.promise().await?.is_some()) {
+        let id = visit.find(&name).await?;
+        visit.answering().delete(id).await?;
+    }
+    if is_original {
         let store = visit.view.store();
         store
             .set_discord_original(visit.interaction.id, None)
