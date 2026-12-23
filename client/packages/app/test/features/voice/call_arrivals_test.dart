@@ -127,6 +127,18 @@ void main() {
     expect(c.left, isEmpty);
   });
 
+  scripted('someone seen to leave after a reconnect is new when back', (c) {
+    c.show(call(const ['Kiki']));
+    c.wait(const Duration(seconds: 5));
+    c.show(call(const ['Kiki'], reconnecting: true));
+    c.show(call(const ['Kiki']));
+    c.wait(kArrivalSettle + const Duration(seconds: 1));
+    c.show(call(const []));
+    c.wait(kArrivalLeaveGrace + const Duration(seconds: 1));
+    c.show(call(const ['Kiki']));
+    expect(c.announced, ['Kiki', 'Kiki']);
+  });
+
   scripted('dropping and coming back makes no noise', (c) {
     c.show(call(const ['Kiki']));
     c.wait(const Duration(seconds: 5));

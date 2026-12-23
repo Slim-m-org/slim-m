@@ -170,27 +170,84 @@ void main() {
   }
 
   for (final scale in const [1.0, 2.0]) {
-    testWidgets('long names give way before the verb at $scale', (
-      tester,
-    ) async {
-      await _pump(tester, const Size(390, 844), _fullscreen, textScale: scale);
-      await _show(tester, ['Bartholomew', 'Maximilian Schneider']);
-
-      expect(
-        _paragraph(
+    for (final (others, rest) in const [
+      (1, ' and Maximilian Schneider'),
+      (4, ' and 4 others'),
+    ]) {
+      for (final verb in const ['joined', 'left']) {
+        testWidgets('only the first name gives way: $rest $verb at $scale', (
           tester,
-          'Bartholomew and Maximilian Schneider',
-        ).didExceedMaxLines,
-        isTrue,
-      );
-      expect(_paragraph(tester, ' joined').didExceedMaxLines, isFalse);
-      expect(
-        tester.getRect(find.text(' joined')).right,
-        lessThanOrEqualTo(tester.getRect(_joined).right),
-      );
-      await _drain(tester);
-    });
+        ) async {
+          const first = 'Bartholomew Featherstonehaugh';
+          final names = [
+            first,
+            if (others == 1)
+              'Maximilian Schneider'
+            else
+              for (var i = 0; i < others; i++) 'P$i',
+          ];
+          await _pump(
+            tester,
+            const Size(375, 812),
+            _fullscreen,
+            textScale: scale,
+          );
+          await tester.pump(kArrivalSettle);
+          await _show(tester, names);
+          if (verb == 'left') {
+            await tester.pump(kArrivalShown);
+            await _show(tester, []);
+            await tester.pump(kArrivalLeaveGrace);
+            await tester.pump(AppMotion.base);
+          }
+          final pill = verb == 'left' ? _left : _joined;
+          final tail = '$rest $verb';
+
+          expect(_paragraph(tester, tail).didExceedMaxLines, isFalse);
+          expect(
+            tester.getRect(find.text(tail)).right,
+            lessThanOrEqualTo(tester.getRect(pill).right),
+          );
+          expect(tester.getSize(find.text(first)).width, greaterThan(20));
+          expect(tester.takeException(), isNull);
+          await _drain(tester);
+        });
+      }
+    }
   }
+
+  testWidgets('a narrow header keeps the count and the verb whole', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const Size(280, 844),
+      const Scaffold(
+        body: Row(
+          children: [
+            Expanded(
+              child: FullscreenHeaderTitle(
+                noticeInline: true,
+                title: Text('A talk', maxLines: 1),
+              ),
+            ),
+            SizedBox(width: AppSizes.rowTouch),
+          ],
+        ),
+      ),
+      textScale: 2,
+    );
+    await _show(tester, ['Bartholomew', 'Bo', 'Cy', 'Di', 'Ed']);
+
+    const tail = ' and 4 others joined';
+    expect(_paragraph(tester, tail).didExceedMaxLines, isFalse);
+    expect(
+      tester.getRect(find.text(tail)).right,
+      lessThanOrEqualTo(tester.getRect(_joined).right),
+    );
+    expect(tester.takeException(), isNull);
+    await _drain(tester);
+  });
 
   for (final width in const [390.0, 1280.0]) {
     for (final scale in const [1.0, 2.0]) {

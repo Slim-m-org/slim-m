@@ -104,7 +104,6 @@ void main() {
         await settleMenu(tester);
       }
       expect(anyMenu, findsNothing);
-      await mouse.walk(_video);
       await lingerMenu(tester);
       _expectAllGone();
     });
@@ -122,12 +121,25 @@ void main() {
         await settleMenu(tester);
       }
       expect(anyMenu, findsNothing);
-      await mouse.walk(_video);
       await lingerMenu(tester);
       _expectAllGone();
       semantics.dispose();
     });
   }
+
+  testWidgets('a menu opened by keyboard and closed by Escape keeps them', (
+    tester,
+  ) async {
+    await openMenuView(tester);
+    await _tabTo(tester, captionsChip);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settleMenu(tester);
+    expect(anyMenu, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await lingerMenu(tester);
+    expect(anyMenu, findsNothing);
+    expect(menuViewHeader, findsOneWidget);
+  });
 
   testWidgets('a window shrunk under an open menu lets go', (tester) async {
     await openMenuView(tester);

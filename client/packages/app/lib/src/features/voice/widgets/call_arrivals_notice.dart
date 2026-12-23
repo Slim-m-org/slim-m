@@ -19,6 +19,9 @@ const double _inlineTextScale = 1.3;
 const double _minWidth = 220;
 const double _minHeight = 140;
 
+/// The room the first name keeps however long the rest is.
+const double _keptName = 40;
+
 /// Lays the notice over [child]'s top right corner, below [top] pixels of the safe area.
 class CallArrivalsOverlay extends StatelessWidget {
   const CallArrivalsOverlay({
@@ -123,9 +126,18 @@ class _CallArrivalsNoticeState extends ConsumerState<CallArrivalsNotice> {
     final showsLeft = left.isNotEmpty && !(widget.inline && joined.isNotEmpty);
     final pills = [
       if (joined.isNotEmpty)
-        _Pill(key: const Key('call-joined-notice'), people: joined),
+        _Pill(
+          key: const Key('call-joined-notice'),
+          people: joined,
+          inline: widget.inline,
+        ),
       if (showsLeft)
-        _Pill(key: const Key('call-left-notice'), people: left, quiet: true),
+        _Pill(
+          key: const Key('call-left-notice'),
+          people: left,
+          quiet: true,
+          inline: widget.inline,
+        ),
     ];
     return AnimatedSwitcher(
       duration: AppMotion.reduced(context, AppMotion.base),
@@ -148,10 +160,16 @@ class _CallArrivalsNoticeState extends ConsumerState<CallArrivalsNotice> {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({super.key, required this.people, this.quiet = false});
+  const _Pill({
+    super.key,
+    required this.people,
+    required this.inline,
+    this.quiet = false,
+  });
 
   final List<CallPerson> people;
   final bool quiet;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +179,10 @@ class _Pill extends StatelessWidget {
       color: quiet ? tokens.textSecondary : tokens.textPrimary,
     );
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: _maxWidth),
+      // Grows with the text, up to the room there is, so large type wraps less.
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.textScalerOf(context).scale(_maxWidth),
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: tokens.surfaceRaised,
@@ -191,9 +212,10 @@ class _Pill extends StatelessWidget {
                 ),
                 Flexible(
                   child: _Line(
-                    names: callArrivalNames(people),
-                    verb: verb,
+                    name: people.first.name,
+                    rest: '${callArrivalRest(people)} $verb',
                     style: style,
+                    wraps: !inline,
                   ),
                 ),
               ],
@@ -205,38 +227,46 @@ class _Pill extends StatelessWidget {
   }
 }
 
-/// Only the names give way: a line cut before its verb says nothing.
+/// Only the first name gives way: a count or a verb cut off says nothing.
 class _Line extends StatelessWidget {
-  const _Line({required this.names, required this.verb, required this.style});
+  const _Line({
+    required this.name,
+    required this.rest,
+    required this.style,
+    required this.wraps,
+  });
 
-  final String names;
-  final String verb;
+  final String name;
+  final String rest;
   final TextStyle style;
+
+  /// A header row has one line, so there the rest shrinks to fit instead.
+  final bool wraps;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            names,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
+    builder: (context, box) {
+      final kept = MediaQuery.textScalerOf(context).scale(_keptName);
+      final tail = Text(rest, maxLines: wraps ? 3 : 1, style: style);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
           ),
-        ),
-        // Capped at the whole room, so a bar too tight even for the verb cuts it instead of overflowing.
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: box.maxWidth),
-          child: Text(
-            ' $verb',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (box.maxWidth - kept).clamp(0, double.infinity),
+            ),
+            child: wraps ? tail : FittedBox(fit: BoxFit.scaleDown, child: tail),
           ),
-        ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }

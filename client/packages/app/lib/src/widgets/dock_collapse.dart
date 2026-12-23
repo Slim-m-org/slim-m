@@ -17,6 +17,9 @@ const dockRevealZone = 56.0;
 /// How long the dock lingers after the pointer leaves, so crossing a popup does not snap it shut.
 const dockHideDelay = Duration(milliseconds: 500);
 
+/// How long a pointer resting beside the card keeps it up, as long as the view's own idle delay.
+const dockIdleDelay = Duration(seconds: 4);
+
 const _handleSize = Size(64, 22);
 
 /// What a folded dock still occupies at the bottom edge.
@@ -56,6 +59,10 @@ class _DockCollapseState extends State<DockCollapse> {
   /// Folded by hand: [DockCollapse.awake] no longer brings it up, the handle and the edge still do.
   bool _folded = false;
   Timer? _hideTimer;
+  Timer? _idleTimer;
+
+  /// Resting on the card or its handle holds the dock for as long as it rests.
+  bool _onCard = false;
 
   /// The full screen view around the dock, which a popup must hold up too.
   HoverRevealScope? _outer;
@@ -85,6 +92,8 @@ class _DockCollapseState extends State<DockCollapse> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.collapsible && !widget.collapsible) {
       _hideTimer?.cancel();
+      _idleTimer?.cancel();
+      _onCard = false;
       _pinned = false;
       _hovering = false;
       _keyboard.reset();
@@ -102,6 +111,7 @@ class _DockCollapseState extends State<DockCollapse> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _idleTimer?.cancel();
     _keyboard.dispose();
     // A popup that goes with the dock can no longer reach the view through it.
     final outer = _outer;
@@ -116,13 +126,29 @@ class _DockCollapseState extends State<DockCollapse> {
     super.dispose();
   }
 
-  void _enter() {
+  void _pointerAbout() {
     _hideTimer?.cancel();
+    _restartIdle();
     if (_hovering) return;
     setState(() => _hovering = true);
   }
 
+  // The region is as wide as the view, so a mouse left in it must not count for good.
+  void _restartIdle() {
+    _idleTimer?.cancel();
+    if (_onCard) return;
+    _idleTimer = Timer(dockIdleDelay, () {
+      if (mounted) setState(() => _hovering = false);
+    });
+  }
+
+  void _restOnCard(bool on) {
+    _onCard = on;
+    _restartIdle();
+  }
+
   void _leave() {
+    _idleTimer?.cancel();
     _hideTimer?.cancel();
     _hideTimer = Timer(dockHideDelay, () {
       if (mounted) setState(() => _hovering = false);
@@ -186,7 +212,8 @@ class _DockCollapseState extends State<DockCollapse> {
       reportOverlayHover: (_) {},
       child: MouseRegion(
         hitTestBehavior: HitTestBehavior.translucent,
-        onEnter: widget.collapsible ? (_) => _enter() : null,
+        onEnter: widget.collapsible ? (_) => _pointerAbout() : null,
+        onHover: widget.collapsible ? (_) => _pointerAbout() : null,
         onExit: widget.collapsible ? (_) => _leave() : null,
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -195,37 +222,43 @@ class _DockCollapseState extends State<DockCollapse> {
           child: Align(
             alignment: Alignment.bottomCenter,
             heightFactor: 1,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.collapsible)
-                  // Room above the slim handle at touch density, so its hit area reaches a full 44.
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: AppTouchTargets.of(context)
-                          ? AppSizes.rowTouch - dockHandleHeight
-                          : 0,
+            // Deferring to the children: only the handle and the card are under it, not the room beside them.
+            child: MouseRegion(
+              hitTestBehavior: HitTestBehavior.deferToChild,
+              onEnter: (_) => _restOnCard(true),
+              onExit: (_) => _restOnCard(false),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.collapsible)
+                    // Room above the slim handle at touch density, so its hit area reaches a full 44.
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: AppTouchTargets.of(context)
+                            ? AppSizes.rowTouch - dockHandleHeight
+                            : 0,
+                      ),
+                      child: _DockHandle(
+                        kept: _kept,
+                        shown: revealed || widget.handleShown,
+                        onPressed: _toggle,
+                      ),
                     ),
-                    child: _DockHandle(
-                      kept: _kept,
-                      shown: revealed || widget.handleShown,
-                      onPressed: _toggle,
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: revealed ? 1 : 0),
+                    duration: AppMotion.reduced(context, AppMotion.base),
+                    curve: Curves.easeOutCubic,
+                    child: dock,
+                    builder: (context, factor, child) => ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: factor,
+                        child: child,
+                      ),
                     ),
                   ),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: revealed ? 1 : 0),
-                  duration: AppMotion.reduced(context, AppMotion.base),
-                  curve: Curves.easeOutCubic,
-                  child: dock,
-                  builder: (context, factor, child) => ClipRect(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: factor,
-                      child: child,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
