@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
+use slimm_server::ids::{ChannelId, RoleId, UserId};
 use slimm_server::permissions::Permissions;
 
 use super::hidden::hide;
@@ -121,20 +122,51 @@ async fn a_token_is_shown_to_the_bot_it_was_made_for_only() {
 }
 
 #[tokio::test]
-async fn an_address_an_administrator_replaced_is_no_longer_the_bots() {
+async fn an_address_that_was_replaced_is_not_shown_again() {
     let world = World::with("hooks-rotated", MANAGES).await;
-    let made = make(&world, "Log").await;
-    let admin = &world.app.admin.token;
-    let all = world.native(admin, "GET", "/webhooks", Value::Null).await;
-    let path = format!("/webhooks/{}/rotate", all[0]["id"].as_str().unwrap());
-    world.native(admin, "POST", &path, Value::Null).await;
+    // The second is the bot itself, through the app's own API: that address is random as well.
+    for who in [&world.app.admin.token, &world.bot] {
+        let made = make(&world, "Log").await;
+        let all = world.native(who, "GET", "/webhooks", Value::Null).await;
+        let path = format!("/webhooks/{}/rotate", all[0]["id"].as_str().unwrap());
+        world.native(who, "POST", &path, Value::Null).await;
 
-    assert_eq!(
-        world.bare("GET", &address(&made), Value::Null).await.status,
-        404
-    );
-    let path = format!("/webhooks/{}", made["id"].as_str().unwrap());
-    assert!(world.get(&path).await.get("token").is_none());
+        let old = world.bare("GET", &address(&made), Value::Null).await;
+        assert_eq!(old.status, 404);
+        let path = format!("/webhooks/{}", made["id"].as_str().unwrap());
+        assert_eq!(world.get(&path).await.get("token"), None);
+        world.ok("DELETE", &path, Value::Null).await;
+    }
+}
+
+/// Natively an administrator is still listed what is left of one.
+#[tokio::test]
+async fn the_webhook_of_a_deleted_channel_is_as_good_as_none() {
+    let world = World::with("hooks-no-channel", MANAGES).await;
+    // Straight into the tables, as the app asks for a password to make an administrator.
+    let role = world.app.create_role("Boss", 0).await;
+    sqlx::query("UPDATE roles SET permissions = ? WHERE id = ?")
+        .bind(Permissions::ADMINISTRATOR.bits())
+        .bind(role.parse::<uuid::Uuid>().unwrap())
+        .execute(&world.app.pool)
+        .await
+        .unwrap();
+    let (bot, role) = (world.bot_uuid.parse().unwrap(), role.parse().unwrap());
+    let store = &world.app.store;
+    store.assign_role(UserId(bot), RoleId(role)).await.unwrap();
+
+    let gone = world.app.create_channel("gone").await;
+    let admin = &world.app.admin.token;
+    let body = json!({"channel_id": gone, "label": "left over"});
+    world.native(admin, "POST", "/webhooks", body).await;
+    let id = ChannelId(gone.parse().unwrap());
+    world.app.store.delete_channel(id).await.unwrap();
+    let listed = world
+        .native(&world.bot, "GET", "/webhooks", Value::Null)
+        .await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    let shelf = format!("/guilds/{}/webhooks", world.guild);
+    assert_eq!(world.get(&shelf).await, json!([]));
 }
 
 #[tokio::test]

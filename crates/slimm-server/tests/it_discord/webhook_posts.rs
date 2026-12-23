@@ -230,6 +230,11 @@ async fn a_post_goes_into_a_thread_of_its_channel_and_nowhere_else() {
         (reply.status.as_u16(), &reply.body["code"]),
         (400, &json!(220_003))
     );
+
+    hide(&world, &world.general_uuid).await;
+    let path = format!("{}?thread_id={here}", address(&hook));
+    let reply = world.bare("POST", &path, json!({"content": "x"})).await;
+    assert_eq!(reply.body["code"], json!(10003));
 }
 
 #[tokio::test]

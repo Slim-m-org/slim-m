@@ -113,6 +113,28 @@ async fn a_bot_cannot_add_a_file_it_was_never_shown() {
 }
 
 #[tokio::test]
+async fn a_bot_that_may_not_send_files_keeps_those_it_has_and_adds_none() {
+    let rig = Rig::start("slimm-edit-files-right").await;
+    let (a, b) = (rig.file(&rig.bot, "a").await, rig.file(&rig.bot, "b").await);
+    let id = rig.sent(&rig.bot, &[&a, &b]).await;
+    let member = rig.app.member.token.clone();
+    let shown = rig.file(&member, "c").await;
+    rig.sent(&member, &[&shown]).await;
+
+    let everyone = rig.app.store.everyone_role_id().await.unwrap().unwrap();
+    let path = format!("/channels/{}/overwrites/role/{everyone}", rig.channel);
+    let body = json!({"allow": 0, "deny": Permissions::ATTACH_FILES.bits()});
+    let admin = &rig.app.admin.token;
+    let denied = rig.app.call("PUT", &path, admin, Some(body)).await;
+    assert!(denied.0.is_success(), "{denied:?}");
+
+    let more = rig.edit(&rig.bot, &id, &[&a, &b, &shown]).await;
+    assert_eq!(more, StatusCode::FORBIDDEN);
+    assert_eq!(rig.edit(&rig.bot, &id, &[&b]).await, StatusCode::OK);
+    assert_eq!(rig.files_of(&id).await, [b]);
+}
+
+#[tokio::test]
 async fn a_persons_edit_leaves_the_files_alone() {
     let rig = Rig::start("slimm-edit-files-person").await;
     let token = rig.app.member.token.clone();

@@ -90,6 +90,10 @@ async fn a_bot_without_the_right_changes_no_sound_and_plays_none_from_outside_th
         world.refused((method, &path), body, 403, 50013).await;
     }
     assert_eq!(world.get(&path).await, sound);
+    let elsewhere = format!("/guilds/1/soundboard-sounds/{id}");
+    world
+        .refused(("GET", &elsewhere), Value::Null, 404, 10004)
+        .await;
 
     let play = format!("/channels/{}/send-soundboard-sound", world.general);
     world
