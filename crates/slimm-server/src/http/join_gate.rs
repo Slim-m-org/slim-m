@@ -93,7 +93,7 @@ async fn validate_channel(
         .has_permission(caller, id, Permissions::VIEW_CHANNEL)
         .await?;
     match channel {
-        Some(c) if sees && c.kind == "text" && c.parent_message_id.is_none() => Ok(Some(id)),
+        Some(c) if sees && c.kind == "text" && !c.is_thread() => Ok(Some(id)),
         _ => Err(ApiError::BadRequest(
             "rules_channel_id must be a text channel",
         )),
