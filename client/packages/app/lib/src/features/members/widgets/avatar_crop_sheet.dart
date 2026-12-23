@@ -100,12 +100,17 @@ Future<Uint8List?> showAvatarCropSheet(
   Uint8List bytes, {
   bool circular = true,
   double aspect = 1,
+  String title = 'Crop your picture',
 }) {
   return showAppSheet<Uint8List>(
     context,
     maxWidth: 520,
-    builder: (_) =>
-        _AvatarCropSheet(bytes: bytes, circular: circular, aspect: aspect),
+    builder: (_) => _AvatarCropSheet(
+      title: title,
+      bytes: bytes,
+      circular: circular,
+      aspect: aspect,
+    ),
   );
 }
 
@@ -114,11 +119,13 @@ const int _bannerOutputWidth = 1280;
 
 class _AvatarCropSheet extends StatefulWidget {
   const _AvatarCropSheet({
+    required this.title,
     required this.bytes,
     required this.circular,
     required this.aspect,
   });
 
+  final String title;
   final Uint8List bytes;
   final double aspect;
 
@@ -269,8 +276,8 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppSheetHeader(
-              'Crop your picture',
+            AppSheetHeader(
+              widget.title,
               caption: 'Drag to move, pinch to zoom.',
               padding: EdgeInsets.zero,
             ),

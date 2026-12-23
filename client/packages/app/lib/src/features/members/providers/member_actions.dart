@@ -28,13 +28,21 @@ class MemberActions {
     profileColorRgb: profileColorRgb,
   );
 
-  Future<UserProfile> uploadAvatar(List<int> bytes) => _api.uploadAvatar(bytes);
+  Future<UserProfile> uploadAvatar(List<int> bytes, {String? botId}) =>
+      botId == null
+      ? _api.uploadAvatar(bytes)
+      : _api.uploadBotAvatar(botId, bytes);
 
-  Future<void> deleteAvatar() => _api.deleteAvatar();
+  Future<void> deleteAvatar({String? botId}) =>
+      botId == null ? _api.deleteAvatar() : _api.deleteBotAvatar(botId);
 
-  Future<UserProfile> uploadBanner(List<int> bytes) => _api.uploadBanner(bytes);
+  Future<UserProfile> uploadBanner(List<int> bytes, {String? botId}) =>
+      botId == null
+      ? _api.uploadBanner(bytes)
+      : _api.uploadBotBanner(botId, bytes);
 
-  Future<void> deleteBanner() => _api.deleteBanner();
+  Future<void> deleteBanner({String? botId}) =>
+      botId == null ? _api.deleteBanner() : _api.deleteBotBanner(botId);
 
   Future<void> clearMemberTotp(String userId, {required String password}) =>
       _api.clearMemberTotp(userId, password: password);
