@@ -118,6 +118,14 @@ fn guess(channel: &Channel, before: &HashMap<Snowflake, i64>) -> (i64, u64) {
 }
 
 impl Seen {
+    pub fn nothing() -> Self {
+        Self {
+            began: Instant::now(),
+            found: Arc::default(),
+            is_done: watch::channel(true).1,
+        }
+    }
+
     pub async fn wait(&mut self) {
         let done = self.is_done.wait_for(|is_done| *is_done);
         tokio::time::timeout_at(self.began + WAITS, done).await.ok();

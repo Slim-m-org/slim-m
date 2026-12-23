@@ -4,11 +4,12 @@
 
 use std::sync::Arc;
 
-use slimm_discord_reader::{Agreement, Config as ReaderConfig, ReadError, Reader, Token};
+use slimm_discord_reader::{Agreement, Config as ReaderConfig, ReadError, Reader, Source, Token};
 use uuid::Uuid;
 
-use super::problem::{Problem, TOKEN_REFUSED};
-use super::{Imports, Live, Refusal, Status};
+use super::live::{ENDED, Live};
+use super::problem::Problem;
+use super::{Imports, Refusal, Status};
 use crate::state::AppState;
 use crate::store::discord_import::{Import, ImportState};
 
@@ -22,87 +23,131 @@ pub(super) fn invite(application: i64) -> String {
     )
 }
 
+/// What a token has to be good for.
+pub(super) struct Wanted {
+    /// Of this bot, if one is known.
+    application: Option<i64>,
+    /// A copy that began already pauses with its own words when the bot may not read messages.
+    needs_content: bool,
+}
+
+impl Wanted {
+    /// For a token somebody just typed.
+    pub fn new(application: Option<i64>) -> Self {
+        Self {
+            application,
+            needs_content: true,
+        }
+    }
+}
+
+/// Goes on under the agreement given earlier, if there is one.
+async fn open(reader: &Arc<Reader>, import: &Import) -> Result<Option<Arc<dyn Source>>, ReadError> {
+    let (Some(guild), Some(owner), Some(at)) = (import.guild_id, import.owner_id, import.agreed_at)
+    else {
+        return Ok(None);
+    };
+    let agreement = Agreement {
+        guild: guild as u64,
+        owner: owner as u64,
+        space: import.space.clone(),
+        agreed_at_ms: at,
+        name: import.guild_name.clone(),
+    };
+    reader.open(&agreement).await.map(Some)
+}
+
 impl Imports {
-    /// Signs the bot in, which has to see what messages say.
+    /// Signs the bot in.
     pub(super) async fn connect(
         &self,
         token: &str,
         only: Option<i64>,
-    ) -> Result<Arc<Reader>, ReadError> {
-        let only_guild = only.map(|id| id as u64).or(self.0.config.only_guild);
-        Reader::connect(
-            Token::new(token),
-            ReaderConfig {
-                only_guild,
-                ..self.0.config.clone()
-            },
-        )
-        .await
+        wanted: Wanted,
+    ) -> Result<Arc<Reader>, Refusal> {
+        let config = ReaderConfig {
+            only_guild: only.map(|id| id as u64).or(self.0.config.only_guild),
+            application: wanted.application.map(|id| id as u64),
+            needs_content: wanted.needs_content,
+            ..self.0.config.clone()
+        };
+        let connected = Reader::connect(Token::new(token), config).await;
+        connected.map_err(|err| match err {
+            ReadError::NoContent => Refusal::Discord(NO_CONTENT.to_owned()),
+            ReadError::OtherBot => Refusal::Conflict("that token belongs to another bot"),
+            err => Refusal::Read(err),
+        })
     }
 
-    /// [`Self::connect`] with a token somebody just typed.
-    pub(super) async fn connect_new(
+    /// Does something at Discord for a copy, but not longer than until somebody cancels it.
+    async fn unless_cancelled<T>(
         &self,
-        token: &str,
-        only: Option<i64>,
-    ) -> Result<Arc<Reader>, Refusal> {
-        let reader = self.connect(token, only).await?;
-        if !reader.bot().reads_content {
-            return Err(Refusal::Discord(NO_CONTENT.to_owned()));
+        what: impl Future<Output = Result<T, Refusal>>,
+    ) -> Result<T, Refusal> {
+        tokio::select! {
+            done = what => done,
+            () = self.0.cancelled.notified() => Err(ENDED),
         }
-        Ok(reader)
     }
 
     /// Connects again after a restart, and asks who owns the server now.
-    async fn wake(
-        &self,
-        state: &AppState,
-        live: &mut Option<Live>,
-        import: &Import,
-    ) -> Result<(), Refusal> {
-        if live.as_ref().is_some_and(|live| live.id == import.id) {
+    async fn wake(&self, state: &AppState, import: &Import) -> Result<(), Refusal> {
+        let reader = {
+            let live = self.0.live.lock().await;
+            match live.as_ref().filter(|live| live.id == import.id) {
+                Some(live) if live.source.is_some() || import.agreed_at.is_none() => return Ok(()),
+                live => live.map(|live| live.reader.clone()),
+            }
+        };
+        // The owner agreed since the bot signed in.
+        if let Some(reader) = reader {
+            let source = self
+                .unless_cancelled(async { Ok(open(&reader, import).await?) })
+                .await?;
+            let mut live = self.0.live.lock().await;
+            let live = live.as_mut().filter(|live| live.id == import.id);
+            if let (Some(live), Some(source)) = (live, source) {
+                self.listen(state, live, source);
+            }
             return Ok(());
         }
         let token = state.store.discord_import_token(import.id).await?;
         let token = token.ok_or(Refusal::Conflict("the bot's token is gone"))?;
-        let reader = self.connect(&token, import.only_guild).await?;
-        *live = Some(self.attach(state, import, reader).await?);
-        Ok(())
+        let wanted = Wanted {
+            application: import.application,
+            needs_content: false,
+        };
+        let connecting = async {
+            let reader = self.connect(&token, import.only_guild, wanted).await?;
+            Ok(self.attach(state, import, reader).await?)
+        };
+        let new = self.unless_cancelled(connecting).await?;
+        self.keep(state, new).await
     }
 
-    /// Goes on under the agreement given earlier, if there is one.
     async fn attach(
         &self,
         state: &AppState,
         import: &Import,
         reader: Arc<Reader>,
     ) -> Result<Live, ReadError> {
+        let source = open(&reader, import).await?;
         let mut new = Live::new(import.id, reader, self.0.code.clone());
-        if let (Some(guild), Some(owner), Some(at)) =
-            (import.guild_id, import.owner_id, import.agreed_at)
-        {
-            let agreement = Agreement {
-                guild: guild as u64,
-                owner: owner as u64,
-                space: import.space.clone(),
-                agreed_at_ms: at,
-            };
-            let source = new.reader.open(&agreement).await?;
+        if let Some(source) = source {
             self.listen(state, &mut new, source);
         }
         Ok(new)
     }
 
-    /// [`Self::wake`], where an agreement that is over ends the copy for good.
-    pub(super) async fn woken(
-        &self,
-        state: &AppState,
-        live: &mut Option<Live>,
-        import: &Import,
-    ) -> Result<(), Refusal> {
-        match self.wake(state, live, import).await {
-            Err(Refusal::Read(err)) => Err(self.lost(state, live, import.id, err).await?),
-            other => other,
+    /// Sees to it that the bot of the copy is signed in. An agreement that is over ends the copy
+    /// for good.
+    pub(super) async fn woken(&self, state: &AppState) -> Result<Import, Refusal> {
+        let _turn = self.0.turn.lock().await;
+        let import = self.open_import(state).await?;
+        match self.wake(state, &import).await {
+            Ok(()) => Ok(import),
+            Err(Refusal::Read(err)) => Err(self.lost(state, import.id, err).await?),
+            Err(other) => Err(other),
         }
     }
 
@@ -110,66 +155,64 @@ impl Imports {
     pub(super) async fn lost(
         &self,
         state: &AppState,
-        live: &mut Option<Live>,
         id: Uuid,
         err: ReadError,
     ) -> anyhow::Result<Refusal> {
         match err {
             ReadError::Token => {
-                self.ask_for_token(state, live, id).await?;
+                self.ask_for_token(state, id).await?;
                 Ok(Refusal::Conflict(
                     "Discord does not accept the bot's token any more",
                 ))
             }
             ReadError::Ended(end) => {
                 let why = Problem::from(end);
-                let store = &state.store;
-                store
-                    .end_discord_import(id, ImportState::Failed, Some(why.kept()), None)
-                    .await?;
-                Ok(Refusal::Conflict("the copy has ended"))
+                let end = (ImportState::Failed, Some(&why));
+                self.finish(state, id, end).await?;
+                Ok(ENDED)
             }
             err => Ok(Refusal::Read(err)),
         }
     }
 
     /// The dead token goes, and the copy waits where it is until somebody types another.
-    pub(super) async fn ask_for_token(
-        &self,
-        state: &AppState,
-        live: &mut Option<Live>,
-        id: Uuid,
-    ) -> anyhow::Result<()> {
+    pub(super) async fn ask_for_token(&self, state: &AppState, id: Uuid) -> anyhow::Result<()> {
         let why = Problem::from(ReadError::Token);
         state.store.refuse_discord_token(id, why.kept()).await?;
-        if live.as_ref().is_some_and(|live| live.id == id) {
-            *live = None;
-        }
+        self.forget(id).await;
         Ok(())
     }
 
     /// Goes on with another token of the same bot. Whatever is wrong with it changes nothing.
     pub async fn give_token(&self, state: &AppState, token: &str) -> Result<Status, Refusal> {
-        let mut live = self.0.live.lock().await;
+        let turn = self.0.turn.lock().await;
         let import = self.open_import(state).await?;
-        if import.problem_code.as_deref() != Some(TOKEN_REFUSED) {
+        if import.has_token {
             return Err(Refusal::Conflict("the copy does not need another token"));
         }
-        let reader = self.connect_new(token, import.only_guild).await?;
-        let application = reader.bot().application as i64;
-        if import.application.is_some_and(|known| known != application) {
-            return Err(Refusal::Conflict("that token belongs to another bot"));
+        let application = import.application;
+        let application = application.ok_or(Refusal::Conflict("it is not known whose token"))?;
+        let connecting = async {
+            let wanted = Wanted::new(Some(application));
+            let reader = self.connect(token, import.only_guild, wanted).await?;
+            Ok(self.attach(state, &import, reader).await?)
+        };
+        let mut new = match self.unless_cancelled(connecting).await {
+            // The agreement ended while nobody listened.
+            Err(Refusal::Read(err @ ReadError::Ended(_))) => {
+                return Err(self.lost(state, import.id, err).await?);
+            }
+            connected => connected?,
+        };
+        let mut live = self.0.live.lock().await;
+        if !state.store.renew_discord_token(import.id, token).await? {
+            return Err(ENDED);
         }
-        let new = self.attach(state, &import, reader).await?;
-        let taken = state.store.renew_discord_token(import.id, token).await?;
-        if !taken {
-            return Err(Refusal::Conflict("there is no copy going on"));
-        }
-        let new = live.insert(new);
         if import.state == ImportState::Waiting {
-            self.offer(state, new, &import.space);
+            self.offer(state, &mut new, &import.space);
         }
-        drop(live);
+        *live = Some(new);
+        drop((live, turn));
         match import.state {
             ImportState::Paused => self.start(state, None).await,
             _ => self.shown(state).await,

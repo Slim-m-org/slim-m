@@ -275,18 +275,29 @@ impl Store {
         Ok(done.rows_affected() == 1)
     }
 
-    /// Moves between states that are not the end; false when it already is over.
-    pub(crate) async fn set_discord_import_state(
+    /// Only what is not over can run; false when it is.
+    pub(crate) async fn run_discord_import(&self, id: Uuid) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = 'running', problem_code = NULL, problem = NULL, updated_at = ?
+              WHERE id = ? AND token IS NOT NULL AND state IN ('ready', 'running', 'paused')",
+        )
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Pauses a copy that runs, and leaves one alone that says something else by now.
+    pub(crate) async fn pause_discord_import(
         &self,
         id: Uuid,
-        state: ImportState,
         problem: Option<(&str, &str)>,
     ) -> anyhow::Result<bool> {
         let done = sqlx::query(
-            "UPDATE discord_imports SET state = ?, problem_code = ?, problem = ?, updated_at = ?
-              WHERE id = ? AND state IN ('waiting', 'ready', 'running', 'paused')",
+            "UPDATE discord_imports SET state = 'paused', problem_code = ?, problem = ?, updated_at = ?
+              WHERE id = ? AND state = 'running'",
         )
-        .bind(state.as_str())
         .bind(problem.map(|(code, _)| code))
         .bind(problem.map(|(_, words)| words))
         .bind(now_ms())
@@ -296,22 +307,9 @@ impl Store {
         Ok(done.rows_affected() == 1)
     }
 
-    /// Pauses a copy that still says it runs, and leaves one alone that says something else by now.
-    pub(crate) async fn rest_discord_import(
-        &self,
-        id: Uuid,
-        (code, problem): (&str, &str),
-    ) -> anyhow::Result<()> {
-        sqlx::query(
-            "UPDATE discord_imports SET state = 'paused', problem_code = ?, problem = ?, updated_at = ?
-              WHERE id = ? AND state = 'running'",
-        )
-        .bind(code)
-        .bind(problem)
-        .bind(now_ms())
-        .bind(id)
-        .execute(&self.pool)
-        .await?;
+    /// Returns once whatever is being written is in, or given up.
+    pub(crate) async fn wait_for_writers(&self) -> anyhow::Result<()> {
+        self.begin_write().await?.rollback().await?;
         Ok(())
     }
 

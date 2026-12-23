@@ -128,6 +128,11 @@ impl Fake {
         self.0.events.subscribe()
     }
 
+    /// How many bots listen on the gateway right now.
+    pub fn sessions(&self) -> usize {
+        self.0.events.receiver_count()
+    }
+
     pub fn count_file(&self) {
         self.0.files.fetch_add(1, Relaxed);
     }

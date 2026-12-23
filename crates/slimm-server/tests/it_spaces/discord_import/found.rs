@@ -26,6 +26,20 @@ async fn copied_people_are_found_by_name_unless_their_names_are_hidden() {
             .await
             .unwrap();
     }
+    let robot = "UPDATE users SET display_name = 'zz-robot' WHERE id =
+        (SELECT user_id FROM imported_people WHERE is_bot = 1 AND is_webhook = 0
+           AND EXISTS (SELECT 1 FROM messages m WHERE m.author_id = user_id) LIMIT 1)";
+    let named = sqlx::query(robot).execute(&side.pool).await.unwrap();
+    assert_eq!(named.rows_affected(), 1);
+    // Somebody known from the ban list alone: a name with nothing to find behind it.
+    let silent = side.id(Kind::User, side.fake.world().people.id(7)).await;
+    for sql in [
+        "UPDATE users SET display_name = 'zz-silent' WHERE id = ?",
+        "UPDATE messages SET deleted_at = 1 WHERE author_id = ?",
+    ] {
+        let done = sqlx::query(sql).bind(silent).execute(&side.pool).await;
+        assert!(done.unwrap().rows_affected() > 0);
+    }
     let reader = token_with(&side, Permissions::SEND_MESSAGES).await;
     let find = async |query: &str| {
         let path = format!("/imported-people?{query}");
@@ -44,13 +58,11 @@ async fn copied_people_are_found_by_name_unless_their_names_are_hidden() {
     assert_eq!(names(armel).await, ["ärmelkanal", "Zoë Ärmel"]);
     assert_eq!(names("q=%C3%A4rmel&limit=1").await, ["ärmelkanal"]);
     assert_eq!(names("").await.len(), 20);
-    for limit in ["limit=0", "limit=51"] {
-        assert_eq!(find(limit).await.0, StatusCode::BAD_REQUEST);
+    assert!(names("q=zz-sil").await.is_empty());
+    let long = format!("q={}", "a".repeat(101));
+    for bad in ["limit=0", "limit=51", &long] {
+        assert_eq!(find(bad).await.0, StatusCode::BAD_REQUEST, "{bad}");
     }
-    let robot = "UPDATE users SET display_name = 'zz-robot' WHERE id =
-        (SELECT user_id FROM imported_people WHERE is_bot = 1 AND is_webhook = 0 LIMIT 1)";
-    let named = sqlx::query(robot).execute(&side.pool).await.unwrap();
-    assert_eq!(named.rows_affected(), 1);
     assert_eq!(names("q=zz-rob").await, ["zz-robot"]);
     assert!(names("q=zz-rob&people_only=true").await.is_empty());
 
