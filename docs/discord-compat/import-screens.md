@@ -4,6 +4,8 @@
 The server side is done; this is for whoever builds the screens.
 The routes are under the tag `discord-import` in `schema/openapi.yaml`, the client binding is `SlimmApiDiscordImport`.
 Everything here is for administrators only.
+Beginning a copy, starting or continuing it, and removing one are for the owner of the Space alone; another administrator gets 403 with a sentence that says so.
+Every administrator can look, pause, cancel and answer the questions below.
 
 ## The way through
 
@@ -46,7 +48,7 @@ The token is a password: use a hidden field and do not keep it in the client. No
 `GET /discord-import/channels` may take up to ten seconds, because Discord counts slowly.
 A channel without `messages` was not counted in time.
 Discord hands out about 100 messages a second for each channel and reads channels side by side, so the largest chosen channel decides how long it takes.
-A channel with `history_hidden` is copied for administrators only, because on Discord somebody sees it but not its history. Mark it in the list and say so before Start.
+A channel with `history_hidden` is copied only for those who read its history on Discord, because others see it there but not what was said before. Mark it in the list and say so before Start.
 In a Space nobody else uses yet, the first copy gives everyone the rights they have on Discord. In a Space that is in use they stay as they are, unless `everyone_rights` is on; offer it as a switch, off by default. Rights with power over others are never among them.
 A good line below the list is the largest number divided by 100, as time.
 
@@ -70,30 +72,47 @@ Options worth a switch, all on by default: name and picture of the server, files
 | Kind | Meaning |
 | --- | --- |
 | `no_access`, `not_read` | The bot was not allowed to read this. Worth a second import after the right is given. |
-| `channel_left_out`, `file_missing`, `emoji_left_out`, `thread_unplaced`, `thread_hidden`, `count` | Something is not here. |
-| `history_hidden` | Only administrators see this channel until one of them opens it. |
-| `closed_on_discord` | Nothing new was copied, because fewer people may read it on Discord than here. |
-| `many_gone` | Many messages are not on Discord any more. None was deleted here; somebody should look. |
+| `channel_left_out`, `file_missing`, `emoji_left_out`, `thread_unplaced`, `count` | Something is not here. |
+| `no_room` | `count` messages of this channel are missing, because there was no place left between the messages around them. |
+| `thread_hidden` | These threads are copied, but nobody sees them, administrators neither, because no message leads to them. A later copy that includes their channel puts that right. |
+| `history_hidden` | Somebody sees this channel on Discord but not its history, so they do not see it here until an administrator opens it. |
+| `closed_on_discord` | Nothing new was copied, because fewer people may read it on Discord than here. After an administrator changes who sees it here, the next copy goes on. |
+| `many_gone` | Discord shows nothing in a channel of which many messages are here. None was deleted; see Questions. |
+| `channel_gone` | A channel or thread was deleted on Discord and is still here; see Questions. |
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
-| `rule_rights` | Rights over others that a channel's rules gave to everyone or to one person. |
-| `repaired` | The check found and fixed something. Nothing to do. |
+| `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |
+| `repaired` | The check found and fixed something. Nothing to do; what it could not fix is `no_room` or `count`. |
 | `role_rights`, `role_rules`, `managed_role`, `age_restricted`, `private_thread` | Rights that differ. The administrator should read these before inviting people. |
 | `announcement`, `stage`, `forum`, `name_cut`, `topic_cut`, `time_moved`, `emoji_renamed`, `reply_without_original`, `same_file_twice`, `avatars`, `picture`, `bans` | Looks different from Discord. |
 | `message_part`, `kept_only` | Kept but shown nowhere. |
 
 Unknown kinds may come later; show subject and detail.
 
+## Questions
+
+`gone` in `GET /discord-import` lists channels that Discord has nothing of any more, the largest first.
+It is there after the copy ended as well, until somebody answers.
+
+- With `is_deleted` the channel or thread itself is gone on Discord: "#name was deleted on Discord. Delete the copy too?"
+- Without it the channel is only empty there: "Discord shows no messages in #name any more. Delete these 1,204 here?"
+- Two buttons, Delete and Keep, which send `POST /discord-import/gone/{channel_id}` with `delete` true or false. Delete needs a confirmation, because the messages do not come back.
+- `is_deleting` means that somebody chose Delete and it goes on; show that instead of the buttons. The entry leaves the list when it is done.
+- What members wrote here stays, and the channel with it. Say so before Delete.
+- An answer is asked for once. After Keep, neither the report nor the list names it again unless more is gone later.
+
 ## People
 
 - `is_imported` on a profile draws the badge "From Discord". The badge is built. The profile card should offer no direct message, call or moderation, because nobody is behind the account.
 - A person claims their messages by linking Discord in their account settings. Say so on the profile card of an imported person, and on the screen for linked accounts.
 - Roles that hold power over others are not handed over by linking; an administrator gives them by hand. `held_back` lists the members and the roles they still miss, and gets shorter by itself when a role is given.
-- `PUT /discord-import/names` with `shown: false` shows everybody who has no account here as "Discord member" without a picture, and their account name says nothing either. Names inside the text of messages stay.
+- `PUT /discord-import/names` with `shown: false` shows everybody who has no account here as "Discord member" without a picture, and their account name says nothing either. Names inside the text of messages stay. Offer it while `copied.has_people` is true.
 - `DELETE /discord-import/people/{user_id}` is for somebody who wants their words removed without having an account here. It deletes their messages for good, and a later import does not bring them back. It needs a confirmation.
 
 ## Removing a copy
 
-Offer it when `import` is over and not null. `POST /discord-import/removal` takes `guild_name`, which the administrator types.
+Offer it to the owner of the Space while `copied` is not null.
+`copied` names the last server of which something is here, whatever became of a newer import, and its `guild_name` is what has to be typed.
+The server refuses while an import is not over, so say that then. `POST /discord-import/removal` takes `guild_name`, which the administrator types.
 Say before it what goes and what stays; the table is in `mapping.md` under "Removing a copy".
 While `removal.finished_at` is missing it goes on: show the counts and no way to begin a new copy, which the server would refuse.
 Afterwards `kept` names what stayed because members use it.

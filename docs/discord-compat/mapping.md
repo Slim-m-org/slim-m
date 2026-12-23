@@ -44,7 +44,7 @@ A message that somebody deletes takes its side rows with it.
 | Private thread (12) | here | A channel that only administrators see, in a category "Private threads", because a thread here is open to everybody in its channel. Can be turned off. |
 | Directory (14), unknown kinds | aside | Named in the report. |
 | `name` | here | Cut to 64 characters; the whole name stays aside. |
-| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. |
+| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it are written as in a message, but a person who is not known yet stays a number. |
 | `position`, `parent_id` | here | Text above voice in each category, as Discord draws it. |
 | `rate_limit_per_user` | here | Slow mode. |
 | `user_limit` | here | Up to 99. |
@@ -83,21 +83,46 @@ A message that somebody deletes takes its side rows with it.
 - Discord collects what all roles of a person deny and then what they allow, so an allow wins between two roles. In slim-m the deny wins. The report names every channel where that makes a difference, and nobody ever sees more than on Discord.
 - The everyone role takes Discord's rights at the first import, and only into a Space with no other member yet. In a Space that is in use they stay as they are, unless the administrator turns on `everyone_rights` for that copy. A later import does not undo what was set since.
 - Rights with power over others never go to everyone, whatever Discord says: administrator, managing roles, channels, messages or the Space, kicking, banning, moving, and the like. A right of that kind that everyone has in the Space already stays. The report names what was held back.
-- The same rights are left out of a channel's rules for everyone and for single people, because nobody would see that they came with them. A role keeps them, and is handed out by hand, see People.
+- The same rights are left out of a channel's rules for everyone and for single people, because nobody would see that they came with them. A role keeps them unless a member already has it, and is handed out by hand, see People.
+- View Channel of everyone in the Space is never changed. Each copied channel says for itself who sees it.
+
+### Who can read a channel
+
+What counts is who can read a channel on Discord, not what its rules say.
+Many servers take View Channel from everyone for the whole server and give it to one role; no channel has a word about that.
+So for each channel the copy works out who sees it with its history on Discord: everyone, each role on its own, and each person a rule names.
+Where not everyone does, the channel here denies View Channel to everyone and allows it to the roles and people who read it there.
+A role or a person that a rule keeps out on Discord is kept out here as well.
+What everyone may see in the Space itself is not changed for that, so the Space's own channels stay as they are.
+
+Nobody reads more here than there.
+A test goes through the combinations of the rights of everyone and of two roles, the rules of a channel for each of them and for one person, and the rights of everyone in the Space.
+The other way round it can be stricter: somebody with two roles, of which one opens a channel and the other closes it, reads it on Discord and not here, because a deny wins here.
+Then an administrator changes the rule.
+
+A role that is held back when its owner claims the account can still deny something.
+What it denies is written down for that person, so that they do not see more without the role than with it.
 
 ### Channels that hide their history
 
 On Discord somebody can see a channel and not what was said before they opened it.
-Here a channel cannot do that, so the copy of such a channel is visible to administrators only.
+Here a channel cannot do that, so the copy of such a channel is visible only to those who read its history on Discord, and to administrators.
 The list to choose from marks it, and the report names it as `history_hidden`.
-An administrator opens it by changing who may see it.
+An administrator opens it to more people by changing who may see it.
 
-### Rules that became stricter on Discord
+### Channels that fewer people read since
 
-A second copy compares the rules a channel has on Discord now with those it had when it was copied.
-Where somebody lost sight of the channel or its history there and still sees it here, nothing new is added, and the report names the channel as `closed_on_discord`.
+The copy remembers who could read a channel on Discord when it was placed.
+A later copy compares that with who can read it now, whether a rule of the channel changed or a right in the whole server.
+Where somebody lost the channel or its history there and would still see it here, nothing new is added, and the report names the channel as `closed_on_discord`.
 It goes on with the next copy after an administrator has made the channel here as strict.
-Only the rules of the channel count, not a role that lost a right for the whole server.
+A channel that an administrator opened here on purpose goes on, because nobody lost anything on Discord.
+A channel that is copied for the first time gets the rules of today, whatever its category allows here.
+
+### Power that comes with a later copy
+
+A role that a member of the Space already has gets no new power over others from the rules of a channel that a later copy adds.
+The report names the channel, the role and what was left out as `rule_rights`, and an administrator gives it by hand.
 
 ## People
 
@@ -110,7 +135,7 @@ Only the rules of the channel count, not a role that lost a right for the whole 
 | Server avatar, `premium_since`, `communication_disabled_until`, `flags`, `pending` | aside | |
 | Banner, accent colour, badges, clan, status | not kept | Not sent with members, or about the person and not the server. |
 | Members who never wrote | here | They wait for their owner and are in no list. |
-| Bans | here | With the reason. A banned person cannot claim the old account. They are no bans of the Space, because they name a Discord account and not one here. |
+| Bans | here | With the reason. A banned person cannot claim the old account. They are no bans of the Space, because they name a Discord account and not one here. A ban that was lifted on Discord stays here until the copy is removed. |
 
 ## Messages
 
@@ -186,16 +211,30 @@ Discord's count runs about a minute late, so the last five minutes before the co
 Without the right to read the history Discord answers with an empty list and no error.
 So an empty page counts as the end of a channel only when a message that was read before can still be read, or when the bot's rights, worked out from the server, its roles and the channel's rules, say that it may read there.
 A channel where it may not is named in the report as `no_access`, and nothing is deleted in it.
-When a reading would delete more than a hundred messages and more than a twentieth of a channel, or all of it, it deletes none and the report says `many_gone`.
+
+A later copy looks at every channel again: it compares the counts, and it reads the newest thousand messages of each again for edits, because no count shows those.
+Older edits are found with `check: full`.
+That takes at least one page for every channel and thread that was copied.
+
+What was deleted on Discord is deleted here:
+
+- A message that is missing between others that Discord still shows was deleted there, and it goes here, however many there are.
+- Where Discord shows nothing of a channel at all, although the bot may read it, up to a hundred messages go. With more, nothing is deleted, the report says `many_gone`, and an administrator decides.
+- A channel or thread that is gone on Discord stays here, the report says `channel_gone`, and an administrator decides whether it goes as well.
+- When a reading stops halfway, it deletes nothing.
+
+An administrator answers each of these questions once, with delete or keep.
+What members of the Space wrote in such a channel stays, and the channel with it.
 
 ## Removing a copy
 
-An administrator takes the last copied server out again by typing its name.
+The owner of the Space takes the last copied server out again by typing its name.
+Where another server was copied into the same Space as well, nothing of that one goes.
 It runs in the background, in blocks, and goes on after a restart; no new copy begins before it is done.
 
 | Goes | Stays |
 | --- | --- |
-| Messages, files, reactions and threads that were copied | What members wrote here |
+| Messages, files, reactions and threads that were copied | What members wrote here, also those who have deleted their account since |
 | Channels and categories without anything of members | A channel in which members wrote, opened a thread, drew on the canvas or have a module writing, with only that in it; the last channel of the Space |
 | Roles no member has | Roles a member has |
 | Emoji | Name and picture of the Space, and what everyone may do |
@@ -205,6 +244,7 @@ It runs in the background, in blocks, and goes on after a restart; no new copy b
 Reactions and votes of members on a copied message go with it.
 A copied message that a thread of members hangs off stays in its place without its words and its author.
 A later copy puts everything back, also between what stayed.
+When the server stops in the middle of a removal, it goes on with what is left. The numbers shown at the end can then be a little too low or too high, because the last step may be counted twice or not at all.
 
 ## What was weighed
 
@@ -220,11 +260,13 @@ A later copy puts everything back, also between what stayed.
 
 - **Nobody can sign in for somebody else.** The history belongs to accounts that wait. A person gets theirs by linking their Discord account.
 - **Private messages** are not visible to any bot, and are not part of a server.
+- **Somebody whose role is unknown** because the bot has no Server Members intent waits without roles, and claims none.
 - **Channels the bot may not see** are missing. The report names each one.
 - **Who reacted and who voted** is missing, only the numbers are here.
 - **Earlier versions of edited messages** and **deleted messages** are not handed out by Discord.
 - **Changes while it copies**: new messages and deletions are caught up before it ends.
-  An edit, a reaction or a card that changes after its message was copied is not noticed, because no list or count of Discord shows it.
+  An edit, a reaction or a card that changes after its message was copied is not noticed by the same copy, because no list or count of Discord shows it. A later copy finds edits as described above, but no changed reactions or cards.
   The two-way link follows such changes from the moment it runs.
 - **Names inside the text** of a message stay when the names of people are hidden, and when a person is removed only their own messages go. The number of a removed person is taken out of the original text of messages that mention them.
 - **Roles are from the day of the copy.** Decided by the project's owner on 2026-12-22: somebody who claims their account gets the roles they had when the server was last copied, and Discord is not asked again. Roles with power over others, in the whole Space or by the rules of one channel, are held back until an administrator gives them.
+- **Somebody who cuts the link** to their Discord account keeps what was moved to them until then. What the same person says on Discord after that goes to a copied account again, and to the member once they link it again.

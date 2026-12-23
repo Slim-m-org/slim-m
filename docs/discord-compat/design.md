@@ -26,6 +26,13 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk and the link check it before every start and on every gateway event that touches it.
 - The same rule holds when somebody uses a bot of their own.
 - It governs this bot. Discord itself lets administrators read their server with other tools.
+- In the Space, beginning, starting and continuing a copy and taking one out are for the Space's owner alone (`require_owner`). Every administrator can look, pause and cancel.
+
+## Who can read a copied channel
+
+- `crates/slimm-discord/src/reach.rs` works out who reads a channel on Discord from the rights of the whole server and the rules of the channel together. Comparing only rules is wrong, because many servers close everything to everyone without a word in any channel.
+- `rules_for_readers` writes that set as rules a Space understands, and `discord_channels.readers` keeps it. A later copy compares the kept set with today's (`closed.rs`, `openness.rs`).
+- `openness_table.rs` runs through the combinations and expects that nobody reads more here than there.
 
 ## The public bot
 
@@ -74,6 +81,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Recommended and built: each Discord author becomes an account that cannot sign in, marked as imported. It shows their name and picture with a "from Discord" badge and is left out of the member list, mentions and counts.
 - Linking the Discord account claims it: the messages move to the real account and the badge goes away.
 - A deletion request removes that person's imported words like any member's account deletion, and keeps a block so a later import does not bring them back.
+- What moves to a member needs the link to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
 
 ## Slash commands (owner)
 
