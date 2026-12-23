@@ -220,8 +220,9 @@ class _FileState extends State<_File> {
     final attachment = widget.scope.attachment(widget.file.attachmentId);
     if (attachment == null) return const SizedBox.shrink();
     final chip = AttachmentChip(attachment: attachment);
-    if (!widget.file.spoiler || _revealed) return chip;
+    if (!widget.file.spoiler) return chip;
     return AttachmentSpoilerCover(
+      shown: _revealed,
       filename: attachment.filename,
       onReveal: () => setState(() => _revealed = true),
       child: chip,
@@ -276,8 +277,9 @@ class _ContainerState extends State<_Container> {
         child: _Pieces(widget.container.pieces, widget.scope),
       ),
     );
-    if (!widget.container.spoiler || _revealed) return frame;
+    if (!widget.container.spoiler) return frame;
     return AttachmentSpoilerCover(
+      shown: _revealed,
       filename: 'part of this message',
       onReveal: () => setState(() => _revealed = true),
       child: frame,

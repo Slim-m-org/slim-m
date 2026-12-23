@@ -116,15 +116,16 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
   @override
   Widget build(BuildContext context) {
     final body = _body(context);
-    if (!attachment.spoiler || _spoilerRevealed) {
-      final said = widget.description;
-      if (said == null) return body;
-      return Semantics(container: true, label: said, child: body);
-    }
+    final said = widget.description;
+    final view = said == null
+        ? body
+        : Semantics(container: true, label: said, child: body);
+    if (!attachment.spoiler) return view;
     return AttachmentSpoilerCover(
       filename: attachment.filename,
+      shown: _spoilerRevealed,
       onReveal: () => setState(() => _spoilerRevealed = true),
-      child: body,
+      child: view,
     );
   }
 

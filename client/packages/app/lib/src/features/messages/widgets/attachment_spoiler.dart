@@ -17,11 +17,16 @@ class AttachmentSpoilerCover extends StatefulWidget {
     super.key,
     required this.filename,
     required this.onReveal,
+    this.shown = false,
     required this.child,
   });
 
   final String filename;
   final VoidCallback onReveal;
+
+  /// The viewer looked: [child] is drawn as it is. The keyboard focus stays on this place, so
+  /// that Tab goes into what appeared and a key held too long presses none of it.
+  final bool shown;
 
   /// The attachment as it would render, blurred. Neither the mouse, the
   /// keyboard nor a selection reaches into it.
@@ -32,10 +37,25 @@ class AttachmentSpoilerCover extends StatefulWidget {
 }
 
 class _AttachmentSpoilerCoverState extends State<AttachmentSpoilerCover> {
+  final _place = FocusNode(debugLabel: 'spoiler');
   bool _focused = false;
 
   @override
+  void dispose() {
+    _place.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (widget.shown) {
+      return Focus(
+        focusNode: _place,
+        skipTraversal: true,
+        includeSemantics: false,
+        child: widget.child,
+      );
+    }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final onReveal = widget.onReveal;
     return Semantics(
@@ -44,6 +64,7 @@ class _AttachmentSpoilerCoverState extends State<AttachmentSpoilerCover> {
       onTap: onReveal,
       excludeSemantics: true,
       child: FocusableActionDetector(
+        focusNode: _place,
         mouseCursor: SystemMouseCursors.click,
         onShowFocusHighlight: (shown) => setState(() => _focused = shown),
         actions: {

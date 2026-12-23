@@ -151,8 +151,9 @@ class _PictureState extends State<_Picture> {
       tileEdge: widget.tileEdge,
       lost: lost,
     );
-    if (!picture.spoiler || _revealed) return view;
+    if (!picture.spoiler) return view;
     return AttachmentSpoilerCover(
+      shown: _revealed,
       // Its description would say what the cover hides.
       filename: 'a picture',
       onReveal: () => setState(() => _revealed = true),

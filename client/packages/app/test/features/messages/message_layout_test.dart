@@ -283,6 +283,17 @@ void main() {
     tester,
   ) async {
     final requests = await _pump(tester, const [
+      api.LayoutRow(
+        api.ComponentRow(
+          buttons: [
+            api.MessageButton(
+              label: 'Rules',
+              customId: 'rules',
+              style: api.ComponentButtonStyle.secondary,
+            ),
+          ],
+        ),
+      ),
       api.LayoutContainer(
         spoiler: true,
         pieces: [
@@ -304,11 +315,11 @@ void main() {
     await ringAfter(LogicalKeyboardKey.enter);
     expect(find.bySemanticsLabel(RegExp('^Spoiler, ')), findsNothing);
     expect(requests, isEmpty, reason: 'that press only uncovered it');
-    for (var i = 0; i < 20 && requests.isEmpty; i++) {
-      await ringAfter(LogicalKeyboardKey.tab);
-      await ringAfter(LogicalKeyboardKey.enter);
-    }
-    expect(requests.single['custom_id'], 'join', reason: 'now it can be');
+    await ringAfter(LogicalKeyboardKey.enter);
+    expect(requests, isEmpty, reason: 'nor does one press too many');
+    await ringAfter(LogicalKeyboardKey.tab);
+    await ringAfter(LogicalKeyboardKey.enter);
+    expect(requests.single['custom_id'], 'join', reason: 'it is next in line');
     await tester.pumpWidget(const SizedBox());
   });
 

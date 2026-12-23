@@ -136,12 +136,10 @@ void main() {
     tester,
   ) async {
     await _pumpView(tester, _image('a1', spoiler: true));
-    expect(find.byType(AttachmentSpoilerCover), findsOneWidget);
     expect(find.text('Spoiler'), findsOneWidget);
 
-    await tester.tap(find.byType(AttachmentSpoilerCover));
+    await tester.tap(find.text('Spoiler'));
     await tester.pumpAndSettle();
-    expect(find.byType(AttachmentSpoilerCover), findsNothing);
     expect(find.text('Spoiler'), findsNothing);
   });
 
