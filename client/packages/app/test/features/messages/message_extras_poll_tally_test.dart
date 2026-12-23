@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,33 @@ api.Poll _poll({int? voted, int votesA = 0, int votesB = 0}) => api.Poll(
 );
 
 void main() {
+  test('a frame that ends the poll closes it here too', () async {
+    final events = StreamController<api.ServerEvent>.broadcast();
+    addTearDown(events.close);
+    final container = ProviderContainer(
+      overrides: [liveEventsProvider.overrideWithValue(events.stream)],
+    );
+    addTearDown(container.dispose);
+    final c = container.read(messageExtrasProvider.notifier);
+    c.applyMessages([_withPoll(_poll(voted: 0, votesA: 1))]);
+    Future<api.Poll> after(Map<String, Object> more) async {
+      final frame = {
+        'type': 'poll.voted',
+        'channel_id': 'c1',
+        'message_id': 'm1',
+        'options': <Object>[],
+        ...more,
+      };
+      events.add(api.ServerEvent.parse(jsonEncode(frame))!);
+      await _settle();
+      return c.extrasFor('m1').poll!;
+    }
+
+    expect((await after({'version': 1})).closed, isFalse);
+    final ended = await after({'version': 2, 'ended_at': 77});
+    expect((ended.closed, ended.closeAt, ended.votedOption), (true, 77, 0));
+  });
+
   test(
     'a broadcast refreshes the counts but keeps this viewer\'s own vote',
     () async {

@@ -130,6 +130,7 @@ ServerEvent? messageFrame(Map<String, dynamic> decoded) {
             ? PollRunoff.fromJson(decoded['runoff'] as Map<String, dynamic>)
             : null,
         version: decoded['version'] as int?,
+        endedAt: decoded['ended_at'] as int?,
         votedOption: decoded['voted_option'] as int?,
         votedRanking: switch (decoded['voted_ranking']) {
           final List<dynamic> ranking => List<int>.from(ranking),

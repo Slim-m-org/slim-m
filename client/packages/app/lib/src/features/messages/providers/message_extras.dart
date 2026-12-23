@@ -410,6 +410,8 @@ class MessageExtrasController
           runoff: frame.runoff,
           votedOption: ownVote,
           votedRanking: ownVote == null ? null : frame.votedRanking,
+          closeAt: frame.endedAt,
+          closed: frame.endedAt == null ? null : true,
         ),
       ),
     );
