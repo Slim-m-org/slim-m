@@ -169,7 +169,7 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         Method::POST,
         "/channels/{channel_id}/private-threads",
         "channel.private_thread",
-        CH,
+        None,
     ),
     route(
         Method::PUT,

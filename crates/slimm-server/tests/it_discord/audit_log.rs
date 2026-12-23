@@ -247,3 +247,34 @@ async fn a_bot_is_told_of_every_new_entry_it_may_read() {
         "{names:?}"
     );
 }
+
+/// Managing the server does not let anybody into a private thread, so its name stays out.
+#[tokio::test]
+async fn a_private_threads_name_is_only_for_who_sees_it() {
+    let world = World::with("audit-thread", MANAGER).await;
+    let id = Uuid::now_v7().to_string();
+    let under = &world.general_uuid;
+    let new = json!({"id": id, "name": "Ticket of Mia"});
+    let path = format!("/channels/{under}/private-threads");
+    world.owner_does("POST", &path, new).await;
+    let path = format!("/channels/{id}/thread-lock");
+    world
+        .owner_does("PUT", &path, json!({"locked": true}))
+        .await;
+
+    let made = &world.log("?action_type=110").await[0];
+    let shut = &world.log("?action_type=111").await[0];
+    for entry in [made, shut] {
+        assert_eq!(
+            (&entry["target_id"], &entry["changes"]),
+            (&json!(number(&id)), &Value::Null)
+        );
+    }
+    let keeper = MANAGER | Permissions::MANAGE_CHANNELS.bits();
+    let (keeper, _) = make_bot(&world.app, "keeper", keeper).await;
+    let path = format!("/guilds/{}/audit-logs?action_type=110", world.guild);
+    let log = world.call_as(&keeper, "GET", &path, Value::Null).await.body;
+    let changes = log["audit_log_entries"][0]["changes"].as_array().unwrap();
+    let name = changes.iter().find(|change| change["key"] == "name");
+    assert_eq!(name.unwrap()["new_value"], "Ticket of Mia", "{log}");
+}

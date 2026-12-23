@@ -37,6 +37,8 @@ pub mod act {
     pub const MESSAGE_DELETE: u16 = 72;
     pub const MESSAGE_PIN: u16 = 74;
     pub const MESSAGE_UNPIN: u16 = 75;
+    pub const THREAD_CREATE: u16 = 110;
+    pub const THREAD_UPDATE: u16 = 111;
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
