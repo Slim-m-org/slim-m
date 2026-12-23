@@ -35,6 +35,7 @@ use crate::ids::{ChannelId, MessageId, UserId};
 mod mention_directness;
 pub(super) mod message_components;
 pub(super) mod message_embeds;
+mod message_files;
 pub(super) mod message_forwards;
 pub(super) mod message_history;
 pub(super) mod message_link_previews;

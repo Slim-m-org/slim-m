@@ -51,6 +51,11 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             message_id: message,
             embeds: Default::default(),
         }),
+        Event::Message(MessageEvent::AttachmentsChanged {
+            channel_id: channel,
+            message_id: message,
+            attachments: Default::default(),
+        }),
         Event::Message(MessageEvent::LinkPreviewsRemoved {
             channel_id: channel,
             message_id: message,

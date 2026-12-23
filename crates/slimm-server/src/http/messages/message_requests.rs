@@ -56,6 +56,13 @@ pub(super) struct EditRequest {
     /// that wrote it; see [`embeds::honored_for_edit`].
     #[serde(default)]
     pub(super) embeds: Option<Vec<embeds::RawEmbed>>,
+    /// Every file the message is to have, in order; honoured like `embeds`. See
+    /// [`super::message_files`].
+    #[serde(default)]
+    pub(super) attachment_ids: Option<Vec<String>>,
+    /// Which of the new ones are behind a spoiler.
+    #[serde(default)]
+    pub(super) spoiler_attachment_ids: Vec<String>,
 }
 
 #[derive(Deserialize)]

@@ -10,12 +10,10 @@ use super::world::World;
 /// Served, but not everything Discord's own does.
 const PARTLY: &[(&str, &str)] = &[
     ("create_message", "no polls or stickers"),
-    ("update_message", "files stay as they were sent"),
     (
-        "update_original_webhook_message",
-        "files stay as they were sent",
+        "crosspost_message",
+        "no announcement channels, so always refused",
     ),
-    ("update_webhook_message", "files stay as they were sent"),
     ("update_my_user", "no banner"),
     ("update_my_guild_member", "the name, not the pictures"),
     ("update_guild_member", "no flags"),

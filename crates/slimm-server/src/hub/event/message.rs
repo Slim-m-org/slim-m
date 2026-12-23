@@ -98,6 +98,13 @@ pub enum MessageEvent {
         message_id: MessageId,
         embeds: Arc<Vec<Embed>>,
     },
+    /// A bot changed which files its message has, by editing it. The whole list, like
+    /// `EmbedsChanged`.
+    AttachmentsChanged {
+        channel_id: ChannelId,
+        message_id: MessageId,
+        attachments: Arc<Vec<AttachmentSummary>>,
+    },
     /// A voice message's transcript started, finished, failed, or went back to none. Never
     /// persisted and unnumbered; the message read is the catch-up.
     VoiceTranscript {

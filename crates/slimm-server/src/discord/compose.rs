@@ -4,9 +4,10 @@
 use slimm_discord::component::Component;
 use slimm_discord::embed::Embed;
 use slimm_discord::error::{self, FieldErrors};
-use slimm_discord::ids::{Kind, Snowflake};
+use slimm_discord::ids::Kind;
 use slimm_discord::message::{
-    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, MessageBody, ReferenceBody,
+    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, FLAG_SUPPRESS_EMBEDS, MessageBody,
+    ReferenceBody,
 };
 use slimm_discord::text::{
     AllowedMentions, DiscordToken, NativeNames, scan_discord, to_discord, to_native,
@@ -26,11 +27,10 @@ mod files;
 mod layout;
 
 pub(crate) use embeds::to_bodies as embed_bodies;
-pub(crate) use files::{Uploaded, native_ids, read, read_body, read_json};
+pub(crate) use files::{FILES_MAX, Kept, Uploaded, native_ids, read, read_body, read_json};
 
 /// Discord's own limit for a bot's text.
 const CONTENT_MAX: usize = 2000;
-const FILES_MAX: usize = 10;
 
 /// What a body asks for. A field is `None` where the body did not name it, which matters to an edit.
 #[derive(Default)]
@@ -40,11 +40,13 @@ pub(crate) struct Draft {
     pub(crate) components: Option<Vec<ComponentRow>>,
     pub(crate) files: Vec<Uploaded>,
     /// The files an edit keeps, when it says.
-    pub(crate) keep: Option<Vec<Snowflake>>,
+    pub(crate) keep: Option<Vec<Kept>>,
     pub(crate) extras: Extras,
     pub(crate) named: Named,
     pub(crate) reference: Option<Pointer>,
     pub(crate) ephemeral: bool,
+    /// Whether the flags hide what is shown of the message's links, and its embeds.
+    pub(crate) suppress: bool,
 }
 
 /// The message a new one replies to or forwards.
@@ -54,6 +56,17 @@ pub(crate) enum Pointer {
 }
 
 impl Draft {
+    /// Whether an edit is about the flags and nothing else, which it may be on anybody's message.
+    pub(crate) fn is_only_flags(&self) -> bool {
+        let Named {
+            content,
+            embeds,
+            components,
+            flags,
+        } = self.named;
+        flags && !content && !embeds && !components && self.files.is_empty() && self.keep.is_none()
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         let none = |count: Option<usize>| count.unwrap_or(0) == 0;
         self.content.as_deref().unwrap_or("").trim().is_empty()
@@ -79,6 +92,7 @@ pub(crate) async fn draft(
 
     let mut draft = Draft {
         ephemeral: body.has_flag(FLAG_EPHEMERAL),
+        suppress: body.has_flag(FLAG_SUPPRESS_EMBEDS),
         named: Named {
             content: body.content.is_some() || layout,
             embeds: embeds.is_some() || layout,
@@ -87,7 +101,9 @@ pub(crate) async fn draft(
         },
         ..Draft::default()
     };
-    draft.extras.flags = body.flags.unwrap_or(0) & !(FLAG_EPHEMERAL | FLAG_LOADING);
+    // The first two are never the message's own, and the last is read from the message itself.
+    let elsewhere = FLAG_EPHEMERAL | FLAG_LOADING | FLAG_SUPPRESS_EMBEDS;
+    draft.extras.flags = body.flags.unwrap_or(0) & !elsewhere;
     draft.extras.nonce = body.nonce.take();
     draft.keep = files::describe(&mut draft.extras, &files, body.attachments.as_deref());
     draft.files = files;

@@ -21768,6 +21768,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ComponentRow"
+    MessageAttachments:
+      type: object
+      required: [type, channel_id, message_id, attachments]
+      description: >
+        A bot changed the files of its message by editing it. The whole current
+        list, like `message.embeds`.
+      properties:
+        type:
+          type: string
+          enum: [message.attachments]
+        channel_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
     MessageEmbeds:
       type: object
       required: [type, channel_id, message_id, embeds]
@@ -24971,6 +24991,24 @@ components:
             `message.embeds` frame.
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        attachment_ids:
+          type: array
+          maxItems: 10
+          description: >-
+            Every file the message is to have, in order, those it keeps among
+            them. Honoured only from the bot that wrote the message, like
+            `embeds`; absent leaves the files as they are. A file the message
+            does not have yet needs ATTACH_FILES and has to be one the bot
+            could send. Announced as a `message.attachments` frame.
+          items:
+            type: string
+        spoiler_attachment_ids:
+          type: array
+          description: >-
+            Which of the new files are behind a spoiler. One the message
+            already has keeps its own mark.
+          items:
+            type: string
 
     RegisterPushRequest:
       type: object
@@ -26244,6 +26282,7 @@ components:
         - $ref: "#/components/schemas/MessageEphemeral"
         - $ref: "#/components/schemas/MessageComponents"
         - $ref: "#/components/schemas/MessageEmbeds"
+        - $ref: "#/components/schemas/MessageAttachments"
         - $ref: "#/components/schemas/InteractionCreated"
         - $ref: "#/components/schemas/InteractionAnswered"
         - $ref: "#/components/schemas/InteractionForm"

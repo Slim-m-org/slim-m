@@ -125,6 +125,12 @@ pub(super) enum ServerFrame {
         message_id: String,
         embeds: Vec<crate::http::embeds::EmbedDto>,
     },
+    #[serde(rename = "message.attachments")]
+    MessageAttachmentsChanged {
+        channel_id: String,
+        message_id: String,
+        attachments: Vec<crate::http::messages::AttachmentDto>,
+    },
     /// A member used one of this bot's controls; bot connections only.
     #[serde(rename = "interaction.created")]
     InteractionCreated(super::interaction_click_frame::InteractionClickFrame),

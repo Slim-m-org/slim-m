@@ -38,6 +38,11 @@ pub(super) async fn told(
             channel_id,
             message_id,
             ..
+        }
+        | MessageEvent::AttachmentsChanged {
+            channel_id,
+            message_id,
+            ..
         } => changed(session, view, *channel_id, *message_id).await,
         MessageEvent::Deleted {
             channel_id,

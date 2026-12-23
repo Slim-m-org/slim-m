@@ -109,6 +109,7 @@ const CHECKED: &[(&str, &str, &str)] = &[
     ("interactions/payload.rs", "channel", "show"),
     ("interactions/resolved.rs", "channel", "sees"),
     ("posting.rs", "discord_extras_for", "read_message"),
+    ("posting.rs", "embeds_for_messages", "read_message"),
     ("posting.rs", "set_discord_extras", "read_message"),
     ("rest/caller.rs", "channel", "sees"),
     (

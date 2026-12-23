@@ -40,6 +40,10 @@ pub(super) fn routes() -> Router<Discord> {
             "/channels/{channel}/messages/{message}",
             get(one).patch(edit).delete(delete),
         )
+        .route(
+            "/channels/{channel}/messages/{message}/crosspost",
+            post(publish),
+        )
 }
 
 #[derive(Deserialize)]
@@ -134,13 +138,13 @@ async fn edit(
     request: Request,
 ) -> Answer<Json<Message>> {
     let place = caller.place(channel, message).await?;
-    // What a bot said through its webhook is the webhook's to change.
-    if caller.view.extras_of(place.1).await?.webhook.is_some() {
-        return Err(error::EDIT_OTHERS_MESSAGE.into());
-    }
     let (body, files) =
         read::<MessageBody>(request, (&caller.discord, &caller.native), place.0).await?;
     let draft = draft(&caller.view, place.0, body, files).await?;
+    // What a bot said through its webhook is the webhook's to change.
+    if !draft.is_only_flags() && caller.view.extras_of(place.1).await?.webhook.is_some() {
+        return Err(error::EDIT_OTHERS_MESSAGE.into());
+    }
     let changed = caller.bot().edit(place, draft, None).await?;
     Ok(Json(caller.view.message(changed).await?))
 }
@@ -152,6 +156,19 @@ async fn delete(
     let (channel, message) = caller.place(channel, message).await?;
     caller.bot().delete(channel, message).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// No server follows another here, so no channel is one whose messages can be passed on. Discord
+/// says the same of every ordinary channel, and bots read the channel's type before they ask.
+async fn publish(
+    caller: Caller,
+    At((channel, message)): At<(Snowflake, Snowflake)>,
+) -> Answer<StatusCode> {
+    caller.charge(Class::AuthedRead)?;
+    let (channel, message) = caller.place(channel, message).await?;
+    let found = caller.view.read_message(channel.0, message.0).await?;
+    found.or_unknown(error::UNKNOWN_MESSAGE)?;
+    Err(error::WRONG_CHANNEL_TYPE.into())
 }
 
 #[derive(Default, Deserialize)]

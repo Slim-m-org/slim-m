@@ -51,6 +51,8 @@ pub(crate) struct Message {
     pub(crate) mentions_me: bool,
     #[serde(default)]
     pub(crate) components: Vec<ComponentRow>,
+    #[serde(default)]
+    pub(crate) link_previews_removed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -69,7 +71,7 @@ pub(crate) struct Reaction {
     pub(crate) reacted: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub(crate) struct Attachment {
     /// The hex sha256 of its bytes.
     pub(crate) id: String,

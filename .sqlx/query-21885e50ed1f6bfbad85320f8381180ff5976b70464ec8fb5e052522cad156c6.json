@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE message_attachments SET position = ?\n                     WHERE message_id = ? AND sha256 = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "21885e50ed1f6bfbad85320f8381180ff5976b70464ec8fb5e052522cad156c6"
+}

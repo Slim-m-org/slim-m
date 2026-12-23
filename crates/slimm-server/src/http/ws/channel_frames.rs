@@ -127,6 +127,15 @@ pub(super) fn to_frame(
             message_id: message_id.to_string(),
             embeds: crate::http::embeds::dtos_from_stored(link_previews, (*embeds).clone()),
         },
+        Event::Message(MessageEvent::AttachmentsChanged {
+            channel_id,
+            message_id,
+            attachments,
+        }) => ServerFrame::MessageAttachmentsChanged {
+            channel_id: channel_id.to_string(),
+            message_id: message_id.to_string(),
+            attachments: attachments.iter().cloned().map(Into::into).collect(),
+        },
         Event::Message(MessageEvent::VoiceTranscript {
             channel_id,
             message_id,

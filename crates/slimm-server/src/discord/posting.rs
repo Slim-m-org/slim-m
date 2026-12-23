@@ -8,13 +8,16 @@ use slimm_discord::error::{self, FieldErrors};
 use uuid::Uuid;
 
 use super::cdn::file_id;
-use super::compose::{Draft, Pointer, native_ids};
+use super::compose::{Draft, FILES_MAX, Kept, Pointer, native_ids};
 use super::extras::Extras;
 use super::fault::{Answer, OrUnknown};
 use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
 use crate::ids::{ChannelId, MessageId};
+
+/// How the native routes refuse a message with nothing in it.
+const EMPTY: &str = "message content must not be empty";
 
 /// A bot at work: how it acts, and how it sees.
 #[derive(Clone, Copy)]
@@ -58,38 +61,79 @@ impl Bot<'_> {
         store
             .set_discord_extras(MessageId(id), extras.as_deref())
             .await?;
-        let sent = self
+        let sent: Result<Message, _> = self
             .native
             .post(&format!("/channels/{channel}/messages"), &body)
             .await;
         if sent.is_err() {
             store.set_discord_extras(MessageId(id), None).await?;
         }
-        Ok(sent?)
+        let mut sent = sent?;
+        if draft.suppress {
+            self.hide_links((channel, MessageId(id))).await?;
+            sent.link_previews_removed = true;
+        }
+        Ok(sent)
     }
 
     /// Changes only what `draft` names. `press` is the click the change answers.
     pub(crate) async fn edit(
         self,
         (channel, id): (ChannelId, MessageId),
-        draft: Draft,
+        mut draft: Draft,
         press: Option<Uuid>,
     ) -> Answer<Message> {
         let before = self.view.read_message(channel.0, id.0).await?;
         let before = before.or_unknown(error::UNKNOWN_MESSAGE)?;
-        if before.author_id != Some(self.view.bot().0) {
+        let is_own = before.author_id == Some(self.view.bot().0);
+        if !is_own && !draft.is_only_flags() {
             return Err(error::EDIT_OTHERS_MESSAGE.into());
         }
-        same_files(&before, &draft)?;
+        if draft.suppress {
+            self.hide_links((channel, id)).await?;
+            // Hidden with the links on Discord, and here there is no way but to take them off.
+            let embeds = self.view.store().embeds_for_messages(&[id]).await?;
+            if is_own && !embeds.is_empty() {
+                (draft.embeds, draft.named.embeds) = (Some(Vec::new()), true);
+            }
+        }
+        if is_own {
+            self.change(&before, draft, press).await?;
+        }
+        let after = self.view.read_message(channel.0, id.0).await?;
+        after.or_unknown(error::UNKNOWN_MESSAGE)
+    }
+
+    async fn change(self, before: &Message, draft: Draft, press: Option<Uuid>) -> Answer<()> {
+        let id = MessageId(before.id);
+        let new = native_ids(&draft.files, false);
+        let files = match new.is_empty() && draft.keep.is_none() {
+            true => None,
+            false => Some(files_after(before, draft.keep.as_deref(), &new)?),
+        };
         let store = self.view.store();
         let old = store.discord_extras_for(&[id]).await?.remove(&id);
         let mut extras = old.as_deref().map(Extras::read).unwrap_or_default();
+        if let Some(files) = &files {
+            for (id, text) in files {
+                match text.as_deref() {
+                    None => {}
+                    Some("") => drop(extras.descriptions.remove(id)),
+                    Some(text) => drop(extras.descriptions.insert(id.clone(), text.to_owned())),
+                }
+            }
+            extras
+                .descriptions
+                .extend(draft.extras.descriptions.clone());
+            let held = |id: &String| files.iter().any(|(held, _)| held == id);
+            extras.descriptions.retain(|id, _| held(id));
+        }
         extras.replace(draft.extras, draft.named);
         store
             .set_discord_extras(id, extras.write().as_deref())
             .await?;
 
-        let path = format!("/channels/{channel}/messages/{id}");
+        let path = format!("/channels/{}/messages/{id}", before.channel_id);
         let mut changed = Ok(());
         // First, so that a message losing its text still has the controls that stand in for it.
         if let Some(rows) = &draft.components {
@@ -97,19 +141,33 @@ impl Bot<'_> {
             let path = format!("{path}/components");
             changed = self.native.done(Method::PUT, &path, Some(&body)).await;
         }
-        if changed.is_ok() && (draft.named.content || draft.named.embeds) {
+        if changed.is_ok() && (draft.named.content || draft.named.embeds || files.is_some()) {
             let mut body = json!({"content": draft.content.as_ref().unwrap_or(&before.content)});
             if let Some(embeds) = draft.embeds {
                 body["embeds"] = Value::from(embeds);
+            }
+            if let Some(files) = files {
+                let ids: Vec<String> = files.into_iter().map(|(id, _)| id).collect();
+                body["attachment_ids"] = json!(ids);
+                body["spoiler_attachment_ids"] = json!(native_ids(&draft.files, true));
             }
             changed = self.native.done(Method::PATCH, &path, Some(&body)).await;
         }
         if let Err(refused) = changed {
             store.set_discord_extras(id, old.as_deref()).await?;
-            return Err(refused).or_unknown(error::UNKNOWN_MESSAGE);
+            return match refused.error == EMPTY {
+                true => Err(error::EMPTY_MESSAGE.into()),
+                false => Err(refused).or_unknown(error::UNKNOWN_MESSAGE),
+            };
         }
-        let after = self.view.read_message(channel.0, id.0).await?;
-        after.or_unknown(error::UNKNOWN_MESSAGE)
+        Ok(())
+    }
+
+    /// Takes the previews of the links off a message, which cannot be undone here.
+    async fn hide_links(self, (channel, id): (ChannelId, MessageId)) -> Answer<()> {
+        let path = format!("/channels/{channel}/messages/{id}/link-previews");
+        let hidden = self.native.done(Method::DELETE, &path, None::<&()>).await;
+        hidden.or_unknown(error::UNKNOWN_MESSAGE)
     }
 
     pub(crate) async fn delete(self, channel: ChannelId, id: MessageId) -> Answer<()> {
@@ -119,20 +177,66 @@ impl Bot<'_> {
     }
 }
 
-/// A sent message's files cannot change natively, and saying so beats losing them silently.
-fn same_files(before: &Message, draft: &Draft) -> Answer<()> {
-    let kept = draft.keep.as_ref().is_none_or(|keep| {
-        let held =
-            |file: &super::native::dto::Attachment| keep.contains(&file_id(before.id, &file.id));
-        before.attachments.iter().all(held)
-    });
-    if draft.files.is_empty() && kept {
-        return Ok(());
+/// A file a message has after an edit, with the description the edit gives it.
+type Held = (String, Option<String>);
+
+/// New files come after those that stay, and all stay unless the edit lists the ones it keeps.
+fn files_after(before: &Message, keep: Option<&[Kept]>, new: &[&str]) -> Answer<Vec<Held>> {
+    let mut held: Vec<Held> = Vec::new();
+    for file in &before.attachments {
+        let number = file_id(before.id, &file.id);
+        match keep.map(|keep| keep.iter().find(|kept| kept.id == number)) {
+            None => held.push((file.id.clone(), None)),
+            Some(Some(kept)) => held.push((file.id.clone(), kept.description.clone())),
+            Some(None) => {}
+        }
     }
-    Err(files_are_fixed().into())
+    for id in new {
+        if !held.iter().any(|(known, _)| known == id) {
+            held.push(((*id).to_owned(), None));
+        }
+    }
+    if held.len() > FILES_MAX {
+        let said = "Must be 10 or fewer in length.";
+        return Err(FieldErrors::one("attachments", "BASE_TYPE_MAX_LENGTH", said).into());
+    }
+    Ok(held)
 }
 
-pub(crate) fn files_are_fixed() -> FieldErrors {
-    let said = "This server cannot change the files of a message that was already sent.";
-    FieldErrors::one("attachments", "ATTACHMENTS_NOT_EDITABLE", said)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::discord::native::dto::Attachment;
+
+    fn with_files(count: usize) -> Message {
+        let file = |n: usize| Attachment {
+            id: format!("{n:064x}"),
+            ..Attachment::default()
+        };
+        Message {
+            id: Uuid::now_v7(),
+            attachments: (0..count).map(file).collect(),
+            ..Message::default()
+        }
+    }
+
+    #[test]
+    fn a_message_never_gets_more_than_ten_files() {
+        let new: Vec<String> = (100..109).map(|n| format!("{n:064x}")).collect();
+        let new: Vec<&str> = new.iter().map(String::as_str).collect();
+        let before = with_files(1);
+        assert_eq!(files_after(&before, None, &new).unwrap().len(), 10);
+        assert!(files_after(&with_files(2), None, &new).is_err());
+        assert_eq!(
+            files_after(&with_files(9), Some(&[]), &new).unwrap().len(),
+            9
+        );
+    }
+
+    #[test]
+    fn a_file_sent_again_is_not_there_twice() {
+        let before = with_files(2);
+        let again = before.attachments[0].id.clone();
+        assert_eq!(files_after(&before, None, &[&again]).unwrap().len(), 2);
+    }
 }

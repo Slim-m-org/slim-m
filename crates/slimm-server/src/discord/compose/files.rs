@@ -16,7 +16,6 @@ use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
 
-use super::FILES_MAX;
 use crate::discord::Discord;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
@@ -31,6 +30,16 @@ const BODY_FIELD: &str = "payload_json";
 const FORM_EXTRA: u64 = 2 * 1024 * 1024;
 const SPOILER: &str = "SPOILER_";
 
+/// Discord's own limit for the files of one message.
+pub(crate) const FILES_MAX: usize = 10;
+
+/// A file an edit leaves on the message, with its new description if it gets one.
+#[derive(Debug, Clone)]
+pub(crate) struct Kept {
+    pub(crate) id: Snowflake,
+    pub(crate) description: Option<String>,
+}
+
 /// A stored file, and the part of the form it came in.
 #[derive(Debug, Clone)]
 pub(crate) struct Uploaded {
@@ -40,10 +49,13 @@ pub(crate) struct Uploaded {
     pub(crate) stored: Attachment,
 }
 
-/// The ids the native send takes, or only those behind a spoiler.
+/// The ids the native send takes, or only those behind a spoiler. The same bytes sent twice are
+/// one file there.
 pub(crate) fn native_ids(files: &[Uploaded], spoilers: bool) -> Vec<&str> {
+    let mut seen = std::collections::HashSet::new();
     let wanted = files.iter().filter(|file| !spoilers || file.spoiler);
-    wanted.map(|file| file.stored.id.as_str()).collect()
+    let ids = wanted.map(|file| file.stored.id.as_str());
+    ids.filter(|id| seen.insert(*id)).collect()
 }
 
 fn boundary(headers: &HeaderMap) -> Option<String> {
@@ -202,7 +214,7 @@ pub(super) fn describe(
     extras: &mut Extras,
     files: &[Uploaded],
     named: Option<&[AttachmentRequest]>,
-) -> Option<Vec<Snowflake>> {
+) -> Option<Vec<Kept>> {
     let mut old = Vec::new();
     for one in named? {
         let Some(number) = one.number() else {
@@ -215,7 +227,10 @@ pub(super) fn describe(
                     .descriptions
                     .extend(text.map(|text| (file.stored.id.clone(), text)));
             }
-            None => old.push(Snowflake(number)),
+            None => old.push(Kept {
+                id: Snowflake(number),
+                description: one.description.clone(),
+            }),
         }
     }
     Some(old)

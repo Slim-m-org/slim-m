@@ -10,8 +10,9 @@ use slimm_discord::emoji::Reaction;
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::interaction;
 use slimm_discord::message::{
-    FLAG_COMPONENTS_V2, FLAG_HAS_THREAD, FLAG_VOICE_MESSAGE, Message as WireMessage, Reference,
-    TYPE_CHAT_INPUT_COMMAND, TYPE_CONTEXT_MENU_COMMAND, TYPE_DEFAULT, TYPE_REPLY,
+    FLAG_COMPONENTS_V2, FLAG_HAS_THREAD, FLAG_SUPPRESS_EMBEDS, FLAG_VOICE_MESSAGE,
+    Message as WireMessage, Reference, TYPE_CHAT_INPUT_COMMAND, TYPE_CONTEXT_MENU_COMMAND,
+    TYPE_DEFAULT, TYPE_REPLY,
 };
 use slimm_discord::text::{DiscordNames, NativeToken, scan_native, to_discord};
 use slimm_discord::time::{iso, iso_opt};
@@ -250,6 +251,9 @@ impl View {
         }
         if let (Some(_), Some(bot)) = (through, message.author_id) {
             wire.application_id = Some(self.ids().user(UserId(bot)).await?);
+        }
+        if message.link_previews_removed {
+            wire.flags |= FLAG_SUPPRESS_EMBEDS;
         }
         if message.attachments.iter().any(|file| file.voice) {
             wire.flags |= FLAG_VOICE_MESSAGE;

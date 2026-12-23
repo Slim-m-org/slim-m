@@ -40,6 +40,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::VoiceTranscript { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
         | Event::TypingStarted { .. }
@@ -189,6 +190,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
         | Event::CommandTaken { .. }
         | Event::TypingStarted { .. }

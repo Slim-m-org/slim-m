@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-69 done, 19 partly, 157 missing.
+72 done, 17 partly, 156 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -54,9 +54,9 @@ Every operation Discord's published description offers to a bot token, and what 
 | create_pin | `PUT /channels/{channel_id}/messages/pins/{message_id}` | done |
 | delete_pin | `DELETE /channels/{channel_id}/messages/pins/{message_id}` | done |
 | get_message | `GET /channels/{channel_id}/messages/{message_id}` | done |
-| update_message | `PATCH /channels/{channel_id}/messages/{message_id}` | partly: files stay as they were sent |
+| update_message | `PATCH /channels/{channel_id}/messages/{message_id}` | done |
 | delete_message | `DELETE /channels/{channel_id}/messages/{message_id}` | done |
-| crosspost_message | `POST /channels/{channel_id}/messages/{message_id}/crosspost` | missing |
+| crosspost_message | `POST /channels/{channel_id}/messages/{message_id}/crosspost` | partly: no announcement channels, so always refused |
 | delete_all_message_reactions | `DELETE /channels/{channel_id}/messages/{message_id}/reactions` | missing |
 | list_message_reactions_by_emoji | `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | done |
 | delete_all_message_reactions_by_emoji | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | missing |
@@ -247,10 +247,10 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_webhook_by_token | `DELETE /webhooks/{webhook_id}/{webhook_token}` | done |
 | execute_github_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/github` | missing |
 | get_original_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
-| update_original_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original` | partly: files stay as they were sent |
+| update_original_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
 | delete_original_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original` | done |
 | get_webhook_message | `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
-| update_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | partly: files stay as they were sent |
+| update_webhook_message | `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
 | delete_webhook_message | `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` | done |
 | execute_slack_compatible_webhook | `POST /webhooks/{webhook_id}/{webhook_token}/slack` | missing |
 
@@ -278,3 +278,6 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Changing or deleting a webhook with its token** needs the bot to still hold Manage Webhooks, which is Manage Server here.
 - **WEBHOOKS_UPDATE** comes when a webhook is made, renamed, given a new address or deleted. It does not come for those that end because the person who made them was removed.
 - **A webhook's message holds no message it answers.** `message_reference` is left out, since the answer would show the holder of the token somebody else's words.
+- **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
+- **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
+- **There are no announcement channels**, so publishing a message is always 50024, as on Discord in any other channel.
