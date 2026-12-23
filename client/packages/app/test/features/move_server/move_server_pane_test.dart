@@ -3,8 +3,13 @@
 /// answers.
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 
 import 'move_server_harness.dart';
 
@@ -48,9 +53,53 @@ void main() {
     );
   });
 
+  test('the owner is told the command the bot has at Discord', () {
+    final source = File(
+      '../../../crates/slimm-discord-reader/src/command.rs',
+    ).readAsStringSync();
+    final literal = RegExp(
+      r'let command = json!\((.*?)\);',
+      dotAll: true,
+    ).firstMatch(source)!.group(1)!;
+    final command =
+        jsonDecode(
+              literal.replaceAllMapped(
+                RegExp(r',(\s*[\]}])'),
+                (comma) => comma.group(1)!,
+              ),
+            )
+            as Map<String, dynamic>;
+    final [name, action] = discordAgreeCommand.substring(1).split(' ');
+    expect(command['name'], name);
+    final options = command['options'] as List<dynamic>;
+    final agree = options.cast<Map<String, dynamic>>().singleWhere(
+      (option) => option['name'] == action,
+    );
+    final [code] = agree['options'] as List<dynamic>;
+    expect((code as Map<String, dynamic>)['name'], discordCodeOption);
+    expect(source, contains('"label": "$discordAgreeButton"'));
+  });
+
   testWidgets('an accepted bot leads to the command for the owner', (
     tester,
   ) async {
+    String? clipboard;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard =
+              (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
     final world = await pumpMoveServer(
       tester,
       (world) => world.onWrite = (_) => world.import = importJson('waiting', {
@@ -66,7 +115,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Check the bot'));
     await settle(tester);
-    expect(find.text('/move 482913'), findsOneWidget);
+    expect(find.text('The owner types $discordAgreeCommand'), findsOneWidget);
+    expect(find.text('482913'), findsOneWidget);
+    await tester.tap(find.text('Copy code'));
+    await settle(tester);
+    expect(clipboard, '482913', reason: 'a pasted command is only a message');
     expect(find.textContaining('for about 14 minutes'), findsOneWidget);
     expect(find.text('https://space.example'), findsOneWidget);
     expect(find.textContaining('It is the address you opened'), findsOneWidget);
@@ -176,7 +229,7 @@ void main() {
         'code_seconds_left': 0,
       }),
     );
-    expect(find.text('/move 1'), findsNothing);
+    expect(find.text('Copy code'), findsNothing);
     await tester.tap(find.text('New code'));
     await settle(tester);
     expect(world.writes.single.$1, 'POST /discord-import/code');

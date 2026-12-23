@@ -15,6 +15,12 @@ String countOf(int n, String one, String many) =>
 /// Where a person links Discord or enters a claim code.
 const String connectionsPlace = 'Settings, Connections';
 
+/// The bot's command as the owner picks it at Discord, the option that takes
+/// the code, and the button it answers with: `slimm-discord-reader/src/command.rs`.
+const String discordAgreeCommand = '/move start';
+const String discordCodeOption = 'code';
+const String discordAgreeButton = 'Copy this server';
+
 /// The token is gone here, but Discord still takes it from whoever has it.
 const String botAfterwards =
     "Reset your bot's token at Discord now, or delete the bot if you no "

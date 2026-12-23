@@ -52,11 +52,12 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
   Future<void> _cancel() =>
       _run(_cancelWords, ref.read(moveServerActionsProvider).cancel);
 
-  void _copy(String command) {
-    unawaited(Clipboard.setData(ClipboardData(text: command)));
+  /// The code alone: a slash command pasted as text is only a message there.
+  void _copy(String code) {
+    unawaited(Clipboard.setData(ClipboardData(text: code)));
     ref
         .read(toastsProvider.notifier)
-        .show('Command copied.', severity: AppToastSeverity.success);
+        .show('Code copied.', severity: AppToastSeverity.success);
   }
 
   @override
@@ -92,15 +93,17 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
         ),
         const MoveServerStep(
           2,
-          title: 'The owner agrees',
-          detail: 'The owner types this command in any channel there.',
+          title: 'The owner types $discordAgreeCommand',
+          detail:
+              'Choose it from the list Discord shows, then paste the code '
+              'into "$discordCodeOption".',
         ),
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
             if (works) ...[
               SelectableText(
-                '/move $code',
+                code,
                 style: AppText.title.copyWith(
                   fontFamily: AppFonts.mono,
                   color: tokens.textPrimary,
@@ -122,11 +125,10 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
               children: [
                 if (works)
                   AppButton(
-                    label: 'Copy',
-                    semanticLabel: 'Copy command',
+                    label: 'Copy code',
                     icon: AppIcons.copy,
                     variant: AppButtonVariant.primary,
-                    onPressed: () => _copy('/move $code'),
+                    onPressed: () => _copy(code),
                   ),
                 AppButton(
                   label: 'New code',
@@ -155,6 +157,10 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
           title: 'Address the owner is shown',
           detail: import.space,
           monoDetail: true,
+        ),
+        const SettingsInfoLine(
+          'The bot answers with this address. The owner compares it and '
+          'presses "$discordAgreeButton".',
         ),
         if (!import.spaceConfirmed)
           const SettingsInfoLine(

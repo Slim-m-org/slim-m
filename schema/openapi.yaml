@@ -16954,7 +16954,7 @@ paths:
       description: >
         The owner of this Space only. The token is checked with Discord, stored sealed and
         deleted when the copy ends. Nothing is read from the server's channels until
-        its current owner sent the returned `code` with the bot's `/move` command and
+        its current owner gave the returned `code` to the bot's `/move start` command and
         pressed the button there. A bot without the Message Content intent is refused.
       requestBody:
         required: true
@@ -26126,7 +26126,7 @@ components:
             comes from the request that began the copy, and the owner is warned.
         code:
           type: [string, "null"]
-          description: What the owner types after `/move`, while `state` is `waiting`.
+          description: What the owner gives the bot's `/move start` command as `code`, while `state` is `waiting`.
         code_seconds_left:
           type: [integer, "null"]
           format: int64

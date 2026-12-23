@@ -11,7 +11,7 @@ Two things about one person stay with every administrator: a claim code, and rem
 | `state` | What it means | What the screen offers |
 | --- | --- | --- |
 | no import | Nobody started one. | A field for the bot's token, with the steps to make a bot. |
-| `waiting` | The owner of the Discord server has to agree. | `code` in large type, the words `/move code`, how long it still works, New code, Cancel. |
+| `waiting` | The owner of the Discord server has to agree. | `code` in large type and copied alone, how to use it (choose `/move start` at Discord and paste it into the field `code`; the whole command pasted as text is only a message), how long it still works, New code, Cancel. |
 | `ready` | The owner agreed, `guild_name` is known. | The channels to choose, the options, Start, Cancel. |
 | `running` | It copies. | Counts, time left, Pause, Cancel. |
 | `paused` | By hand, or by itself with a `problem`. | The problem, Continue, Cancel. |

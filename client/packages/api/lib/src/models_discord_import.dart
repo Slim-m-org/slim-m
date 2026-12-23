@@ -228,7 +228,7 @@ class DiscordImport {
   final String? guildId;
   final String? guildName;
 
-  /// What the owner types after `/move`, while [state] is waiting.
+  /// What the owner gives the bot's `/move start` as `code`, while [state] is waiting.
   final String? code;
   final int? codeSecondsLeft;
 
