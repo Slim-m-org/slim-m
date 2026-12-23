@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tokio::time::Instant;
 use uuid::Uuid;
 use ws_client::tungstenite::Message;
@@ -22,8 +23,9 @@ use crate::config::BridgeSettings;
 use crate::discord::Discord;
 use crate::discord::ids::Ids;
 use crate::discord::native::Native;
-use crate::hub::moves_permissions;
+use crate::hub::{Event, moves_permissions};
 use crate::ids::UserId;
+use crate::voice::Grants;
 
 pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -90,6 +92,10 @@ pub(super) async fn follow(discord: Discord, native: Native, call: Arc<Call>, mu
         native,
         call,
         told: (false, false),
+        shown: Some(false),
+        chores: JoinSet::new(),
+        beating: false,
+        showing: false,
         joined: false,
         restarted: false,
     };
@@ -114,6 +120,14 @@ pub(super) async fn follow(discord: Discord, native: Native, call: Arc<Call>, mu
     following.finish().await;
 }
 
+/// A chore that is done.
+enum Done {
+    /// Whether the bot may still be in the call.
+    Beat(bool),
+    /// What the others see now of whether the bot is deafened, or `None` when that failed.
+    Shown(Option<bool>),
+}
+
 struct Following {
     discord: Discord,
     /// Free of charge: this is the server's own bookkeeping.
@@ -121,6 +135,12 @@ struct Following {
     call: Arc<Call>,
     /// Speaking and deaf, as the bridge last heard it.
     told: (bool, bool),
+    /// Whether the others in the call see the bot as deafened; `None` while that is not certain.
+    shown: Option<bool>,
+    /// What waits for the media server, which must not hold up the news of a right that went.
+    chores: JoinSet<Done>,
+    beating: bool,
+    showing: bool,
     /// Whether the media server let the bot in.
     joined: bool,
     /// Whether the bot has yet to hear that its voice connection is a new one.
@@ -131,6 +151,9 @@ impl Following {
     async fn run(&mut self, start: &mut Value) -> anyhow::Result<Outcome> {
         // Before the rights are read, so that no change falls in between.
         let mut events = self.discord.app.hub.subscribe();
+        self.stop_chores().await;
+        // A new participant is seen as listening until this server says otherwise.
+        self.shown = Some(false);
         let mut leaving = self.call.leaving.subscribe();
         let Some(settings) = self.discord.app.voice.bridge().cloned() else {
             return Ok(Outcome::Over);
@@ -161,10 +184,8 @@ impl Following {
                     }
                 }
                 event = events.recv() => {
-                    let concerns = match event {
-                        Ok(event) => moves_permissions(&event),
-                        Err(RecvError::Lagged(_)) => true,
-                        Err(RecvError::Closed) => return Ok(Outcome::Over),
+                    let Some(concerns) = moves_rights(&event) else {
+                        return Ok(Outcome::Over);
                     };
                     if concerns && !self.renew(&mut socket).await? {
                         return end(&mut socket, false).await;
@@ -174,7 +195,12 @@ impl Following {
                     if !self.renew(&mut socket).await? {
                         return end(&mut socket, false).await;
                     }
-                    self.show_deafened().await;
+                    self.show_deafened();
+                }
+                Some(done) = self.chores.join_next() => {
+                    if !self.finished(done?) || !self.renew(&mut socket).await? {
+                        return end(&mut socket, false).await;
+                    }
                 }
                 _ = tick.tick() => {
                     anyhow::ensure!(heard.elapsed() < SILENCE, "the bridge fell silent");
@@ -182,10 +208,13 @@ impl Following {
                     ticks += 1;
                     // A bot without any session cannot be told to leave, and its token may be gone.
                     let has_session = self.discord.sessions.any_of(self.call.bot);
-                    let beaten = !ticks_beat(ticks) || self.beat().await;
-                    if !has_session || !beaten || !self.renew(&mut socket).await? {
+                    if !has_session || !self.renew(&mut socket).await? {
                         return end(&mut socket, false).await;
                     }
+                    if ticks_beat(ticks) {
+                        self.beat();
+                    }
+                    self.show_deafened();
                 }
             }
         }
@@ -195,6 +224,7 @@ impl Following {
     async fn restart(&mut self, start: &mut Value, wait: Duration) -> bool {
         let was_up = self.call.phase.send_replace(Phase::Starting) == Phase::Up;
         self.joined = false;
+        self.stop_chores().await;
         if was_up {
             self.restarted = true;
             self.call.change_token();
@@ -231,10 +261,8 @@ impl Following {
             }
             "joined" => {
                 self.joined = true;
-                if !self.beat().await {
-                    return end(socket, false).await.map(Some);
-                }
-                self.show_deafened().await;
+                self.beat();
+                self.show_deafened();
             }
             "who" => {
                 let user = self.number_of(&notice.identity).await?;
@@ -270,17 +298,11 @@ impl Following {
     /// Speaking and deaf, from the native checks and from what the bot said of itself. `None`
     /// when it may not be in the call.
     async fn rights(&self) -> Option<(bool, bool)> {
-        let (muted, deafened) = self.call.own_state();
         let standing =
             crate::http::call_standing(&self.discord.app, self.call.bot, self.call.channel);
-        match standing.await {
-            Ok(Some(grants)) => Some((grants.publish && !muted, !grants.subscribe || deafened)),
-            Ok(None) => None,
-            Err(error) => {
-                tracing::warn!(%error, "could not read what a bot may do in a call");
-                Some((false, true))
-            }
-        }
+        let standing = standing.await;
+        // Read after the wait, so that what the bot said meanwhile counts.
+        rights_from(standing, self.call.own_state(), self.shown)
     }
 
     /// Tells the bridge when the rights changed. False when the bot has to leave.
@@ -296,31 +318,74 @@ impl Following {
         Ok(true)
     }
 
-    /// Says that the bot is still there, as a client does. False when it may not be any more.
-    async fn beat(&self) -> bool {
-        if !self.joined {
-            return true;
-        }
-        let path = format!("/channels/{}/voice/heartbeat", self.call.channel);
-        match self.native.done(Method::POST, &path, None::<&Value>).await {
-            Ok(()) => true,
-            Err(refusal) => !refusal.status.is_client_error(),
-        }
-    }
-
-    /// Shows the others in the call whether the bot listens.
-    async fn show_deafened(&self) {
-        if !self.joined {
+    /// Says that the bot is still there, as a client does.
+    fn beat(&mut self) {
+        if !self.joined || self.beating {
             return;
         }
-        let path = format!("/channels/{}/voice/deafened", self.call.channel);
-        let body = json!({"deafened": self.call.own_state().1});
-        if let Err(refusal) = self.native.done(Method::PUT, &path, Some(&body)).await {
-            tracing::debug!(%refusal, "a bot's deafened state was not shown");
-        }
+        self.beating = true;
+        let native = self.native.clone();
+        let path = format!("/channels/{}/voice/heartbeat", self.call.channel);
+        self.chores.spawn(async move {
+            Done::Beat(
+                match native.done(Method::POST, &path, None::<&Value>).await {
+                    Ok(()) => true,
+                    Err(refusal) => !refusal.status.is_client_error(),
+                },
+            )
+        });
     }
 
-    async fn finish(self) {
+    /// Shows the others in the call whether the bot listens, when they do not see it yet.
+    fn show_deafened(&mut self) {
+        let deafened = self.call.own_state().1;
+        if !self.joined || self.showing || self.shown == Some(deafened) {
+            return;
+        }
+        self.showing = true;
+        // From here on until the answer, nobody knows which of the two they see.
+        self.shown = None;
+        let native = self.native.clone();
+        let path = format!("/channels/{}/voice/deafened", self.call.channel);
+        self.chores.spawn(async move {
+            let body = json!({"deafened": deafened});
+            Done::Shown(match native.done(Method::PUT, &path, Some(&body)).await {
+                Ok(()) => Some(deafened),
+                Err(refusal) => {
+                    tracing::warn!(%refusal, deafened, "a bot's deafened state was not shown; it stays deaf until it is");
+                    None
+                }
+            })
+        });
+    }
+
+    /// Notes a chore that is done. False when the bot has to leave.
+    fn finished(&mut self, done: Done) -> bool {
+        match done {
+            Done::Beat(may_stay) => {
+                self.beating = false;
+                return may_stay;
+            }
+            Done::Shown(shown) => {
+                self.showing = false;
+                self.shown = shown;
+                // The bot may have changed its mind meanwhile. A failure waits for the next tick.
+                if shown.is_some() {
+                    self.show_deafened();
+                }
+            }
+        }
+        true
+    }
+
+    /// Nothing that was begun for one stay in a call may come through after it.
+    async fn stop_chores(&mut self) {
+        self.chores.shutdown().await;
+        (self.beating, self.showing) = (false, false);
+    }
+
+    async fn finish(mut self) {
+        self.stop_chores().await;
         self.call.phase.send_replace(Phase::Over);
         let was_current = self.discord.calls.forget(&self.call);
         let path = format!("/channels/{}/voice/heartbeat", self.call.channel);
@@ -333,6 +398,36 @@ impl Following {
         }
         if was_current {
             self.discord.sessions.call_ended(self.call.bot).await;
+        }
+    }
+}
+
+/// Whether an event may change what a bot may do; `None` when there are to be no more. Events that
+/// were missed may have been about that.
+fn moves_rights(event: &Result<Event, RecvError>) -> Option<bool> {
+    match event {
+        Ok(event) => Some(moves_permissions(event)),
+        Err(RecvError::Lagged(_)) => Some(true),
+        Err(RecvError::Closed) => None,
+    }
+}
+
+/// Speaking and deaf. A right that cannot be read is no right, and nobody is listened to by a bot
+/// that they see as deafened, or may see as that.
+fn rights_from(
+    standing: anyhow::Result<Option<Grants>>,
+    (muted, deafened): (bool, bool),
+    shown: Option<bool>,
+) -> Option<(bool, bool)> {
+    match standing {
+        Ok(Some(grants)) => Some((
+            grants.publish && !muted,
+            !grants.subscribe || deafened || shown != Some(false),
+        )),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!(%error, "could not read what a bot may do in a call");
+            Some((false, true))
         }
     }
 }
@@ -360,4 +455,45 @@ async fn end(socket: &mut Socket, linger: bool) -> anyhow::Result<Outcome> {
     )
     .await?;
     Ok(Outcome::Over)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grants(publish: bool, subscribe: bool) -> anyhow::Result<Option<Grants>> {
+        Ok(Some(Grants {
+            subscribe,
+            publish,
+            publish_data: false,
+        }))
+    }
+
+    #[test]
+    fn a_right_that_cannot_be_read_is_none() {
+        let unreadable = Err(anyhow::anyhow!("the database is locked"));
+        let rights = rights_from(unreadable, (false, false), Some(false));
+        assert_eq!(rights, Some((false, true)), "silent and deaf, not gone");
+        assert_eq!(rights_from(Ok(None), (false, false), Some(false)), None);
+    }
+
+    #[test]
+    fn a_bot_hears_only_what_it_may_and_is_seen_to() {
+        let rights = |publish, subscribe, own, shown| {
+            rights_from(grants(publish, subscribe), own, shown).unwrap()
+        };
+        let (off, seen) = ((false, false), Some(false));
+        assert_eq!(rights(true, true, off, seen), (true, false));
+        assert_eq!(rights(false, true, off, seen), (false, false));
+        assert_eq!(rights(true, false, off, seen), (true, true));
+        assert_eq!(rights(true, true, (true, true), seen), (false, true));
+        assert_eq!(rights(true, true, off, Some(true)), (true, true));
+        assert_eq!(rights(true, true, off, None), (true, true));
+    }
+
+    #[test]
+    fn missed_events_count_as_a_change() {
+        assert_eq!(moves_rights(&Err(RecvError::Lagged(1))), Some(true));
+        assert_eq!(moves_rights(&Err(RecvError::Closed)), None);
+    }
 }

@@ -223,7 +223,7 @@ pub(crate) async fn change(
     let user = view.ids().user(bot).await?;
     let start = json!({
         "op": "start", "user": user.to_string(), "guild": guild.to_string(),
-        "session": user.to_string(), "token": token, "host": origin.name(),
+        "session": user.to_string(), "token": token,
         "livekit_url": settings.livekit_url.as_ref().unwrap_or(&ticket.url),
         "livekit_token": ticket.token,
     });

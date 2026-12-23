@@ -7,6 +7,7 @@ mod support;
 
 mod bans;
 mod calls;
+mod calls_in_trouble;
 mod command_delivery;
 mod commands;
 mod coverage;

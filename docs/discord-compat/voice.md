@@ -159,7 +159,49 @@ The sound is a made-up 20-second tone of 1 kHz at -20.07 dB.
 - A bot that a moderator removed was silent after 11 ms.
 - 500,000 packets in 10 seconds from a stranger, some naming the SSRC of the playing bot, were answered with nothing. That bot lost no packet, and the bridge used 16 % of one processor. One playing bot takes about 1 %, and the bridge about 12 MB.
 
-Not tried: JDA, a real slim-m app as the listener, a bot across a real router or the internet, and more than two bots at once.
+### Songbird
+
+A small bot on serenity 0.12.5 and songbird 0.6.1, the library with the random counter, built for this test.
+
+- Joined in 0.51 seconds, played an Ogg file and a WAV file at -20.1 dB with no packet lost, and heard a person at -20.1 dB.
+- After a server mute, losing Speak and losing Connect it was silent as fast as the bots above, and sounded again a third of a second after it got the right back.
+- None of its calls met a clash of the counters. That case is covered by the bridge's own tests only.
+
+### Music bots as people run them
+
+Unedited, each given made-up tones of 60 seconds from a local web server, because the rig has no internet.
+The tones have a mean of -26.1 dB; "heard" is what a second participant recorded from LiveKit.
+No packet was lost behind the bot in any run, and every gap over 0.1 seconds was already there when the packets left the bot.
+
+| Bot | Library | Passed | Heard |
+| --- | --- | --- | --- |
+| JMusicBot 0.4.3 | JDA 4.4.1, old encryption | play, pause, resume, volume, queue, skip, stop and leave | -26.4 dB, at volume 25 -40.4 dB |
+| evobot | @discordjs/voice 0.17.0, old encryption | play, pause, resume, volume, queue, skip, stop; leaves by itself later | -26.0 dB, at volume 25 -46.0 dB |
+| jsb-music | discord.py 2.8.0a | play, pause, resume, volume, queue, skip, disconnect | -38.4 dB at its own default of 25 %, at 100 -26.4 dB |
+| lavamusic | Lavalink 4.3.0 | play, pause, resume, volume, queue, skip, leave | -34.0 dB at its own default, at 100 -26.3 dB, at 25 -40.4 dB |
+| muse | @discordjs/voice 0.19.2 | play from an HLS stream, pause, resume, volume, queue, skip, disconnect | -26.1 dB, at volume 25 -38.2 dB |
+
+- Lavalink goes on sending for 0.4 seconds after lavamusic left. The bridge drops that, since the bot is out of the call.
+- lavamusic also asks for `PUT /channels/{id}/voice-status`, which is not there (see operations.md), and goes on without it.
+
+### The slim-m app as the listener
+
+The web build in a headless Chrome, with the sound measured behind the app's own mixing, and a discord.js bot.
+
+- The bot is in the call 0.3 seconds after it was told to join, with its name, a Bot tag and "Can hear this call", or "deafened" when it deafened itself.
+- A tone of -20.1 dB came out at -20.1 dB. At half volume on the bot's slider it was -38.1 dB, at zero nothing.
+- The ring was lit in 28 of 28 looks while the bot played, and in none before or after.
+- Seventeen seconds after the bot stopped, the app still called its connection fine.
+
+### The compose profile as a whole
+
+`COMPOSE_PROFILES=voice-bridge` with the voice override, all ports on 127.0.0.1: every service became healthy.
+A bot reached the stack through Caddy with TLS and played to the web app, at -20.1 dB with no gap over 0.07 seconds.
+The names were made up, and LiveKit was given the address of its own container.
+
+### Not tried
+
+JDA 5 and newer, a bot across a real router or the internet, more than two bots at once, and a call with hundreds of real people; that one was only tried against a stand-in for LiveKit.
 
 ## What a self-hoster opens
 

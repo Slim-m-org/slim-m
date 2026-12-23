@@ -25,19 +25,19 @@ use super::world::{PLAIN, World, number};
 
 const SECRET: &str = "a-secret-at-least-32-chars-long!";
 const VOICE_STATES: u64 = 1 << 7;
-const SPEAKER: i64 = PLAIN | Permissions::CONNECT.bits() | Permissions::SPEAK.bits();
+pub const SPEAKER: i64 = PLAIN | Permissions::CONNECT.bits() | Permissions::SPEAK.bits();
 
 type Socket = WebSocketStream<TcpStream>;
 
 /// One connection the server made to the bridge.
-struct Dialed {
-    path: String,
+pub struct Dialed {
+    pub path: String,
     token: String,
     socket: Socket,
 }
 
 impl Dialed {
-    async fn next(&mut self) -> Value {
+    pub async fn next(&mut self) -> Value {
         loop {
             let frame = tokio::time::timeout(Duration::from_secs(10), self.socket.next()).await;
             match frame.expect("a frame within ten seconds").unwrap().unwrap() {
@@ -48,7 +48,7 @@ impl Dialed {
         }
     }
 
-    async fn say(&mut self, message: Value) {
+    pub async fn say(&mut self, message: Value) {
         self.socket
             .send(Message::Text(message.to_string()))
             .await
@@ -87,24 +87,27 @@ async fn fake_bridge() -> (SocketAddr, mpsc::UnboundedReceiver<Dialed>) {
     (addr, inbox)
 }
 
-struct Stage {
-    world: World,
-    addr: SocketAddr,
-    live: Live,
-    bridge: mpsc::UnboundedReceiver<Dialed>,
-    lounge: String,
+pub struct Stage {
+    pub world: World,
+    pub sfu: RecordingRoomService,
+    pub addr: SocketAddr,
+    pub live: Live,
+    pub bridge: mpsc::UnboundedReceiver<Dialed>,
+    pub lounge: String,
     games: String,
 }
 
 impl Stage {
-    async fn start(name: &str, permissions: i64) -> Self {
+    pub async fn start(name: &str, permissions: i64) -> Self {
         let (bridge_addr, bridge) = fake_bridge().await;
-        let sfu = spawn_sfu(RecordingRoomService::default()).await;
-        let voice = VoiceService::for_test(&sfu, "key", SECRET).with_bridge(Some(BridgeSettings {
-            url: format!("ws://{bridge_addr}"),
-            secret: SECRET.to_owned(),
-            livekit_url: Some("ws://livekit:7880".to_owned()),
-        }));
+        let sfu = RecordingRoomService::default();
+        let sfu_url = spawn_sfu(sfu.clone()).await;
+        let voice =
+            VoiceService::for_test(&sfu_url, "key", SECRET).with_bridge(Some(BridgeSettings {
+                url: format!("ws://{bridge_addr}"),
+                secret: SECRET.to_owned(),
+                livekit_url: Some("ws://livekit:7880".to_owned()),
+            }));
         let app = TestApp::start_with(&format!("discord-{name}"), |state| state.voice(voice)).await;
         let world = World::in_app(app, permissions).await;
         let mut channels = Vec::new();
@@ -123,6 +126,7 @@ impl Stage {
         live.next("GUILD_CREATE").await;
         Self {
             world,
+            sfu,
             addr,
             live,
             bridge,
@@ -131,20 +135,20 @@ impl Stage {
         }
     }
 
-    async fn ask(&mut self, channel: Option<&str>, own: (bool, bool)) {
+    pub async fn ask(&mut self, channel: Option<&str>, own: (bool, bool)) {
         let channel = channel.map(number);
         let data = json!({"guild_id": self.world.guild, "channel_id": channel,
             "self_mute": own.0, "self_deaf": own.1});
         self.live.send(json!({"op": 4, "d": data})).await;
     }
 
-    async fn dialed(&mut self) -> Dialed {
+    pub async fn dialed(&mut self) -> Dialed {
         let next = tokio::time::timeout(Duration::from_secs(10), self.bridge.recv()).await;
         next.expect("the server calls the bridge").unwrap()
     }
 
     /// Joins and returns the voice token and the call's connection, past its start.
-    async fn join(&mut self, channel: &str) -> (String, Dialed, Value) {
+    pub async fn join(&mut self, channel: &str) -> (String, Dialed, Value) {
         self.ask(Some(channel), (false, false)).await;
         let state = self.live.next("VOICE_STATE_UPDATE").await;
         assert_eq!(state["channel_id"], json!(number(channel)));
@@ -159,14 +163,13 @@ impl Stage {
         assert_eq!(start["op"], "start");
         assert_eq!(start["token"], server["token"]);
         assert_eq!(start["session"], state["session_id"]);
-        assert_eq!(start["host"], "127.0.0.1");
         assert_eq!(start["livekit_url"], "ws://livekit:7880");
         call.say(json!({"op": "waiting"})).await;
         let token = server["token"].as_str().unwrap().to_owned();
         (token, call, start)
     }
 
-    async fn voice(&self, first: Value) -> Client {
+    pub async fn voice(&self, first: Value) -> Client {
         let address = format!("ws://{}/gateway/voice?v=8", self.addr);
         let (mut socket, _) = connect_async(address).await.unwrap();
         let hello = frame(&mut socket).await.unwrap();
@@ -175,7 +178,7 @@ impl Stage {
         socket
     }
 
-    async fn deny(&self, channel: &str, permission: Permissions) {
+    pub async fn deny(&self, channel: &str, permission: Permissions) {
         let bot = &self.world.bot_uuid;
         let path = format!("/channels/{channel}/overwrites/member/{bot}");
         let body = json!({"allow": 0, "deny": permission.bits()});
@@ -185,7 +188,7 @@ impl Stage {
 }
 
 /// The next frame, or the code the connection was closed with.
-async fn frame(socket: &mut Client) -> Result<Value, u16> {
+pub async fn frame(socket: &mut Client) -> Result<Value, u16> {
     loop {
         let next = tokio::time::timeout(Duration::from_secs(10), socket.next()).await;
         match next.expect("a frame within ten seconds") {
@@ -197,7 +200,7 @@ async fn frame(socket: &mut Client) -> Result<Value, u16> {
     }
 }
 
-fn identify(token: &str) -> Value {
+pub fn identify(token: &str) -> Value {
     json!({"op": 0, "d": {"server_id": "1", "user_id": "1", "session_id": "1", "token": token}})
 }
 

@@ -28,12 +28,18 @@ pub struct RecordingRoomService {
     listing_delay: Arc<Mutex<Duration>>,
     update_delay: Arc<Mutex<Duration>>,
     failing_removals: Arc<AtomicBool>,
+    failing_updates: Arc<AtomicBool>,
 }
 
 impl RecordingRoomService {
     /// Makes every `RemoveParticipant` answer a server error until turned off.
     pub fn fail_removals(&self, failing: bool) {
         self.failing_removals.store(failing, Ordering::SeqCst);
+    }
+
+    /// Makes every `UpdateParticipant` answer a server error until turned off.
+    pub fn fail_updates(&self, failing: bool) {
+        self.failing_updates.store(failing, Ordering::SeqCst);
     }
 
     /// Makes these users the room's participants, each with a session id derived from its user id.
@@ -156,6 +162,9 @@ async fn update_participant(
     recorder.updates.lock().unwrap().push(body);
     let delay = *recorder.update_delay.lock().unwrap();
     tokio::time::sleep(delay).await;
+    if recorder.failing_updates.load(Ordering::SeqCst) {
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    }
     StatusCode::OK
 }
 
