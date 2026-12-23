@@ -53,6 +53,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'file_missing' ||
   'emoji_left_out' ||
   'no_room' ||
+  'private_threads_left_out' ||
   'count' => ReportGroup.missing,
   'thread_hidden' || 'thread_unplaced' => ReportGroup.unseen,
   'history_hidden' => ReportGroup.hidden,
@@ -61,7 +62,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'rule_rights' ||
   'managed_role' ||
   'age_restricted' ||
-  'private_thread' => ReportGroup.rights,
+  'thread_members' => ReportGroup.rights,
   'everyone_held_back' || 'everyone_kept' => ReportGroup.everyone,
   'closed_on_discord' => ReportGroup.closed,
   'many_gone' || 'channel_gone' => ReportGroup.gone,

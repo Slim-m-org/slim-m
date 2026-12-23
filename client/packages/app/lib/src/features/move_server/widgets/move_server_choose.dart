@@ -125,7 +125,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
               const _Counting(),
           ],
         ),
-        _optionsCard(again: again),
+        _optionsCard(list, again: again),
         _startCard(list, again: again),
       ],
     );
@@ -219,7 +219,10 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     return channel.historyHidden ? '$count, not for everyone' : count;
   }
 
-  Widget _optionsCard({required bool again}) => SettingsSectionCard(
+  Widget _optionsCard(
+    List<api.DiscordImportChannel>? list, {
+    required bool again,
+  }) => SettingsSectionCard(
     title: 'What comes with them',
     children: [
       SettingsToggleRow(
@@ -245,9 +248,14 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       SettingsToggleRow(
         label: 'Private threads',
         semanticLabel: 'Copy private threads',
+        description: 'Seen by their members and by whoever manages channels.',
         value: _privateThreads,
         onChanged: (on) => setState(() => _privateThreads = on),
       ),
+      if (list != null && _privateThreads)
+        if (threadsLeftBehind(_chosen(list), widget.import.privateThreadsFit)
+            case (:final words, :final isKnown))
+          SettingsInfoLine(words, warn: isKnown),
       SettingsToggleRow(
         label: 'Rights of everyone',
         semanticLabel: 'Copy the rights of everyone',
@@ -293,6 +301,13 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                   : _forecast(_chosen(list), again: again),
               style: AppText.ui.copyWith(color: tokens.textPrimary),
             ),
+            if (again)
+              Text(
+                'Names, topics, the order of channels, permissions, roles and '
+                'removed pins stay as they are here, because you may have '
+                'changed them.',
+                style: AppText.caption.copyWith(color: tokens.textSecondary),
+              ),
             Wrap(
               spacing: AppSpacing.s8,
               runSpacing: AppSpacing.s8,

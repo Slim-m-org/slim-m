@@ -81,6 +81,7 @@ Map<String, dynamic> removalJson({int? finishedAt}) => {
 
 class MoveWorld {
   Map<String, dynamic>? import;
+  List<Map<String, dynamic>> channels = channelsJson;
   Map<String, dynamic>? removal;
 
   /// What of Discord is here, whatever the newest import is about.
@@ -126,7 +127,7 @@ class MoveWorld {
       });
     }
     if (call == 'GET /discord-import/channels') {
-      return jsonHttpResponse(channelsJson);
+      return jsonHttpResponse(channels);
     }
     if (request.method == 'GET') return jsonHttpResponse(const <Object>[]);
     writes.add((

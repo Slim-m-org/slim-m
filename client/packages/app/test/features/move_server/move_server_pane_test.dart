@@ -218,6 +218,7 @@ void main() {
         ..copied = copiedJson(),
     );
     expect(find.textContaining('about 8 minutes'), findsOneWidget);
+    expect(find.textContaining('Names, topics'), findsOneWidget);
     await tester.tap(find.text('Advanced'));
     await settle(tester);
     expect(find.text('Read everything again'), findsNothing);
@@ -229,6 +230,44 @@ void main() {
     await tester.tap(find.text('Start copying'));
     await settle(tester);
     expect(world.writes.single.$2['options'], containsPair('check', 'quick'));
+  });
+
+  testWidgets('says when private threads stay on Discord', (tester) async {
+    await pumpMoveServer(tester, (world) {
+      world
+        ..import = importJson('ready', {'private_threads_fit': 4000})
+        ..channels = [
+          {...channelsJson[0], 'private_threads': 6000},
+          {...channelsJson[1], 'private_threads': 200},
+          channelsJson[2],
+        ];
+    });
+    expect(
+      find.textContaining('have 6,200 private threads and 4,000 fit'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('move-server-channels')));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Copy general'));
+    await settle(tester);
+    expect(find.textContaining('private threads and'), findsNothing);
+    expect(find.textContaining('at most'), findsNothing);
+  });
+
+  testWidgets('names the limit when Discord did not count the threads', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) =>
+          world.import = importJson('ready', {'private_threads_fit': 3990}),
+    );
+    final limit = find.textContaining('at most 3,990 private threads');
+    expect(limit, findsOneWidget);
+    expect(find.textContaining('Names, topics'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Copy private threads'));
+    await settle(tester);
+    expect(limit, findsNothing);
   });
 
   testWidgets('a first copy does not offer that', (tester) async {

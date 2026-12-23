@@ -34,6 +34,34 @@ int? estimatedSeconds(Iterable<DiscordImportChannel> chosen) {
   return (counts.reduce(math.max) / _messagesPerSecond).ceil();
 }
 
+/// Which private threads of [chosen] stay on Discord when only [fit] fit; null
+/// when all of them come along.
+({String words, bool isKnown})? threadsLeftBehind(
+  Iterable<DiscordImportChannel> chosen,
+  int? fit,
+) {
+  final all = chosen.fold(0, (sum, c) => sum + (c.privateThreads ?? 0));
+  if (fit != null && all > fit) {
+    return (
+      words:
+          'These channels have ${formatCount(all)} private threads and '
+          '${formatCount(fit)} fit. The ones that rested longest stay on '
+          'Discord. The report names the channels.',
+      isKnown: true,
+    );
+  }
+  final uncounted = chosen.any(
+    (c) => c.kind == 'text' && c.privateThreads == null,
+  );
+  if (fit != null && !uncounted) return null;
+  return (
+    words:
+        'A Space takes at most ${formatCount(fit ?? 4000)} private threads. '
+        'The report names what stays on Discord.',
+    isKnown: false,
+  );
+}
+
 /// How much is copied, at most 1 because Discord's own count is not exact.
 double copiedShare(DiscordImportProgress progress) =>
     _share(progress.messages, progress.messagesExpected);
