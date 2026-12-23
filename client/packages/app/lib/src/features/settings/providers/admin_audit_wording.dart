@@ -27,9 +27,9 @@ class AuditNames {
   /// The newest name the loaded log recorded for each target id.
   final Map<String, String> logged;
 
-  /// These names, plus what [changes] themselves recorded.
+  /// These names, plus what [changes] themselves recorded or came with.
   AuditNames withLogged(List<api.AdminChange> changes) => AuditNames(
-    roles: roles,
+    roles: {for (final c in changes) ...c.roleNames, ...roles},
     channels: channels,
     categories: categories,
     emoji: emoji,
@@ -48,6 +48,19 @@ class AuditNames {
     }
     return names;
   }
+}
+
+/// The one thing a run of changes is about, for a line that cannot repeat one sentence.
+String auditSubject(api.AdminChange change, AuditNames names) {
+  final describer = _Describer(change, names);
+  return switch (change.action.split('.').first) {
+    'channel' => describer._channel(),
+    'category' => describer._category(),
+    'role' => describer._role(),
+    'module' => describer._module(),
+    'bot' => describer._user(),
+    _ => 'one thing',
+  };
 }
 
 /// "renamed role Moderators", "deleted channel #general": the sentence that
@@ -175,7 +188,15 @@ class _Describer {
     return said == null ? plain : '$plain: $said';
   }
 
-  String sentence() => switch (change.action) {
+  String sentence() {
+    if (!change.overwritesWithheld) return _sentence();
+    final where = change.action.startsWith('channel.')
+        ? _channel()
+        : _category();
+    return 'changed permissions in $where';
+  }
+
+  String _sentence() => switch (change.action) {
     'space.update' => _changed('space settings'),
     'space.join_gate' => 'changed who can join',
     'space.analytics' => 'changed usage analytics',

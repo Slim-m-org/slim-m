@@ -40,7 +40,9 @@ List<AuditChoice> auditActorChoices(
   List<api.AdminChange> changes,
   AuditNames names,
 ) {
-  final people = {for (final m in members) m.id: m.displayName};
+  final people = {
+    for (final m in members) m.id: names.users[m.id] ?? m.displayName,
+  };
   for (final change in changes) {
     final id = change.actorId;
     final name = id == null ? null : names.users[id];
@@ -66,7 +68,8 @@ List<AuditChoice> auditTargetChoices(
     ..._sorted(names.roles, (n) => 'Role $n'),
     ..._sorted({for (final id in modules) id: id}, (n) => 'Module $n'),
     ..._sorted({
-      for (final m in ref.watch(auditPeopleProvider)) m.id: m.displayName,
+      for (final m in ref.watch(auditPeopleProvider))
+        m.id: names.users[m.id] ?? m.displayName,
     }, (n) => 'Member $n'),
   ];
 }

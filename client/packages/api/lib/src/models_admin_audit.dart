@@ -11,6 +11,7 @@ class AdminChange {
     required this.targetId,
     required this.detail,
     required this.createdAt,
+    this.roleNames = const {},
   });
 
   final int id;
@@ -25,6 +26,9 @@ class AdminChange {
   final Map<String, dynamic> detail;
   final int createdAt;
 
+  /// What the roles this row mentions are called now.
+  final Map<String, String> roleNames;
+
   factory AdminChange.fromJson(Map<String, dynamic> json) => AdminChange(
         id: json['id'] as int,
         actorId: json['actor_id'] as String?,
@@ -32,7 +36,16 @@ class AdminChange {
         targetId: json['target_id'] as String?,
         detail: (json['detail'] as Map<String, dynamic>?) ?? const {},
         createdAt: json['created_at'] as int,
+        roleNames: {
+          for (final e
+              in ((json['role_names'] as Map<String, dynamic>?) ?? const {})
+                  .entries)
+            e.key: e.value as String,
+        },
       );
+
+  /// Set where the reader may not be told whose override changed, or how.
+  bool get overwritesWithheld => detail['overwrites_withheld'] == true;
 
   /// Names of the request fields the change set, empty when none were logged.
   List<String> get fields => [

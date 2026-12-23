@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../providers/admin_audit_filter.dart';
 import '../settings_choice_picker.dart';
 import '../settings_select_row.dart';
 import 'audit_log_filter_pickers.dart';
@@ -20,7 +19,7 @@ class AuditLogFilterSheet extends StatefulWidget {
 
   /// Read inside the sheet's own build, so a pick shows at once.
   final List<AuditPicker> Function(WidgetRef ref) pickers;
-  final ValueChanged<AuditFilter> onChanged;
+  final void Function(AuditPicker picker, String value) onChanged;
 
   @override
   State<AuditLogFilterSheet> createState() => _AuditLogFilterSheetState();
@@ -60,7 +59,7 @@ class _AuditLogFilterSheetState extends State<AuditLogFilterSheet> {
                   picker: picker,
                   onPick: (value) {
                     setState(() => _open = null);
-                    widget.onChanged(picker.apply(value));
+                    widget.onChanged(picker, value);
                   },
                 ),
               ),

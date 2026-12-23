@@ -1666,6 +1666,7 @@
 "test/features/settings/attachment_limit_section_test.dart": 2.2,
 "test/features/settings/audit_log_filters_test.dart": 4.0,
 "test/features/settings/audit_log_pane_test.dart": 2.9,
+"test/features/settings/audit_log_reading_test.dart": 4.0,
 "test/features/settings/auto_update_preference_test.dart": 1.3,
 "test/features/settings/avatar_settings_section_picker_test.dart": 2.5,
 "test/features/settings/bot_look_sheet_test.dart": 4.0,
