@@ -73,57 +73,8 @@ impl Store {
         result: &RunResult,
         timing: impl Into<RunTiming>,
     ) -> anyhow::Result<()> {
-        let RunTiming {
-            at,
-            duration_ms,
-            fuel_used,
-        } = timing.into();
-        let max_fuel = fuel_used.unwrap_or(0);
-        let (failed, error) = match result {
-            RunResult::Ok => (0_i64, None),
-            RunResult::Failed(text) => (
-                1,
-                Some(text.chars().take(MAX_ERROR_CHARS).collect::<String>()),
-            ),
-        };
-        let ok_at = (failed == 0).then_some(at);
-        let error_at = (failed == 1).then_some(at);
-        let failing_since = (failed == 1).then_some(at);
-        sqlx::query!(
-            "INSERT INTO module_run_stats
-                 (module_id, command, run_count, failure_count, last_run_at, last_ok_at,
-                  failing_since, last_error, last_error_at, last_duration_ms, max_duration_ms,
-                  last_fuel_used, max_fuel_used)
-             VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (module_id, command) DO UPDATE SET
-                 run_count = run_count + 1,
-                 failure_count = failure_count + excluded.failure_count,
-                 last_run_at = excluded.last_run_at,
-                 last_ok_at = COALESCE(excluded.last_ok_at, last_ok_at),
-                 failing_since = CASE WHEN excluded.failure_count = 0 THEN NULL
-                                      ELSE COALESCE(failing_since, excluded.failing_since) END,
-                 last_error = CASE WHEN excluded.failure_count = 0 THEN last_error ELSE excluded.last_error END,
-                 last_error_at = COALESCE(excluded.last_error_at, last_error_at),
-                 last_duration_ms = excluded.last_duration_ms,
-                 max_duration_ms = MAX(max_duration_ms, excluded.max_duration_ms),
-                 last_fuel_used = excluded.last_fuel_used,
-                 max_fuel_used = MAX(max_fuel_used, excluded.max_fuel_used)",
-            module_id,
-            command,
-            failed,
-            at,
-            ok_at,
-            failing_since,
-            error,
-            error_at,
-            duration_ms,
-            duration_ms,
-            fuel_used,
-            max_fuel
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        let mut conn = self.pool.acquire().await?;
+        record_run_in(&mut conn, (module_id, command), result, timing.into()).await
     }
 
     /// Every module's recorded commands, grouped by module id.
@@ -216,4 +167,64 @@ impl Store {
         tx.commit().await?;
         Ok(Some(removed + saves + kept))
     }
+}
+
+/// [`Store::record_module_run`] on a connection the caller holds.
+pub(super) async fn record_run_in(
+    conn: &mut sqlx::SqliteConnection,
+    (module_id, command): (&str, &str),
+    result: &RunResult,
+    timing: RunTiming,
+) -> anyhow::Result<()> {
+    let RunTiming {
+        at,
+        duration_ms,
+        fuel_used,
+    } = timing;
+    let max_fuel = fuel_used.unwrap_or(0);
+    let (failed, error) = match result {
+        RunResult::Ok => (0_i64, None),
+        RunResult::Failed(text) => (
+            1,
+            Some(text.chars().take(MAX_ERROR_CHARS).collect::<String>()),
+        ),
+    };
+    let ok_at = (failed == 0).then_some(at);
+    let error_at = (failed == 1).then_some(at);
+    let failing_since = (failed == 1).then_some(at);
+    sqlx::query!(
+        "INSERT INTO module_run_stats
+                 (module_id, command, run_count, failure_count, last_run_at, last_ok_at,
+                  failing_since, last_error, last_error_at, last_duration_ms, max_duration_ms,
+                  last_fuel_used, max_fuel_used)
+             VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (module_id, command) DO UPDATE SET
+                 run_count = run_count + 1,
+                 failure_count = failure_count + excluded.failure_count,
+                 last_run_at = excluded.last_run_at,
+                 last_ok_at = COALESCE(excluded.last_ok_at, last_ok_at),
+                 failing_since = CASE WHEN excluded.failure_count = 0 THEN NULL
+                                      ELSE COALESCE(failing_since, excluded.failing_since) END,
+                 last_error = CASE WHEN excluded.failure_count = 0 THEN last_error ELSE excluded.last_error END,
+                 last_error_at = COALESCE(excluded.last_error_at, last_error_at),
+                 last_duration_ms = excluded.last_duration_ms,
+                 max_duration_ms = MAX(max_duration_ms, excluded.max_duration_ms),
+                 last_fuel_used = excluded.last_fuel_used,
+                 max_fuel_used = MAX(max_fuel_used, excluded.max_fuel_used)",
+        module_id,
+        command,
+        failed,
+        at,
+        ok_at,
+        failing_since,
+        error,
+        error_at,
+        duration_ms,
+        duration_ms,
+        fuel_used,
+        max_fuel
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }

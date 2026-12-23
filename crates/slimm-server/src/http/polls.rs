@@ -286,7 +286,13 @@ async fn create(
         true => Vec::new(),
         false => poll_fields(&mut question, &mut options),
     };
-    let intercepted = guard_write(&state, &draft, &mut fields).await?;
+    let intercepted = guard_write(
+        &state,
+        &draft,
+        &mut fields,
+        super::write_refusal::require(&state, ctx.user_id, channel_id, needed),
+    )
+    .await?;
     let content = intercepted.text(content);
     let sent = match state
         .store

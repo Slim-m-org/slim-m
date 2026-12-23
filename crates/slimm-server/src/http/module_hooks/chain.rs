@@ -2,13 +2,10 @@
 //! The interceptor chain on a message before it is stored: reject, then
 //! annotate, then rewrite, each phase ordered by the admin's priority.
 
-use std::sync::Arc;
-
 use serde_json::{Map, Value, json};
 
-use super::budget::Budget;
 use super::registry::{Entry, Snapshot};
-use super::runner::{Verdict, run};
+use super::round::{Round, Verdict};
 use super::short;
 use crate::http::AppState;
 use crate::http::dock::PHASES;
@@ -81,18 +78,6 @@ impl Intercepted {
     }
 }
 
-/// Runs the chain for `draft`. An error refuses the message and says why.
-pub(crate) async fn intercept(
-    state: &AppState,
-    draft: &Draft<'_>,
-) -> Result<Intercepted, ApiError> {
-    let (Some(content), Some(pass)) = (draft.content, Pass::open(state, draft, 1).await) else {
-        return Ok(Intercepted::default());
-    };
-    let carries_more = draft.carries_more;
-    pass.run(content, Target::Content { carries_more }).await
-}
-
 /// What one run of the chain reads as `content`.
 #[derive(Clone, Copy)]
 pub(super) enum Target {
@@ -102,42 +87,36 @@ pub(super) enum Target {
     Field { max_chars: usize },
 }
 
-/// One message on its way through the chain: the hooks read once, one budget for all its text.
-pub(super) struct Pass<'a> {
-    state: &'a AppState,
-    snapshot: Arc<Snapshot>,
+/// One message on its way through the chain, its runs charged to `round`.
+pub(super) struct Pass<'a, 'r> {
+    round: &'a mut Round<'r>,
+    snapshot: &'a Snapshot,
     draft: &'a Draft<'a>,
     is_bot: bool,
-    budget: Budget,
 }
 
-impl<'a> Pass<'a> {
-    /// A pass for a message carrying `texts` pieces of text; `None` when no hook is installed.
+impl<'a, 'r> Pass<'a, 'r> {
     pub(super) async fn open(
-        state: &'a AppState,
+        round: &'a mut Round<'r>,
+        snapshot: &'a Snapshot,
         draft: &'a Draft<'a>,
-        texts: usize,
-    ) -> Option<Pass<'a>> {
-        let snapshot = state.dock.hooks().active(&state.store).await?;
-        let hooks = snapshot.interceptors.iter().filter(|e| applies(e, draft));
-        let budget = Budget::for_runs(hooks.count().saturating_mul(texts));
+    ) -> Pass<'a, 'r> {
         let is_bot = reads_bot(&snapshot.interceptors, draft.point)
-            && state.store.is_bot(draft.actor).await.unwrap_or(false);
-        Some(Pass {
-            state,
+            && round.state.store.is_bot(draft.actor).await.unwrap_or(false);
+        Pass {
+            round,
             snapshot,
             draft,
             is_bot,
-            budget,
-        })
+        }
     }
 
     pub(super) async fn run(
-        &self,
+        &mut self,
         original: &str,
         target: Target,
     ) -> Result<Intercepted, ApiError> {
-        let (state, draft) = (self.state, self.draft);
+        let draft = self.draft;
         let mut out = Intercepted::default();
         let mut text = original.to_owned();
         let phases = PHASES
@@ -151,8 +130,7 @@ impl<'a> Pass<'a> {
                 .filter(|e| applies(e, draft) && e.decl.phase == phase);
             for entry in stage {
                 let sent = input((draft, self.is_bot), &entry.decl, &text, &out.annotations);
-                let call = (COMMAND, draft.actor, sent.as_str());
-                let verdict = run(state, entry, call, &self.budget).await;
+                let verdict = self.round.run(entry, (COMMAND, &sent)).await;
                 match verdict_step(verdict, phase, target) {
                     Ok(Step::Allow) => {}
                     Ok(Step::Reject(reason)) => return Err(rejection(entry, &reason)),
@@ -177,6 +155,17 @@ impl<'a> Pass<'a> {
         }
         Ok(out)
     }
+}
+
+/// The module of each interceptor that runs for `draft`, one item per run on one text.
+pub(super) fn hooked<'s>(
+    snapshot: &'s Snapshot,
+    draft: &Draft<'_>,
+) -> impl Iterator<Item = &'s str> {
+    let entries = snapshot.interceptors.iter();
+    entries
+        .filter(|e| applies(e, draft))
+        .map(|e| e.module.id.as_str())
 }
 
 /// Whether `entry` runs for `draft`: it hooks this point, and the message is not its own module's.

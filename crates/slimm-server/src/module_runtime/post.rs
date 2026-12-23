@@ -4,6 +4,8 @@
 //! [`MessagePoster`] built per run around the invoking user, so the module can
 //! neither name nor spoof who it posts as.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::json;
 
@@ -19,9 +21,15 @@ pub struct PostRefused(pub &'static str);
 /// Posts on behalf of the user who invoked the module, after the host's own
 /// permission, rate and content checks. Returns the new message id. The
 /// poster is bound to one channel; `channel_id` is only ever checked against
-/// it, never used to pick a destination.
+/// it, never used to pick a destination. Nothing may be posted once `remaining`, what is left of
+/// the run, has passed: the module is no longer there to be told.
 pub trait MessagePoster: Send + Sync {
-    fn post(&self, channel_id: Option<&str>, content: &str) -> Result<String, PostRefused>;
+    fn post(
+        &self,
+        channel_id: Option<&str>,
+        content: &str,
+        remaining: Duration,
+    ) -> Result<String, PostRefused>;
 }
 
 #[derive(Deserialize)]
@@ -33,8 +41,12 @@ struct PostRequest {
 }
 
 /// Dispatches one `message.post` request, returning the UTF-8 JSON response.
-/// `posts_remaining` is this run's budget, spent per attempt.
-pub fn handle(poster: &dyn MessagePoster, posts_remaining: &mut u32, request: &[u8]) -> Vec<u8> {
+/// `posts_remaining` is this run's budget, spent per attempt; `remaining` is its time.
+pub fn handle(
+    poster: &dyn MessagePoster,
+    posts_remaining: &mut u32,
+    (request, remaining): (&[u8], Duration),
+) -> Vec<u8> {
     if *posts_remaining == 0 {
         return refusal("message.post budget for this run is exhausted");
     }
@@ -45,7 +57,7 @@ pub fn handle(poster: &dyn MessagePoster, posts_remaining: &mut u32, request: &[
     let Some(content) = req.content else {
         return refusal("message.post needs content");
     };
-    match poster.post(req.channel_id.as_deref(), &content) {
+    match poster.post(req.channel_id.as_deref(), &content, remaining) {
         Ok(message_id) => serde_json::to_vec(&json!({ "ok": true, "message_id": message_id }))
             .unwrap_or_else(|_| br#"{"ok":true}"#.to_vec()),
         Err(PostRefused(reason)) => refusal(reason),
@@ -61,10 +73,12 @@ fn refusal(message: &str) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    const PLENTY: Duration = Duration::from_secs(1);
+
     struct Fixed(Result<String, &'static str>);
 
     impl MessagePoster for Fixed {
-        fn post(&self, _: Option<&str>, _: &str) -> Result<String, PostRefused> {
+        fn post(&self, _: Option<&str>, _: &str, _: Duration) -> Result<String, PostRefused> {
             self.0.clone().map_err(PostRefused)
         }
     }
@@ -79,7 +93,7 @@ mod tests {
         let out = text(handle(
             &Fixed(Ok("id-1".into())),
             &mut left,
-            br#"{"channel_id":"c","content":"hi"}"#,
+            (br#"{"channel_id":"c","content":"hi"}"#, PLENTY),
         ));
         assert!(out.contains(r#""message_id":"id-1""#), "{out}");
     }
@@ -90,7 +104,7 @@ mod tests {
         let out = text(handle(
             &Fixed(Err("nope")),
             &mut left,
-            br#"{"channel_id":"c","content":"hi"}"#,
+            (br#"{"channel_id":"c","content":"hi"}"#, PLENTY),
         ));
         assert!(
             out.contains(r#""ok":false"#) && out.contains("nope"),
@@ -102,8 +116,8 @@ mod tests {
     fn the_per_run_budget_is_spent_even_by_a_malformed_request() {
         let poster = Fixed(Ok("id".into()));
         let mut left = 1;
-        assert!(text(handle(&poster, &mut left, b"junk")).contains("malformed"));
-        assert!(text(handle(&poster, &mut left, b"{}")).contains("budget"));
+        assert!(text(handle(&poster, &mut left, (b"junk", PLENTY))).contains("malformed"));
+        assert!(text(handle(&poster, &mut left, (b"{}", PLENTY))).contains("budget"));
     }
 
     #[test]
@@ -112,7 +126,7 @@ mod tests {
         let out = text(handle(
             &Fixed(Ok("id".into())),
             &mut left,
-            br#"{"channel_id":"c"}"#,
+            (br#"{"channel_id":"c"}"#, PLENTY),
         ));
         assert!(out.contains("needs content"), "{out}");
     }

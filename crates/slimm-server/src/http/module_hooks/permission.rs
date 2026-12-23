@@ -5,8 +5,8 @@
 
 use serde_json::{Value, json};
 
-use super::budget::Budget;
-use super::runner::{Verdict, run};
+use super::registry::{Entry, Snapshot};
+use super::round::{Round, Verdict};
 use super::short;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -45,20 +45,32 @@ pub(crate) async fn check_permission(
     let Some(snapshot) = state.dock.hooks().active(&state.store).await else {
         return Ok(());
     };
-    let hooked = || {
-        snapshot
-            .permissions
-            .iter()
-            .filter(|e| e.decl.hook == action.name())
-    };
-    let budget = Budget::for_runs(hooked().count());
-    let joined = match hooked().any(|e| e.decl.reads.iter().any(|r| r == "member_joined_ms")) {
-        true => member_joined_ms(state, member).await,
+    let runs = hooked(&snapshot, action).map(|e| (e.module.id.as_str(), 1));
+    let mut round = Round::open(state, member, runs);
+    ask(&mut round, &snapshot, member, (action, channel)).await
+}
+
+/// The hooks that stand in front of `action`.
+pub(super) fn hooked(snapshot: &Snapshot, action: Action) -> impl Iterator<Item = &Entry> {
+    let entries = snapshot.permissions.iter();
+    entries.filter(move |e| e.decl.hook == action.name())
+}
+
+/// [`check_permission`] as part of a larger `round`.
+pub(super) async fn ask(
+    round: &mut Round<'_>,
+    snapshot: &Snapshot,
+    member: UserId,
+    (action, channel): (Action, Option<ChannelId>),
+) -> Result<(), ApiError> {
+    let wants_age = |e: &Entry| e.decl.reads.iter().any(|r| r == "member_joined_ms");
+    let joined = match hooked(snapshot, action).any(wants_age) {
+        true => member_joined_ms(round.state, member).await,
         false => None,
     };
-    for entry in hooked() {
+    for entry in hooked(snapshot, action) {
         let sent = input(action, channel, joined, &entry.decl.reads);
-        let verdict = run(state, entry, (COMMAND, member, &sent), &budget).await;
+        let verdict = round.run(entry, (COMMAND, &sent)).await;
         match denial(verdict) {
             Ok(None) => {}
             Ok(Some(reason)) => {

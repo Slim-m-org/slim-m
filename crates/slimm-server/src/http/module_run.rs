@@ -5,7 +5,6 @@
 //! (`super::module_schedule`).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use rand_core::{OsRng, RngCore};
@@ -107,8 +106,8 @@ pub(crate) enum RunKind {
     /// A slot fill: its own lane, `ok:false` counts as failed in the stats,
     /// but a member viewing profiles can never trip the breaker.
     Slot,
-    /// A hook on a member's action; it draws on its own lane, is held to a short budget,
-    /// and counts toward the circuit breaker like a background run.
+    /// A hook on a member's action, run by [`run_hook`]: its own lane, a short budget, and its
+    /// message records how it went.
     Hook,
     /// A participant's input to a shared room (decision 0131): the member's own lane, and a
     /// failure or a reply outside `room/1` counts toward the circuit breaker.
@@ -122,17 +121,26 @@ pub(crate) struct RunRequest<'a> {
     pub(crate) input: &'a str,
     pub(crate) kind: RunKind,
     pub(crate) context: RunContext,
-    /// Set for a hook run: where its stats are kept and whether a refusal stands in for a failure.
-    pub(crate) hook: Option<HookRun<'a>>,
 }
 
-/// What the host knows about the hook a run belongs to.
-#[derive(Clone, Copy)]
-pub(crate) struct HookRun<'a> {
-    pub(crate) stats_key: &'a str,
-    pub(crate) fail_closed: bool,
-    /// Where the fuel it burned is added, for the budget of the whole message.
-    pub(crate) spent: &'a AtomicU64,
+/// Runs one hook for `caller` with no host calls, and returns the fuel it burned when that could be
+/// read. It records nothing: the message waits for this answer, not for a write; see `module_hooks`.
+pub(super) async fn run_hook(
+    state: &AppState,
+    module: &InstalledModule,
+    (caller, command, input): (UserId, &str, &str),
+) -> (Result<CommandOutcome, ApiError>, Option<u64>) {
+    if let Err(err) = super::module_compat::require_compatible(module) {
+        return (Err(err), None);
+    }
+    let request = RunRequest {
+        caller,
+        command,
+        input,
+        kind: RunKind::Hook,
+        context: RunContext::default(),
+    };
+    run_checked(state, module, &request, CapabilitySurface::Disabled).await
 }
 
 /// Runs an already-gated command on `module`, with `surface` as its
@@ -147,9 +155,6 @@ pub(crate) async fn run_installed(
     super::module_compat::require_compatible(module)?;
     let started = Instant::now();
     let (ran, fuel_used) = run_checked(state, module, request, surface).await;
-    if let (Some(hook), Some(fuel)) = (request.hook, fuel_used) {
-        hook.spent.fetch_add(fuel, Ordering::Relaxed);
-    }
     let ran = if request.kind == RunKind::Room {
         ran.map(super::module_rooms::held_to_contract)
     } else {
@@ -164,19 +169,17 @@ pub(crate) async fn run_installed(
     }
     let result = match &ran {
         Ok(outcome) if outcome.host_failed || (!outcome.ok && request.kind != RunKind::Command) => {
-            RunResult::Failed(failure_text(request.kind, outcome))
+            RunResult::Failed(outcome.payload.clone())
         }
         Ok(_) => RunResult::Ok,
-        Err(_) => {
-            RunResult::Failed("the module could not be started; reinstall it from the Dock".into())
-        }
+        Err(_) => RunResult::Failed(NOT_STARTED.into()),
     };
     let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     if let Err(err) = state
         .store
         .record_module_run(
             &module.id,
-            request.hook.map_or(request.command, |h| h.stats_key),
+            request.command,
             &result,
             RunTiming {
                 at: now_ms(),
@@ -188,30 +191,14 @@ pub(crate) async fn run_installed(
     {
         tracing::warn!(%err, module = %module.id, "could not record a module run");
     }
-    if matches!(
-        request.kind,
-        RunKind::Background | RunKind::Hook | RunKind::Room
-    ) {
-        let keep_on = request.hook.is_some_and(|h| h.fail_closed);
-        let outcome = ran.as_ref().ok();
-        super::module_breaker::note_background_run(
-            state,
-            module,
-            (request.kind, &result),
-            (outcome, keep_on),
-        )
-        .await;
+    if matches!(request.kind, RunKind::Background | RunKind::Room) {
+        super::module_breaker::note_background_run(state, module, &result, ran.as_ref().ok()).await;
     }
     ran
 }
 
-/// What is stored for a failed run; a hook sees every member's text, so it never keeps the module's own words.
-fn failure_text(kind: RunKind, outcome: &CommandOutcome) -> String {
-    if kind == RunKind::Hook {
-        return super::module_hooks::failure_category(outcome).to_owned();
-    }
-    outcome.payload.clone()
-}
+/// What is stored for a run that never began.
+pub(super) const NOT_STARTED: &str = "the module could not be started; reinstall it from the Dock";
 
 /// The run and the fuel it burned, when that could be read.
 async fn run_checked(
@@ -324,7 +311,7 @@ fn lane_for(request: &RunRequest<'_>) -> RunLane {
         RunKind::Command | RunKind::Room => RunLane::MemberOf(request.caller),
         RunKind::Background => RunLane::Background,
         RunKind::Slot => RunLane::Slot,
-        RunKind::Hook => RunLane::Hook,
+        RunKind::Hook => RunLane::HookOf(request.caller),
     }
 }
 
@@ -362,7 +349,6 @@ mod tests {
             command: "run",
             input: "",
             kind,
-            hook: None,
             context: RunContext::default(),
         })
     }
@@ -373,7 +359,7 @@ mod tests {
         assert_eq!(lane(RunKind::Command, member), RunLane::MemberOf(member));
         assert_eq!(lane(RunKind::Background, member), RunLane::Background);
         assert_eq!(lane(RunKind::Slot, member), RunLane::Slot);
-        assert_eq!(lane(RunKind::Hook, member), RunLane::Hook);
+        assert_eq!(lane(RunKind::Hook, member), RunLane::HookOf(member));
         assert_eq!(lane(RunKind::Room, member), RunLane::MemberOf(member));
     }
 }

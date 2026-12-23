@@ -136,7 +136,12 @@ struct SlowCountingPoster {
 }
 
 impl super::MessagePoster for SlowCountingPoster {
-    fn post(&self, _channel: Option<&str>, _content: &str) -> Result<String, super::PostRefused> {
+    fn post(
+        &self,
+        _channel: Option<&str>,
+        _content: &str,
+        _remaining: std::time::Duration,
+    ) -> Result<String, super::PostRefused> {
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         std::thread::sleep(self.delay);
         Ok("posted".to_owned())

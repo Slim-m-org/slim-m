@@ -77,51 +77,14 @@ impl Store {
 
     /// A background run succeeded: the failure streak ends.
     pub async fn record_module_background_ok(&self, module_id: &str) -> anyhow::Result<()> {
-        sqlx::query!(
-            "UPDATE module_health SET consecutive_failures = 0
-             WHERE module_id = ? AND consecutive_failures > 0",
-            module_id
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    /// A fail-closed hook run succeeded: its own streak ends, the breaker's is untouched.
-    pub async fn record_module_hook_ok(&self, module_id: &str) -> anyhow::Result<()> {
-        sqlx::query!(
-            "UPDATE module_health SET hook_failures = 0 WHERE module_id = ? AND hook_failures > 0",
-            module_id
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    /// A fail-closed hook run failed; returns its streak, which never counts toward turning the module off.
-    pub async fn record_module_hook_failure(&self, module_id: &str) -> anyhow::Result<i64> {
-        let streak = sqlx::query_scalar!(
-            r#"INSERT INTO module_health (module_id, hook_failures) VALUES (?, 1)
-               ON CONFLICT (module_id) DO UPDATE SET hook_failures = hook_failures + 1
-               RETURNING hook_failures AS "streak!: i64""#,
-            module_id
-        )
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(streak)
+        let mut conn = self.pool.acquire().await?;
+        background_ok_in(&mut conn, module_id).await
     }
 
     /// A background run failed; returns the streak including this failure.
     pub async fn record_module_background_failure(&self, module_id: &str) -> anyhow::Result<i64> {
-        let streak = sqlx::query_scalar!(
-            r#"INSERT INTO module_health (module_id, consecutive_failures) VALUES (?, 1)
-               ON CONFLICT (module_id) DO UPDATE SET consecutive_failures = consecutive_failures + 1
-               RETURNING consecutive_failures AS "streak!: i64""#,
-            module_id
-        )
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(streak)
+        let mut conn = self.pool.acquire().await?;
+        background_failure_in(&mut conn, module_id).await
     }
 
     /// Disables the module and stores why, once. `false` if it was already disabled.
@@ -223,4 +186,35 @@ pub(super) async fn disable_for_failures_in(
         .await?;
     }
     Ok(disabled > 0)
+}
+
+/// [`Store::record_module_background_ok`] on a connection the caller holds.
+pub(super) async fn background_ok_in(
+    conn: &mut sqlx::SqliteConnection,
+    module_id: &str,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE module_health SET consecutive_failures = 0
+             WHERE module_id = ? AND consecutive_failures > 0",
+        module_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// [`Store::record_module_background_failure`] on a connection the caller holds.
+pub(super) async fn background_failure_in(
+    conn: &mut sqlx::SqliteConnection,
+    module_id: &str,
+) -> anyhow::Result<i64> {
+    let streak = sqlx::query_scalar!(
+        r#"INSERT INTO module_health (module_id, consecutive_failures) VALUES (?, 1)
+               ON CONFLICT (module_id) DO UPDATE SET consecutive_failures = consecutive_failures + 1
+               RETURNING consecutive_failures AS "streak!: i64""#,
+        module_id
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(streak)
 }

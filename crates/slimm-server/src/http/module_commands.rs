@@ -42,6 +42,7 @@ use super::dock::validate_module_id;
 use super::error::ApiError;
 use super::extract::{Json, MODULE};
 use super::module_host;
+use super::module_poster;
 use super::module_run::RunContext;
 use super::participant::{Participant, require_participant};
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -267,7 +268,6 @@ async fn execute_gated(
         command,
         input,
         kind: super::module_run::RunKind::Command,
-        hook: None,
         context,
     };
     super::module_run::run_installed(state, &module, &request, surface).await
@@ -400,7 +400,7 @@ async fn post_output(
         ));
     }
     Ok(
-        match module_host::post_command_output(
+        match module_poster::post_command_output(
             state,
             &module,
             (user_id, channel),

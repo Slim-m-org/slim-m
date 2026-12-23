@@ -32,6 +32,8 @@ pub(super) const MAX_SLOT_RUNS: usize = 2;
 /// A slot fill is decoration on a page someone is loading, so it gives up quickly and shows nothing.
 pub(super) const SLOT_QUEUE_WAIT: Duration = Duration::from_secs(2);
 
+/// Hook runs one member's actions may hold at once, so one busy account leaves the others' checks a slot.
+pub(super) const MAX_HOOK_RUNS_PER_MEMBER: usize = 2;
 /// Hook runs (interceptors and permission checks) that may execute at once, in a lane of their own
 /// so a message send never waits behind a command or an event.
 pub(super) const MAX_HOOK_RUNS: usize = 4;
@@ -49,8 +51,9 @@ pub enum RunLane {
     Background,
     /// A slot fill for a member viewing a profile or member list.
     Slot,
-    /// A hook on a member's action: a message interceptor or a permission check.
-    Hook,
+    /// A hook on this member's action, a message interceptor or a permission check; they may hold
+    /// only [`MAX_HOOK_RUNS_PER_MEMBER`] slots.
+    HookOf(UserId),
 }
 
 pub(super) struct RunGate {
@@ -76,7 +79,7 @@ impl RunGate {
     }
 }
 
-/// How many runs each member has in flight on the member lane.
+/// How many runs each member has in flight on one lane.
 pub(super) struct MemberCap {
     limit: usize,
     held: Mutex<HashMap<UserId, Arc<Semaphore>>>,
@@ -141,9 +144,14 @@ pub(super) async fn admit(
 /// A slot on `lane`, however long it takes to be given one within the lane's wait.
 pub(super) async fn acquire(lane: RunLane) -> Result<RunSlot, RunError> {
     static MEMBERS: OnceLock<MemberCap> = OnceLock::new();
+    static HOOKED: OnceLock<MemberCap> = OnceLock::new();
     match lane {
         RunLane::MemberOf(who) => {
             let cap = MEMBERS.get_or_init(|| MemberCap::new(MAX_RUNS_PER_MEMBER));
+            admit(shared(lane), Some((cap, who))).await
+        }
+        RunLane::HookOf(who) => {
+            let cap = HOOKED.get_or_init(|| MemberCap::new(MAX_HOOK_RUNS_PER_MEMBER));
             admit(shared(lane), Some((cap, who))).await
         }
         _ => admit(shared(lane), None).await,
@@ -163,7 +171,7 @@ fn shared(lane: RunLane) -> &'static RunGate {
             BACKGROUND.get_or_init(|| RunGate::new(MAX_BACKGROUND_RUNS, BACKGROUND_QUEUE_WAIT))
         }
         RunLane::Slot => SLOT.get_or_init(|| RunGate::new(MAX_SLOT_RUNS, SLOT_QUEUE_WAIT)),
-        RunLane::Hook => HOOK.get_or_init(|| RunGate::new(MAX_HOOK_RUNS, HOOK_QUEUE_WAIT)),
+        RunLane::HookOf(_) => HOOK.get_or_init(|| RunGate::new(MAX_HOOK_RUNS, HOOK_QUEUE_WAIT)),
     }
 }
 
@@ -204,6 +212,20 @@ mod tests {
 
         drop(first);
         assert!(admit(&gate, Some((&cap, hog))).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn one_senders_hooks_leave_slots_for_another_sender() {
+        let (busy, other) = (UserId::generate(), UserId::generate());
+        let _first = acquire(RunLane::HookOf(busy)).await.unwrap();
+        let _second = acquire(RunLane::HookOf(busy)).await.unwrap();
+        let mut third = Box::pin(acquire(RunLane::HookOf(busy)));
+        let soon = Duration::from_millis(50);
+        assert!(
+            tokio::time::timeout(soon, &mut third).await.is_err(),
+            "a third run waits for the sender's own share"
+        );
+        assert!(acquire(RunLane::HookOf(other)).await.is_ok());
     }
 
     #[tokio::test]

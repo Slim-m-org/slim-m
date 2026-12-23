@@ -128,7 +128,6 @@ async fn deliver(state: &AppState, module: &InstalledModule, job: &Job) {
         command: EVENT_COMMAND,
         input: &job.body,
         kind: RunKind::Background,
-        hook: None,
         context: RunContext::default(),
     };
     let surface = background_surface(state, module, bot);

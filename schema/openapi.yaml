@@ -18568,8 +18568,8 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `push_relay`, `plain_http` or `data_key`. A client shows an unknown kind
-            by its `detail`.
+            `module_breaker`, `module_stalled`, `push_relay`, `plain_http` or `data_key`. A client
+            shows an unknown kind by its `detail`.
         subject:
           type: string
           description: What the kind applies to, such as a module id or sweep name; empty otherwise.

@@ -117,7 +117,9 @@ pub(super) async fn send(
     let intercepted = {
         let mut fields = embeds::text_fields(&mut embeds);
         fields.extend(super::message_components::label_fields(&mut components));
-        guard_write(&state, &draft, &mut fields).await?
+        let still_may =
+            super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed);
+        guard_write(&state, &draft, &mut fields, still_may).await?
     };
     let content = intercepted.text(content);
     let sent = state
