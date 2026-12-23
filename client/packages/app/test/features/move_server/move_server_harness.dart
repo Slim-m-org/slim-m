@@ -12,11 +12,14 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/move_server/screens/move_server_screen.dart';
+import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart'
+    show externalUrlLauncherProvider;
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 const progressJson = {
   'channels': 3,
@@ -93,11 +96,23 @@ class MoveWorld {
   List<Map<String, dynamic>> heldBack = [];
   bool namesShown = true;
 
+  /// What the server says it can do; null answers no version.
+  List<String>? capabilities;
+
+  /// Whether people can link their Discord account.
+  bool links = false;
+
+  /// Copied people nobody has claimed.
+  List<Map<String, dynamic>> people = [];
+
   /// Whether the server has the routes at all.
   bool knows = true;
 
   /// Refuses the next write with this status and sentence.
   (int, String)? refusal;
+
+  /// The pages opened in a browser.
+  final List<Uri> opened = [];
 
   /// Each write's method and path with its body, in order.
   final List<(String, Map<String, dynamic>)> writes = [];
@@ -125,6 +140,22 @@ class MoveWorld {
         'copied': copied,
         'gone': gone,
       });
+    }
+    if (call == 'GET /version' && capabilities != null) {
+      return jsonHttpResponse({
+        'name': 'slim-m',
+        'version': '1',
+        'protocol': 1,
+        'discord_link_enabled': links,
+        'capabilities': capabilities,
+      });
+    }
+    if (call == 'GET /imported-people') {
+      final asked = request.url.queryParameters['q'] ?? '';
+      return jsonHttpResponse([
+        for (final person in people)
+          if ((person['display_name'] as String).contains(asked)) person,
+      ]);
     }
     if (call == 'GET /discord-import/channels') {
       return jsonHttpResponse(channels);
@@ -190,6 +221,13 @@ Future<MoveWorld> pumpMoveServer(
           final client = testApi((request) async => world.answer(request));
           ref.onDispose(client.close);
           return client;
+        }),
+        externalUrlLauncherProvider.overrideWithValue((
+          url, {
+          mode = LaunchMode.platformDefault,
+        }) async {
+          world.opened.add(url);
+          return true;
         }),
       ],
       child: MaterialApp(

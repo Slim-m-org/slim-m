@@ -10,14 +10,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../external_link.dart';
 import '../../../providers/toasts.dart';
 import '../../../widgets/run_guarded.dart';
+import '../../settings/providers/linked_accounts.dart'
+    show externalUrlLauncherProvider;
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
-import '../../settings/widgets/settings_value_row.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
+import 'move_server_token.dart';
 
 const _newCodeWords = 'make a new code';
 const _cancelWords = 'cancel the copy';
@@ -64,9 +67,34 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
     final left = import.codeSecondsLeft ?? 0;
     final works = code != null && left > 0;
     return SettingsSectionCard(
-      title: 'The owner has to agree',
-      description: 'The owner of the Discord server types this command there.',
+      title: 'Two things on Discord',
+      description: 'Both happen in the server you want to move.',
       children: [
+        MoveServerStep(
+          1,
+          title: 'Add ${import.botName} to your server',
+          detail: 'Already there from an earlier copy? Go on with 2.',
+          action: switch (import.inviteUrl) {
+            null => null,
+            final url => AppButton(
+              label: 'Add the bot',
+              semanticLabel: 'Add the bot to your server',
+              icon: AppIcons.externalLink,
+              size: AppButtonSize.sm,
+              onPressed: () => unawaited(
+                openExternalHttpUrl(
+                  url,
+                  launcher: ref.read(externalUrlLauncherProvider),
+                ),
+              ),
+            ),
+          },
+        ),
+        const MoveServerStep(
+          2,
+          title: 'The owner agrees',
+          detail: 'The owner types this command in any channel there.',
+        ),
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
@@ -122,7 +150,6 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
               AppErrorState(message: error, onDismiss: clearActionError),
           ],
         ),
-        SettingsValueRow(label: 'Bot', value: import.botName),
         // Compared letter by letter, so it wraps and is never cut.
         SettingsDetailRow(
           title: 'Address the owner is shown',
@@ -131,9 +158,8 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
         ),
         if (!import.spaceConfirmed)
           const SettingsInfoLine(
-            'Compare this address together. Whoever runs this server can '
-            'settle it with SLIMM_DISCORD_REDIRECT_URI.',
-            warn: true,
+            'It is the address you opened slim-m with. If Discord shows the '
+            'owner another one, stop.',
           ),
       ],
     );

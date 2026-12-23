@@ -61,6 +61,63 @@ void main() {
     expect(find.text('Copy again'), findsOneWidget);
   });
 
+  testWidgets('copying again names the bot instead of asking for a new one', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) => world.import = _done());
+    expect(find.text('Open Mover at Discord'), findsOneWidget);
+    expect(find.text('Create a bot'), findsNothing);
+  });
+
+  testWidgets('one of two copies removed is confirmed until the next copy', (
+    tester,
+  ) async {
+    Future<MoveWorld> pump(int finishedAt) => pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = {..._done(), 'created_at': 5}
+        ..copied = copiedJson()
+        ..removal = removalJson(finishedAt: finishedAt),
+    );
+    await pump(9);
+    expect(find.text('Removed Harbour'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pump(3);
+    expect(find.text('Removed Harbour'), findsNothing);
+  });
+
+  testWidgets('the owner reads how people get their messages, and finds one', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) {
+      world
+        ..import = _done()
+        ..copied = copiedJson()
+        ..links = true
+        ..capabilities = [api.discordClaimCodes]
+        ..people = [
+          for (final name in ['Priya', 'Omar'])
+            {
+              'id': name,
+              'username': name.toLowerCase(),
+              'display_name': name,
+              'created_at': 1,
+              'is_imported': true,
+            },
+        ];
+    });
+    expect(find.text('They link Discord'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Find a person for a claim code'));
+    await settle(tester);
+    expect(find.text('Omar'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('member-picker-input')), 'Pri');
+    await settle(tester);
+    expect(find.text('Omar'), findsNothing);
+    await tester.tap(find.byKey(const Key('member-picker-row-Priya')));
+    await settle(tester);
+    expect(find.text('Claim code for Priya'), findsOneWidget);
+  });
+
   testWidgets('a failed copy says why and offers another', (tester) async {
     await pumpMoveServer(
       tester,

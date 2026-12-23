@@ -51,7 +51,7 @@ Future<void> showIssueClaimCodeSheet(
     context,
     title: title,
     issued: code,
-    whenSpent: 'They enter it under Settings, Connections.',
+    whenSpent: 'They enter it under $connectionsPlace.',
   );
 }
 
@@ -105,7 +105,9 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       final said = reportFailureSentence(api.LogTag.ui, what, error, stack);
       switch (error) {
         case api.NotFoundException():
-          refused = 'That code is not right, or it was used already.';
+          refused =
+              'That code is not right, was used already or has run out. '
+              'An administrator can give you a new one.';
         case api.BadRequestException() ||
             api.ConflictException() ||
             api.ForbiddenException():

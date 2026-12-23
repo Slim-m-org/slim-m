@@ -12,6 +12,9 @@ import '../../../format.dart';
 String countOf(int n, String one, String many) =>
     '${formatCount(n)} ${n == 1 ? one : many}';
 
+/// Where a person links Discord or enters a claim code.
+const String connectionsPlace = 'Settings, Connections';
+
 /// "about 3 minutes": what is known this roughly should not look exact.
 String roughTime(int seconds) {
   if (seconds < 60) return 'less than a minute';

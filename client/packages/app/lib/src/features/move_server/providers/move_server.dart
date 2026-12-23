@@ -68,11 +68,35 @@ bool changesByItself(DiscordImportOverview overview) {
 bool removalGoesOn(DiscordImportOverview overview) =>
     overview.removal != null && overview.removal!.finishedAt == null;
 
-/// What can be chosen in the copy with this id; up to ten seconds, because
-/// Discord counts slowly.
+/// How often the channels are asked for while Discord still counts.
+final moveServerCountIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 5),
+);
+
+/// What can be chosen in the copy with this id, asked again until every
+/// channel is counted.
 final discordImportChannelsProvider = FutureProvider.autoDispose
-    .family<List<DiscordImportChannel>, String>(
-      (ref, importId) => ref.watch(apiProvider).listDiscordImportChannels(),
+    .family<List<DiscordImportChannel>, String>((ref, importId) async {
+      var disposed = false;
+      Timer? timer;
+      ref.onDispose(() {
+        disposed = true;
+        timer?.cancel();
+      });
+      final channels = await ref.watch(apiProvider).listDiscordImportChannels();
+      if (!disposed && channels.any((channel) => channel.isCounting)) {
+        final interval = ref.read(moveServerCountIntervalProvider);
+        timer = Timer(interval, ref.invalidateSelf);
+      }
+      return channels;
+    });
+
+/// Copied people nobody has claimed, by a part of their name.
+final copiedPeopleProvider = FutureProvider.autoDispose
+    .family<List<UserProfile>, String>(
+      (ref, query) => ref
+          .watch(apiProvider)
+          .listImportedPeople(query: query, limit: 50, peopleOnly: true),
     );
 
 /// Whether this server hands out codes for claiming a copied account.
@@ -85,6 +109,12 @@ final claimCodesOfferedProvider = Provider<bool>(
           ?.contains(discordClaimCodes) ??
       false,
 );
+
+/// Discord refused the token of a copy that is not over.
+bool wantsAnotherToken(DiscordImport? import) =>
+    import != null &&
+    !import.state.isOver &&
+    import.problemCode == DiscordImport.tokenRefused;
 
 /// The writes; each leaves [discordImportProvider] to be asked again.
 class MoveServerActions {
@@ -104,6 +134,9 @@ class MoveServerActions {
 
   Future<void> begin(String token) =>
       _then(_api.beginDiscordImport(token: token));
+
+  Future<void> replaceToken(String token) =>
+      _then(_api.replaceDiscordImportToken(token));
 
   Future<void> newCode() => _then(_api.renewDiscordImportCode());
 
