@@ -20,6 +20,8 @@ use super::sessions::revoke_session_rows;
 use super::{Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
+mod credentials;
+
 /// A removal in force, for the administration screen that reverses it.
 #[derive(Debug, Clone)]
 pub struct SpaceRemoval {
@@ -204,6 +206,44 @@ pub(super) async fn removed(
     .is_some())
 }
 
+/// Whoever asks is no longer a member, or is a bot whose token was revoked.
+#[derive(Debug)]
+pub struct PutOut;
+
+impl std::fmt::Display for PutOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the author is not a member")
+    }
+}
+
+impl std::error::Error for PutOut {}
+
+/// Refuses an author who was removed, whose account is deleted, or whose bot token is revoked.
+/// Called in the transaction that stores a credential, so that none outlives its author.
+///
+/// The principal of a module has no token by design and is judged as a person is.
+pub(super) async fn must_be_here(
+    conn: &mut SqliteConnection,
+    user_id: UserId,
+) -> anyhow::Result<()> {
+    let is_here = sqlx::query_scalar!(
+        r#"SELECT (deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = users.id)
+                   AND (NOT EXISTS (SELECT 1 FROM bot_tokens WHERE bot_user_id = users.id)
+                        OR EXISTS (SELECT 1 FROM bot_tokens
+                                   WHERE bot_user_id = users.id AND revoked_at IS NULL))
+                  ) AS "is_here!: bool"
+           FROM users WHERE id = ?"#,
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?;
+    match is_here {
+        Some(true) => Ok(()),
+        _ => Err(PutOut.into()),
+    }
+}
+
 /// Un-revokes the session behind `user_id`'s live bot token, if it is a bot
 /// and has one.
 ///
@@ -228,69 +268,6 @@ async fn unrevoke_live_bot_session(
     )
     .execute(&mut *tx)
     .await?;
-    Ok(())
-}
-
-/// Revokes the live bot tokens `user_id` was shown when minting or reissuing
-/// them, and returns their sessions. The bots stay, for an administrator to re-key.
-///
-/// A host-run connector's token never left the host, and a bot's own token is
-/// left to the bot rule in [`Store::restore_to_space`].
-async fn revoke_bot_tokens_shown_to(
-    tx: &mut SqliteConnection,
-    user_id: UserId,
-    now: i64,
-) -> Result<Vec<SessionId>, RemoveMemberError> {
-    let sessions: Vec<SessionId> = sqlx::query_scalar!(
-        r#"UPDATE bot_tokens SET revoked_at = ?
-           WHERE created_by = ? AND revoked_at IS NULL AND bot_user_id != ?
-             AND NOT EXISTS (
-               SELECT 1 FROM installed_modules m
-               JOIN connector_host_runs h ON h.module_id = m.id
-               WHERE m.bot_user_id = bot_tokens.bot_user_id
-             )
-           RETURNING session_id AS "session_id!: SessionId""#,
-        now,
-        user_id,
-        user_id
-    )
-    .fetch_all(&mut *tx)
-    .await?;
-    for session_id in &sessions {
-        revoke_session_rows(tx, *session_id, now).await?;
-    }
-    Ok(sessions)
-}
-
-/// Revokes the webhooks whose current URL `user_id` was shown, the way an
-/// administrator's revoke does, recording each as `removed_by`'s act.
-async fn revoke_webhooks_shown_to(
-    tx: &mut SqliteConnection,
-    user_id: UserId,
-    removed_by: UserId,
-    now: i64,
-) -> Result<(), RemoveMemberError> {
-    let principals: Vec<UserId> = sqlx::query_scalar!(
-        r#"DELETE FROM webhooks WHERE token_issued_by = ?
-           RETURNING user_id AS "user_id!: UserId""#,
-        user_id
-    )
-    .fetch_all(&mut *tx)
-    .await?;
-    for principal in principals {
-        record_moderation_audit(
-            tx,
-            ModerationAudit {
-                actor_id: removed_by,
-                subject_id: principal,
-                action: ModerationAction::WebhookRevoke,
-                reason: Some("its URL was held by a removed member"),
-                until: None,
-                created_at: now,
-            },
-        )
-        .await?;
-    }
     Ok(())
 }
 
@@ -374,8 +351,12 @@ pub(super) async fn remove_one(
     )
     .execute(&mut *tx)
     .await?;
-    revoked.extend(revoke_bot_tokens_shown_to(tx, user_id, now).await?);
-    revoke_webhooks_shown_to(tx, user_id, removed_by, now).await?;
+    let whose = credentials::Holder {
+        user_id,
+        removed_by,
+        now,
+    };
+    revoked.extend(credentials::revoke_shown_to(tx, whose).await?);
 
     record_moderation_audit(
         tx,

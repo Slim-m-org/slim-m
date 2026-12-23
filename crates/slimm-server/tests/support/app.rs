@@ -240,6 +240,8 @@ pub struct TestApp {
     pub router: Router,
     pub admin: Account,
     pub member: Account,
+    /// For what only direct SQL can set up, such as a row that is old.
+    pub pool: sqlx::SqlitePool,
     _db: super::TestDbGuard,
 }
 
@@ -253,7 +255,7 @@ impl TestApp {
         prefix: &str,
         configure: impl FnOnce(StateBuilder) -> StateBuilder,
     ) -> Self {
-        let (store, db) = super::new_store(prefix).await;
+        let (store, pool, db) = super::new_store_with_pool(prefix).await;
         let admin = register_account(&store, "admin").await;
         let member = register_account(&store, "member").await;
         let router = configure(builder(store.clone())).router();
@@ -262,6 +264,7 @@ impl TestApp {
             router,
             admin,
             member,
+            pool,
             _db: db,
         }
     }
@@ -305,4 +308,24 @@ impl TestApp {
         assert!(status.is_success(), "create role: {status} {body}");
         body["id"].as_str().unwrap().to_owned()
     }
+}
+
+/// Runs `work` against a removal of `user_id` that another connection has begun and commits.
+#[allow(dead_code)]
+pub async fn while_removed<T>(
+    pool: &sqlx::SqlitePool,
+    user_id: UserId,
+    work: impl Future<Output = T>,
+) -> T {
+    let mut removal = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    sqlx::query("INSERT INTO space_removals (user_id, removed_at) VALUES (?, 1)")
+        .bind(user_id)
+        .execute(&mut *removal)
+        .await
+        .unwrap();
+    let commit = async {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        removal.commit().await.unwrap();
+    };
+    tokio::join!(work, commit).0
 }

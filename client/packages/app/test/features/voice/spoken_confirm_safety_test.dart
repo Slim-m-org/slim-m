@@ -58,7 +58,6 @@ MemberModerationGates _gates({
 }) => MemberModerationGates(
   isSelf: false,
   inCallTogether: inCall,
-  voiceChannelId: 'v1',
   outranked: outranked,
   canTimeOut: canTimeOut,
   canRename: canTimeOut,

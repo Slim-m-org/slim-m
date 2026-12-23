@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'hover_reveal.dart';
+import 'keyboard_focus_within.dart';
 
 /// How close to the bottom edge a pointer must come to reveal a collapsed dock.
 const dockRevealZone = 56.0;
@@ -52,7 +53,7 @@ class _DockCollapseState extends State<DockCollapse> {
   bool _pinned = false;
   bool _hovering = false;
   int _popupPins = 0;
-  bool _focusWithin = false;
+  late final KeyboardFocusWithin _keyboard;
   bool _pressed = false;
 
   /// Folded by hand: [DockCollapse.awake] no longer brings it up, the handle and the edge still do.
@@ -61,14 +62,23 @@ class _DockCollapseState extends State<DockCollapse> {
   Timer? _hideTimer;
   Timer? _graceTimer;
 
+  /// The full screen view around the dock, which a popup must hold up too.
+  HoverRevealScope? _outer;
+
   bool get _revealed =>
       !widget.collapsible ||
       _pinned ||
       _hovering ||
       _popupPins > 0 ||
       _pressed ||
-      _focusWithin ||
+      _keyboard.holds ||
       (widget.awake && !_folded);
+
+  @override
+  void initState() {
+    super.initState();
+    _keyboard = KeyboardFocusWithin(() => setState(() {}));
+  }
 
   @override
   void didUpdateWidget(covariant DockCollapse oldWidget) {
@@ -77,17 +87,33 @@ class _DockCollapseState extends State<DockCollapse> {
       _hideTimer?.cancel();
       _pinned = false;
       _hovering = false;
-      _popupPins = 0;
-      _focusWithin = false;
+      _keyboard.reset();
       _pressed = false;
       _folded = false;
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _outer = HoverRevealScope.maybeOf(context);
+  }
+
+  @override
   void dispose() {
     _hideTimer?.cancel();
     _graceTimer?.cancel();
+    _keyboard.dispose();
+    // A popup that goes with the dock can no longer reach the view through it.
+    final outer = _outer;
+    final held = _popupPins;
+    if (outer != null && held > 0) {
+      scheduleMicrotask(() {
+        for (var i = 0; i < held; i++) {
+          outer.pin(false);
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -115,6 +141,7 @@ class _DockCollapseState extends State<DockCollapse> {
     final next = (_popupPins + (open ? 1 : -1)).clamp(0, 1 << 20);
     if (next == _popupPins) return;
     setState(() => _popupPins = next);
+    _outer?.pin(open);
   }
 
   // A drag that wanders off the dock keeps it up until the button lets go.
@@ -122,23 +149,15 @@ class _DockCollapseState extends State<DockCollapse> {
     if (_pressed != down) setState(() => _pressed = down);
   }
 
-  // Focus a mouse press left behind does not count, or a clicked slider would hold the dock open for good.
-  void _onFocusChange(bool focused) {
-    final visible =
-        focused &&
-        !_hovering &&
-        !_pressed &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    if (_focusWithin != visible) setState(() => _focusWithin = visible);
-  }
-
   void _toggle() {
     _hideTimer?.cancel();
+    final show = !_revealed || _justHovered;
     setState(() {
-      _pinned = !_revealed || _justHovered;
-      _folded = !_pinned;
+      // With the view driving it, showing only unfolds: a pin would keep it over the picture for good.
+      _pinned = show && !widget.awake;
+      _folded = !show;
       _hovering = false;
-      _focusWithin = false;
+      _keyboard.reset();
       _justHovered = false;
     });
   }
@@ -155,7 +174,9 @@ class _DockCollapseState extends State<DockCollapse> {
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            onFocusChange: _onFocusChange,
+            // A press's focus does not count, or a clicked slider would hold the dock open for good.
+            onFocusChange: (focused) =>
+                _keyboard.changed(focused, byPointer: _hovering || _pressed),
             child: Listener(
               onPointerDown: (_) => _press(true),
               onPointerUp: (_) => _press(false),

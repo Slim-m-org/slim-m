@@ -10,24 +10,17 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/profile_draft.dart';
 import '../../../providers/providers.dart';
 import '../../members/providers/user_profiles.dart';
-import '../../members/widgets/member_profile_identity.dart';
-import '../../members/widgets/member_profile_roles.dart';
-import '../../members/widgets/member_profile_sections.dart';
-import '../../members/widgets/profile_banner.dart';
-import '../../members/widgets/profile_colour.dart';
-import 'settings_section_header.dart';
+import '../../members/widgets/profile_card_preview.dart';
 
 class SettingsProfilePreview extends ConsumerWidget {
   const SettingsProfilePreview({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final me = ref.watch(meProvider).valueOrNull;
     if (me == null) return const SizedBox.shrink();
     final draft = ref.watch(profileDraftProvider);
@@ -51,36 +44,9 @@ class SettingsProfilePreview extends ConsumerWidget {
       profileColorRgb: me.profileColorRgb,
     );
 
-    return SettingsSectionCard(
-      title: 'How others see you',
-      topGap: kDenseSectionTopGap,
+    return ProfileCardPreview(
+      profile: profile,
       description: 'Updates as you edit below.',
-      children: [
-        ColoredBox(
-          color: tokens.surfaceRaised,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Not MemberProfileBanner: its roster override goes stale after an upload, and this card draws `me`.
-              ProfileBanner(
-                userId: me.id,
-                bannerUpdatedAt: me.bannerUpdatedAt,
-                colour:
-                    profileColourOfUser(profile) ??
-                    defaultProfileColour(profile.id),
-              ),
-              MemberProfileHeader(
-                profile: profile,
-                isSelf: false,
-                inCallTogether: false,
-              ),
-              if (about.isNotEmpty) MemberProfileAbout(about: about),
-              MemberProfileRoles(profile: profile),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

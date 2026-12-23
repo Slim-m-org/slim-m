@@ -23,6 +23,17 @@ abstract final class ActionLabels {
   /// The confirm button of that dialog, without the ellipsis.
   static const confirmRemoveFromSpace = 'Remove from Space';
 
+  /// Disconnects from a call, nothing lasting; [channelName] where the viewer is not in that call.
+  static String ejectFromCall(String? channelName) => channelName == null
+      ? 'Eject from call...'
+      : 'Eject from call in #$channelName...';
+
+  /// Lasts until somebody gives it back, so it never says "remove from" a call's channel.
+  static String removeAccess(String channelName) =>
+      'Remove access to #$channelName...';
+  static String noAccess(String channelName) => 'No access to #$channelName';
+  static const giveAccessBack = 'Give access back';
+
   /// This device's media and cache options, not the Space's limits.
   static const mediaAndCache = 'Media and cache';
 

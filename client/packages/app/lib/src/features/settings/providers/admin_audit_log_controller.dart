@@ -10,12 +10,14 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import 'admin_audit_filter.dart';
 
 /// Under the server's clamp, and enough that a small space rarely needs two.
 const int adminAuditPageSize = 50;
 
 class AdminAuditLogState {
   const AdminAuditLogState({
+    this.filter = const AuditFilter(),
     this.items = const [],
     this.loading = true,
     this.error,
@@ -23,6 +25,8 @@ class AdminAuditLogState {
     this.more = false,
   });
 
+  /// What [items] were asked for with.
+  final AuditFilter filter;
   final List<api.AdminChange> items;
   final bool loading;
 
@@ -38,7 +42,8 @@ class AdminAuditLogState {
 }
 
 class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
-  AdminAuditLogController(this._ref) : super(const AdminAuditLogState()) {
+  AdminAuditLogController(this._ref, {String? targetId})
+    : super(AdminAuditLogState(filter: AuditFilter(targetId: targetId))) {
     unawaited(refresh());
   }
 
@@ -47,14 +52,35 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
   /// A response that lands after a newer load started is dropped.
   int _generation = 0;
 
+  /// The times [AuditFilter.when] resolved to, held so later pages use the same ones.
+  ({int? after, int? before}) _bounds = (after: null, before: null);
+
   Future<void> refresh() async {
-    state = AdminAuditLogState(items: state.items, more: state.more);
+    _bounds =
+        state.filter.when?.bounds(DateTime.now()) ??
+        (after: null, before: null);
+    state = AdminAuditLogState(
+      filter: state.filter,
+      items: state.items,
+      more: state.more,
+    );
     await _load(before: null, onto: const []);
+  }
+
+  /// Drops the rows of the old filter at once, so they are never shown as the new one's.
+  Future<void> setFilter(AuditFilter filter) async {
+    if (filter == state.filter) return;
+    state = AdminAuditLogState(filter: filter);
+    await refresh();
   }
 
   Future<void> loadMore() async {
     if (state.loading || !state.more || state.items.isEmpty) return;
-    state = AdminAuditLogState(items: state.items, more: true);
+    state = AdminAuditLogState(
+      filter: state.filter,
+      items: state.items,
+      more: true,
+    );
     await _load(before: state.items.last.id, onto: state.items);
   }
 
@@ -65,12 +91,23 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
     final generation = ++_generation;
     final held = state.items;
     final more = state.more;
+    final filter = state.filter;
     try {
       final page = await _ref
           .read(apiProvider)
-          .listAdminChanges(before: before, limit: adminAuditPageSize);
+          .listAdminChanges(
+            before: before,
+            limit: adminAuditPageSize,
+            actor: filter.actorId,
+            group: filter.group?.wire,
+            target: filter.targetId,
+            q: filter.query,
+            afterTime: _bounds.after,
+            beforeTime: _bounds.before,
+          );
       if (!mounted || generation != _generation) return;
       state = AdminAuditLogState(
+        filter: filter,
         items: [...onto, ...page],
         loading: false,
         more: page.length >= adminAuditPageSize,
@@ -84,6 +121,7 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
       );
       if (!mounted || generation != _generation) return;
       state = AdminAuditLogState(
+        filter: filter,
         items: before == null ? held : onto,
         loading: false,
         error: sentence,
@@ -94,8 +132,8 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
   }
 }
 
-final adminAuditLogControllerProvider =
-    StateNotifierProvider.autoDispose<
-      AdminAuditLogController,
-      AdminAuditLogState
-    >((ref) => AdminAuditLogController(ref));
+/// Keyed by the target a link opened the log on, or null for the whole log.
+final adminAuditLogControllerProvider = StateNotifierProvider.autoDispose
+    .family<AdminAuditLogController, AdminAuditLogState, String?>(
+      (ref, targetId) => AdminAuditLogController(ref, targetId: targetId),
+    );

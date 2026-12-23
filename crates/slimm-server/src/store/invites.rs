@@ -22,6 +22,7 @@ pub(super) use redemption::{apply_role_grant, record_redemption, spend_invite};
 
 use rand_core::{OsRng, RngCore};
 
+use super::removals::must_be_here;
 use super::{Store, now_ms};
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
@@ -183,6 +184,8 @@ impl Store {
     ) -> anyhow::Result<Invite> {
         let code = generate_code();
         let now = now_ms();
+        let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, created_by).await?;
         sqlx::query!(
             "INSERT INTO invites (code, created_by, role_grant, max_uses, expires_at, created_at, allow_trial)
              VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -194,8 +197,9 @@ impl Store {
             now,
             allow_trial
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(Invite {
             code,
             max_uses,
@@ -210,8 +214,8 @@ impl Store {
     }
 
     /// Creates a member-made invite unless `created_by` already holds `cap`
-    /// live ones; `None` means the cap was reached. One statement, so two
-    /// racing requests cannot both slip under the cap.
+    /// live ones; `None` means the cap was reached. In one transaction, so
+    /// two racing requests cannot both slip under the cap.
     pub async fn create_invite_capped(
         &self,
         created_by: UserId,
@@ -221,6 +225,8 @@ impl Store {
     ) -> anyhow::Result<Option<Invite>> {
         let code = generate_code();
         let now = now_ms();
+        let mut tx = self.begin_write().await?;
+        must_be_here(&mut tx, created_by).await?;
         let inserted = sqlx::query!(
             "INSERT INTO invites (code, created_by, max_uses, expires_at, created_at)
              SELECT ?1, ?2, ?3, ?4, ?5
@@ -235,8 +241,9 @@ impl Store {
             now,
             cap
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         if inserted.rows_affected() == 0 {
             return Ok(None);
         }

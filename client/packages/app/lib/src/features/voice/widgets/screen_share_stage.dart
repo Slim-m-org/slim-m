@@ -289,7 +289,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
         key: _menu,
         menuWidth: kParticipantMenuWidth,
         tapRegionGroupId: _menuGroup,
-        onOpenChanged: hold,
+        onVisibilityChanged: hold,
         itemsBuilder: (_, close) => [
           ...?_personRows(close),
           ...shareStageMenuItems(

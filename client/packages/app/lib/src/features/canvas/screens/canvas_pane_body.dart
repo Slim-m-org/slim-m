@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../../voice/widgets/call_arrivals_notice.dart';
 import 'canvas_activity_log.dart';
 import 'canvas_activity_panel.dart';
 import 'canvas_bar.dart';
@@ -437,7 +438,13 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
                           )
                         : null,
                   ),
-                Expanded(child: _board(tokens, compact, shortWindow)),
+                Expanded(
+                  child: CallArrivalsOverlay(
+                    active: widget.fullscreen,
+                    top: AppSpacing.s12,
+                    child: _board(tokens, compact, shortWindow),
+                  ),
+                ),
                 // Mounted regardless of the panel's own open state: browsing history is optional, hearing about it is not.
                 CanvasActivityAnnouncer(activityLog: widget.activityLog),
               ],

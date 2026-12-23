@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The member card opened from a channel's roster by someone who manages that
-/// channel: the "Remove from #channel" row, at desktop popover and phone sheet
+/// channel: its Moderate view's "Remove access" row, at desktop popover and phone sheet
 /// widths. PNGs are written only under SLIMM_UI_SNAPSHOTS=1.
 library;
 
@@ -12,11 +12,13 @@ import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/members/providers/member_channel_access.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
 import 'package:slimm_data/data.dart' as data;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../support/async_wait.dart';
 import '../support/mid_flight_capture.dart';
 import '../ui_snapshot_support.dart';
 
@@ -53,6 +55,7 @@ Future<void> _capture(WidgetTester tester, double width, String name) async {
         myPermissionsProvider.overrideWithValue(0),
         membersProvider.overrideWith((ref) async => [_other]),
         channelByIdProvider.overrideWith((ref, id) => Stream.value(_channel)),
+        memberAccessRemovedProvider.overrideWith((ref, key) => false),
         myChannelPermissionsProvider.overrideWith(
           (ref, id) => Perm.manageRoles,
         ),
@@ -81,7 +84,9 @@ Future<void> _capture(WidgetTester tester, double width, String name) async {
   );
   await tester.pump();
   await tester.pump();
-  expect(find.text('Remove from #secret'), findsOneWidget);
+  await tester.tap(find.text('Moderate...'));
+  await pumpFrames(tester, frames: 20);
+  expect(find.text('Remove access to #secret...'), findsOneWidget);
   await expectSettled(tester, name);
   await writeSnapshot(tester, name);
   expect(tester.takeException(), isNull);

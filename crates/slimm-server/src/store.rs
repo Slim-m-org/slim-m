@@ -18,6 +18,7 @@ use crate::ids::UserId;
 mod account_deletion;
 mod admin_alerts;
 mod admin_audit;
+mod admin_audit_search;
 mod analytics;
 mod apps;
 mod attachments;
@@ -167,6 +168,9 @@ mod write_refusal;
 pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;
+pub use admin_audit_search::{
+    AdminAuditFilter, AdminAuditLoggedName, AdminAuditMatch, AdminAuditNamed, AdminAuditPerson,
+};
 pub use analytics::{
     ANALYTICS_WINDOW_DAYS, AnalyticsStats, DayCount, MemberAttachmentUsage, MetricSample,
 };
@@ -309,7 +313,7 @@ pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor}
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{RemoveMemberError, SpaceRemoval};
+pub use removals::{PutOut, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,

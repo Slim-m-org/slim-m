@@ -264,8 +264,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.adminAuditLog,
-        pageBuilder: (context, state) =>
-            modalPage(context, const AuditLogScreen()),
+        pageBuilder: (context, state) => modalPage(
+          context,
+          AuditLogScreen(
+            targetId: state.uri.queryParameters[Routes.auditTargetQuery],
+          ),
+        ),
       ),
       GoRoute(
         path: Routes.adminDebugLogs,

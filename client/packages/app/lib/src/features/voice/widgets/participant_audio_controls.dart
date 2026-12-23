@@ -61,18 +61,15 @@ class _MemberLocalAudioSectionState extends State<MemberLocalAudioSection> {
     final controller = widget.controller;
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.showVolume)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s12,
-              AppSpacing.s8,
-              AppSpacing.s12,
-              0,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
             child: ParticipantVolumeControl(
               identity: identity,
               controller: controller,
+              stacked: true,
             ),
           ),
         if (widget.showVolume && controller.volumes.hasScreenAudio(identity))
@@ -97,6 +94,9 @@ const double _snapToNormal = 0.04;
 
 /// One arrow-key or screen-reader step, so each press moves 5% while a drag stays fine.
 const int _keyStepPercent = 5;
+
+/// A menu row's own inner padding, so a stacked control's words and track start where the rows' icons do.
+const double _menuRowInset = 10;
 
 /// Wide enough for "200%" in the mono face, so the number never wraps or shifts the slider.
 const double _valueWidth = 40;
@@ -156,7 +156,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
   bool get _screen => widget.channel == LocalAudioChannel.screen;
 
   String get _label =>
-      widget.label ?? (_screen ? 'Screen audio' : 'Volume for you');
+      widget.label ?? (_screen ? 'Stream volume' : 'Volume for you');
 
   /// The slider owns its position while it is being dragged. Reading it back
   /// from the session on every frame would make the drag depend on a round
@@ -211,6 +211,12 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
         null;
     if (failed != _failed) setState(() => _failed = failed);
   }
+
+  /// The slider insets its own track, so the whole block moves out by the difference.
+  Widget _onMenuEdge(Widget block) => Transform.translate(
+    offset: const Offset(_menuRowInset - AppSlider.trackInset, 0),
+    child: block,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -267,25 +273,30 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
             ),
     );
     final row = widget.stacked
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: title),
-                  const SizedBox(width: AppSpacing.s8),
-                  value,
-                  const SizedBox(width: AppSizes.controlSm),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(child: slider),
-                  reset,
-                ],
-              ),
-            ],
+        ? _onMenuEdge(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSlider.trackInset),
+                  child: Row(
+                    children: [
+                      Expanded(child: title),
+                      const SizedBox(width: AppSpacing.s8),
+                      value,
+                      const SizedBox(width: AppSizes.controlSm),
+                    ],
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(child: slider),
+                    reset,
+                  ],
+                ),
+              ],
+            ),
           )
         : Row(
             children: [
@@ -320,16 +331,10 @@ class ParticipantScreenAudioSection extends StatefulWidget {
     super.key,
     required this.identity,
     required this.controller,
-    this.showLabel = true,
-    this.autofocus = false,
   });
 
   final String identity;
   final VoiceController controller;
-
-  /// Off where a title above already says this is the screen's sound.
-  final bool showLabel;
-  final bool autofocus;
 
   @override
   State<ParticipantScreenAudioSection> createState() =>
@@ -345,15 +350,17 @@ class _ParticipantScreenAudioSectionState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ParticipantVolumeControl(
-          identity: widget.identity,
-          controller: widget.controller,
-          channel: LocalAudioChannel.screen,
-          showLabel: widget.showLabel,
-          autofocus: widget.autofocus,
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
+          child: ParticipantVolumeControl(
+            identity: widget.identity,
+            controller: widget.controller,
+            channel: LocalAudioChannel.screen,
+            stacked: true,
+          ),
         ),
         AppMenuItem(
-          label: muted ? 'Unmute screen audio' : 'Mute screen audio',
+          label: muted ? 'Unmute stream sound' : 'Mute stream sound',
           leading: muted ? AppIcons.speakerOff : AppIcons.speaker,
           selected: muted,
           onTap: () async {

@@ -128,6 +128,9 @@ class BatchProfilesController
     if (state.containsKey(id)) state = {...state}..remove(id);
   }
 
+  /// Drops [id] after this client changed it, so the next ask is fresh.
+  void forget(String id) => _evict(id);
+
   /// Re-asks for [ids] already held, keeping each entry until its answer lands.
   void _refresh(Iterable<String> ids) {
     final queued = <String>{};

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Identity card's banner row: add, change or remove the banner image. With no
+/// The banner row, yours or a bot's: add, change or remove the image. With no
 /// image the band follows the profile colour, which has its own row. A gif goes up
 /// as picked; a still is cropped to the banner shape first.
 library;
@@ -12,7 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/providers.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../messages/providers/attachment_preview_bytes.dart'
     show looksAnimated;
@@ -22,6 +21,7 @@ import 'avatar_crop_sheet.dart';
 import 'identity_row.dart';
 import 'profile_banner.dart';
 import '../providers/member_actions.dart';
+import '../providers/picture_owner.dart';
 
 /// The server's cap on a profile picture, less room for the encoder's overhead.
 const int _maxBytes = 2 * 1024 * 1024 - 64 * 1024;
@@ -29,7 +29,10 @@ const int _maxBytes = 2 * 1024 * 1024 - 64 * 1024;
 const int _maxEdge = 1280;
 
 class BannerSettingsRow extends ConsumerStatefulWidget {
-  const BannerSettingsRow({super.key});
+  const BannerSettingsRow({super.key, this.botId});
+
+  /// The bot whose banner this is; null is your own.
+  final String? botId;
 
   @override
   ConsumerState<BannerSettingsRow> createState() => _BannerSettingsRowState();
@@ -50,6 +53,7 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
         bytes,
         circular: false,
         aspect: kProfileBannerAspect,
+        title: widget.botId == null ? 'Crop your picture' : 'Crop the banner',
       );
       if (result == null || !mounted) return;
       cropped = result;
@@ -59,9 +63,11 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
       maxEdge: _maxEdge,
       maxBytes: _maxBytes,
     );
+    if (!mounted) return;
+    final actions = ref.read(memberActionsProvider);
     await _run(
       'upload the banner',
-      () => ref.read(memberActionsProvider).uploadBanner(fitted),
+      () => actions.uploadBanner(fitted, botId: widget.botId),
     );
   }
 
@@ -92,35 +98,51 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
   ) async {
     clearActionError();
     setState(() => _busy = true);
-    final ok = await guard(whatFailed: whatFailed, action: action);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) ref.invalidate(meProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final botId = widget.botId;
+    final failure = await runGuarded(whatFailed: whatFailed, action: action);
+    if (failure == null) refreshPictureOwner(container, botId);
+    if (mounted) {
+      if (failure != null) setActionError(failure);
+      setState(() => _busy = false);
+    } else if (botId != null) {
+      // The sheet is gone, so the bot's row says it instead.
+      container.read(botPictureErrorProvider(botId).notifier).state = failure;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final me = ref.watch(meProvider).valueOrNull;
-    final isSet = me?.bannerUpdatedAt != null;
-    final enabled = me != null && !_busy;
+    final owner = ref.watch(pictureOwnerProvider(widget.botId));
+    final isSet = owner?.bannerUpdatedAt != null;
+    final enabled = owner != null && !_busy;
+    final whose = widget.botId == null
+        ? 'profile'
+        : "${owner?.displayName ?? 'bot'}'s";
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IdentityRow(
-          title: isSet ? 'Image' : 'Follows profile colour',
+          title: isSet
+              ? 'Image'
+              : widget.botId == null
+              ? 'Follows profile colour'
+              : 'None',
           caption: 'Banner',
           trailing: [
             if (isSet)
               AppButton(
                 key: const Key('banner-remove'),
                 label: 'Remove',
-                semanticLabel: 'Remove profile banner',
+                semanticLabel: 'Remove $whose banner',
                 onPressed: enabled
                     ? () => unawaited(
                         _run(
                           'remove the banner',
-                          ref.read(memberActionsProvider).deleteBanner,
+                          () => ref
+                              .read(memberActionsProvider)
+                              .deleteBanner(botId: widget.botId),
                         ),
                       )
                     : null,
@@ -129,8 +151,8 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
               key: const Key('banner-image-button'),
               label: isSet ? 'Change' : 'Add image',
               semanticLabel: isSet
-                  ? 'Change profile banner image'
-                  : 'Add profile banner image',
+                  ? 'Change $whose banner image'
+                  : 'Add $whose banner image',
               onPressed: enabled ? () => unawaited(_choose()) : null,
             ),
           ],

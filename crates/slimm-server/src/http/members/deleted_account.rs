@@ -10,6 +10,7 @@ use crate::store::{Cleared, ClosedAccount, DeletedAccount};
 use crate::store::{DetachedForward, Handoff};
 
 use super::super::AppState;
+use super::super::channels::restricted_after_write;
 
 /// Newest messages announced per kind; anything older refreshes when it is next read.
 const MAX_ANNOUNCED_MESSAGES: usize = 200;
@@ -107,10 +108,11 @@ async fn announce_cleared_account(state: &AppState, cleared: Cleared) {
 }
 
 async fn announce_room(state: &AppState, room: ChannelId) -> anyhow::Result<()> {
+    let _in_order = state.hub.channel_news().await;
     let Some(channel) = state.store.channel(room).await? else {
         return Ok(());
     };
-    let restricted = state.store.channel_restricted(room).await?;
+    let restricted = restricted_after_write(&state.store, room).await;
     state
         .hub
         .publish(Event::ChannelUpdated(Arc::new(channel), restricted));

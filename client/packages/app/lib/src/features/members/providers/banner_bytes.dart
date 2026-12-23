@@ -32,7 +32,7 @@ final bannerBytesProvider = FutureProvider.autoDispose
       final api = ref.watch(apiProvider);
       final bytes = await fetchProfileMedia(
         ref,
-        () => api.fetchBanner(key.userId),
+        () => api.fetchBanner(key.userId, version: key.updatedAt),
         cache: _recent,
         key: key,
         noneMessage: 'This user has no banner',

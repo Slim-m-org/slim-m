@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::super::AppState;
 use super::super::category_sight::CategorySight;
 use super::super::channels::channel_validation::validate_channel_name;
-use super::super::channels::{ChannelDto, require_manager_who_sees};
+use super::super::channels::{ChannelDto, require_manager_who_sees, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{CANVAS_EXPORT, Json};
 use super::super::messages::parse_uuid;
@@ -190,6 +190,7 @@ async fn export(
         .await
         .map_err(export_error)?;
 
+    let in_order = state.hub.channel_news().await;
     let done = state
         .store
         .export_canvas_to_new_channel(ExportRequest {
@@ -203,15 +204,18 @@ async fn export(
         })
         .await
         .map_err(export_error)?;
-    let restricted = state.store.channel_restricted(done.channel.id).await?;
+    let restricted = restricted_after_write(&state.store, done.channel.id).await;
     if done.fresh {
         state.hub.publish(Event::ChannelCreated(
             Arc::new(done.channel.clone()),
             restricted,
         ));
-        if let Some(op) = &done.clear_op {
-            publish(&state, source_id, op.id, op);
-        }
+    }
+    drop(in_order);
+    if done.fresh
+        && let Some(op) = &done.clear_op
+    {
+        publish(&state, source_id, op.id, op);
     }
     Ok(Json(ExportDto {
         channel: ChannelDto::with_restricted(done.channel, restricted),

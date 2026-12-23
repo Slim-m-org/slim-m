@@ -138,13 +138,11 @@ void main() {
       );
       await tester.pumpWidget(_harness(wired.container));
       await _joinShared(tester, wired.container, wired.session);
-      await tester.tap(find.text('Moderate...'));
       await tester.pumpAndSettle();
 
       expect(find.text('Eject from call...'), findsOneWidget);
       // Base grants nothing, so the deployment-wide siblings stay absent.
-      expect(find.text('Time out for...'), findsNothing);
-      expect(find.text('Remove from Space...'), findsNothing);
+      expect(find.text('Moderate...'), findsNothing);
       await wired.container.read(voiceControllerProvider.notifier).leave();
     },
   );

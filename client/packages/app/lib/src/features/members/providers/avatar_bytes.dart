@@ -44,7 +44,7 @@ final avatarBytesProvider = FutureProvider.autoDispose
       final api = ref.watch(apiProvider);
       final bytes = await fetchProfileMedia(
         ref,
-        () => api.fetchAvatar(key.userId),
+        () => api.fetchAvatar(key.userId, version: key.updatedAt),
         cache: _recent,
         key: key,
         noneMessage: 'This user has no avatar',

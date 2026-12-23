@@ -22,7 +22,7 @@ use super::super::category_sight::CategorySight;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
-use super::ChannelDto;
+use super::{ChannelDto, restricted_after_write};
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::permissions::Permissions;
@@ -95,6 +95,7 @@ async fn reorder(
         .filter(|id| !visible.contains(id))
         .collect();
 
+    let _in_order = state.hub.channel_news().await;
     let outcome = match (req.channel_ids, req.categories) {
         (Some(_), Some(_)) => {
             return Err(ApiError::BadRequest(
@@ -172,14 +173,7 @@ async fn finish(
             let mut announcements = Vec::new();
             for channel in moved {
                 // The order has committed, so an unreadable overwrite state must not stop the rest being announced.
-                let restricted = state
-                    .store
-                    .channel_restricted(channel.id)
-                    .await
-                    .unwrap_or_else(|err| {
-                        tracing::warn!(%err, channel = %channel.id, "reordered, but could not read its visibility");
-                        true
-                    });
+                let restricted = restricted_after_write(&state.store, channel.id).await;
                 announcements.push((channel, restricted));
             }
             for (channel, restricted) in announcements {

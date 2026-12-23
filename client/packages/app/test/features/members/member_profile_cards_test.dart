@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The two member card layouts: someone else's (Message and Add note up top,
-/// "Remove from #channel" when opened from a channel you manage) and your own
+/// "Moderate..." when opened from a channel you manage) and your own
 /// (activity, then Profile settings), at popover
 /// and phone width, in both themes.
 library;
@@ -235,7 +235,7 @@ void main() {
     });
 
     testWidgets(
-      'opened from a channel, Remove from #channel appears unlabelled',
+      'opened from a channel you manage, removing access waits in Moderate',
       (tester) async {
         await _pump(
           tester,
@@ -249,7 +249,8 @@ void main() {
 
         expect(find.textContaining('IN #'), findsNothing);
         expect(find.text('Notify me off hours'), findsOneWidget);
-        expect(find.text('Remove from #voice'), findsOneWidget);
+        expect(find.text('Moderate...'), findsOneWidget);
+        expect(find.textContaining('Remove access'), findsNothing);
       },
     );
 
@@ -260,7 +261,7 @@ void main() {
 
       expect(find.textContaining('IN #'), findsNothing);
       expect(find.text('Notify me off hours'), findsOneWidget);
-      expect(find.textContaining('Remove from #'), findsNothing);
+      expect(find.textContaining('Remove access'), findsNothing);
     });
 
     testWidgets('a channel without manage rights has no channel section', (
@@ -270,7 +271,7 @@ void main() {
 
       expect(find.textContaining('IN #'), findsNothing);
       expect(find.text('Notify me off hours'), findsOneWidget);
-      expect(find.textContaining('Remove from #'), findsNothing);
+      expect(find.textContaining('Remove access'), findsNothing);
     });
 
     testWidgets('the activity sits in its own box with no invented progress', (

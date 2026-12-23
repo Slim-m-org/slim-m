@@ -11,7 +11,6 @@ import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
 import '../../members/providers/user_profiles.dart';
 import 'admin_audit_wording.dart';
-import 'admin_audit_log_controller.dart';
 
 final _channelNamesProvider = StreamProvider.autoDispose<List<data.Channel>>((
   ref,
@@ -32,9 +31,6 @@ final adminAuditNamesProvider = Provider.autoDispose<AuditNames>((ref) {
   final channels = ref.watch(_channelNamesProvider).valueOrNull ?? const [];
   final categories = ref.watch(_categoryNamesProvider).valueOrNull ?? const [];
   final profiles = ref.watch(batchProfilesControllerProvider);
-  final items = ref.watch(
-    adminAuditLogControllerProvider.select((s) => s.items),
-  );
   return AuditNames(
     roles: {for (final r in roles) r.id: r.name},
     channels: {for (final c in channels) c.id: c.name},
@@ -44,6 +40,5 @@ final adminAuditNamesProvider = Provider.autoDispose<AuditNames>((ref) {
       for (final p in profiles.entries)
         if (p.value != null) p.key: p.value!.displayName,
     },
-    logged: AuditNames.loggedNames(items),
   );
 });

@@ -166,6 +166,26 @@ void main() {
       'cleared a permission override on #general',
     ),
     (
+      _change(
+        'channel.overwrite_clear',
+        target: 'c1',
+        detail: {
+          'params': {'kind': 'member', 'id': 'u1'},
+        },
+      ),
+      'removed the permission override of Ada in #general',
+    ),
+    (
+      _change(
+        'channel.overwrite_set',
+        target: 'c1',
+        detail: {
+          'params': {'kind': 'role', 'id': 'r1'},
+        },
+      ),
+      'set a permission override for role Moderators in #general',
+    ),
+    (
       _change('category.create', target: 'k9', detail: {'name': 'Voice'}),
       'created category Voice',
     ),
@@ -195,6 +215,10 @@ void main() {
       'changed the prefix of Ada to ~',
     ),
     (_change('bot.prefix', target: 'u1'), 'changed the prefix of Ada'),
+    (_change('bot.avatar', target: 'u1'), 'changed the picture of Ada'),
+    (_change('bot.avatar_remove', target: 'u1'), 'removed the picture of Ada'),
+    (_change('bot.banner', target: 'u1'), 'changed the banner of Ada'),
+    (_change('bot.banner_remove', target: 'u1'), 'removed the banner of Ada'),
     (_change('invite.create', target: 'abc'), 'created an invite'),
     (_change('invite.revoke', target: 'abc'), 'revoked invite abc'),
     (_change('emoji.create', target: 'e1'), 'added :party:'),
@@ -273,10 +297,10 @@ void main() {
     });
   }
 
-  test('an unknown action falls back to the humanised action name', () {
+  test('an unknown action reads as a neutral line', () {
     expect(
       describeAdminChange(_change('widget.do_thing'), _names),
-      'widget do thing',
+      'made a change (widget do thing)',
     );
   });
 

@@ -41,11 +41,13 @@ pub enum Capability {
     CanvasExport,
     /// Whether canvas objects take comment threads (decision 0146).
     CanvasComments,
+    /// Whether `GET /space/audit-log` takes filters and records what a permission write changed.
+    AuditLogFilters,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 9] = [
+    pub const ALL: [Capability; 10] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -55,6 +57,7 @@ impl Capability {
         Capability::CanvasViewers,
         Capability::CanvasExport,
         Capability::CanvasComments,
+        Capability::AuditLogFilters,
     ];
 
     /// The name this goes over the wire under.
@@ -69,6 +72,7 @@ impl Capability {
             Capability::CanvasViewers => "canvas_viewers",
             Capability::CanvasExport => "canvas_export",
             Capability::CanvasComments => "canvas_comments",
+            Capability::AuditLogFilters => "audit_log_filters",
         }
     }
 
@@ -102,6 +106,7 @@ impl Capability {
                 Method::GET,
                 "/channels/00000000-0000-0000-0000-000000000000/canvas/comment-counts",
             ),
+            Capability::AuditLogFilters => (Method::GET, "/space/audit-log"),
         }
     }
 }
