@@ -13,7 +13,7 @@ use super::socket::{EVERYTHING, Live};
 use super::support::images::{animated_gif, small_png};
 use super::world::{PLAIN, World};
 
-const MANAGES: i64 = PLAIN | Permissions::MANAGE_SERVER.bits();
+pub const MANAGES: i64 = PLAIN | Permissions::MANAGE_SERVER.bits();
 
 pub fn asked(name: &str, kind: &str, bytes: &[u8]) -> Value {
     let image = format!("data:image/{kind};base64,{}", STANDARD.encode(bytes));

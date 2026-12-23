@@ -2,7 +2,10 @@
 //! A bot's poll as one of slim-m's.
 
 use slimm_discord::error::{self, FieldErrors};
-use slimm_discord::poll::{ANSWER_MAX, DEFAULT_HOURS, MAX_HOURS, PollRequest, QUESTION_MAX};
+use slimm_discord::ids::Snowflake;
+use slimm_discord::poll::{
+    ANSWER_MAX, DEFAULT_HOURS, MAX_HOURS, PollMedia, PollRequest, QUESTION_MAX,
+};
 
 use crate::discord::extras::PollExtra;
 use crate::discord::fault::{Answer, OrUnknown};
@@ -41,6 +44,16 @@ fn check(asked: &PollRequest, wrong: &mut FieldErrors) {
     }
 }
 
+/// discord.js sends a custom emoji by its number alone, and Discord answers with its name too.
+fn name_custom(media: &mut PollMedia, known: &[(Snowflake, String)]) {
+    let Some(emoji) = &mut media.emoji else {
+        return;
+    };
+    if let Some((_, name)) = known.iter().find(|(id, _)| Some(*id) == emoji.id) {
+        emoji.name = Some(name.clone());
+    }
+}
+
 pub(super) async fn poll(view: &View, asked: PollRequest) -> Answer<NewPoll> {
     let mut wrong = FieldErrors::default();
     check(&asked, &mut wrong);
@@ -51,7 +64,8 @@ pub(super) async fn poll(view: &View, asked: PollRequest) -> Answer<NewPoll> {
     };
     let mut options = Vec::with_capacity(asked.answers.len());
     for answer in asked.answers {
-        let media = answer.poll_media;
+        let mut media = answer.poll_media;
+        name_custom(&mut media, &known);
         let emoji = match &media.emoji {
             Some(emoji) => native_reaction(emoji, &known).or_unknown(error::POLL_EMOJI)?,
             None => String::new(),

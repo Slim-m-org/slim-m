@@ -215,6 +215,22 @@ async fn what_a_poll_here_cannot_be_is_refused_at_its_field() {
     }
 }
 
+/// discord.js names a custom emoji by its number alone.
+#[tokio::test]
+async fn a_custom_emoji_sent_by_its_number_comes_back_with_its_name() {
+    let world = World::with("poll-emoji", super::emoji::MANAGES).await;
+    let shelf = super::emoji::shelf(&world);
+    let made = world
+        .call("POST", &shelf, super::emoji::still("blob"))
+        .await;
+    let id = &made.body["id"];
+    let mut poll = lunch();
+    poll["answers"][1]["poll_media"]["emoji"] = json!({"id": id});
+    let sent = world.say(json!({"poll": poll})).await;
+    let shown = &sent["poll"]["answers"][1]["poll_media"];
+    assert_eq!(shown["emoji"], json!({"id": id, "name": "blob"}), "{shown}");
+}
+
 #[tokio::test]
 async fn a_webhook_asks_under_its_own_name() {
     let rights = super::webhooks::MANAGES;
