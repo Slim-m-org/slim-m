@@ -110,6 +110,15 @@ Future<void> _drain(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 10));
 }
 
+String _said(WidgetTester tester, Finder pill) => tester
+    .widget<Text>(
+      find.descendant(
+        of: pill,
+        matching: find.textContaining(RegExp(r' (joined|left)$')),
+      ),
+    )
+    .data!;
+
 RenderParagraph _paragraph(WidgetTester tester, String text) =>
     tester.renderObject<RenderParagraph>(
       find.descendant(
@@ -160,94 +169,98 @@ void main() {
       }
       await _show(tester, ['Kiki']);
 
-      for (final part in ['Kiki', ' joined']) {
-        final style = (_paragraph(tester, part).text as TextSpan).style!;
-        expect(style.decoration, isNot(TextDecoration.underline));
-        expect(style.fontFamily, contains('IBM Plex Sans'));
-      }
+      final text = _paragraph(tester, 'Kiki joined').text as TextSpan;
+      expect(text.style!.decoration, isNot(TextDecoration.underline));
+      expect(text.style!.fontFamily, contains('IBM Plex Sans'));
       await _drain(tester);
     });
   }
 
-  for (final scale in const [1.0, 2.0]) {
-    for (final (others, rest) in const [
-      (1, ' and Maximilian Schneider'),
-      (4, ' and 4 others'),
-    ]) {
-      for (final verb in const ['joined', 'left']) {
-        testWidgets('only the first name gives way: $rest $verb at $scale', (
-          tester,
-        ) async {
-          const first = 'Bartholomew Featherstonehaugh';
-          final names = [
-            first,
-            if (others == 1)
-              'Maximilian Schneider'
-            else
-              for (var i = 0; i < others; i++) 'P$i',
-          ];
-          await _pump(
+  const long = 'Bartholomew Featherstonehaugh';
+  for (final width in const [320.0, 390.0, 1280.0]) {
+    for (final scale in const [1.0, 2.0]) {
+      for (final (names, ending) in const [
+        (['Bo', 'Maximilian Schneider'], ''),
+        ([long, 'Maximilian Schneider'], ''),
+        ([long, 'P1', 'P2', 'P3', 'P4'], ' and 4 others'),
+      ]) {
+        for (final verb in const ['joined', 'left']) {
+          testWidgets('one run of text: $names $verb at $width x$scale', (
             tester,
-            const Size(375, 812),
-            _fullscreen,
-            textScale: scale,
-          );
-          await tester.pump(kArrivalSettle);
-          await _show(tester, names);
-          if (verb == 'left') {
-            await tester.pump(kArrivalShown);
-            await _show(tester, []);
-            await tester.pump(kArrivalLeaveGrace);
-            await tester.pump(AppMotion.base);
-          }
-          final pill = verb == 'left' ? _left : _joined;
-          final tail = '$rest $verb';
+          ) async {
+            await _pump(
+              tester,
+              Size(width, 812),
+              _fullscreen,
+              textScale: scale,
+            );
+            await tester.pump(kArrivalSettle);
+            await _show(tester, names);
+            if (verb == 'left') {
+              await tester.pump(kArrivalShown);
+              await _show(tester, []);
+              await tester.pump(kArrivalLeaveGrace);
+              await tester.pump(AppMotion.base);
+            }
+            final pill = verb == 'left' ? _left : _joined;
+            final said = _said(tester, pill);
 
-          expect(_paragraph(tester, tail).didExceedMaxLines, isFalse);
-          expect(
-            tester.getRect(find.text(tail)).right,
-            lessThanOrEqualTo(tester.getRect(pill).right),
-          );
-          expect(tester.getSize(find.text(first)).width, greaterThan(20));
-          expect(tester.takeException(), isNull);
-          await _drain(tester);
-        });
+            expect(said, endsWith('$ending $verb'));
+            expect(said, contains(' and '));
+            expect(_paragraph(tester, said).didExceedMaxLines, isFalse);
+            expect(_paragraph(tester, said).textScaler.scale(10), 10 * scale);
+            expect(
+              tester.getRect(find.text(said)).right,
+              lessThanOrEqualTo(tester.getRect(pill).right),
+            );
+            expect(tester.takeException(), isNull);
+            await _drain(tester);
+          });
+        }
       }
     }
   }
 
-  testWidgets('a narrow header keeps the count and the verb whole', (
-    tester,
-  ) async {
+  testWidgets('the picture goes before the name does', (tester) async {
     await _pump(
       tester,
-      const Size(280, 844),
+      const Size(110, 844),
       const Scaffold(
-        body: Row(
-          children: [
-            Expanded(
-              child: FullscreenHeaderTitle(
-                noticeInline: true,
-                title: Text('A talk', maxLines: 1),
-              ),
-            ),
-            SizedBox(width: AppSizes.rowTouch),
-          ],
-        ),
+        body: FullscreenHeaderTitle(noticeInline: true, title: Text('A')),
       ),
-      textScale: 2,
     );
-    await _show(tester, ['Bartholomew', 'Bo', 'Cy', 'Di', 'Ed']);
+    await _show(tester, ['Kiki']);
 
-    const tail = ' and 4 others joined';
-    expect(_paragraph(tester, tail).didExceedMaxLines, isFalse);
+    expect(_said(tester, _joined), 'Kiki joined');
     expect(
-      tester.getRect(find.text(tail)).right,
-      lessThanOrEqualTo(tester.getRect(_joined).right),
+      find.descendant(of: _joined, matching: find.text('K')),
+      findsNothing,
     );
-    expect(tester.takeException(), isNull);
     await _drain(tester);
   });
+
+  for (final (names, said) in const [
+    (['Bartholomew', 'Bo', 'Cy', 'Di', 'Ed'], '5 joined'),
+    (['Kiki', 'Maximilian'], '2 joined'),
+  ]) {
+    testWidgets('a header with no room for a name says $said', (tester) async {
+      await _pump(
+        tester,
+        const Size(130, 844),
+        const Scaffold(
+          body: FullscreenHeaderTitle(noticeInline: true, title: Text('A')),
+        ),
+        textScale: 2,
+      );
+      await _show(tester, names);
+
+      expect(_said(tester, _joined), said);
+      expect(_paragraph(tester, said).didExceedMaxLines, isFalse);
+      expect(_paragraph(tester, said).textScaler.scale(10), greaterThan(10));
+      expect(tester.takeException(), isNull);
+      await _drain(tester);
+    });
+  }
 
   for (final width in const [390.0, 1280.0]) {
     for (final scale in const [1.0, 2.0]) {
@@ -280,7 +293,7 @@ void main() {
         final notice = tester.getRect(_joined);
         expect(notice.top, greaterThanOrEqualTo(bar.top));
         expect(notice.bottom, lessThanOrEqualTo(bar.bottom));
-        expect(tester.getSize(find.text('Kiki')).width, greaterThan(20));
+        expect(_said(tester, _joined), 'Kiki joined');
         expect(tester.takeException(), isNull);
         await _drain(tester);
       });
@@ -314,7 +327,7 @@ void main() {
     );
     await _show(tester, ['Kiki']);
 
-    expect(_paragraph(tester, 'Kiki').didExceedMaxLines, isFalse);
+    expect(_paragraph(tester, 'Kiki joined').didExceedMaxLines, isFalse);
     expect(tester.getSize(find.text('A long talk about something')).width, 0);
 
     await tester.pump(kArrivalShown);

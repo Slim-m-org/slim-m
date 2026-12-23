@@ -115,6 +115,26 @@ void main() {
     expect(c.announced, ['Kiki', 'Taka', 'Bo', 'Cy']);
   });
 
+  test('names give way before the line does, and two both give way', () {
+    String? fit(List<String> names, int room) => callArrivalFit(
+      [for (final name in names) (id: name, name: name)],
+      'joined',
+      (line) => line.length <= room,
+    );
+    const two = ['Christopher', 'Maximilian'];
+    expect(fit(two, 40), 'Christopher and Maximilian joined');
+    expect(fit(two, 26), 'Christ\u2026 and Maximi\u2026 joined');
+    expect(fit(two, 24), 'Chri\u2026 and 1 other joined');
+    expect(fit(two, 23), 'Chr\u2026 and 1 other joined');
+    expect(fit(two, 20), 'Chr\u2026 and Max\u2026 joined');
+    expect(fit(two, 9), isNull);
+    expect(
+      fit(['Christopher', 'Bo', 'Cy'], 24),
+      'Chr\u2026 and 2 others joined',
+    );
+    expect(fit(['Bo'], 9), 'Bo joined');
+  });
+
   scripted('a leave is said once it has lasted', (c) {
     c.show(call(const ['Kiki']));
     c.wait(const Duration(seconds: 5));

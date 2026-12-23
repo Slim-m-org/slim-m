@@ -12,7 +12,7 @@ import 'package:flutter/widgets.dart';
 /// again, as a closing menu hands focus back to its button with the pointer
 /// long gone.
 class KeyboardFocusWithin {
-  KeyboardFocusWithin(this._onChanged) {
+  KeyboardFocusWithin(this._onChanged, {this.anyKey = false}) {
     HardwareKeyboard.instance.addHandler(_onKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
   }
@@ -28,18 +28,21 @@ class KeyboardFocusWithin {
     LogicalKeyboardKey.space,
   };
 
+  /// While focus is inside, every key press is the keyboard at work, typing too.
+  final bool anyKey;
+
   final VoidCallback _onChanged;
   bool _within = false;
   bool _pointerLast = false;
 
   bool get holds => _within && !_pointerLast;
 
-  /// From the subtree's own [Focus]; [byPointer] marks focus a click left behind.
-  void changed(bool focused, {required bool byPointer}) {
+  /// From the subtree's own [Focus]. A click's focus is covered by [_pointerLast],
+  /// so a Tab just after a mouse move still counts.
+  void changed(bool focused) {
     _update(
       () => _within =
           focused &&
-          !byPointer &&
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
     );
   }
@@ -59,11 +62,30 @@ class KeyboardFocusWithin {
 
   // Not Escape: it dismisses, and hands off after it the controls should idle away.
   bool _onKey(KeyEvent event) {
-    if (event is KeyDownEvent && focusKeys.contains(event.logicalKey)) {
+    if (event is KeyDownEvent && _isUse(event.logicalKey)) {
       _update(() => _pointerLast = false);
     }
     return false;
   }
+
+  bool _isUse(LogicalKeyboardKey key) =>
+      focusKeys.contains(key) ||
+      // Not a modifier: push to talk is often one, pressed with the hands elsewhere.
+      (anyKey &&
+          _within &&
+          key != LogicalKeyboardKey.escape &&
+          !_modifiers.contains(key));
+
+  static final Set<LogicalKeyboardKey> _modifiers = {
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+  };
 
   void _update(VoidCallback change) {
     final held = holds;

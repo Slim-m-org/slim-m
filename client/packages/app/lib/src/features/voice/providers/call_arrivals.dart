@@ -5,8 +5,10 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -54,16 +56,56 @@ class CallArrivals {
       Object.hash(announceSerial, Object.hashAll(joined), Object.hashAll(left));
 }
 
-/// What follows the first name: "", " and Taka", " and 3 others".
-String callArrivalRest(List<CallPerson> people) => switch (people.length) {
-  1 => '',
-  2 => ' and ${people[1].name}',
-  final n => ' and ${n - 1} others',
-};
-
 /// "Kiki joined", "Kiki and Taka joined", "Kiki and 3 others joined".
-String callArrivalLine(List<CallPerson> people, String verb) =>
-    '${people.first.name}${callArrivalRest(people)} $verb';
+String callArrivalLine(List<CallPerson> people, String verb) {
+  final names = [for (final p in people) p.name];
+  return switch (names.length) {
+    1 || 2 => '${names.join(' and ')} $verb',
+    final n => '${names.first} and ${n - 1} others $verb',
+  };
+}
+
+/// The shortest a name is cut to, and the shortest two are before "1 other" is tried.
+const int _nameKept = 3;
+const int _pairKept = 6;
+
+/// The fullest form of [callArrivalLine] that [fits], with names shortened and
+/// two people becoming "Kiki and 1 other"; null where no name fits at all.
+String? callArrivalFit(
+  List<CallPerson> people,
+  String verb,
+  bool Function(String line) fits,
+) {
+  String? shortened(
+    List<String> names,
+    String Function(List<String>) line, [
+    int least = _nameKept,
+  ]) {
+    final longest = names.map((n) => n.characters.length).reduce(math.max);
+    for (var keep = math.max(longest, least); keep >= least; keep--) {
+      final said = line([for (final name in names) _cut(name, keep)]);
+      if (fits(said)) return said;
+    }
+    return null;
+  }
+
+  final first = people.first.name;
+  if (people.length == 1) return shortened([first], (n) => '${n[0]} $verb');
+  if (people.length > 2) {
+    return shortened([
+      first,
+    ], (n) => '${n[0]} and ${people.length - 1} others $verb');
+  }
+  final both = [first, people[1].name];
+  String pair(List<String> n) => '${n[0]} and ${n[1]} $verb';
+  return shortened(both, pair, _pairKept) ??
+      shortened([first], (n) => '${n[0]} and 1 other $verb') ??
+      shortened(both, pair);
+}
+
+String _cut(String name, int keep) => name.characters.length <= keep + 1
+    ? name
+    : '${name.characters.take(keep).toString().trimRight()}\u2026';
 
 class _Reading {
   _Reading(this.channelId, this.live, this.others);

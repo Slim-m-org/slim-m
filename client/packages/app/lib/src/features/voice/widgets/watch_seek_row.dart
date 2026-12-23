@@ -119,9 +119,10 @@ class _WatchSeekRowState extends ConsumerState<WatchSeekRow>
                   );
             },
     );
-    // Large text on a narrow screen leaves no room for a track between the times.
-    if (MediaQuery.textScalerOf(context).scale(_roomForOneLine) >
-        MediaQuery.sizeOf(context).width) {
+    // Stacks for large text on a narrow screen, scaled as the times are (Android 14 is uneven).
+    final size = style.fontSize!;
+    final growth = MediaQuery.textScalerOf(context).scale(size) / size;
+    if (_roomForOneLine * growth > MediaQuery.sizeOf(context).width) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

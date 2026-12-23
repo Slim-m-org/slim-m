@@ -63,6 +63,7 @@ Future<MenuRig> openMenuView(
   bool youtube = false,
   bool pinned = true,
   bool sound = true,
+  TextScaler? textScaler,
 }) async {
   // The soundboard sits in More until pinned; pinned it has a dock button of its own.
   SharedPreferences.setMockInitialValues({
@@ -126,6 +127,14 @@ Future<MenuRig> openMenuView(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
+        builder: textScaler == null
+            ? null
+            : (context, child) => MediaQuery(
+                data: MediaQueryData.fromView(
+                  View.of(context),
+                ).copyWith(textScaler: textScaler),
+                child: child!,
+              ),
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => youtube
