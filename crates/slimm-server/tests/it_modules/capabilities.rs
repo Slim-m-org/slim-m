@@ -48,6 +48,7 @@ async fn the_real_router_serves_every_capability() {
             Capability::CanvasViewers,
             Capability::CanvasExport,
             Capability::CanvasComments,
+            Capability::DiscordClaimCodes,
         ],
     );
 }
@@ -81,7 +82,8 @@ async fn version_advertises_what_the_router_serves() {
             "username_check",
             "canvas_viewers",
             "canvas_export",
-            "canvas_comments"
+            "canvas_comments",
+            "discord_claim_codes"
         ])
     );
 }

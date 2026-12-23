@@ -336,11 +336,6 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ),
     (
         "discord_claim_codes",
-        "imported_id",
-        Fate::Excluded(NOT_A_MEMBER),
-    ),
-    (
-        "discord_claim_codes",
         "issued_by",
         Fate::Excluded(CREDENTIAL),
     ),
