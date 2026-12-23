@@ -18,13 +18,13 @@ const _rights = [
     api.Bot.manageWebhooks,
     Perm.manageServer,
     'Manage webhooks',
-    'Make, rename and delete webhooks, through the Discord-style API only.',
+    'Make, rename and delete webhooks.',
   ),
   (
     api.Bot.manageThreads,
     Perm.manageChannels,
     'Manage threads',
-    'Rename, lock and delete public threads, through the Discord-style API only.',
+    'Rename, lock and delete public threads.',
   ),
 ];
 

@@ -127,10 +127,9 @@ class _WebhooksPaneState extends ConsumerState<WebhooksPane>
         if (justCreated case final created?)
           SettingsSecretReveal(
             warning:
-                'This is the only time ${created.created.webhook.label}\'s URL '
-                'is shown. Copy it now - the server keeps only a hash of its '
-                'token, so it cannot be shown again. Rotate it for a new one '
-                'if you lose it.',
+                'Copy ${created.created.webhook.label}\'s URL now, because it '
+                'is shown only this once. If you lose it, rotate it for a new '
+                'one.',
             value: created.url.toString(),
             valueSemanticsLabel:
                 'Webhook URL for ${created.created.webhook.label}',

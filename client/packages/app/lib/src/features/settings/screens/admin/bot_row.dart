@@ -174,6 +174,8 @@ class _BotRowState extends ConsumerState<BotRow>
                 }
               : null,
         ),
+      if (announces && !bot.online)
+        const AppMenuFootnote('Only works while the bot is connected.'),
       AppMenuItem(
         label: 'Picture and banner',
         leading: AppIcons.image,

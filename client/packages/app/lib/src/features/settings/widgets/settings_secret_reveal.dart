@@ -18,6 +18,7 @@ class SettingsSecretTwin {
     required this.value,
     required this.valueSemanticsLabel,
     required this.copyLabel,
+    this.beside,
   });
 
   /// Which program takes it.
@@ -25,6 +26,9 @@ class SettingsSecretTwin {
   final String value;
   final String valueSemanticsLabel;
   final String copyLabel;
+
+  /// Something that is no secret and goes into the same program.
+  final ({String label, String value, String copyLabel})? beside;
 }
 
 /// [value] stays on screen until [onDismiss]; the server keeps only a hash.
@@ -169,7 +173,14 @@ class _SettingsSecretRevealState extends State<SettingsSecretReveal> {
             ]),
             if (widget.twin case final twin?) ...[
               _secret(tokens, twin.label, twin.value, twin.valueSemanticsLabel),
-              _actions([_copyButton(twin.copyLabel, twin.value), _done()]),
+              if (twin.beside case final beside?)
+                _secret(tokens, beside.label, beside.value, beside.value),
+              _actions([
+                _copyButton(twin.copyLabel, twin.value),
+                if (twin.beside case final beside?)
+                  _copyButton(beside.copyLabel, beside.value),
+                _done(),
+              ]),
             ],
             if (_copyFailed)
               const AppErrorState(

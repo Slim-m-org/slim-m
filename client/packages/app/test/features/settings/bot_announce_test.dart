@@ -158,6 +158,7 @@ void main() {
     await _pump(tester, online: false);
     await openBotMenu(tester);
     expect(tester.widget<AppMenuItem>(botMenuItem(_label)).onTap, isNull);
+    expect(find.text('Only works while the bot is connected.'), findsOneWidget);
   });
 
   testWidgets('it is absent where it cannot work', (tester) async {
