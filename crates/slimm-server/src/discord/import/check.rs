@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound;
@@ -15,11 +16,12 @@ use super::rights;
 use super::walk::{self, Trouble};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::discord_import::{
-    Below, ChannelRow, FIRST_LIVE_SEQ, Note, PlacedMessage, SEQ_STEP, written_at,
+    Below, ChannelRow, FIRST_LIVE_SEQ, Note, PlacedMessage, Resumed, SEQ_STEP, SecondLook,
+    written_at,
 };
 
 /// What a second reading of a channel put right.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Repairs {
     added: usize,
     pub removed: usize,
@@ -92,6 +94,8 @@ struct Pass<'a> {
     /// Missing ones since then, newest first.
     missing: Vec<(PlacedMessage, Option<UserId>)>,
     missed: &'a mut Missed,
+    /// So many of those are written down already.
+    noted: usize,
     repairs: Repairs,
 }
 
@@ -127,23 +131,42 @@ pub(super) async fn read_again(
         // What was caught up with later stands above the first live number.
         roof: above.unwrap_or(i64::MAX),
         missing: Vec::new(),
+        noted: missed.gone.len(),
         missed,
         repairs: Repairs::default(),
     };
     let id = channel.snowflake;
+    // Only the reading of everything is long enough to be worth going on with.
+    let is_kept = (from, until) == EVERYTHING;
+    let resumed = match is_kept {
+        true => store.discord_second_look(id).await?,
+        false => None,
+    };
     let mut seen = None;
-    let mut cursor = match is_whole {
-        true => Cursor::Before(walk::newest_of(job, channel).await?.0 + 1),
-        false => Cursor::Before(id_at(until)),
+    let mut cursor = match (resumed, is_whole) {
+        (Some(resumed), _) => {
+            seen = resumed.look.before;
+            pass.go_on(resumed)?;
+            match seen {
+                Some(before) => Cursor::Before(before.0),
+                None => return Ok(pass.repairs),
+            }
+        }
+        (None, true) => Cursor::Before(walk::newest_of(job, channel).await?.0 + 1),
+        (None, false) => Cursor::Before(id_at(until)),
     };
     loop {
         let page = job.patiently(|| job.source.page(id.0, cursor, 0)).await?;
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
         pass.missed.is_shown |= !page.is_empty();
         pass.page(&page).await?;
-        store.was_read_again(id, page.len() as i64).await?;
         pass.fill_some().await?;
         seen = oldest.or(seen);
+        // What is missing is held in memory until its place is known.
+        match oldest {
+            Some(_) if is_kept && pass.missing.is_empty() => pass.save(oldest, page.len()).await?,
+            _ => store.was_read_again(id, page.len() as i64).await?,
+        }
         match oldest {
             // Missing ones need the next that is here below them, or the end.
             Some(oldest) if written_at(oldest) < from && pass.missing.is_empty() => break,
@@ -153,6 +176,9 @@ pub(super) async fn read_again(
                 rights::is_end(job, channel, seen).await?;
                 pass.remove_between(0).await?;
                 pass.fill(None).await?;
+                if is_kept {
+                    pass.save(None, 0).await?;
+                }
                 break;
             }
         }
@@ -161,6 +187,43 @@ pub(super) async fn read_again(
 }
 
 impl Pass<'_> {
+    /// Takes up what an earlier run of this copy had found.
+    fn go_on(&mut self, resumed: Resumed) -> anyhow::Result<()> {
+        let Resumed {
+            look,
+            gone,
+            deleted,
+        } = resumed;
+        (self.above, self.roof) = (look.above, look.roof);
+        self.repairs = serde_json::from_str(&look.repairs)?;
+        // Before the end nothing is deleted by the copy, so somebody here did.
+        if look.before.is_none() {
+            self.repairs.removed += deleted;
+        }
+        self.missed.is_shown |= look.is_shown;
+        self.missed.gone.extend(gone);
+        self.noted = self.missed.gone.len();
+        Ok(())
+    }
+
+    /// Writes down that everything down to `before` is dealt with.
+    async fn save(&mut self, before: Option<Snowflake>, read: usize) -> anyhow::Result<()> {
+        let look = SecondLook {
+            before,
+            above: self.above,
+            roof: self.roof,
+            is_shown: self.missed.is_shown,
+            repairs: serde_json::to_string(&self.repairs)?,
+        };
+        let since = (read as i64, &self.missed.gone[self.noted..]);
+        let store = &self.job.state.store;
+        store
+            .save_discord_second_look(self.channel.snowflake, &look, since)
+            .await?;
+        self.noted = self.missed.gone.len();
+        Ok(())
+    }
+
     async fn page(&mut self, page: &[Value]) -> Result<(), Trouble> {
         let store = &self.job.state.store;
         let read = walk::read(self.job, page);

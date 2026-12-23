@@ -5,7 +5,7 @@
 use serde_json::json;
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Check, Options};
+use slimm_server::discord::import::{Check, Difference, Options};
 use uuid::Uuid;
 
 use super::world::{Side, about};
@@ -220,4 +220,114 @@ async fn an_edit_can_bring_other_files() {
     );
     assert!(ours > 0);
     assert_eq!(ours, theirs);
+}
+
+/// The largest channel, read again down to about its middle, and then the process dies.
+async fn dead_halfway(side: &mut Side) -> u64 {
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 30);
+    side.start(Options::default()).await;
+    let general = side.fake.world().channels[6].id as i64;
+    let before = loop {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let sql = "SELECT l.before FROM discord_second_looks l JOIN discord_channels d ON d.snowflake = l.channel
+                    WHERE l.channel = ? AND d.again > 1000";
+        let before: Option<i64> = sqlx::query_scalar(sql)
+            .bind(general)
+            .fetch_optional(&side.pool)
+            .await
+            .unwrap()
+            .flatten();
+        if let Some(before) = before {
+            break before;
+        }
+    };
+    side.restarted().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    before as u64
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_reading_that_is_interrupted_goes_on_where_it_was() {
+    let mut side = Side::new("import-again-halfway", deep()).await;
+    side.copy(Options::default()).await;
+    let general = side.fake.world().channels[6].clone();
+    let all = side.expected(&general);
+    let last = all.len() - 1;
+    // The same in the part that is read before the end of the process and in the part after it.
+    for at in [last - 20, 20] {
+        side.fake.delete(general.id, all[at]);
+        side.fake
+            .rewrite(all[at + 1], json!({ "content": "said otherwise" }));
+    }
+    let before = dead_halfway(&mut side).await;
+    assert!(all[20] < before && before < all[last - 40], "{before}");
+    let late = all[last - 40];
+    side.fake
+        .rewrite(late, json!({ "content": "changed too late" }));
+
+    side.imports().start(&side.state, None).await.unwrap();
+    let report = side.done().await.report.unwrap().differences;
+    side.assert_same().await;
+    for at in [last - 20, 20] {
+        assert_eq!(text(&side, all[at + 1]).await, "said otherwise");
+    }
+    let is_here = |d: &&Difference| d.kind == "repaired" && d.subject == general.name;
+    let detail = &report.iter().find(is_here).unwrap().detail;
+    assert!(detail.contains("2 removed, 2 edited"), "{detail}");
+    // Not read twice, so this one is for the next copy, which begins from the newest again.
+    assert_ne!(text(&side, late).await, "changed too late");
+    let left = "SELECT COUNT(*) FROM discord_second_looks";
+    assert_eq!(side.count(left).await, 0);
+    side.copy(Options::default()).await;
+    assert_eq!(text(&side, late).await, "changed too late");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_copy_does_not_go_on_where_a_cancelled_one_was() {
+    let mut side = Side::new("import-again-cancelled", deep()).await;
+    side.copy(Options::default()).await;
+    let general = side.fake.world().channels[6].clone();
+    let all = side.expected(&general);
+    let before = dead_halfway(&mut side).await;
+    side.imports().cancel(&side.state).await.unwrap();
+    let late = all[all.len() - 40];
+    assert!(before < late, "{before}");
+    side.fake
+        .rewrite(late, json!({ "content": "said otherwise" }));
+    side.copy(Options::default()).await;
+    assert_eq!(text(&side, late).await, "said otherwise");
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_copy_that_dies_often_brings_the_same() {
+    let mut side = Side::new("import-again-dies", deep()).await;
+    side.copy(Options::default()).await;
+    let general = side.fake.world().channels[6].clone();
+    let all = side.expected(&general);
+    for at in (10..all.len() - 10).step_by(40) {
+        side.fake.delete(general.id, all[at]);
+        side.fake
+            .rewrite(all[at + 1], json!({ "content": "said otherwise" }));
+    }
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 10);
+    side.start(Options::default()).await;
+    let mut deaths = 0;
+    for n in 0..40 {
+        tokio::time::sleep(std::time::Duration::from_millis(60 + n * 13 % 90)).await;
+        if side.status().await.state != "running" {
+            break;
+        }
+        side.restarted().await;
+        side.imports().start(&side.state, None).await.unwrap();
+        deaths += 1;
+    }
+    assert!(deaths > 3, "{deaths}");
+    side.done().await;
+    side.assert_same().await;
+    for at in (10..all.len() - 10).step_by(40) {
+        assert_eq!(text(&side, all[at + 1]).await, "said otherwise");
+    }
 }

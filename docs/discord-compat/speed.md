@@ -85,6 +85,8 @@ So a later copy reads every channel again, whole, and compares each message.
 
 - That takes as long as reading it the first time: about 100 messages a second per channel, and 5,000 a second for the server.
   Files and people are not fetched again, unless they changed.
+- It writes down after every page how far it is, so a restart costs one page of each channel that is being read, about a second, and not the hours a channel of a million messages takes.
+  Where counts differ after a first copy, the search for the place starts anew: at most 200 counts, one a second, for a channel with its threads.
 - With `quick` it takes one count per channel and the newest 1,000 messages of each. It finds what was written since, and deletions that change a count, but no edit of an older message.
 
 ## Decisions that came from measuring

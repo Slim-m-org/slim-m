@@ -25,6 +25,7 @@ mod reads;
 mod removal;
 mod repair;
 mod rules;
+mod second_look;
 mod structure;
 
 pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
@@ -44,6 +45,7 @@ pub(crate) use removal::{Cleared, Copied};
 pub use removal::{Removal, Removed};
 pub(crate) use repair::Below;
 pub(crate) use rules::LeftOut;
+pub(crate) use second_look::{Resumed, SecondLook};
 pub(crate) use structure::{Everyone, Laying, NewChannelRow, NewRole};
 
 /// History counts down from here and what is said afterwards counts up.

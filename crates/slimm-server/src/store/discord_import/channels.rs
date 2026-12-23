@@ -197,13 +197,22 @@ impl Store {
 
     /// Calls a channel and its threads done once they are checked.
     pub(crate) async fn finish_discord_family(&self, head: Snowflake) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        sqlx::query(
+            "DELETE FROM discord_second_looks
+              WHERE channel IN (SELECT snowflake FROM discord_channels WHERE snowflake = ?1 OR parent = ?1)",
+        )
+        .bind(to_column(head))
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "UPDATE discord_channels SET state = 'done', revived_at = NULL, reopened = 0
               WHERE (snowflake = ?1 OR parent = ?1) AND state = 'checking'",
         )
         .bind(to_column(head))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -291,6 +300,14 @@ impl Store {
         guild: i64,
         finished: bool,
     ) -> anyhow::Result<()> {
+        // What a copy that was given up had looked at may have changed since.
+        sqlx::query(
+            "DELETE FROM discord_second_looks
+              WHERE channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)",
+        )
+        .bind(guild)
+        .execute(&self.pool)
+        .await?;
         sqlx::query(
             "UPDATE discord_channels SET reopened = state = 'done', again = 0,
                     state = CASE WHEN state = 'done' THEN 'checking' WHEN before IS NULL THEN 'waiting' ELSE 'reading' END

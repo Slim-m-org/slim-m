@@ -184,7 +184,19 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     let mut missed = Missed::default();
     let mut spans = spans.to_vec();
     let store = &job.state.store;
-    store.begin_reading_again(channel.snowflake).await?;
+    let is_everything = spans.contains(&EVERYTHING);
+    if is_everything && store.is_discord_look_settled(channel.snowflake).await? {
+        // The same copy read all of it before it was interrupted, or before it asked for counts.
+        return Ok(());
+    }
+    if !is_everything
+        || store
+            .discord_second_look(channel.snowflake)
+            .await?
+            .is_none()
+    {
+        store.begin_reading_again(channel.snowflake).await?;
+    }
     if channel.reopened
         && job.options.check == Check::Quick
         && let Some(id) = channel.channel_id
@@ -213,7 +225,7 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     }
     check::note(&job, &channel, repairs).await?;
     match result {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(store.settle_discord_second_look(channel.snowflake).await?),
         Err(trouble) => settle(&job, &channel, Err(trouble)).await,
     }
 }

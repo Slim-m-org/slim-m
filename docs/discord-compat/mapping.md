@@ -228,7 +228,10 @@ So it reads every channel again from the newest message to the oldest and compar
 - A message whose time of editing is the same is left alone, so nothing is written for what did not change.
 
 It takes as long as reading takes, about a second for a hundred messages in the largest channel, but files that are here are not loaded again.
-Stopped in the middle, it begins again with the channels that it had not finished.
+Stopped in the middle, it goes on in each channel where it was: after every page of a hundred messages it writes down how far it is.
+What is gone on Discord is written down as well and deleted at the end of the channel, when it is known how much it is.
+What somebody edits on Discord in the part that was read already comes with the next copy, so do not leave a copy paused for days.
+A copy that was cancelled is not gone on with: the next one reads everything again.
 The option `check: quick` compares the counts and reads only the newest thousand messages of each channel again.
 It misses edits of older messages, and a message that was added and another that was deleted in the same stretch.
 
