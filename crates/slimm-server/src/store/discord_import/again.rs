@@ -134,7 +134,7 @@ impl Store {
         };
         let back: Vec<&PlacedMessage> = back.iter().collect();
         insert_parts(&mut tx, &target, &back).await?;
-        link_replies(&mut tx, key, &back).await?;
+        link_replies(&mut tx, &target, &back).await?;
         tx.commit().await?;
         Ok(back.len())
     }

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Taking a copied server out again, and what stays because members use it.
 
-use slimm_discord::ids::Kind;
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Check, Imports, Options, Refusal, claimed};
 use slimm_server::ids::{ChannelId, MessageId, RoleId, UserId};
+use slimm_server::permissions::Permissions;
 use slimm_server::store::{ChannelGone, NewMessage, NewPrivateThread, SendError};
 use uuid::Uuid;
 
@@ -25,7 +26,7 @@ async fn say(side: &Side, who: UserId, channel: ChannelId, text: &str) -> Messag
     id
 }
 
-async fn removed(side: &Side) {
+pub async fn removed(side: &Side) {
     let began = std::time::Instant::now();
     let imports = side.imports();
     while imports
@@ -97,15 +98,33 @@ async fn a_message_whose_id_is_in_use_is_passed_over_and_named() {
     let lobby = store.create_channel("lobby", "text").await.unwrap().id;
     side.copy(Options::default()).await;
     let general = &side.fake.world().channels[6];
+    // Somebody answered it, and the answer must not lead to what has its id then.
+    let (id, answer): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT reply_to_id, id FROM messages WHERE channel_id = ? AND reply_to_id IS NOT NULL LIMIT 1",
+    )
+    .bind(side.id(Kind::Channel, general.id).await)
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    let number = Snowflake::from_uuid(id).unwrap().0;
+    let id = MessageId(id);
     let mut expected = side.expected(general);
-    let number = expected.remove(30);
-    let id = MessageId(side.id(Kind::Message, number).await);
+    expected.retain(|one| *one != number);
     let imports = side.imports();
     imports
         .remove(&side.state, side.admin, &name(&side).await)
         .await
         .unwrap();
     removed(&side).await;
+    let everyone = sqlx::query_scalar("SELECT id FROM roles WHERE is_everyone = 1")
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    let (none, view) = (Permissions::NONE, Permissions::VIEW_CHANNEL);
+    store
+        .set_role_overwrite(lobby, everyone, none, view)
+        .await
+        .unwrap();
     let message = NewMessage::plain(lobby, side.admin, id, "said here");
     store.send_message(message).await.unwrap();
 
@@ -124,6 +143,15 @@ async fn a_message_whose_id_is_in_use_is_passed_over_and_named() {
         for kind in ["lost", "no_room", "count", "repaired", "many_gone"] {
             assert!(about(&report, kind).is_empty(), "{kind} {report:?}");
         }
+        let (parent, kept): (Option<Uuid>, String) = sqlx::query_as(
+            "SELECT m.reply_to_id, e.body ->> 'reply_to' FROM messages m
+               JOIN imported_message_extras e ON e.message_id = m.id WHERE m.id = ?",
+        )
+        .bind(answer)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+        assert_eq!((parent, kept), (None, number.to_string()));
     }
     let (channel, text): (Uuid, String) =
         sqlx::query_as("SELECT channel_id, content FROM messages WHERE id = ?")

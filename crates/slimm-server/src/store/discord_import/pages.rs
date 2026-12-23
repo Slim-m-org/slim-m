@@ -225,7 +225,7 @@ pub(super) async fn insert_messages(
             attach_thread(conn, thread, message.id).await?;
         }
     }
-    link_replies(conn, target.key, &kept).await?;
+    link_replies(conn, target, &kept).await?;
     Ok(added.len())
 }
 
@@ -277,10 +277,11 @@ pub(super) async fn attach_thread(
     Ok(done.rows_affected() == 1)
 }
 
-/// History comes newest first, so most replies wait here for the original to arrive.
+/// History comes newest first, so most replies wait here for the original to arrive. Its id may be
+/// in use by a message in another channel, which is not what was answered.
 pub(super) async fn link_replies(
     conn: &mut SqliteConnection,
-    key: &[u8; 32],
+    target: &Target<'_>,
     added: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
     let answers: Vec<(Snowflake, Uuid)> = added
@@ -293,12 +294,14 @@ pub(super) async fn link_replies(
         );
         query.push_values(&answers, |mut row, (parent, child)| {
             row.push_bind(to_column(*parent))
-                .push_bind(parent.imported_uuid(Kind::Message, key))
+                .push_bind(parent.imported_uuid(Kind::Message, target.key))
                 .push_bind(*child);
         });
         query.push(
-            ") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2) ON CONFLICT DO NOTHING",
+            ") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2 AND channel_id = ",
         );
+        query.push_bind(target.channel_id);
+        query.push(") ON CONFLICT DO NOTHING");
         query.build().execute(&mut *conn).await?;
     }
     let mut query = QueryBuilder::new("DELETE FROM discord_import_replies WHERE parent IN (");
@@ -318,11 +321,12 @@ pub(super) async fn link_replies(
     for some in pairs.chunks(500) {
         let mut query = QueryBuilder::new("UPDATE messages SET reply_to_id = pair.column1 FROM (");
         query.push_values(some, |mut row, (parent, child)| {
-            row.push_bind(parent.imported_uuid(Kind::Message, key))
+            row.push_bind(parent.imported_uuid(Kind::Message, target.key))
                 .push_bind(*child);
         });
         query.push(
-            ") pair WHERE messages.id = pair.column2 AND EXISTS (SELECT 1 FROM messages original WHERE original.id = pair.column1)",
+            ") pair WHERE messages.id = pair.column2 AND EXISTS (SELECT 1 FROM messages original
+                WHERE original.id = pair.column1 AND original.channel_id = messages.channel_id)",
         );
         query.build().execute(&mut *conn).await?;
     }
