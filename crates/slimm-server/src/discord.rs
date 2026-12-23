@@ -62,8 +62,11 @@ impl std::ops::Deref for Discord {
     }
 }
 
-/// Adds the Discord-shaped routes beside the native ones.
+/// Adds the Discord-shaped routes beside the native ones, unless the operator closed them.
 pub(crate) fn mount(native: Router, app: AppState) -> Router {
+    if app.hub.listening_bots().is_closed() {
+        return native;
+    }
     let discord = Discord(Arc::new(Inner {
         app,
         native: native.clone(),

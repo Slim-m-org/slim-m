@@ -6,6 +6,7 @@
 //! The same list carries the wish that a bot be told of the server once more.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::watch;
@@ -23,7 +24,10 @@ struct Heard {
 }
 
 #[derive(Clone, Default)]
-pub struct ListeningBots(Arc<Mutex<HashMap<UserId, Heard>>>);
+pub struct ListeningBots {
+    known: Arc<Mutex<HashMap<UserId, Heard>>>,
+    is_closed: Arc<AtomicBool>,
+}
 
 /// One session that listens; dropping it takes the session off the list.
 pub struct Listening {
@@ -44,7 +48,17 @@ impl Listening {
 
 impl ListeningBots {
     fn all(&self) -> MutexGuard<'_, HashMap<UserId, Heard>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Bots written for Discord cannot connect to this server, because its operator said so.
+    /// To be called before the router is built.
+    pub fn close(&self) {
+        self.is_closed.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.is_closed.load(Ordering::Relaxed)
     }
 
     /// Counts a session of `bot` that hears of the server, of private messages, or of both.

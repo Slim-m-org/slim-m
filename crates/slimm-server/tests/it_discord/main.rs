@@ -17,6 +17,7 @@ mod calls_in_trouble;
 mod channel_edit;
 mod channel_rights;
 mod clearing;
+mod closed;
 mod command_cause;
 mod command_delivery;
 mod commands;

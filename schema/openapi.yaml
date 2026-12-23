@@ -22630,6 +22630,8 @@ components:
             their token or check its length. It works at the
             Discord-compatible addresses only, `token` works at all of them.
             Shown once, like `token`.
+            Null where the operator does not let such bots connect
+            (`SLIMM_DISCORD_API=off`).
     BotCommandInput:
       type: object
       required: [name, description]

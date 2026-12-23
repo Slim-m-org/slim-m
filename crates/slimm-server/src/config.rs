@@ -262,6 +262,11 @@ pub struct Config {
     pub discord_client_secret: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_redirect_uri: Option<String>,
+    /// Whether bots written for Discord can connect here (`/api`, `/gateway` and `/cdn`,
+    /// docs/discord-compat/design.md). `SLIMM_DISCORD_API=off` closes all of it; copying a
+    /// Discord server does not depend on it.
+    #[serde(default = "on", deserialize_with = "switch")]
+    pub discord_api: bool,
     /// Where a copy of a Discord server reads from: the API and the file store.
     /// Blank means Discord itself; only a test points them elsewhere.
     #[serde(default, deserialize_with = "blank_as_none")]
@@ -399,6 +404,7 @@ impl Default for Config {
             discord_client_id: None,
             discord_client_secret: None,
             discord_redirect_uri: None,
+            discord_api: on(),
             discord_api_url: None,
             discord_cdn_url: None,
             steam_api_key: None,
@@ -443,6 +449,21 @@ where
     Ok(raw
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty()))
+}
+
+fn on() -> bool {
+    true
+}
+
+/// Reads a switch that is on unless told otherwise. Any other word stops the start, so that a typo
+/// never leaves open what was meant to be closed.
+fn switch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    let said = blank_as_none(deserializer)?.map(|said| said.to_ascii_lowercase());
+    match said.as_deref() {
+        None | Some("on" | "true" | "1") => Ok(true),
+        Some("off" | "false" | "0") => Ok(false),
+        Some(_) => Err(serde::de::Error::custom("expected on or off")),
+    }
 }
 
 /// The shortest LiveKit API secret accepted.

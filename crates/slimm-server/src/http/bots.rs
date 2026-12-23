@@ -158,14 +158,18 @@ fn bot_dto(state: &AppState, bot: Bot) -> BotDto {
 struct NewBotDto {
     bot: BotDto,
     token: String,
-    /// The same token in the shape of a Discord one, for a bot written for Discord.
+    /// The same token in the shape of a Discord one, for a bot written for Discord; `None` where
+    /// those cannot connect.
     discord_token: Option<String>,
 }
 
 impl NewBotDto {
     /// Cannot fail: the token exists by now and is shown this once.
     async fn new(state: &AppState, bot: Bot, token: String) -> Self {
-        let shaped = discord_shape(&state.store, bot.user_id, &token).await;
+        let shaped = match state.hub.listening_bots().is_closed() {
+            true => Ok(None),
+            false => discord_shape(&state.store, bot.user_id, &token).await,
+        };
         Self {
             discord_token: shaped.unwrap_or_else(|error| {
                 tracing::warn!(%error, "no Discord shape for a new bot token");

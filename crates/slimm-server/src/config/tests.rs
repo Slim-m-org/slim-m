@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 use super::*;
 
+#[test]
+fn the_discord_api_is_on_unless_it_is_said_otherwise() {
+    let read = |said: &str| {
+        let said = [("DISCORD_API".to_owned(), said.to_owned())];
+        envy::from_iter::<_, Config>(said).map(|config| config.discord_api)
+    };
+    assert!(Config::default().discord_api);
+    for (said, is_on) in [("", true), ("on", true), ("off", false), ("False", false)] {
+        assert_eq!(read(said).unwrap(), is_on, "{said:?}");
+    }
+    assert!(read("of").is_err());
+}
+
 /// `Default` reuses the same `default_*` functions serde calls when a
 /// field is missing from the environment, but nothing stops the two from
 /// drifting apart if a future edit changes one and not the other. This
