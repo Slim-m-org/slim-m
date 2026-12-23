@@ -10,6 +10,7 @@ mod canvas_board_bounds;
 mod canvas_comment_dropped;
 mod canvas_cursor_http;
 mod canvas_cursor_live;
+mod canvas_delete_turn;
 mod canvas_deleted_channel;
 mod canvas_edge_permissions;
 mod canvas_edges;

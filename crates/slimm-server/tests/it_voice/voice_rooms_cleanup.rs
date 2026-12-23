@@ -5,6 +5,8 @@ use std::pin::pin;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use slimm_server::ids::{CanvasObjectId, ChannelId, UserId};
+use slimm_server::store::PlaceRequest;
 use tower::ServiceExt;
 
 use super::voice_rooms::{signed_webhook, world};
@@ -51,6 +53,33 @@ async fn an_empty_room_goes_only_once_the_change_before_it_was_told() {
     drop(told);
     removal.await;
     assert!(!w.listed(&w.alice.0, &id).await, "the empty room is gone");
+}
+
+#[tokio::test]
+async fn a_removed_room_takes_its_board_with_it() {
+    let w = world("slimm-rooms-cleanup-board").await;
+    let room = w.open_room(&w.alice.0).await;
+    let id = ChannelId(room["id"].as_str().unwrap().parse().unwrap());
+    let request = PlaceRequest {
+        kind: "stroke",
+        bounds: (0.0, 0.0, 1.0, 1.0),
+        props: "{}",
+        attachment: None,
+    };
+    let actor = UserId(w.alice.1.parse().unwrap());
+    w.store
+        .place_canvas_object(id, actor, CanvasObjectId::generate(), request)
+        .await
+        .expect("placed");
+
+    w.remove_if_empty(&id.to_string()).await;
+
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM canvas_objects WHERE channel_id = ?")
+        .bind(id)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 #[tokio::test]

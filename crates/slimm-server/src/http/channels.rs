@@ -443,7 +443,7 @@ async fn delete(
     require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
 
     let in_order = state.hub.channel_news().await;
-    match state.store.delete_channel(channel_id).await {
+    match state.store.mark_channel_deleted(channel_id).await {
         Ok(deleted) => {
             super::module_rooms::end_channel(&state, channel_id);
             // Only a genuine delete is worth publishing; a retry changes nothing.
@@ -451,6 +451,10 @@ async fn delete(
                 state.hub.publish(Event::ChannelDeleted { channel_id });
             }
             drop(in_order);
+            // Out of the turn, since a large board takes long to purge.
+            if deleted {
+                state.store.purge_channel_canvas(channel_id).await;
+            }
             // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
             end_voice_room(&state, channel_id).await;
             if deleted {
