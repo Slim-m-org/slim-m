@@ -166,6 +166,24 @@ void main() {
     expect(_toggle(tester, _threads).value, isFalse, reason: 'for the next');
   });
 
+  for (final size in const [Size(390, 3200), Size(1280, 2400)]) {
+    testWidgets('at ${size.width} the open list lines up with its card', (
+      tester,
+    ) async {
+      await _pump(tester, const BotsScreen(), mine: ~0, size: size);
+      await tester.tap(find.text('Permissions'));
+      await _settle(tester);
+      final title = tester.getRect(find.text('Permissions'));
+      final button = tester.getRect(
+        find.widgetWithText(AppButton, 'Create bot'),
+      );
+      expect(title.left, button.left);
+      for (final label in ['Change nickname', _webhooks, _threads]) {
+        expect(tester.getRect(find.text(label)).left, title.left);
+      }
+    });
+  }
+
   testWidgets('a save sends them only when they were touched', (tester) async {
     final sent = await _pump(
       tester,

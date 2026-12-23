@@ -256,13 +256,18 @@ class _BotsPaneState extends ConsumerState<BotsPane>
               title: 'Permissions',
               summary: _permissionsSummary(),
               children: [
-                BotPermissionToggles(
-                  value: _permissions,
-                  onChanged: (v) => setState(() => _permissions = v),
-                ),
-                BotDiscordRights(
-                  value: _discordRights,
-                  onChanged: (v) => setState(() => _discordRights = v),
+                SettingsCardBlock(
+                  gap: 0,
+                  children: [
+                    BotPermissionToggles(
+                      value: _permissions,
+                      onChanged: (v) => setState(() => _permissions = v),
+                    ),
+                    BotDiscordRights(
+                      value: _discordRights,
+                      onChanged: (v) => setState(() => _discordRights = v),
+                    ),
+                  ],
                 ),
               ],
             ),
