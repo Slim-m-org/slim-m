@@ -18,6 +18,8 @@ from array import array
 from collections import Counter
 from datetime import datetime
 
+from checked import database, loopback
+
 EPOCH = 1_420_070_400_000
 MESSAGES = """
 SELECT m.fts_rowid, m.created_at, m.content, m.edited_at, p.snowflake, w.username, p.is_webhook, r.id, x.body,
@@ -71,6 +73,29 @@ def pins(base: str, channel: int) -> dict[int, int]:
         before = f"&before={page['items'][-1]['pinned_at'].replace('+', '%2B')}"
 
 
+def author_differs(there: dict, person: int, name: str, is_webhook: int):
+    author = there["author"]
+    if bool(is_webhook) != ("webhook_id" in there):
+        yield "kind of author"
+    elif is_webhook and name != author["username"]:
+        yield "webhook name"
+    elif not is_webhook and person != int(author["id"]):
+        yield "author"
+
+
+def files_differ(there: dict, here: list[str]) -> bool:
+    parts = [there, *(s["message"] for s in there.get("message_snapshots", []))]
+    sent = [a["filename"].removeprefix("SPOILER_") for part in parts for a in part.get("attachments", [])]
+    stickers = [s["name"] for s in there.get("sticker_items", [])]
+    # A sticker is a picture here, with an ending its name on Discord does not have.
+    return here[: len(sent)] + [f.rsplit(".", 1)[0] for f in here[len(sent) :]] != sent + stickers
+
+
+def votes_of(poll: dict) -> list[int]:
+    counts = {c["id"]: c["count"] for c in poll["results"]["answer_counts"]}
+    return [counts.get(a["answer_id"], 0) for a in poll["answers"]]
+
+
 def differences(there: dict, here: tuple, pinned: dict):
     """Names every field that is not what Discord says."""
     _, created, content, edited, person, name, is_webhook, _, extras, files, reactions, pin, embeds, votes = here
@@ -85,17 +110,8 @@ def differences(there: dict, here: tuple, pinned: dict):
         yield "kind of line"
     if edited != millis(there.get("edited_timestamp")):
         yield "edited"
-    author = there["author"]
-    if bool(is_webhook) != ("webhook_id" in there):
-        yield "kind of author"
-    elif is_webhook and name != author["username"]:
-        yield "webhook name"
-    elif not is_webhook and person != int(author["id"]):
-        yield "author"
-    parts = [there, *(s["message"] for s in there.get("message_snapshots", []))]
-    sent = [a["filename"].removeprefix("SPOILER_") for part in parts for a in part.get("attachments", [])]
-    stickers = [s["name"] for s in there.get("sticker_items", [])]
-    if [f.rsplit(".", 1)[0] if n >= len(sent) else f for n, f in enumerate(json.loads(files))] != sent + stickers:
+    yield from author_differs(there, person, name, is_webhook)
+    if files_differ(there, json.loads(files)):
         yield "files"
     if [c for _, c in json.loads(reactions)] != [r["count"] for r in there.get("reactions", [])]:
         yield "reactions"
@@ -103,10 +119,8 @@ def differences(there: dict, here: tuple, pinned: dict):
         yield "pin"
     if there.get("embeds") and not embeds and "embeds" not in extras:
         yield "embeds"
-    if poll := there.get("poll"):
-        counts = {c["id"]: c["count"] for c in poll["results"]["answer_counts"]}
-        if json.loads(votes) != [counts.get(a["answer_id"], 0) for a in poll["answers"]]:
-            yield "poll"
+    if "poll" in there and json.loads(votes) != votes_of(there["poll"]):
+        yield "poll"
     for part in ("components", "sticker_items"):
         if there.get(part) and part not in extras:
             yield part
@@ -133,22 +147,11 @@ class Comparison:
             rows[order[-1]] = row
         ids, replies, pinned = array("Q"), [], pins(self.base, channel)
         for page in pages(self.base, channel):
-            wanted = [rows[int(m["id"])] for m in page if int(m["id"]) in rows]
-            held = {r[0]: r for r in self.db.execute(MESSAGES % ",".join("?" * len(wanted)), wanted)}
-            for message in page:
-                # The first line of a thread only points at the message it hangs off.
-                if message["type"] == 21:
-                    self.total["pointers"] += 1
-                    continue
-                ids.append(int(message["id"]))
-                here = held.get(rows.get(ids[-1]))
-                if not here:
-                    self.examples.setdefault("missing", (channel, message))
-                    continue
-                for field in differences(message, here, pinned):
-                    self.note(field, channel, message, here)
-                if message.get("type") == 19:
-                    replies.append((ids[-1], int(message["message_reference"]["message_id"]), here[7]))
+            # The first line of a thread only points at the message it hangs off.
+            messages = [m for m in page if m["type"] != 21]
+            self.total["pointers"] += len(page) - len(messages)
+            ids.extend(int(m["id"]) for m in messages)
+            replies += self.compare(channel, messages, rows, pinned)
         there = set(ids)
         for reply, original, found in replies:
             if (self.number(found) if found else None) != (original if original in there else None):
@@ -157,22 +160,42 @@ class Comparison:
         self.total["here"] += len(order)
         self.total["doubled"] += len(order) - len(rows)
         self.total["missing"] += len(there - rows.keys())
-        for id_ in rows.keys() - there:
-            here = next(self.db.execute(MESSAGES % "?", [rows[id_]]))
-            # Where a thread hangs off nothing that is here, a line leads to it.
-            is_line = here[2].startswith("*started a thread")
-            self.total["lines_to_threads" if is_line else "too_many"] += 1
-            if not is_line:
-                self.examples.setdefault("too many", (channel, id_, here))
+        self.too_many(channel, {id_: rows[id_] for id_ in rows.keys() - there})
         ids.reverse()
         shown = [i for i in order if i in there]
         in_order = shown == [i for i in ids if i in rows]
         self.total["out_of_order"] += sum(a > b for a, b in zip(shown, shown[1:]))
         self.total["channels_in_wrong_order"] += not in_order
 
+    def compare(self, channel: int, messages: list[dict], rows: dict[int, int], pinned: dict):
+        """Compares the messages of one page and returns the replies among them."""
+        wanted = [rows[int(m["id"])] for m in messages if int(m["id"]) in rows]
+        held = {r[0]: r for r in self.db.execute(MESSAGES % ",".join("?" * len(wanted)), wanted)}
+        replies = []
+        for message in messages:
+            id_ = int(message["id"])
+            here = held.get(rows.get(id_))
+            if not here:
+                self.examples.setdefault("missing", (channel, message))
+                continue
+            for field in differences(message, here, pinned):
+                self.note(field, channel, message, here)
+            if message["type"] == 19:
+                replies.append((id_, int(message["message_reference"]["message_id"]), here[7]))
+        return replies
+
+    def too_many(self, channel: int, rows: dict[int, int]):
+        for id_, row in rows.items():
+            here = next(self.db.execute(MESSAGES % "?", [row]))
+            # Where a thread hangs off nothing that is here, a line leads to it.
+            is_line = here[2].startswith("*started a thread")
+            self.total["lines_to_threads" if is_line else "too_many"] += 1
+            if not is_line:
+                self.examples.setdefault("too many", (channel, id_, here))
+
 
 def main():
-    db, base = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True), sys.argv[2]
+    db, base = database(sys.argv[1], "ro"), loopback(sys.argv[2])
     known = dict(db.execute("SELECT snowflake, channel_id FROM discord_channels"))
     seen = Comparison(db, base)
     for channel, name in ask(f"{base}/_now"):

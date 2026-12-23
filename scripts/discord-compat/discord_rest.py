@@ -15,6 +15,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from checked import plain_path
+
 API = "https://discord.com/api/v10"
 AGENT = "DiscordBot (https://github.com/Slim-m-org/slim-m, 0.1)"
 
@@ -41,7 +43,7 @@ class Discord:
             self.channels.add(thread["id"])
 
     def allow(self, path: str):
-        parts = path.split("?")[0].strip("/").split("/")
+        parts = plain_path(path).split("?")[0].strip("/").split("/")
         if parts[0] == "guilds" and parts[1] == self.guild:
             return
         if parts[0] == "channels" and parts[1] in self.channels:

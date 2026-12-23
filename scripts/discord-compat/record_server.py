@@ -55,10 +55,8 @@ class Recorder:
                 self.files.add(f"avatars/{person['user']['id']}/{person['user']['avatar']}.png")
         self.keep(f"{self.guild}/bans?limit=1000")
         for name in LISTS:
-            answer = self.keep(f"{self.guild}/{name}")
-            for hook in answer if name == "webhooks" and isinstance(answer, list) else []:
-                hook.pop("token", None)
-                hook.pop("url", None)
+            self.keep(f"{self.guild}/{name}")
+        self.forget_tokens(self.answers[f"{self.guild}/webhooks"])
         channels = self.keep(f"{self.guild}/channels")
         threads = self.keep(f"{self.guild}/threads/active")["threads"]
         for channel in channels:
@@ -66,6 +64,12 @@ class Recorder:
                 threads += self.keep(f"/channels/{channel['id']}/threads/archived/{which}?limit=100").get("threads", [])
         self.discord.channels.update(t["id"] for t in threads)
         return [c["id"] for c in channels if c["type"] not in (4, 15, 16)] + [t["id"] for t in threads]
+
+    @staticmethod
+    def forget_tokens(webhooks):
+        for hook in webhooks if isinstance(webhooks, list) else []:
+            hook.pop("token", None)
+            hook.pop("url", None)
 
     def history(self, channel: str):
         said, before = [], ""

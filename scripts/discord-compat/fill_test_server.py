@@ -19,6 +19,7 @@ import wave
 import zlib
 from datetime import datetime, timezone
 
+from checked import pairs
 from discord_rest import Discord, Refused, from_environment
 
 WORDS = (
@@ -27,6 +28,7 @@ WORDS = (
 ).split()
 TEXT, VOICE, CATEGORY, NEWS, STAGE, FORUM = 0, 2, 4, 5, 13, 15
 VIEW, SEND, MANAGE_MESSAGES = 1 << 10, 1 << 11, 1 << 13
+PNG = "image/png"
 
 
 def png(side: int, seed: int) -> bytes:
@@ -116,7 +118,7 @@ class Filler:
         stickers = self.discord.ask("GET", self.guild)["stickers"]
         if not stickers:
             form = {"_form": {"name": "import sticker", "description": "made up", "tags": "wave"}}
-            made = self.attempt("sticker", "POST", f"{self.guild}/stickers", form, files=[("s.png", png(320, 5), "image/png")])
+            made = self.attempt("sticker", "POST", f"{self.guild}/stickers", form, files=[("s.png", png(320, 5), PNG)])
             stickers = [made] if made else []
         self.sticker = stickers[0]["id"] if stickers else None
         return have.get("import_blob")
@@ -144,8 +146,8 @@ class Filler:
             channel,
             "three files",
             files=[
-                ("picture.png", png(200, 7), "image/png"),
-                ("SPOILER_secret.png", png(90, 9), "image/png"),
+                ("picture.png", png(200, 7), PNG),
+                ("SPOILER_secret.png", png(90, 9), PNG),
                 ("no\u0308tes \u2116 1.txt", b"made up\n" * 200, "text/plain"),
             ],
             attachments=[{"id": 0, "description": "stripes"}, {"id": 1}, {"id": 2}],
@@ -163,7 +165,7 @@ class Filler:
             "fields": fields,
             "image": {"url": "attachment://inside.png"},
         }
-        self.say(channel, embeds=[card, {"description": "a second one"}], files=[("inside.png", png(120, 11), "image/png")])
+        self.say(channel, embeds=[card, {"description": "a second one"}], files=[("inside.png", png(120, 11), PNG)])
         self.say(channel, "a page: https://example.com/")
         buttons = [
             {"type": 2, "style": 5, "label": "Open", "url": "https://example.com"},
@@ -229,7 +231,7 @@ class Filler:
         last = None
         for n in range(count):
             more = {"message_reference": {"message_id": last}} if last and rng.random() < 0.1 else {}
-            files = [("p.png", png(60 + n % 200, 3 + n % 50), "image/png")] if rng.random() < 0.04 else None
+            files = [("p.png", png(60 + n % 200, 3 + n % 50), PNG)] if rng.random() < 0.04 else None
             said = self.say(channel, f"{n}: {sentence(rng)}", files=files, **more)
             last = said and said["id"]
 
@@ -269,7 +271,7 @@ class Filler:
 
 
 def main():
-    given = dict(arg.split("=", 1) for arg in sys.argv[1:])
+    given = pairs(sys.argv[1:])
     filler = Filler(from_environment())
     filler.run(int(given.get("history", 1200)))
     for line in filler.failed:

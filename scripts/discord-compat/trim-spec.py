@@ -46,16 +46,18 @@ def reply_schema(reply):
     return bare(media.get("schema")) if media else None
 
 
+def is_for_bots(spec, operation):
+    security = operation.get("security", spec.get("security", []))
+    return any("BotToken" in scheme for scheme in security)
+
+
 def bot_operations(spec):
     """Every operation a bot token may use, with the schema of each reply."""
     shared = spec["components"].get("responses", {})
     for path, item in sorted(spec["paths"].items()):
         for method in METHODS:
             operation = item.get(method)
-            if operation is None:
-                continue
-            security = operation.get("security", spec.get("security", []))
-            if not any("BotToken" in scheme for scheme in security):
+            if operation is None or not is_for_bots(spec, operation):
                 continue
             replies = {}
             for status, reply in operation["responses"].items():

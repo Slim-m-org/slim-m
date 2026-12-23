@@ -21,6 +21,7 @@ import json
 import os
 import random
 import re
+import secrets
 import signal
 import sqlite3
 import subprocess
@@ -30,6 +31,11 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from checked import database, loopback, pairs, program
+
+DATABASE = "slimm.db"
+IMPORT = "/discord-import"
 
 
 def uuid7() -> str:
@@ -65,7 +71,7 @@ class Server:
             "PATH": os.environ["PATH"],
             "SLIMM_PORT": str(self.args.port),
             "SLIMM_BIND_ADDRESS": "127.0.0.1",
-            "SLIMM_DATABASE_PATH": str(folder / "slimm.db"),
+            "SLIMM_DATABASE_PATH": str(folder / DATABASE),
             "SLIMM_ATTACHMENTS_DIR": str(folder / "media"),
             "SLIMM_DISCORD_API_URL": f"{self.fake['base']}/api/v10",
             "SLIMM_DISCORD_CDN_URL": self.fake.get("cdn", f"{self.fake['base']}/cdn"),
@@ -135,7 +141,7 @@ class Talker(threading.Thread):
             try:
                 self.server.ask("POST", f"/channels/{self.channel}/messages", body)
                 self.times.append(time.monotonic() - began)
-            except (OSError, urllib.error.HTTPError):
+            except OSError:
                 self.failed += 1
             time.sleep(max(0.0, 0.5 - (time.monotonic() - began)))
 
@@ -173,9 +179,9 @@ def optimizing(folder: Path) -> list:
     return [[line[11:19], float(re.search(r"elapsed_secs=([0-9.]+)", line)[1])] for line in slow]
 
 
-def optimize(database: Path) -> float:
+def optimize(file: Path) -> float:
     """How long it takes with nobody else there, by the SQLite of this script."""
-    db = sqlite3.connect(database, isolation_level=None)
+    db = database(file, "rw", isolation_level=None)
     db.execute("PRAGMA analysis_limit = 400")
     began = time.monotonic()
     db.execute("PRAGMA optimize").fetchall()
@@ -183,7 +189,7 @@ def optimize(database: Path) -> float:
 
 
 def prepare(server: Server) -> str:
-    account = {"username": "admin", "password": "only-for-a-speed-run", "device_name": "bench"}
+    account = {"username": "admin", "password": secrets.token_urlsafe(), "device_name": "bench"}
     server.ask("POST", "/auth/register", account)
     body = {"id": uuid7(), "name": "talk", "kind": "text"}
     server.talk = server.ask("POST", "/channels", body)["id"]
@@ -191,14 +197,14 @@ def prepare(server: Server) -> str:
 
 
 def agree(server: Server, fake: dict):
-    begun = server.ask("POST", "/discord-import", {"token": fake["token"]})
+    begun = server.ask("POST", IMPORT, {"token": fake["token"]})
     for _ in range(200):
         try:
             press = urllib.request.Request(f"{fake['base']}/_agree?code={begun['code']}", method="POST")
             urllib.request.urlopen(press, timeout=5).read()
         except urllib.error.HTTPError:
             pass
-        if server.ask("GET", "/discord-import")["import"]["state"] == "ready":
+        if server.ask("GET", IMPORT)["import"]["state"] == "ready":
             return
         time.sleep(0.1)
     sys.exit("the owner never agreed")
@@ -210,7 +216,7 @@ def watch(server: Server, args, notes: dict) -> dict:
     phases = notes.setdefault("phase_seconds", {})
     while True:
         try:
-            shown = server.ask("GET", "/discord-import")["import"]
+            shown = server.ask("GET", IMPORT)["import"]
         except OSError as problem:
             # One slow answer is a finding and no reason to end a run of hours.
             notes["status_failed"] = notes.get("status_failed", 0) + 1
@@ -230,17 +236,25 @@ def watch(server: Server, args, notes: dict) -> dict:
             last_line = now
             progress = shown["progress"]
             print(round(now - began), shown["phase"], json.dumps(progress), file=sys.stderr, flush=True)
-        is_time = args.kill_every and now - last_kill >= args.kill_every
-        if args.kill_at and now - began >= args.kill_at[0]:
-            is_time = args.kill_at.pop(0)
-        if is_time:
+        if is_time_to_kill(args, now - began, now - last_kill):
             notes.setdefault("killed_at", []).append([round(now - began), shown["phase"], shown["progress"]])
-            notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
-            server.kill()
-            notes["kills"] = notes.get("kills", 0) + 1
-            notes.setdefault("restart_seconds", []).append(round(server.start(), 2))
+            kill_and_start(server, notes)
             last_kill = time.monotonic()
         time.sleep(0.5)
+
+
+def is_time_to_kill(args, running: float, since_the_last: float) -> bool:
+    if args.kill_at and running >= args.kill_at[0]:
+        args.kill_at.pop(0)
+        return True
+    return bool(args.kill_every) and since_the_last >= args.kill_every
+
+
+def kill_and_start(server: Server, notes: dict):
+    notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
+    server.kill()
+    notes["kills"] = notes.get("kills", 0) + 1
+    notes.setdefault("restart_seconds", []).append(round(server.start(), 2))
 
 
 def copy(server: Server, fake: dict, args, notes: dict) -> dict:
@@ -280,14 +294,14 @@ def copy_again(server: Server, fake: dict, args) -> dict:
     return notes
 
 
-def compare(database: Path, fake: dict) -> bool:
+def compare(file: Path, fake: dict) -> bool:
     script = Path(__file__).with_name("against_discord.py")
-    return subprocess.run([sys.executable, script, database, fake["base"]], stdout=sys.stderr).returncode == 0
+    return subprocess.run([sys.executable, script, file, fake["base"]], stdout=sys.stderr).returncode == 0
 
 
-def look_at(database: Path) -> dict:
+def look_at(file: Path) -> dict:
     """What the database itself says, not the server."""
-    db = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    db = database(file, "ro")
     one = lambda sql: db.execute(sql).fetchone()[0]
     return {
         "messages": one("SELECT COUNT(*) FROM messages"),
@@ -315,16 +329,19 @@ def main():
     parser.add_argument("--options", default="{}", help="JSON for POST /discord-import/start")
     parser.add_argument("--again", action="store_true", help="change the server and copy a second time")
     args, fake_args = parser.parse_known_args()
+    args.server, args.fake = program(args.server), program(args.fake)
+    pairs(fake_args)
     dice = random.Random(args.kill_seed)
     args.kill_at = sorted(dice.uniform(3, args.kills_within) for _ in range(args.kills))
     folder = Path(args.dir)
     folder.mkdir(parents=True, exist_ok=True)
-    if (folder / "slimm.db").exists():
+    if (folder / DATABASE).exists():
         sys.exit("the folder already holds a database")
     fake_process = subprocess.Popen([args.fake, *fake_args], stdout=subprocess.PIPE, text=True)
     server = None
     try:
         fake = json.loads(fake_process.stdout.readline())
+        fake["base"] = loopback(fake["base"])
         server = Server(args, fake)
         server.start()
         channel = prepare(server)
@@ -334,7 +351,7 @@ def main():
         quiet.running = False
         quiet.join()
         agree(server, fake)
-        busy, lock = Talker(server, channel), Lock(folder / "slimm.db")
+        busy, lock = Talker(server, channel), Lock(folder / DATABASE)
         notes, began = {}, time.monotonic()
         server.ask("POST", "/discord-import/start", {"options": json.loads(args.options)})
         busy.start()
@@ -347,7 +364,7 @@ def main():
         notes["peak_mb"] = max(notes.get("peak_mb", 0), server.peak_memory_mb())
         again = {"again": copy_again(server, fake, args)} if args.again else {}
         server.kill()
-        copies = [folder / "slimm.db"] + ([folder / "fresh" / "slimm.db"] if args.again else [])
+        copies = [folder / DATABASE] + ([folder / "fresh" / DATABASE] if args.again else [])
         as_on_discord = {str(copy.relative_to(folder)): compare(copy, fake) for copy in copies}
         report = over["report"] or {"messages": 0, "differences": []}
         result = {
@@ -358,14 +375,14 @@ def main():
             "seconds": round(seconds, 1),
             "messages_per_second": round(report["messages"] / seconds),
             "as_on_discord": as_on_discord,
-            "database_mb": (folder / "slimm.db").stat().st_size // 2**20,
+            "database_mb": (folder / DATABASE).stat().st_size // 2**20,
             "media_mb": sum(f.stat().st_size for f in (folder / "media").rglob("*") if f.is_file()) // 2**20,
             "send_before": summary(quiet.times),
             "send_during": {**summary(busy.times), "failed": busy.failed},
             "waits_to_write": lock.found(),
             "slow_optimize_seconds": optimizing(folder),
-            "database": look_at(folder / "slimm.db"),
-            "optimize_alone_seconds": optimize(folder / "slimm.db"),
+            "database": look_at(folder / DATABASE),
+            "optimize_alone_seconds": optimize(folder / DATABASE),
             "difference_kinds": sorted({d["kind"] for d in report["differences"]}),
             **notes,
             **again,

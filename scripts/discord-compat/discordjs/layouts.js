@@ -22,7 +22,7 @@ function picture(width, height, [red, green, blue]) {
   head.writeUInt32BE(height, 4);
   head.set([8, 2, 0, 0, 0], 8);
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([red, green, blue]))]);
-  const rows = zlib.deflateSync(Buffer.concat(Array(height).fill(row)));
+  const rows = zlib.deflateSync(Buffer.concat(new Array(height).fill(row)));
   const start = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   return Buffer.concat([start, chunk('IHDR', head), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))]);
 }
@@ -34,7 +34,7 @@ function panel(round, by) {
   const cover = new ThumbnailBuilder({ media: { url: 'attachment://cover.png' }, description: 'The cover' });
   return new ContainerBuilder().setAccentColor(0xe08a3c)
     .addSectionComponents(new SectionBuilder().setThumbnailAccessory(cover)
-      .addTextDisplayComponents(text('### Now playing'), text(`Round ${round}${by ? `, by ${by}` : ''}`)))
+      .addTextDisplayComponents(text('### Now playing'), text(by ? `Round ${round}, by ${by}` : `Round ${round}`)))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
     .addSectionComponents(new SectionBuilder().setButtonAccessory(button('next', 'Next', ButtonStyle.Success))
       .addTextDisplayComponents(text('Take the next round')))

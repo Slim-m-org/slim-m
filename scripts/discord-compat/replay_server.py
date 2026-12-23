@@ -18,7 +18,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-given = dict(arg.split("=", 1) for arg in sys.argv[1:] if "=" in arg)
+from checked import loopback, pairs, plain_path, program
+
+given = pairs([arg for arg in sys.argv[1:] if "=" in arg])
 folder = Path(given["recording"])
 
 
@@ -29,11 +31,12 @@ class Replay(BaseHTTPRequestHandler):
     parents: dict = {}
 
     def log_message(self, *_):
-        pass
+        """Says nothing: the output holds the one line for import_speed.py."""
 
-    def answer(self, status: int, body: bytes, kind="application/json"):
+    def answer(self, status: int, body: bytes, is_file=False):
         self.send_response(status)
-        self.send_header("Content-Type", kind)
+        self.send_header("Content-Type", "application/octet-stream" if is_file else "application/json")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -53,11 +56,14 @@ class Replay(BaseHTTPRequestHandler):
             return self.member(parts[3])
         for known, value in self.recording["answers"].items():
             if known.partition("?")[0] == path:
-                if isinstance(value, dict) and "_status" in value:
-                    return self.answer(value["_status"], b'{"message": "recorded refusal", "code": 0}')
-                first = asked.get("after", "0") == "0" and "before" not in asked
-                return self.answer(200, json.dumps(value if first else []).encode())
+                return self.recorded(value, asked)
         self.pass_on("GET")
+
+    def recorded(self, value, asked: dict):
+        if isinstance(value, dict) and "_status" in value:
+            return self.answer(int(value["_status"]), b'{"message": "recorded refusal", "code": 0}')
+        first = asked.get("after", "0") == "0" and "before" not in asked
+        self.answer(200, json.dumps(value if first else []).encode())
 
     def member(self, wanted: str):
         lists = (held for path, held in self.recording["answers"].items() if "/members?" in path)
@@ -84,7 +90,7 @@ class Replay(BaseHTTPRequestHandler):
     def file(self, path: str):
         target = (folder / "cdn" / path).resolve()
         if target.is_relative_to((folder / "cdn").resolve()) and target.is_file():
-            return self.answer(200, target.read_bytes(), "application/octet-stream")
+            return self.answer(200, target.read_bytes(), is_file=True)
         self.answer(404, b"")
 
     def do_POST(self):
@@ -92,7 +98,7 @@ class Replay(BaseHTTPRequestHandler):
 
     def pass_on(self, method: str):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        request = urllib.request.Request(self.fake["base"] + self.path, method=method, data=body or None)
+        request = urllib.request.Request(self.fake["base"] + plain_path(self.path), method=method, data=body or None)
         for name in ("Authorization", "Content-Type"):
             if self.headers.get(name):
                 request.add_header(name, self.headers[name])
@@ -119,8 +125,9 @@ def parents_of(answers) -> dict:
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
-    program = subprocess.Popen([given["fake"], "messages=100", "people=5", "speed=0"], stdout=subprocess.PIPE, text=True)
-    fake = json.loads(program.stdout.readline())
+    started = subprocess.Popen([program(given["fake"]), "messages=100", "people=5", "speed=0"], stdout=subprocess.PIPE, text=True)
+    fake = json.loads(started.stdout.readline())
+    fake["base"] = loopback(fake["base"])
     ask = urllib.request.Request(f"{fake['base']}/api/v10/guilds/{fake['guild']}", headers={"Authorization": f"Bot {fake['token']}"})
     owner = json.load(urllib.request.urlopen(ask, timeout=60))["owner_id"]
     server = ThreadingHTTPServer(("127.0.0.1", 0), Replay)
@@ -137,7 +144,7 @@ def main():
     try:
         server.serve_forever()
     finally:
-        program.kill()
+        started.kill()
 
 
 if __name__ == "__main__":

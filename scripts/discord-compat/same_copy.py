@@ -10,8 +10,9 @@ author, answer, files, reactions, votes, cards and pins, channel by channel.
 
 import hashlib
 import re
-import sqlite3
 import sys
+
+from checked import database
 
 ROWS = """
 SELECT m.created_at, m.content, m.edited_at, u.username,
@@ -35,7 +36,7 @@ UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def digests(path: str) -> dict[int, tuple[int, str]]:
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    db = database(path, "ro")
     out = {}
     for (channel,) in db.execute("SELECT snowflake FROM discord_channels").fetchall():
         digest, count = hashlib.sha256(), 0
