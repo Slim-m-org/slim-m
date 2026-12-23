@@ -68,7 +68,7 @@ export 'client_module_rooms.dart' show SlimmApiModuleRooms;
 export 'client_web_apps.dart' show SlimmApiWebApps;
 export 'client_module_settings.dart' show SlimmApiModuleSettings;
 export 'client_module_slots.dart' show SlimmApiModuleSlots;
-export 'client_bots.dart' show Bot, NewBot, SlimmApiBots;
+export 'client_bots.dart' show Bot, NewBot, SlimmApiBots, botNotConnectedCode;
 export 'client_category_permissions.dart'
     show CategoryOverwriteSet, ChannelOverwriteSet, SlimmApiCategoryPermissions;
 export 'client_linked_accounts.dart' show SlimmApiLinkedAccounts;

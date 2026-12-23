@@ -31,6 +31,7 @@ export 'src/client.dart'
         SlimmApi,
         TrustGate,
         Bot,
+        botNotConnectedCode,
         ChannelRetention,
         DbPoolStats,
         NewBot,
