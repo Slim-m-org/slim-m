@@ -4,16 +4,16 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-59 done, 20 partly, 166 missing.
+67 done, 23 partly, 89 missing, 66 not planned.
 
 | Operation | Address | State |
 | --- | --- | --- |
 | get_my_application | `GET /applications/@me` | done |
 | update_my_application | `PATCH /applications/@me` | missing |
-| get_application | `GET /applications/{application_id}` | missing |
+| get_application | `GET /applications/{application_id}` | done |
 | update_application | `PATCH /applications/{application_id}` | missing |
-| applications_get_activity_instance | `GET /applications/{application_id}/activity-instances/{instance_id}` | missing |
-| upload_application_attachment | `POST /applications/{application_id}/attachment` | missing |
+| applications_get_activity_instance | `GET /applications/{application_id}/activity-instances/{instance_id}` | not planned: web apps instead; 403, code 0: slim-m has web apps instead of activities. |
+| upload_application_attachment | `POST /applications/{application_id}/attachment` | not planned: web apps instead; 403, code 0: slim-m has web apps instead of activities. |
 | list_application_commands | `GET /applications/{application_id}/commands` | done |
 | bulk_set_application_commands | `PUT /applications/{application_id}/commands` | done |
 | create_application_command | `POST /applications/{application_id}/commands` | done |
@@ -25,11 +25,11 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_application_emoji | `GET /applications/{application_id}/emojis/{emoji_id}` | missing |
 | update_application_emoji | `PATCH /applications/{application_id}/emojis/{emoji_id}` | missing |
 | delete_application_emoji | `DELETE /applications/{application_id}/emojis/{emoji_id}` | missing |
-| get_entitlements | `GET /applications/{application_id}/entitlements` | missing |
-| create_entitlement | `POST /applications/{application_id}/entitlements` | missing |
-| get_entitlement | `GET /applications/{application_id}/entitlements/{entitlement_id}` | missing |
-| delete_entitlement | `DELETE /applications/{application_id}/entitlements/{entitlement_id}` | missing |
-| consume_entitlement | `POST /applications/{application_id}/entitlements/{entitlement_id}/consume` | missing |
+| get_entitlements | `GET /applications/{application_id}/entitlements` | not planned: no shop; an empty list |
+| create_entitlement | `POST /applications/{application_id}/entitlements` | not planned: no shop; 403, code 0: slim-m has no shop. |
+| get_entitlement | `GET /applications/{application_id}/entitlements/{entitlement_id}` | not planned: no shop; 404, code 10029: Unknown Entitlement |
+| delete_entitlement | `DELETE /applications/{application_id}/entitlements/{entitlement_id}` | not planned: no shop; 404, code 10029: Unknown Entitlement |
+| consume_entitlement | `POST /applications/{application_id}/entitlements/{entitlement_id}/consume` | not planned: no shop; 404, code 10029: Unknown Entitlement |
 | list_guild_application_commands | `GET /applications/{application_id}/guilds/{guild_id}/commands` | done |
 | bulk_set_guild_application_commands | `PUT /applications/{application_id}/guilds/{guild_id}/commands` | done |
 | create_guild_application_command | `POST /applications/{application_id}/guilds/{guild_id}/commands` | done |
@@ -39,8 +39,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | delete_guild_application_command | `DELETE /applications/{application_id}/guilds/{guild_id}/commands/{command_id}` | done |
 | get_guild_application_command_permissions | `GET /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions` | partly: always unknown |
 | set_guild_application_command_permissions | `PUT /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions` | missing |
-| get_application_role_connections_metadata | `GET /applications/{application_id}/role-connections/metadata` | missing |
-| update_application_role_connections_metadata | `PUT /applications/{application_id}/role-connections/metadata` | missing |
+| get_application_role_connections_metadata | `GET /applications/{application_id}/role-connections/metadata` | not planned: roles do not hang on Discord accounts; an empty list |
+| update_application_role_connections_metadata | `PUT /applications/{application_id}/role-connections/metadata` | not planned: roles do not hang on Discord accounts; 403, code 0: slim-m has no linked roles. |
 | get_channel | `GET /channels/{channel_id}` | done |
 | update_channel | `PATCH /channels/{channel_id}` | missing |
 | delete_channel | `DELETE /channels/{channel_id}` | missing |
@@ -57,12 +57,12 @@ Every operation Discord's published description offers to a bot token, and what 
 | update_message | `PATCH /channels/{channel_id}/messages/{message_id}` | partly: files stay as they were sent |
 | delete_message | `DELETE /channels/{channel_id}/messages/{message_id}` | done |
 | crosspost_message | `POST /channels/{channel_id}/messages/{message_id}/crosspost` | missing |
-| delete_all_message_reactions | `DELETE /channels/{channel_id}/messages/{message_id}/reactions` | missing |
+| delete_all_message_reactions | `DELETE /channels/{channel_id}/messages/{message_id}/reactions` | done |
 | list_message_reactions_by_emoji | `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | done |
-| delete_all_message_reactions_by_emoji | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | missing |
+| delete_all_message_reactions_by_emoji | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` | done |
 | add_my_message_reaction | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` | done |
 | delete_my_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` | done |
-| delete_user_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/{user_id}` | missing |
+| delete_user_message_reaction | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/{user_id}` | done |
 | create_thread_from_message | `POST /channels/{channel_id}/messages/{message_id}/threads` | missing |
 | get_channel_member_permissions | `GET /channels/{channel_id}/permissions/member/{user_id}` | missing |
 | get_channel_role_permissions | `GET /channels/{channel_id}/permissions/role/{role_id}` | missing |
@@ -73,8 +73,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | deprecated_delete_pin | `DELETE /channels/{channel_id}/pins/{message_id}` | done |
 | get_answer_voters | `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` | missing |
 | poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | missing |
-| add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | missing |
-| delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | missing |
+| add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | not planned: group conversations are their members'; 403, code 0: People keep their own group conversations. |
+| delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | not planned: group conversations are their members'; 403, code 0: People keep their own group conversations. |
 | send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
 | list_thread_members | `GET /channels/{channel_id}/thread-members` | missing |
 | join_thread | `PUT /channels/{channel_id}/thread-members/@me` | missing |
@@ -93,15 +93,15 @@ Every operation Discord's published description offers to a bot token, and what 
 | create_webhook | `POST /channels/{channel_id}/webhooks` | missing |
 | get_gateway | `GET /gateway` | done |
 | get_bot_gateway | `GET /gateway/bot` | done |
-| get_guild_template | `GET /guilds/templates/{code}` | missing |
+| get_guild_template | `GET /guilds/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
 | get_guild | `GET /guilds/{guild_id}` | done |
 | update_guild | `PATCH /guilds/{guild_id}` | missing |
-| list_guild_audit_log_entries | `GET /guilds/{guild_id}/audit-logs` | missing |
-| list_auto_moderation_rules | `GET /guilds/{guild_id}/auto-moderation/rules` | missing |
-| create_auto_moderation_rule | `POST /guilds/{guild_id}/auto-moderation/rules` | missing |
-| get_auto_moderation_rule | `GET /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | missing |
-| update_auto_moderation_rule | `PATCH /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | missing |
-| delete_auto_moderation_rule | `DELETE /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | missing |
+| list_guild_audit_log_entries | `GET /guilds/{guild_id}/audit-logs` | partly: changes to the server need Manage Server too, and say what changed but not from what |
+| list_auto_moderation_rules | `GET /guilds/{guild_id}/auto-moderation/rules` | not planned: nothing scans messages by itself; an empty list |
+| create_auto_moderation_rule | `POST /guilds/{guild_id}/auto-moderation/rules` | not planned: nothing scans messages by itself; 403, code 0: slim-m does not scan messages; a bot can, with the MESSAGE_CONTENT intent. |
+| get_auto_moderation_rule | `GET /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | not planned: nothing scans messages by itself; 403, code 0: slim-m does not scan messages; a bot can, with the MESSAGE_CONTENT intent. |
+| update_auto_moderation_rule | `PATCH /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | not planned: nothing scans messages by itself; 403, code 0: slim-m does not scan messages; a bot can, with the MESSAGE_CONTENT intent. |
+| delete_auto_moderation_rule | `DELETE /guilds/{guild_id}/auto-moderation/rules/{rule_id}` | not planned: nothing scans messages by itself; 403, code 0: slim-m does not scan messages; a bot can, with the MESSAGE_CONTENT intent. |
 | list_guild_bans | `GET /guilds/{guild_id}/bans` | done |
 | get_guild_ban | `GET /guilds/{guild_id}/bans/{user_id}` | done |
 | ban_user_from_guild | `PUT /guilds/{guild_id}/bans/{user_id}` | done |
@@ -115,7 +115,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_emoji | `GET /guilds/{guild_id}/emojis/{emoji_id}` | done |
 | update_guild_emoji | `PATCH /guilds/{guild_id}/emojis/{emoji_id}` | missing |
 | delete_guild_emoji | `DELETE /guilds/{guild_id}/emojis/{emoji_id}` | missing |
-| update_guild_incident_actions | `PUT /guilds/{guild_id}/incident-actions` | missing |
+| update_guild_incident_actions | `PUT /guilds/{guild_id}/incident-actions` | not planned: part of Discord's raid alerts; 403, code 0: slim-m has no raid actions. |
 | list_guild_integrations | `GET /guilds/{guild_id}/integrations` | missing |
 | delete_guild_integration | `DELETE /guilds/{guild_id}/integrations/{integration_id}` | missing |
 | list_guild_invites | `GET /guilds/{guild_id}/invites` | missing |
@@ -124,20 +124,20 @@ Every operation Discord's published description offers to a bot token, and what 
 | search_guild_members | `GET /guilds/{guild_id}/members/search` | done |
 | get_guild_member | `GET /guilds/{guild_id}/members/{user_id}` | done |
 | add_guild_member | `PUT /guilds/{guild_id}/members/{user_id}` | missing |
-| update_guild_member | `PATCH /guilds/{guild_id}/members/{user_id}` | partly: no flags |
+| update_guild_member | `PATCH /guilds/{guild_id}/members/{user_id}` | partly: no flags; only the owner changes the owner's own roles, so a role menu gives them none |
 | delete_guild_member | `DELETE /guilds/{guild_id}/members/{user_id}` | done |
-| add_guild_member_role | `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
-| delete_guild_member_role | `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | done |
+| add_guild_member_role | `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | partly: not to the owner, whose roles only they change |
+| delete_guild_member_role | `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` | partly: not from the owner, whose roles only they change |
 | guild_search | `GET /guilds/{guild_id}/messages/search` | missing |
-| get_guild_new_member_welcome | `GET /guilds/{guild_id}/new-member-welcome` | missing |
-| get_guilds_onboarding | `GET /guilds/{guild_id}/onboarding` | missing |
-| put_guilds_onboarding | `PUT /guilds/{guild_id}/onboarding` | missing |
-| get_guild_member_permissions | `GET /guilds/{guild_id}/permissions/member/{user_id}` | missing |
-| get_guild_role_permissions | `GET /guilds/{guild_id}/permissions/role/{role_id}` | missing |
-| get_guild_preview | `GET /guilds/{guild_id}/preview` | missing |
+| get_guild_new_member_welcome | `GET /guilds/{guild_id}/new-member-welcome` | not planned: no welcome screen; 404, code 10069: Unknown Guild Welcome Screen |
+| get_guilds_onboarding | `GET /guilds/{guild_id}/onboarding` | not planned: no welcome screen; `{"default_channel_ids":[],"enabled":false,"guild_id":"...","mode":0,"prompts":[]}` |
+| put_guilds_onboarding | `PUT /guilds/{guild_id}/onboarding` | not planned: no welcome screen; 403, code 0: slim-m has no welcome screen or onboarding. |
+| get_guild_member_permissions | `GET /guilds/{guild_id}/permissions/member/{user_id}` | done |
+| get_guild_role_permissions | `GET /guilds/{guild_id}/permissions/role/{role_id}` | done |
+| get_guild_preview | `GET /guilds/{guild_id}/preview` | done |
 | preview_prune_guild | `GET /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
 | prune_guild | `POST /guilds/{guild_id}/prune` | partly: needs Manage Server beside Kick Members |
-| list_guild_voice_regions | `GET /guilds/{guild_id}/regions` | missing |
+| list_guild_voice_regions | `GET /guilds/{guild_id}/regions` | done |
 | get_guild_join_requests | `GET /guilds/{guild_id}/requests` | missing |
 | action_guild_join_request | `PATCH /guilds/{guild_id}/requests/{request_id}` | missing |
 | list_guild_roles | `GET /guilds/{guild_id}/roles` | done |
@@ -168,24 +168,24 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_guild_sticker | `GET /guilds/{guild_id}/stickers/{sticker_id}` | missing |
 | update_guild_sticker | `PATCH /guilds/{guild_id}/stickers/{sticker_id}` | missing |
 | delete_guild_sticker | `DELETE /guilds/{guild_id}/stickers/{sticker_id}` | missing |
-| list_guild_templates | `GET /guilds/{guild_id}/templates` | missing |
-| create_guild_template | `POST /guilds/{guild_id}/templates` | missing |
-| sync_guild_template | `PUT /guilds/{guild_id}/templates/{code}` | missing |
-| update_guild_template | `PATCH /guilds/{guild_id}/templates/{code}` | missing |
-| delete_guild_template | `DELETE /guilds/{guild_id}/templates/{code}` | missing |
+| list_guild_templates | `GET /guilds/{guild_id}/templates` | not planned: one deployment is one server; an empty list |
+| create_guild_template | `POST /guilds/{guild_id}/templates` | not planned: one deployment is one server; 403, code 0: slim-m has no server templates. |
+| sync_guild_template | `PUT /guilds/{guild_id}/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
+| update_guild_template | `PATCH /guilds/{guild_id}/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
+| delete_guild_template | `DELETE /guilds/{guild_id}/templates/{code}` | not planned: one deployment is one server; 404, code 10057: Unknown guild template |
 | get_active_guild_threads | `GET /guilds/{guild_id}/threads/active` | done |
-| get_guild_vanity_url | `GET /guilds/{guild_id}/vanity-url` | missing |
+| get_guild_vanity_url | `GET /guilds/{guild_id}/vanity-url` | not planned: the server has an address of its own; `{"code":null,"uses":0}` |
 | get_self_voice_state | `GET /guilds/{guild_id}/voice-states/@me` | done |
 | update_self_voice_state | `PATCH /guilds/{guild_id}/voice-states/@me` | partly: no stages, so always refused |
 | get_voice_state | `GET /guilds/{guild_id}/voice-states/{user_id}` | done |
 | update_voice_state | `PATCH /guilds/{guild_id}/voice-states/{user_id}` | partly: no stages, so always refused |
 | get_guild_webhooks | `GET /guilds/{guild_id}/webhooks` | missing |
-| get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | missing |
-| update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | missing |
-| get_guild_widget_settings | `GET /guilds/{guild_id}/widget` | missing |
-| update_guild_widget_settings | `PATCH /guilds/{guild_id}/widget` | missing |
-| get_guild_widget | `GET /guilds/{guild_id}/widget.json` | missing |
-| get_guild_widget_png | `GET /guilds/{guild_id}/widget.png` | missing |
+| get_guild_welcome_screen | `GET /guilds/{guild_id}/welcome-screen` | not planned: no welcome screen; 404, code 10069: Unknown Guild Welcome Screen |
+| update_guild_welcome_screen | `PATCH /guilds/{guild_id}/welcome-screen` | not planned: no welcome screen; 403, code 0: slim-m has no welcome screen or onboarding. |
+| get_guild_widget_settings | `GET /guilds/{guild_id}/widget` | not planned: no widget for other websites; `{"channel_id":null,"enabled":false}` |
+| update_guild_widget_settings | `PATCH /guilds/{guild_id}/widget` | not planned: no widget for other websites; 403, code 0: slim-m has no server widget. |
+| get_guild_widget | `GET /guilds/{guild_id}/widget.json` | not planned: no widget for other websites; 403, code 50004: Widget Disabled |
+| get_guild_widget_png | `GET /guilds/{guild_id}/widget.png` | not planned: no widget for other websites; 403, code 50004: Widget Disabled |
 | create_interaction_response | `POST /interactions/{interaction_id}/{interaction_token}/callback` | done |
 | invite_resolve | `GET /invites/{code}` | missing |
 | invite_revoke | `DELETE /invites/{code}` | missing |
@@ -196,48 +196,48 @@ Every operation Discord's published description offers to a bot token, and what 
 | get_invite_target_users_job_status | `GET /invites/{code}/target-users/job-status` | missing |
 | add_invite_target_user | `PUT /invites/{code}/target-users/{user_id}` | missing |
 | remove_invite_target_user | `DELETE /invites/{code}/target-users/{user_id}` | missing |
-| create_or_join_lobby | `PUT /lobbies` | missing |
-| create_lobby | `POST /lobbies` | missing |
-| get_lobby | `GET /lobbies/{lobby_id}` | missing |
-| edit_lobby | `PATCH /lobbies/{lobby_id}` | missing |
-| delete_lobby | `DELETE /lobbies/{lobby_id}` | missing |
-| edit_lobby_channel_link | `PATCH /lobbies/{lobby_id}/channel-linking` | missing |
-| leave_lobby | `DELETE /lobbies/{lobby_id}/members/@me` | missing |
-| create_linked_lobby_guild_invite_for_self | `POST /lobbies/{lobby_id}/members/@me/invites` | missing |
-| bulk_update_lobby_members | `POST /lobbies/{lobby_id}/members/bulk` | missing |
-| add_lobby_member | `PUT /lobbies/{lobby_id}/members/{user_id}` | missing |
-| delete_lobby_member | `DELETE /lobbies/{lobby_id}/members/{user_id}` | missing |
-| create_linked_lobby_guild_invite_for_user | `POST /lobbies/{lobby_id}/members/{user_id}/invites` | missing |
-| get_lobby_messages | `GET /lobbies/{lobby_id}/messages` | missing |
-| create_lobby_message | `POST /lobbies/{lobby_id}/messages` | missing |
-| update_lobby_message_external_moderation_metadata | `PUT /lobbies/{lobby_id}/messages/{message_id}/moderation-metadata` | missing |
-| get_my_oauth2_authorization | `GET /oauth2/@me` | missing |
+| create_or_join_lobby | `PUT /lobbies` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| create_lobby | `POST /lobbies` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| get_lobby | `GET /lobbies/{lobby_id}` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| edit_lobby | `PATCH /lobbies/{lobby_id}` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| delete_lobby | `DELETE /lobbies/{lobby_id}` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| edit_lobby_channel_link | `PATCH /lobbies/{lobby_id}/channel-linking` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| leave_lobby | `DELETE /lobbies/{lobby_id}/members/@me` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| create_linked_lobby_guild_invite_for_self | `POST /lobbies/{lobby_id}/members/@me/invites` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| bulk_update_lobby_members | `POST /lobbies/{lobby_id}/members/bulk` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| add_lobby_member | `PUT /lobbies/{lobby_id}/members/{user_id}` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| delete_lobby_member | `DELETE /lobbies/{lobby_id}/members/{user_id}` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| create_linked_lobby_guild_invite_for_user | `POST /lobbies/{lobby_id}/members/{user_id}/invites` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| get_lobby_messages | `GET /lobbies/{lobby_id}/messages` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| create_lobby_message | `POST /lobbies/{lobby_id}/messages` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| update_lobby_message_external_moderation_metadata | `PUT /lobbies/{lobby_id}/messages/{message_id}/moderation-metadata` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| get_my_oauth2_authorization | `GET /oauth2/@me` | not planned: nobody signs in through Discord; 403, code 0: Nobody signs in to slim-m through Discord. |
 | get_my_oauth2_application | `GET /oauth2/applications/@me` | done |
-| get_public_keys | `GET /oauth2/keys` | missing |
-| get_openid_connect_userinfo | `GET /oauth2/userinfo` | missing |
-| update_user_message_external_moderation_metadata | `PUT /partner-sdk/dms/{user_id_1}/{user_id_2}/messages/{message_id}/moderation-metadata` | missing |
-| partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge` | missing |
-| bot_partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge/bot` | missing |
-| partner_sdk_token | `POST /partner-sdk/token` | missing |
-| bot_partner_sdk_token | `POST /partner-sdk/token/bot` | missing |
-| get_sku_subscriptions | `GET /skus/{sku_id}/subscriptions` | missing |
-| get_sku_subscription | `GET /skus/{sku_id}/subscriptions/{subscription_id}` | missing |
-| get_soundboard_default_sounds | `GET /soundboard-default-sounds` | missing |
-| create_stage_instance | `POST /stage-instances` | missing |
-| get_stage_instance | `GET /stage-instances/{channel_id}` | missing |
-| update_stage_instance | `PATCH /stage-instances/{channel_id}` | missing |
-| delete_stage_instance | `DELETE /stage-instances/{channel_id}` | missing |
-| list_sticker_packs | `GET /sticker-packs` | missing |
-| get_sticker_pack | `GET /sticker-packs/{pack_id}` | missing |
+| get_public_keys | `GET /oauth2/keys` | not planned: nobody signs in through Discord; `{"keys":[]}` |
+| get_openid_connect_userinfo | `GET /oauth2/userinfo` | not planned: nobody signs in through Discord; 403, code 0: Nobody signs in to slim-m through Discord. |
+| update_user_message_external_moderation_metadata | `PUT /partner-sdk/dms/{user_id_1}/{user_id_2}/messages/{message_id}/moderation-metadata` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| bot_partner_sdk_unmerge_provisional_account | `POST /partner-sdk/provisional-accounts/unmerge/bot` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| partner_sdk_token | `POST /partner-sdk/token` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| bot_partner_sdk_token | `POST /partner-sdk/token/bot` | not planned: part of Discord's kit for game makers; 403, code 0: slim-m has no part of Discord's game kit. |
+| get_sku_subscriptions | `GET /skus/{sku_id}/subscriptions` | not planned: no shop; an empty list |
+| get_sku_subscription | `GET /skus/{sku_id}/subscriptions/{subscription_id}` | not planned: no shop; 403, code 0: slim-m has no shop. |
+| get_soundboard_default_sounds | `GET /soundboard-default-sounds` | not planned: those are Discord's own sounds; an empty list |
+| create_stage_instance | `POST /stage-instances` | not planned: no stage channels; 403, code 0: slim-m has no stage channels. |
+| get_stage_instance | `GET /stage-instances/{channel_id}` | not planned: no stage channels; 404, code 10067: Unknown Stage Instance |
+| update_stage_instance | `PATCH /stage-instances/{channel_id}` | not planned: no stage channels; 404, code 10067: Unknown Stage Instance |
+| delete_stage_instance | `DELETE /stage-instances/{channel_id}` | not planned: no stage channels; 404, code 10067: Unknown Stage Instance |
+| list_sticker_packs | `GET /sticker-packs` | not planned: those are Discord's own stickers; `{"sticker_packs":[]}` |
+| get_sticker_pack | `GET /sticker-packs/{pack_id}` | not planned: those are Discord's own stickers; 404, code 10061: Unknown Sticker Pack |
 | get_sticker | `GET /stickers/{sticker_id}` | missing |
 | get_my_user | `GET /users/@me` | done |
-| update_my_user | `PATCH /users/@me` | partly: no banner |
+| update_my_user | `PATCH /users/@me` | done |
 | create_dm | `POST /users/@me/channels` | done |
-| list_my_connections | `GET /users/@me/connections` | missing |
+| list_my_connections | `GET /users/@me/connections` | not planned: nobody signs in through Discord; 403, code 0: Nobody signs in to slim-m through Discord. |
 | list_my_guilds | `GET /users/@me/guilds` | done |
-| leave_guild | `DELETE /users/@me/guilds/{guild_id}` | missing |
+| leave_guild | `DELETE /users/@me/guilds/{guild_id}` | partly: the bot's token ends with it; the owner gives it a new one |
 | get_user | `GET /users/{user_id}` | done |
-| list_voice_regions | `GET /voice/regions` | missing |
+| list_voice_regions | `GET /voice/regions` | done |
 | get_webhook | `GET /webhooks/{webhook_id}` | missing |
 | update_webhook | `PATCH /webhooks/{webhook_id}` | missing |
 | delete_webhook | `DELETE /webhooks/{webhook_id}` | missing |
@@ -257,6 +257,7 @@ Every operation Discord's published description offers to a bot token, and what 
 ## Where the answers differ on purpose
 
 - **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
+- **The owner's roles** are changed by the owner alone. The owner stands above every role, so nobody else, bot or administrator, ranks above them and may act on what they hold; Discord lets a bot do it. A role menu therefore gives the owner nothing and answers 50013, also when the bot administers the server.
 - **Deleting messages with a ban** needs Ban Members, natively also for a kick that deletes.
 - **Kick Members carries Manage Nicknames, Moderate Members, Mute Members and Deafen Members.** One native permission covers them all, so a bot has either all or none of them.
 - **A member edit is several native changes**, made in the order roles, name, timeout. When one is refused, those before it stay.
@@ -265,9 +266,23 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Somebody who was kicked** comes back by signing in, without a new invite, and has lost their roles. While joins are paused they stay out. A bot that was kicked stays out until a person restores it.
 - **Lifting a ban** makes the person a member again at once, so a bot gets both GUILD_BAN_REMOVE and GUILD_MEMBER_ADD.
 - **Only people with an account here can be banned.** Any other id is an unknown user (10013), also in a bulk ban, where it is among those that failed.
-- **Role colours** are the nearest of this server's ten. There are no icons and no gradients.
+- **Role colours** are the nearest of this server's ten, chosen so that they can be read on every theme. A bot that asks for pure red gets the palette's soft red (`#C75B5B`), and the answer carries that colour, not the one asked for. Two colours that are close to each other can become the same one, so a bot that hands out a role per colour offers people at most ten different ones. There are no icons and no gradients.
 - **Role names** are unique here and at most 64 characters long. A second role of the same name gets a number.
 - **A new role** has no permissions unless the bot names some; Discord copies those of the everyone role. A permission this server does not have is left out.
 - **Pruning** needs Manage Server beside Kick Members, because it shows who was away for how long.
 - **A server mute or deafening** also stops the camera and the screen, and a deafened person sees no shared screen, because the media server knows only "may send" and "may receive". Both hold until they are lifted, as on Discord.
 - **There are no stages**, so asking for or giving the floor is always refused.
+- **Leaving.** A bot's token is for this one server, so leaving ends it: the sessions get GUILD_DELETE and close, and the token is refused from then on. The bot's account, roles and messages stay. The owner has it back by giving it a new token.
+- **The audit log** is put together from two lists. What moderators did to people and messages needs View Audit Log; changes of the server, its channels and its roles need Manage Server as well, and a bot without it is not told that they are missing.
+- **An audit entry** says which fields changed and, for a name, the new value, but never the old one. Changes of roles and channels carry no reason. Channel overwrites are always shown as an update (14), and an invite by the start of its code.
+- **Bulk deletions in the audit log** are shown as MESSAGE_DELETE (72) with a count, one entry for each author, and not as MESSAGE_BULK_DELETE (73).
+- **Cleared reactions** are in no log, on Discord as here. The bot's own log has to say who asked for it.
+- **GUILD_AUDIT_LOG_ENTRY_CREATE** comes up to a second after the act.
+- **A channel the bot cannot see in the audit log.** Where an entry says in which channel a message was, or where somebody was moved to, it says `0`.
+  An entry about the channel itself carries the channel's number, without its name or fields.
+- **Voice regions.** There is one, the server itself.
+
+## What "not planned" means
+
+These operations belong to something slim-m is not going to have.
+A bot that calls one gets the answer in the table: an empty list, Discord's own "unknown" code, or a 403 with code 0 and a sentence that names the reason, so that whoever runs the bot can read it in its log.

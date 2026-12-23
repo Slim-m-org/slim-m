@@ -4,7 +4,8 @@
 //! construction) and never pushed to mobile: `crate::push` has no path that
 //! reads anything here.
 //!
-//! There is no explicit "stop typing" frame; refreshing is the whole model.
+//! There is no explicit "stop typing" frame; refreshing is the whole model, and
+//! sending the message ends it ([`TypingTracker::stop`]).
 //! Each accepted `typing` frame in `http::ws` bumps a per (channel, user)
 //! generation counter with [`TypingTracker::start`] and schedules a delayed
 //! [`TypingTracker::expire`] check. If nothing has bumped the counter again by
@@ -28,10 +29,18 @@ pub const DEFAULT_TTL: Duration = Duration::from_secs(6);
 
 type Key = (ChannelId, UserId);
 
+#[derive(Default)]
+struct Typing {
+    generation: u64,
+    /// False once the message was sent. The entry stays until its last check, so that a check
+    /// from before cannot match the generation of somebody who has started again.
+    is_shown: bool,
+}
+
 /// A shared, cloneable handle to the in-memory typing map.
 #[derive(Clone)]
 pub struct TypingTracker {
-    state: Arc<Mutex<HashMap<Key, u64>>>,
+    state: Arc<Mutex<HashMap<Key, Typing>>>,
     ttl: Duration,
 }
 
@@ -66,11 +75,11 @@ impl TypingTracker {
     /// mere refresh of an already-active one should not re-publish).
     pub fn start(&self, channel_id: ChannelId, user_id: UserId) -> (u64, bool) {
         let mut state = lock(&self.state);
-        let key = (channel_id, user_id);
-        let is_new = !state.contains_key(&key);
-        let generation = state.entry(key).or_insert(0);
-        *generation += 1;
-        (*generation, is_new)
+        let typing = state.entry((channel_id, user_id)).or_default();
+        let is_new = !typing.is_shown;
+        typing.is_shown = true;
+        typing.generation += 1;
+        (typing.generation, is_new)
     }
 
     /// Called after this tracker's TTL has elapsed since a [`Self::start`]
@@ -83,24 +92,32 @@ impl TypingTracker {
     pub fn expire(&self, channel_id: ChannelId, user_id: UserId, generation: u64) -> bool {
         let mut state = lock(&self.state);
         let key = (channel_id, user_id);
-        if state.get(&key) == Some(&generation) {
-            state.remove(&key);
-            true
-        } else {
-            false
+        if state.get(&key).map(|typing| typing.generation) != Some(generation) {
+            return false;
         }
+        state.remove(&key).is_some_and(|typing| typing.is_shown)
+    }
+
+    /// Ends the state because what was being typed has been sent. Returns whether there was one,
+    /// so the caller publishes a `TypingStopped` for it.
+    pub fn stop(&self, channel_id: ChannelId, user_id: UserId) -> bool {
+        lock(&self.state)
+            .get_mut(&(channel_id, user_id))
+            .is_some_and(|typing| std::mem::take(&mut typing.is_shown))
     }
 
     #[cfg(test)]
     pub fn is_typing(&self, channel_id: ChannelId, user_id: UserId) -> bool {
-        lock(&self.state).contains_key(&(channel_id, user_id))
+        lock(&self.state)
+            .get(&(channel_id, user_id))
+            .is_some_and(|typing| typing.is_shown)
     }
 }
 
 /// A poisoned lock means another thread panicked mid-update; recover rather
 /// than wedging every typing update behind a dead tracker, the same choice
 /// [`crate::ratelimit::RateLimiter`] makes.
-fn lock(state: &Mutex<HashMap<Key, u64>>) -> MutexGuard<'_, HashMap<Key, u64>> {
+fn lock(state: &Mutex<HashMap<Key, Typing>>) -> MutexGuard<'_, HashMap<Key, Typing>> {
     match state.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
@@ -168,5 +185,29 @@ mod tests {
 
         tracker.start(channel_b, bob);
         assert!(tracker.is_typing(channel_b, bob));
+    }
+
+    #[test]
+    fn sending_ends_it_once_and_an_older_check_leaves_a_new_start_alone() {
+        let tracker = TypingTracker::new();
+        let (channel, user) = ids();
+        let (before, _) = tracker.start(channel, user);
+        assert!(tracker.stop(channel, user));
+        assert!(!tracker.stop(channel, user));
+
+        let (after, is_new) = tracker.start(channel, user);
+        assert!(is_new);
+        assert!(!tracker.expire(channel, user, before));
+        assert!(tracker.is_typing(channel, user));
+        assert!(tracker.expire(channel, user, after));
+    }
+
+    #[test]
+    fn a_check_after_the_message_was_sent_has_nothing_to_end() {
+        let tracker = TypingTracker::new();
+        let (channel, user) = ids();
+        let (generation, _) = tracker.start(channel, user);
+        tracker.stop(channel, user);
+        assert!(!tracker.expire(channel, user, generation));
     }
 }

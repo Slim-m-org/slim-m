@@ -39,6 +39,41 @@ struct Insert {
     file: String,
     function: String,
     code: String,
+    /// What runs the statement: `tx` in `.execute(&mut *tx)`.
+    runs_on: Option<String>,
+}
+
+/// The variable that is all of a first argument, behind any `&mut` and `*`. `self.pool` is none.
+fn variable(arguments: &str) -> Option<String> {
+    let (first, _) = arguments.split_at(arguments.find([',', ')'])?);
+    let name = first.trim().trim_start_matches(['&', '*']);
+    let name = name.strip_prefix("mut ").unwrap_or(name);
+    let name = name.trim_start_matches(['&', '*']);
+    let is_name = !name.is_empty() && name.chars().all(support::is_ident);
+    is_name.then(|| name.to_owned())
+}
+
+/// What the statement that `code` starts in the middle of is run on.
+fn runs_on(code: &str) -> Option<String> {
+    let calls = [".execute(", ".fetch_one(", ".fetch_optional("];
+    let ends = calls
+        .iter()
+        .filter_map(|call| Some((code.find(call)?, call)));
+    let (at, call) = ends.min()?;
+    variable(&code[at + call.len()..])
+}
+
+/// Whether the function settles the number on the very same transaction.
+fn settles(insert: &Insert) -> bool {
+    let Some(on) = &insert.runs_on else {
+        return false;
+    };
+    SETTLES.iter().any(|call| {
+        let calls = insert.code.match_indices(call);
+        calls
+            .map(|(at, _)| variable(&insert.code[at + call.len()..]))
+            .any(|used| used.as_ref() == Some(on))
+    })
 }
 
 /// Every place outside unit tests that names `INTO <table>` in a statement.
@@ -55,11 +90,13 @@ fn inserts(src: &Path, table: &str) -> Vec<Insert> {
             if next.is_some_and(support::is_ident) || support::in_comment(&raw, at) {
                 continue;
             }
+            let runs_on = runs_on(&code[at..]);
             let (function, _, code) = support::function_around(&raw, &code, at);
             found.push(Insert {
                 file: file.clone().into_owned(),
                 function,
                 code,
+                runs_on,
             });
         }
     }
@@ -88,8 +125,9 @@ fn an_insert_with_a_chosen_id_settles_its_number() {
                 continue;
             }
             assert!(
-                SETTLES.iter().any(|call| insert.code.contains(call)),
-                "{site}: call settle_number in the same transaction"
+                settles(&insert),
+                "{site}: call settle_number on the transaction the insert runs on, {:?}",
+                insert.runs_on
             );
             settled += 1;
         }
@@ -120,4 +158,24 @@ fn every_table_with_numbers_says_who_chooses_the_id() {
         .chain(CHOSEN)
         .collect();
     assert_eq!(read, named);
+}
+
+#[test]
+fn the_gate_tells_one_transaction_from_another() {
+    let insert = |code: &str| Insert {
+        file: String::new(),
+        function: String::new(),
+        code: code.to_owned(),
+        runs_on: runs_on(code),
+    };
+    let same = "q(x).bind(id).execute(&mut **tx).await?; settle_number(tx, k, id, now)";
+    assert!(settles(&insert(same)));
+    for other in [
+        "q(x).execute(&mut *tx).await?; settle_number(&mut other, k, id, now)",
+        "q(x).execute(&self.pool).await?; settle_number(&mut tx, k, id, now)",
+        "q(x).execute(&self.pool).await?; settle_number(&self.pool, k, id, now)",
+        "q(x).execute(&mut *tx).await?;",
+    ] {
+        assert!(!settles(&insert(other)), "{other}");
+    }
 }

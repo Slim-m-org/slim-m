@@ -190,7 +190,15 @@ class MessageRowColumn extends ConsumerWidget {
       ),
     if (!editing && message.content.isNotEmpty)
       InviteEmbedList(urls: cachedInviteUrls(message.content)),
-    if (!editing && extras.embeds.isNotEmpty) EmbedList(embeds: extras.embeds),
+    if (!editing && extras.embeds.isNotEmpty)
+      EmbedList(
+        embeds: extras.embeds,
+        names: EmbedNames(
+          usernames: knownUsernames,
+          roleNames: knownRoleNames,
+          customEmoji: customEmoji,
+        ),
+      ),
     if (extras.viaModule case final module?) ModuleMarker(module: module),
     if (!editing && extras.components.isNotEmpty)
       MessageButtons(

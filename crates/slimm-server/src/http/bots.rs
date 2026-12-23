@@ -283,9 +283,12 @@ async fn revoke(
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    require_manage_server(&state, ctx.user_id).await?;
     let bot_id = UserId(parse_uuid(&bot_id)?);
-    guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    // A bot may always turn itself off, which is how one leaves; a connector is its module's.
+    if ctx.user_id != bot_id || ctx.connector.is_some() {
+        require_manage_server(&state, ctx.user_id).await?;
+        guard_over_bot(&state, ctx.user_id, bot_id).await?;
+    }
     let Some(revoked) = state.store.revoke_bot(bot_id, ctx.user_id).await? else {
         return Err(ApiError::NotFound("no such bot"));
     };

@@ -8,7 +8,7 @@ use super::socket::{EVERYTHING, Live};
 use super::world::{World, number};
 
 /// A channel only the owner sees.
-async fn closed_channel(world: &World) -> String {
+pub async fn closed_channel(world: &World) -> String {
     let id = world.app.create_channel("staff").await;
     hide(world, &id).await;
     id
