@@ -37,7 +37,7 @@ def anchor_block(text: str) -> str:
 def service_blocks(text: str) -> dict[str, str]:
     services = strip_comments(text).split("\nservices:\n", 1)[1]
     services = re.split(r"\n(?=\S)", services, maxsplit=1)[0]
-    parts = re.split(r"^  (\w+):\n", services, flags=re.M)
+    parts = re.split(r"^  ([\w-]+):\n", services, flags=re.M)
     return dict(zip(parts[1::2], parts[2::2]))
 
 

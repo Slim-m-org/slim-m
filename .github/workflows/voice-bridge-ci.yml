@@ -38,7 +38,7 @@ jobs:
           check-latest: true
           cache-dependency-path: voice-bridge/go.sum
       - name: gofmt
-        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+        run: gofmt -d . && test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
       - name: the image builds
