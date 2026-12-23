@@ -95,7 +95,10 @@ class _AuditLogRowState extends ConsumerState<AuditLogRow> {
     final use24Hour = watchUse24Hour(ref, context);
     final exact = formatDateTime(change.createdAt, use24Hour: use24Hour);
     final age = formatRelativeAgeMs(change.createdAt, weeks: true);
-    return Tooltip(
+    final sentence = _sentence(tokens);
+    // Links split the text into nodes of their own, leaving the row's node without the words.
+    final split = linksActor || sentence.length > 1;
+    final row = Tooltip(
       message: exact,
       excludeFromSemantics: true,
       child: InkWell(
@@ -125,7 +128,7 @@ class _AuditLogRowState extends ConsumerState<AuditLogRow> {
                                 ? SystemMouseCursors.click
                                 : null,
                           ),
-                          ..._sentence(tokens),
+                          ...sentence,
                         ],
                       ),
                       style: AppText.body.copyWith(color: tokens.textPrimary),
@@ -144,6 +147,12 @@ class _AuditLogRowState extends ConsumerState<AuditLogRow> {
           ),
         ),
       ),
+    );
+    if (!split) return row;
+    return Semantics(
+      container: true,
+      label: '$actor ${describeAdminChange(change, widget.names)}',
+      child: row,
     );
   }
 }
