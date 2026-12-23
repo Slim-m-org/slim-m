@@ -262,7 +262,8 @@ pub use interactions::{
     CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
 };
 pub use invites::{
-    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, RedeemError, Redemption,
+    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
+    Redemption,
 };
 pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normalize_handoff};
 pub use login_throttle::{

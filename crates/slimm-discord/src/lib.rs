@@ -15,6 +15,7 @@ pub mod gateway;
 pub mod guild;
 pub mod ids;
 pub mod interaction;
+pub mod invite;
 pub mod member;
 pub mod message;
 pub mod permissions;

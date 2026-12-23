@@ -19,6 +19,7 @@ mod guild;
 mod hidden;
 mod interactions;
 mod limits;
+mod invites;
 mod member_edit;
 mod messages;
 mod numbers;

@@ -20981,6 +20981,13 @@ components:
                 Whether this code may create a trial account; the space's
                 `trial_accounts` on `/version` must also be on.
 
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it is made for, which bots show with it; one the
+            caller sees, or the answer is 404. The invite still lets people
+            into the whole server.
     TrialRequest:
       type: object
       required: [invite_code, username, device_name]

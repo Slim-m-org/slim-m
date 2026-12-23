@@ -93,6 +93,8 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
         | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }

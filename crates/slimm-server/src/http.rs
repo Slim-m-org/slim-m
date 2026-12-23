@@ -217,6 +217,7 @@ mod viewable_message;
 mod voice;
 pub(crate) use bot_ui::use_call_control;
 pub(crate) use voice::voice_transcription::{continue_always, resume_always};
+pub(crate) use invites::{invite_code_key, may_see_invite, sees_every_invite};
 use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
     voice_transcription, voice_transcripts, voice_tts, voice_webhook,

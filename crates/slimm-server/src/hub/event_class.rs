@@ -101,6 +101,8 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
@@ -253,6 +255,8 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::AccountNotificationsChanged { .. }
         | Event::NewDeviceSignIn { .. }
         | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }

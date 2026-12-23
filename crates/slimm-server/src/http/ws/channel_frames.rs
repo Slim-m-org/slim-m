@@ -339,6 +339,8 @@ pub(super) fn to_frame(
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
         | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }

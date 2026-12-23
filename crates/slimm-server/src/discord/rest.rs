@@ -29,6 +29,7 @@ mod guild;
 mod interactions;
 mod kicks;
 mod limits;
+mod invites;
 mod member_edit;
 mod member_roles;
 mod members;
@@ -66,6 +67,7 @@ fn area() -> Router<Discord> {
         .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
+        .merge(invites::routes())
         .merge(overwrites::routes())
         .merge(pins::routes())
         .merge(reactions::routes())

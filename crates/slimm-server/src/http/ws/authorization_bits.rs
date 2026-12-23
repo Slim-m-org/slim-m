@@ -97,6 +97,8 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
         | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
         | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }

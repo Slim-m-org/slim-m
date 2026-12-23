@@ -15,6 +15,7 @@ use crate::hub::{Event, RoleChange, moves_places};
 use crate::ids::UserId;
 
 mod bans;
+mod invites;
 mod messages;
 mod people;
 mod places;
@@ -102,6 +103,8 @@ impl Session {
             } if view.sees(*channel_id).await? => {
                 places::thread_people(self, view, *channel_id, (added, removed)).await
             }
+            Event::InviteCreated { code } => invites::made(view, code).await,
+            Event::InviteEnded { code } => invites::ended(view, code).await,
             _ => Ok(Vec::new()),
         }
     }

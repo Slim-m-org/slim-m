@@ -277,6 +277,9 @@ async fn register(
         Err(RegisterError::Internal(err)) => return Err(err.into()),
     };
 
+    if let Some(code) = &invite_code {
+        super::invites::announce_spent(&state, code).await;
+    }
     state.hub.publish(Event::MemberJoined(account.id));
     super::welcome::post_welcome(&state, account.id).await;
 

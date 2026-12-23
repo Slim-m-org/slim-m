@@ -439,6 +439,10 @@ pub enum Event {
         added: Vec<UserId>,
         removed: Vec<UserId>,
     },
+    /// Somebody made an invite. Its code lets people in, so who is told is decided for each.
+    InviteCreated { code: String },
+    /// An invite was revoked, or its last use was taken.
+    InviteEnded { code: String },
     /// A message `author_id` just sent was a command and went to its bot instead.
     ///
     /// Private to the author, whose clients drop it like a deleted one. It has no op
