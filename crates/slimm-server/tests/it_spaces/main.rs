@@ -50,6 +50,7 @@ mod hide_bots_in_member_list;
 mod member_account_deletion;
 mod member_activity;
 mod member_bulk_moderation;
+mod member_hidden_channels;
 mod member_ladder;
 mod member_ladder_takeover;
 mod member_last_online;

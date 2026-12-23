@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A bot's read-only view of one member's effective permissions, so a
-//! permission-gated command works without the bot holding MANAGE_ROLES.
+//! Reads about what one principal may do: a bot's view of a member's effective permissions, so a
+//! permission-gated command works without MANAGE_ROLES, and where a member is shut out of channels.
 
 use axum::Router;
 use axum::extract::{Path, State};
@@ -19,6 +19,10 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/members/{user_id}/permissions", get(get_permissions))
         .route("/me/permissions", get(get_own_permissions))
+        .route(
+            "/members/{user_id}/hidden-channels",
+            get(get_hidden_channels),
+        )
 }
 
 #[derive(Deserialize)]
@@ -124,4 +128,38 @@ async fn get_own_permissions(
         names: names_of(permissions),
         channel_id: channel_id.map(|id| id.to_string()),
     }))
+}
+
+#[derive(Serialize)]
+struct HiddenChannelsDto {
+    channel_ids: Vec<String>,
+}
+
+/// The channels whose own overwrite on this member denies View, narrowed to the ones the caller
+/// views and holds MANAGE_ROLES in, which are the ones they could give back.
+async fn get_hidden_channels(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+) -> Result<Json<HiddenChannelsDto>, ApiError> {
+    let user_id = UserId(parse_uuid(&user_id)?);
+    let managed = Permissions::VIEW_CHANNEL.union(Permissions::MANAGE_ROLES);
+    let mut channel_ids = Vec::new();
+    for channel_id in state.store.member_overwrite_channels(user_id).await? {
+        let denies_view = state
+            .store
+            .overwrite_for(channel_id, "member", user_id.0)
+            .await?
+            .is_some_and(|(_, deny)| deny.contains(Permissions::VIEW_CHANNEL));
+        if denies_view
+            && state
+                .store
+                .permissions_in_channel(ctx.user_id, channel_id)
+                .await?
+                .contains(managed)
+        {
+            channel_ids.push(channel_id.to_string());
+        }
+    }
+    Ok(Json(HiddenChannelsDto { channel_ids }))
 }
