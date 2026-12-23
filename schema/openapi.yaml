@@ -1371,6 +1371,44 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{user_id}/hidden-channels:
+    get:
+      operationId: getMemberHiddenChannels
+      tags: [users]
+      summary: The channels this member is shut out of by name.
+      description: >-
+        The channels whose own overwrite on this member denies View, narrowed
+        to the ones the caller can view and holds MANAGE_ROLES in: the ones the
+        caller could give back. Empty for anybody who manages none of them.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: The member asked about.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The channel ids.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channel_ids]
+                properties:
+                  channel_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /me/avatar:
     post:
       operationId: uploadAvatar
