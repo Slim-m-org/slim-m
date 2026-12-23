@@ -148,7 +148,7 @@ async fn voting_twice_replaces_rather_than_doubles() {
 /// merely hidden by the client: the check is against the server's own clock.
 #[tokio::test]
 async fn vote_after_close_is_refused() {
-    let (store, _guard) = support::new_store("slimm-polls").await;
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-polls").await;
     store
         .create_role(
             "everyone",
@@ -167,12 +167,15 @@ async fn vote_after_close_is_refused() {
         &token,
         "closing soon?",
         &["yes", "no"],
-        Some(now_ms() + 100),
+        Some(now_ms() + 3_600_000),
     )
     .await;
     let message_id = poll["id"].as_str().unwrap().to_owned();
-    // close_at is wall-clock, so the poll must really pass it.
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    sqlx::query("UPDATE polls SET close_at = ?")
+        .bind(now_ms() - 1)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let status = vote(&app, &message_id, &token, 0).await;
     assert_eq!(
