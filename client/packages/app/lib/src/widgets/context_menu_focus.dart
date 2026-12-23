@@ -147,8 +147,15 @@ class _ContextMenuFocusState extends State<ContextMenuFocus> {
   }
 }
 
+/// Up and down through a menu's items, round at either end. Bound here because a
+/// browser build scrolls the page behind the menu with them otherwise.
+const Map<ShortcutActivator, Intent> menuArrowKeys = {
+  SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
+  SingleActivator(LogicalKeyboardKey.arrowUp): PreviousFocusIntent(),
+};
+
 /// The other half of that route: an open menu takes focus, so its items can be
-/// reached with Tab and run with Enter, and Escape closes it.
+/// reached with Tab or the arrow keys and run with Enter, and Escape closes it.
 ///
 /// Focus is moved in explicitly rather than left to `autofocus`, which only
 /// fires when nothing else holds focus and so never fires here: the row that
@@ -211,6 +218,7 @@ class _ContextMenuKeyboardScopeState extends State<ContextMenuKeyboardScope> {
       child: Shortcuts(
         shortcuts: const <ShortcutActivator, Intent>{
           SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
+          ...menuArrowKeys,
         },
         child: FocusScope(
           node: _node,

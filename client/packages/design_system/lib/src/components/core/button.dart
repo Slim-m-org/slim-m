@@ -300,7 +300,7 @@ class _AppButtonState extends State<AppButton> with PressTracking {
       ),
       foregroundDecoration: _focused
           ? BoxDecoration(
-              border: Border.all(color: tokens.focusRing, width: 2),
+              border: _focusRing(tokens, look),
               borderRadius: BorderRadius.circular(AppRadii.control),
             )
           : null,
@@ -312,6 +312,12 @@ class _AppButtonState extends State<AppButton> with PressTracking {
       ),
     );
   }
+
+  /// The ring has the colour of a primary button's fill, so there it is drawn inside the edge in the label's.
+  Border _focusRing(AppTokens tokens, _Look look) =>
+      look.background == tokens.focusRing
+          ? Border.all(color: look.foreground, width: 2, strokeAlign: -3)
+          : Border.all(color: tokens.focusRing, width: 2);
 
   Widget _content(_Metrics metrics, _Look look) {
     // The label keeps its place while busy, so the button never changes width under the spinner.

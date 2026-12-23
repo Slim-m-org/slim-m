@@ -272,7 +272,10 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
             () => dismissAppSheet<void>(sheetContext),
           );
         }
-        final menu = AppSheetMenu(children: _sheetItems);
+        final menu = Shortcuts(
+          shortcuts: menuArrowKeys,
+          child: AppSheetMenu(children: _sheetItems),
+        );
         final header = widget.sheetHeaderBuilder?.call(sheetContext);
         return SafeArea(
           top: false,
