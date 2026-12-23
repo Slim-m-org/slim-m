@@ -280,7 +280,9 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               zoom: _zoom,
               toolbarBottom: aboveDock + inset.bottom,
             ),
+          // Keyed: the pill comes and goes beside the dock, which must not be rebuilt for it.
           Positioned(
+            key: const ValueKey('header'),
             top: 0,
             left: 0,
             right: 0,
@@ -296,6 +298,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
           ),
           if (shown && remoteSound)
             Positioned(
+              key: const ValueKey('volume'),
               left: AppSpacing.s16,
               bottom: pillBottom,
               child: SafeArea(
@@ -314,6 +317,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               ),
             ),
           Positioned(
+            key: const ValueKey('dock'),
             left: 0,
             right: 0,
             bottom: 0,

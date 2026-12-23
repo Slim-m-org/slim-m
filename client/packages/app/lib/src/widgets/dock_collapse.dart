@@ -61,6 +61,9 @@ class _DockCollapseState extends State<DockCollapse> {
   Timer? _hideTimer;
   Timer? _graceTimer;
 
+  /// The full screen view around the dock, which a popup must hold up too.
+  HoverRevealScope? _outer;
+
   bool get _revealed =>
       !widget.collapsible ||
       _pinned ||
@@ -77,7 +80,6 @@ class _DockCollapseState extends State<DockCollapse> {
       _hideTimer?.cancel();
       _pinned = false;
       _hovering = false;
-      _popupPins = 0;
       _focusWithin = false;
       _pressed = false;
       _folded = false;
@@ -85,9 +87,25 @@ class _DockCollapseState extends State<DockCollapse> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _outer = HoverRevealScope.maybeOf(context);
+  }
+
+  @override
   void dispose() {
     _hideTimer?.cancel();
     _graceTimer?.cancel();
+    // A popup that goes with the dock can no longer reach the view through it.
+    final outer = _outer;
+    final held = _popupPins;
+    if (outer != null && held > 0) {
+      scheduleMicrotask(() {
+        for (var i = 0; i < held; i++) {
+          outer.pin(false);
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -115,6 +133,7 @@ class _DockCollapseState extends State<DockCollapse> {
     final next = (_popupPins + (open ? 1 : -1)).clamp(0, 1 << 20);
     if (next == _popupPins) return;
     setState(() => _popupPins = next);
+    _outer?.pin(open);
   }
 
   // A drag that wanders off the dock keeps it up until the button lets go.
