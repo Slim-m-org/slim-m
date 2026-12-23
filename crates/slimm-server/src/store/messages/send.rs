@@ -4,9 +4,9 @@
 
 use super::message_forwards::ForwardSource;
 use super::message_link_previews::hide_new_previews;
-use super::row::{IdProbe, NewRow, insert_message_row, probe_id};
+use super::row::{IdProbe, NewRow, insert_message_row, may_answer, probe_id};
 use super::{ModuleStamp, NewMessage, SendError, SendRules, Sent};
-use crate::ids::{ChannelId, MessageId};
+use crate::ids::MessageId;
 use crate::store::attachments::link_attachments;
 use crate::store::{Store, now_ms};
 
@@ -143,18 +143,9 @@ impl Store {
             });
         }
 
-        // The FK only proves the parent exists somewhere, so its channel is checked by hand; a soft-deleted parent still passes.
-        if let Some(parent_id) = reply_to_id {
-            let parent_channel = sqlx::query_scalar!(
-                r#"SELECT channel_id AS "channel_id!: ChannelId" FROM messages WHERE id = ?"#,
-                parent_id
-            )
-            .fetch_optional(&mut *tx)
-            .await?;
-            if parent_channel != Some(channel_id) {
-                tx.commit().await?;
-                return Err(SendError::InvalidReplyTarget);
-            }
+        if !may_answer(&mut tx, channel_id, reply_to_id).await? {
+            tx.commit().await?;
+            return Err(SendError::InvalidReplyTarget);
         }
 
         // The handler resolved the source before this lock; a delete that landed in between must not leave a copy.

@@ -48,6 +48,25 @@ pub(in crate::store) async fn probe_id(
     )
 }
 
+/// Whether a message in `channel_id` may answer `parent`, if it answers any. The foreign key only
+/// proves that the parent exists somewhere, not that it is here; a deleted one still passes.
+pub(in crate::store) async fn may_answer(
+    conn: &mut SqliteConnection,
+    channel_id: ChannelId,
+    parent: Option<MessageId>,
+) -> anyhow::Result<bool> {
+    let Some(parent) = parent else {
+        return Ok(true);
+    };
+    let parent_channel = sqlx::query_scalar!(
+        r#"SELECT channel_id AS "channel_id!: ChannelId" FROM messages WHERE id = ?"#,
+        parent
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(parent_channel == Some(channel_id))
+}
+
 /// The channel was deleted before the message was stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChannelGone;

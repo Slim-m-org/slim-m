@@ -28,6 +28,7 @@ async fn asked(store: &Store, author: UserId) -> MessageId {
                 ranked: false,
                 multiple: false,
                 hides_previews: false,
+                reply_to_id: None,
             },
             None,
         )

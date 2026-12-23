@@ -27090,6 +27090,17 @@ components:
           description: >-
             Everybody may pick several options. Defaults to false; a poll
             that is also ranked is refused with 400.
+        reply_to_id:
+          type: [string, "null"]
+          format: uuid
+          description: >-
+            The message this one replies to, by the rule of `sendMessage`:
+            live or soft-deleted, in this same channel, or 400.
+        mention_reply:
+          type: boolean
+          description: >-
+            On a reply, ping the replied-to author, as `sendMessage` does.
+            Ignored without reply_to_id. Defaults to false.
 
     LaunchAppRequest:
       type: object

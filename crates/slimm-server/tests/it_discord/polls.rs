@@ -134,6 +134,23 @@ async fn a_poll_that_ran_out_is_told_once_with_its_final_counts() {
     assert_eq!(live.until_quiet().await, [""; 0]);
 }
 
+#[tokio::test]
+async fn a_poll_keeps_the_message_it_answers_and_pings_its_author() {
+    let world = World::start("poll-reply").await;
+    let asked = world
+        .person_says(&world.app.member.token, "what is for lunch")
+        .await;
+    let to = super::world::number(asked["id"].as_str().unwrap());
+    let sent = world
+        .say(json!({"poll": lunch(), "message_reference": {"message_id": to}}))
+        .await;
+    assert_eq!(sent["message_reference"]["message_id"], to, "{sent}");
+    assert_eq!(sent["referenced_message"]["content"], "what is for lunch");
+    let (shown, _) = native(&world).await;
+    assert_eq!(shown["reply_to_id"], asked["id"]);
+    assert_eq!(shown["mentions_me"], true);
+}
+
 /// Ten answers and several votes each, in Discord's form; the bot gets totals and its own votes only.
 #[tokio::test]
 async fn a_bot_asks_with_ten_answers_and_several_votes_each() {

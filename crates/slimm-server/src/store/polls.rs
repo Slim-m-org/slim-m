@@ -22,7 +22,7 @@ mod reads;
 pub use self::end::{EndedPoll, PollEnd};
 use self::reads::outcome_in;
 use super::messages::message_link_previews::hide_new_previews;
-use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
+use super::messages::row::{IdProbe, NewRow, insert_message_row, may_answer, probe_id};
 use super::poll_runoff::Runoff;
 use super::{Sent, Store, now_ms};
 use crate::hidden_chars::draws_nothing;
@@ -49,6 +49,8 @@ pub struct NewPoll<'a> {
     pub multiple: bool,
     /// Whether the links beside it never get a preview.
     pub hides_previews: bool,
+    /// The message it answers, by the rule of [`Store::send_message`].
+    pub reply_to_id: Option<MessageId>,
 }
 
 /// One option within a poll, with its current public tally.
@@ -139,6 +141,8 @@ pub enum CreatePollError {
     InvalidQuestion,
     InvalidOptionCount,
     InvalidOption,
+    /// See `SendError::InvalidReplyTarget`.
+    InvalidReplyTarget,
     /// Ranked and several votes at once.
     RankedAndSeveral,
     /// The author last sent in this channel inside its slow-mode window.
@@ -211,6 +215,7 @@ impl Store {
             ranked,
             multiple,
             hides_previews,
+            reply_to_id,
         } = poll;
         if ranked && multiple {
             return Err(CreatePollError::RankedAndSeveral);
@@ -259,7 +264,11 @@ impl Store {
             });
         }
 
-        // A poll message is never created as a reply.
+        if !may_answer(&mut tx, channel_id, reply_to_id).await? {
+            tx.commit().await?;
+            return Err(CreatePollError::InvalidReplyTarget);
+        }
+
         let message = insert_message_row(
             &mut tx,
             &NewRow {
@@ -267,7 +276,7 @@ impl Store {
                 author_id,
                 id,
                 content,
-                reply_to_id: None,
+                reply_to_id,
                 now,
             },
         )

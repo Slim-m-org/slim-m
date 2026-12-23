@@ -27,6 +27,7 @@ use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::in_process::SentAs;
+use super::message_mentions::reply_ping_target;
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
@@ -37,11 +38,12 @@ use crate::hub::{CastBallot, CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
-    Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll,
-    PollKind, Runoff, Store, VoteError, now_ms,
+    Ballot, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll, PollKind, Runoff,
+    Store, VoteError, now_ms,
 };
 
 mod poll_end;
+mod poll_refusals;
 
 /// Poll bodies are small: a caption, a question, up to ten short options, and an
 /// optional close time.
@@ -241,6 +243,12 @@ struct CreatePollMessageRequest {
     /// Everybody may pick several options.
     #[serde(default)]
     multiple: bool,
+    /// The message this one replies to, by the same rule as on an ordinary send.
+    #[serde(default)]
+    reply_to_id: Option<String>,
+    /// On a reply, whether to ping the author it answers, as on an ordinary send.
+    #[serde(default)]
+    mention_reply: bool,
 }
 
 /// Exactly one of the three: `option` on an ordinary poll, `ranking` on a
@@ -293,6 +301,8 @@ async fn create(
         super::webhook_pictures::taken(sent_as.picture.as_deref(), true, &state.link_previews);
     refuse_hidden_poll_text(&req.question, &req.options)?;
     let id = MessageId(parse_uuid(&req.id)?);
+    let reply_to_id = req.reply_to_id.as_deref().map(parse_uuid).transpose()?;
+    let reply_to_id = reply_to_id.map(MessageId);
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     if !stored_already {
@@ -307,7 +317,7 @@ async fn create(
         point: HookPoint::PreSend,
         channel_id,
         actor: ctx.user_id,
-        reply_to: None,
+        reply_to: reply_to_id,
         content: (!stored_already).then_some(content),
         carries_more: true,
         own_module: None,
@@ -320,7 +330,7 @@ async fn create(
     fields.extend(shown.map(|name| Field::new(name, USERNAME_MAX_CHARS)));
     let intercepted = guard_write(&state, &draft, &mut fields).await?;
     let content = intercepted.text(content);
-    let sent = match state
+    let sent = state
         .store
         .send_poll_message(
             channel_id,
@@ -334,44 +344,11 @@ async fn create(
                 ranked: req.ranked,
                 multiple: req.multiple,
                 hides_previews: sent_as.hides_previews,
+                reply_to_id,
             },
             slow_mode_window_ms,
         )
-        .await
-    {
-        Ok(sent) => sent,
-        Err(CreatePollError::IdConflict) => {
-            return Err(ApiError::Conflict("message id already used"));
-        }
-        Err(CreatePollError::InvalidQuestion) => {
-            return Err(ApiError::BadRequest(
-                "a poll question must not be empty and must fit the length limit",
-            ));
-        }
-        Err(CreatePollError::InvalidOptionCount) => {
-            return Err(ApiError::BadRequest(
-                "a poll needs between 2 and 10 options",
-            ));
-        }
-        Err(CreatePollError::RankedAndSeveral) => {
-            return Err(ApiError::BadRequest(
-                "a ranked poll cannot take several votes as well",
-            ));
-        }
-        Err(CreatePollError::InvalidOption) => {
-            return Err(ApiError::BadRequest(
-                "every poll option must be non-empty and fit the length limit",
-            ));
-        }
-        Err(CreatePollError::SlowMode {
-            retry_after_seconds,
-        }) => {
-            return Err(ApiError::SlowMode {
-                retry_after_seconds,
-            });
-        }
-        Err(CreatePollError::Internal(e)) => return Err(e.into()),
-    };
+        .await?;
 
     let poll = after_commit(
         "its poll",
@@ -395,6 +372,13 @@ async fn create(
             after_commit("its picture", stored);
         }
         super::thread_care::bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
+        let reply_ping = match reply_to_id.filter(|_| req.mention_reply) {
+            Some(parent) => after_commit(
+                "its reply ping",
+                reply_ping_target(&state, channel_id, ctx.user_id, parent).await,
+            ),
+            None => None,
+        };
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",
@@ -404,7 +388,7 @@ async fn create(
                 ctx.user_id,
                 sent.message.id,
                 &sent.message.content,
-                None,
+                reply_ping,
             )
             .await,
         );

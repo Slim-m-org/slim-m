@@ -70,6 +70,7 @@ async fn deleting_an_account_takes_its_poll_votes() {
                 ranked: false,
                 multiple: false,
                 hides_previews: false,
+                reply_to_id: None,
             },
             None,
         )

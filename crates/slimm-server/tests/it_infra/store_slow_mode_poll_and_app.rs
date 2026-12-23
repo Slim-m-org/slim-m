@@ -34,6 +34,7 @@ fn poll(options: &[String]) -> NewPoll<'_> {
         ranked: false,
         multiple: false,
         hides_previews: false,
+        reply_to_id: None,
     }
 }
 
