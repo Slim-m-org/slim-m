@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use slimm_discord::component::Component;
 use slimm_discord::embed::Embed;
 use slimm_discord::emoji::PartialEmoji;
+use slimm_discord::poll::PollMedia;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -41,6 +42,17 @@ pub(crate) struct Extras {
     /// The webhook the bot posted this through.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) webhook: Option<WebhookExtra>,
+    /// The answers of the poll, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) poll: Vec<PollExtra>,
+}
+
+/// One answer of a poll.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PollExtra {
+    /// What it became here; a moderation module may have changed it since.
+    pub(crate) shown: String,
+    pub(crate) media: PollMedia,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

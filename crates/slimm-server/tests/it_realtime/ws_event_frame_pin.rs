@@ -40,6 +40,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
                 user_id: alice,
                 ranking: vec![1],
             })),
+            ended_at: None,
         }),
         Event::Message(MessageEvent::ComponentsChanged {
             channel_id: channel,

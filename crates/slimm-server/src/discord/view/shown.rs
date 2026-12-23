@@ -101,7 +101,10 @@ impl View {
     async fn own(&self, shown: &Shown, message: &Message) -> anyhow::Result<ToldMessage> {
         let mut wire = shown.wire.clone();
         wire.reactions = self.reactions(message).await?;
-        wire.poll = message.poll.as_ref().map(super::polls::poll);
+        if let Some(poll) = &message.poll {
+            let extras = self.extras_of(MessageId(message.id)).await?;
+            wire.poll = Some(super::polls::poll(poll, &extras.poll));
+        }
         if message.mentions_me {
             self.mention_bot(&mut wire).await?;
         }

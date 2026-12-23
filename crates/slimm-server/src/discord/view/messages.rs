@@ -231,7 +231,10 @@ impl View {
                 &message.content,
             ),
             flags: extras.flags,
-            poll: message.poll.as_ref().map(super::polls::poll),
+            poll: message
+                .poll
+                .as_ref()
+                .map(|poll| super::polls::poll(poll, &extras.poll)),
             nonce: extras.nonce.clone(),
             kind: TYPE_DEFAULT,
             content,

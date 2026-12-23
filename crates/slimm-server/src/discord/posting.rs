@@ -15,6 +15,7 @@ use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
 use crate::ids::{ChannelId, MessageId};
+use crate::store::now_ms;
 
 /// How the native routes refuse a message with nothing in it.
 const EMPTY: &str = "message content must not be empty";
@@ -38,13 +39,15 @@ impl Bot<'_> {
             return Err(error::EMPTY_MESSAGE.into());
         }
         let id = id.unwrap_or_else(Uuid::now_v7);
+        let mut extras = draft.extras;
+        let mut path = format!("/channels/{channel}/messages");
         let (mut reply, mut ping, mut forward) = (None, false, None);
         match draft.reference {
             Some(Pointer::Reply { to, ping: loud }) => (reply, ping) = (Some(to), loud),
             Some(Pointer::Forward(of)) => forward = Some(of),
             None => {}
         }
-        let body = json!({
+        let mut body = json!({
             "id": id,
             "content": draft.content.unwrap_or_default(),
             "embeds": draft.embeds.unwrap_or_default(),
@@ -55,16 +58,22 @@ impl Bot<'_> {
             "mention_reply": ping,
             "forwarded_from_id": forward,
         });
+        if let Some(poll) = draft.poll {
+            let shown: Vec<&str> = poll.options.iter().map(|one| one.shown.as_str()).collect();
+            path.push_str("/polls");
+            body = json!({
+                "id": id, "content": body["content"], "question": poll.question,
+                "options": shown, "close_at": now_ms() + poll.open_ms,
+            });
+            extras.poll = poll.options;
+        }
         // Before the message, so the live event already finds it.
         let store = self.view.store();
-        let extras = draft.extras.write();
+        let extras = extras.write();
         store
             .set_discord_extras(MessageId(id), extras.as_deref())
             .await?;
-        let sent: Result<Message, _> = self
-            .native
-            .post(&format!("/channels/{channel}/messages"), &body)
-            .await;
+        let sent: Result<Message, _> = self.native.post(&path, &body).await;
         if sent.is_err() {
             store.set_discord_extras(MessageId(id), None).await?;
         }
@@ -86,6 +95,9 @@ impl Bot<'_> {
         let before = self.view.read_message(channel.0, id.0).await?;
         let before = before.or_unknown(error::UNKNOWN_MESSAGE)?;
         let is_own = before.author_id == Some(self.view.bot().0);
+        if draft.poll.is_some() {
+            return Err(error::EDIT_POLL.into());
+        }
         if !is_own && !draft.is_only_flags() {
             return Err(error::EDIT_OTHERS_MESSAGE.into());
         }

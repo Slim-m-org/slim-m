@@ -16,11 +16,13 @@
 //! another connection holds the write lock, and returns SQLITE_BUSY at once
 //! rather than queuing (see the module docs on `begin_write`).
 
+mod end;
 mod reads;
 
-use self::reads::fetch_ballots;
+pub use self::end::PollEnd;
+use self::reads::outcome_in;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
-use super::poll_runoff::{Runoff, instant_runoff};
+use super::poll_runoff::Runoff;
 use super::{Sent, Store, now_ms};
 use crate::hidden_chars::draws_nothing;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -281,8 +283,9 @@ impl Store {
         user_id: UserId,
         ballot: Ballot,
     ) -> Result<VoteOutcome, VoteError> {
-        let now = now_ms();
+        // Read after the lock, so a vote that waited while the poll was ended does not count.
         let mut tx = self.begin_write().await?;
+        let now = now_ms();
 
         let poll = sqlx::query!(
             r#"SELECT close_at, ranked AS "ranked: bool" FROM polls WHERE message_id = ?"#,
@@ -353,25 +356,9 @@ impl Store {
             }
         }
 
-        // Under the write lock, so versions rise in commit order.
-        let version = super::next_tally_version();
-        let tally = fetch_tally(&mut *tx, message_id).await?;
-        let runoff = if poll.ranked {
-            let ballots = fetch_ballots(&mut *tx, &[message_id])
-                .await?
-                .into_iter()
-                .map(|(_, _, ballot)| ballot)
-                .collect::<Vec<_>>();
-            Some(instant_runoff(&positions, &ballots))
-        } else {
-            None
-        };
+        let outcome = outcome_in(&mut tx, message_id, poll.ranked).await?;
         tx.commit().await?;
-        Ok(VoteOutcome {
-            tally,
-            runoff,
-            version,
-        })
+        Ok(outcome)
     }
 }
 

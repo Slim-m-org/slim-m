@@ -9,7 +9,10 @@ use super::world::World;
 
 /// Served, but not everything Discord's own does.
 const PARTLY: &[(&str, &str)] = &[
-    ("create_message", "no polls or stickers"),
+    (
+        "create_message",
+        "no stickers; polls of 2 to 4 answers and one vote each",
+    ),
     (
         "crosspost_message",
         "no announcement channels, so always refused",
@@ -38,6 +41,7 @@ const PARTLY: &[(&str, &str)] = &[
         "create_application_emoji",
         "a server emoji, so it needs Manage Server",
     ),
+    ("get_answer_voters", "always refused, votes are secret"),
     ("create_webhook", "no picture"),
     ("update_webhook", "the name, not the picture or the channel"),
     ("update_webhook_by_token", "the name, not the picture"),

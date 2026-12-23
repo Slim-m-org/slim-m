@@ -44,6 +44,13 @@ pub(super) async fn told(
             message_id,
             ..
         } => changed(session, view, *channel_id, *message_id).await,
+        // A vote itself is told to nobody but its voter, so a bot hears of none.
+        MessageEvent::PollVoted {
+            channel_id,
+            message_id,
+            ended_at: Some(_),
+            ..
+        } => changed(session, view, *channel_id, *message_id).await,
         MessageEvent::Deleted {
             channel_id,
             message_id,

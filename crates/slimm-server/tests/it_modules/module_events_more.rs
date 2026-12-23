@@ -261,6 +261,7 @@ async fn a_poll_vote_carries_the_tally_and_no_voter() {
             runoff,
             version: 1,
             cast: None,
+            ended_at: None,
         })
     };
     w.hub.publish(vote(None));

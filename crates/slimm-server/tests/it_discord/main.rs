@@ -24,6 +24,7 @@ mod member_edit;
 mod messages;
 mod numbers;
 mod numbers_of_places;
+mod polls;
 mod private_answers;
 mod renumbered;
 mod role_edit;

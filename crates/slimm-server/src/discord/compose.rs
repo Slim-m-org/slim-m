@@ -9,6 +9,7 @@ use slimm_discord::message::{
     FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, FLAG_SUPPRESS_EMBEDS, MessageBody,
     ReferenceBody,
 };
+use slimm_discord::poll::PollRequest;
 use slimm_discord::text::{
     AllowedMentions, DiscordToken, NativeNames, scan_discord, to_discord, to_native,
     with_standard_emoji,
@@ -25,9 +26,11 @@ mod components;
 mod embeds;
 mod files;
 mod layout;
+mod polls;
 
 pub(crate) use embeds::to_bodies as embed_bodies;
 pub(crate) use files::{FILES_MAX, Kept, Uploaded, native_ids, read, read_body, read_json};
+pub(crate) use polls::NewPoll;
 
 /// Discord's own limit for a bot's text.
 const CONTENT_MAX: usize = 2000;
@@ -44,6 +47,7 @@ pub(crate) struct Draft {
     pub(crate) extras: Extras,
     pub(crate) named: Named,
     pub(crate) reference: Option<Pointer>,
+    pub(crate) poll: Option<NewPoll>,
     pub(crate) ephemeral: bool,
     /// Whether the flags hide what is shown of the message's links, and its embeds.
     pub(crate) suppress: bool,
@@ -73,6 +77,7 @@ impl Draft {
             && none(self.embeds.as_ref().map(Vec::len))
             && none(self.components.as_ref().map(Vec::len))
             && self.files.is_empty()
+            && self.poll.is_none()
             && !matches!(self.reference, Some(Pointer::Forward(_)))
     }
 }
@@ -88,6 +93,7 @@ pub(crate) async fn draft(
     let mut embeds = body.take_embeds();
     let layout = body.has_flag(FLAG_COMPONENTS_V2);
     check(&body, embeds.as_deref(), layout, &mut wrong);
+    let poll = asked_poll(&mut body, embeds.as_deref(), &files, &mut wrong);
     wrong.done()?;
 
     let mut draft = Draft {
@@ -107,6 +113,9 @@ pub(crate) async fn draft(
     draft.extras.nonce = body.nonce.take();
     draft.keep = files::describe(&mut draft.extras, &files, body.attachments.as_deref());
     draft.files = files;
+    if let Some(asked) = poll {
+        draft.poll = Some(polls::poll(view, asked).await?);
+    }
 
     let mut content = body.content.take();
     let mut rows = body.components.take();
@@ -147,10 +156,6 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
     if let Some(content) = &body.content {
         wrong.length("content", content, 0, CONTENT_MAX);
     }
-    if body.poll.as_ref().is_some_and(|poll| !poll.is_null()) {
-        let said = "This server does not take polls from bots yet.";
-        wrong.add("poll", "BASE_TYPE_BAD_VALUE", said);
-    }
     let old_fields = !embeds.is_empty() || body.content.as_ref().is_some_and(|c| !c.is_empty());
     if layout && old_fields {
         let said = "The 'content' and 'embeds' fields cannot be used when using MessageFlags.IS_COMPONENTS_V2";
@@ -164,6 +169,34 @@ fn check(body: &MessageBody, embeds: Option<&[Embed]>, layout: bool, wrong: &mut
             false => components::check(components, wrong),
         }
     }
+}
+
+/// The poll in a body, which here shares its message with nothing but text.
+fn asked_poll(
+    body: &mut MessageBody,
+    embeds: Option<&[Embed]>,
+    files: &[Uploaded],
+    wrong: &mut FieldErrors,
+) -> Option<PollRequest> {
+    let asked = body.poll.take().filter(|poll| !poll.is_null())?;
+    let controls = body
+        .components
+        .as_ref()
+        .is_some_and(|rows| !rows.is_empty());
+    let forwards = body
+        .message_reference
+        .as_ref()
+        .is_some_and(|r| r.kind == Some(1));
+    if controls || forwards || !files.is_empty() || embeds.is_some_and(|all| !all.is_empty()) {
+        let said =
+            "A poll cannot be sent with embeds, components, files or a forward on this server.";
+        wrong.add("poll", "BASE_TYPE_BAD_VALUE", said);
+    }
+    let read = serde_json::from_value(asked);
+    if read.is_err() {
+        wrong.add("poll", "MODEL_TYPE_CONVERT", "Not a poll.");
+    }
+    read.ok()
 }
 
 /// Looks up every name the texts of a message mention by number.

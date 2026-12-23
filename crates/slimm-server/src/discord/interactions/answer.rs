@@ -76,6 +76,10 @@ impl<'a> Answering<'a> {
         if draft.is_empty() {
             return Err(error::EMPTY_MESSAGE.into());
         }
+        if draft.poll.is_some() {
+            let said = "This server has no polls that only one person sees.";
+            return Err(FieldErrors::one("poll", "BASE_TYPE_BAD_VALUE", said).into());
+        }
         let ids = [
             native_ids(&draft.files, false),
             native_ids(&draft.files, true),

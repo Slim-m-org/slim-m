@@ -35,6 +35,7 @@ mod member_roles;
 mod members;
 mod messages;
 mod pins;
+mod polls;
 mod reactions;
 mod role_edit;
 mod users;
@@ -62,6 +63,7 @@ fn area() -> Router<Discord> {
         .merge(members::routes())
         .merge(messages::routes())
         .merge(pins::routes())
+        .merge(polls::routes())
         .merge(reactions::routes())
         .merge(role_edit::routes())
         .merge(users::routes())

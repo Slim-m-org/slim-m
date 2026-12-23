@@ -7596,6 +7596,38 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/polls/end:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: endPoll
+      tags: [messages]
+      summary: End a poll before its time.
+      description: >
+        Only the poll's author can, and only while they still see it. Nobody
+        can vote afterwards, and `close_at` becomes the moment it ended. A poll
+        that is over already answers 204 and is not changed. Live connections
+        are told by a `poll.voted` frame that has `ended_at`.
+      responses:
+        "204":
+          description: The poll is over.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /messages/{messageId}/polls/vote:
     parameters:
       - name: messageId
@@ -27625,6 +27657,12 @@ components:
           description: >
             Rises with every vote on this poll. A client keeps the frame with
             the larger version and ignores an older one that arrives late.
+        ended_at:
+          type: integer
+          format: int64
+          description: >
+            Unix milliseconds. Present when the poll was ended early, which is
+            then what this frame tells; no vote changed the count.
         voted_option:
           type: integer
           format: int64

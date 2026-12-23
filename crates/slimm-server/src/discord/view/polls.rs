@@ -4,16 +4,24 @@
 use serde_json::{Value, json};
 use slimm_discord::time::iso;
 
+use crate::discord::extras::PollExtra;
 use crate::discord::native::dto::Poll;
 
 /// Discord's polls always end; one here that never does is shown as ending far ahead.
 const FAR_AHEAD_MS: i64 = 4_102_444_800_000;
 
-pub(super) fn poll(poll: &Poll) -> Value {
+pub(super) fn poll(poll: &Poll, sent: &[PollExtra]) -> Value {
     let answers: Vec<_> = poll
         .options
         .iter()
-        .map(|o| json!({"answer_id": o.position + 1, "poll_media": {"text": o.label}}))
+        .map(|o| {
+            let sent = sent.iter().find(|one| one.shown == o.label);
+            let media = match sent {
+                Some(sent) => json!(sent.media),
+                None => json!({"text": o.label}),
+            };
+            json!({"answer_id": o.position + 1, "poll_media": media})
+        })
         .collect();
     let counts: Vec<_> = poll
         .options

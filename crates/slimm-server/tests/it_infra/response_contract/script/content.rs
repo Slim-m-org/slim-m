@@ -421,6 +421,8 @@ pub(super) async fn message_calls(c: &mut Contract, root: &str, channel: &str) -
         json!({ "option": 0 }),
     )
     .await;
+    let end = format!("/messages/{}/polls/end", text(&poll, "id"));
+    c.bare("endPoll", "POST", &end, root).await;
     c.bare(
         "addReaction",
         "PUT",

@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-76 done, 21 partly, 148 missing.
+77 done, 22 partly, 146 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_channel_invites | `GET /channels/{channel_id}/invites` | missing |
 | create_channel_invite | `POST /channels/{channel_id}/invites` | missing |
 | list_messages | `GET /channels/{channel_id}/messages` | done |
-| create_message | `POST /channels/{channel_id}/messages` | partly: no polls or stickers |
+| create_message | `POST /channels/{channel_id}/messages` | partly: no stickers; polls of 2 to 4 answers and one vote each |
 | bulk_delete_messages | `POST /channels/{channel_id}/messages/bulk-delete` | done |
 | list_pins | `GET /channels/{channel_id}/messages/pins` | done |
 | create_pin | `PUT /channels/{channel_id}/messages/pins/{message_id}` | done |
@@ -71,8 +71,8 @@ Every operation Discord's published description offers to a bot token, and what 
 | deprecated_list_pins | `GET /channels/{channel_id}/pins` | done |
 | deprecated_create_pin | `PUT /channels/{channel_id}/pins/{message_id}` | done |
 | deprecated_delete_pin | `DELETE /channels/{channel_id}/pins/{message_id}` | done |
-| get_answer_voters | `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` | missing |
-| poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | missing |
+| get_answer_voters | `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` | partly: always refused, votes are secret |
+| poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | done |
 | add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | missing |
 | delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | missing |
 | send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
@@ -283,6 +283,10 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A renamed emoji** keeps its reactions. Text written before keeps the old name and shows it as text, because text holds the name here.
 - **An application's emoji** are the server's emoji its bot added, so adding one needs Manage Server and shows in the server's list too. A message can only show the server's emoji.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
+- **Polls** have 2 to 4 answers and one vote for each person. More answers and `allow_multiselect` are refused at their field, since a poll that quietly lost answers would ask something else.
+- **A poll shares its message with text only.** With embeds, components, files or a forward it is refused, and a reply loses the message it answers.
+- **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
+- **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE only when the bot ends it early, and no message with the result is posted.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **There are no announcement channels**, so publishing a message is always 50024, as on Discord in any other channel.

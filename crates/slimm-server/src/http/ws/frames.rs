@@ -96,6 +96,8 @@ pub(super) enum ServerFrame {
         #[serde(skip_serializing_if = "Option::is_none")]
         runoff: Option<super::super::polls::RunoffDto>,
         version: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ended_at: Option<i64>,
         #[serde(flatten)]
         own_vote: Option<OwnVoteDto>,
     },

@@ -193,7 +193,7 @@ async fn delete(
 }
 
 /// Mirrors `ForbiddenException.notAuthorCode` in the client.
-const NOT_AUTHOR_CODE: &str = "not_author";
+pub(super) const NOT_AUTHOR_CODE: &str = "not_author";
 
 /// Edits a message. Rate-limited like the other writes in this module: an edit
 /// re-runs the FTS5 re-index trigger, so leaving it uncapped let one account

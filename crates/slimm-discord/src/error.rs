@@ -88,6 +88,9 @@ pub const INVALID_ROLE: Code = code(50_028, "Invalid Role", 400);
 pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
 pub const BULK_BAN_FAILED: Code = code(500_000, "Failed to ban users", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
+pub const EDIT_POLL: Code = code(520_004, "Cannot edit a poll message", 400);
+pub const POLL_EMOJI: Code = code(520_005, "Cannot use an emoji included with the poll", 400);
+pub const NOT_A_POLL: Code = code(520_006, "Cannot expire a non-poll message", 400);
 pub const REACTION_BLOCKED: Code = code(90_001, "Reaction was blocked", 403);
 pub const OVERLOADED: Code = code(
     130_000,
