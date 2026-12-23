@@ -10,7 +10,7 @@ use super::world::{PLAIN, World, number};
 const KEEPER: i64 = PLAIN | Permissions::MANAGE_CHANNELS.bits();
 
 #[tokio::test]
-async fn announcements_and_stages_are_refused_without_telling_of_hidden_channels() {
+async fn following_and_publishing_are_refused_without_telling_of_hidden_channels() {
     let world = World::with("not-here", 0).await;
     world.give_everyone(KEEPER).await;
     let staff = world.app.create_channel("staff").await;
@@ -18,9 +18,9 @@ async fn announcements_and_stages_are_refused_without_telling_of_hidden_channels
     let said = world.say(json!({"content": "news"})).await;
     let message = said["id"].as_str().unwrap();
     let hidden = number(&staff);
-    for (channel, status, kind, stage) in [
-        (world.general.as_str(), 400, 50024, 10067),
-        (hidden.as_str(), 403, 50001, 50001),
+    for (channel, status, kind) in [
+        (world.general.as_str(), 400, 50024),
+        (hidden.as_str(), 403, 50001),
     ] {
         let base = format!("/channels/{channel}");
         let crosspost = format!("{base}/messages/{message}/crosspost");
@@ -31,17 +31,6 @@ async fn announcements_and_stages_are_refused_without_telling_of_hidden_channels
         world
             .refused(("POST", &format!("{base}/followers")), target, status, kind)
             .await;
-        let start = json!({"channel_id": channel, "topic": "Talk"});
-        world
-            .refused(("POST", "/stage-instances"), start, status, kind)
-            .await;
-        let path = format!("/stage-instances/{channel}");
-        let status = if stage == 10067 { 404 } else { status };
-        for method in ["GET", "DELETE"] {
-            world
-                .refused((method, &path), Value::Null, status, stage)
-                .await;
-        }
     }
 }
 

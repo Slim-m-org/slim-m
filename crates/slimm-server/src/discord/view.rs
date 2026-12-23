@@ -18,6 +18,7 @@ use crate::store::{Channel, CustomEmoji, Role, Store};
 use slimm_discord::ids::Snowflake;
 use tokio::sync::OnceCell;
 
+mod audit;
 mod channels;
 mod common;
 mod components;
@@ -36,6 +37,7 @@ mod shown;
 mod threads;
 mod voice;
 
+pub(crate) use audit::{AuditSight, people_of};
 pub(crate) use common::Common;
 pub(crate) use embeds::embed as wire_embed;
 pub(crate) use emoji::native_reaction;

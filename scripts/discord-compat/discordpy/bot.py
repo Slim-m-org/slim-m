@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """An ordinary discord.py bot. Only the addresses differ from what one would write for Discord."""
 
+import datetime
 import io
 import json
 import os
@@ -103,6 +104,67 @@ async def on_tree_error(_it, error):
 @bot.command()
 async def ping(ctx):
     await ctx.reply("pong")
+
+
+@bot.command()
+async def moderate(ctx):
+    """What a moderation bot does all day, on the person who asked."""
+    guild, member = ctx.guild, ctx.author
+    role = await guild.create_role(name="Helper", colour=0xFF0000, reason="check")
+    role = await role.edit(name="Helpers", hoist=True)
+    await member.add_roles(role)
+    await member.edit(nick="Mo")
+    await member.timeout(datetime.timedelta(minutes=1), reason="too loud")
+    await member.timeout(None)
+    await member.remove_roles(role)
+    say("role", {"name": role.name, "color": role.colour.value, "hoist": role.hoist})
+    await role.delete()
+    lines = [await ctx.send(text) for text in ("one", "two", "three")]
+    await lines[0].add_reaction("\u2705")
+    await lines[0].add_reaction("\u274c")
+    await lines[0].clear_reactions()
+    await lines[1].add_reaction("\u2705")
+    await lines[1].clear_reaction("\u2705")
+    await ctx.channel.delete_messages(lines)
+    say("cleared", len(lines))
+    say("bans", len([one async for one in guild.bans()]))
+    log = guild.audit_logs(action=discord.AuditLogAction.member_update, limit=10)
+    say("audit", [{"who": str(one.user.id), "whom": str(one.target.id), "why": one.reason} async for one in log])
+
+
+@bot.command()
+async def leave(ctx):
+    await ctx.guild.leave()
+
+
+@bot.event
+async def on_command_error(_ctx, error):
+    failed("text command", error)
+
+
+@bot.event
+async def on_raw_bulk_message_delete(event):
+    say("bulk", len(event.message_ids))
+
+
+@bot.event
+async def on_raw_reaction_clear(_event):
+    say("reactions gone")
+
+
+@bot.event
+async def on_raw_reaction_clear_emoji(event):
+    say("emoji gone", event.emoji.name)
+
+
+@bot.event
+async def on_audit_log_entry_create(entry):
+    say("logged", entry.action.value)
+
+
+@bot.event
+async def on_guild_remove(_guild):
+    say("left")
 
 
 async def start():

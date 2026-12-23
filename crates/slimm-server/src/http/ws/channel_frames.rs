@@ -26,6 +26,7 @@ pub(super) fn to_frame(
             channel_id,
             message_id,
             op_seq,
+            ..
         }) => ServerFrame::MessageDeleted {
             channel_id: channel_id.to_string(),
             message_id: message_id.to_string(),

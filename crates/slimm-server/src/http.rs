@@ -240,6 +240,7 @@ pub(crate) use extract::user_limit_key;
 pub(crate) use space_banner::banner_response as space_banner_image;
 pub(crate) use space_icon::icon_response as space_icon_image;
 pub(crate) use user_avatars::avatar_of;
+pub(crate) use user_banners::banner_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.

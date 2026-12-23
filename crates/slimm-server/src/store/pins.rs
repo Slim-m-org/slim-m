@@ -11,7 +11,9 @@
 
 use anyhow::Context;
 
-use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::moderation_audit::{
+    ModerationAction, ModerationAudit, Whereabouts, record_moderation_audit_at,
+};
 use super::{Message, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, Seq, UserId};
 
@@ -113,7 +115,14 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         if !already {
-            audit_pin(&mut tx, message.author_id, pinned_by, "pinned", now).await?;
+            audit_pin(
+                &mut tx,
+                (channel_id, message_id),
+                message.author_id,
+                (pinned_by, "pinned"),
+                now,
+            )
+            .await?;
         }
 
         // Read back, never trusting `now`/`pinned_by`: a concurrent first pin
@@ -161,7 +170,14 @@ impl Store {
         .await?
         .rows_affected();
         if removed > 0 {
-            audit_pin(&mut tx, author, unpinned_by, "unpinned", now_ms()).await?;
+            audit_pin(
+                &mut tx,
+                (channel_id, message_id),
+                author,
+                (unpinned_by, "unpinned"),
+                now_ms(),
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())
@@ -236,15 +252,15 @@ impl Store {
 /// Writes the moderation row for a pin change on someone else's message, in the change's own transaction.
 async fn audit_pin(
     conn: &mut sqlx::SqliteConnection,
+    (channel_id, message_id): (ChannelId, MessageId),
     author: Option<UserId>,
-    actor: UserId,
-    verb: &str,
+    (actor, verb): (UserId, &str),
     created_at: i64,
 ) -> Result<(), sqlx::Error> {
     let Some(author) = author.filter(|author| *author != actor) else {
         return Ok(());
     };
-    record_moderation_audit(
+    record_moderation_audit_at(
         conn,
         ModerationAudit {
             actor_id: actor,
@@ -253,6 +269,11 @@ async fn audit_pin(
             reason: Some(verb),
             until: None,
             created_at,
+        },
+        Whereabouts {
+            channel_id: Some(channel_id),
+            message_id: Some(message_id),
+            amount: None,
         },
     )
     .await

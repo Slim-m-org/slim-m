@@ -183,6 +183,7 @@ async fn a_batch_waits_for_a_backlogged_subscriber_instead_of_overrunning_it() {
             channel_id: channel,
             message_id: MessageId::generate(),
             op_seq: None,
+            batch: None,
         }));
     }
     let app = app_with_hub(store, hub);

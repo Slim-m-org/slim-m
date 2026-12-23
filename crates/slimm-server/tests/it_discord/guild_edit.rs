@@ -224,7 +224,4 @@ async fn what_the_server_does_not_have_is_answered_as_there() {
         false
     );
     assert_eq!(world.get(&format!("{here}/templates")).await, json!([]));
-    world
-        .ok("GET", &format!("{here}/new-member-welcome"), Value::Null)
-        .await;
 }

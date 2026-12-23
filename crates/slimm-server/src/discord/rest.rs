@@ -20,6 +20,7 @@ use crate::http::load_limits::{
 };
 
 mod application;
+mod audit_log;
 mod bans;
 mod caller;
 mod channel_edit;
@@ -30,7 +31,6 @@ mod followups;
 mod gateway_info;
 mod guild;
 mod guild_edit;
-mod guild_facts;
 mod interactions;
 mod invites;
 mod kicks;
@@ -39,6 +39,7 @@ mod member_edit;
 mod member_roles;
 mod members;
 mod messages;
+mod never;
 mod not_here;
 mod overwrites;
 mod pins;
@@ -59,6 +60,7 @@ const TIMEOUT: Duration = Duration::from_secs(600);
 fn area() -> Router<Discord> {
     Router::new()
         .merge(application::routes())
+        .merge(audit_log::routes())
         .merge(bans::routes())
         .merge(channel_edit::routes())
         .merge(channel_order::routes())
@@ -68,7 +70,6 @@ fn area() -> Router<Discord> {
         .merge(gateway_info::routes())
         .merge(guild::routes())
         .merge(guild_edit::routes())
-        .merge(guild_facts::routes())
         .merge(interactions::routes())
         .merge(invites::routes())
         .merge(kicks::routes())
@@ -76,6 +77,7 @@ fn area() -> Router<Discord> {
         .merge(member_roles::routes())
         .merge(members::routes())
         .merge(messages::routes())
+        .merge(never::routes())
         .merge(not_here::routes())
         .merge(overwrites::routes())
         .merge(pins::routes())

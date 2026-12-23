@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Announcement channels and stages, which this server has none of. Bots ask for these often enough
-//! that they get the answer Discord gives for a channel of another kind, not an unknown address.
+//! Following and publishing, which on Discord are for announcement channels only. There are none
+//! here, so a bot is told what it is told there of any other channel.
 
+use axum::Router;
 use axum::http::StatusCode;
-use axum::routing::{get, post};
-use axum::{Json, Router};
-use serde::Deserialize;
+use axum::routing::post;
 use slimm_discord::error;
 use slimm_discord::ids::Snowflake;
 
@@ -22,11 +21,6 @@ pub(super) fn routes() -> Router<Discord> {
             "/channels/{channel}/messages/{message}/crosspost",
             post(crosspost),
         )
-        .route("/stage-instances", post(start_stage))
-        .route(
-            "/stage-instances/{channel}",
-            get(no_stage).patch(no_stage).delete(no_stage),
-        )
 }
 
 async fn follow(caller: Caller, At(channel): At<Snowflake>) -> Answer<StatusCode> {
@@ -40,24 +34,9 @@ async fn crosspost(
     refuse(&caller, channel).await
 }
 
-#[derive(Deserialize)]
-struct Stage {
-    channel_id: Snowflake,
-}
-
-async fn start_stage(caller: Caller, Json(stage): Json<Stage>) -> Answer<StatusCode> {
-    refuse(&caller, stage.channel_id).await
-}
-
 /// A channel the bot does not see is answered as one that is not there.
 async fn refuse(caller: &Caller, channel: Snowflake) -> Answer<StatusCode> {
     caller.charge(Class::Write)?;
     Spot::at(caller, channel).await?;
     Err(error::WRONG_CHANNEL_TYPE.into())
-}
-
-async fn no_stage(caller: Caller, At(channel): At<Snowflake>) -> Answer<StatusCode> {
-    caller.charge(Class::AuthedRead)?;
-    Spot::at(&caller, channel).await?;
-    Err(error::UNKNOWN_STAGE.into())
 }

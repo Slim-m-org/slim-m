@@ -84,42 +84,6 @@ impl Guild {
     }
 }
 
-/// What somebody is shown of a server before they are in it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct GuildPreview {
-    pub id: Snowflake,
-    pub name: String,
-    pub icon: Option<String>,
-    pub description: Option<String>,
-    pub home_header: Option<String>,
-    pub splash: Option<String>,
-    pub discovery_splash: Option<String>,
-    pub features: Vec<String>,
-    pub approximate_member_count: i64,
-    pub approximate_presence_count: i64,
-    pub emojis: Vec<Emoji>,
-    pub stickers: Vec<Value>,
-}
-
-impl From<Guild> for GuildPreview {
-    fn from(guild: Guild) -> Self {
-        Self {
-            id: guild.id,
-            name: guild.name,
-            icon: guild.icon,
-            description: guild.description,
-            home_header: guild.home_header,
-            splash: guild.splash,
-            discovery_splash: guild.discovery_splash,
-            features: guild.features,
-            approximate_member_count: guild.approximate_member_count.unwrap_or_default(),
-            approximate_presence_count: guild.approximate_presence_count.unwrap_or_default(),
-            emojis: guild.emojis,
-            stickers: guild.stickers,
-        }
-    }
-}
-
 /// `GUILD_CREATE`: the server and everything in it that the bot may see.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

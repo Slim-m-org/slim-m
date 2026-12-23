@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use slimm_discord::channel::VOICE;
 use slimm_discord::error::{self, FieldErrors};
+use slimm_discord::guild::REGION;
 use slimm_discord::ids::Snowflake;
 
 use super::caller::{At, Caller};
@@ -24,6 +25,8 @@ const STATUS_MAX: usize = 500;
 
 pub(super) fn routes() -> Router<Discord> {
     Router::new()
+        .route("/voice/regions", get(everywhere))
+        .route("/guilds/{guild}/regions", get(regions))
         .route(
             "/guilds/{guild}/voice-states/@me",
             get(own).patch(no_stages),
@@ -69,6 +72,24 @@ async fn status(
     let done = caller.native.done(Method::PATCH, &place, Some(&body));
     done.await.or_unknown(error::UNKNOWN_CHANNEL)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Calls run on this server alone, which is the one region there is.
+fn region() -> Json<Value> {
+    Json(json!([{
+        "id": REGION, "name": "This server",
+        "optimal": true, "custom": true, "deprecated": false,
+    }]))
+}
+
+async fn everywhere(caller: Caller) -> Answer<Json<Value>> {
+    caller.charge(Class::AuthedRead)?;
+    Ok(region())
+}
+
+async fn regions(caller: Caller, At(guild): At<Snowflake>) -> Answer<Json<Value>> {
+    caller.guild(guild).await?;
+    everywhere(caller).await
 }
 
 async fn shown(caller: &Caller, user: UserId) -> Answer<Json<Value>> {

@@ -3,7 +3,8 @@
 
 use serde_json::{Value, json};
 use slimm_discord::ids::{EPOCH_MS, Kind, Snowflake};
-use slimm_server::store::Store;
+use slimm_server::ids::{ChannelId, MessageId};
+use slimm_server::store::{NewMessage, Store};
 use uuid::Uuid;
 
 use super::interactions::stage;
@@ -235,4 +236,41 @@ async fn a_deleted_twin_never_gets_the_number_of_the_one_still_there() {
         let own = fresh.discord_number(Kind::Message, high).await.unwrap();
         assert_eq!(own, seen);
     }
+}
+
+/// Whoever picks ids by the dozen from one millisecond gets numbers from the ones after it, and
+/// what is looked through for one number stays small.
+#[tokio::test]
+async fn a_crowd_in_one_millisecond_spreads_out() {
+    let world = World::start("numbers-crowd").await;
+    let store = &world.app.store;
+    let ms = u128::try_from(now_ms()).unwrap();
+    let id = |n: u128| Uuid::from_u128((ms << 80) | (7 << 76) | (0b10 << 62) | n);
+    for n in 0..70 {
+        let message = NewMessage {
+            id: MessageId(id(n)),
+            channel_id: ChannelId(Uuid::parse_str(&world.general_uuid).unwrap()),
+            author_id: world.app.member.id,
+            content: "x",
+            reply_to_id: None,
+            attachment_ids: &[],
+            spoiler_ids: &[],
+            forward: None,
+        };
+        store.send_message(message).await.unwrap();
+    }
+    let mut numbers = Vec::new();
+    for n in 0..70 {
+        numbers.push(store.discord_number(Kind::Message, id(n)).await.unwrap());
+    }
+    let own = |n: usize| numbers[n] == Snowflake::from_uuid(id(n as u128)).unwrap();
+    assert!((0..63).all(own), "the first ones keep what their ids spell");
+    assert!(!(64..70).any(own));
+    let later = numbers[64..]
+        .iter()
+        .all(|one| u128::from(one.unix_ms()) > ms);
+    assert!(later, "{numbers:?}");
+    numbers.sort_unstable();
+    numbers.dedup();
+    assert_eq!(numbers.len(), 70);
 }
