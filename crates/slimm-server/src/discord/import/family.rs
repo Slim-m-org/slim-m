@@ -74,6 +74,8 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
     // The counts of a channel that was deleted here cannot tell: a deleted message holds its place.
     let is_back = open.iter().any(|c| c.revived_at.is_some());
     let is_later = open.iter().any(|c| c.reopened);
+    let given_up: Vec<_> = open.iter().filter(|c| c.given_up).cloned().collect();
+    read_again(job, given_up, vec![EVERYTHING]).await?;
     match job.options.check {
         _ if is_back => read_again(job, open, vec![EVERYTHING]).await?,
         Check::Off => {}
@@ -231,6 +233,9 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     if result.is_ok() {
         let Missed { gone, is_shown } = missed;
         repairs.add(gone::remove(&job, &channel, gone, is_shown).await?);
+        if is_everything && is_shown && channel.given_up {
+            store.is_shown_again(channel.snowflake).await?;
+        }
         result = after_repairs(&job, &channel, &repairs).await;
     }
     check::note(&job, &channel, repairs).await?;

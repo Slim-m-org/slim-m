@@ -34,6 +34,8 @@ pub(crate) struct ChannelRow {
     pub copied: i64,
     /// When it had been deleted here before a later copy brought it back.
     pub revived_at: Option<i64>,
+    /// Emptied here because Discord showed nothing, which a reading has to confirm.
+    pub given_up: bool,
     /// Finished by an earlier copy; this one looks for what was deleted or edited since.
     pub reopened: bool,
 }
@@ -70,7 +72,7 @@ pub(crate) struct Totals {
     pub files_failed: i64,
 }
 
-const COLUMNS: &str = "snowflake, channel_id, parent, kind, name, state, expected, top, before, copied, revived_at, reopened";
+const COLUMNS: &str = "snowflake, channel_id, parent, kind, name, state, expected, top, before, copied, revived_at, reopened, given_up";
 
 fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
     let id = |name: &str| -> anyhow::Result<Option<Snowflake>> {
@@ -88,6 +90,7 @@ fn channel_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<ChannelRow> {
         before: id("before")?,
         copied: row.try_get("copied")?,
         revived_at: row.try_get("revived_at")?,
+        given_up: row.try_get("given_up")?,
         reopened: row.try_get("reopened")?,
     })
 }

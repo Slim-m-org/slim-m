@@ -137,11 +137,14 @@ impl Imports {
     pub async fn answer_gone(
         &self,
         state: &AppState,
-        channel: ChannelId,
+        (channel, question): (ChannelId, i64),
         delete: bool,
     ) -> Result<(), Refusal> {
-        if !state.store.answer_gone(channel, delete).await? {
-            return Err(Refusal::Conflict("nobody asked about that channel"));
+        let store = &state.store;
+        if !store.answer_gone((channel, question), delete).await? {
+            return Err(Refusal::Conflict(
+                "this question is not open any more; look at the list again",
+            ));
         }
         if delete {
             spawn(state.clone());
@@ -163,7 +166,7 @@ pub(super) fn spawn(state: AppState) {
 async fn run(state: &AppState) -> anyhow::Result<()> {
     while let Some(going) = state.store.next_going().await? {
         carry_out(state, &going).await?;
-        state.store.end_going(going.channel).await?;
+        state.store.end_going(&going).await?;
     }
     Ok(())
 }

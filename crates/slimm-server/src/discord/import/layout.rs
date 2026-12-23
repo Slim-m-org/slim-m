@@ -188,6 +188,7 @@ impl Layout {
             before: None,
             copied: 0,
             revived_at: None,
+            given_up: false,
             reopened: false,
         });
     }

@@ -92,6 +92,8 @@ impl CopiedDto {
 #[derive(Serialize)]
 struct GoneDto {
     channel_id: String,
+    /// Goes back with the answer.
+    question: i64,
     name: String,
     /// Deleted on Discord, and not only empty there.
     is_deleted: bool,
@@ -104,6 +106,7 @@ impl From<Gone> for GoneDto {
     fn from(gone: Gone) -> Self {
         Self {
             channel_id: gone.channel.to_string(),
+            question: gone.question,
             name: gone.name,
             is_deleted: gone.is_deleted,
             messages: gone.messages,
@@ -429,6 +432,8 @@ async fn remove(
 
 #[derive(Deserialize)]
 struct GoneBody {
+    /// The one that was on the screen; by now there may be another.
+    question: i64,
     /// Delete what was copied from there, or keep it for good.
     delete: bool,
 }
@@ -441,9 +446,9 @@ async fn answer_gone(
     Json(body): Json<GoneBody>,
 ) -> Result<StatusCode, ApiError> {
     require_owner(&state, ctx.user_id).await?;
-    let channel = ChannelId(parse_uuid(&channel_id)?);
+    let about = (ChannelId(parse_uuid(&channel_id)?), body.question);
     let imports = &state.discord_imports;
-    imports.answer_gone(&state, channel, body.delete).await?;
+    imports.answer_gone(&state, about, body.delete).await?;
     Ok(StatusCode::ACCEPTED)
 }
 

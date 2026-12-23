@@ -110,14 +110,14 @@ Unknown kinds may come later; show subject and detail.
 
 `gone` in `GET /discord-import` lists channels that Discord has nothing of any more, the largest first.
 It is there after the copy ended as well, until somebody answers.
-Emptied channels are named at the end of a copy only. When more than a hundred messages are missing in all of them together, each is a question, also one with a single message. When nearly everything is missing there is no question; the copy pauses, see above.
+Emptied channels are named at the end of a copy only. When more than a hundred messages are missing in all of them together, each is a question, also one with a single message. When nearly everything is missing the copy first pauses, see above. When Discord shows nothing the second time either, each of those channels is a question as well, however little is in it.
 
 - With `is_deleted` the channel or thread itself is gone on Discord: "#name was deleted on Discord. Delete the copy too?"
 - Without it the channel is only empty there: "Discord shows no messages in #name any more. Delete these 1,204 here?"
-- Two buttons, Delete and Keep, which send `POST /discord-import/gone/{channel_id}` with `delete` true or false. Delete needs a confirmation, because the messages do not come back.
+- Two buttons, Delete and Keep, which send `POST /discord-import/gone/{channel_id}` with `question` from the entry and `delete` true or false. A 409 means that this is not the open question any more: load the list again and show what is there now. Delete needs a confirmation. It is final unless Discord shows the messages again; then the next copy brings them back.
 - `is_deleting` means that somebody chose Delete and it goes on; show that instead of the buttons. The entry leaves the list when it is done.
 - What members wrote here stays, and the channel with it. Say so before Delete.
-- An answer is asked for once. After Keep, neither the report nor the list names it again unless more is gone later.
+- An answer is asked for once. After Keep, neither the report nor the list names it again unless more is gone later. Say beside Keep: "Everything said there until now stays here, also what is deleted on Discord later."
 
 ## People
 

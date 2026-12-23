@@ -9,9 +9,9 @@ use slimm_discord::reach::Readers;
 use uuid::Uuid;
 
 use super::blocks::blocked_among;
-use super::from_column;
 use super::pages::{PlacedMessage, Target, attach_thread, link_replies};
 use super::parts::insert_parts;
+use super::{from_column, to_column};
 use crate::ids::{ChannelId, UserId};
 use crate::store::{Store, now_ms};
 
@@ -47,6 +47,7 @@ impl Store {
         let authors = messages.iter().filter_map(|(message, _)| message.author);
         let blocked = blocked_among(&mut tx, key, authors).await?;
         let mut back = Vec::new();
+        let mut taken_for_gone = 0;
         for (message, author) in messages {
             if message
                 .author
@@ -68,6 +69,14 @@ impl Store {
             if done.rows_affected() == 0 {
                 continue;
             }
+            let counted = sqlx::query(
+                "DELETE FROM discord_count_offsets WHERE channel = ? AND reason = 'gone' AND item = ?",
+            )
+            .bind(to_column(channel))
+            .bind(to_column(message.snowflake))
+            .execute(&mut *tx)
+            .await?;
+            taken_for_gone += counted.rows_affected() as i64;
             for table in KEPT_PARTS {
                 let sql = format!("DELETE FROM {table} WHERE message_id = ?");
                 sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -113,6 +122,11 @@ impl Store {
             tx.commit().await?;
             return Ok(0);
         }
+        sqlx::query("UPDATE discord_channels SET copied = copied + ? WHERE snowflake = ?")
+            .bind(taken_for_gone)
+            .bind(to_column(channel))
+            .execute(&mut *tx)
+            .await?;
         let target = Target {
             key,
             channel,

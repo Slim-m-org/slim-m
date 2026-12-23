@@ -292,7 +292,7 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
     } else if template == "/discord-import/removal" {
         json!({"guild_name": "x"})
     } else if template == "/discord-import/gone/{channel_id}" {
-        json!({"delete": false})
+        json!({"question": 1, "delete": false})
     } else if template == "/discord-import/names" {
         json!({"shown": true})
     } else {

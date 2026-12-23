@@ -195,6 +195,11 @@ impl Fake {
         self.changes().removed.insert(channel);
     }
 
+    /// It never was gone; Discord only answered so.
+    pub fn bring_channel_back(&self, channel: u64) {
+        self.changes().removed.remove(&channel);
+    }
+
     pub(super) fn is_removed_channel(&self, chan: &Chan) -> bool {
         let removed = &self.changes().removed;
         let of_parent = chan.is_thread() && chan.parent.is_some_and(|p| removed.contains(&p));
