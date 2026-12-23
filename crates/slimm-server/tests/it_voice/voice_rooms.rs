@@ -35,6 +35,7 @@ pub(super) fn signed_webhook(body: &Value) -> Request<Body> {
 
 pub(super) struct World {
     pub(super) app: Router,
+    pub(super) pool: sqlx::SqlitePool,
     pub(super) store: Store,
     pub(super) voice: VoiceService,
     pub(super) hub: Hub,
@@ -106,7 +107,8 @@ pub(super) async fn world(prefix: &str) -> World {
         hash_concurrency: 2,
         ..Config::default()
     };
-    let store = Store::new(db::connect(&config).await.expect("connect + migrate"));
+    let pool = db::connect(&config).await.expect("connect + migrate");
+    let store = Store::new(pool.clone());
     let present: Present = Arc::default();
     let removed: Removed = Arc::default();
     let sfu = fake_livekit(present.clone(), removed.clone()).await;
@@ -121,6 +123,7 @@ pub(super) async fn world(prefix: &str) -> World {
     let bob = session(&store, "bob").await;
     let mut w = World {
         app,
+        pool,
         store,
         voice,
         hub,

@@ -95,6 +95,7 @@ async fn reorder(
         .filter(|id| !visible.contains(id))
         .collect();
 
+    let _in_order = state.hub.channel_news().await;
     let outcome = match (req.channel_ids, req.categories) {
         (Some(_), Some(_)) => {
             return Err(ApiError::BadRequest(

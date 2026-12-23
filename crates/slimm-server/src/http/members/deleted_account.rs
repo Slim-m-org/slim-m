@@ -107,6 +107,7 @@ async fn announce_cleared_account(state: &AppState, cleared: Cleared) {
 }
 
 async fn announce_room(state: &AppState, room: ChannelId) -> anyhow::Result<()> {
+    let _in_order = state.hub.channel_news().await;
     let Some(channel) = state.store.channel(room).await? else {
         return Ok(());
     };

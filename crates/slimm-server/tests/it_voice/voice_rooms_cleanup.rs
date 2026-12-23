@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Removing an emptied temporary voice room, and keeping it while a join is in flight.
 
+use std::pin::pin;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::voice_rooms::{signed_webhook, world};
 use crate::support;
+use crate::support::wait::held_back;
 
 #[tokio::test]
 async fn an_empty_room_is_removed_and_a_busy_one_or_a_plain_channel_is_not() {
@@ -33,6 +36,21 @@ async fn an_empty_room_is_removed_and_a_busy_one_or_a_plain_channel_is_not() {
         json!(id),
         "a fresh room after the old one went"
     );
+}
+
+#[tokio::test]
+async fn an_empty_room_goes_only_once_the_change_before_it_was_told() {
+    let w = world("slimm-rooms-cleanup-turn").await;
+    let room = w.open_room(&w.alice.0).await;
+    let id = room["id"].as_str().unwrap().to_owned();
+
+    let told = w.hub.channel_news().await;
+    let mut removal = pin!(w.remove_if_empty(&id));
+    held_back(removal.as_mut(), &w.pool).await;
+    assert!(w.listed(&w.alice.0, &id).await, "removed out of turn");
+    drop(told);
+    removal.await;
+    assert!(!w.listed(&w.alice.0, &id).await, "the empty room is gone");
 }
 
 #[tokio::test]

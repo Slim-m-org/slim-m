@@ -8,6 +8,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{patch, post};
 use serde::Deserialize;
 
@@ -17,6 +18,7 @@ use super::super::channels::ChannelDto;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
+use super::super::post_commit::run_to_completion;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -29,7 +31,11 @@ const ROOM_NAME_PREFIX_CHARS: usize = 50;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/channels/{channel_id}/voice/room", post(open_room))
+        // Not an audited route, so nothing else runs it to its end when the caller hangs up.
+        .route(
+            "/channels/{channel_id}/voice/room",
+            post(open_room).layer(from_fn(run_to_completion)),
+        )
         .route("/channels/{channel_id}/room", patch(update_room))
         .layer(DefaultBodyLimit::max(4 * 1024))
 }
@@ -51,6 +57,8 @@ async fn open_room(
     if !permissions.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
         return Err(ApiError::Forbidden);
     }
+    // The lobby is read in the turn too: its room takes the place and category read here.
+    let in_order = state.hub.channel_news().await;
     let lobby = state
         .store
         .channel(lobby_id)
@@ -76,6 +84,7 @@ async fn open_room(
             .hub
             .publish(Event::ChannelCreated(Arc::new(room.clone()), restricted));
     }
+    drop(in_order);
     Ok(Json(ChannelDto::with_restricted(room, restricted)))
 }
 
@@ -124,6 +133,7 @@ async fn update_room(
     if unchanged {
         return Ok(Json(with_restricted(&state, room).await?));
     }
+    let _in_order = state.hub.channel_news().await;
     let updated = state
         .store
         .update_channel_settings(

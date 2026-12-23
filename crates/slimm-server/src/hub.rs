@@ -43,6 +43,7 @@ use crate::presence::canvas_viewers::CanvasViewers;
 use crate::presence::held_cursors::HeldCursors;
 use crate::typing::TypingTracker;
 
+mod channel_news;
 mod created_lookups;
 mod event;
 mod event_class;
@@ -117,6 +118,7 @@ pub struct Hub {
     canvas_viewers: CanvasViewers,
     held_cursors: HeldCursors,
     ephemeral_budget: EphemeralBudget,
+    channel_news: channel_news::ChannelNews,
     permissions_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
     idle_poll_interval: Duration,
@@ -155,6 +157,7 @@ impl Hub {
             canvas_viewers: CanvasViewers::default(),
             held_cursors: HeldCursors::default(),
             ephemeral_budget: EphemeralBudget::default(),
+            channel_news: channel_news::ChannelNews::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
             idle_poll_interval: IDLE_POLL_INTERVAL,

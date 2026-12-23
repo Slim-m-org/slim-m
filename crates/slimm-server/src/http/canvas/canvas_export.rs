@@ -190,6 +190,7 @@ async fn export(
         .await
         .map_err(export_error)?;
 
+    let in_order = state.hub.channel_news().await;
     let done = state
         .store
         .export_canvas_to_new_channel(ExportRequest {
@@ -209,9 +210,12 @@ async fn export(
             Arc::new(done.channel.clone()),
             restricted,
         ));
-        if let Some(op) = &done.clear_op {
-            publish(&state, source_id, op.id, op);
-        }
+    }
+    drop(in_order);
+    if done.fresh
+        && let Some(op) = &done.clear_op
+    {
+        publish(&state, source_id, op.id, op);
     }
     Ok(Json(ExportDto {
         channel: ChannelDto::with_restricted(done.channel, restricted),
