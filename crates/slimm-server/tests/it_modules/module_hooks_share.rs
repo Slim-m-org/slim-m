@@ -21,8 +21,9 @@ use support::wasm_fixtures::host_call_loop_wasm;
 
 const SEND: &str = "message.pre_send";
 const BANNED: &str = "badword";
-/// Turns of a bare loop that use 9.8 of the 10 million fuel, slowly in a build without optimisation.
-const SLOW_TURNS: u32 = 1_092_000;
+/// Turns of a bare loop: about 100 ms in a build without optimisation, so one poll is well inside its
+/// time and all of them together are not.
+const SLOW_TURNS: u32 = 180_000;
 
 async fn general(w: &World) -> ChannelId {
     w.store.create_channel("general", "text").await.unwrap().id
