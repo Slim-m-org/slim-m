@@ -105,9 +105,10 @@ Whether the US export rules need anything further is the owner's call, since App
 
 ## The pages
 
-`deploy/site/` holds the privacy policy and support pages, and an nginx config for them.
+`deploy/site/` holds the homepage, the privacy policy and the support page, and an nginx config for them.
 They are copied by hand to `site/` next to the compose file on the host, with the pages under `site/html/`.
-A small nginx container serves them at `/privacy` and `/support` on the main host, behind Traefik.
+A small nginx container serves `/privacy` and `/support` on the main host, behind Traefik.
+How the homepage goes live is described [below](#the-homepage).
 
 ```yaml
   slimm-site:
@@ -127,6 +128,34 @@ A small nginx container serves them at `/privacy` and `/support` on the main hos
       - "traefik.http.services.slimm-site.loadbalancer.server.port=8080"
       - "traefik.docker.network=traefik_proxy"
 ```
+
+### The homepage
+
+`deploy/site/index.html` is the page for `https://slim-m.space/`, and `deploy/site/home/` has its styles, fonts and pictures.
+The privacy and support pages use the same styles, so they need `home/` as well.
+It is not live yet: `/` still forwards to `/app/`, by a router of its own in Traefik.
+What follows was tried with the nginx config on a local machine, not on the live host.
+
+1. Copy `nginx.conf` to `site/`, and `index.html`, `home/`, `privacy/` and `support/` to `site/html/`.
+   Leave `_later/` out: it holds text for things that are not released.
+   nginx answers 404 for it in case it gets copied along.
+2. Restart the container, so that it reads the new nginx config.
+3. Widen the router's rule, and give it a priority above the routers of the app and the server:
+
+   ```yaml
+      - "traefik.http.routers.slimm-site.rule=Host(`slim-m.space`) && (Path(`/`) || PathPrefix(`/home/`) || PathPrefix(`/privacy`) || PathPrefix(`/support`))"
+      - "traefik.http.routers.slimm-site.priority=1000"
+   ```
+
+   If `/privacy` and `/support` answer on a second host name today, that name keeps a router of its own, and it needs `/home/` too.
+4. Remove the router that forwards `/` to `/app/`, together with its redirect middleware.
+
+`Path` matches `/` alone, so `/app/`, `/invite/`, `/get/` and the API stay with the routers they have.
+The server has no route below `/home/`.
+The download buttons need a server that has `/get/{system}`, so that release comes first.
+
+Afterwards `/`, `/home/base.css`, `/privacy` and `/support` have to come from nginx, and `/app/`, `/version`, `/get/windows` and an invite link have to answer as before.
+To go back, restore the forwarding router and the old rule; the files can stay, but `/privacy` and `/support` lose their styles without `/home/`.
 
 ## The review server
 
