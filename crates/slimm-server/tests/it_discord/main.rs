@@ -16,6 +16,7 @@ mod emoji_and_text;
 mod files;
 mod gateway;
 mod guild;
+mod guild_edit;
 mod hidden;
 mod interactions;
 mod invites;

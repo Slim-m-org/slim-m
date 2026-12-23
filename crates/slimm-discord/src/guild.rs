@@ -10,6 +10,13 @@ use crate::ids::Snowflake;
 use crate::member::Member;
 use crate::role::Role;
 
+/// The one place calls are carried: where this server is.
+pub const REGION: &str = "this-server";
+/// Of the system channel's flags: nobody is welcomed there. The others are about things that do
+/// not exist here, so those are always suppressed.
+pub const SUPPRESS_JOINS: i64 = 1;
+pub const SUPPRESS_THE_REST: i64 = 0b11_1110;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Guild {
@@ -66,13 +73,49 @@ impl Guild {
             id,
             name,
             owner_id,
-            region: "us-east".to_owned(),
+            region: REGION.to_owned(),
             afk_timeout: 300,
             max_members: 500_000,
             max_stage_video_channel_users: 50,
             max_video_channel_users: 25,
             preferred_locale: "en-US".to_owned(),
             ..Self::default()
+        }
+    }
+}
+
+/// What somebody is shown of a server before they are in it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GuildPreview {
+    pub id: Snowflake,
+    pub name: String,
+    pub icon: Option<String>,
+    pub description: Option<String>,
+    pub home_header: Option<String>,
+    pub splash: Option<String>,
+    pub discovery_splash: Option<String>,
+    pub features: Vec<String>,
+    pub approximate_member_count: i64,
+    pub approximate_presence_count: i64,
+    pub emojis: Vec<Emoji>,
+    pub stickers: Vec<Value>,
+}
+
+impl From<Guild> for GuildPreview {
+    fn from(guild: Guild) -> Self {
+        Self {
+            id: guild.id,
+            name: guild.name,
+            icon: guild.icon,
+            description: guild.description,
+            home_header: guild.home_header,
+            splash: guild.splash,
+            discovery_splash: guild.discovery_splash,
+            features: guild.features,
+            approximate_member_count: guild.approximate_member_count.unwrap_or_default(),
+            approximate_presence_count: guild.approximate_presence_count.unwrap_or_default(),
+            emojis: guild.emojis,
+            stickers: guild.stickers,
         }
     }
 }

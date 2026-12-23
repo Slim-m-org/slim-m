@@ -4,14 +4,14 @@
 use std::sync::Arc;
 
 use slimm_discord::channel::Channel;
-use slimm_discord::guild::{Guild, GuildCreate};
+use slimm_discord::guild::{Guild, GuildCreate, SUPPRESS_JOINS, SUPPRESS_THE_REST};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::member::Member;
 use slimm_discord::permissions;
 use slimm_discord::time::iso;
 use uuid::Uuid;
 
-use super::{View, is_archived};
+use super::{View, is_archived, picture_hash};
 use crate::discord::native::dto::Person;
 use crate::ids::UserId;
 
@@ -37,7 +37,39 @@ impl View {
         {
             guild.afk_channel_id = Some(self.ids().channel(afk.id).await?);
         }
+        let minutes = store.afk_settings().await?.timeout_minutes;
+        if minutes > 0 {
+            guild.afk_timeout = minutes * 60;
+        }
+        self.look_of(&mut guild).await?;
+        self.welcome_of(&mut guild).await?;
         Ok(guild)
+    }
+
+    /// Its pictures and what it says of itself.
+    async fn look_of(&self, guild: &mut Guild) -> anyhow::Result<()> {
+        let landing = self.store().space_landing().await?;
+        let key = self.store().discord_key().await?;
+        let hash = |what: &str, changed: i64| picture_hash(&key, what, Uuid::nil(), changed);
+        guild.icon = landing.icon_updated_at.map(|at| hash("icon", at));
+        guild.banner = landing.banner_updated_at.map(|at| hash("banner", at));
+        guild.description = Some(landing.description).filter(|text| !text.is_empty());
+        Ok(())
+    }
+
+    /// Where people are welcomed is where Discord's own messages would stand.
+    async fn welcome_of(&self, guild: &mut Guild) -> anyhow::Result<()> {
+        let welcome = self.store().space_welcome().await?;
+        guild.system_channel_flags = SUPPRESS_THE_REST;
+        if !welcome.enabled {
+            guild.system_channel_flags |= SUPPRESS_JOINS;
+        }
+        if let Some(channel) = welcome.channel_id
+            && self.sees(channel).await?
+        {
+            guild.system_channel_id = Some(self.ids().channel(channel).await?);
+        }
+        Ok(())
     }
 
     pub(crate) async fn guild_with_counts(&self) -> anyhow::Result<Guild> {

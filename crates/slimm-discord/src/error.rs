@@ -89,6 +89,7 @@ pub const INVALID_FORM: Code = code(50_035, "Invalid Form Body", 400);
 pub const BULK_BAN_FAILED: Code = code(500_000, "Failed to ban users", 400);
 pub const THREAD_ARCHIVED: Code = code(50_083, "Thread is archived", 400);
 pub const INVALID_JSON: Code = code(50_109, "The request body contains invalid JSON.", 400);
+pub const WIDGET_DISABLED: Code = code(50_004, "Guild widget disabled", 403);
 pub const REACTION_BLOCKED: Code = code(90_001, "Reaction was blocked", 403);
 pub const HAS_THREAD: Code = code(
     160_004,

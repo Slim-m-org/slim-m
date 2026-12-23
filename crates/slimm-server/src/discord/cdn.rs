@@ -38,6 +38,8 @@ pub(crate) fn router(discord: &Discord) -> Router {
         .route("/cdn/attachments/{channel}/{file}/{name}", get(attachment))
         .route("/cdn/avatars/{user}/{picture}", get(avatar))
         .route("/cdn/emojis/{picture}", get(emoji))
+        .route("/cdn/icons/{guild}/{picture}", get(icon))
+        .route("/cdn/banners/{guild}/{picture}", get(banner))
         .layer(from_fn_with_state(discord.clone(), limited))
         .with_state(discord.clone())
 }
@@ -160,6 +162,39 @@ async fn avatar(
     match found.await {
         Some(id) => http::avatar_of(&discord.app, id).await.into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Whether `picture` is the address a bot was given for the server's picture of today.
+async fn is_ours(discord: &Discord, what: &str, picture: &str) -> anyhow::Result<bool> {
+    let store = &discord.app.store;
+    let landing = store.space_landing().await?;
+    let changed = match what {
+        "icon" => landing.icon_updated_at,
+        _ => landing.banner_updated_at,
+    };
+    let key = store.discord_key().await?;
+    let right = changed.map(|at| picture_hash(&key, what, Uuid::nil(), at));
+    Ok(right.is_some_and(|right| same(stem(picture), &right)))
+}
+
+async fn icon(
+    State(discord): State<Discord>,
+    Path((_guild, picture)): Path<(String, String)>,
+) -> Response {
+    match is_ours(&discord, "icon", &picture).await {
+        Ok(true) => http::space_icon_image(&discord.app).await.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn banner(
+    State(discord): State<Discord>,
+    Path((_guild, picture)): Path<(String, String)>,
+) -> Response {
+    match is_ours(&discord, "banner", &picture).await {
+        Ok(true) => http::space_banner_image(&discord.app).await.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
