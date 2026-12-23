@@ -100,7 +100,7 @@ void main() {
           for (final name in ['Priya', 'Omar'])
             {
               'id': name,
-              'username': name.toLowerCase(),
+              'username': '${name.toLowerCase()}21@discord',
               'display_name': name,
               'created_at': 1,
               'is_imported': true,
@@ -114,9 +114,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('member-picker-input')), 'Pri');
     await settle(tester);
     expect(find.text('Omar'), findsNothing);
+    expect(find.textContaining('on Discord: priya21'), findsOneWidget);
     await tester.tap(find.byKey(const Key('member-picker-row-Priya')));
     await settle(tester);
     expect(find.text('Claim code for Priya'), findsOneWidget);
+    expect(find.textContaining('They are priya21 on Discord.'), findsOneWidget);
   });
 
   testWidgets('a failed copy says why and offers another', (tester) async {
@@ -443,7 +445,7 @@ void main() {
     );
     expect(line('kept_only', 'scheduled-events', '3 kept beside the Space'), (
       title: 'Events',
-      detail: '3 on Discord.',
+      detail: '3 stay on Discord.',
     ));
     expect(
       line('role_rights', 'Helpers', 'create private threads').detail,

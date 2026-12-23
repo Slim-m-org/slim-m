@@ -240,6 +240,10 @@ String _thing(String subject) =>
     ),
     'emptied' => (title: name, detail: 'Messages removed here.'),
     'repaired' => (title: name, detail: 'Messages the first look had missed.'),
+    'topic_cut' => (
+      title: '#$name',
+      detail: 'The topic is cut to 256 characters.',
+    ),
     'forum' => (
       title: '#$name',
       detail: 'Each post is a message with a thread here.',
@@ -258,5 +262,9 @@ String _emojiName(String detail) =>
 /// "3 kept beside the Space, shown nowhere" is a number and the server's words.
 String? _onDiscord(String detail) {
   final count = RegExp(r'^\d+').firstMatch(detail)?.group(0);
-  return count == null ? null : '$count on Discord.';
+  return switch (count) {
+    null => null,
+    '1' => 'Stays on Discord.',
+    _ => '$count stay on Discord.',
+  };
 }

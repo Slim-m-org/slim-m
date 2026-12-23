@@ -12,6 +12,14 @@ import '../../../format.dart';
 String countOf(int n, String one, String many) =>
     '${formatCount(n)} ${n == 1 ? one : many}';
 
+/// What somebody copied is called at Discord besides their shown name, which
+/// several can share; null while names are hidden.
+String? usernameAtDiscord(UserProfile person) {
+  final name = person.username.replaceFirst(RegExp(r'@discord$'), '');
+  final isStandIn = RegExp(r'^[0-9a-f]{32}$').hasMatch(name);
+  return person.isImported && !isStandIn ? name : null;
+}
+
 /// Where a person links Discord or enters a claim code.
 const String connectionsPlace = 'Settings, Connections';
 
