@@ -215,6 +215,7 @@ impl View {
             let named = files.iter().find(|file| file.filename == name);
             named.map(|file| file.url.clone())
         };
+        let components = super::components::components(message, &extras, &files);
         let stored = page.embeds.get(&id).cloned().unwrap_or_default();
         let mut wire = WireMessage {
             id: wire_id,
@@ -228,11 +229,7 @@ impl View {
             attachments: files,
             reactions: self.reactions(message).await?,
             pinned: page.pinned.contains(&id),
-            components: super::components::components(
-                message.components.clone(),
-                &extras,
-                &message.content,
-            ),
+            components,
             flags: extras.flags,
             poll: message
                 .poll

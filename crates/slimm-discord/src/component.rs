@@ -4,8 +4,12 @@
 //! One flat struct with a numeric `type`, as on the wire: fields of a kind this
 //! server does not know stay in `extra` and read back unchanged.
 
+mod answered;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+pub use answered::{Media, answered, readdress};
 
 use crate::embed::null_is_empty;
 use crate::emoji::PartialEmoji;
@@ -20,6 +24,10 @@ pub const MENTIONABLE_SELECT: u8 = 7;
 pub const CHANNEL_SELECT: u8 = 8;
 pub const SECTION: u8 = 9;
 pub const TEXT_DISPLAY: u8 = 10;
+pub const THUMBNAIL: u8 = 11;
+pub const GALLERY: u8 = 12;
+pub const FILE: u8 = 13;
+pub const SEPARATOR: u8 = 14;
 pub const CONTAINER: u8 = 17;
 pub const LABEL: u8 = 18;
 
@@ -51,7 +59,10 @@ pub struct Component {
         deserialize_with = "crate::loose::maybe_text"
     )]
     pub label: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "PartialEmoji::without_nulls"
+    )]
     pub emoji: Option<PartialEmoji>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -110,6 +121,9 @@ pub struct Component {
     /// A label's single child.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<Box<Component>>,
+    /// The button or picture beside a section's texts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accessory: Option<Box<Component>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -126,7 +140,10 @@ pub struct SelectOption {
         deserialize_with = "crate::loose::maybe_text"
     )]
     pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "PartialEmoji::without_nulls"
+    )]
     pub emoji: Option<PartialEmoji>,
     #[serde(
         skip_serializing_if = "std::ops::Not::not",
@@ -151,27 +168,33 @@ impl Component {
     /// This component and everything inside it, outermost first.
     pub fn walk<'a>(&'a self, visit: &mut impl FnMut(&'a Component)) {
         visit(self);
-        for child in self.components.iter().chain(self.component.as_deref()) {
+        let single = self.component.iter().chain(&self.accessory);
+        for child in self.components.iter().chain(single.map(Box::as_ref)) {
             child.walk(visit);
         }
+    }
+
+    fn children_mut(&mut self) -> impl Iterator<Item = &mut Component> {
+        let single = self.component.iter_mut().chain(&mut self.accessory);
+        self.components.iter_mut().chain(single.map(Box::as_mut))
     }
 }
 
 /// Gives every component the number Discord fills in, counted in reading order.
 pub fn numbered(mut components: Vec<Component>) -> Vec<Component> {
-    fn fill(components: &mut [Component], next: &mut i64) {
-        for component in components {
-            if component.id.is_none_or(|id| id == 0) {
-                component.id = Some(*next);
-            }
-            *next += 1;
-            fill(&mut component.components, next);
-            if let Some(child) = component.component.as_deref_mut() {
-                fill(std::slice::from_mut(child), next);
-            }
+    fn fill(component: &mut Component, next: &mut i64) {
+        if component.id.is_none_or(|id| id == 0) {
+            component.id = Some(*next);
+        }
+        *next += 1;
+        for child in component.children_mut() {
+            fill(child, next);
         }
     }
-    fill(&mut components, &mut 1);
+    let mut next = 1;
+    for component in &mut components {
+        fill(component, &mut next);
+    }
     components
 }
 

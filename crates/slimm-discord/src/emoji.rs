@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Custom emoji, and the short form reactions and buttons use.
 
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::ids::Snowflake;
 use crate::user::User;
@@ -26,7 +27,10 @@ pub struct Emoji {
 pub struct PartialEmoji {
     pub id: Option<Snowflake>,
     pub name: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(
+        skip_serializing_if = "std::ops::Not::not",
+        deserialize_with = "crate::loose::flag"
+    )]
     pub animated: bool,
 }
 
@@ -44,6 +48,25 @@ impl PartialEmoji {
             name: Some(name.into()),
             animated,
         }
+    }
+
+    /// As a component has it, where a Unicode emoji has no `id` at all.
+    #[expect(clippy::ref_option, reason = "serde passes a reference")]
+    pub(crate) fn without_nulls<S: Serializer>(
+        emoji: &Option<Self>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        if let Some(Self { id, name, animated }) = emoji {
+            if let Some(id) = id {
+                map.serialize_entry("id", id)?;
+            }
+            map.serialize_entry("name", name.as_deref().unwrap_or_default())?;
+            if *animated {
+                map.serialize_entry("animated", animated)?;
+            }
+        }
+        map.end()
     }
 
     /// The form used in a reaction's address: the character itself, or `name:id`.
