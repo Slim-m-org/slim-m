@@ -18,16 +18,23 @@ const (
 	mostHeard = 25
 	// closingFrames is how many frames of silence Discord sends when somebody stops talking.
 	closingFrames = 5
+	// atOnce is how many people one look asks about or tells a bot of. The rest follow with the
+	// next look, because each side gives up a connection on which too much waits.
+	atOnce = 50
 )
 
 // Ears passes the sound of the people in a call on to the bot.
 type Ears struct {
 	call *Call
 
-	mu     sync.Mutex
+	mu sync.Mutex
+	// open says that the bot may hear and wants to.
+	open   bool
 	people map[string]*Person
 	// fresh is set when the bot begins anew and knows nobody.
 	fresh bool
+	// met counts the people asked about since the last look.
+	met   int
 	any   bool
 	wants map[uint32]bool
 }
@@ -43,8 +50,8 @@ type Person struct {
 	silent int
 }
 
-func newEars(call *Call) *Ears {
-	return &Ears{call: call, people: map[string]*Person{}, any: true, wants: map[uint32]bool{}}
+func newEars(call *Call, open bool) *Ears {
+	return &Ears{call: call, open: open, people: map[string]*Person{}, any: true, wants: map[uint32]bool{}}
 }
 
 // isPerson tells people and bots, whose LiveKit identity is their id, from the server's helpers.
@@ -53,11 +60,19 @@ func isPerson(identity string) bool {
 	return err == nil
 }
 
+// allow says whether the bot may hear. What is on its way already is dropped too.
+func (e *Ears) allow(open bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.open = open
+}
+
 // meet asks the server who somebody is, once.
 func (e *Ears) meet(identity string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.people[identity] == nil {
+	if e.people[identity] == nil && e.met < atOnce {
+		e.met++
 		e.people[identity] = &Person{ssrc: e.number()}
 		e.call.server.send(Notice{Op: "who", Identity: identity})
 	}
@@ -86,11 +101,12 @@ func (e *Ears) know(identity, user string) {
 	e.call.room.again()
 }
 
-func (e *Ears) knows(identity string) bool {
+// wishes says whether the bot is to hear somebody.
+func (e *Ears) wishes(identity string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	person := e.people[identity]
-	return person != nil && person.user != ""
+	return e.open && person != nil && person.user != ""
 }
 
 // settled says that the bot finished a handshake. It may be called with the call's lock held.
@@ -107,6 +123,7 @@ func (e *Ears) settled() {
 func (e *Ears) settle(here map[string]bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.met = 0
 	if e.fresh {
 		e.fresh = false
 		for _, person := range e.people {
@@ -130,7 +147,7 @@ func (e *Ears) settle(here map[string]bool) {
 			}
 			continue
 		}
-		if person.user != "" && !person.told {
+		if person.user != "" && !person.told && len(came) < atOnce {
 			person.told = true
 			came = append(came, person)
 		}
@@ -181,6 +198,7 @@ func levelExtension(receiver *webrtc.RTPReceiver) uint8 {
 
 // listen passes one track on until it ends.
 func (e *Ears) listen(track *webrtc.TrackRemote, levelID uint8, identity string) {
+	defer guarded(e.call.lose)
 	for {
 		packet, _, err := track.ReadRTP()
 		if err != nil {
@@ -207,7 +225,7 @@ func (e *Ears) heard(identity string, packet *rtp.Packet, quiet bool) (Said, boo
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	person := e.people[identity]
-	if person == nil || !person.told || len(packet.Payload) == 0 || len(packet.Payload) > largestOpus {
+	if !e.open || person == nil || !person.told || len(packet.Payload) == 0 || len(packet.Payload) > largestOpus {
 		return Said{}, false
 	}
 	wanted, named := e.wants[person.ssrc]

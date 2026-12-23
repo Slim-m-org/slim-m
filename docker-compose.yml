@@ -165,7 +165,7 @@ services:
     environment:
       # The bridge refuses to start with fewer than 32 characters. Not `:?`, which compose would check even with the profile off.
       BRIDGE_SECRET: ${SLIMM_VOICE_BRIDGE_SECRET:-}
-      BRIDGE_PUBLIC_ADDRESS: ${VOICE_BRIDGE_PUBLIC_ADDRESS:-}
+      BRIDGE_PUBLIC_ADDRESS: ${VOICE_BRIDGE_PUBLIC_ADDRESS:-${SLIMM_API_DOMAIN:-}}
       BRIDGE_PUBLIC_PORT: ${VOICE_BRIDGE_UDP_PORT:-50101}
       BRIDGE_MAX_CALLS: ${VOICE_BRIDGE_MAX_CALLS:-50}
     ports:

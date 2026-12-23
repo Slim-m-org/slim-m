@@ -43,8 +43,8 @@ type Call struct {
 func newCall(bridge *Bridge, server *Line, start Order) *Call {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Call{bridge: bridge, start: start, server: server, ctx: ctx, cancel: cancel, mouth: &Mouth{}}
-	c.ears = newEars(c)
-	c.room = newRoom(c, start.Speak, !start.Deaf)
+	c.ears = newEars(c, !start.Deaf)
+	c.room = newRoom(c, start.Speak)
 	c.missing = time.AfterFunc(waitForBot, c.lost)
 	return c
 }
@@ -107,12 +107,12 @@ func (c *Call) tell(op int, data any) {
 	}
 }
 
-// play sends sound to the bot.
+// play sends sound to the bot, for as long as the call goes on.
 func (c *Call) play(said Said) {
 	c.mu.Lock()
-	media := c.media
+	media, ended := c.media, c.ended
 	c.mu.Unlock()
-	if media != nil {
+	if media != nil && !ended {
 		media.say(said)
 	}
 }

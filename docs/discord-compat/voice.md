@@ -16,7 +16,7 @@ Discord's documents are `discord/discord-api-docs` at 5d4d536 (`developers/topic
 | Handshake | Identify, Ready (`ssrc`, `ip`, `port`, `modes`), IP discovery over UDP, Select Protocol, Session Description (`mode`, `secret_key`, `dave_protocol_version`). | "Establishing a Voice Websocket Connection" and on |
 | IP discovery | 74 bytes out, 74 bytes back, big endian, naming the SSRC. The address in the answer is only ever sent back in Select Protocol. | "IP Discovery"; the four libraries |
 | Encryption | `aead_xchacha20_poly1305_rtpsize` is required, `aead_aes256_gcm_rtpsize` preferred; the rest ended on 2024-11-18. discord.py 2.7.1 knows only the first of the two. | "Transport Encryption Modes"; `voice_client.py` supported_modes |
-| Nonce | 32 bits, counted up from a small number, appended to the packet. Big endian in discord.js, discord.py and JDA, little endian in Koe and disgo. | `Networking.ts`, `voice_client.py`, `CryptoAdapter.java`, Koe `AEADXChaCha20Poly1305RTPSizeEncryptionMode.java`, disgo `encryption_modes.go` |
+| Nonce | 32 bits, counted up from a small number, in songbird from a random one, appended to the packet. Big endian in discord.js, discord.py and JDA, little endian in Koe and disgo. | `Networking.ts`, `voice_client.py`, `CryptoAdapter.java`, Koe `AEADXChaCha20Poly1305RTPSizeEncryptionMode.java`, disgo `encryption_modes.go` |
 | Heartbeat | Interval from Hello; since version 8 with `seq_ack`, and the answer carries `t`. discord.py never waits longer than 5 seconds. | "Heartbeating"; `gateway.py` |
 | Speaking | Opcode 5 before the first packet, and to a bot once per person with their SSRC. Five silence frames `F8 FF FE` end a stretch of sound. | "Speaking", "Voice Data Interpolation" |
 | Resume | Opcode 7 with `seq_ack`; numbered messages that were missed are sent again. | "Buffered Resume" |
@@ -92,13 +92,15 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - **Pace.** A bot may be ahead of real time by one second of sound. What is beyond is dropped.
 - **To the bot.** Each person has an SSRC of their own per bot. Slim-m clients send continuous silence where Discord's send nothing, so silent frames are dropped after five; a bot that waits for a person to stop talking depends on it.
 - A bot that deafened itself, as most music bots do, is sent nothing and costs nothing.
+- When it stops being deaf, the sign beside its name goes first. Only when that worked does the bridge let sound through to it, so nobody is heard by a bot that seems deaf.
+- **Silence towards people.** A bot that is quiet sends nothing, and an app then counts every moment as lost sound and calls the connection unstable. So the bridge tells listeners that silence goes on, with an Opus frame of one byte every 0.4 seconds.
 - **Waking discord.py.** Its reader sleeps on the UDP socket for up to 30 seconds, and after a handshake it sleeps on that socket even when the bot changes calls and opens another. Only a packet wakes it. So the bridge sends an empty, sealed RTCP receiver report after the handshake and when a call ends; without them a bot that changed calls stayed silent for 24 seconds.
 - Bots hear microphones. Screen sound and the text-to-speech voice are left out.
 
 ### The UDP port
 
 - One port for all bots, 50101 by default, next to LiveKit's range.
-- `BRIDGE_PUBLIC_ADDRESS` (in `.env`: `VOICE_BRIDGE_PUBLIC_ADDRESS`) names the address that Ready tells a bot. Left empty it is looked up from the name of the Space, which is right unless a CDN sits in front of it or bots run on a network that cannot reach the public address.
+- `BRIDGE_PUBLIC_ADDRESS` (in `.env`: `VOICE_BRIDGE_PUBLIC_ADDRESS`) names the address that Ready tells a bot. Left empty in compose it is `SLIMM_API_DOMAIN`, which is right unless a CDN sits in front of it or bots run on a network that cannot reach the public address.
 - Docker's port mapping and a router's forwarding are both fine: the bridge answers to where a packet came from.
 - When a bot was told the port and nothing arrives, the bridge logs that the port seems to be closed.
 
@@ -109,15 +111,26 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - **A return address that is proven.** A bot could name somebody else's address and have a call's sound sent there. So the port in the discovery answer is not the real one but a code made from the address and a secret, and Select Protocol has to bring it back. Libraries only copy it, so none notices. One wrong code ends the call.
 - **One bot cannot send as another.** Each call has its own random 256-bit key. A packet counts only if it opens with the key of the call its SSRC names, and the header is part of what is authenticated.
 - **Nothing twice.** Nonces are checked against a window, so a recorded packet cannot be played again.
-- **No nonce twice.** Discord's protocol has one key for both directions. The bridge counts in a range that no bot reaches in more than a year, in either byte order, and ends the call before its own range runs out.
-- **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 32 signalling connections and 240 frames a minute per call, 25 people sent to one bot at the same time.
+- **No nonce twice, as far as Discord's protocol allows.** One key serves both directions, each side chooses its own numbers, and nothing lets the two agree on halves. So the bridge keeps away from the bot's counter. How that works, and what it leaves, is below.
+- **Limits.** One call per bot, 50 calls in all, 1400 bytes a packet, sound at real-time pace, 32 signalling connections per call and 240 frames a minute on each, 25 people sent to one bot at the same time. In a call with 300 people a bot is told of all of them and hears 25.
 - **Keys** live only in memory and are never logged.
+- **One call's mistake is its own.** A panic while a call is served ends that call and is logged; the others go on.
+- **No foreign names.** The bridge looks up one name only, the one the operator set.
 
 What is left:
 
 - Somebody who can send with a bot's own source address, and knows its random SSRC, can use up its allowance of 110 packets a second and so disturb its sound. They cannot be heard.
-- The `Host` header a bot connects with decides which name the bridge looks up when `VOICE_BRIDGE_PUBLIC_ADDRESS` is empty. The answer goes back only to that bot.
-- A right that goes is enforced in two places, LiveKit and the bridge, each told separately. Either alone is enough to silence a bot.
+- One packet of a bot can carry a nonce that the bridge used before, see below.
+- A right that goes is enforced in two places, LiveKit and the bridge, each told separately. The bridge drops sound in both directions from the moment it is told, whatever LiveKit is doing then. LiveKit enforces Speak, a server mute and the eviction from a call by itself as well. That a bot deafened itself is known to the bridge alone.
+- Both are told by the server. When its connection to the bridge falls silent, the bridge ends the call after 15 seconds; until then the last rights it heard of count.
+
+### Two counters under one key
+
+- Most libraries count from a small number, songbird (serenity, poise) from a random one, and some write it in the other byte order. The bridge knows neither before it has two packets from the bot.
+- Until then it uses numbers that no counter from a small one reaches in more than a year, in either byte order. After that it begins 2^31 away from where the bot began.
+- A bot whose counter comes to lie on those early numbers, or within a million below them, costs the call its key: the call ends, and the server sets it up anew with another, as after any break. For a random start that happens in about one call of a thousand, after an hour of listening to ten people before the bot's first own packet; less listening makes it rarer.
+- What is left is the one packet that shows the clash. The bot has sent it already, so somebody who recorded the whole call can have one packet each way under the same nonce, and learn from the two what they have in common. The bridge does not use its sound, and seals nothing with that key any more.
+- The key is also given up after a billion packets in one direction, or when a bot's counter leaps by more than a million.
 
 ## What was measured
 

@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"math/bits"
 	"testing"
 )
 
@@ -58,6 +57,43 @@ func TestAnOldPacketWithAnExtensionIsOpened(t *testing.T) {
 	}
 }
 
+// A bot holds the key, so what it sealed properly can still be made to break the reader.
+func TestLengthsInsideASealedPacketAreChecked(t *testing.T) {
+	for _, mode := range []string{modeAES, modeXChaCha} {
+		seal := sealFor(t, mode)
+		for name, one := range map[string]struct {
+			first byte
+			words uint16
+			plain string
+			want  string
+			taken bool
+		}{
+			"an extension":            {0x90, 1, "\x10\xff\x00\x00opus", "opus", true},
+			"nothing but one":         {0x90, 1, "\x10\xff\x00\x00", "", true},
+			"a longer one than there": {0x90, 2, "opus", "", false},
+			"the longest one":         {0x90, 0xffff, "opus", "", false},
+			"padding":                 {0xa0, 0, "opus\x00\x02", "opus", true},
+			"all padding":             {0xa0, 0, "\x00\x00\x03", "", true},
+			"more padding than there": {0xa0, 0, "opus\x06", "", false},
+			"the most padding":        {0xa0, 0, "opus\xff", "", false},
+			"padding of nothing":      {0xa0, 0, "opus\x00", "", false},
+			"padding without a byte":  {0xa0, 0, "", "", true},
+		} {
+			head := []byte{one.first, opusType, 0, 3, 0, 0, 0, 9, 0, 0, 0, 7}
+			if one.first&0x10 != 0 {
+				head = append(head, 0xbe, 0xde, byte(one.words>>8), byte(one.words))
+			}
+			nonce := make([]byte, seal.aead.NonceSize())
+			nonce[3] = 5
+			packet := append(seal.aead.Seal(head, nonce, []byte(one.plain), head), nonce[:nonceTail]...)
+			heard, err := seal.open(packet)
+			if string(heard.Payload) != one.want || (err == nil) != one.taken {
+				t.Errorf("%s, %s: %q, %v", mode, name, heard.Payload, err)
+			}
+		}
+	}
+}
+
 func TestTheOldModeIsTheLastResort(t *testing.T) {
 	if modes[len(modes)-1] != modeLite || len(modes) != 3 {
 		t.Fatal(modes)
@@ -84,55 +120,12 @@ func shortAndOdd(t *testing.T, seal *Seal) {
 	}
 }
 
-func TestANonceCountsOnceInEitherByteOrder(t *testing.T) {
-	for _, order := range []func(uint32) uint32{func(n uint32) uint32 { return n }, bits.ReverseBytes32} {
-		for _, start := range []uint32{0, 1, 250, 65530} {
-			var w Window
-			for n := start; n < start+700; n++ {
-				if !w.take(order(n)) {
-					t.Fatalf("%d after %d was refused", n, start)
-				}
-				if w.take(order(n)) {
-					t.Fatalf("%d counted twice", n)
-				}
-			}
-			if w.take(order(start)) || w.take(order(start+100)) {
-				t.Fatal("an old nonce counted again")
-			}
-			if !w.take(order(start+705)) || !w.take(order(start+703)) || w.take(order(start+703)) {
-				t.Fatal("packets in the wrong order are not handled")
-			}
-		}
-	}
-}
-
-func TestOwnNoncesAreDistinctAndNeverABots(t *testing.T) {
-	seen := map[uint32]bool{}
-	for _, from := range []uint32{0, 1<<7 - 50, 1<<23 - 50, lastNonce - 1000} {
-		for count := from; count < from+1000; count++ {
-			nonce := ownNonce(count)
-			if seen[nonce] && from == 0 {
-				t.Fatalf("%d repeats", count)
-			}
-			seen[nonce] = true
-			if nonce < 1<<31 || bits.ReverseBytes32(nonce) < 1<<31 {
-				t.Fatalf("%x could be a bot's", nonce)
-			}
-		}
-	}
-	for shift := range 30 {
-		if ownNonce(1<<shift) == ownNonce(0) {
-			t.Fatalf("bit %d of the count is lost", shift)
-		}
-	}
-}
-
 func TestAReportOpensUnderTheBotsKeyAndIsNotSound(t *testing.T) {
 	seal, err := newSeal(modeAES, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	report := seal.report(nil, 7, ownNonce(0))
+	report := seal.report(nil, 7, earlyNonce(0))
 	nonce := make([]byte, seal.aead.NonceSize())
 	copy(nonce, report[len(report)-nonceTail:])
 	plain, err := seal.aead.Open(nil, nonce, report[8:len(report)-nonceTail], report[:8])

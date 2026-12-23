@@ -22,20 +22,30 @@ const (
 	maxLost = 50
 )
 
+// sink takes sound for the call.
+type sink interface {
+	WriteRTP(*rtp.Packet, *lksdk.SampleWriteOptions) error
+}
+
 // Mouth passes a bot's sound on to the call.
 type Mouth struct {
 	mu     sync.Mutex
-	track  *lksdk.LocalTrack
+	track  sink
 	clock  Clock
 	in     uint16
 	out    uint16
 	passed uint64
+	// quiet says that the bot's newest frame was silence.
+	quiet bool
 }
 
 // into sets the track the sound goes to; nil when the bot may not speak.
-func (m *Mouth) into(track *lksdk.LocalTrack) {
+func (m *Mouth) into(track sink) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.track == track {
+		return
+	}
 	m.track = track
 	m.clock = Clock{}
 }
@@ -47,18 +57,24 @@ func (m *Mouth) say(heard Heard) {
 	if m.track == nil || length == 0 || len(heard.Payload) > largestOpus {
 		return
 	}
-	first := !m.clock.started
+	first := !m.clock.started || m.clock.filled
 	at, starts, ok := m.clock.place(heard.Time, length, time.Now())
 	if !ok {
 		return
 	}
+	payload := heard.Payload
+	quiet := bytes.Equal(payload, silence)
+	if quiet && m.quiet {
+		payload = still
+	}
+	m.quiet = quiet
 	packet := &rtp.Packet{
 		Header: rtp.Header{
 			Version: 2, Marker: starts, Timestamp: at,
 			SequenceNumber: m.number(heard.Seq, first),
 		},
 		// The SDK keeps packets to send them again, and the memory here is used for the next one.
-		Payload: bytes.Clone(heard.Payload),
+		Payload: bytes.Clone(payload),
 	}
 	level := levelOfSound
 	if isSilent(heard.Payload) {
@@ -66,6 +82,26 @@ func (m *Mouth) say(heard Heard) {
 	}
 	m.passed++
 	m.track.WriteRTP(packet, &lksdk.SampleWriteOptions{AudioLevel: &level})
+}
+
+// fill sends a frame of silence when the bot has sent nothing for a while. Without it the app and
+// LiveKit both take a bot that is only quiet for one whose connection is bad.
+func (m *Mouth) fill(now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.track == nil {
+		return
+	}
+	at, ok := m.clock.fill(now)
+	if !ok {
+		return
+	}
+	m.out++
+	level := levelOfSilence
+	m.track.WriteRTP(&rtp.Packet{
+		Header:  rtp.Header{Version: 2, Timestamp: at, SequenceNumber: m.out},
+		Payload: bytes.Clone(still),
+	}, &lksdk.SampleWriteOptions{AudioLevel: &level})
 }
 
 // number keeps the gaps of the bot's own numbering, so that listeners conceal what was lost.

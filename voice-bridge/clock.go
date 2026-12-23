@@ -8,6 +8,8 @@ const (
 	rate = 48000
 	// pauseAfter is how far a bot may fall behind before that counts as a pause.
 	pauseAfter = rate / 5
+	// fillEvery is how often a silent bot sends a frame, as a browser does for a silent person.
+	fillEvery = 2 * rate / 5
 	// maxAhead is how much sound a bot may send before its time.
 	maxAhead = rate
 	// maxBack is how far a late packet may lie behind the newest one.
@@ -20,6 +22,8 @@ const (
 // to real time.
 type Clock struct {
 	started bool
+	// filled says that the newest time went to a frame of silence and not to the bot.
+	filled  bool
 	in, out uint32
 	at      time.Time
 	// lead is how many samples the bot is ahead of real time.
@@ -33,11 +37,17 @@ func (c *Clock) place(in, length uint32, now time.Time) (out uint32, starts, ok 
 		c.started, c.in, c.out, c.at = true, in, in, now
 		return in, true, true
 	}
+	if c.filled {
+		step := uint32(max(c.passed(now), int64(length)))
+		c.filled, c.in, c.at = false, in, now
+		c.out += step
+		return c.out, true, true
+	}
 	step := int64(int32(in - c.in))
 	if step <= 0 && step > -maxBack {
 		return c.out - uint32(-step), false, step < 0
 	}
-	passed := max(0, int64(now.Sub(c.at))*rate/int64(time.Second))
+	passed := c.passed(now)
 	if step < 0 || step > passed+maxJump {
 		step = max(passed-c.lead, int64(length))
 		starts = true
@@ -58,4 +68,22 @@ func (c *Clock) place(in, length uint32, now time.Time) (out uint32, starts, ok 
 	c.in, c.at, c.lead = in, now, lead
 	c.out += uint32(step)
 	return c.out, starts, true
+}
+
+// fill returns the time for a frame of silence, or false while the bot sends sound itself.
+func (c *Clock) fill(now time.Time) (uint32, bool) {
+	passed := c.passed(now)
+	if c.started && passed < pauseAfter || c.filled && passed < fillEvery {
+		return 0, false
+	}
+	if c.started {
+		c.out += uint32(max(passed-c.lead, 1))
+	}
+	c.started, c.filled, c.at, c.lead = true, true, now, 0
+	return c.out, true
+}
+
+// passed is the time since the newest packet, in samples.
+func (c *Clock) passed(now time.Time) int64 {
+	return max(0, int64(now.Sub(c.at))*rate/int64(time.Second))
 }

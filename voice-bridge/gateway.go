@@ -81,12 +81,15 @@ type choice struct {
 type fault struct {
 	code   int
 	reason string
+	// ends says that the call is over as well.
+	ends bool
 }
 
 func (f *fault) Error() string { return f.reason }
 
 // serveBot talks to a bot on one connection until that ends. The call itself goes on.
 func (c *Call) serveBot(line *Line) {
+	defer guarded(c.lose)
 	defer c.detach(line)
 	known := false
 	for {
@@ -101,6 +104,9 @@ func (c *Call) serveBot(line *Line) {
 			continue
 		case errors.As(err, &wrong):
 			line.close(wrong.code, wrong.reason)
+			if wrong.ends {
+				c.end(ending{code: wrong.code, why: wrong.reason})
+			}
 		case isTimeout(err):
 			line.close(closeTimeout, "Session timeout.")
 		case websocket.IsUnexpectedCloseError(err):
@@ -119,14 +125,14 @@ func (c *Call) told(line *Line, message incoming, known *bool) error {
 		return nil
 	case opIdentify, opResume:
 		if *known {
-			return &fault{closeAlready, "Already authenticated."}
+			return &fault{code: closeAlready, reason: "Already authenticated."}
 		}
 		var who identity
 		if json.Unmarshal(message.Data, &who) != nil {
-			return &fault{closeProtocol, "Failed to decode payload."}
+			return &fault{code: closeProtocol, reason: "Failed to decode payload."}
 		}
 		if !c.is(who) {
-			return &fault{closeFailed, "Authentication failed."}
+			return &fault{code: closeFailed, reason: "Authentication failed."}
 		}
 		*known = true
 		if message.Op == opResume {
@@ -135,13 +141,13 @@ func (c *Call) told(line *Line, message incoming, known *bool) error {
 		return c.identify(line)
 	}
 	if !*known {
-		return &fault{closeNotAuthenticated, "Not authenticated."}
+		return &fault{code: closeNotAuthenticated, reason: "Not authenticated."}
 	}
 	switch message.Op {
 	case opSelectProtocol:
 		var chosen choice
 		if json.Unmarshal(message.Data, &chosen) != nil || chosen.Protocol != "udp" {
-			return &fault{closeProtocol, "Unknown protocol."}
+			return &fault{code: closeProtocol, reason: "Unknown protocol."}
 		}
 		return c.choose(line, chosen)
 	case opMediaSinkWants:
@@ -170,12 +176,12 @@ func (c *Call) is(who identity) bool {
 }
 
 func (c *Call) identify(line *Line) error {
-	address, err := c.bridge.address(c.ctx, c.start.Host)
+	address, err := c.bridge.address(c.ctx)
 	if err != nil {
 		slog.Error("no IPv4 address to tell a bot; set BRIDGE_PUBLIC_ADDRESS", "error", err)
-		return &fault{closeInvalidSession, "No voice address."}
+		return &fault{code: closeInvalidSession, reason: "No voice address."}
 	}
-	media := newMedia(c.bridge.port, c.mouth.say, func() { c.lose("key used up") })
+	media := newMedia(c.bridge.port, c.mouth.say, c.lose)
 	c.attach(line, media)
 	line.send(outgoing{Op: opReady, Data: map[string]any{
 		"ssrc": media.ssrc, "ip": address, "port": c.bridge.config.PublicPort, "modes": modes,
@@ -189,14 +195,14 @@ func (c *Call) resume(line *Line, seq *int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.media == nil || c.media.ssrc == 0 || !c.settled || c.ended {
-		return &fault{closeInvalidSession, "Session is no longer valid."}
+		return &fault{code: closeInvalidSession, reason: "Session is no longer valid."}
 	}
 	last := -1
 	if seq != nil {
 		last = *seq
 	}
 	if len(c.said) > 0 && c.said[0].Seq > max(last, 0)+1 {
-		return &fault{closeInvalidSession, "Session is no longer valid."}
+		return &fault{code: closeInvalidSession, reason: "Session is no longer valid."}
 	}
 	c.swap(line)
 	for _, message := range c.said {
@@ -212,13 +218,13 @@ func (c *Call) choose(line *Line, chosen choice) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.line != line || c.media == nil {
-		return &fault{closeInvalidSession, "Session is no longer valid."}
+		return &fault{code: closeInvalidSession, reason: "Session is no longer valid."}
 	}
 	if !slices.Contains(modes, chosen.Data.Mode) {
-		return &fault{closeMode, "Unknown encryption mode."}
+		return &fault{code: closeMode, reason: "Unknown encryption mode."}
 	}
 	if !c.media.settle(chosen.Data.Port, chosen.Data.Mode) {
-		return &fault{closeInvalidSession, "The address was not discovered."}
+		return &fault{code: closeInvalidSession, reason: "The address was not discovered.", ends: true}
 	}
 	key := make([]int, len(c.media.key))
 	for i, one := range c.media.key {

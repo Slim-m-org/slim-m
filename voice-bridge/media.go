@@ -22,27 +22,29 @@ type Media struct {
 	ssrc  uint32
 	key   []byte
 	heard func(Heard)
-	spent func()
+	// lose ends the call and has it set up anew, with another key.
+	lose func(why string)
 
 	mu        sync.Mutex
 	discovery Discovery
 	seal      *Seal
 	at        netip.AddrPort
-	window    Window
+	nonces    Nonces
 	tokens    float64
 	filled    time.Time
-	sent      uint32
 	buf       []byte
 	arrivals  uint64
+	// closed is set when the key must not be used any more.
+	closed bool
 }
 
-// newMedia opens a handshake. heard gets each new packet; spent is called when the key is used up.
-func newMedia(port *Port, heard func(Heard), spent func()) *Media {
+// newMedia opens a handshake. heard gets each new packet.
+func newMedia(port *Port, heard func(Heard), lose func(why string)) *Media {
 	m := &Media{
 		port:      port,
 		key:       randomBytes(32),
 		heard:     heard,
-		spent:     spent,
+		lose:      lose,
 		discovery: Discovery{secret: randomBytes(32)},
 		tokens:    packetsAtOnce,
 		filled:    time.Now(),
@@ -54,7 +56,7 @@ func newMedia(port *Port, heard func(Heard), spent func()) *Media {
 func (m *Media) asked(from netip.AddrPort) []byte {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.seal != nil {
+	if m.seal != nil || m.closed {
 		return nil
 	}
 	return m.discovery.answer(m.ssrc, from)
@@ -72,7 +74,7 @@ func (m *Media) settle(code uint16, mode string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	at, ok := m.discovery.proven(code)
-	if !ok || m.seal != nil {
+	if !ok || m.seal != nil || m.closed {
 		return false
 	}
 	seal, err := newSeal(mode, m.key)
@@ -84,22 +86,41 @@ func (m *Media) settle(code uint16, mode string) bool {
 }
 
 func (m *Media) arrived(packet []byte, from netip.AddrPort) {
+	defer guarded(m.lose)
+	if heard, ok := m.open(packet, from); ok {
+		m.heard(heard)
+	}
+}
+
+func (m *Media) open(packet []byte, from netip.AddrPort) (Heard, bool) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	// The address is checked first because it is cheap, and opening a packet is not.
 	if m.seal == nil || from.Addr() != m.at.Addr() || !m.allowed(time.Now()) {
-		m.mu.Unlock()
-		return
+		return Heard{}, false
 	}
 	heard, err := m.seal.open(packet)
-	if err != nil || !m.window.take(heard.Nonce) {
-		m.mu.Unlock()
-		return
+	if err != nil {
+		return Heard{}, false
+	}
+	switch m.nonces.take(heard.Nonce) {
+	case again:
+		return Heard{}, false
+	case clash:
+		m.discard("the bot's counter met the bridge's")
+		return Heard{}, false
 	}
 	// A router may give the bot another port in the middle of a call.
 	m.at = from
 	m.arrivals++
-	m.mu.Unlock()
-	m.heard(heard)
+	return heard, true
+}
+
+// discard stops all use of the key, and has the call set up anew. The caller holds the lock.
+func (m *Media) discard(why string) {
+	m.seal = nil
+	m.closed = true
+	go m.lose(why)
 }
 
 func (m *Media) allowed(now time.Time) bool {
@@ -118,29 +139,28 @@ func (m *Media) allowed(now time.Time) bool {
 // goes back to sleep on the old socket after a handshake, so without one it misses the answer to
 // its next discovery, and a bot that changes calls stays silent for that long.
 func (m *Media) nudge() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.seal == nil || m.sent >= lastNonce {
-		return
-	}
-	m.buf = m.seal.report(m.buf, m.ssrc, ownNonce(m.sent))
-	m.sent++
-	m.port.send(m.buf, m.at)
+	m.send(func(nonce uint32) []byte { return m.seal.report(m.buf, m.ssrc, nonce) })
 }
 
 func (m *Media) say(said Said) {
+	m.send(func(nonce uint32) []byte { return m.seal.close(m.buf, said, nonce) })
+}
+
+// send seals a packet to the bot. Each one takes a nonce of its own.
+func (m *Media) send(sealed func(nonce uint32) []byte) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.seal == nil {
 		return
 	}
-	if m.sent >= lastNonce {
-		go m.spent()
+	if m.nonces.usedUp() {
+		m.discard("the key is used up")
 		return
 	}
-	m.buf = m.seal.close(m.buf, said, ownNonce(m.sent))
-	m.sent++
-	m.port.send(m.buf, m.at)
+	if nonce, ok := m.nonces.next(); ok {
+		m.buf = sealed(nonce)
+		m.port.send(m.buf, m.at)
+	}
 }
 
 func randomBytes(count int) []byte {

@@ -262,7 +262,7 @@ To turn it on:
 
 Everything else goes through the Space's own address on 443, which has to be `https` with a certificate the bot trusts, because Discord's libraries accept nothing else.
 
-A bot is told to send its sound to the address the Space's name resolves to.
+A bot is told to send its sound to the address that `SLIMM_API_DOMAIN` resolves to.
 Set `VOICE_BRIDGE_PUBLIC_ADDRESS` to this host's own name or IPv4 address when that is wrong: behind a CDN or a tunnel, or when the bot runs on the same network and the router does not loop traffic back.
 A bot that joins and then stays silent has almost always run into a closed port or a wrong address, and the bridge says so in its log: `a bot's sound did not arrive`.
 

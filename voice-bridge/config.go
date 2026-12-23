@@ -20,7 +20,7 @@ type Config struct {
 	Listen string
 	// SoundListen is the UDP address bots send their sound to.
 	SoundListen string
-	// PublicAddress is the name or IPv4 address bots are told, or empty to use the Space's own.
+	// PublicAddress is the name or IPv4 address bots are told, usually the Space's own.
 	PublicAddress string
 	// PublicPort is the UDP port bots are told.
 	PublicPort uint16
@@ -43,6 +43,9 @@ func configFrom(env func(string) string) (Config, error) {
 	}
 	if len(c.Secret) < shortestSecret {
 		return c, fmt.Errorf("BRIDGE_SECRET must have at least %d characters", shortestSecret)
+	}
+	if c.PublicAddress == "" {
+		return c, errors.New("BRIDGE_PUBLIC_ADDRESS must be the name or IPv4 address that bots reach this host at")
 	}
 	_, inside, err := net.SplitHostPort(c.SoundListen)
 	if err != nil {

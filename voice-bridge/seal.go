@@ -7,7 +7,6 @@ import (
 	"crypto/cipher"
 	"encoding/binary"
 	"errors"
-	"math/bits"
 
 	"golang.org/x/crypto/chacha20poly1305"
 )
@@ -146,66 +145,4 @@ type Said struct {
 	Seq     uint16
 	Time    uint32
 	Payload []byte
-}
-
-// Window remembers which nonces a bot used, so that no packet counts twice.
-//
-// Discord does not say in which byte order the counter is sent, and libraries differ, so the
-// order is the one in which the second packet follows the first.
-type Window struct {
-	packets int
-	little  bool
-	newest  uint32
-	seen    uint64
-}
-
-// closeBy is how far apart the first two counters may be for their byte order to be believed.
-const closeBy = 1024
-
-// take says whether a nonce is new, and marks it as used.
-func (w *Window) take(raw uint32) bool {
-	if w.packets == 0 {
-		w.packets, w.newest, w.seen = 1, raw, 1
-		return true
-	}
-	if w.packets == 1 {
-		if raw == w.newest {
-			return false
-		}
-		first := bits.ReverseBytes32(w.newest)
-		w.packets = 2
-		if near(bits.ReverseBytes32(raw), first) && !near(raw, w.newest) {
-			w.little, w.newest = true, first
-		}
-	}
-	if w.little {
-		raw = bits.ReverseBytes32(raw)
-	}
-	ahead := int64(int32(raw - w.newest))
-	if ahead > 0 {
-		w.seen = w.seen<<min(ahead, 64) | 1
-		w.newest = raw
-		return true
-	}
-	if -ahead >= 64 || w.seen&(1<<-ahead) != 0 {
-		return false
-	}
-	w.seen |= 1 << -ahead
-	return true
-}
-
-func near(a, b uint32) bool {
-	return a-b <= closeBy || b-a <= closeBy
-}
-
-// lastNonce is how many packets one key can seal towards a bot.
-const lastNonce = 1 << 30
-
-// ownNonce turns a count into a nonce that no bot uses.
-//
-// Both directions share one key, and a nonce used twice under it would give the key away. Bots
-// count up from a small number in either byte order, so the first or the last byte of theirs
-// stays below 128 for more than a year; here both are above it.
-func ownNonce(count uint32) uint32 {
-	return 1<<31 | count>>23<<24 | count>>7&0xffff<<8 | 1<<7 | count&0x7f
 }

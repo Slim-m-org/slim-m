@@ -83,6 +83,7 @@ func (b *Bridge) takeCall(w http.ResponseWriter, r *http.Request) {
 		call.end(ending{code: closeInvalidSession, why: "full"})
 		return
 	}
+	defer guarded(call.lose)
 	line.send(Notice{Op: "waiting"})
 	go b.join(call)
 	for {
@@ -137,15 +138,12 @@ func (b *Bridge) forget(call *Call) {
 	}
 }
 
-// address is what a bot is told to send its sound to: the operator's setting, or the host it
-// already reached the Space at.
-func (b *Bridge) address(ctx context.Context, host string) (string, error) {
-	if b.config.PublicAddress != "" {
-		host = b.config.PublicAddress
-	}
+// address is what a bot is told to send its sound to. The name is the operator's alone, so that
+// nobody else can have the bridge look one up.
+func (b *Bridge) address(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTime)
 	defer cancel()
-	found, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
+	found, err := net.DefaultResolver.LookupIP(ctx, "ip4", b.config.PublicAddress)
 	if err != nil {
 		return "", err
 	}

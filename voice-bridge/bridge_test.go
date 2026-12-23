@@ -32,7 +32,7 @@ func newRig(t *testing.T, calls int) *rig {
 		t.Fatal(err)
 	}
 	at := port.socket.LocalAddr().(*net.UDPAddr)
-	bridge := newBridge(Config{Secret: testSecret, PublicPort: uint16(at.Port), MaxCalls: calls}, port)
+	bridge := newBridge(Config{Secret: testSecret, PublicAddress: "127.0.0.1", PublicPort: uint16(at.Port), MaxCalls: calls}, port)
 	bridge.join = func(*Call) {}
 	server := httptest.NewServer(bridge.routes())
 	go port.serve()
@@ -55,7 +55,7 @@ func (r *rig) call(token string) *websocket.Conn {
 	r.t.Helper()
 	server := r.dial("/v1/call", "")
 	server.WriteJSON(map[string]any{
-		"op": "start", "user": "1", "guild": "2", "session": "s", "token": token, "host": "127.0.0.1", "speak": true,
+		"op": "start", "user": "1", "guild": "2", "session": "s", "token": token, "speak": true,
 	})
 	if op := next(r.t, server)["op"]; op != "waiting" {
 		r.t.Fatalf("the call was answered with %v", op)
@@ -156,10 +156,24 @@ func (r *rig) bot(token string) *bot {
 	return b
 }
 
-func (r *rig) media(token string) *Media {
+// isGone checks that nothing of a call is left for anybody to use.
+func (r *rig) isGone(token string, ssrc uint32) {
+	r.t.Helper()
 	r.bridge.mu.Lock()
-	call := r.bridge.calls[token]
-	r.bridge.mu.Unlock()
+	defer r.bridge.mu.Unlock()
+	if r.bridge.calls[token] != nil || r.bridge.port.find(ssrc) != nil {
+		r.t.Fatal("an ended call is still known")
+	}
+}
+
+func (r *rig) of(token string) *Call {
+	r.bridge.mu.Lock()
+	defer r.bridge.mu.Unlock()
+	return r.bridge.calls[token]
+}
+
+func (r *rig) media(token string) *Media {
+	call := r.of(token)
 	call.mu.Lock()
 	defer call.mu.Unlock()
 	return call.media
@@ -212,7 +226,7 @@ func TestStrangersGetNoAnswer(t *testing.T) {
 
 func TestAnAddressThatReadNoAnswerIsRefused(t *testing.T) {
 	r := newRig(t, 9)
-	r.call(one)
+	server := r.call(one)
 	b := r.ready(one)
 	real := uint16(b.udp.LocalAddr().(*net.UDPAddr).Port)
 	if real == b.code {
@@ -222,15 +236,17 @@ func TestAnAddressThatReadNoAnswerIsRefused(t *testing.T) {
 	if code := closedWith(t, b.Conn); code != closeInvalidSession {
 		t.Fatalf("closed with %d", code)
 	}
+	if told := next(t, server); told["op"] != "ended" || told["again"] != nil {
+		t.Fatalf("a wrong code left the call as it was: %v", told)
+	}
+	r.isGone(one, b.ssrc)
 }
 
 func TestADroppedConnectionIsResumedWithWhatWasMissed(t *testing.T) {
 	r := newRig(t, 9)
 	server := r.call(one)
 	b := r.bot(one)
-	r.bridge.mu.Lock()
-	call := r.bridge.calls[one]
-	r.bridge.mu.Unlock()
+	call := r.of(one)
 	call.tell(opSpeaking, "seen")
 	if got := next(t, b.Conn); got["seq"] != 1.0 {
 		t.Fatalf("%v", got)
@@ -266,9 +282,7 @@ func TestACallEndsWithTheServersConnection(t *testing.T) {
 	if code := closedWith(t, b.Conn); code != closeDisconnected {
 		t.Fatalf("closed with %d", code)
 	}
-	if r.bridge.port.find(b.ssrc) != nil {
-		t.Fatal("the port still knows the call")
-	}
+	r.isGone(one, b.ssrc)
 }
 
 func TestOnlyTheServerGetsIn(t *testing.T) {
@@ -286,8 +300,13 @@ func TestOnlyTheServerGetsIn(t *testing.T) {
 func TestAWrongIdentityIsRefused(t *testing.T) {
 	r := newRig(t, 9)
 	r.call(one)
+	wrong := func(field string) map[string]any {
+		message := identifyAs(one)
+		message["d"].(map[string]any)[field] = "another"
+		return message
+	}
 	for _, message := range []map[string]any{
-		identifyAs(two), {"op": 1, "d": nil}, {"op": 5, "d": nil},
+		identifyAs(two), wrong("session_id"), wrong("server_id"), {"op": 1, "d": nil}, {"op": 5, "d": nil},
 		{"op": 7, "d": map[string]any{"server_id": "2", "session_id": "s", "token": one}},
 	} {
 		socket := r.dial("/v1/voice", one)
@@ -318,12 +337,12 @@ func TestHeartbeatsAreAnsweredInTheFormTheyCome(t *testing.T) {
 }
 
 func TestSettingsAreChecked(t *testing.T) {
-	good := map[string]string{"BRIDGE_SECRET": testSecret}
+	good := map[string]string{"BRIDGE_SECRET": testSecret, "BRIDGE_PUBLIC_ADDRESS": "chat.example.org"}
 	if c, err := configFrom(func(n string) string { return good[n] }); err != nil || c.PublicPort != 50101 || c.MaxCalls != 50 {
 		t.Fatalf("%+v %v", c, err)
 	}
 	for name, value := range map[string]string{
-		"BRIDGE_SECRET": "short", "BRIDGE_PUBLIC_PORT": "70000", "BRIDGE_MAX_CALLS": "0", "BRIDGE_UDP_LISTEN": "50101",
+		"BRIDGE_SECRET": "short", "BRIDGE_PUBLIC_PORT": "70000", "BRIDGE_MAX_CALLS": "0", "BRIDGE_PUBLIC_ADDRESS": "", "BRIDGE_UDP_LISTEN": "50101",
 	} {
 		if _, err := configFrom(func(n string) string {
 			if n == name {

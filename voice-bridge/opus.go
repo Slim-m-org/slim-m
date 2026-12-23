@@ -7,6 +7,10 @@ import "bytes"
 // silence is the frame that ends a stretch of sound, on Discord and out of libopus.
 var silence = []byte{0xf8, 0xff, 0xfe}
 
+// still says that silence goes on. A listener's decoder then makes its own until the next packet,
+// where after any other frame it would count what does not come as lost.
+var still = silence[:1]
+
 // isSilent says whether a packet holds nothing to hear. libopus encodes digital silence in at
 // most three bytes, whatever the channels and the bandwidth.
 func isSilent(payload []byte) bool {

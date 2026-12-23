@@ -3,10 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"net/netip"
 	"testing"
 	"time"
+
+	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/pion/rtp"
 )
 
 const frame = 960
@@ -33,6 +37,52 @@ func TestAPauseMovesTheClockOn(t *testing.T) {
 	next, starts, _ := c.place(2*frame, frame, now.Add(10*time.Second+20*time.Millisecond))
 	if starts || next != out+frame {
 		t.Fatalf("%d after %d", next, out)
+	}
+}
+
+func TestSilenceIsFilledAndSoundGoesOnAfterIt(t *testing.T) {
+	for name, resumesAt := range map[string]uint32{"its clock stood still": 2 * frame, "its clock went on": 10 * rate, "a new clock": 1 << 31} {
+		var c Clock
+		now := time.Now()
+		c.place(0, frame, now)
+		c.place(frame, frame, now.Add(20*time.Millisecond))
+		if _, ok := c.fill(now.Add(100 * time.Millisecond)); ok {
+			t.Fatal("a frame of silence was put into the sound")
+		}
+		c.fill(now.Add(300 * time.Millisecond))
+		if _, ok := c.fill(now.Add(600 * time.Millisecond)); ok {
+			t.Fatal("silence is filled more often than it has to be")
+		}
+		last := uint32(frame)
+		for i := range 24 {
+			out, ok := c.fill(now.Add(time.Duration(i+2) * 400 * time.Millisecond))
+			if want := uint32(i+2) * 400 * rate / 1000; !ok || out <= last || out != want {
+				t.Fatalf("fill %d: %d, not %d", i, out, want)
+			}
+			last = out
+		}
+		again := now.Add(10*time.Second + 50*time.Millisecond)
+		out, starts, ok := c.place(resumesAt, frame, again)
+		if !ok || !starts || out != last+rate/20 {
+			t.Fatalf("%s: %d after %d, %v %v", name, out, last, starts, ok)
+		}
+		next, starts, ok := c.place(resumesAt+frame, frame, again.Add(20*time.Millisecond))
+		if !ok || starts || next != out+frame {
+			t.Fatalf("%s: %d after %d", name, next, out)
+		}
+	}
+}
+
+func TestABotThatNeverSpokeIsFilledToo(t *testing.T) {
+	var c Clock
+	now := time.Now()
+	first, ok := c.fill(now)
+	second, ok2 := c.fill(now.Add(400 * time.Millisecond))
+	if !ok || !ok2 || second-first != 2*rate/5 {
+		t.Fatalf("%d %d %v %v", first, second, ok, ok2)
+	}
+	if out, starts, ok := c.place(0, frame, now.Add(410*time.Millisecond)); !ok || !starts || out != second+frame {
+		t.Fatalf("%d after %d", out, second)
 	}
 }
 
@@ -105,6 +155,29 @@ func TestHowLongAPacketPlays(t *testing.T) {
 	} {
 		if got := samples(one.payload); got != one.want {
 			t.Errorf("%x plays %d, not %d", one.payload, got, one.want)
+		}
+	}
+}
+
+// frames is a call that keeps what a bot sent there.
+type frames []*rtp.Packet
+
+func (f *frames) WriteRTP(packet *rtp.Packet, _ *lksdk.SampleWriteOptions) error {
+	*f = append(*f, packet)
+	return nil
+}
+
+func TestSilenceIsSaidOnceAndThenOnlyGoesOn(t *testing.T) {
+	var sent frames
+	mouth := Mouth{track: &sent}
+	word := []byte{0xfc, 1, 2, 3}
+	for i, payload := range [][]byte{word, silence, silence, silence, word, silence} {
+		mouth.say(Heard{Seq: uint16(i), Time: uint32(i) * frame, Payload: payload})
+	}
+	mouth.fill(time.Now().Add(time.Second))
+	for i, want := range [][]byte{word, silence, still, still, word, silence, still} {
+		if !bytes.Equal(sent[i].Payload, want) || samples(want) != frame {
+			t.Errorf("frame %d is %x, not %x", i, sent[i].Payload, want)
 		}
 	}
 }

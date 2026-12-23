@@ -3,200 +3,167 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"sync"
 	"time"
-
-	"github.com/livekit/protocol/livekit"
-	"github.com/livekit/protocol/logger"
-	lksdk "github.com/livekit/server-sdk-go/v2"
-	"github.com/pion/webrtc/v4"
 )
 
-const (
-	connectTime = 10 * time.Second
-	// lookAgain is how often the room is compared with what it should be. LiveKit's SDK reports
-	// no change of permissions, so those are only seen by looking.
-	lookAgain = 500 * time.Millisecond
-)
+// lookAgain is how often the room is compared with what it should be. LiveKit's SDK reports no
+// change of permissions, so those are only seen by looking.
+const lookAgain = 500 * time.Millisecond
 
-var opus = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: rate, Channels: 2}
+// lookForSilence is how soon it shows that a bot stopped sending.
+const lookForSilence = 100 * time.Millisecond
 
-// Room is the call's place in LiveKit. One goroutine makes it what the rights say.
+// Room is the call's place in LiveKit. It makes the bot's sound and what the bot hears what the
+// rights say, each in a goroutine of its own, because LiveKit may take its time over either.
 type Room struct {
 	call *Call
-	look chan struct{}
+	hall hall
+	// The two looks wake those goroutines.
+	lookSound  chan struct{}
+	lookPeople chan struct{}
 
 	mu    sync.Mutex
 	speak bool
-	hear  bool
-	sound *lksdk.LocalTrackPublication
+	voice voice
 
-	// asked holds the tracks that were subscribed to; only the room's goroutine uses it.
+	// asked holds the tracks that were subscribed to; only the goroutine for people uses it.
 	asked map[string]bool
 }
 
-func newRoom(call *Call, speak, hear bool) *Room {
-	return &Room{call: call, look: make(chan struct{}, 1), speak: speak, hear: hear, asked: map[string]bool{}}
+func newRoom(call *Call, speak bool) *Room {
+	return &Room{
+		call: call, lookSound: make(chan struct{}, 1), lookPeople: make(chan struct{}, 1),
+		speak: speak, asked: map[string]bool{},
+	}
 }
 
-// rights sets what the bot may do. Losing the right to speak counts from this moment on.
+// rights sets what the bot may do. Losing a right counts from this moment on, however long
+// LiveKit takes to follow.
 func (r *Room) rights(speak, hear bool) {
+	r.call.ears.allow(hear)
 	r.mu.Lock()
-	r.speak, r.hear = speak, hear
-	r.mu.Unlock()
+	r.speak = speak
 	if !speak {
 		r.call.mouth.into(nil)
 	}
+	r.mu.Unlock()
 	r.again()
 }
 
 func (r *Room) again() {
-	select {
-	case r.look <- struct{}{}:
-	default:
+	for _, look := range []chan struct{}{r.lookSound, r.lookPeople} {
+		select {
+		case look <- struct{}{}:
+		default:
+		}
 	}
 }
 
 func (r *Room) run() {
+	defer guarded(r.call.lose)
 	started := time.Now()
-	room := lksdk.NewRoom(r.callbacks())
-	err := room.JoinWithContextAndToken(r.call.ctx, r.call.start.LiveKitURL, r.call.start.LiveKitToken,
-		lksdk.WithAutoSubscribe(false), lksdk.WithConnectTimeout(connectTime),
-		lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
+	hall, err := enter(r)
 	if err != nil {
 		slog.Warn("a bot could not join a call", "bot", r.call.start.User, "error", err)
 		r.call.lose("LiveKit refused")
 		return
 	}
-	defer room.Disconnect()
 	slog.Info("a bot joined a call", "bot", r.call.start.User, "took", time.Since(started).Round(time.Millisecond))
+	r.attend(hall)
+}
+
+// attend stays in a call until it ends, and leaves it then without waiting for anything else.
+func (r *Room) attend(hall hall) {
+	r.hall = hall
+	context.AfterFunc(r.call.ctx, hall.leave)
 	r.call.server.send(Notice{Op: "joined"})
-	ticker := time.NewTicker(lookAgain)
+	go r.keep(r.lookSound, lookAgain, r.settleSound)
+	go r.keep(nil, lookForSilence, func() { r.call.mouth.fill(time.Now()) })
+	r.keep(r.lookPeople, lookAgain, r.settlePeople)
+}
+
+func (r *Room) keep(look chan struct{}, every time.Duration, settle func()) {
+	defer guarded(r.call.lose)
+	ticker := time.NewTicker(every)
 	defer ticker.Stop()
-	for {
-		r.settleSound(room)
-		r.settlePeople(room)
+	for r.call.ctx.Err() == nil {
+		settle()
 		select {
 		case <-r.call.ctx.Done():
-			return
-		case <-r.look:
+		case <-look:
 		case <-ticker.C:
 		}
 	}
 }
 
-func (r *Room) callbacks() *lksdk.RoomCallback {
-	callback := lksdk.NewRoomCallback()
-	callback.OnDisconnectedWithReason = func(reason lksdk.DisconnectionReason) {
-		meant := reason == lksdk.ParticipantRemoved || reason == lksdk.DuplicateIdentity || reason == lksdk.RoomClosed
-		r.call.end(ending{code: closeDisconnected, why: string(reason), again: !meant})
-	}
-	callback.OnParticipantConnected = func(*lksdk.RemoteParticipant) { r.again() }
-	callback.OnParticipantDisconnected = func(*lksdk.RemoteParticipant) { r.again() }
-	callback.OnTrackPublished = func(*lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant) { r.again() }
-	callback.OnLocalTrackUnpublished = func(gone *lksdk.LocalTrackPublication, _ *lksdk.LocalParticipant) {
-		r.mu.Lock()
-		if r.sound == gone {
-			r.sound = nil
-			r.call.mouth.into(nil)
-		}
-		r.mu.Unlock()
-		r.again()
-	}
-	callback.OnTrackSubscribed = func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, from *lksdk.RemoteParticipant) {
-		go r.call.ears.listen(track, levelExtension(pub.Receiver()), from.Identity())
-	}
-	return callback
-}
-
-func (r *Room) mayPublish(room *lksdk.Room) bool {
+func (r *Room) settleSound() {
 	r.mu.Lock()
-	speak := r.speak
+	speak, voice := r.speak, r.voice
 	r.mu.Unlock()
-	grant := room.LocalParticipant.Permissions()
-	if !speak || !grant.GetCanPublish() {
-		return false
-	}
-	sources := grant.GetCanPublishSources()
-	for _, one := range sources {
-		if one == livekit.TrackSource_MICROPHONE {
-			return true
-		}
-	}
-	return len(sources) == 0
-}
-
-func (r *Room) settleSound(room *lksdk.Room) {
-	may := r.mayPublish(room)
-	r.mu.Lock()
-	sound := r.sound
-	r.mu.Unlock()
+	may := speak && r.hall.mayPublish()
 	switch {
-	case may && sound == nil:
-		r.publish(room)
-	case !may && sound != nil:
-		r.call.mouth.into(nil)
-		room.LocalParticipant.UnpublishTrack(sound.SID())
+	case may && voice == nil:
+		published, err := r.hall.publish()
+		if err != nil {
+			slog.Warn("a bot's sound could not be published", "bot", r.call.start.User, "error", err)
+			return
+		}
+		r.give(published)
+	case may:
+		// A right that went and came back at once left the voice published and unused.
+		r.give(voice)
+	case voice != nil:
+		r.unpublished(func(one any) bool { return one == voice })
+		voice.unpublish()
 	}
 }
 
-func (r *Room) publish(room *lksdk.Room) {
-	track, err := lksdk.NewLocalTrack(opus)
-	if err != nil {
-		slog.Error("no track for a bot's sound", "error", err)
-		return
-	}
-	pub, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
-		Name: "microphone", Source: livekit.TrackSource_MICROPHONE, Stereo: true, DisableDTX: true,
-	})
-	if err != nil {
-		slog.Warn("a bot's sound could not be published", "bot", r.call.start.User, "error", err)
-		return
-	}
+// give lets the bot speak through a voice, unless the right went meanwhile.
+func (r *Room) give(voice voice) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sound = pub
-	// The right may have gone while LiveKit was asked.
+	r.voice = voice
 	if r.speak {
-		r.call.mouth.into(track)
+		r.call.mouth.into(voice)
 	}
 }
 
-func (r *Room) settlePeople(room *lksdk.Room) {
+// unpublished forgets the bot's voice if it is the one that went.
+func (r *Room) unpublished(went func(any) bool) {
 	r.mu.Lock()
-	hear := r.hear
+	if r.voice != nil && went(r.voice) {
+		r.voice = nil
+		r.call.mouth.into(nil)
+	}
 	r.mu.Unlock()
+	r.again()
+}
+
+func (r *Room) settlePeople() {
 	here := map[string]bool{}
 	tracks := map[string]bool{}
-	for _, someone := range room.GetRemoteParticipants() {
-		who := someone.Identity()
-		if !isPerson(who) {
+	for _, someone := range r.hall.guests() {
+		if !isPerson(someone.identity) {
 			continue
 		}
-		here[who] = true
-		r.call.ears.meet(who)
-		for _, one := range someone.TrackPublications() {
-			pub, ok := one.(*lksdk.RemoteTrackPublication)
-			if !ok || pub.Kind() != lksdk.TrackKindAudio || pub.Source() != livekit.TrackSource_MICROPHONE {
-				continue
-			}
-			sid := pub.SID()
-			tracks[sid] = true
-			listen := hear && r.call.ears.knows(who)
-			if listen && !r.asked[sid] && len(r.asked) >= mostHeard {
+		here[someone.identity] = true
+		r.call.ears.meet(someone.identity)
+		for _, mic := range someone.mics {
+			tracks[mic.sid] = true
+			listen := r.call.ears.wishes(someone.identity)
+			if listen && !r.asked[mic.sid] && len(r.asked) >= mostHeard {
 				listen = false
 			}
-			if listen == r.asked[sid] {
-				continue
-			}
-			if pub.SetSubscribed(listen) != nil {
+			if listen == r.asked[mic.sid] || mic.listen(listen) != nil {
 				continue
 			}
 			if listen {
-				r.asked[sid] = true
+				r.asked[mic.sid] = true
 			} else {
-				delete(r.asked, sid)
+				delete(r.asked, mic.sid)
 			}
 		}
 	}

@@ -117,7 +117,6 @@ type Order struct {
 	Token        string `json:"token"`
 	LiveKitURL   string `json:"livekit_url"`
 	LiveKitToken string `json:"livekit_token"`
-	Host         string `json:"host"`
 
 	// With "start" and "rights".
 	Speak bool `json:"speak"`
