@@ -2,19 +2,18 @@
 //! Everything a message has beside its text, written for a whole page with one
 //! statement per table: hundreds of small ones took longer than the messages themselves.
 
-use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::query_builder::Separated;
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
 use super::pages::{PlacedMessage, Target};
-use super::to_column;
+use super::{forwards, to_column};
 
 type Row<'a> = Separated<'a, Sqlite, &'static str>;
 
 /// Keeps the number of bound values far under what SQLite takes.
 const ROWS_AT_ONCE: usize = 500;
 
-async fn insert<T: Sync>(
+pub(super) async fn insert<T: Sync>(
     conn: &mut SqliteConnection,
     (head, tail): (&'static str, &'static str),
     rows: &[T],
@@ -38,7 +37,7 @@ pub(super) async fn insert_parts(
     insert_reactions(conn, messages).await?;
     insert_cards(conn, messages).await?;
     insert_polls(conn, target, messages).await?;
-    insert_forwards(conn, target, messages).await?;
+    forwards::insert(conn, target, messages).await?;
     insert_files(conn, to_column(target.channel), messages).await
 }
 
@@ -205,27 +204,6 @@ pub(super) async fn insert_votes(
     let head = "INSERT INTO imported_poll_votes (message_id, position, count) ";
     insert(conn, (head, ""), &votes, |row, (id, position, votes)| {
         row.push_bind(*id).push_bind(*position).push_bind(*votes);
-    })
-    .await
-}
-
-async fn insert_forwards(
-    conn: &mut SqliteConnection,
-    target: &Target<'_>,
-    messages: &[&PlacedMessage],
-) -> anyhow::Result<()> {
-    let rows: Vec<_> = messages
-        .iter()
-        .filter_map(|m| Some((m.id, m.forward.as_ref()?)))
-        .collect();
-    let named = |id: Snowflake, kind| id.imported_uuid(kind, target.key);
-    let head = "INSERT INTO message_forwards (message_id, origin_message_id, origin_channel_id, origin_created_at, origin_content) ";
-    insert(conn, (head, ""), &rows, |row, (id, forward)| {
-        row.push_bind(*id)
-            .push_bind(named(forward.message, Kind::Message))
-            .push_bind(named(forward.channel, Kind::Channel))
-            .push_bind(forward.written_ms)
-            .push_bind(&forward.content);
     })
     .await
 }

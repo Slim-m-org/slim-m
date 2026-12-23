@@ -15,7 +15,7 @@ use super::jobs::{Note, write_notes};
 use super::numbers::settle_numbers;
 use super::parts::insert_parts;
 use super::people::save_person;
-use super::{PersonRow, SEQ_STEP, to_column};
+use super::{PersonRow, SEQ_STEP, forwards, to_column};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Store, now_ms};
 
@@ -226,6 +226,7 @@ pub(super) async fn insert_messages(
         }
     }
     link_replies(conn, target, &kept).await?;
+    forwards::link(conn, &kept).await?;
     Ok(added.len())
 }
 

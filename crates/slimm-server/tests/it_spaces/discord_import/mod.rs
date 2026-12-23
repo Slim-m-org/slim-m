@@ -9,6 +9,7 @@ mod claims;
 mod empty;
 mod erase;
 mod files;
+mod forwards;
 mod gone;
 mod live;
 mod owner;

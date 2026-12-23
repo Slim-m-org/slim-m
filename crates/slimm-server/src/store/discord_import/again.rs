@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::blocks::blocked_among;
 use super::pages::{PlacedMessage, Target, attach_thread, link_replies};
 use super::parts::insert_parts;
-use super::{from_column, to_column};
+use super::{forwards, from_column, to_column};
 use crate::ids::{ChannelId, UserId};
 use crate::store::{Store, now_ms};
 
@@ -135,6 +135,7 @@ impl Store {
         let back: Vec<&PlacedMessage> = back.iter().collect();
         insert_parts(&mut tx, &target, &back).await?;
         link_replies(&mut tx, &target, &back).await?;
+        forwards::link(&mut tx, &back).await?;
         tx.commit().await?;
         Ok(back.len())
     }

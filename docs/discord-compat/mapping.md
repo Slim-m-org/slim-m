@@ -183,7 +183,7 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | Reactions with an emoji of another server, super reactions | aside | |
 | `pinned` | here | In the order of the pins. |
 | `message_reference` of a reply | here | A reply to a deleted message says so. |
-| `message_reference` of a forward, `message_snapshots` | here | Text, files and cards. |
+| `message_reference` of a forward, `message_snapshots` | here | Text, files and cards. It leads to the original once that is copied from the channel Discord names; until then, and when the id is in use by another message here, it leads nowhere. Discord's numbers of the original and its channel are kept beside it. |
 | `thread` | here | |
 | `poll` | here | Question, answers, the number of votes, whether it takes several, and the end. An emoji of an answer stands before its text. |
 | Custom emoji in a poll | aside | |

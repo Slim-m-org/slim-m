@@ -31,6 +31,7 @@ async fn here(side: &Side) -> HashMap<Uuid, sqlx::sqlite::SqliteRow> {
                 (SELECT COUNT(*) FROM poll_options WHERE message_id = m.id) AS options,
                 (SELECT COALESCE(SUM(count), 0) FROM imported_poll_votes WHERE message_id = m.id) AS votes,
                 (SELECT origin_content FROM message_forwards WHERE message_id = m.id) AS forward,
+                (SELECT origin_message_id FROM message_forwards WHERE message_id = m.id) AS forward_of,
                 (SELECT username FROM webhook_message_usernames WHERE message_id = m.id) AS shown_as,
                 (SELECT p.address FROM webhook_message_pictures w JOIN discord_post_pictures p ON p.name = w.url
                   WHERE w.message_id = m.id) AS shown_with,
@@ -87,6 +88,7 @@ async fn every_part_of_every_message_is_here() {
         "reactions",
         "poll",
         "forward",
+        "forward from elsewhere",
         "webhook",
         "webhook picture",
         "reply",
@@ -214,7 +216,19 @@ fn compare(
             "{}",
             about()
         );
-        has("forward");
+        let from = &there["message_reference"];
+        let of = number(&from["message_id"]).unwrap();
+        let is_here = from["channel_id"] == there["channel_id"] && alive.contains(&of);
+        let original = match is_here {
+            true => Snowflake(of).imported_uuid(Kind::Message, key),
+            false => Uuid::nil(),
+        };
+        assert_eq!(row.get::<Uuid, _>("forward_of"), original, "{}", about());
+        has(if is_here {
+            "forward"
+        } else {
+            "forward from elsewhere"
+        });
     }
     if there["webhook_id"].is_string() && there["webhook_id"] == there["author"]["id"] {
         assert_eq!(
