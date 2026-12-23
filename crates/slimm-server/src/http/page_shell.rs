@@ -74,7 +74,10 @@ a.btn:focus-visible,button.btn:focus-visible{outline:2px solid var(--accent);out
 .code{margin:12px 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px;\
 font:600 15px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\
 overflow-wrap:anywhere;user-select:all}\
-[hidden]{display:none!important}.foot{margin-top:20px}.foot a{color:var(--muted)}";
+[hidden]{display:none!important}.foot{margin-top:20px}.foot a{color:var(--muted)}\
+.note{margin-top:8px}.note a{display:inline-block;padding:2px 4px;color:var(--muted)}\
+.on-touch{display:none}\
+@media(any-pointer:coarse){.on-mouse{display:none}.on-touch{display:block}}";
 
 pub(super) fn shell(title: &str, inner: &str, script: &str) -> String {
     format!(
@@ -86,8 +89,11 @@ pub(super) fn shell(title: &str, inner: &str, script: &str) -> String {
     )
 }
 
-/// Reveals "Open in browser" only when this deployment serves the web client.
+/// Reveals "Open in browser", and swaps the `web-yes` text in for `web-no`, only when
+/// this deployment serves the web client.
 pub(super) const WEB_PROBE: &str = "<script>fetch('/app/version.json',{cache:'no-store'})\
 .then(function(r){return r.ok?r.json():null})\
-.then(function(j){if(j&&typeof j.build==='string')document.getElementById('web').hidden=false})\
+.then(function(j){if(!j||typeof j.build!=='string')return;\
+document.getElementById('web').hidden=false;\
+document.querySelectorAll('.web-yes,.web-no').forEach(function(e){e.hidden=!e.hidden})})\
 .catch(function(){})</script>";

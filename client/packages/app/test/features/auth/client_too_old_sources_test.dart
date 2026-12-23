@@ -159,6 +159,9 @@ class _FixedMe extends EffectiveMe {
   );
 }
 
+// The test host is Linux and no server was chosen.
+final _download = '${downloadUrl(Uri.parse('http://localhost:8080'))}';
+
 void main() {
   group('install sources', () {
     testWidgets('play: runs the play update, not the release page', (
@@ -242,7 +245,7 @@ void main() {
       expect(launched, isEmpty);
     });
 
-    testWidgets('sideload with no apk in the release: opens the release page', (
+    testWidgets('sideload with no apk in the release: opens the download', (
       tester,
     ) async {
       final launched = _mockLauncher(tester);
@@ -257,7 +260,7 @@ void main() {
       await tester.tap(find.text('Update now'));
       await tester.pump();
       await tester.pump();
-      expect(launched, [releasesUrl]);
+      expect(launched, [_download]);
     });
 
     testWidgets('desktop self-updater: installs in place, then restarts', (
@@ -281,14 +284,14 @@ void main() {
       expect(launched, isEmpty);
     });
 
-    testWidgets('a tarball that cannot replace itself keeps the release page', (
+    testWidgets('a tarball that cannot replace itself keeps the download', (
       tester,
     ) async {
       final launched = _mockLauncher(tester);
       await _pump(tester, format: InstallFormat.tarball);
-      await tester.tap(find.text('Open the release'));
+      await tester.tap(find.text('Download the update'));
       await tester.pump();
-      expect(launched, [releasesUrl]);
+      expect(launched, [_download]);
     });
 
     testWidgets('app store iphone: opens the store, not testflight', (

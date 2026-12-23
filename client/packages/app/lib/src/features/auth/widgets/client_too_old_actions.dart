@@ -11,8 +11,18 @@ import '../../../desktop/startup_screen.dart' show updateActionHint;
 import '../../accounts/providers/account_host.dart';
 import '../../accounts/widgets/sign_out_confirm.dart';
 
-/// Where a build that cannot self-update sends someone instead.
-const releasesUrl = 'https://github.com/Slim-m-org/slim-m/releases';
+/// Where a build that cannot self-update sends someone instead: the server's
+/// own route, which hands out this system's file where a release list cannot.
+Uri downloadUrl(Uri server) {
+  final system = isWindowsHost
+      ? 'windows'
+      : isMacOSHost
+      ? 'macos'
+      : isAndroidHost
+      ? 'android'
+      : 'linux';
+  return server.resolve('/get/$system');
+}
 
 const playListingUrl = 'market://details?id=top.npcserver.slimm';
 const playListingWebUrl =
@@ -65,6 +75,7 @@ String tooOldHint(TooOldAction action, InstallFormat format) =>
       TooOldAction.appStore => 'Update slim-m in the App Store.',
       TooOldAction.apk ||
       TooOldAction.selfUpdate => 'Download and install the new version here.',
+      TooOldAction.release => 'Download the new version, then install it.',
       _ => updateActionHint(format),
     };
 
