@@ -16,6 +16,10 @@ pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_LABEL_CHARS: usize = 80;
 pub const MAX_SMALL_TEXT_CHARS: usize = 100;
 pub const MAX_TEXT_CHARS: usize = 4000;
+/// Typed in all fields of a form together.
+pub const MAX_TYPED_CHARS: usize = 40_000;
+/// People, roles, channels and files chosen in a form together, as each is looked up.
+pub const MAX_CHOSEN_IDS: usize = 250;
 
 /// Text between the fields, which nobody answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +39,22 @@ pub struct Form {
     pub fields: Vec<FormField>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<FormText>,
+}
+
+impl Form {
+    /// Holds what is filled in from the start to the bounds of an answer, as it is sent like that
+    /// where nobody touches it.
+    pub(crate) fn fits_together(&self) -> Result<(), &'static str> {
+        let filled_in = self.fields.iter().filter_map(|field| field.value.as_ref());
+        if filled_in.map(|text| text.chars().count()).sum::<usize>() > MAX_TYPED_CHARS {
+            return Err("a form's prefilled values must be at most 40000 characters together");
+        }
+        let chosen = self.fields.iter().map(|field| field.default_values.len());
+        if chosen.sum::<usize>() > MAX_CHOSEN_IDS {
+            return Err("a form's default_values must be at most 250 together");
+        }
+        Ok(())
+    }
 }
 
 fn visible_text(
@@ -93,7 +113,7 @@ pub fn validate(form: &mut Form, hidden: fn(char) -> bool) -> Result<(), &'stati
             return Err("field custom_id must be unique within a form");
         }
     }
-    Ok(())
+    form.fits_together()
 }
 
 #[cfg(test)]
@@ -137,6 +157,16 @@ mod tests {
         assert!(refused(|f| f.fields[0].max_length = MAX_FIELD_CHARS + 1));
         assert!(refused(|f| f.fields[0].min_length = 11), "over max_length");
         assert!(refused(|f| f.fields[0].value = Some("x".repeat(11))));
+        let full = |fields: usize| {
+            let mut form = form();
+            form.fields = (0..fields).map(|n| text(&format!("f{n}"))).collect();
+            for field in &mut form.fields {
+                field.max_length = MAX_FIELD_CHARS;
+                field.value = Some("x".repeat(MAX_FIELD_CHARS));
+            }
+            validate(&mut form, invisible)
+        };
+        assert_eq!((full(10).is_ok(), full(11).is_ok()), (true, false));
         assert!(refused(|f| f.title = "t\u{202E}".into()));
         assert!(refused(|f| {
             f.fields = (0..=MAX_PIECES).map(|n| text(&format!("f{n}"))).collect();

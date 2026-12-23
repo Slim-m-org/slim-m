@@ -22103,7 +22103,8 @@ components:
           type: array
           description: >-
             At least one field, each `custom_id` unique within the form, and at
-            most 40 fields and `texts` together.
+            most 40 fields and `texts` together. All `value`s together have at
+            most 40000 characters, and all `default_values` at most 250 ids.
           items:
             $ref: "#/components/schemas/BotFormField"
         texts:
@@ -22249,7 +22250,8 @@ components:
           type: object
           description: >-
             Answers by field `custom_id`. A required field must be non-empty
-            and no key may be a field the form lacks.
+            and no key may be a field the form lacks. At most 40000 characters
+            in all fields together.
           additionalProperties:
             type: string
         choices:
@@ -22261,7 +22263,9 @@ components:
             ticked `checkbox` and `[]` for one that is not. A field that is
             missing here keeps what the bot chose from the start. Something
             the member cannot see is refused like something that does not
-            exist. The bot may fetch the files for 15 minutes.
+            exist. The bot may fetch the files for 15 minutes. At most 250
+            people, roles, channels and files in all fields together, and 50
+            files among them.
           additionalProperties:
             type: array
             items:

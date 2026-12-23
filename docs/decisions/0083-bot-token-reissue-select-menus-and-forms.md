@@ -43,6 +43,7 @@ Only the member the form was opened for may submit it, and only while the press 
 
 A field has a `kind`: `select`, `radio`, `checkboxes`, `checkbox`, `people`, `roles`, `people_and_roles`, `channels` or `files` beside the text it was before.
 A form holds up to 40 fields and texts between them, as Discord's does, and a text field up to 4000 characters.
+All answers together are bounded too: 40000 typed characters, 250 chosen people, roles, channels and files, 50 of them files, and 256 KiB for the request.
 What was chosen travels in `choices`, beside the texts in `fields`, so an older app and an older bot library read what they always read.
 
 An app older than this draws a text field for each field.

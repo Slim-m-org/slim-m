@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{FieldKind, Form, FormField};
+use super::{FieldKind, Form, FormField, MAX_CHOSEN_IDS, MAX_TYPED_CHARS};
 
 /// Said to an app that sends a text for a field that is no text.
 pub const UPDATE_THE_APP: &str = "this form has a field your app cannot show, so update the app";
@@ -33,11 +33,16 @@ impl Form {
         hidden: fn(char) -> bool,
     ) -> Result<Answers, &'static str> {
         let mut answers = Answers::default();
+        let (mut typed, mut ids) = (0, 0);
         for field in &self.fields {
             let id = &field.custom_id;
             let text = given.fields.remove(id).unwrap_or_default();
             if field.kind.is_text() {
                 let text = field.check_text(&text, hidden)?;
+                typed += text.chars().count();
+                if typed > MAX_TYPED_CHARS {
+                    return Err("a form takes at most 40000 characters in all its fields together");
+                }
                 answers.fields.insert(id.clone(), text);
                 continue;
             }
@@ -48,6 +53,14 @@ impl Form {
             let chosen = given.choices.remove(id);
             let chosen = chosen.unwrap_or_else(|| field.chosen_at_first());
             let chosen = field.check_choice(chosen)?;
+            ids += if field.kind.is_looked_up() {
+                chosen.len()
+            } else {
+                0
+            };
+            if ids > MAX_CHOSEN_IDS {
+                return Err("a form takes at most 250 people, roles, channels and files together");
+            }
             answers.choices.insert(id.clone(), chosen);
         }
         if !given.fields.is_empty() || !given.choices.is_empty() {
@@ -220,6 +233,33 @@ mod tests {
         let given = of(given).unwrap();
         let expected = json!({"one": ["c"], "two": [], "box": [], "who": [id]});
         assert_eq!(given["choices"], expected);
+    }
+
+    #[test]
+    fn all_answers_together_are_bounded() {
+        let many = |fields: usize, rest: Value| {
+            let field = |n: usize| {
+                let mut field = json!({"custom_id": format!("f{n}"), "label": "L"});
+                let rest = rest.as_object().unwrap().clone();
+                field.as_object_mut().unwrap().extend(rest);
+                field
+            };
+            form((0..fields).map(field).collect())
+        };
+        let all = |fields: usize, answer: Value| -> Value {
+            (0..fields)
+                .map(|n| (format!("f{n}"), answer.clone()))
+                .collect()
+        };
+        let texts = many(11, json!({"max_length": 4000, "required": false}));
+        let long = json!("x".repeat(4000));
+        assert!(check(&texts, json!({"fields": all(10, long.clone())})).is_ok());
+        assert!(check(&texts, json!({"fields": all(11, long)})).is_err());
+        let people = json!({"kind": "people", "max_values": 25, "required": false});
+        let people = many(11, people);
+        let ids: Vec<_> = (0..25).map(|_| uuid::Uuid::now_v7()).collect();
+        assert!(check(&people, json!({"choices": all(10, json!(ids))})).is_ok());
+        assert!(check(&people, json!({"choices": all(11, json!(ids))})).is_err());
     }
 
     #[test]

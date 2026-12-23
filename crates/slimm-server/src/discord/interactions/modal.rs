@@ -91,14 +91,19 @@ pub(crate) fn form(modal: &Modal) -> Result<Form, FieldErrors> {
         let said = "Must be between 1 and 40 in length.";
         wrong.add("components", "BASE_TYPE_BAD_LENGTH", said);
     }
-    wrong.done()?;
-    Ok(Form {
+    let form = Form {
         custom_id: modal.custom_id.clone(),
         title: cut_line(&modal.title, TITLE_MAX),
         submit_label: None,
         fields,
         texts,
-    })
+    };
+    // Before anything in it is looked up.
+    if let Err(said) = form.fits_together() {
+        wrong.add("components", "BASE_TYPE_BAD_LENGTH", said);
+    }
+    wrong.done()?;
+    Ok(form)
 }
 
 /// `around` is the row or label that holds the input, and `outside` its place; a label brings the
@@ -206,6 +211,21 @@ mod tests {
     fn one(component: Value) -> Result<FormField, Value> {
         let form = made(json!([{"type": 18, "label": "L", "component": component}]));
         form.map(|mut form| form.fields.remove(0))
+    }
+
+    #[test]
+    fn what_is_chosen_from_the_start_is_bounded_in_all() {
+        let user = |n: usize| json!({"id": (1000 + n).to_string(), "type": "user"});
+        let chosen: Vec<_> = (0..25).map(user).collect();
+        let menus = |count: usize| {
+            let menu = |n: usize| {
+                let menu = json!({"type": 5, "custom_id": format!("m{n}"), "max_values": 25,
+                    "default_values": chosen});
+                json!({"type": 18, "label": "L", "component": menu})
+            };
+            made((0..count).map(menu).collect())
+        };
+        assert_eq!((menus(10).is_ok(), menus(11).is_ok()), (true, false));
     }
 
     #[test]

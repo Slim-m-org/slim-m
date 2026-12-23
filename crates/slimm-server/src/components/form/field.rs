@@ -55,6 +55,11 @@ impl FieldKind {
             Self::People | Self::Roles | Self::PeopleAndRoles | Self::Channels
         )
     }
+
+    /// Whether each choice costs the server a look at the database.
+    pub(super) fn is_looked_up(self) -> bool {
+        self.is_of_ids() || self == Self::Files
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
