@@ -89,8 +89,8 @@ Future<void> _pump(
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
+          data: MediaQueryData.fromView(
+            View.of(context),
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
