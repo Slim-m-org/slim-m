@@ -105,6 +105,9 @@ pub(super) struct Version {
     /// Whether the server has canvas channels: the `canvas` kind, `canvas_enabled` and `voice_enabled` on a channel,
     /// `discard_canvas` on its update, and a `canvas_off` refusal on a closed board. A client reads its absence as an older server.
     canvas_channels: bool,
+    /// The most options a poll may have. A client that finds it may also offer several votes;
+    /// without it a poll has four options at most and one vote each.
+    poll_max_options: usize,
     /// The largest single attachment upload the server accepts, in bytes, so a
     /// client can refuse an oversize pick before sending any of it.
     max_attachment_bytes: u64,
@@ -230,6 +233,7 @@ pub(super) async fn version(
         canvas_frames: true,
         canvas_note_style: true,
         canvas_channels: true,
+        poll_max_options: crate::store::MAX_OPTIONS,
         max_attachment_bytes: super::attachments::effective_attachment_max(&state).await?,
         min_client_version: min_client_version(),
         capabilities: capabilities(state).await,

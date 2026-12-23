@@ -52,6 +52,7 @@ impl Store {
             "DELETE FROM message_components WHERE message_id = ?",
             "DELETE FROM imported_message_extras WHERE message_id = ?",
             "DELETE FROM webhook_message_usernames WHERE message_id = ?",
+            "DELETE FROM webhook_message_pictures WHERE message_id = ?",
             "DELETE FROM message_link_preview_suppressions WHERE message_id = ?",
         ] {
             sqlx::query(sql).bind(message.id).execute(&mut *tx).await?;

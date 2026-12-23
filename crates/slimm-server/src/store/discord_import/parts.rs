@@ -47,10 +47,14 @@ pub(super) async fn insert_texts(
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
     type Text = fn(&PlacedMessage) -> Option<&String>;
-    let tables: [(&'static str, Text); 3] = [
+    let tables: [(&'static str, Text); 4] = [
         (
             "INSERT INTO webhook_message_usernames (message_id, username) ",
             |m| m.shown_as.as_ref(),
+        ),
+        (
+            "INSERT INTO webhook_message_pictures (message_id, url) ",
+            |m| m.shown_with.as_ref(),
         ),
         (
             "INSERT INTO message_components (message_id, components) ",
@@ -158,13 +162,15 @@ async fn insert_polls(
         .iter()
         .filter_map(|m| Some((*m, m.poll.as_ref()?)))
         .collect();
-    let head = "INSERT INTO polls (message_id, channel_id, question, close_at, created_at) ";
+    let head =
+        "INSERT INTO polls (message_id, channel_id, question, close_at, created_at, multiple) ";
     insert(conn, (head, ""), &polls, |row, (message, poll)| {
         row.push_bind(message.id)
             .push_bind(target.channel_id)
             .push_bind(&poll.question)
             .push_bind(poll.closes_ms)
-            .push_bind(message.created_at);
+            .push_bind(message.created_at)
+            .push_bind(poll.multiple);
     })
     .await?;
     let options: Vec<_> = polls

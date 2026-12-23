@@ -249,6 +249,7 @@ mod watch_session;
 pub(crate) mod web_app_messages;
 mod web_apps;
 pub mod web_relay;
+pub(crate) mod webhook_pictures;
 mod webhooks;
 mod webhooks_admin;
 mod welcome;

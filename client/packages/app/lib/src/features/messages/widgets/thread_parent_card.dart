@@ -27,11 +27,13 @@ import '../../members/providers/member_presence.dart';
 import '../../members/providers/mention_names.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../routing/breakpoints.dart';
+import '../providers/posted_as.dart';
 import '../providers/author_is_bot.dart';
 import '../providers/message_extras.dart';
 import '../providers/repost_blocks.dart';
 import '../providers/repost_checker.dart';
 import 'attachment_view.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'bounded_fade_box.dart';
 import 'message_inline.dart' show rewriteMentions;
@@ -39,7 +41,6 @@ import 'message_jump.dart';
 import 'message_row_identity.dart';
 import 'message_text.dart';
 import '../../members/widgets/role_color.dart';
-import '../../members/widgets/user_avatar.dart';
 
 /// How much of the parent's own text is shown before it is cut off.
 const int _snippetMaxRunes = 600;
@@ -131,10 +132,16 @@ class ThreadParentCard extends ConsumerWidget {
           (m) => authorResolution(m, parent.parentAuthorId ?? ''),
         ),
       );
-      final name = authorLabelResolved(
+      final posted = ref.watch(
+        messageExtrasProvider.select(
+          (extras) => extras[parent.parentMessageId]?.posted ?? postedAsNobody,
+        ),
+      );
+      final author = shownAuthor(
         authorId: parent.parentAuthorId,
         cachedDisplayName: parent.parentAuthorDisplayName,
         resolution: resolution,
+        posted: posted,
       );
       final content = parent.parentContent ?? '';
       final hasText = plainPreview(content).isNotEmpty;
@@ -153,18 +160,14 @@ class ThreadParentCard extends ConsumerWidget {
       body = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          UserAvatar(
-            name: name,
-            userId: parent.parentAuthorId,
-            size: density.avatarSize,
-          ),
+          AuthorAvatar(author: author, size: density.avatarSize),
           const SizedBox(width: AppSpacing.s12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _header(name, resolution.profile, tokens),
+                _header(author, posted, tokens),
                 if (hasText)
                   BoundedFadeBox(
                     key: const ValueKey('thread-parent-body'),
@@ -206,7 +209,7 @@ class ThreadParentCard extends ConsumerWidget {
         1 => ', with an attachment',
         _ => ', with $count attachments',
       };
-      semanticLabel = 'Thread on $name: $snippet$attached';
+      semanticLabel = 'Thread on ${author.spoken}: $snippet$attached';
     }
 
     final canJump =
@@ -258,14 +261,20 @@ class ThreadParentCard extends ConsumerWidget {
   }
 
   /// The channel row's own name-then-time line; the time is left off when the server sent none.
-  Widget _header(String name, api.UserProfile? profile, AppTokens tokens) {
+  Widget _header(ShownAuthor author, PostedAs posted, AppTokens tokens) {
     final sentAt = parent.parentCreatedAt;
     final nameStyle = AppText.body.copyWith(
-      color: memberNameColor(profile, tokens.surfaceBase) ?? tokens.textPrimary,
+      color:
+          memberNameColor(author.profile, tokens.surfaceBase) ??
+          tokens.textPrimary,
       fontWeight: AppWeights.semi,
     );
     if (sentAt == null) {
-      return AuthorNameLine(name: name, profile: profile, style: nameStyle);
+      return AuthorNameLine(
+        name: author.name,
+        profile: author.profile,
+        style: nameStyle,
+      );
     }
     return MessageRowHeader(
       key: MessageRowHeader.headerKey,
@@ -280,6 +289,7 @@ class ThreadParentCard extends ConsumerWidget {
         pending: false,
         failed: false,
       ),
+      posted: posted,
       dated: true,
     );
   }

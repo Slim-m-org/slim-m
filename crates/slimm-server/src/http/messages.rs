@@ -257,9 +257,7 @@ async fn edit(
     self::message_kind::refuse_card_edit(&state, message_id, ctx.user_id).await?;
 
     // Read once and used three times: whether the note may be emptied, the live frame, and this response.
-    let forwarded = state
-        .store
-        .forwards_for_messages(&[message_id])
+    let forwarded = message_forwards::summaries(&state.store, &[message_id])
         .await?
         .into_iter()
         .next()
@@ -375,7 +373,8 @@ async fn edit(
         }
     };
     let mut dto: MessageDto = updated.into();
-    dto.forwarded = forwarded.map(Into::into);
+    dto.forwarded =
+        forwarded.map(|summary| message_forwards::ForwardedDto::new(&state.link_previews, summary));
     dto.attachments = attachments.into_iter().map(Into::into).collect();
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
     dto.embeds =

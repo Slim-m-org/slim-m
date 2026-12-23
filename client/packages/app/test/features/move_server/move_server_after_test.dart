@@ -4,8 +4,10 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_report.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 
@@ -241,6 +243,7 @@ void main() {
   ) async {
     Map<String, dynamic> gone(String id, String name, {bool going = false}) => {
       'channel_id': id,
+      'question': id == 'c1' ? 11 : 12,
       'name': name,
       'is_deleted': id == 'c1',
       'messages': 1204,
@@ -258,7 +261,10 @@ void main() {
     world.onWrite = (_) => world.gone = [gone('c1', 'old')];
     await tester.tap(find.bySemanticsLabel('Keep the copy of quiet'));
     await settle(tester);
-    expectWrite(world, 'POST /discord-import/gone/c2', {'delete': false});
+    expectWrite(world, 'POST /discord-import/gone/c2', {
+      'question': 12,
+      'delete': false,
+    });
     expect(find.text('quiet'), findsNothing);
 
     final delete = find.bySemanticsLabel('Delete the copy of old');
@@ -272,9 +278,12 @@ void main() {
     world.onWrite = (_) => world.gone = [gone('c1', 'old', going: true)];
     await tester.tap(delete);
     await settle(tester);
-    await tester.tap(find.text('Delete for good'));
+    await tester.tap(find.text('Delete the copy'));
     await settle(tester);
-    expectWrite(world, 'POST /discord-import/gone/c1', {'delete': true}, of: 2);
+    expectWrite(world, 'POST /discord-import/gone/c1', {
+      'question': 11,
+      'delete': true,
+    }, of: 2);
     expect(find.text('Being deleted here.'), findsOneWidget);
     expect(delete, findsNothing);
 
@@ -282,6 +291,42 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
     expect(find.text('old'), findsNothing, reason: 'it was asked again');
+  });
+
+  testWidgets('an answer is only for the question that was on screen', (
+    tester,
+  ) async {
+    Map<String, dynamic> asked(int question, int messages) => {
+      'channel_id': 'c1',
+      'question': question,
+      'name': 'old',
+      'is_deleted': false,
+      'messages': messages,
+      'is_deleting': false,
+    };
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world
+        ..import = _done()
+        ..gone = [asked(1, 10)],
+    );
+    await tester.tap(find.bySemanticsLabel('Delete the copy of old'));
+    await settle(tester);
+    world.gone = [asked(2, 500)];
+    ProviderScope.containerOf(
+      tester.element(find.text('Gone on Discord')),
+    ).invalidate(discordImportProvider);
+    await settle(tester);
+    world.refusal = (409, 'this question is not open any more');
+    await tester.tap(find.text('Delete the copy'));
+    await settle(tester);
+
+    expectWrite(world, 'POST /discord-import/gone/c1', {
+      'question': 1,
+      'delete': true,
+    });
+    expect(find.text('Empty on Discord, 500 messages here.'), findsOne);
+    expect(world.writes, hasLength(1), reason: 'nothing is sent by itself');
   });
 
   test('any name can be confirmed with an ordinary keyboard', () {

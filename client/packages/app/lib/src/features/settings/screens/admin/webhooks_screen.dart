@@ -20,6 +20,9 @@ import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/labeled_field.dart';
 import '../../../../widgets/name_sheet.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../../members/widgets/avatar_photo_menu.dart';
+import '../../../members/widgets/avatar_pick.dart';
+import '../../../members/widgets/user_avatar.dart';
 import '../../providers/secret_reveal.dart';
 import '../../widgets/settings_detail_row.dart';
 import '../../widgets/settings_empty.dart';
@@ -271,12 +274,50 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _changePicture(BuildContext button) async {
+    final webhook = widget.webhook;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final action = await showAvatarPhotoMenu(
+      button,
+      canTake: container.read(avatarCameraCaptureProvider) != null,
+      canRemove: webhook.avatarUpdatedAt != null,
+    );
+    if (action == null || !mounted) return;
+    clearActionError();
+    final bytes = await pickAvatar(
+      context,
+      action,
+      onError: setActionError,
+      title: 'Crop the picture',
+    );
+    final isRemoval = action == AvatarPhotoAction.remove;
+    if (!mounted || (bytes == null && !isRemoval)) return;
+    setState(() => _busy = true);
+    final client = container.read(apiProvider);
+    final ok = await guard(
+      whatFailed: 'change the picture of ${webhook.label}',
+      action: () => bytes == null
+          ? client.deleteWebhookAvatar(webhook.id)
+          : client.uploadWebhookAvatar(webhook.id, bytes),
+    );
+    if (ok) container.invalidate(webhooksProvider);
+    if (mounted) setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final webhook = widget.webhook;
     final revealPending = ref.watch(webhookSecretRevealProvider) != null;
     return SettingsDetailRow(
       icon: AppIcons.webhook,
+      leading: webhook.avatarUpdatedAt == null
+          ? null
+          : UserAvatar.known(
+              userId: webhook.userId,
+              name: webhook.label,
+              avatarUpdatedAt: webhook.avatarUpdatedAt,
+              size: AppAvatarSize.s32,
+            ),
       title: webhook.label,
       detail: [
         if (webhook.createdByDisplayName case final minter?)
@@ -286,9 +327,20 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
         else
           'Never delivered yet.',
       ].join(' '),
+      stackTrailingWhenNarrow: true,
+      stackBelowWidth: 400,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Null from a server too old to give a webhook a picture.
+          if (webhook.userId != null)
+            Builder(
+              builder: (button) => AppIconButton(
+                icon: AppIcons.image,
+                semanticLabel: 'Change the picture of ${webhook.label}',
+                onPressed: _busy ? null : () => _changePicture(button),
+              ),
+            ),
           AppIconButton(
             icon: AppIcons.edit,
             semanticLabel: 'Rename ${webhook.label}',

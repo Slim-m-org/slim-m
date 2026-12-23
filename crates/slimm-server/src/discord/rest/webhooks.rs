@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Webhooks: making, listing, renaming and deleting them.
 
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::routing::get;
@@ -14,10 +15,12 @@ use uuid::Uuid;
 
 use super::caller::{At, Caller};
 use super::hook::{Holder, described};
+use super::users::{new_picture, present};
 use crate::discord::Discord;
-use crate::discord::compose::read_json;
-use crate::discord::fault::{Answer, OrUnknown};
+use crate::discord::compose::read_pictures;
+use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::Native;
+use crate::discord::view::picture_hash;
 use crate::ids::WebhookId;
 use crate::ratelimit::Class;
 use crate::store::{AuditLine, Webhook};
@@ -38,10 +41,20 @@ pub(super) fn routes() -> Router<Discord> {
 struct Wanted {
     name: Option<String>,
     channel_id: Option<Snowflake>,
+    /// A `data:` address; null takes the picture away.
+    #[serde(deserialize_with = "present")]
+    avatar: Option<Value>,
 }
 
+/// Bytes for a new picture, or none to take it away.
+type NewPicture = Option<Vec<u8>>;
+
 impl Wanted {
-    /// The new name, if one is asked for. A picture is read past: webhooks have none here.
+    fn picture(&self) -> Result<Option<NewPicture>, FieldErrors> {
+        new_picture("avatar", self.avatar.as_ref())
+    }
+
+    /// The new name, if one is asked for.
     fn name(&self) -> Answer<Option<&str>> {
         let Some(name) = self.name.as_deref().map(str::trim) else {
             return Ok(None);
@@ -90,9 +103,13 @@ impl Caller {
     async fn show_webhooks(&self, all: Vec<Webhook>) -> Answer<Vec<WireWebhook>> {
         let (view, ids) = (&self.view, self.view.ids());
         let mut tokens = view.store().bot_webhook_tokens(view.bot()).await?;
+        let key = view.store().discord_key().await?;
         let mut wire = Vec::with_capacity(all.len());
         for webhook in all {
+            let account = webhook.principal_id.0;
+            let picture = |at| picture_hash(&key, "avatar", account, at);
             let mut shown = WireWebhook {
+                avatar: webhook.avatar_updated_at.map(picture),
                 id: ids.out(Kind::Webhook, webhook.id.0).await?,
                 kind: TYPE_INCOMING,
                 guild_id: Some(view.guild_id().await?),
@@ -165,12 +182,13 @@ async fn create(
         caller.charge(Class::Write)?;
         return Err(error::WRONG_CHANNEL_TYPE.into());
     }
-    let wanted: Wanted = read_json(request).await?;
+    let wanted: Wanted = read_pictures(request).await?;
     let Some(name) = wanted.name()? else {
         let mut wrong = FieldErrors::default();
         wrong.required("name");
         return Err(wrong.into());
     };
+    let picture = wanted.picture()?;
     let body = json!({"channel_id": channel.id.0, "label": name});
     let made = caller.native.post::<Made>("/webhooks", &body).await;
     if made
@@ -180,7 +198,13 @@ async fn create(
         return Err(error::TOO_MANY_WEBHOOKS.into());
     }
     let made = made.or_unknown(error::WRONG_CHANNEL_TYPE)?;
-    caller.show_webhook(WebhookId(made.webhook.id)).await
+    let id = WebhookId(made.webhook.id);
+    if let Err(refused) = set_picture(&caller.native, id, picture.filter(Option::is_some)).await {
+        // Nothing is left of one that was refused.
+        revoke(&caller.native, id).await?;
+        return Err(refused);
+    }
+    caller.show_webhook(id).await
 }
 
 async fn one(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<WireWebhook>> {
@@ -194,7 +218,7 @@ async fn change(
     request: Request,
 ) -> Answer<Json<WireWebhook>> {
     let webhook = caller.webhook(id).await?;
-    let wanted: Wanted = read_json(request).await?;
+    let wanted: Wanted = read_pictures(request).await?;
     if let Some(channel) = wanted.channel_id
         && caller.channel(channel).await?.id != webhook.channel_id
     {
@@ -202,7 +226,9 @@ async fn change(
         let said = "A webhook stays in its channel on this server. Make one in the other channel.";
         return Err(FieldErrors::one("channel_id", "BASE_TYPE_BAD_VALUE", said).into());
     }
-    rename(&caller.native, webhook.id, wanted.name()?).await?;
+    let (name, picture) = (wanted.name()?, wanted.picture()?);
+    rename(&caller.native, webhook.id, name).await?;
+    set_picture(&caller.native, webhook.id, picture).await?;
     caller.show_webhook(webhook.id).await
 }
 
@@ -214,6 +240,24 @@ async fn rename(native: &Native, id: WebhookId, name: Option<&str>) -> Answer<()
     let path = format!("/webhooks/{id}");
     let done = native.done(Method::PATCH, &path, Some(&body)).await;
     done.or_unknown(error::UNKNOWN_WEBHOOK)
+}
+
+/// Gives it another picture or takes it away; `None` leaves it as it is.
+async fn set_picture(native: &Native, id: WebhookId, new: Option<NewPicture>) -> Answer<()> {
+    let path = format!("/webhooks/{id}/avatar");
+    match new {
+        None => Ok(()),
+        Some(None) => {
+            let done = native.done(Method::DELETE, &path, None::<&Value>).await;
+            done.or_unknown(error::UNKNOWN_WEBHOOK)
+        }
+        Some(Some(bytes)) => {
+            let request = Request::post(path).body(Body::from(bytes));
+            let request = request.map_err(|error| Fault::Broken(error.into()))?;
+            native.raw(request).await?;
+            Ok(())
+        }
+    }
 }
 
 async fn revoke(native: &Native, id: WebhookId) -> Answer<StatusCode> {
@@ -246,9 +290,10 @@ async fn change_own(
     request: Request,
 ) -> Answer<Json<WireWebhook>> {
     let mut hook = holder.hook()?;
-    let wanted: Wanted = read_json(request).await?;
-    let name = wanted.name()?;
+    let wanted: Wanted = read_pictures(request).await?;
+    let (name, picture) = (wanted.name()?, wanted.picture()?);
     rename(&hook.native, hook.webhook.id, name).await?;
+    set_picture(&hook.native, hook.webhook.id, picture).await?;
     if let Some(name) = name {
         name.clone_into(&mut hook.webhook.label);
     }

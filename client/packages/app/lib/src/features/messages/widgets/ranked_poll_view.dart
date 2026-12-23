@@ -58,7 +58,6 @@ class _RankedPollBodyState extends State<RankedPollBody> {
 
   @override
   Widget build(BuildContext context) {
-    final poll = widget.poll;
     final ranking = _ranking;
     final draft = _draft ?? const <int>[];
     return Column(
@@ -67,7 +66,8 @@ class _RankedPollBodyState extends State<RankedPollBody> {
       children: [
         ..._optionRows(ranking: ranking, draft: draft),
         _footer(context, ranking: ranking),
-        if (ranking && (draft.isNotEmpty || poll.votedRanking != null)) ...[
+        // There before the first tap, which would otherwise push the options up.
+        if (ranking) ...[
           const SizedBox(height: AppSpacing.s8),
           _submitRow(draft),
         ],
@@ -89,6 +89,7 @@ class _RankedPollBodyState extends State<RankedPollBody> {
           votes: last[option.position] ?? 0,
           totalVotes: total,
           selected: ranks.contains(option.position),
+          mark: PollMark.ranked,
           rank: _rankOf(ranks, option.position),
           leading: total > 0 && runoff?.winner == option.position,
           note: _noteFor(rounds.length, last, option.position),
@@ -151,6 +152,7 @@ class _RankedPollBodyState extends State<RankedPollBody> {
           label: voted ? 'Cancel' : 'Clear',
           size: AppButtonSize.sm,
           variant: AppButtonVariant.ghost,
+          disabled: draft.isEmpty && !voted,
           onPressed: () => setState(() => _draft = voted ? null : const []),
         ),
       ],

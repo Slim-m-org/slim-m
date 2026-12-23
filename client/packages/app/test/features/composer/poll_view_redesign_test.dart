@@ -52,14 +52,14 @@ List<Container> _fillLayers(WidgetTester tester, String label) => tester
 
 void main() {
   group('the option strictly ahead of every other', () {
-    testWidgets('carries the leading icon and a semibold label', (
+    testWidgets('carries the leading icon and a semibold share', (
       tester,
     ) async {
       await tester.pumpWidget(_app(_poll(votes: const [1, 3])));
 
       expect(find.byIcon(AppIcons.pollLeading), findsOneWidget);
-      final label = tester.widget<Text>(find.text('Option 1'));
-      expect((label.textSpan! as TextSpan).style!.fontWeight, AppWeights.semi);
+      final share = tester.widget<Text>(find.text('75%'));
+      expect(share.style!.fontWeight, AppWeights.semi);
     });
 
     /// The leading option used to take `textSecondary` as its fill so it
@@ -68,7 +68,7 @@ void main() {
     /// `textPrimary` #ECEDEF that is about 1.8:1 - the heavier bar cost the
     /// label its legibility. And there is no neutral both stronger than
     /// `borderStrong` and still legible under the label, so the weight had
-    /// nowhere to go. The glyph and the semibold label already carry
+    /// nowhere to go. The glyph and the semibold share already carry
     /// "leading" without colour, which is what this asserts instead.
     testWidgets('is carried by its glyph and weight, not by a heavier bar', (
       tester,
@@ -110,10 +110,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(_app(_poll(votes: const [0, 0])));
 
-        expect(
-          find.text('No votes yet. Tap an option to vote.'),
-          findsOneWidget,
-        );
+        expect(find.text('No votes yet.'), findsOneWidget);
         expect(find.textContaining('%'), findsNothing);
       },
     );

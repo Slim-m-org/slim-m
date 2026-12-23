@@ -6,7 +6,7 @@ mod build;
 mod rfc3339;
 mod webhook;
 
-pub(crate) use build::{RawEmbed, any_visible, build_embeds, build_embeds_from};
+pub(crate) use build::{RawEmbed, any_visible, build_embeds, build_embeds_from, may_show};
 pub(crate) use webhook::{WebhookEmbed, null_as_empty};
 
 use std::sync::Arc;

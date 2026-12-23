@@ -121,7 +121,7 @@ impl People {
             "id": self.webhook_id(n).to_string(),
             "username": name,
             "discriminator": "0000",
-            "avatar": null,
+            "avatar": self.avatar(n + name.len() as u64),
             "bot": true,
             "global_name": null,
         })

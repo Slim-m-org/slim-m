@@ -75,9 +75,8 @@ const IDEMPOTENCY_KEY_HEADER: &str = "idempotency-key";
 /// Discord's flag for a message that is only components, which a webhook cannot send here.
 const FLAG_COMPONENTS_V2: u64 = 1 << 15;
 
-/// A Discord-shaped incoming-webhook body. Only `content`, `username`, `embeds`, one bit of
-/// `flags` and `allowed_mentions` are read; every other field Discord defines (`avatar_url`,
-/// `tts`, `components`, `thread_name`, `poll`, `attachments`) - and anything neither this shape nor Discord's ever
+/// A Discord-shaped incoming-webhook body. Only `content`, `username`, `avatar_url`, `embeds`,
+/// one bit of `flags` and `allowed_mentions` are read; every other field Discord defines (`tts`, `components`, `thread_name`, `poll`, `attachments`) - and anything neither this shape nor Discord's ever
 /// named - is accepted and silently discarded, never a 400. See this file's
 /// own doc for why no `deny_unknown_fields` is the whole mechanism.
 #[derive(Deserialize)]
@@ -91,6 +90,9 @@ struct DeliverRequest {
     /// becomes a label" section. Read back as a message's `webhook_username`.
     #[serde(default)]
     username: Option<String>,
+    /// The picture beside that label, by the rules of an embed's; see [`super::webhook_pictures`].
+    #[serde(default)]
+    avatar_url: Option<serde_json::Value>,
     /// Structured content; caps are shared with the ordinary send route.
     #[serde(default, deserialize_with = "embeds::null_as_empty")]
     embeds: Vec<embeds::WebhookEmbed>,
@@ -248,6 +250,8 @@ async fn deliver(
     let carries_more = embeds::any_visible(&embeds);
     let content = &*validate_content(body.content.as_deref().unwrap_or(""), carries_more)?;
     let mut username = post_name(body.username.as_deref())?;
+    let asked = body.avatar_url.as_ref().and_then(serde_json::Value::as_str);
+    let mut picture = super::webhook_pictures::taken(asked, false, &state.link_previews);
 
     let id = idempotent_message_id(&parts, webhook_id);
     let channel_id = context.channel_id;
@@ -259,6 +263,15 @@ async fn deliver(
         }
         if state.store.webhook_message_username(id).await?.is_some() {
             username = None;
+        }
+        let pictures = state.store.webhook_pictures_for_messages(&[id]).await?;
+        if !pictures.is_empty() {
+            picture = None;
+        }
+        // Nothing is left to complete once it was deleted.
+        if state.store.message_is_deleted(id).await? {
+            embeds.clear();
+            (username, picture) = (None, None);
         }
     }
     let slow_mode_window_ms = match stored_already {
@@ -304,6 +317,15 @@ async fn deliver(
             state
                 .store
                 .set_webhook_message_username(sent.message.id, username)
+                .await,
+        );
+    }
+    if let Some(url) = picture.as_deref() {
+        after_commit(
+            "its picture",
+            state
+                .store
+                .set_webhook_message_picture(sent.message.id, url)
                 .await,
         );
     }

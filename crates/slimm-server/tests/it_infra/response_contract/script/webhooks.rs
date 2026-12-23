@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::response_contract::world::{Contract, Payload};
 
-use super::text;
+use super::{PNG, text};
 
 /// Drives create, list, both delivery shapes, rename and revoke, plus a
 /// Discord-shaped `embeds` block that must never turn into a 400.
@@ -57,6 +57,17 @@ pub(crate) async fn webhook_calls(c: &mut Contract, root: &str, channel: &str) {
         json!({ "label": "renamed-alerts" }),
     )
     .await;
+    let picture = format!("/webhooks/{webhook_id}/avatar");
+    c.call(
+        "setWebhookAvatar",
+        "POST",
+        &picture,
+        Some(root),
+        Payload::Bytes(PNG.to_vec()),
+    )
+    .await;
+    c.bare("deleteWebhookAvatar", "DELETE", &picture, root)
+        .await;
     c.bare(
         "rotateWebhook",
         "POST",

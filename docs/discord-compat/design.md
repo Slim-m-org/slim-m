@@ -175,8 +175,9 @@ Popular bots rest on that, so there are two kinds now:
   All webhooks of one bot together may do three times what one may.
   In a channel with slow mode their messages count as the bot's, since the bot is their author.
 
-For the owner to decide: whether a webhook may show a picture for one message.
-0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
+A webhook has a picture and a post through it may bring another (`avatar_url`), always with the bot label beside it; see the last addendum of 0030.
+An outside one is loaded by the server like an embed's picture, and an address of an avatar here is shown from here.
+Bots read `avatar` for the webhook's own picture only: for one from outside it is null, because there is no file here that a hash could name.
 
 ## Emoji, polls and sounds
 
@@ -193,7 +194,8 @@ For the owner to decide: whether a webhook may show a picture for one message.
   The list of emoji (`GET /emoji`) marks them with `bot`, for the app to draw them and to offer them to nobody; apps released before that show them in the picker.
   One bot keeps 300 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
 - Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
-- A poll with more than four answers or several votes each is refused rather than cut down, because people would then answer another question than the bot asked. More answers would be a change of slim-m's own polls.
+- A poll has two to ten answers and one or several votes for each person, as on Discord. More than ten answers are refused at their field rather than cut down, because people would then answer another question than the bot asked.
+  Votes stay secret: a bot is told totals and its own vote, also of the poll it made, and the list of voters is refused.
 - Ending a poll early is up to its author alone, in the app's API too.
 - Sounds are the clips of the soundboard, with its limits. Stickers are not planned.
 - The number of a deleted webhook is remembered (`retired_webhooks`), since its messages and the audit log go on naming it.

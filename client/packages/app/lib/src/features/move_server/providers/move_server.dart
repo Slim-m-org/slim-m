@@ -119,8 +119,14 @@ class MoveServerActions {
   Future<void> remove(String guildName) =>
       _then(_api.removeDiscordImport(guildName));
 
-  Future<void> answerGone(String channelId, {required bool delete}) =>
-      _then(_api.answerDiscordImportGone(channelId, delete: delete));
+  Future<void> answerGone(DiscordImportGone gone, {required bool delete}) =>
+      _then(
+        _api.answerDiscordImportGone(
+          gone.channelId,
+          question: gone.question,
+          delete: delete,
+        ),
+      );
 
   Future<void> showNames(bool shown) =>
       _then(_api.setDiscordImportNames(shown: shown));

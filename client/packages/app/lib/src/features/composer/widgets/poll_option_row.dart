@@ -3,36 +3,41 @@
 /// ranked poll reads exactly like an ordinary one apart from its rank marks.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import 'poll_text.dart';
 
-/// Wide enough for a leading option's icon plus "100%" at [AppText.caption],
-/// so every option's trailing column lines up regardless of digit count or
-/// whether that particular row carries the leading glyph.
-const double _percentColumnWidth = 72;
+/// The least room for the share, at the end of every option.
+const double _shareColumnWidth = 72;
 
-/// The fill under an option's own label: one colour for every option,
-/// because the bar's job is the share and the share is already the width.
+/// The bar's two colours in [tokens]: one fill for every option, because its
+/// width is the share and "yours" and "leading" have marks of their own.
 ///
-/// It used to vary - `accentSoft` for your own vote, `textSecondary` for the
-/// leading one - and both readings were wrong against the track they sit on.
-/// The track is [AppTokens.borderSubtle], and `accentSoft` is *darker* than
-/// it in both themes (dark #1D2B33 on #2E333A, light #DAE9F2 on #DCE0E5), so
-/// the option you voted for rendered as a recess while the one you did not
-/// rendered as a bar. The owner reported exactly that, on a 50/50 poll where
-/// two identical shares drew two different colours.
-///
-/// `textSecondary` had its own problem: at dark #A7AEB6 under
-/// [AppTokens.textPrimary] the label on top of a leading bar fell to roughly
-/// 1.8:1.
-///
-/// Neither state loses anything by this. "Yours" is the checkmark beside the
-/// label, "leading" is its own glyph beside the percentage, and both already
-/// carry a semibold label - none of it was ever colour alone.
-Color _fillColor(AppTokens tokens) => tokens.borderStrong;
+/// Everything on the bar is [AppTokens.textPrimary], so the fill is as strong
+/// as that still reads on. The track steps down to the sunken surface where
+/// the subtle border cannot be one, as under high contrast, which draws both
+/// borders alike.
+({Color track, Color fill}) pollBarColors(AppTokens tokens) {
+  final subtle = tokens.borderSubtle;
+  final text = tokens.textPrimary;
+  final isTrack =
+      subtle != tokens.borderStrong && contrastRatio(text, subtle) >= 4.5;
+  final track = isTrack ? subtle : tokens.surfaceSunken;
+  final fill = tintUnderText(
+    base: track,
+    tint: tokens.borderStrong,
+    text: text,
+  );
+  return (track: track, fill: fill);
+}
+
+/// What stands before an option's label. Every option has its mark from the
+/// start, so that choosing one moves nothing.
+enum PollMark { one, several, ranked }
 
 /// One option: a full-height track, the fill bar over it, and the label and
 /// percentage on top.
@@ -56,6 +61,7 @@ class PollOptionRow extends StatefulWidget {
     required this.onTap,
     this.rank,
     this.note,
+    this.mark = PollMark.one,
   });
 
   final api.PollOption option;
@@ -66,9 +72,10 @@ class PollOptionRow extends StatefulWidget {
   final int totalVotes;
   final bool selected;
 
-  /// Where the viewer ranked this option, 1-based, on a ranked poll. Shown
-  /// as a number in place of the vote check.
+  /// Where the viewer ranked this option, 1-based, on a ranked poll.
   final int? rank;
+
+  final PollMark mark;
 
   /// Said in place of the percentage, for an option the runoff dropped.
   final String? note;
@@ -96,6 +103,8 @@ class _PollOptionRowState extends State<PollOptionRow> {
     final selected = widget.selected;
     final leading = widget.leading;
     final rank = widget.rank;
+    final isBox = widget.mark == PollMark.several;
+    final bar = pollBarColors(tokens);
     final fraction = totalVotes > 0 ? widget.votes / totalVotes : 0.0;
     final percent = (fraction * 100).round();
     // controlMd (34px) clears the pointer floor, not the touch one.
@@ -103,7 +112,8 @@ class _PollOptionRowState extends State<PollOptionRow> {
 
     return Semantics(
       button: widget.onTap != null,
-      selected: selected,
+      selected: isBox ? null : selected,
+      checked: isBox ? selected : null,
       label:
           '${widget.option.label}, ${_tally(percent)}'
           '${rank != null ? ', your choice $rank' : ''}'
@@ -142,7 +152,7 @@ class _PollOptionRowState extends State<PollOptionRow> {
                 alignment: Alignment.center,
                 children: [
                   // The track, always visible, so a zero-vote option still reads as a bar.
-                  Positioned.fill(child: Container(color: tokens.borderSubtle)),
+                  Positioned.fill(child: Container(color: bar.track)),
                   // Start-aligned: the stack's centre alignment would float a partial bar mid-track.
                   Positioned.fill(
                     child: Align(
@@ -150,7 +160,7 @@ class _PollOptionRowState extends State<PollOptionRow> {
                       child: FractionallySizedBox(
                         widthFactor: fraction.clamp(0, 1),
                         heightFactor: 1,
-                        child: Container(color: _fillColor(tokens)),
+                        child: Container(color: bar.fill),
                       ),
                     ),
                   ),
@@ -182,68 +192,83 @@ class _PollOptionRowState extends State<PollOptionRow> {
     return '$percent percent, $votes vote${votes == 1 ? '' : 's'}';
   }
 
-  Widget _content(AppTokens tokens, int percent) {
-    final rank = widget.rank;
-    final emphasised = widget.selected || widget.leading;
-    return Row(
-      children: [
-        // The vote is never colour alone: a check beside the label carries it too, like presence elsewhere.
-        if (rank != null) ...[
-          _RankMark(rank: rank, tokens: tokens),
-          const SizedBox(width: AppSpacing.s4),
-        ] else if (widget.selected) ...[
-          Icon(AppIcons.check, size: AppSizes.icon16, color: tokens.accentFill),
-          const SizedBox(width: AppSpacing.s4),
-        ],
-        Expanded(
-          child: PollText(
-            widget.option.label,
-            style: AppText.ui.copyWith(
-              fontWeight: emphasised ? AppWeights.semi : AppWeights.regular,
-            ),
-          ),
-        ),
-        // Hidden entirely rather than a silent "0%": every row shares one poll-level totalVotes, so this is all-or-nothing across the whole card.
-        if (widget.totalVotes > 0 || widget.note != null)
-          _percentColumn(tokens, percent),
-      ],
+  Widget _content(AppTokens tokens, int percent) => Row(
+    children: [
+      _mark(tokens),
+      const SizedBox(width: AppSpacing.s8),
+      // One weight in every state: a heavier label could take another line.
+      Expanded(child: PollText(widget.option.label, style: AppText.ui)),
+      _shareColumn(tokens, percent),
+    ],
+  );
+
+  Widget _mark(AppTokens tokens) {
+    if (widget.mark == PollMark.ranked) {
+      return _RankMark(rank: widget.rank, tokens: tokens);
+    }
+    final marks = widget.mark == PollMark.several
+        ? AppIcons.boxMark
+        : AppIcons.radioMark;
+    return Icon(
+      widget.selected ? marks.on : marks.off,
+      size: AppSizes.icon16,
+      // The label's colour: it stands on the fill, where the accent fades.
+      color: tokens.textPrimary,
     );
   }
 
-  Widget _percentColumn(AppTokens tokens, int percent) {
+  /// As wide before the first vote as at a leading "100%", so no vote takes
+  /// room from a label and moves the rows under it.
+  Widget _shareColumn(AppTokens tokens, int percent) {
+    final style = AppText.caption.copyWith(
+      color: tokens.textPrimary,
+      fontWeight: widget.selected || widget.leading
+          ? AppWeights.semi
+          : AppWeights.regular,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return SizedBox(
-      width: _percentColumnWidth,
+      width: _shareWidth(style.copyWith(fontWeight: AppWeights.semi)),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // Never colour alone: the icon and the label's own semibold weight both carry "leading", not just this row reading lighter than its neighbour.
           if (widget.leading) ...[
             Icon(
               AppIcons.pollLeading,
               size: AppSizes.icon16,
-              color: tokens.textSecondary,
+              color: tokens.textPrimary,
             ),
             const SizedBox(width: AppSpacing.s4),
           ],
-          Text(
-            widget.note ?? '$percent%',
-            style: AppText.caption.copyWith(
-              color: tokens.textSecondary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          // Every row shares the poll's total, so before the first vote none says "0%".
+          if (widget.totalVotes > 0 || widget.note != null)
+            Text(widget.note ?? '$percent%', style: style),
         ],
       ),
     );
   }
+
+  double _shareWidth(TextStyle style) {
+    final widest = TextPainter(
+      text: TextSpan(
+        text: '100%',
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final needed = AppSizes.icon16 + AppSpacing.s4 + widest.width.ceil();
+    widest.dispose();
+    return math.max(_shareColumnWidth, needed);
+  }
 }
 
 /// The viewer's rank for an option: a number in a small tinted square, in
-/// the accent because it marks the viewer's own choice, like the vote check.
+/// the accent because it marks the viewer's own choice, or an empty square.
 class _RankMark extends StatelessWidget {
   const _RankMark({required this.rank, required this.tokens});
 
-  final int rank;
+  final int? rank;
   final AppTokens tokens;
 
   @override
@@ -252,11 +277,12 @@ class _RankMark extends StatelessWidget {
     height: AppSizes.icon16,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: tokens.accentFill,
+      color: rank == null ? null : tokens.accentFill,
+      border: rank == null ? Border.all(color: tokens.textPrimary) : null,
       borderRadius: BorderRadius.circular(AppRadii.control / 2),
     ),
     child: Text(
-      '$rank',
+      rank == null ? '' : '$rank',
       style: AppText.caption.copyWith(
         color: tokens.accentOn,
         fontWeight: AppWeights.semi,

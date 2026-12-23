@@ -4,6 +4,8 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+import 'posted_as.dart';
+
 /// One message's reactions, attachments, poll, and thread reply summary,
 /// however much of each is known so far.
 class MessageExtras {
@@ -16,6 +18,8 @@ class MessageExtras {
     this.call,
     this.embeds = const [],
     this.webhookUsername,
+    this.webhookAvatarToken,
+    this.forwardedAs = postedAsNobody,
     this.viaModule,
     this.viaCommand,
     this.repostOfAuthorId,
@@ -39,6 +43,15 @@ class MessageExtras {
 
   /// A webhook post's own username label; fixed once the message exists.
   final String? webhookUsername;
+
+  /// A webhook post's own picture; fixed with [webhookUsername].
+  final String? webhookAvatarToken;
+
+  /// What the original of a forward was posted under.
+  final PostedAs forwardedAs;
+
+  PostedAs get posted =>
+      postedAs(name: webhookUsername, picture: webhookAvatarToken);
 
   /// The module that posted the message; fixed once it exists.
   final api.ViaModule? viaModule;
@@ -124,6 +137,8 @@ class MessageExtras {
     call: call ?? this.call,
     embeds: embeds ?? this.embeds,
     webhookUsername: webhookUsername,
+    webhookAvatarToken: webhookAvatarToken,
+    forwardedAs: forwardedAs,
     viaModule: viaModule,
     viaCommand: viaCommand,
     repostOfAuthorId: repostOfAuthorId,

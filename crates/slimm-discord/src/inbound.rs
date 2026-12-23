@@ -121,6 +121,8 @@ pub struct Poll {
     pub question: String,
     /// Each answer with its votes.
     pub options: Vec<(String, i64)>,
+    /// Whether everybody may pick several answers.
+    pub multiple: bool,
     pub closes_ms: Option<i64>,
 }
 
@@ -261,7 +263,7 @@ fn keep_rest(value: &Value, kind: i64, keep: &mut Map<String, Value>) {
     let emoji = list(&poll["answers"])
         .iter()
         .any(|a| !a["poll_media"]["emoji"].is_null());
-    if poll["allow_multiselect"] == true || emoji {
+    if emoji {
         keep.insert("poll".to_owned(), poll.clone());
     }
     let bursts = list(&value["reactions"])
@@ -423,6 +425,7 @@ fn read_poll(value: &Value) -> Option<Poll> {
     (!options.is_empty()).then(|| Poll {
         question,
         options,
+        multiple: value["allow_multiselect"].as_bool().unwrap_or(false),
         closes_ms: value["expiry"].as_str().and_then(time::parse),
     })
 }

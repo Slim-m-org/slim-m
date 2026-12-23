@@ -121,9 +121,10 @@ impl Native {
     }
 
     /// The same bot, whose messages show `name` in place of its own.
-    pub(crate) fn under(&self, name: String) -> Self {
+    pub(crate) fn under(&self, name: String, picture: Option<String>) -> Self {
         let mut under = self.clone();
         under.sent_as.name = Some(name);
+        under.sent_as.picture = picture;
         under
     }
 

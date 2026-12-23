@@ -125,7 +125,8 @@ fn a_poll_keeps_its_votes_and_says_what_does_not_fit() {
         poll.options,
         [("🎉 one".to_owned(), 0), ("two".to_owned(), 7)]
     );
-    assert_eq!(message.keep["poll"]["allow_multiselect"], true);
+    assert!(poll.multiple);
+    assert!(message.keep["poll"]["answers"][0]["poll_media"]["emoji"].is_object());
 }
 
 #[test]

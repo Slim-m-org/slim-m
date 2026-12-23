@@ -6786,7 +6786,7 @@ paths:
         idempotent by the client-supplied `id` exactly like `sendMessage`,
         and gated on the same VIEW_CHANNEL plus SEND_MESSAGES permissions,
         evaluated in this channel. Options are ordered and fixed at
-        creation; a poll needs between 2 and 4 of them. `close_at`, if given,
+        creation; a poll needs between 2 and 10 of them. `close_at`, if given,
         is a unix-millisecond deadline after which the server refuses votes;
         it must be in the future and at most 31 days out, or the poll is
         refused with 400. A fresh poll inside the channel's slow-mode window
@@ -8063,8 +8063,8 @@ paths:
       tags: [messages]
       summary: Cast or change the caller's vote on a message's poll.
       description: >
-        One vote per user per poll: a second call replaces the first rather
-        than adding to it. Requires being able to view the message's channel
+        One ballot per user per poll: a second call replaces the first rather
+        than adding to it, also where a ballot may hold several options. Requires being able to view the message's channel
         as well as SEND_MESSAGES there - the same permission sending a
         message needs, evaluated in this channel specifically. Refused once
         the poll's `close_at` has passed, checked against the server's own
@@ -13398,6 +13398,68 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /webhooks/{webhookId}/avatar:
+    parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The webhook's own id.
+    post:
+      operationId: setWebhookAvatar
+      tags: [webhooks]
+      summary: Upload (or replace) a webhook's picture.
+      description: >-
+        Shown on every post that brings none of its own (`avatar_url`). Held
+        to the rules of uploadAvatar, and to the same reach as renaming.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The webhook with its new picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteWebhookAvatar
+      tags: [webhooks]
+      summary: Remove a webhook's picture.
+      responses:
+        "204":
+          description: The picture was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /webhooks/{webhookId}/revoke:
     parameters:
       - name: webhookId
@@ -18288,6 +18350,14 @@ components:
             some kinds or one author's objects. A client hides the scoped
             clear choices when it is false. Absent on servers older than this
             field, which a client reads from the server version instead.
+        poll_max_options:
+          type: integer
+          format: int32
+          description: >
+            The most options a poll may have. A client that finds it may also
+            offer several votes for each person (`multiple`). Absent on
+            servers older than this field, where a poll has at most four
+            options and one vote each.
         max_attachment_bytes:
           type: integer
           format: int64
@@ -23927,12 +23997,12 @@ components:
             integer timestamp outside 1970 through 9999 is dropped.
         avatar_url:
           description: >-
-            Accepted and discarded, permanently. Honouring it would mean
-            either this server fetching an arbitrary caller-supplied URL per
-            post, reopening the SSRF surface link-preview fetching already
-            guards against for a cosmetic field, or every viewer's own
-            client fetching it and leaking their address to whatever host
-            the caller named.
+            Honoured as the picture beside `username`, by the rules of an
+            embed's image: this server fetches it through the guarded proxy
+            when somebody looks, and no reader's address reaches the host.
+            An address that no embed could show, and every one where the
+            server loads no outside pictures, is left out and the post still
+            lands. The `Webhook` badge stays beside it.
         tts:
           description: Accepted and discarded.
         flags:
@@ -23987,6 +24057,16 @@ components:
         id:
           type: string
           format: uuid
+        user_id:
+          type: string
+          format: uuid
+          description: >-
+            The account its posts are by. Its picture is the webhook's, at
+            `GET /users/{userId}/avatar`.
+        avatar_updated_at:
+          type: [integer, "null"]
+          format: int64
+          description: When its picture was last set, or null for none.
         channel_id:
           type: string
           format: uuid
@@ -25641,6 +25721,14 @@ components:
             name and clients keep the Webhook badge beside it. A bot posting
             through a webhook of its own is the author itself, and clients
             keep the Bot badge beside the label.
+        webhook_avatar_token:
+          type: [string, "null"]
+          description: >-
+            The picture a post through a webhook has of its own, redeemed at
+            `GET /link-preview/image/{token}` like an embed's; null on every
+            other message and where the server loads no outside pictures. A
+            label like `webhook_username`: clients keep the badge, and show
+            the initials of the shown name when the picture does not load.
         repost_of_author_id:
           type: [string, "null"]
           format: uuid
@@ -25741,11 +25829,8 @@ components:
 
         Two fields Discord's own embed has are deliberately absent:
         `author.icon_url` and `footer.icon_url`. Each is a small
-        avatar-shaped image beside a name, which is exactly the
-        identity-spoofing objection this project already gives for
-        dropping `avatar_url` outright (see IncomingWebhookPayload), so
-        they get the same answer rather than reopening it for two more
-        image fields.
+        avatar-shaped image beside a name, with no badge beside it as there
+        is beside a webhook's `avatar_url`.
       properties:
         title:
           type: [string, "null"]
@@ -26419,6 +26504,12 @@ components:
           description: >
             Builds the author's avatar URL without a second lookup, and
             busts the cache when they change it.
+        webhook_username:
+          type: [string, "null"]
+          description: The original's own, as on a message.
+        webhook_avatar_token:
+          type: [string, "null"]
+          description: The original's own, as on a message.
         created_at:
           type: integer
           format: int64
@@ -26859,7 +26950,7 @@ components:
         options:
           type: array
           minItems: 2
-          maxItems: 4
+          maxItems: 10
           description: Ordered and fixed at creation; never reordered or edited.
           items:
             $ref: "#/components/schemas/PollOption"
@@ -26896,6 +26987,20 @@ components:
             format: int64
           description: >-
             The calling user's own ranking, best first, on a ranked poll.
+            Per-viewer, like voted_option.
+        multiple:
+          type: boolean
+          description: >-
+            Everybody may pick several options. total_votes then counts picks,
+            not people, and voted_option is the first of voted_options.
+        voted_options:
+          type: [array, "null"]
+          items:
+            type: integer
+            format: int64
+          description: >-
+            Every option the calling user picked, in option order, where
+            several are allowed. Null without a vote and on any other poll.
             Per-viewer, like voted_option.
         runoff:
           oneOf:
@@ -26963,7 +27068,7 @@ components:
         options:
           type: array
           minItems: 2
-          maxItems: 4
+          maxItems: 10
           items:
             type: string
             minLength: 1
@@ -26977,6 +27082,11 @@ components:
         ranked:
           type: boolean
           description: Voters rank the options instead of picking one. Defaults to false.
+        multiple:
+          type: boolean
+          description: >-
+            Everybody may pick several options. Defaults to false; a poll
+            that is also ranked is refused with 400.
 
     LaunchAppRequest:
       type: object
@@ -27005,12 +27115,17 @@ components:
     VotePollRequest:
       type: object
       description: >-
-        Exactly one of option (an ordinary poll) or ranking (a ranked poll).
+        Exactly one of option (an ordinary poll), ranking (a ranked poll) or
+        options (a poll that takes several votes).
       properties:
         option:
           type: integer
           format: int64
-          description: The 0-based position of the option being voted for.
+          description: >-
+            The 0-based position of the option being voted for. A poll that
+            takes several votes takes this too, from a client that knows no
+            other, while the caller has one pick at most; with more it is
+            refused with 409 and nothing changes.
         ranking:
           type: array
           items:
@@ -27019,6 +27134,15 @@ components:
           description: >-
             Positions best first, each at most once; need not rank every
             option. Replaces any earlier ranking whole.
+        options:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            format: int64
+          description: >-
+            Every position the caller picks, each at most once. Replaces the
+            earlier picks whole; an empty list takes the vote back.
 
     SendMessageRequest:
       type: object
@@ -29884,6 +30008,15 @@ components:
             type: integer
             format: int64
           description: The receiving user's own ranking, best first, alongside voted_option on a ranked poll.
+        voted_options:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: >
+            The receiving user's own picks on a poll that takes several,
+            present only when their own vote caused this frame. Empty, and
+            voted_option absent, when they took the vote back.
 
     PollOptionCount:
       type: object

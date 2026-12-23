@@ -1,27 +1,27 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT close_at, ranked AS \"ranked: bool\" FROM polls WHERE message_id = ?",
+  "query": "SELECT ranked AS \"ranked: bool\", multiple AS \"multiple: bool\" FROM polls WHERE message_id = ?",
   "describe": {
     "columns": [
       {
-        "name": "close_at",
+        "name": "ranked: bool",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "polls",
-            "name": "close_at"
+            "name": "ranked"
           }
         }
       },
       {
-        "name": "ranked: bool",
+        "name": "multiple: bool",
         "ordinal": 1,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "polls",
-            "name": "ranked"
+            "name": "multiple"
           }
         }
       }
@@ -30,9 +30,9 @@
       "Right": 1
     },
     "nullable": [
-      true,
+      false,
       false
     ]
   },
-  "hash": "1e677cfa511a039048f9e0294da2dac03c5c74ef04eb28be5f3b082701bd6dd8"
+  "hash": "bb7e5cf3c5c331b9406ec84339a32415c429ee760a44cc0365be1048037e411a"
 }

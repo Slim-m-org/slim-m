@@ -14,6 +14,8 @@ class Webhook {
     required this.createdAt,
     this.lastDeliveryAt,
     this.createdByDisplayName,
+    this.userId,
+    this.avatarUpdatedAt,
   });
 
   factory Webhook.fromJson(Map<String, dynamic> json) => Webhook(
@@ -23,6 +25,8 @@ class Webhook {
         createdAt: json['created_at'] as int,
         lastDeliveryAt: json['last_delivery_at'] as int?,
         createdByDisplayName: json['created_by_display_name'] as String?,
+        userId: json['user_id'] as String?,
+        avatarUpdatedAt: json['avatar_updated_at'] as int?,
       );
 
   final String id;
@@ -36,6 +40,13 @@ class Webhook {
   /// Who minted this webhook. Null if that admin's own account has since
   /// been deleted; the webhook itself keeps working either way.
   final String? createdByDisplayName;
+
+  /// The account its posts are by, whose avatar is the webhook's picture. Null
+  /// from a server too old to give a webhook one.
+  final String? userId;
+
+  /// When its picture was last set, or null for none.
+  final int? avatarUpdatedAt;
 }
 
 /// A freshly created webhook, and the only time its delivery path is ever
@@ -56,8 +67,8 @@ class NewWebhook {
   final String deliveryPath;
 }
 
-/// Webhooks: minting, listing, renaming, rotating and revoking, the
-/// `webhooks` tag. All five need MANAGE_SERVER. See
+/// Webhooks: minting, listing, renaming, rotating, revoking and their
+/// pictures, the `webhooks` tag. All of them need MANAGE_SERVER. See
 /// `docs/decisions/0030-incoming-webhooks.md`.
 extension SlimmApiWebhooks on SlimmApi {
   /// Webhooks in the deployment, newest first. Carries no credential.
@@ -88,6 +99,18 @@ extension SlimmApiWebhooks on SlimmApi {
     );
     return Webhook.fromJson(json as Map<String, dynamic>);
   }
+
+  /// Uploads (or replaces) a webhook's picture, shown on every post that
+  /// brings none of its own.
+  Future<Webhook> uploadWebhookAvatar(String webhookId, List<int> bytes) async {
+    final json =
+        await send('POST', '/webhooks/$webhookId/avatar', bytes: bytes);
+    return Webhook.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes a webhook's picture. Not an error if there was none.
+  Future<void> deleteWebhookAvatar(String webhookId) =>
+      send('DELETE', '/webhooks/$webhookId/avatar', expectNoContent: true);
 
   /// Replaces a webhook's token, keeping the webhook and its principal. The
   /// old delivery path 404s at once; the new one is in the result, once.

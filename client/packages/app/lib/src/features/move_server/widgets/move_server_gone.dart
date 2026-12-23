@@ -37,6 +37,10 @@ class MoveServerGone extends StatelessWidget {
         for (final one in gone.take(_maxShown))
           _GoneRow(one, key: ValueKey(one.channelId)),
         if (more > 0) SettingsInfoLine('And ${formatCount(more)} more.'),
+        const SettingsInfoLine(
+          'Keep: everything said there until now stays here, '
+          'also what is deleted on Discord later.',
+        ),
       ],
     );
   }
@@ -58,28 +62,34 @@ class _GoneRowState extends ConsumerState<_GoneRow>
 
   api.DiscordImportGone get _gone => widget.gone;
 
-  Future<void> _send({required bool delete}) async {
+  Future<void> _send(
+    api.DiscordImportGone question, {
+    required bool delete,
+  }) async {
     setState(() => _answer = delete);
     await guard(
       whatFailed: delete ? 'delete the copy' : 'keep the copy',
       action: () => ref
           .read(moveServerActionsProvider)
-          .answerGone(_gone.channelId, delete: delete),
+          .answerGone(question, delete: delete),
     );
     if (mounted) setState(() => _answer = null);
   }
 
   Future<void> _delete() async {
+    // The list may ask something newer while the dialog is open.
+    final asked = _gone;
     final confirmed = await confirmDangerousAction(
       context,
-      title: 'Delete the copy of ${_gone.name}?',
+      title: 'Delete the copy of ${asked.name}?',
       message:
-          'This deletes ${countOf(_gone.messages, 'copied message', 'copied messages')} '
-          'for everyone and cannot be undone. What members wrote here stays, '
-          'and the channel with it.',
-      confirmLabel: 'Delete for good',
+          'This deletes ${countOf(asked.messages, 'copied message', 'copied messages')} '
+          'for everyone. What members wrote here stays, and the channel with '
+          'it. If Discord shows the messages again, the next copy brings them '
+          'back.',
+      confirmLabel: 'Delete the copy',
     );
-    if (confirmed && mounted) await _send(delete: true);
+    if (confirmed && mounted) await _send(asked, delete: true);
   }
 
   @override
@@ -107,7 +117,7 @@ class _GoneRowState extends ConsumerState<_GoneRow>
                   size: AppButtonSize.sm,
                   busy: _answer == false,
                   disabled: _answer ?? false,
-                  onPressed: () => unawaited(_send(delete: false)),
+                  onPressed: () => unawaited(_send(_gone, delete: false)),
                 ),
                 AppButton(
                   label: 'Delete...',

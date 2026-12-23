@@ -188,6 +188,9 @@ pub(crate) struct MessageDto {
     /// client keeps the webhook badge beside it. Set by the read enrichment
     /// and the live frames, never by this conversion.
     pub(crate) webhook_username: Option<String>,
+    /// The picture that post has of its own, redeemed like an embed's; `null` for every other
+    /// message and where pictures from elsewhere are not shown. Set like `webhook_username`.
+    pub(crate) webhook_avatar_token: Option<String>,
     /// The module that posted this message, `null` for every other one. Written
     /// by the host when the post lands, so a module can neither choose nor
     /// drop it. Set by the read enrichment and the live frames, never by this
@@ -387,6 +390,7 @@ impl From<Message> for MessageDto {
             thread_parent_channel_id: None,
             embeds: Vec::new(),
             webhook_username: None,
+            webhook_avatar_token: None,
             via_module: None,
             repost_of_author_id: None,
             components: Vec::new(),

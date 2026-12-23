@@ -16,12 +16,13 @@ import '../../channels/providers/dms.dart' show dmChannelKind;
 import '../../members/providers/known_mention_names.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/providers/user_profiles.dart';
-import '../../members/widgets/user_avatar.dart';
 import '../../settings/providers/display_preferences.dart';
+import '../providers/posted_as.dart';
 import '../providers/author_is_bot.dart';
 import '../providers/inbox.dart';
 import '../providers/message_extras.dart';
 import '../providers/unread_run.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'message_row_identity.dart' show formatMessageStamp;
 import 'message_text.dart';
@@ -209,10 +210,15 @@ class _UnreadMessage extends ConsumerWidget {
         (m) => authorResolution(m, message.authorId ?? ''),
       ),
     );
-    final name = authorLabelResolved(
+    final author = shownAuthor(
       authorId: message.authorId,
       cachedDisplayName: message.authorDisplayName,
       resolution: resolution,
+      posted: ref.watch(
+        messageExtrasProvider.select(
+          (extras) => extras[message.id]?.posted ?? postedAsNobody,
+        ),
+      ),
     );
     final usernames = ref.watch(membersProvider.select(knownUsernamesFrom));
     final attachments = ref.watch(
@@ -236,18 +242,14 @@ class _UnreadMessage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpacing.s12,
           children: [
-            UserAvatar(
-              userId: message.authorId,
-              name: name,
-              size: AppAvatarSize.s32,
-            ),
+            AuthorAvatar(author: author, size: AppAvatarSize.s32),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AuthorNameLine(
-                    name: name,
-                    profile: resolution.profile,
+                    name: author.name,
+                    profile: author.profile,
                     secondary: time,
                     secondaryStyle: AppText.caption.copyWith(
                       color: tokens.textSecondary,

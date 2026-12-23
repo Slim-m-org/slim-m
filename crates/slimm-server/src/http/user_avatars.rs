@@ -23,6 +23,7 @@ use crate::hub::Event;
 use crate::ids::UserId;
 use crate::media;
 use crate::ratelimit::Class;
+use crate::store::User;
 
 /// Uploads (or replaces) the caller's avatar. Deliberately not an attachment:
 /// one mutable image per user, keyed by user id rather than content hash, and
@@ -45,13 +46,24 @@ pub(super) async fn upload_avatar(
     store_avatar(&state, ctx.user_id, &body, ApiError::Unauthorized).await
 }
 
-/// The checks and the write behind every avatar upload; `gone` answers for an account deleted meanwhile.
+/// [`keep_avatar`] with the profile as the answer; `gone` answers for an account deleted meanwhile.
 pub(super) async fn store_avatar(
     state: &AppState,
     target: UserId,
     body: &[u8],
     gone: ApiError,
 ) -> Result<Json<UserDto>, ApiError> {
+    let user = keep_avatar(state, target, body).await?.ok_or(gone)?;
+    Ok(Json(to_dto(&state.store, user).await?))
+}
+
+/// The checks and the write behind every avatar upload, a webhook's too. `None` when the account
+/// is gone.
+pub(super) async fn keep_avatar(
+    state: &AppState,
+    target: UserId,
+    body: &[u8],
+) -> Result<Option<User>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
     }
@@ -84,11 +96,11 @@ pub(super) async fn store_avatar(
         if let Err(err) = state.media.delete_avatar(&user_id).await {
             tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
         }
-        return Err(gone);
+        return Ok(None);
     };
     // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
     state.hub.publish(Event::ProfileChanged(target));
-    Ok(Json(to_dto(&state.store, user).await?))
+    Ok(Some(user))
 }
 
 /// Removes the caller's avatar.

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The sheet the composer's poll button opens: a question and 2-4 options,
+/// The sheet the composer's poll button opens: a question and its options,
 /// sent through `POST /channels/{id}/messages/polls`
 /// ([api.SlimmApiMessages.sendPollMessage]).
 ///
 /// Options are a real add/remove list now, not four fixed fields with the
-/// last two marked "(optional)": [_minOptions]/[_maxOptions] mirror the
-/// server's own `store::polls::{MIN_OPTIONS, MAX_OPTIONS}`, and a row past
+/// last two marked "(optional)": [_minOptions] mirrors the
+/// server's own `store::polls::MIN_OPTIONS`, the most is what it says it takes, and a row past
 /// the minimum carries its own remove button. A live, inert preview of
 /// [PollView] renders below the fields as they are typed, so what "Send
 /// poll" produces is not a guess.
@@ -21,6 +21,7 @@ import '../../../api_failure.dart';
 import '../../../ids.dart';
 import '../../messages/providers/message_extras.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/server_info.dart';
 import '../../emoji/widgets/emoji_field_picker.dart';
 import 'poll_view.dart';
 import '../../settings/widgets/settings_select_row.dart';
@@ -31,8 +32,9 @@ import '../providers/composer_actions.dart';
 /// Mirrors `store::polls::MIN_OPTIONS`: below this a poll is not a choice.
 const _minOptions = 2;
 
-/// Mirrors `store::polls::MAX_OPTIONS`.
-const _maxOptions = 4;
+/// What a server without [api.Version.pollMaxOptions] takes; one that has it
+/// also takes several votes for each person.
+const _maxOptionsBefore = 4;
 
 /// Mirrors `store::polls::MAX_QUESTION_CHARS`.
 const _maxQuestionChars = api.InputLimits.pollQuestion;
@@ -68,7 +70,12 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
   bool _submitting = false;
   String? _error;
   _PollLength _length = _PollLength.never;
-  bool _ranked = false;
+  _PollVotes _votes = _PollVotes.one;
+
+  int? get _pollMaxOptions =>
+      ref.read(serverInfoProvider).valueOrNull?.pollMaxOptions;
+
+  int get _maxOptions => _pollMaxOptions ?? _maxOptionsBefore;
 
   @override
   void dispose() {
@@ -114,6 +121,10 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
     builder: (context, button) => build(button),
   );
 
+  /// One way of voting at a time, so turning one on turns the other off.
+  void _setVotes(_PollVotes votes, bool isOn) =>
+      setState(() => _votes = isOn ? votes : _PollVotes.one);
+
   void _addOption() {
     if (_options.length >= _maxOptions) return;
     final node = FocusNode();
@@ -151,12 +162,13 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
               question: question,
               options: options.join('\u0000'),
               length: _length,
-              ranked: _ranked,
+              votes: _votes,
             )),
             question: question,
             options: options,
             closeAt: _length.closeAt(clock.now()),
-            ranked: _ranked,
+            ranked: _votes == _PollVotes.ranked,
+            multiple: _votes == _PollVotes.several,
           );
       final store = await container.read(storeProvider.future);
       await store.applyMessage(sent);
@@ -195,11 +207,13 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
     votedOption: null,
     closeAt: _length.closeAt(clock.now()),
     closed: false,
-    ranked: _ranked,
+    ranked: _votes == _PollVotes.ranked,
+    multiple: _votes == _PollVotes.several,
   );
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(serverInfoProvider);
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -338,10 +352,18 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
           label: 'Ranked choice',
           description:
               'Voters rank options, dropping the last until one has a majority.',
-          value: _ranked,
-          onChanged: (value) => setState(() => _ranked = value),
+          value: _votes == _PollVotes.ranked,
+          onChanged: (value) => _setVotes(_PollVotes.ranked, value),
           semanticLabel: 'Ranked choice',
         ),
+        if (_pollMaxOptions != null)
+          SettingsToggleRow(
+            label: 'Several answers',
+            description: 'Everybody can pick more than one option.',
+            value: _votes == _PollVotes.several,
+            onChanged: (value) => _setVotes(_PollVotes.several, value),
+            semanticLabel: 'Several answers',
+          ),
         const SizedBox(height: AppSpacing.s12),
         Text(
           'Preview',
@@ -367,6 +389,8 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
     );
   }
 }
+
+enum _PollVotes { one, several, ranked }
 
 /// How long a new poll stays open.
 enum _PollLength {

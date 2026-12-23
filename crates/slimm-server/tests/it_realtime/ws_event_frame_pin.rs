@@ -38,7 +38,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             version: 41,
             cast: Some(Arc::new(CastBallot {
                 user_id: alice,
-                ranking: vec![1],
+                ballot: slimm_server::store::Ballot::Single(1),
             })),
             ended_at: None,
         }),

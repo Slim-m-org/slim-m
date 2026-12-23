@@ -101,6 +101,7 @@ class DiscordImportCopied {
 class DiscordImportGone {
   const DiscordImportGone({
     required this.channelId,
+    required this.question,
     required this.name,
     required this.isDeleted,
     required this.messages,
@@ -108,6 +109,9 @@ class DiscordImportGone {
   });
 
   final String channelId;
+
+  /// What an answer has to name, so that it is never taken for one to a later question.
+  final int question;
   final String name;
 
   /// Deleted on Discord with its threads, and not only empty there.
@@ -122,6 +126,7 @@ class DiscordImportGone {
   factory DiscordImportGone.fromJson(Map<String, dynamic> json) =>
       DiscordImportGone(
         channelId: json['channel_id'] as String,
+        question: json['question'] as int,
         name: json['name'] as String,
         isDeleted: json['is_deleted'] as bool,
         messages: json['messages'] as int,

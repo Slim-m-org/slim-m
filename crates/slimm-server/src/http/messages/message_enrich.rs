@@ -49,11 +49,13 @@ pub(crate) async fn with_reactions(
         mut calls_by_message,
         mut embeds_by_message,
         mut webhook_usernames,
+        mut webhook_pictures,
     ) = tokio::try_join!(
         state.store.code_runs_for_messages(&ids),
         state.store.calls_for_messages(&ids),
         embeds::stored_embeds_of(state, &ids),
         state.store.webhook_usernames_for_messages(&ids),
+        super::super::webhook_pictures::of(&state.store, &ids),
     )?;
     // The thread unread counts need the thread channels found above; empty when no message on this page has a thread.
     let thread_channel_ids: Vec<ChannelId> = threads_by_message
@@ -145,6 +147,10 @@ pub(crate) async fn with_reactions(
         dto.mentions_me = mentioned.contains(&id);
         dto.link_previews_removed = previews_removed.contains(&id);
         dto.webhook_username = webhook_usernames.remove(&id);
+        dto.webhook_avatar_token = webhook_pictures
+            .remove(&id)
+            .flatten()
+            .and_then(|url| state.link_previews.embed_image_token(&url));
         dto.via_module = module_origins.remove(&id).map(ViaModuleDto::from);
         dto.repost_of_author_id = repost_authors.remove(&id).map(|author| author.to_string());
         if let Some(pos) = embeds_by_message.iter().position(|(mid, _)| *mid == id) {

@@ -46,6 +46,8 @@ pub struct Webhook {
     /// keeps working either way.
     pub created_by: Option<UserId>,
     pub created_by_display_name: Option<String>,
+    /// When its picture was last set, which is the principal's; `None` without one.
+    pub avatar_updated_at: Option<i64>,
 }
 
 /// A newly minted webhook and the one time its token is ever legible.
@@ -117,8 +119,10 @@ impl Store {
                       w.channel_id AS "channel_id!: ChannelId", w.label,
                       w.created_at, w.last_delivery_at,
                       w.created_by AS "created_by?: UserId",
-                      creator.display_name AS "created_by_display_name?"
+                      creator.display_name AS "created_by_display_name?",
+                      own.avatar_updated_at AS "avatar_updated_at?"
                FROM webhooks w
+               LEFT JOIN users own ON own.id = w.user_id
                LEFT JOIN users creator ON creator.id = w.created_by
                ORDER BY w.created_at DESC"#
         )
@@ -135,6 +139,7 @@ impl Store {
                 last_delivery_at: r.last_delivery_at,
                 created_by: r.created_by,
                 created_by_display_name: r.created_by_display_name,
+                avatar_updated_at: r.avatar_updated_at,
             })
             .collect())
     }
@@ -196,8 +201,10 @@ impl Store {
                       w.channel_id AS "channel_id!: ChannelId", w.label,
                       w.created_at, w.last_delivery_at,
                       w.created_by AS "created_by?: UserId",
-                      creator.display_name AS "created_by_display_name?"
+                      creator.display_name AS "created_by_display_name?",
+                      own.avatar_updated_at AS "avatar_updated_at?"
                FROM webhooks w
+               LEFT JOIN users own ON own.id = w.user_id
                LEFT JOIN users creator ON creator.id = w.created_by
                WHERE w.id = ?"#,
             webhook_id
@@ -213,6 +220,7 @@ impl Store {
             last_delivery_at: r.last_delivery_at,
             created_by: r.created_by,
             created_by_display_name: r.created_by_display_name,
+            avatar_updated_at: r.avatar_updated_at,
         }))
     }
 
@@ -473,5 +481,6 @@ pub(super) async fn mint_webhook(
         last_delivery_at: None,
         created_by: Some(created_by),
         created_by_display_name,
+        avatar_updated_at: None,
     })
 }

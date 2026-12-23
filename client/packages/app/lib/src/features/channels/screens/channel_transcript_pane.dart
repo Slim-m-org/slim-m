@@ -33,6 +33,7 @@ import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../messages/providers/ephemeral_messages.dart';
 import '../../members/providers/member_presence.dart';
 import '../../messages/providers/message_actions.dart';
+import '../../messages/providers/poll_votes.dart';
 import '../../messages/providers/message_editing.dart';
 import '../../messages/providers/message_context_window.dart';
 import '../../messages/providers/message_jump.dart';

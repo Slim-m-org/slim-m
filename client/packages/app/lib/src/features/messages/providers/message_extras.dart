@@ -21,6 +21,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/live_events.dart';
 import 'hydrated_ranges.dart';
 import 'message_extras_model.dart';
+import 'posted_as.dart';
 import 'poll_local_vote.dart';
 import 'poll_vote_failure.dart' show pollVotesInFlightProvider;
 import 'reaction_tally.dart';
@@ -249,6 +250,17 @@ class MessageExtrasController
     // Same rule as components: a bot can replace or clear them, so a REST fetch replaces.
     embeds: _list(message.embeds, existing?.embeds, replace: authoritative),
     webhookUsername: message.webhookUsername ?? existing?.webhookUsername,
+    // Replaced by a fetch: a webhook's own picture gets a new token when it changes.
+    webhookAvatarToken: authoritative
+        ? message.webhookAvatarToken
+        : message.webhookAvatarToken ?? existing?.webhookAvatarToken,
+    forwardedAs: switch (message.forwarded) {
+      null => existing?.forwardedAs ?? postedAsNobody,
+      final original => postedAs(
+        name: original.webhookUsername,
+        picture: original.webhookAvatarToken,
+      ),
+    },
     viaModule: message.viaModule ?? existing?.viaModule,
     viaCommand: message.viaCommand ?? existing?.viaCommand,
     repostOfAuthorId: message.repostOfAuthorId ?? existing?.repostOfAuthorId,
@@ -401,30 +413,7 @@ class MessageExtrasController
     final poll = extrasFor(messageId).poll;
     if (poll == null) return;
     final voting = _ref.read(pollVotesInFlightProvider).containsKey(messageId);
-    final ownVote = voting ? null : frame.votedOption;
-    final byPosition = {for (final t in frame.options) t.position: t.votes};
-    final options = [
-      for (final option in poll.options)
-        api.PollOption(
-          position: option.position,
-          label: option.label,
-          votes: byPosition[option.position] ?? option.votes,
-        ),
-    ];
-    _set(
-      messageId,
-      extrasFor(messageId).copyWith(
-        poll: poll.copyWith(
-          options: options,
-          totalVotes: options.fold<int>(0, (sum, o) => sum + o.votes),
-          runoff: frame.runoff,
-          votedOption: ownVote,
-          votedRanking: ownVote == null ? null : frame.votedRanking,
-          closeAt: frame.endedAt,
-          closed: frame.endedAt == null ? null : true,
-        ),
-      ),
-    );
+    _setPoll(messageId, pollAfterFrame(poll, frame, voteIsOut: voting));
   }
 
   /// Records the caller's own vote immediately, ahead of the `poll.voted`
@@ -434,6 +423,12 @@ class MessageExtrasController
     if (poll == null) return;
     final next = pollAfterLocalVote(poll, option, ranking: ranking);
     if (next != null) _setPoll(messageId, next);
+  }
+
+  /// Shows [picks] as the caller's own on a poll that takes several.
+  void applyLocalPicks(String messageId, List<int> picks) {
+    final poll = extrasFor(messageId).poll;
+    if (poll != null) _setPoll(messageId, pollWithPicks(poll, picks));
   }
 
   /// Takes back a vote the server refused; see [pollAfterRevertedVote].
@@ -447,6 +442,20 @@ class MessageExtrasController
     _setPoll(
       messageId,
       pollAfterRevertedVote(before: before, applied: applied, current: poll),
+    );
+  }
+
+  /// Shows the [accepted] picks again after the server refused later ones.
+  void revertLocalPicks(
+    String messageId, {
+    required api.Poll sent,
+    required List<int> accepted,
+  }) {
+    final poll = extrasFor(messageId).poll;
+    if (poll == null) return;
+    _setPoll(
+      messageId,
+      pollAfterRefusedPicks(poll, sent: sent, accepted: accepted),
     );
   }
 

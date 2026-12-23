@@ -443,26 +443,22 @@ class _MessageTranscriptState extends State<MessageTranscript> {
       channelId: widget.channelId,
       previousMessageId: previous?.id,
       nextMessageId: next?.id,
-      builder:
-          (extras, editing, previousWebhookUsername, nextWebhookUsername) =>
-              MessageSelectable(
-                channelId: widget.channelId,
-                messageId: message.id,
-                order: frame.order,
-                child: transcriptMessageRow(
-                  context,
-                  widget,
-                  message,
-                  neighbours,
-                  byId: frame.byId,
-                  extras: extras,
-                  editing: editing,
-                  webhooks: (
-                    previous: previousWebhookUsername,
-                    next: nextWebhookUsername,
-                  ),
-                ),
-              ),
+      builder: (extras, editing, previousPosted, nextPosted) =>
+          MessageSelectable(
+            channelId: widget.channelId,
+            messageId: message.id,
+            order: frame.order,
+            child: transcriptMessageRow(
+              context,
+              widget,
+              message,
+              neighbours,
+              byId: frame.byId,
+              extras: extras,
+              editing: editing,
+              posters: (previous: previousPosted, next: nextPosted),
+            ),
+          ),
     );
     if (message.id != widget.jumpTargetId) return row;
     return MessageJumpHighlight(

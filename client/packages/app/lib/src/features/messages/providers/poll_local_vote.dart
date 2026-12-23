@@ -14,19 +14,61 @@ api.Poll? pollAfterLocalVote(api.Poll poll, int option, {List<int>? ranking}) {
   if (previous == option && ranking == null) return null;
   int moved(api.PollOption o) =>
       (o.position == option ? 1 : 0) - (o.position == previous ? 1 : 0);
+  return _counted(
+    poll,
+    (o) => (o.votes + moved(o)).clamp(0, 1 << 31),
+  ).copyWith(votedOption: option, votedRanking: ranking);
+}
+
+/// [poll] with [picks] as the viewer's own, and the counts moved by what that changes.
+api.Poll pollWithPicks(api.Poll poll, List<int> picks) {
+  int moved(int position) =>
+      (picks.contains(position) ? 1 : 0) -
+      (poll.votedOptions.contains(position) ? 1 : 0);
+  return _counted(
+    poll.copyWith(votedOptions: [...picks]..sort()),
+    (o) => (o.votes + moved(o.position)).clamp(0, 1 << 31),
+  );
+}
+
+/// [current] after the server refused picks it showed: the [accepted] ones
+/// again. Counts a broadcast has rewritten since [sent] never held the refused
+/// ones, so they stay.
+api.Poll pollAfterRefusedPicks(
+  api.Poll current, {
+  required api.Poll sent,
+  required List<int> accepted,
+}) => _sameVotes(current.options, sent.options)
+    ? pollWithPicks(current, accepted)
+    : current.copyWith(votedOptions: accepted);
+
+/// [poll] with the counts of a live [frame], and the viewer's own vote from it
+/// unless [voteIsOut]: one of theirs that is not answered yet is newer.
+api.Poll pollAfterFrame(
+  api.Poll poll,
+  api.PollVoted frame, {
+  required bool voteIsOut,
+}) {
+  final votes = {for (final t in frame.options) t.position: t.votes};
+  final ownVote = voteIsOut ? null : frame.votedOption;
+  return _counted(poll, (o) => votes[o.position] ?? o.votes).copyWith(
+    runoff: frame.runoff,
+    votedOption: ownVote,
+    votedRanking: ownVote == null ? null : frame.votedRanking,
+    votedOptions: voteIsOut ? null : frame.votedOptions,
+    closeAt: frame.endedAt,
+    closed: frame.endedAt == null ? null : true,
+  );
+}
+
+api.Poll _counted(api.Poll poll, int Function(api.PollOption option) votesOf) {
   final options = [
     for (final o in poll.options)
-      api.PollOption(
-        position: o.position,
-        label: o.label,
-        votes: (o.votes + moved(o)).clamp(0, 1 << 31),
-      ),
+      api.PollOption(position: o.position, label: o.label, votes: votesOf(o)),
   ];
   return poll.copyWith(
     options: options,
     totalVotes: options.fold<int>(0, (sum, o) => sum + o.votes),
-    votedOption: option,
-    votedRanking: ranking,
   );
 }
 

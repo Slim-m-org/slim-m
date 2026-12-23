@@ -175,6 +175,7 @@ mod voice_sessions;
 mod voice_silences;
 mod watch_sessions;
 mod web_app_messages;
+mod webhook_pictures;
 mod webhooks;
 mod write_refusal;
 
@@ -333,7 +334,7 @@ pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollEnd, PollOption, PollTally, VoteError, VoteOutcome,
+    NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::{PoolStats, Turn};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};

@@ -46,6 +46,8 @@ pub(crate) struct PlacedMessage {
     pub author: Option<Snowflake>,
     /// A webhook's name on this one message.
     pub shown_as: Option<String>,
+    /// The address of a webhook's picture on this one message.
+    pub shown_with: Option<String>,
     pub content: String,
     pub created_at: i64,
     pub edited_at: Option<i64>,
