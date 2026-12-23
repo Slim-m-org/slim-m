@@ -72,7 +72,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - Everybody can use the Space meanwhile. New messages take their place after the history.
 - A channel that is being copied fills from newest to oldest. A client that reaches the oldest message so far believes that the channel begins there, because the page is shorter than it asked for. The client should show "History is still being copied" there, or ask again when the reader comes back.
 - It pauses when the Message Content Intent is switched off meanwhile, because every message would come empty. `problem` says so; Continue after it is on again, nothing is lost.
-- It pauses at its end when Discord shows nothing in channels that held three quarters or more of everything copied. `problem` says how many. Offer Continue, which looks again, and Cancel, which keeps everything.
+- It pauses at its end when Discord shows nothing in channels that held three quarters or more of everything copied. `problem` says how many. Offer Continue, which looks again, and Cancel, which keeps everything. If it is still so after Continue, the copy ends as usual, with a question for each of those channels.
 - It also pauses when the live line to Discord is down for five minutes, because the owner could not stop the copy meanwhile. Continue works once Discord is back.
 - A short fault of the server itself is tried again without a word. It pauses with a `problem` when that does not help, or when the disk is nearly full; Continue goes on from the same place.
 - Files arrive after their messages. A client that has the message open sees them after it loads the channel again.
@@ -94,6 +94,7 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 | `history_hidden` | Somebody sees this channel on Discord but not its history, so they do not see it here until an administrator opens it. |
 | `closed_on_discord` | Nothing new was copied, because fewer people may read it on Discord than here. After an administrator changes who sees it here, the next copy goes on. |
 | `many_gone` | Discord shows nothing in a channel of which many messages are here. None was deleted; see Questions. |
+| `nearly_all_gone` | Discord showed nothing in nearly every channel, also when the copy looked again. Every one of those channels is a question, also the small ones, and nothing was deleted. |
 | `channel_gone` | A channel or thread was deleted on Discord and is still here; see Questions. |
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
 | `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |

@@ -63,13 +63,13 @@ async fn settle_emptied(job: &Job) -> Result<(), Stop> {
     let import = store.discord_import(job.id).await?;
     let since = import.map_or(0, |import| import.created_at);
     let settled = store
-        .settle_emptied((job.guild_column(), since), FEW)
+        .settle_emptied(job.id, (job.guild_column(), since), FEW)
         .await?;
     let (going, asked) = match settled {
         Settled::Each { going, asked } => (going, asked),
         Settled::TooMuch { lost, all } => {
             return Err(Stop::Later(format!(
-                "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; go on later to look again, or cancel the copy if the server really was emptied: what is here stays"
+                "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; go on later to look again: if it is still so then, you are asked about each of these channels"
             )));
         }
     };

@@ -137,6 +137,7 @@ A copy fills it to 4000 at most, so that people can still start new ones.
 When there are more, the open ones come first and then those with the newest messages.
 The report names each channel with the number that stayed on Discord (`private_threads_left_out`), and the number that fits is known before the start (`private_threads_fit`).
 A later copy brings more of them when there are places again.
+Without the option `private_threads` a later copy makes no new ones, but those that an earlier copy brought still get what is said in them.
 The counts of such a channel are not compared with Discord's, which include the threads that stayed (`not_compared`).
 The smaller bounds for open threads do not hold up a copy, but nobody can start another one until fewer are open.
 
@@ -260,7 +261,7 @@ So it reads every channel again from the newest message to the oldest and compar
 It takes as long as reading takes, about a second for a hundred messages in the largest channel, but files that are here are not loaded again.
 Stopped in the middle, it goes on in each channel where it was: after every page of a hundred messages it writes down how far it is.
 What is gone on Discord is written down as well and deleted at the end of the channel, when it is known how much it is.
-What somebody edits on Discord in the part that was read already comes with the next copy, so do not leave a copy paused for days.
+What somebody edits or deletes on Discord in the part that was read already comes with the next copy, so do not leave a copy paused for days.
 A copy that was cancelled is not gone on with: the next one reads everything again.
 The option `check: quick` compares the counts and reads only the newest thousand messages of each channel again.
 It misses edits of older messages, and a message that was added and another that was deleted in the same stretch.
@@ -273,7 +274,8 @@ It is deleted here as well:
 
 - A message that is missing between others that Discord still shows was deleted there, and it goes here, however many there are.
 - Where Discord shows nothing of a channel at all, although the bot may read it, this is counted over the whole copy, because a fault at Discord can empty every channel at once. Up to a hundred messages in all go. With more, none of them is deleted, the report says `many_gone`, and the owner of the Space decides for each channel.
-  When three quarters or more of everything copied would go that way, Discord is not believed: the copy pauses and says why, and going on reads those channels once more. If the server really was emptied, the owner cancels the copy, and what is here stays.
+  When three quarters or more of everything copied would go that way, Discord is not believed: the copy pauses and says why, and going on reads those channels once more.
+  When Discord shows nothing there again, the copy does not pause a second time. The report says `nearly_all_gone`, each of those channels is a question to the owner with the number of its messages, and nothing goes without an answer, however little it is.
 - A channel or thread that is gone on Discord stays here, the report says `channel_gone`, and the owner decides whether it goes as well.
 - When a reading stops halfway, it deletes nothing.
 

@@ -6,6 +6,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
+use super::jobs::{Note, write_notes};
 use super::{from_column, to_column};
 use crate::ids::{ChannelId, MessageId};
 use crate::store::{Store, now_ms};
@@ -14,6 +15,8 @@ use crate::store::{Store, now_ms};
 const AT_ONCE: i64 = 200;
 /// Three quarters of a server do not go between two copies.
 const NEARLY_ALL: (i64, i64) = (3, 4);
+/// The note that such a loss was seen once in this copy, and looked at again.
+const NEARLY_ALL_GONE: &str = "nearly_all_gone";
 
 /// A question that waits for an administrator, or is being carried out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,9 +87,11 @@ impl Store {
     }
 
     /// Decides about everything a copy that began at `since` found emptied: up to `few` messages in all are marked to be
-    /// deleted, and more is a question about each channel. When it is nearly everything, nothing is decided.
+    /// deleted, and more is a question about each channel. When it is nearly everything, nothing is decided before a
+    /// second look, and after that everything is a question.
     pub(crate) async fn settle_emptied(
         &self,
+        import: Uuid,
         (guild, since): (i64, i64),
         few: i64,
     ) -> anyhow::Result<Settled> {
@@ -100,10 +105,27 @@ impl Store {
         .bind(guild)
         .fetch_one(&mut *tx)
         .await?;
-        if lost > 0 && lost * NEARLY_ALL.1 >= all * NEARLY_ALL.0 {
+        let is_nearly_all = lost > 0 && lost * NEARLY_ALL.1 >= all * NEARLY_ALL.0;
+        if is_nearly_all && !was_doubted(&mut tx, import).await? {
             look_again(&mut tx, guild).await?;
+            let detail = "Discord showed nothing there twice, so each of them is a question";
+            let doubt = Note {
+                kind: NEARLY_ALL_GONE,
+                subject: "nearly everything".to_owned(),
+                detail: detail.to_owned(),
+                count: 1,
+                adds: false,
+            };
+            write_notes(&mut tx, import, &[doubt]).await?;
             tx.commit().await?;
             return Ok(Settled::TooMuch { lost, all });
+        }
+        if !is_nearly_all {
+            sqlx::query("DELETE FROM discord_import_notes WHERE import_id = ? AND kind = ?")
+                .bind(import)
+                .bind(NEARLY_ALL_GONE)
+                .execute(&mut *tx)
+                .await?;
         }
         let rows: Vec<(i64, String, i64, bool)> = sqlx::query_as(
             "SELECT g.channel, d.name, g.messages, g.is_asked != 0
@@ -117,7 +139,7 @@ impl Store {
         let is_little = rows.iter().map(|(_, _, messages, _)| messages).sum::<i64>() <= few;
         let (mut going, mut asked) = (Vec::new(), Vec::new());
         for (channel, name, messages, was_asked) in rows {
-            let goes = is_little && !was_asked;
+            let goes = is_little && !is_nearly_all && !was_asked;
             sqlx::query("UPDATE discord_gone SET is_asked = 1, state = ? WHERE channel = ?")
                 .bind(if goes { "deleting" } else { "open" })
                 .bind(channel)
@@ -312,6 +334,13 @@ impl Store {
         let found = rows.into_iter().map(|(_, id)| id).filter(is_meant);
         Ok(Some((last, found.map(MessageId).collect())))
     }
+}
+
+async fn was_doubted(conn: &mut SqliteConnection, import: Uuid) -> anyhow::Result<bool> {
+    let known =
+        "SELECT EXISTS (SELECT 1 FROM discord_import_notes WHERE import_id = ? AND kind = ?)";
+    let known = sqlx::query_scalar(known).bind(import).bind(NEARLY_ALL_GONE);
+    Ok(known.fetch_one(conn).await?)
 }
 
 /// Has the emptied channels read once more, from their newest message.

@@ -2,6 +2,8 @@
 //! Discord answers with an empty page for no reason. What is deleted here does not come back, so
 //! that must never pass for the end of a channel.
 
+use std::collections::BTreeSet;
+
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Check, Options};
 
@@ -109,26 +111,51 @@ async fn a_server_that_shows_nothing_at_all_loses_nothing() {
     }
     side.begin_agreed().await;
     side.start(Options::default()).await;
-    // It is not believed, also when the owner lets it look again.
-    for _ in 0..2 {
-        let paused = side.until(|s| s.state != "running").await;
-        let why = paused.problem.unwrap_or_default();
-        assert_eq!(paused.state, "paused", "{why}");
-        assert!(why.contains("looks like a fault there"), "{why}");
-        side.assert_same().await;
-        assert!(side.imports().gone(&side.state).await.unwrap().is_empty());
-        side.imports().start(&side.state, None).await.unwrap();
+    not_believed(&side).await;
+    // Still so when it was looked at again: a question for each channel, however little is in it.
+    side.imports().start(&side.state, None).await.unwrap();
+    let report = side.done().await.report.unwrap().differences;
+    side.assert_same().await;
+    let asked = side.imports().gone(&side.state).await.unwrap();
+    assert!(asked.iter().any(|one| (1..100).contains(&one.messages)));
+    // The report has one line for two threads of the same name.
+    let names: BTreeSet<&str> = asked.iter().map(|one| one.name.as_str()).collect();
+    let told: BTreeSet<&str> = about(&report, "many_gone").into_iter().collect();
+    assert_eq!(told, names);
+    assert_eq!(about(&report, "nearly_all_gone").len(), 1);
+}
+
+async fn not_believed(side: &Side) {
+    let paused = side.until(|s| s.state != "running").await;
+    let why = paused.problem.unwrap_or_default();
+    assert_eq!(paused.state, "paused", "{why}");
+    assert!(why.contains("looks like a fault there"), "{why}");
+    side.assert_same().await;
+    assert!(side.imports().gone(&side.state).await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_is_shown_again_goes_on_as_usual() {
+    let side = Side::new("import-empty-back", small()).await;
+    side.copy(Options::default()).await;
+    let all = side.fake.world().channels.iter().map(|c| c.id);
+    let all: Vec<u64> = all.collect();
+    for channel in &all {
+        side.fake.answer_nothing(*channel, 0, u64::MAX);
     }
-    side.until(|s| s.state != "running").await;
+    side.begin_agreed().await;
+    side.start(Options::default()).await;
+    not_believed(&side).await;
     for channel in &all {
         side.fake.answer_nothing(*channel, 0, 0);
     }
     let deleted = side.held(all[6]).await[5];
     side.fake.delete(all[6], deleted);
     side.imports().start(&side.state, None).await.unwrap();
-    side.done().await;
+    let report = side.done().await.report.unwrap().differences;
     side.assert_same().await;
     assert!(side.imports().gone(&side.state).await.unwrap().is_empty());
+    assert!(about(&report, "nearly_all_gone").is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -106,6 +106,25 @@ async fn a_check_that_sees_no_history_deletes_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_small_channel_without_history_is_not_taken_for_emptied() {
+    let side = Side::new("import-blind-little", small()).await;
+    side.copy(Options::default()).await;
+    let world = side.fake.world();
+    // So little that it would go without a question if Discord really showed nothing there.
+    let little = world.channels.iter().find(|c| {
+        let is_little = (1..90).contains(&side.expected(c).len());
+        is_little && c.kind == 0 && !c.is_thread()
+    });
+    let little = little.expect("a channel with a few messages");
+    let before = side.held(little.id).await;
+    // While it is read: a channel that is shut at the start is not read at all.
+    side.fake.hide_history_after(little.id, 1);
+    let report = side.copy(full()).await;
+    assert_eq!(side.held(little.id).await, before);
+    assert_eq!(about(&report, "no_access"), [little.name.as_str()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn everyone_gets_no_power_over_others() {
     let side = Side::new("import-everyone", small()).await;
     let rights = VIEW | 1 << 11 | MANAGE_ROLES | 1 << 1;

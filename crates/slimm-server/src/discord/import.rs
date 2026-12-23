@@ -446,17 +446,9 @@ impl Imports {
         let written = match &stop {
             Stop::Here => {
                 let why = "this server had a problem; its log says more";
-                state
-                    .store
-                    .set_discord_import_state(id, ImportState::Paused, Some(why))
-                    .await
+                self.rest(state, id, why).await
             }
-            Stop::Later(why) => {
-                state
-                    .store
-                    .set_discord_import_state(id, ImportState::Paused, Some(why))
-                    .await
-            }
+            Stop::Later(why) => self.rest(state, id, why).await,
             Stop::Ended(end) => {
                 state
                     .store
@@ -477,6 +469,18 @@ impl Imports {
         if !matches!(stop, Stop::Later(_) | Stop::Here) {
             self.forget(id).await;
         }
+    }
+
+    /// Lets the work go and says that the copy is paused, in one step for whoever starts it again.
+    async fn rest(&self, state: &AppState, id: Uuid, why: &str) -> anyhow::Result<bool> {
+        let mut live = self.0.live.lock().await;
+        if let Some(live) = live.as_mut().filter(|live| live.id == id) {
+            live.work = None;
+        }
+        let store = &state.store;
+        store
+            .set_discord_import_state(id, ImportState::Paused, Some(why))
+            .await
     }
 
     /// Stops at once and writes nothing down, as a process that dies does.
