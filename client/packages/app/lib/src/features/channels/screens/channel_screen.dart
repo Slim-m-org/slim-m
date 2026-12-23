@@ -169,7 +169,37 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
       channelId: () => widget.channelId,
     );
     unawaited(_fillFromRestore());
+    _listenForGiveBack();
     Future.microtask(_takePendingReply);
+  }
+
+  void Function()? _stopGiveBack;
+
+  void _listenForGiveBack() {
+    _stopGiveBack?.call();
+    _stopGiveBack = _drafts.listenForGiveBack(
+      widget.channelId,
+      _takeBack,
+      onSent: _dropSent,
+      onUserChanged: _onUserChanged,
+    );
+  }
+
+  void _onUserChanged({required bool typedByThem}) {
+    if (!typedByThem) {
+      _composer.clear();
+      _cancelReply();
+    }
+    unawaited(_fillFromRestore());
+  }
+
+  void _dropSent(String text) {
+    if (_composer.text == text) _composer.clear();
+  }
+
+  void _takeBack(String text) {
+    final current = _composer.text;
+    _composer.text = current.trim().isEmpty ? text : '$text\n$current';
   }
 
   /// A reload opens on this channel before the disk read has finished, so the first draft lookup is empty.
@@ -200,6 +230,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
       _scrollTracker.resetForChannelSwitch();
       _drafts.save(oldWidget.channelId, _composer.text);
       _composer.text = _drafts.draftFor(widget.channelId);
+      _listenForGiveBack();
       // Re-seed extras: on a route that reuses this State across a switch (a thread modal), initState ran only for the first channel, leaving synced messages' reactions, polls and attachments blank until a live event touched them.
       unawaited(_hydrateExtras());
     }
@@ -213,6 +244,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   @override
   void dispose() {
     _mountedChannels.unregister(widget.channelId);
+    _stopGiveBack?.call();
     _arrivalReaders.remove(this);
     // Last chance to save unsent text before a torn-down State (voice, a DM call, canvas) loses it.
     _drafts.save(widget.channelId, _composer.text);
@@ -233,11 +265,22 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   }
 
   /// Send pressed while files still upload: takes the text now, sends when they are done.
-  Future<void> Function(StagedSend) _queueSend() => _takeSend(hasFiles: true)!;
+  Future<void> Function(StagedSend) _queueSend() =>
+      _takeSend(hasFiles: true, deferred: true)!;
+
+  /// Takes [line] and the reply for a send that goes out later, leaving the field as it is.
+  Future<void> Function(StagedSend) _takeLine(String line) =>
+      _takeSend(hasFiles: false, line: line)!;
 
   /// Takes the composed text and reply out of the composer and returns the send itself; null when there is nothing to send.
-  Future<void> Function(StagedSend)? _takeSend({required bool hasFiles}) {
-    final text = _composer.text.trim();
+  Future<void> Function(StagedSend)? _takeSend({
+    required bool hasFiles,
+    bool deferred = false,
+    String? line,
+  }) {
+    // A line given by the caller (a spoken /tts) is not the field's text, so the field and draft stay.
+    final fromField = line == null;
+    final text = (line ?? _composer.text).trim();
     final sent = canonicalCustomEmojiText(
       text,
       ref.read(customEmojiIndexProvider),
@@ -247,24 +290,41 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     if (text.isEmpty && !hasFiles) return null;
     // The sent row lands in the live window, so a context window would hide it.
     leaveContextWindow(ref, widget.channelId, _scrollTracker);
-    _composer.clear();
-    _drafts.clear(widget.channelId);
+    if (fromField) {
+      _composer.clear();
+      _drafts.clear(widget.channelId);
+    }
     // Read and cleared before the first await, same as the composer text.
-    final replyToId = _replyingTo?.id;
+    final channelId = widget.channelId;
+    final replying = _replyingTo;
+    final replyToId = replying?.id;
+    final sender = ref.read(sessionProvider).tokens?.userId;
     final mentionReply =
-        _replyingTo?.authorId != ref.read(sessionProvider).tokens?.userId &&
-        ref.read(replyMentionProvider);
+        _replyingTo?.authorId != sender && ref.read(replyMentionProvider);
     setState(() => _replyingTo = null);
 
     // The container outlives this screen, which a send can be left behind by.
     final container = ProviderScope.containerOf(context, listen: false);
+    final drafts = container.read(channelDraftsProvider);
+    final held = fromField && deferred && text.isNotEmpty
+        ? drafts.hold(channelId, text)
+        : null;
+    if (deferred) _scrollToLatest();
     return (attachments) async {
       String? refusal;
+      // An upload or a spoken line can outlast the sign-in it was sent under.
+      if (container.read(sessionProvider).tokens?.userId != sender) return;
+      if (attachments.dropped) {
+        if (fromField) drafts.giveBack(channelId, text);
+        if (held != null) drafts.releaseHeld(held);
+        _restoreReply(channelId, replying);
+        return;
+      }
       await sendOptimistically(
         container.read,
         id: newMessageId(),
-        channelId: widget.channelId,
-        authorId: container.read(sessionProvider).tokens?.userId ?? '',
+        channelId: channelId,
+        authorId: sender ?? '',
         content: sent,
         attachmentIds: attachments.ids,
         spoilerIds: attachments.spoilerIds,
@@ -272,11 +332,17 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
         replyToId: replyToId,
         mentionReply: mentionReply,
         onQueued: () {
-          if (mounted) _scrollToLatest();
+          if (held != null) drafts.releaseHeld(held);
+          // A send that waited for an upload must not move a reader who has since scrolled away.
+          final stillHere = mounted && widget.channelId == channelId;
+          if (stillHere && (!deferred || _scrollTracker.atLatest)) {
+            _scrollToLatest();
+          }
         },
         onCommandRefused: (reason) {
           // Whatever was typed meanwhile stays; the command is then a failed row to retry.
-          if (!mounted || _composer.text.isNotEmpty) return false;
+          final stillHere = mounted && widget.channelId == channelId;
+          if (!stillHere || _composer.text.isNotEmpty) return false;
           _composer.value = TextEditingValue(
             text: text,
             selection: TextSelection.collapsed(offset: text.length),
@@ -286,11 +352,17 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
         },
       );
       if (refusal case final reason?) throw CommandRefused(reason);
-      if (mounted) _scrollToLatest();
     };
   }
 
+  /// Puts the reply target of a send that will not happen back, unless the person has moved on.
+  void _restoreReply(String channelId, Message? replying) {
+    if (replying == null || !mounted || widget.channelId != channelId) return;
+    if (_replyingTo == null) setState(() => _replyingTo = replying);
+  }
+
   void _startReply(Message message) {
+    if (!mounted || message.channelId != widget.channelId) return;
     setState(() => _replyingTo = message);
     _composerFocusRequests.value++;
   }
@@ -449,6 +521,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
                   channelName: hashChannelName ?? '',
                   onSend: _send,
                   onQueueSend: _queueSend,
+                  onTakeLine: _takeLine,
                   replyingTo: _replyingTo,
                   onCancelReply: _cancelReply,
                   autofocus: widget.autofocusComposer,

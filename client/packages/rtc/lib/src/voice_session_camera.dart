@@ -7,9 +7,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:slimm_api/api.dart' show AppLog, LogTag;
+import 'package:slimm_api/api.dart' show AppLog, LogTag, ignoreError;
 
 import 'camera_devices.dart';
+import 'camera_codec_fallback.dart';
 import 'camera_join.dart';
 import 'camera_switching.dart';
 import 'camera_view.dart';
@@ -47,6 +48,14 @@ class VoiceCamera {
   final ValueListenable<lk.AdaptiveStreamPixelDensity> _density;
   final CameraJoin _join;
   int _toggles = 0;
+
+  /// The last thing asked of the camera, which an open or a codec move under way follows once it lands.
+  bool _asked = false;
+
+  /// The move to VP8 under way; a press waits for it, or both would open a capture.
+  Future<void>? _moving;
+
+  bool _wantedIn(lk.Room room) => _asked && identical(_host.room(), room);
 
   /// How sharp the camera publishes. Read when the camera turns on, and a
   /// different one than it was published at republishes; the app cycles a live
@@ -89,12 +98,49 @@ class VoiceCamera {
   Future<bool> trySetEnabled(bool enabled) async {
     final room = _host.room();
     if (room == null) return false;
-    _toggles++;
+    if (enabled && !_host.mayPublish()) {
+      _host.noteError(const PublishNotAllowed());
+      return false;
+    }
+    final ask = ++_toggles;
+    _asked = enabled;
     if (_connecting()) _askedWhileConnecting = enabled;
-    final result = await _setEnabled(room, enabled);
+    if (_moving != null) {
+      await _moving;
+      if (!identical(_host.room(), room)) return false;
+      if (ask != _toggles) return _asked == enabled;
+    }
+    final result = await (enabled ? _open(room) : _setEnabled(room, false));
     final error = result.error;
     if (error != null) _host.noteError(error);
-    return result.ok;
+    return result.ok && (!enabled || _asked);
+  }
+
+  /// Turns the camera on, and off again when that was asked while the capture was still opening.
+  Future<CameraToggleResult> _open(lk.Room room) async {
+    final result = await _setEnabled(room, true);
+    if (result.ok && !_asked && identical(_host.room(), room)) {
+      await _setEnabled(room, false);
+    }
+    return result;
+  }
+
+  /// Speak was taken away, and the camera with it; a grant that follows opens nothing by itself.
+  Future<void> revoke() async {
+    if (_connecting()) _askedWhileConnecting = false;
+    _join.cancel();
+    final room = _host.room();
+    if (!_asked || room == null) return;
+    _asked = false;
+    _toggles++;
+    _host.noteError(const PublishNotAllowed());
+    await _setEnabled(room, false);
+  }
+
+  /// Turns off a camera that landed open though the last ask was off.
+  Future<void> onPublished() async {
+    final room = _host.room();
+    if (!_asked && room != null) await _setEnabled(room, false);
   }
 
   /// The saved webcam's id when this platform picks by id and it is still present, else null.
@@ -136,26 +182,48 @@ class VoiceCamera {
   }
 
   void _watchEncoder(lk.Room room, VideoCodecDecision decision) {
+    lk.LocalTrackPublication? publication() => room.localParticipant
+        ?.getTrackPublicationBySource(lk.TrackSource.camera);
     unawaited(
       checkEncoderFallback(
         source: VideoSource.camera,
-        track: () => room.localParticipant
-            ?.getTrackPublicationBySource(lk.TrackSource.camera)
-            ?.track as lk.LocalVideoTrack?,
+        track: () => publication()?.track as lk.LocalVideoTrack?,
         decision: decision,
         onNoFrames: codec.reportNoFrames,
-        onFallback: (reason) async {
-          AppLog.info(LogTag.voice, 'Camera falls back to vp8: $reason');
-          codec.forceSoftware();
-          final pub = room.localParticipant
-              ?.getTrackPublicationBySource(lk.TrackSource.camera);
-          if (pub != null) {
-            await room.localParticipant?.removePublishedTrack(pub.sid);
-          }
-          await _setEnabled(room, true);
-        },
+        onFallback: (reason) => _track(fallBackCameraToVp8(
+          wanted: () => _wantedIn(room),
+          // Turned off since the verdict: a republish would switch it back on.
+          live: () => publication()?.muted == false,
+          unpublish: () async {
+            AppLog.info(LogTag.voice, 'Camera falls back to vp8: $reason');
+            codec.forceSoftware();
+            final pub = publication();
+            if (pub != null) {
+              await room.localParticipant?.removePublishedTrack(pub.sid);
+            }
+          },
+          republish: () async {
+            await _setEnabled(room, true);
+          },
+          turnOff: () async {
+            if (!identical(_host.room(), room)) return;
+            await _setEnabled(room, false);
+          },
+        )),
       ),
     );
+  }
+
+  /// Lets a press wait for [move]; one that failed is logged, and the press then acts on what is left.
+  Future<void> _track(Future<void> move) {
+    late final Future<void> settled;
+    settled = move
+        .catchError(ignoreError(
+            LogTag.voice, 'The camera could not move to another codec'))
+        .whenComplete(() {
+      if (identical(_moving, settled)) _moving = null;
+    });
+    return _moving = settled;
   }
 
   /// Opens the camera a join asked for once the call is connected; a leave or
@@ -174,20 +242,24 @@ class VoiceCamera {
     required bool Function() held,
   }) {
     final toggles = _toggles;
+    _asked = true;
     return _join.open(
-      enable: () => _setEnabled(room, true),
+      enable: () => _open(room),
       current: current,
       noteFailure: _host.noteError,
       abandon: () async {
         if (!held() || toggles != _toggles) return;
+        _asked = false;
         await _setEnabled(room, false);
       },
     );
   }
 
-  /// Drops a join-time open still in flight, and any toggle made while it connected.
+  /// Drops what a call that ends still had under way: a join-time open, a codec move, a toggle made while it connected.
   void cancelJoin() {
     _askedWhileConnecting = null;
+    _asked = false;
+    _moving = null;
     _join.cancel();
   }
 

@@ -6,11 +6,53 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/audio/sound_output_router.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_host.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_providers.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../support/dead_voice_session.dart';
+
 const _pid = 4242;
+
+class _Speaker extends DeadVoiceSession {
+  _Speaker(String? output) {
+    audioOutputInUse = output;
+  }
+}
+
+class _Slot extends Fake implements AccountSlot {}
+
+class _Host extends ChangeNotifier implements AccountHost {
+  _Host(this.callRuntime);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
+
+  @override
+  final AccountRuntime? callRuntime;
+
+  @override
+  List<AccountRuntime> get runtimes => [?callRuntime];
+}
+
+ProviderContainer _account(String? speaker) {
+  final container = ProviderContainer(
+    overrides: [
+      voiceControllerProvider.overrideWith(
+        (ref) => VoiceController(ref, session: _Speaker(speaker)),
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
 
 class _Server {
   final moves = <List<String>>[];
@@ -149,5 +191,24 @@ void main() {
   test('the test button is honest on the default output everywhere', () {
     expect(_router(_Server(), null, supported: false).testable, isTrue);
     expect(_router(_Server(), 'pulse:x', supported: true).testable, isTrue);
+  });
+
+  test('a chime from a background account follows the speaker of the call', () {
+    final inCall = _account('pulse:sink_b');
+    final runtime = AccountRuntime(_Slot(), inCall)..inCall = true;
+    final background = ProviderContainer(
+      overrides: [
+        accountHostProvider.overrideWithValue(_Host(runtime)),
+        voiceControllerProvider.overrideWith(
+          (ref) => VoiceController(ref, session: _Speaker('pulse:sink_a')),
+        ),
+      ],
+    );
+    addTearDown(background.dispose);
+
+    expect(
+      background.read(soundOutputRouterProvider).chosenOutput,
+      'pulse:sink_b',
+    );
   });
 }

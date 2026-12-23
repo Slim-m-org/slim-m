@@ -16,6 +16,7 @@ import '../../../routing/close_screen.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/inbox.dart';
+import '../providers/repost_checker.dart';
 import '../widgets/mark_read_action.dart';
 import '../widgets/unread_section.dart';
 
@@ -65,6 +66,7 @@ class _UnreadsScreenState extends ConsumerState<UnreadsScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(inboxRepostCheckProvider);
     final inbox = ref.watch(inboxProvider);
     final entries = inbox.valueOrNull ?? const <InboxEntry>[];
     return CallbackShortcuts(

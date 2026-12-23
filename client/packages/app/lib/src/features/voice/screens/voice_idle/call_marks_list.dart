@@ -20,6 +20,7 @@ import '../../../members/providers/user_profiles.dart';
 import '../../../settings/providers/display_preferences.dart';
 import '../../providers/call_transcript.dart';
 import '../../providers/call_transcript_marks.dart';
+import '../../providers/visible_transcript.dart';
 
 Key callMarkRowKey(String markId) => ValueKey('call-mark-row-$markId');
 Key callMarkDeleteKey(String markId) => ValueKey('call-mark-delete-$markId');
@@ -68,7 +69,9 @@ class _CallMarksListState extends ConsumerState<CallMarksList> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final model = ref.watch(transcriptMarksProvider(widget.transcriptId));
+    final model = ref.watch(
+      visibleTranscriptMarksProvider(widget.transcriptId),
+    );
     final error = _error ?? model.error;
     if (model.marks.isEmpty && error == null) return const SizedBox.shrink();
     final me = ref.watch(sessionProvider.select((s) => s.tokens?.userId));
@@ -150,9 +153,9 @@ class _MarkRow extends ConsumerWidget {
       use24Hour: watchUse24Hour(ref, context),
     );
     final line = ref.watch(
-      callTranscriptProvider(
+      visibleTranscriptLinesProvider(
         transcriptId,
-      ).select((m) => _lineText(m.lines, mark.lineSeq)),
+      ).select((lines) => _lineText(lines, mark.lineSeq)),
     );
     final detail = mark.text ?? line;
     final note = mark.text != null;

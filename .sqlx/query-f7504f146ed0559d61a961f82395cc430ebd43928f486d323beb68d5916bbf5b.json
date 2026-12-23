@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.message_id AS \"message_id!: MessageId\", f.origin_content AS \"content!: String\",\n                  m.channel_id AS \"channel_id!: ChannelId\"\n           FROM message_forwards f JOIN messages m ON m.id = f.message_id\n           WHERE f.origin_message_id = ? AND f.origin_removed_at IS NULL\n           ORDER BY f.message_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "message_id!: MessageId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "message_forwards",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "name": "content!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message_forwards",
+            "name": "origin_content"
+          }
+        }
+      },
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f7504f146ed0559d61a961f82395cc430ebd43928f486d323beb68d5916bbf5b"
+}

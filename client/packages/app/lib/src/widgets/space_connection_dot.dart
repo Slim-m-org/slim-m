@@ -90,6 +90,7 @@ class SpaceConnectionDot extends StatelessWidget {
         // Cross-fades on [AppStatusDot]'s own clock; the key scopes the swap to the state.
         child: AnimatedSwitcher(
           duration: AppMotion.reduced(context, AppMotion.fast),
+          layoutBuilder: fadeSwitcherLayout,
           child: KeyedSubtree(
             key: ValueKey((status, _showsPlug)),
             child: glyph,

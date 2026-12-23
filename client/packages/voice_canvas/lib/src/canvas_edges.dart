@@ -88,6 +88,9 @@ class CanvasEdges {
   final Map<String, Set<String>> _byEnd = {};
   final RemovedIds _removed = RemovedIds();
 
+  /// The edges an unnumbered removal took with their end, by that end's id, so undoing it brings them back too.
+  final Map<String, Set<String>> _cascaded = {};
+
   /// The id the document has selected, which is an edge's when one is.
   String? get selectedId => _document.selectedObjectId.value;
 
@@ -287,6 +290,9 @@ class CanvasEdges {
       if (edge == null) continue;
       _unindex(edge);
       _removed.add(edgeId, seq: seq);
+      if (seq == null && edgeId != id) {
+        _cascaded.putIfAbsent(id, () => {}).add(edgeId);
+      }
       _release(edgeId);
     }
   }
@@ -328,10 +334,41 @@ class CanvasEdges {
     }
   }
 
-  void forgetRemoved(Set<String> ids) => _removed.removeAll(ids);
+  void forgetRemoved(Set<String> ids) {
+    _removed.removeAll(ids);
+    for (final id in ids) {
+      _removed.removeAll(_cascaded.remove(id) ?? const <String>{});
+    }
+  }
 
-  void confirmRemoved(Iterable<String> ids, int seq) =>
-      _removed.confirm(ids, seq);
+  void confirmRemoved(Iterable<String> ids, int seq) {
+    _removed.confirm(ids, seq);
+    for (final id in ids) {
+      _removed.confirm(_cascaded.remove(id) ?? const <String>{}, seq);
+    }
+  }
+
+  final _saving = <String>{};
+  final _deletedWhileSaving = <String>{};
+
+  /// [id] is on its way to the server, which cannot be asked to remove it before it answers.
+  void saving(String id) => _saving.add(id);
+
+  /// Takes [id] off the board and leaves its removal to [saved], or says false because nothing is waiting on it.
+  bool holdRemoval(String id) {
+    if (!_saving.contains(id)) return false;
+    _deletedWhileSaving.add(id);
+    _document
+      ..removeObject(id)
+      ..refresh();
+    return true;
+  }
+
+  /// The server answered for [id]; true when it was deleted meanwhile.
+  bool saved(String id) {
+    _saving.remove(id);
+    return _deletedWhileSaving.remove(id);
+  }
 
   /// Marks an edge whose commit never landed.
   void kill(String id) {
@@ -346,6 +383,7 @@ class CanvasEdges {
     _byId.clear();
     _byEnd.clear();
     _removed.clear();
+    _cascaded.clear();
     draft.value = null;
     dotsOn.value = null;
     labelEdit.value = null;

@@ -27,7 +27,7 @@ class AccountIndexWriter {
   ///
   /// [known] is what this tab holds: it is added to a stored list that could not be read, never replaces one.
   Future<void> save(
-    AccountIndex Function(AccountIndex stored) change, {
+    FutureOr<AccountIndex> Function(AccountIndex stored) change, {
     required AccountIndex known,
   }) {
     final run = _last.then((_) => _write(change, known));
@@ -36,14 +36,14 @@ class AccountIndexWriter {
   }
 
   Future<void> _write(
-    AccountIndex Function(AccountIndex) change,
+    FutureOr<AccountIndex> Function(AccountIndex) change,
     AccountIndex known,
   ) async {
     try {
       Future<void> body() async {
         final stored = await _store.loadOrMigrate();
         final base = unread ? _withKnown(stored, known) : stored;
-        await _store.save(change(base));
+        await _store.save(await change(base));
         unread = false;
       }
 

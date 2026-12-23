@@ -23,11 +23,8 @@ import 'totp_enrol_sheet.dart';
 import 'totp_failures.dart';
 import 'totp_recovery_codes.dart';
 import '../providers/settings_actions.dart';
+import '../providers/totp_status.dart';
 import '../../../widgets/load_error_block.dart';
-
-final totpStatusProvider = FutureProvider.autoDispose<api.TotpStatus>(
-  (ref) => ref.watch(settingsActionsProvider).totpStatus(),
-);
 
 /// Whether the section has nothing to offer, so a card around it can skip it.
 bool totpSectionHidden(api.TotpStatus status) =>
@@ -145,6 +142,7 @@ Future<void> _enrol(BuildContext context, WidgetRef ref) async {
 /// are shown once, so they need somewhere they can be read and copied.
 Future<void> _reissue(BuildContext context, WidgetRef ref) async {
   List<String>? fresh;
+  Future<String?>? sending;
   final container = ProviderScope.containerOf(context, listen: false);
   // The root navigator outlives the settings pane, so the codes can still be shown.
   final navigator = Navigator.of(context, rootNavigator: true);
@@ -153,18 +151,12 @@ Future<void> _reissue(BuildContext context, WidgetRef ref) async {
     title: 'New recovery codes',
     description: 'Enter a code; your current recovery codes will stop working.',
     submitLabel: 'Replace codes',
-    onSubmit: (code) async {
-      try {
-        fresh = await container
-            .read(settingsActionsProvider)
-            .reissueTotpRecoveryCodes(code);
-        return null;
-      } on api.ApiException catch (e, stack) {
-        api.reportFailure(api.LogTag.auth, _reissueWhat, e, stack);
-        return totpCodeFailure(e, _reissueWhat);
-      }
-    },
+    onSubmit: (code) => sending = _replaceCodes(container, code, (codes) {
+      fresh = codes;
+    }),
   );
+  // The sheet can be closed while the answer is on its way, and the old codes are already gone by then.
+  await sending;
   final codes = fresh;
   if (codes == null) return;
   container.invalidate(totpStatusProvider);
@@ -177,6 +169,24 @@ Future<void> _reissue(BuildContext context, WidgetRef ref) async {
       onDone: () => Navigator.of(context).pop(),
     ),
   );
+}
+
+Future<String?> _replaceCodes(
+  ProviderContainer container,
+  String code,
+  void Function(List<String> codes) onCodes,
+) async {
+  try {
+    onCodes(
+      await container
+          .read(settingsActionsProvider)
+          .reissueTotpRecoveryCodes(code),
+    );
+    return null;
+  } on api.ApiException catch (e, stack) {
+    api.reportFailure(api.LogTag.auth, _reissueWhat, e, stack);
+    return totpCodeFailure(e, _reissueWhat);
+  }
 }
 
 Future<void> _turnOff(BuildContext context, WidgetRef ref) async {

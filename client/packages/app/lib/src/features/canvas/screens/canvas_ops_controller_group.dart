@@ -50,6 +50,32 @@ class _FrameDrag {
 const Duration _bringInPace = Duration(milliseconds: 60);
 
 extension CanvasOpsControllerGroup on CanvasOpsController {
+  /// One request that changes several objects, sent after earlier changes to each have settled.
+  /// The ids are chained in order, so two batches over the same objects never wait on each other crosswise.
+  Future<T> _sendChained<T>(Iterable<String> ids, Future<T> Function() send) {
+    var chained = () => retryCanvasRequest(send, giveUp: () => _disposed);
+    for (final id in ids.toSet().toList()..sort()) {
+      final inner = chained;
+      chained = () => _objectOps.run(id, inner);
+    }
+    return chained();
+  }
+
+  /// A history step whose object is missing here, with nothing to send, drops its entry.
+  Null _gone() {
+    _history.markGone();
+    return null;
+  }
+
+  /// A history step on an object the server no longer has is skipped quietly; any other failure is reported.
+  void _reportHistoryFailure(api.ApiException error, String message) {
+    if (error is api.NotFoundException && _history.isBusy) {
+      _history.markGone();
+    } else {
+      onError(message);
+    }
+  }
+
   /// Moves every object the caller may move back onto the board, stopping at the first refusal, as one undo step.
   /// Returns how many moved, how many were locked, and whether a request failed ([onError] has already told the viewer).
   Future<({int moved, int locked, bool failed})> bringIntoBoard({
@@ -174,6 +200,7 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
       held.where((id) => manageCanvas || document.authorIdOf(id) == selfId),
     );
     final immediate = <String>[];
+    final copies = _copiesOf(members);
     for (final member in members.where((id) => !pinned(id))) {
       switch (commits.undoPlacement(member)) {
         case UndoPlacementOutcome.cancelled:
@@ -185,9 +212,13 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
           immediate.add(member);
       }
     }
-    document.refresh();
+    if (!document.isDisposed) document.refresh();
     if (immediate.isEmpty) return;
-    final purged = await _purge(immediate, 'That could not be deleted.');
+    final purged = await _purge(
+      immediate,
+      'That could not be deleted.',
+      copies: copies,
+    );
     if (purged.rows.isNotEmpty) _pushUndo(_PurgeEntry(purged.rows));
   }
 

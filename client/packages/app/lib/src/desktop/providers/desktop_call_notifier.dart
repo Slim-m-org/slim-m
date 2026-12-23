@@ -47,25 +47,37 @@ const incomingCallAlertText = 'Incoming call';
 /// How long a ring waits for its caller's name before it goes out without one.
 const callerNameWait = Duration(seconds: 1);
 
+/// Every account that is ringing, since they all share one call notification and one taskbar flash.
+final _ringing = <Object, Future<void> Function()>{};
+
 final desktopCallNotifierProvider = Provider<void>((ref) {
   // Android and iOS raise their own from the call push; only desktop needs this.
   if (!isDesktopHost) return;
 
   final notifications = ref.read(localNotificationsProvider);
   final taskbar = ref.read(taskbarAttentionProvider);
+  final owner = Object();
+  ref.onDispose(() => _ringing.remove(owner));
 
   ref.listen<IncomingDmCallRing?>(
     dmCallRingControllerProvider.select((s) => s.visibleIncoming),
     (previous, next) {
       // Fire-and-forget: a failed notification must not disturb the call.
       if (next == null) {
-        notifications.cancel(LocalAlertChannel.calls);
-        taskbar.stop();
+        _ringing.remove(owner);
+        if (_ringing.isEmpty) {
+          notifications.cancel(LocalAlertChannel.calls);
+          taskbar.stop();
+        } else {
+          unawaited(_ringing.values.last());
+        }
         return;
       }
       // Only a genuinely new ring, never one already dealt with.
       if (previous?.ringId == next.ringId) return;
-      unawaited(_announce(ref, notifications, next));
+      Future<void> announce() => _announce(ref, notifications, next);
+      _ringing[owner] = announce;
+      unawaited(announce());
       taskbar.flash();
     },
   );

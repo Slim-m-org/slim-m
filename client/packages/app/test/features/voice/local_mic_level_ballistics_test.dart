@@ -73,4 +73,14 @@ void main() {
     expect(fall.toSet().length, greaterThanOrEqualTo(4));
     expect(fall.last, inInclusiveRange(0.3, 0.5));
   });
+
+  test('an unmeasured reading leaves the bar to the SFU level', () async {
+    session.inputGateController.add(
+      const InputGateReading(levelDb: -80, voice: false, measured: false),
+    );
+    await pumpEventQueue();
+    session.localLevelController.add(0.6);
+    await pumpEventQueue();
+    expect(levels.last, closeTo(0.6, 0.03));
+  });
 }

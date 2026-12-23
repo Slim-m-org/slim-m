@@ -99,6 +99,23 @@ void main() {
     expect(seen.single['limit'], '$moderationHistoryPageSize');
   });
 
+  test('a full page with one unreadable kind still sets `more`', () async {
+    final seen = <Map<String, String>>[];
+    final container = _container(seen, (_) async {
+      final page = _page(moderationHistoryPageSize);
+      page[moderationHistoryPageSize - 1] = {'kind': 'a_newer_kind', 'id': 'x'};
+      return _json(page);
+    });
+    container.listen(moderationHistoryControllerProvider, (_, __) {});
+
+    container.read(moderationHistoryControllerProvider.notifier);
+    await pumpEventQueue();
+
+    final state = container.read(moderationHistoryControllerProvider);
+    expect(state.items, hasLength(moderationHistoryPageSize - 1));
+    expect(state.more, isTrue);
+  });
+
   test('a page filled to the size sets `more`', () async {
     final seen = <Map<String, String>>[];
     final container = _container(

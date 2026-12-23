@@ -18,11 +18,16 @@ class JellyfinCredentialStore {
   static String _handle(String userId, String baseUrl) =>
       'jellyfin_direct:${Uri.encodeComponent(userId)}:${Uri.encodeComponent(baseUrl)}';
 
+  /// The key older versions used for every account; it never said whose login it held.
+  static String _legacyHandle(String baseUrl) =>
+      'jellyfin_direct:${Uri.encodeComponent(baseUrl)}';
+
   static String _indexHandle(String userId) =>
       'jellyfin_direct_urls:${Uri.encodeComponent(userId)}';
 
   Future<JellyfinSession?> load(String userId, String baseUrl) async {
     if (userId.isEmpty) return null;
+    await _dropLegacy(baseUrl);
     final stored = await _keys.read(_handle(userId, baseUrl));
     final at = stored?.indexOf('|') ?? -1;
     if (stored == null || at < 1) return null;
@@ -59,12 +64,27 @@ class JellyfinCredentialStore {
     try {
       for (final url in await _urls(userId)) {
         await _keys.delete(_handle(userId, url));
+        await _keys.delete(_legacyHandle(url));
       }
       await _keys.delete(_indexHandle(userId));
     } on Object catch (error, stack) {
       api.AppLog.swallowed(
         api.LogTag.auth,
         'Could not delete the Jellyfin direct-play logins of a signed-out account',
+        error,
+        stack,
+      );
+    }
+  }
+
+  /// Never adopted, since it does not say which account it belonged to.
+  Future<void> _dropLegacy(String baseUrl) async {
+    try {
+      await _keys.delete(_legacyHandle(baseUrl));
+    } on Object catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.auth,
+        'Could not delete an old Jellyfin login',
         error,
         stack,
       );

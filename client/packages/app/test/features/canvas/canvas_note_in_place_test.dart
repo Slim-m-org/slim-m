@@ -3,7 +3,6 @@
 /// a draft sends nothing until it is committed, and the style bar and task boxes each send one edit.
 library;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,115 +12,8 @@ import 'package:slimm_app/src/features/canvas/widgets/canvas_selection_bar.dart'
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../support/async_wait.dart';
+import 'canvas_note_in_place_support.dart';
 import 'canvas_pane_harness.dart';
-
-/// The reference note box, whose text is 18 world units tall: readable at zoom 1.
-Map<String, dynamic> _note({
-  String text = 'before',
-  String authorId = 'me',
-  Map<String, Object?> props = const {},
-}) => {
-  ...canvasNoteJson('note', x: 100, authorId: authorId, text: text),
-  'y': 100.0,
-  'w': 330.0,
-  'h': 210.0,
-  'props': {'text': text, ...props},
-};
-
-const _onNote = Offset(300, 200);
-const _empty = Offset(700, 500);
-final _editorRect = find.byKey(const ValueKey('canvas-note-editor-rect'));
-final _editable = find.descendant(
-  of: _editorRect,
-  matching: find.byWidgetPredicate((w) => w is EditableText),
-);
-
-Future<CanvasPaneFixture> _pane(
-  WidgetTester tester, {
-  Map<String, dynamic>? note,
-  int placeStatus = 201,
-  int opsStatus = 201,
-  String? tool,
-  bool noteStyle = true,
-  Size size = const Size(1280, 800),
-}) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final fixture = CanvasPaneFixture(
-    placeStatus: placeStatus,
-    opsPostStatus: opsStatus,
-  )..objects = [?note];
-  if (!noteStyle) {
-    fixture.routes = (request) async => request.url.path == '/version'
-        ? jsonResponse({
-            'name': 'slim-m',
-            'version': '0.118.0',
-            'protocol': 1,
-            'push_enabled': false,
-            'invite_required': false,
-            'claimed': true,
-          })
-        : null;
-  }
-  final container = fixture.container();
-  addTearDown(container.dispose);
-  addTearDown(fixture.events.close);
-  await pumpCanvasPane(tester, container, tool: tool);
-  await pumpFrames(tester);
-  if (tool == null) {
-    await tester.tap(find.bySemanticsLabel('Pan'));
-    await tester.pump();
-  }
-  return fixture;
-}
-
-Future<void> _click(WidgetTester tester, Offset world) async {
-  final camera = surfaceDocument(tester).camera;
-  final gesture = await tester.startGesture(
-    screenFor(
-      tester,
-      Offset(
-        (world.dx - camera.x) * camera.zoom,
-        (world.dy - camera.y) * camera.zoom,
-      ),
-    ),
-    kind: PointerDeviceKind.mouse,
-  );
-  await gesture.up();
-  await tester.pump(const Duration(milliseconds: 120));
-}
-
-Future<void> _openEditor(WidgetTester tester) async {
-  await _click(tester, _onNote);
-  await _click(tester, _onNote);
-  await pumpFrames(tester, frames: 15);
-  expect(_editorRect, findsOneWidget);
-}
-
-Future<void> _type(WidgetTester tester, String text) async {
-  await tester.enterText(_editable, text);
-  await tester.pump();
-}
-
-Future<void> _commitWithKeys(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-  await pumpFrames(tester);
-}
-
-Rect _noteRectOnScreen(WidgetTester tester) {
-  final document = surfaceDocument(tester);
-  final bounds = document.objectBounds('note')!;
-  final camera = document.camera;
-  return Rect.fromLTWH(
-    (bounds.x - camera.x) * camera.zoom,
-    (bounds.y - camera.y) * camera.zoom,
-    bounds.w * camera.zoom,
-    bounds.h * camera.zoom,
-  ).shift(tester.getTopLeft(find.byWidgetPredicate((w) => w is CanvasSurface)));
-}
 
 void main() {
   group('the field is the note', () {
@@ -129,84 +21,90 @@ void main() {
       testWidgets('its rect equals the note rect at zoom $zoom', (
         tester,
       ) async {
-        await _pane(tester, note: _note());
+        await openNotePane(tester, note: inPlaceNote());
         final document = surfaceDocument(tester)..setCamera(Camera(zoom: zoom));
         await tester.pump();
-        await _openEditor(tester);
+        await openNoteEditor(tester);
         await pumpFrames(tester, frames: 20);
 
         expect(document.editingObjectId.value, 'note');
-        expect(tester.getRect(_editorRect), _noteRectOnScreen(tester));
+        expect(tester.getRect(noteEditorRect), noteRectOnScreen(tester));
       });
     }
 
     testWidgets('a note too small to read is typed into in a larger field', (
       tester,
     ) async {
-      await _pane(tester, note: _note());
+      await openNotePane(tester, note: inPlaceNote());
       final document = surfaceDocument(tester)
         ..setCamera(const Camera(zoom: 0.5));
       await tester.pump();
       final camera = document.camera;
-      await _openEditor(tester);
+      await openNoteEditor(tester);
       await pumpFrames(tester, frames: 30);
 
-      final note = _noteRectOnScreen(tester);
-      final field = tester.getRect(_editorRect);
+      final note = noteRectOnScreen(tester);
+      final field = tester.getRect(noteEditorRect);
       expect(document.camera, camera);
       expect(field.topLeft, note.topLeft);
       expect(field.width, greaterThan(note.width));
-      final text = tester.widget<EditableText>(_editable);
+      final text = tester.widget<EditableText>(noteEditable);
       expect(text.style.fontSize, greaterThanOrEqualTo(15 - 0.01));
     });
 
     testWidgets('it follows a remote move of the note', (tester) async {
-      await _pane(tester, note: _note());
-      await _openEditor(tester);
+      await openNotePane(tester, note: inPlaceNote());
+      await openNoteEditor(tester);
 
       surfaceDocument(tester)
         ..moveObject('note', 160, 140, 330, 210)
         ..refresh();
       await tester.pump();
 
-      expect(tester.getRect(_editorRect), _noteRectOnScreen(tester));
+      expect(tester.getRect(noteEditorRect), noteRectOnScreen(tester));
     });
 
     testWidgets('the note grows with the text typed and never shrinks', (
       tester,
     ) async {
-      await _pane(tester, note: _note());
-      await _openEditor(tester);
+      await openNotePane(tester, note: inPlaceNote());
+      await openNoteEditor(tester);
       final before = surfaceDocument(tester).objectBounds('note')!.h;
 
-      await _type(tester, List.filled(40, 'a long line of words').join('\n'));
+      await typeNote(
+        tester,
+        List.filled(40, 'a long line of words').join('\n'),
+      );
       final grown = surfaceDocument(tester).objectBounds('note')!.h;
       expect(grown, greaterThan(before));
 
-      await _type(tester, 'short');
+      await typeNote(tester, 'short');
       expect(surfaceDocument(tester).objectBounds('note')!.h, grown);
     });
   });
 
   group('committing', () {
     testWidgets('a tap outside commits one edit', (tester) async {
-      final fixture = await _pane(tester, note: _note());
-      await _openEditor(tester);
-      await _type(tester, 'after');
+      final fixture = await openNotePane(tester, note: inPlaceNote());
+      await openNoteEditor(tester);
+      await typeNote(tester, 'after');
 
-      await _click(tester, _empty);
+      await clickWorld(tester, emptyPoint);
       await pumpFrames(tester);
 
-      expect(_editorRect, findsNothing);
+      expect(noteEditorRect, findsNothing);
       final edits = fixture.postedOps.where((op) => op['kind'] == 'edit');
       expect(edits, hasLength(1));
       expect((edits.single['props'] as Map)['text'], 'after');
     });
 
     testWidgets('Escape cancels and restores the box', (tester) async {
-      final fixture = await _pane(tester, note: _note());
-      await _openEditor(tester);
-      await _type(tester, List.filled(40, 'a long line of words').join('\n'));
+      final fixture = await openNotePane(tester, note: inPlaceNote());
+      await openNoteEditor(tester);
+      await typeNote(
+        tester,
+        List.filled(40, 'a long line of words').join('\n'),
+      );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await pumpFrames(tester);
@@ -217,13 +115,13 @@ void main() {
     });
 
     testWidgets('a lock during the edit keeps the field open', (tester) async {
-      await _pane(tester, note: _note(), opsStatus: 409);
-      await _openEditor(tester);
-      await _type(tester, 'after');
+      await openNotePane(tester, note: inPlaceNote(), opsStatus: 409);
+      await openNoteEditor(tester);
+      await typeNote(tester, 'after');
 
-      await _commitWithKeys(tester);
+      await commitNoteWithKeys(tester);
 
-      expect(_editorRect, findsOneWidget);
+      expect(noteEditorRect, findsOneWidget);
     });
   });
 
@@ -231,19 +129,19 @@ void main() {
     Future<void> placeWithNoteTool(WidgetTester tester) async {
       await tester.tap(find.bySemanticsLabel('Note'));
       await tester.pump();
-      await _click(tester, _onNote);
+      await clickWorld(tester, onNotePoint);
       await pumpFrames(tester, frames: 15);
     }
 
     testWidgets('sends nothing until it is committed', (tester) async {
-      final fixture = await _pane(tester, tool: 'Pen');
+      final fixture = await openNotePane(tester, tool: 'Pen');
       await placeWithNoteTool(tester);
 
-      expect(_editorRect, findsOneWidget);
-      await _type(tester, 'typed');
+      expect(noteEditorRect, findsOneWidget);
+      await typeNote(tester, 'typed');
       expect(fixture.posted, isEmpty);
 
-      await _commitWithKeys(tester);
+      await commitNoteWithKeys(tester);
       await pumpFrames(tester);
       expect(fixture.posted, hasLength(1));
       expect(fixture.posted.single['kind'], 'note');
@@ -251,14 +149,14 @@ void main() {
     });
 
     testWidgets('Escape discards it', (tester) async {
-      final fixture = await _pane(tester, tool: 'Pen');
+      final fixture = await openNotePane(tester, tool: 'Pen');
       await placeWithNoteTool(tester);
-      await _type(tester, 'typed');
+      await typeNote(tester, 'typed');
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await pumpFrames(tester);
 
-      expect(_editorRect, findsNothing);
+      expect(noteEditorRect, findsNothing);
       expect(fixture.posted, isEmpty);
       expect(surfaceDocument(tester).objectCount.value, 0);
     });
@@ -266,15 +164,15 @@ void main() {
     testWidgets('a refused place keeps the typed text in an open draft', (
       tester,
     ) async {
-      final fixture = await _pane(tester, tool: 'Pen', placeStatus: 403);
+      final fixture = await openNotePane(tester, tool: 'Pen', placeStatus: 403);
       await placeWithNoteTool(tester);
-      await _type(tester, 'typed');
+      await typeNote(tester, 'typed');
 
-      await _commitWithKeys(tester);
+      await commitNoteWithKeys(tester);
       await pumpFrames(tester, frames: 30);
 
       expect(fixture.posted, isEmpty);
-      expect(_editorRect, findsOneWidget);
+      expect(noteEditorRect, findsOneWidget);
       expect(find.text('typed'), findsOneWidget);
     });
   });
@@ -283,8 +181,8 @@ void main() {
     testWidgets('shows over a selected note and one tap sends one edit', (
       tester,
     ) async {
-      final fixture = await _pane(tester, note: _note());
-      await _click(tester, _onNote);
+      final fixture = await openNotePane(tester, note: inPlaceNote());
+      await clickWorld(tester, onNotePoint);
       expect(
         find.byWidgetPredicate((w) => w is CanvasSelectionBar),
         findsOneWidget,
@@ -302,8 +200,8 @@ void main() {
     });
 
     testWidgets('offers the amber fill once', (tester) async {
-      await _pane(tester, note: _note());
-      await _click(tester, _onNote);
+      await openNotePane(tester, note: inPlaceNote());
+      await clickWorld(tester, onNotePoint);
       await tester.tap(find.byTooltip('Colours'));
       await pumpFrames(tester);
 
@@ -315,8 +213,8 @@ void main() {
     testWidgets('a server that replaces edit props gets no style bar', (
       tester,
     ) async {
-      await _pane(tester, note: _note(), noteStyle: false);
-      await _click(tester, _onNote);
+      await openNotePane(tester, note: inPlaceNote(), noteStyle: false);
+      await clickWorld(tester, onNotePoint);
       expect(
         find.byWidgetPredicate((w) => w is CanvasSelectionBar),
         findsNothing,
@@ -326,8 +224,8 @@ void main() {
     testWidgets('a server that replaces edit props gets no bar while editing', (
       tester,
     ) async {
-      await _pane(tester, note: _note(), noteStyle: false);
-      await _openEditor(tester);
+      await openNotePane(tester, note: inPlaceNote(), noteStyle: false);
+      await openNoteEditor(tester);
 
       expect(
         find.byWidgetPredicate((w) => w is CanvasSelectionBar),
@@ -338,8 +236,8 @@ void main() {
     testWidgets('undo puts the old style back with one more edit', (
       tester,
     ) async {
-      final fixture = await _pane(tester, note: _note());
-      await _click(tester, _onNote);
+      final fixture = await openNotePane(tester, note: inPlaceNote());
+      await clickWorld(tester, onNotePoint);
       await tester.tap(find.byTooltip('Colours'));
       await pumpFrames(tester);
       await tester.tap(find.text('Clear'));
@@ -359,8 +257,8 @@ void main() {
     testWidgets("someone else's note shows no bar to a plain member", (
       tester,
     ) async {
-      await _pane(tester, note: _note(authorId: 'other'));
-      await _click(tester, _onNote);
+      await openNotePane(tester, note: inPlaceNote(authorId: 'other'));
+      await clickWorld(tester, onNotePoint);
 
       expect(
         find.byWidgetPredicate((w) => w is CanvasSelectionBar),
@@ -409,14 +307,14 @@ void main() {
           null,
         ),
       );
-      await _pane(tester, note: _note(text: text));
+      await openNotePane(tester, note: inPlaceNote(text: text));
 
-      await _click(tester, linkAt(tester));
+      await clickWorld(tester, linkAt(tester));
       expect(surfaceDocument(tester).selectedObjectId.value, 'note');
       expect(launched.where((c) => c.method == 'launch'), isEmpty);
 
       await tester.pump(const Duration(seconds: 1));
-      await _click(tester, linkAt(tester));
+      await clickWorld(tester, linkAt(tester));
       expect(launched.where((c) => c.method == 'launch'), hasLength(1));
     });
   });
@@ -443,26 +341,26 @@ void main() {
     testWidgets('ticking a box sends one edit with that line rewritten', (
       tester,
     ) async {
-      final fixture = await _pane(tester, note: _note(text: text));
+      final fixture = await openNotePane(tester, note: inPlaceNote(text: text));
 
-      await _click(tester, boxOf(tester, 0));
+      await clickWorld(tester, boxOf(tester, 0));
       await pumpFrames(tester);
 
       final edits = fixture.postedOps.where((op) => op['kind'] == 'edit');
       expect(edits, hasLength(1));
       expect((edits.single['props'] as Map)['text'], '- [x] one\n- [x] two');
-      expect(_editorRect, findsNothing);
+      expect(noteEditorRect, findsNothing);
     });
 
     testWidgets('a person who may not edit the note ticks nothing', (
       tester,
     ) async {
-      final fixture = await _pane(
+      final fixture = await openNotePane(
         tester,
-        note: _note(text: text, authorId: 'other'),
+        note: inPlaceNote(text: text, authorId: 'other'),
       );
 
-      await _click(tester, boxOf(tester, 0));
+      await clickWorld(tester, boxOf(tester, 0));
       await pumpFrames(tester);
 
       expect(fixture.postedOps, isEmpty);

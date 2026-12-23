@@ -115,10 +115,12 @@ class ScreenStampTools {
   }
 
   /// Uploads and arms a picture, read from [ref] now so it still works once the tile has gone.
+  /// A stamp picked while it uploads stays in hand.
   Future<PictureStamp?> Function(Uint8List bytes, String filename) _uploader() {
     final actions = ref.read(stampActionsProvider);
     final armed = ref.read(armedStampProvider.notifier);
     final channelId = ref.read(voiceFlagsProvider).channelId;
+    final ticket = armed.beginUpload();
     return (bytes, filename) async {
       try {
         final picture = await actions.uploadPicture(
@@ -126,7 +128,7 @@ class ScreenStampTools {
           filename: filename,
           channelId: channelId,
         );
-        armed.arm(picture);
+        armed.armUploaded(picture, ticket: ticket);
         return picture;
       } on StampPictureRefused catch (refused) {
         onRefusal(refused.message);

@@ -51,6 +51,9 @@ class ShareRecovery {
   /// Whether the share is muted because its capture went quiet.
   bool get paused => _paused;
 
+  /// Whether a share that sends no frames will be restarted here; a silent screen is not.
+  bool get restartsSilentShare => _timer != null && _windowShare;
+
   /// Begins watching a share that just started on a window or a screen.
   void start({required bool windowShare}) {
     stop();

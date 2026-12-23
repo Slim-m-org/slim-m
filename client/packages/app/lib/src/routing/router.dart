@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' show TokenPair;
 import 'package:slimm_design_system/design_system.dart'
-    show AppSpinner, AppSpinnerSize;
+    show AppSpinner, AppSpinnerSize, HiddenKeyboardObserver;
 
 import '../discord_link_callback.dart';
 import '../invite_pending.dart';
@@ -62,6 +62,7 @@ import '../features/messages/screens/thread_screen.dart';
 import '../features/modules/screens/module_panel_screen.dart';
 import '../features/modules/screens/web_app_screen.dart';
 import 'breakpoints.dart';
+import 'chat_arrival_tracker.dart';
 import 'cold_modal_launch.dart';
 import 'launch_route.dart';
 import 'modal_page.dart';
@@ -106,6 +107,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (disposed) return;
         ref.read(overlayCoverProvider.notifier).state = stack;
       }),
+      HiddenKeyboardObserver(),
     ],
     // Rebuilds the redirect whenever the session changes, which is what makes
     // sign-out and revocation take effect immediately.
@@ -338,6 +340,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // the child pages fade through so switching one for another reads as a
       // navigation rather than an instant swap.
       ShellRoute(
+        observers: [HiddenKeyboardObserver()],
         builder: (context, state, child) => HomeShell(child: child),
         routes: [
           GoRoute(
@@ -364,6 +367,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   router.routerDelegate.addListener(
     () => launch.showed(router.routerDelegate.currentConfiguration.uri.path),
   );
+  final stopChatArrivals = trackChatArrivals(router, ref.container);
+  ref.onDispose(stopChatArrivals);
   return router;
 });
 

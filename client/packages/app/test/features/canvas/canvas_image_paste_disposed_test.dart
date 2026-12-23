@@ -114,6 +114,61 @@ void main() {
     },
   );
 
+  for (final before in [true, false]) {
+    final when = before ? 'before' : 'while';
+    testWidgets('a paste and what was picked $when it uploaded', (
+      tester,
+    ) async {
+      _mockClipboard();
+      final document = CanvasDocument()..setViewport(const Size(400, 300));
+      if (before) document.selectedObjectId.value = 'picked';
+      addTearDown(document.dispose);
+      await tester.runAsync(() async {
+        final paste = CanvasImagePaste(
+          client: testApi((request) async {
+            if (request.url.path == '/attachments') {
+              if (!before) document.selectedObjectId.value = 'picked';
+              return jsonResponse({
+                'id': 'sha-pasted',
+                'filename': 'pasted-image.png',
+                'content_type': 'image/png',
+                'size': canvasPngFixture.length,
+              });
+            }
+            return http.Response(
+              jsonEncode({
+                ...canvasObjectJson(
+                  (jsonDecode(request.body) as Map)['id'] as String,
+                ),
+                'kind': 'image',
+                'props': {
+                  'attachment': 'sha-pasted',
+                  'content_type': 'image/png',
+                  'width': 1,
+                  'height': 1,
+                },
+              }),
+              201,
+              headers: {'content-type': 'application/json'},
+            );
+          }, session: api.SessionStore(tokens: testTokens)),
+          channelId: 'c1',
+          document: document,
+          onPlaced: document.picks.take,
+          onError: (_) {},
+          timedOutUntil: () => null,
+          mayPlace: () => true,
+        );
+        await paste.pasteFromKeystroke();
+        await pumpEventQueue();
+      });
+      expect(document.objectCount.value, 1);
+      final selected = document.selectedObjectId.value;
+      expect(selected, before ? isNot('picked') : 'picked');
+      expect(selected, isNotNull);
+    });
+  }
+
   test('reportError after the engine is disposed is a no-op', () async {
     final fixture = CanvasPaneFixture();
     final container = fixture.container();

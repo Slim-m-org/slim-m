@@ -56,6 +56,7 @@ Future<List<Map<String, dynamic>>> consentPump(
   Size size = const Size(420, 1400),
   Map<String, dynamic> extras = const {},
   Brightness brightness = Brightness.dark,
+  String? withdrawn,
 }) async {
   final installs = <Map<String, dynamic>>[];
   final client = MockClient((request) async {
@@ -68,7 +69,16 @@ Future<List<Map<String, dynamic>>> consentPump(
     }
     if (path == '/space/dock/modules') {
       return consentJson([
-        {'id': 'ladder', 'name': 'ladder', 'version': version, 'summary': 's'},
+        {
+          'id': 'ladder',
+          'name': 'ladder',
+          'version': version,
+          'summary': 's',
+          if (withdrawn != null) ...{
+            'withdrawn': [version],
+            'withdrawn_reason': withdrawn,
+          },
+        },
       ]);
     }
     if (path == '/space/dock/installed') {

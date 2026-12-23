@@ -21103,7 +21103,9 @@ components:
             reason is the new label. `nickname_set`'s reason is the new name,
             and is null once the subject's account is deleted. `voice_silence`'s reason starts with the
             state it set. `voice_kick`'s reason is the name of the
-            channel whose call the subject was disconnected from.
+            channel whose call the subject was disconnected from. For a
+            temporary room it is the lobby's name, so no owner is named, or
+            `Voice room` when the lobby is gone.
         reason:
           type: [string, "null"]
         until:

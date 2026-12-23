@@ -128,7 +128,7 @@ Canvas objects reference a LiveKit participant or track identity as an opaque po
 Decision: a single Dart pub workspace (native to Dart 3.6, no third-party monorepo manager) of small path-dependency packages: `api`, `design_system`, `data`, `platform`, `rtc`, `app`, with a `voice_canvas` package boundary reserved for its own track.
 State management is Riverpod with code generation (Notifier and AsyncNotifier), which is also the dependency-injection mechanism, so there is no second DI container.
 Navigation is GoRouter with shell routes for the persistent sidebar, using hand-written typed route constants rather than a third code generator.
-Local storage is Drift (SQLite) as the single source of truth for conversations, messages, channels, reactions, and canvas cache, keyed by UUIDv7 with an indexed sequence column used for ordering and as the resume cursor; keys use flutter_secure_storage (Keychain on iOS, libsecret on Linux).
+Local storage is Drift (SQLite) as the single source of truth for conversations, messages, channels, reactions, and canvas cache, keyed by UUIDv7 with an indexed sequence column used for ordering and as the resume cursor; keys use flutter_secure_storage (Keychain on iOS), except on Linux, where they sit in an owner-only file (decision 0042).
 See [research/flutter-client.md](research/flutter-client.md).
 
 Rationale: a real package gives a compiler-enforced public API that a folder convention cannot, and pub workspaces deliver that without adding a third build tool alongside the two code generators the wire format and Riverpod already require.
@@ -149,7 +149,7 @@ Errors cross layer boundaries as a sealed `Result<T, AppError>` decoded directly
 Rejected alternatives: a monorepo manager such as Melos (a third build tool for boundaries the native pub workspace already gives); a single flat `lib/` tree (no compiler-enforced boundaries); Bloc and GetX for state (event boilerplate, and a global service-locator with weak testability); get_it or injectable (a second competing graph resolved by runtime type); Isar, ObjectBox, or raw sqflite for storage (maintenance-continuity concerns, native-binary weight, or no type safety and no reactivity).
 
 Accepted risks: multi-package builds and two stacked code generators (Riverpod plus Drift) add setup overhead and occasionally opaque generated errors, mitigated by a small stable package count, path-only dependencies, and running both generators in one CI pass.
-The device identity key is stored via flutter_secure_storage, which is Keychain- or libsecret-backed, not Secure Enclave non-extractable key generation; v1 accepts this, and the key-storage interface is shaped now so a future move to hardware-backed non-extractable keys does not require an interface change when opt-in E2EE lands.
+The device identity key is stored via flutter_secure_storage, which is Keychain-backed (an owner-only file on Linux), not Secure Enclave non-extractable key generation; v1 accepts this, and the key-storage interface is shaped now so a future move to hardware-backed non-extractable keys does not require an interface change when opt-in E2EE lands.
 Impeller maturity differs by platform (more proven on iOS than Linux) and its enabled state is verified per platform in CI.
 The two independent permessage-deflate implementations on the Dart and Rust ends get an explicit early interop test rather than an assumption that RFC 7692 compliance on both sides is sufficient.
 

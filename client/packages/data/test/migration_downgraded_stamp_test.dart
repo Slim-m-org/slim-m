@@ -2,14 +2,17 @@
 /// An older build that opens this cache (a zip copy beside the setup install)
 /// stamps its own lower schema version but keeps the newer columns. The next
 /// open by a current build must upgrade past them instead of failing every
-/// query with "duplicate column name".
+/// query with "duplicate column name". A browser tab closed during its first
+/// open leaves the tables with no version at all, which has to open too.
 library;
 
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_data/src/database.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 Future<void> _currentCacheStampedAs(File file, int version) async {
   final db = SlimmDatabase(NativeDatabase(file));
@@ -36,7 +39,30 @@ void main() {
 
   tearDown(() => dir.delete(recursive: true));
 
-  for (final stamped in [23, 21, 11]) {
+  test('a creation an older build never finished is finished by this one',
+      () async {
+    await _currentCacheStampedAs(file, 0);
+    final raw = sqlite3.open(file.path)
+      ..execute('ALTER TABLE channels DROP COLUMN voice_enabled')
+      ..execute('DROP INDEX messages_failed')
+      ..execute('DROP TABLE pending_attachments');
+    raw.close();
+
+    final db = SlimmDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    await db
+        .update(db.channels)
+        .write(const ChannelsCompanion(voiceEnabled: Value(true)));
+    expect((await db.select(db.channels).getSingle()).voiceEnabled, isTrue);
+    expect(await db.select(db.pendingAttachments).get(), isEmpty);
+    final indexes = await db
+        .customSelect(
+            "SELECT 1 FROM sqlite_master WHERE name = 'messages_failed'")
+        .get();
+    expect(indexes, hasLength(1));
+  });
+
+  for (final stamped in [23, 21, 11, 0]) {
     test('a current cache stamped back to v$stamped opens and keeps its rows',
         () async {
       await _currentCacheStampedAs(file, stamped);

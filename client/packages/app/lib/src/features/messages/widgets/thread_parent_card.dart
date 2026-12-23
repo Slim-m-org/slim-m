@@ -28,6 +28,8 @@ import '../../members/providers/mention_names.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../routing/breakpoints.dart';
 import '../providers/message_extras.dart';
+import '../providers/repost_blocks.dart';
+import '../providers/repost_checker.dart';
 import 'attachment_view.dart';
 import 'author_label.dart';
 import 'bounded_fade_box.dart';
@@ -55,6 +57,7 @@ class ThreadParentSlot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final parent = ref.watch(threadParentProvider(channelId)).valueOrNull;
+    ref.watch(threadParentRepostCheckProvider(channelId));
     if (parent == null || !parent.isThread) return const SizedBox.shrink();
     return ThreadParentCard(parent: parent, threadChannelId: channelId);
   }
@@ -81,9 +84,14 @@ class ThreadParentCard extends ConsumerWidget {
     final gutter = paneGutterOf(context);
     final density = ref.watch(messageDensityControllerProvider);
 
-    final blocked = ref.watch(
-      blocksProvider.select((s) => s.contains(parent.parentAuthorId)),
-    );
+    final blocked =
+        ref.watch(
+          blocksProvider.select((s) => s.contains(parent.parentAuthorId)),
+        ) ||
+        ref
+            .watch(blockedRepostIdsProvider)
+            .ids
+            .contains(parent.parentMessageId);
     final Widget body;
     final String semanticLabel;
     if (blocked) {

@@ -507,13 +507,13 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
                             ),
                           ),
                         ),
-                        // Above the router, so a running game outlives its route.
-                        const Positioned.fill(child: GameWindowLayer()),
                         // Hidden while the OS floats the call's video: nothing here can be tapped away there.
                         const Positioned.fill(
                           child: HiddenInPictureInPicture(
                             child: Stack(
                               children: [
+                                // Above the router, so a running game outlives its route.
+                                Positioned.fill(child: GameWindowLayer()),
                                 Positioned.fill(child: ToastOverlay()),
                                 Positioned.fill(child: WebUpdatePill()),
                                 Positioned.fill(child: AccountCallPill()),

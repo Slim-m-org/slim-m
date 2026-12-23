@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
-import 'canvas_text_focus.dart';
+import '../widgets/canvas_text_focus.dart';
 
 /// The share of the view one arrow press pans.
 const double _panStep = 0.15;

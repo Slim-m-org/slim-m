@@ -9,25 +9,22 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
-import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart';
 
-import '../features/messages/providers/attachment_cache_prune.dart';
 import '../backoff.dart';
 import '../features/accounts/providers/account_slot.dart';
-import '../features/auth/providers/database_key_store.dart';
 import '../features/auth/providers/server_identity_hold.dart';
 import '../features/composer/providers/upload_session_store.dart';
 import 'background_key_store.dart';
 import 'fresh_install.dart';
 import 'preference_controller.dart';
 export 'effective_me.dart';
+export 'local_store.dart';
 export 'session_provider.dart';
 import 'session_provider.dart';
 import 'web_session.dart';
@@ -169,7 +166,7 @@ Future<void> restoreSession(
     if (note.state != null) await prefs.reload();
   } catch (error, stack) {
     reportFailure(LogTag.auth, 'restore the saved sign-in', error, stack);
-    // Locked storage (a phone woken before unlock, a keyring not yet open) is not a sign-out: keep everything and retry.
+    // Locked storage (a phone woken before unlock, a desktop keychain not yet open) is not a sign-out: keep everything and retry.
     note.state = 'stored session unreadable at launch, will retry: $error';
     container.read(_restoreRetryProvider).schedule(container, firstRetry);
     return;
@@ -323,74 +320,6 @@ final probeApiProvider = Provider<SlimmApi Function(Uri)>(
       (baseUrl) => SlimmApi(baseUrl: baseUrl, unvouched: true),
 );
 
-/// The local database. Opened once and closed with the container.
-final databaseProvider = FutureProvider<SlimmDatabase>((ref) async {
-  final keys = KeyStoreDatabaseKey(ref.read(keyStoreProvider));
-  final fileName = ref.read(accountSlotProvider)?.databaseFile;
-  SlimmDatabase? db;
-  var disposed = false;
-  ref.onDispose(() {
-    disposed = true;
-    unawaited(db?.close());
-  });
-  db =
-      await openAnsweringDatabase(
-        () => openSlimmDatabase(
-          keys: keys,
-          fileName: fileName,
-          onReset: (reason) =>
-              ref.read(databaseResetProvider.notifier).state = reason,
-        ),
-        retryAfter: kIsWeb ? browserOpenRetries : const [],
-      ).onError<Object>((error, stack) {
-        // The rail can only name the error's type, which a release build minifies.
-        AppLog.error(
-          LogTag.data,
-          'The local database could not be opened',
-          error: error,
-          stack: stack,
-        );
-        Error.throwWithStackTrace(error, stack);
-      });
-  if (disposed) unawaited(db.close());
-  return db;
-});
-
-/// Says whether this tab may sweep abandoned sends; see `claimSoleTab`.
-final soleTabClaimProvider = Provider<Future<bool> Function(String database)>(
-  (ref) => claimSoleTab,
-);
-
-/// The local store, once the database is open.
-final storeProvider = FutureProvider<MessageStore>((ref) async {
-  final db = await ref.watch(databaseProvider.future);
-  final store = MessageStore(db);
-  store.onMessagesDropped = (ids) => unawaited(pruneAttachmentCaches(ref, ids));
-  try {
-    // A pending row belongs to a dead run only if no other tab shares the database.
-    final database = ref.read(accountSlotProvider)?.databaseFile ?? 'default';
-    if (await ref.watch(soleTabClaimProvider)(database)) {
-      await failInterruptedSends(store);
-      // Uploads a dead run left open are gone with its staging; drop them on the server.
-      unawaited(
-        Future.sync(
-          () => ref.read(apiProvider).discardLeftoverUploads(),
-        ).catchError(ignoreError(LogTag.media, 'discard leftover uploads')),
-      );
-    }
-  } catch (error, stack) {
-    // The isolate wraps the real cause in a DriftRemoteException that names nothing.
-    AppLog.error(
-      LogTag.data,
-      'The local store failed its first query',
-      error: error,
-      stack: stack,
-    );
-    rethrow;
-  }
-  return store;
-});
-
 /// Ordinary app settings, kept separate from [keyStoreProvider]: nothing
 /// stored here is a secret. Today this backs the first-launch flag
 /// ([hasLaunchedBeforeKey]), the voice preferences, the appearance choice
@@ -460,10 +389,8 @@ final mediaCapabilitiesProvider = Provider<MediaCapabilities>(
 );
 
 /// Where device secrets live: the session token pair and the push private key
-/// today, later signing and agreement keys for E2EE. The platform keychain on
-/// iOS and Android, an owner-only-permissioned file on desktop; see
-/// `createPersistentKeyStore` for why desktop does not also use the keychain
-/// backend.
+/// today, later signing and agreement keys for E2EE. The platform keychain, and
+/// an owner-only file on Linux; see `createPersistentKeyStore`.
 final keyStoreProvider = Provider<KeyStore>(
   (ref) => createPersistentKeyStore(),
 );

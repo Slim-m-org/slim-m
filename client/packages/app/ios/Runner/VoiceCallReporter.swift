@@ -96,6 +96,8 @@ final class OutgoingCallLifecycle {
   private var namedByDart: UUID?
   private var adopted: Set<UUID> = []
   private var muted = false
+  /// The call [muted] was pressed on, so a mute left over from a call that never joined is not carried into the next.
+  private var mutedCall: UUID?
 
   /// Calls this side asked CallKit to end, so their end action is not
   /// mistaken for the system UI hanging up and echoed back to Dart.
@@ -149,13 +151,16 @@ final class OutgoingCallLifecycle {
       return
     }
     namedByDart = id
-    muted = false
     if let answered = answeredCallId?(), !endingLocally.contains(answered) {
+      forgetMute(unlessFor: answered)
       activeCallId = answered
       adopted.insert(answered)
       report("start", result: "adopted")
+      // A Mute pressed before the join reaches Dart while the room connects, so the microphone never opens first.
+      if muted { onMuteRequest?(true) }
       return
     }
+    muted = false
     activeCallId = id
     audio?.begin(id)
     let action = CXStartCallAction(call: id, handle: CXHandle(type: .generic, value: displayName))
@@ -251,8 +256,10 @@ final class OutgoingCallLifecycle {
 
   /// The system muted or unmuted the call: Dart applies it, and a repeat of what is already in force is only fulfilled.
   func handleMuteAction(_ action: MuteActionFulfilling) {
+    forgetMute(unlessFor: action.callUUID)
     if action.isMuted != muted {
       muted = action.isMuted
+      mutedCall = action.isMuted ? action.callUUID : nil
       onMuteRequest?(action.isMuted)
     }
     action.fulfill()
@@ -263,6 +270,7 @@ final class OutgoingCallLifecycle {
   func muteChanged(_ isMuted: Bool) {
     guard let id = activeCallId, isMuted != muted else { return }
     muted = isMuted
+    mutedCall = isMuted ? id : nil
     controller.requestMute(CXSetMutedCallAction(call: id, muted: isMuted)) { [weak self, onMain] error in
       onMain { self?.report("mute", error: error) }
     }
@@ -282,6 +290,13 @@ final class OutgoingCallLifecycle {
     activeCallId = nil
     namedByDart = nil
     muted = false
+    mutedCall = nil
+  }
+
+  private func forgetMute(unlessFor id: UUID) {
+    guard muted, mutedCall != id else { return }
+    muted = false
+    mutedCall = nil
   }
 
   private func isPlain(_ callId: UUID?) -> Bool {

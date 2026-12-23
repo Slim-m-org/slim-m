@@ -386,6 +386,11 @@ Three things came out of that and are worth knowing when the next one goes red:
   workflow uploads the server log with them. The 404s were the whole answer here
   and nothing was capturing them.
 
+A run that ends on `BrowserDead` also leaves `shots/browser-dead/`, inside the uploaded evidence (`scripts/lib/e2e_evidence.py`).
+It holds each browser's log and console messages, and for the one that stopped answering its target list and two seconds of CPU use, state and `wchan` for every thread.
+A renderer thread near 100% CPU in state `R` is a loop in the page; threads all asleep point at a deadlock or a lost reply.
+Query strings, `Authorization` values and passwords are redacted, and collecting stops after 20 seconds.
+
 ## What it found
 
 Running it against the real product, rather than reasoning about it, turned up

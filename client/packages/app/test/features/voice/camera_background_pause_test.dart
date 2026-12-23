@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/camera_background_pause.dart';
 import 'package:slimm_app/src/features/voice/providers/video_pause.dart';
 import 'package:slimm_app/src/providers/app_lifecycle.dart';
+import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
+
+import 'voice_controller_harness.dart';
 
 class _Camera {
   bool on = true;
@@ -116,4 +120,36 @@ void main() {
       expect(c.read(cameraBackgroundPausedProvider), isFalse);
     });
   });
+
+  test(
+    'a camera Speak was taken from does not come back with the app',
+    () async {
+      final harness = VoiceHarness();
+      addTearDown(harness.dispose);
+      final session = FakeSession();
+      final controller = harness.controllerWith(
+        session,
+        voiceApi(),
+        extraOverrides: [mobileLifecycleHostProvider.overrideWithValue(true)],
+      );
+      harness.container.listen(cameraBackgroundHostProvider, (_, _) {});
+      final lifecycle = harness.container.read(appLifecycleProvider.notifier);
+      await controller.join('lounge');
+      session.emitState(VoiceSessionState.connected);
+      await controller.toggleCamera();
+      expect(session.cameraToggles, [true]);
+
+      lifecycle.state = AppLifecycleState.paused;
+      await pumpEventQueue();
+      expect(session.cameraToggles, [true, false]);
+      session.publishPermissions.add(false);
+      await pumpEventQueue();
+      session.publishPermissions.add(true);
+      await pumpEventQueue();
+      lifecycle.state = AppLifecycleState.resumed;
+      await pumpEventQueue();
+
+      expect(session.cameraToggles, [true, false]);
+    },
+  );
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 #include "screen_overlay.h"
 
+#include "draw_destroy_guard.h"
 #include "screen_overlay_panel.h"
 #include "screen_overlay_stamps.h"
 
@@ -358,7 +359,7 @@ void Hide() {
   ForgetAvatars();
   ForgetStampImages();
   std::vector<GtkWidget*> open = g_windows;
-  for (GtkWidget* window : open) gtk_widget_destroy(window);
+  for (GtkWidget* window : open) draw_destroy_guard_destroy(window);
   g_windows.clear();
 }
 

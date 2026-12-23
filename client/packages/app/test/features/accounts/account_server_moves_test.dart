@@ -5,6 +5,9 @@ library;
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_app/src/providers/space_scoped_preferences.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_server_moves.dart';
 import 'package:slimm_app/src/features/accounts/providers/account.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_store.dart';
 import 'package:slimm_app/src/features/auth/providers/server_identity_proof.dart';
@@ -83,5 +86,88 @@ void main() {
     expect(index.accounts.single.origin, _friends);
     expect(await keys.read(accountIndexHandle), before);
     expect(await keys.read(sessionHandleFor(_friends)), _session);
+  });
+
+  test('the proof the old address made comes with the pin', () async {
+    final keys = InMemoryKeyStore();
+    await _saveIndex(keys, [
+      {'serverUrl': _old, 'dbFile': 'slimm-official.sqlite'},
+    ], active: _old);
+    await keys.put(sessionHandleFor(_old), _session);
+    await keys.put(identityHandleFor(Uri.parse(_old)), 'pinned-key');
+    await keys.put(identityProofHandleFor(Uri.parse(_old)), 'pinned-key');
+
+    await AccountStore(keys).loadOrMigrate();
+
+    expect(
+      await keys.read(identityProofHandleFor(Uri.parse(_new))),
+      'pinned-key',
+    );
+  });
+
+  group('settings kept per Space', () {
+    final oldKey = spaceScopedKey(
+      _old,
+      'slimm.notifications.desktop_message_text',
+    );
+    final newKey = spaceScopedKey(
+      _new,
+      'slimm.notifications.desktop_message_text',
+    );
+
+    Future<SharedPreferences> prefs(Map<String, Object> values) async {
+      SharedPreferences.setMockInitialValues(values);
+      return SharedPreferences.getInstance();
+    }
+
+    test(
+      'move to the new address, so a hidden message text stays hidden',
+      () async {
+        final p = await prefs({
+          oldKey: false,
+          spaceScopedKey(_old, 'slimm.appearance.time_format'): '24h',
+        });
+
+        await carryMovedSpacePreferences(p);
+
+        expect(p.getBool(newKey), isFalse);
+        expect(
+          p.getString(spaceScopedKey(_new, 'slimm.appearance.time_format')),
+          '24h',
+        );
+      },
+    );
+
+    test(
+      'a value the new address already has wins, and a removal is carried',
+      () async {
+        final p = await prefs({
+          oldKey: false,
+          newKey: true,
+          '${spaceScopedKey(_old, 'slimm.voice.hold_music_track')}.removed':
+              true,
+        });
+
+        await carryMovedSpacePreferences(p);
+
+        expect(p.getBool(newKey), isTrue);
+        expect(
+          p.getBool(
+            '${spaceScopedKey(_new, 'slimm.voice.hold_music_track')}.removed',
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('are carried once, so a later reset is not undone', () async {
+      final p = await prefs({oldKey: false});
+      await carryMovedSpacePreferences(p);
+
+      await p.remove(newKey);
+      await carryMovedSpacePreferences(p);
+
+      expect(p.containsKey(newKey), isFalse);
+    });
   });
 }

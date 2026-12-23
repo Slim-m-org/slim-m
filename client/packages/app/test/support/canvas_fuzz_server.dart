@@ -3,6 +3,9 @@
 /// It answers in wire JSON and publishes the server's frames, so the real `CanvasEngine` runs end to end.
 library;
 
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:slimm_api/api.dart' as api;
 
 import 'canvas_fuzz_model.dart';
@@ -21,14 +24,20 @@ class FuzzServer {
   final Set<String> locked = {};
   final Set<String> moderators = {};
   int _clock = 0;
+  int _head = 0;
 
-  int get head => ops.length;
+  /// Deleting an object for good drops the ops that named it, and the feed starts over for whoever has not read past them.
+  /// Off where a test replays the feed from its start.
+  bool forgetsPurged = false;
+  int _swept = 0;
+
+  int get head => _head;
 
   Iterable<FuzzObject> get liveObjects => objects.values.where((o) => o.live);
 
   FuzzOp _record(String id, String kind, String actor) {
     final op = FuzzOp(
-      seq: ops.length + 1,
+      seq: ++_head,
       id: id,
       kind: kind,
       actor: actor,
@@ -58,7 +67,7 @@ class FuzzServer {
       }
       return (object: existing, fresh: false);
     }
-    final op = _record('place-${ops.length + 1}', 'place', actor);
+    final op = _record('place-${head + 1}', 'place', actor)..targets = [id];
     final object = FuzzObject(
       id: id,
       kind: kind,
@@ -199,7 +208,7 @@ class FuzzServer {
     if (touched.isEmpty) return _zero(opId, 'clear');
     final op =
         FuzzOp(
-            seq: ops.length + 1,
+            seq: ++_head,
             id: opId,
             kind: 'clear',
             actor: actor,
@@ -368,11 +377,16 @@ class FuzzServer {
     Map<String, dynamic> body,
   ) {
     final found = _target(actor, may, body);
-    if (found.kind != 'note') {
-      throw const FuzzRefusal(400, 'only a note can be edited');
+    final edit = Map<String, dynamic>.from(body['props'] as Map);
+    final frame = found.props['frame_id'];
+    final props = switch (found.kind) {
+      'note' => {...found.props, ...edit}..removeWhere((_, v) => v == null),
+      'text' => {'frame_id': ?frame, ...edit},
+      _ => throw const FuzzRefusal(400, 'only typed text can be edited'),
+    };
+    if (!found.live || mapEquals(props, found.props)) {
+      return _zero(opId, 'edit');
     }
-    final props = Map<String, dynamic>.from(body['props'] as Map);
-    if (!found.live) return _zero(opId, 'edit');
     found.props = props;
     final op = _record(opId, 'edit', actor)
       ..objectId = found.id
@@ -407,11 +421,31 @@ class FuzzServer {
       } else if (locked.contains(id)) {
         throw const FuzzRefusal(409, 'unlock that object before deleting it');
       }
-      _remove(actor, may, 'purge-${ops.length + 1}', {
+      _remove(actor, may, 'purge-${head + 1}', {
         'object_ids': [id],
       });
     }
+    if (forgetsPurged) _forget(id);
     return objects.remove(id)!;
+  }
+
+  /// Drops [id] from the ops that named it, and the ones left naming nothing.
+  void _forget(String id) {
+    bool named(FuzzOp op) => op.kind != 'clear' && op.targets.contains(id);
+    final gone = <FuzzOp>{};
+    for (final op in ops.where(named)) {
+      op.targets = [...op.targets]..remove(id);
+      if (op.targets.isEmpty) gone.add(op);
+    }
+    // One a restore still names stays, as its target.
+    gone.removeWhere(
+      (op) => ops.any((o) => o.targetOp == op.id && !gone.contains(o)),
+    );
+    for (final op in gone) {
+      ops.remove(op);
+      opById.remove(op.id);
+      _swept = math.max(_swept, op.seq);
+    }
   }
 
   // --- locks ---
@@ -430,38 +464,17 @@ class FuzzServer {
 
   // --- reads ---
 
-  Map<String, dynamic> viewport(Map<String, String> q) {
-    final minX = double.parse(q['min_x']!);
-    final minY = double.parse(q['min_y']!);
-    final maxX = double.parse(q['max_x']!);
-    final maxY = double.parse(q['max_y']!);
-    final limit = (int.tryParse(q['limit'] ?? '') ?? 500).clamp(1, 2000);
-    final inside =
-        [
-          for (final o in liveObjects)
-            if (o.x <= maxX &&
-                o.x + o.w >= minX &&
-                o.y <= maxY &&
-                o.y + o.h >= minY)
-              o,
-        ]..sort((a, b) {
-          final z = b.z.compareTo(a.z);
-          return z != 0 ? z : b.seq.compareTo(a.seq);
-        });
-    final hasMore = inside.length > limit;
-    final page = inside.take(limit).toList().reversed.toList();
-    return {
-      'objects': [for (final o in page) o.toJson()],
-      'has_more': hasMore,
-      'latest_seq': head,
-    };
-  }
+  Map<String, dynamic> viewport(Map<String, String> query) =>
+      fuzzViewport(liveObjects, query, head);
 
   /// How far behind a cursor may be before the feed answers `reset`.
   int resetGap = 2000;
 
   Map<String, dynamic> feed(int afterSeq, int limit) {
-    final reset = afterSeq > head || head - afterSeq > resetGap;
+    final reset =
+        afterSeq > head ||
+        head - afterSeq > resetGap ||
+        (afterSeq > 0 && afterSeq < _swept);
     if (reset) {
       return {
         'ops': <Object>[],
@@ -474,84 +487,10 @@ class FuzzServer {
     final hasMore = page.length > limit;
     final shown = hasMore ? page.sublist(0, limit) : page;
     return {
-      'ops': [for (final op in shown) _opJson(op)],
+      'ops': [for (final op in shown) op.toJson(objects[op.objectId])],
       'latest_seq': head,
       'has_more': hasMore,
       'reset': false,
     };
   }
-
-  Map<String, dynamic> _opJson(FuzzOp op) {
-    final base = <String, dynamic>{
-      'seq': op.seq,
-      'id': op.id,
-      'actor_id': op.actor,
-      'created_at': op.createdAt,
-    };
-    switch (op.kind) {
-      case 'place':
-        final object = objects[op.objectId];
-        return {
-          ...base,
-          'kind': 'place',
-          'object': object != null && object.live ? object.toJson() : null,
-        };
-      case 'remove':
-        return {...base, 'kind': 'remove', 'object_ids': op.targets};
-      case 'clear':
-        return {
-          ...base,
-          'kind':
-              op.kinds.isEmpty && op.scopeAuthor == null && op.spared.isEmpty
-              ? 'clear'
-              : 'clear_scoped',
-          if (op.spared.isNotEmpty) 'spared_ids': op.spared,
-          'before_seq': op.beforeSeq,
-          if (op.kinds.isNotEmpty) 'kinds': op.kinds,
-          if (op.scopeAuthor != null) 'author_id': op.scopeAuthor,
-        };
-      case 'restore':
-        return {
-          ...base,
-          'kind': 'restore',
-          'target_op': op.targetOp,
-          'object_ids': op.targets,
-        };
-      case 'move':
-        return {
-          ...base,
-          'kind': 'move',
-          'object_id': op.objectId,
-          'x': op.x,
-          'y': op.y,
-          'w': op.w,
-          'h': op.h,
-        };
-      case 'reorder':
-        return {
-          ...base,
-          'kind': 'reorder',
-          'object_id': op.objectId,
-          'z_index': op.z,
-        };
-      default:
-        return {
-          ...base,
-          'kind': 'edit',
-          'object_id': op.objectId,
-          'props': op.props,
-        };
-    }
-  }
-
-  Map<String, dynamic> opResultJson(FuzzSubmit s) => {
-    'op': {
-      'id': s.id,
-      'seq': s.seq,
-      'kind': s.kind,
-      'affected': s.affected,
-      'created_at': s.createdAt,
-    },
-    'fresh': s.fresh,
-  };
 }

@@ -27,6 +27,10 @@ class _Track extends Fake implements lk.LocalVideoTrack {
   final List<int> frames;
   final bool fails;
   int reads = 0;
+  bool isMuted = false;
+
+  @override
+  bool get muted => isMuted;
 
   @override
   Future<List<VideoSenderStats>> getSenderStats() async {
@@ -248,6 +252,28 @@ void main() {
       expect(lines.single, contains('stopped: the track is gone'));
     });
 
+    test('a track muted between two polls never falls back or distrusts',
+        () async {
+      final noFrames = <String?>[];
+      final fallbacks = <String>[];
+      final track = _Track('OpenH264', frames: const [0]);
+      var calls = 0;
+      await checkEncoderFallback(
+        source: VideoSource.camera,
+        track: () {
+          if (calls++ == 1) track.isMuted = true;
+          return track;
+        },
+        decision: h264,
+        onFallback: (reason) async => fallbacks.add(reason),
+        onNoFrames: noFrames.add,
+        interval: Duration.zero,
+      );
+      expect(fallbacks, isEmpty);
+      expect(noFrames, isEmpty);
+      expect(records.lines.last, contains('stopped: the track is muted'));
+    });
+
     test('a replaced track ends the check without a fallback', () async {
       final lines = await check('NVENC',
           frames: const [0],
@@ -339,6 +365,33 @@ void main() {
       selector.reportNoFrames('Other');
       expect(heard, ['AMDh264Encoder']);
       expect(selector.decide(VideoSource.camera, 1).codec, VideoCodec.vp8);
+    });
+
+    test('a wrapped stats name is stored as the probe name, so it matches',
+        () async {
+      final selector = await _warm(_on(VideoPlatform.windows, amd));
+      selector.reportNoFrames('MediaFoundation (AMDh264Encoder)');
+      expect(selector.distrustedEncoder, 'AMDh264Encoder');
+      expect(selector.decide(VideoSource.camera, 1).codec, VideoCodec.vp8);
+    });
+
+    test('a silent encoder is remembered on Apple, where no probe names it',
+        () async {
+      for (final p in [VideoPlatform.ios, VideoPlatform.macos]) {
+        for (final seen in [null, 'VideoToolbox (H264)']) {
+          final stored = <String>[];
+          (await _warm(_on(p)))
+            ..onEncoderDistrusted = stored.add
+            ..reportNoFrames(seen);
+
+          final nextLaunch = await _warm(_on(p));
+          expect(
+              nextLaunch.decide(VideoSource.camera, 1).codec, VideoCodec.h264);
+          nextLaunch.distrustedEncoder = stored.single;
+          expect(
+              nextLaunch.decide(VideoSource.camera, 1).codec, VideoCodec.vp8);
+        }
+      }
     });
 
     test('a distrusted probe name decides vp8 without trying h264', () async {

@@ -156,6 +156,7 @@ class _MentionToggle extends ConsumerWidget {
         toggled: on,
         label: 'Mention the author',
         excludeSemantics: true,
+        onTap: () => ref.read(replyMentionProvider.notifier).set(!on),
         child: AppTouchHitArea(
           child: InkWell(
             onTap: () => ref.read(replyMentionProvider.notifier).set(!on),

@@ -125,6 +125,9 @@ class CanvasImageHydrator {
   final Map<String, int> _tierById = <String, int>{};
   final LinkedHashMap<(String, int), Uint8List> _encoded = LinkedHashMap();
   int _encodedBytes = 0;
+
+  /// Downloads under way, shared by every object naming the same picture.
+  final Map<(String, int), Future<Uint8List>> _downloading = {};
   int _decodedBytes = 0;
   bool _disposed = false;
 
@@ -233,9 +236,17 @@ class CanvasImageHydrator {
     final key = (attachmentId, tier);
     final kept = _encoded.remove(key);
     if (kept != null) return _encoded[key] = kept;
-    final fetched = await _fetchWithRetry(attachmentId, tier);
-    _keepEncoded(key, fetched.bytes);
-    return fetched.bytes;
+    return _downloading[key] ??= _download(key);
+  }
+
+  Future<Uint8List> _download((String, int) key) async {
+    try {
+      final fetched = await _fetchWithRetry(key.$1, key.$2);
+      _keepEncoded(key, fetched.bytes);
+      return fetched.bytes;
+    } finally {
+      unawaited(_downloading.remove(key));
+    }
   }
 
   void _keepEncoded((String, int) key, Uint8List bytes) {

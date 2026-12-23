@@ -76,7 +76,7 @@
  "voice: leaving": 1.7,
  "voice: mute reaches the server": 2.3,
  "voice: muting actually silences it": 2.2,
- "voice: muting hands the capture back after the grace period": 34.0,
+ "voice: muting hands the capture back after the grace period, and losing Speak closes it until a press": 57.0,
  "voice: noise suppression quiets the noise floor and keeps the voice": 41.3,
  "voice: picking a microphone mid-call changes the published track and the peer never loses the voice": 31.3,
  "voice: re-clicking a channel already left rejoins it": 2.2,

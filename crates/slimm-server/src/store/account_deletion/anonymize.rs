@@ -4,10 +4,7 @@
 use sqlx::{Sqlite, Transaction};
 
 use crate::ids::{ChannelId, UserId};
-use crate::store::now_ms;
-
-/// What a temporary room is called once its owner's account is gone.
-const OWNERLESS_ROOM_NAME: &str = "Voice room";
+use crate::store::{NEUTRAL_ROOM_NAME, now_ms};
 
 /// Clears the deleted account's id from rows others still see, so the content
 /// survives without pointing at a person. Returns the temporary rooms renamed.
@@ -15,11 +12,12 @@ pub(super) async fn anonymize_authored_content(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: UserId,
 ) -> Result<Vec<ChannelId>, sqlx::Error> {
+    neutralize_logged_room_names(tx, user_id).await?;
     // A room's name was built from its owner's display name, so both go.
     let rooms = sqlx::query_scalar!(
         r#"UPDATE channels SET room_owner_id = NULL, name = ?
            WHERE room_owner_id = ? RETURNING id AS "id!: ChannelId""#,
-        OWNERLESS_ROOM_NAME,
+        NEUTRAL_ROOM_NAME,
         user_id
     )
     .fetch_all(&mut **tx)
@@ -199,4 +197,41 @@ pub(super) async fn anonymize_authored_content(
     .execute(&mut **tx)
     .await?;
     Ok(rooms)
+}
+
+/// A `voice_kick` line keeps the room's name and no id, so it is renamed only when every
+/// channel that bore that exact name at the time was one of this account's rooms.
+/// Runs before the rooms are renamed, which is the last record of what they were called.
+async fn neutralize_logged_room_names(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: UserId,
+) -> Result<(), sqlx::Error> {
+    let names = sqlx::query_scalar!(
+        "SELECT DISTINCT name FROM channels WHERE room_owner_id = ? AND name GLOB '*''s room'",
+        user_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for name in names {
+        sqlx::query!(
+            "UPDATE moderation_audit_log SET reason = ?1
+             WHERE action = 'voice_kick' AND reason = ?2
+               AND EXISTS (SELECT 1 FROM channels
+                           WHERE room_owner_id = ?3 AND name = ?2
+                             AND created_at <= moderation_audit_log.created_at
+                             AND (deleted_at IS NULL
+                                  OR deleted_at >= moderation_audit_log.created_at))
+               AND NOT EXISTS (SELECT 1 FROM channels
+                               WHERE room_owner_id IS NOT ?3 AND name = ?2
+                                 AND created_at <= moderation_audit_log.created_at
+                                 AND (deleted_at IS NULL
+                                      OR deleted_at >= moderation_audit_log.created_at))",
+            NEUTRAL_ROOM_NAME,
+            name,
+            user_id
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }

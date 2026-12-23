@@ -53,6 +53,9 @@ class ScreenShareWatch {
   /// Whether [sourceId] names the app's own main window.
   bool isOwnWindow(String? sourceId) => _ownWindowSourceIds.contains(sourceId);
 
+  /// Whether the running share is restarted by itself once it sends no frames.
+  bool get restartsSilentShare => _recovery.restartsSilentShare;
+
   /// Only Windows window capture is known to go silent without an error.
   void watch(ShareRequest request, ScreenShareOutcome outcome) {
     if (outcome != ScreenShareOutcome.started || !_isWindows()) return;

@@ -6,6 +6,9 @@ const _readFailureTag = 'load canvas contents';
 /// The region reads of [CanvasEngine]: one pass over the padded view, and the
 /// background walk over the rest of the board once it lands.
 extension CanvasEngineReads on CanvasEngine {
+  /// Whether every object of the board has been read, so one that is missing here is gone.
+  bool get boardRead => _boardPaged && !_paging;
+
   CanvasCommitQueue _newCommitQueue() => CanvasCommitQueue(
     onWrite: _opening.viewerActed,
     client: _client,
@@ -29,6 +32,24 @@ extension CanvasEngineReads on CanvasEngine {
     timedOutUntil: () => _ref.read(meProvider).valueOrNull?.timedOutUntil,
     onUnsaved: (id, {required unsaved}) =>
         document.setUnsaved(id, unsaved: unsaved),
+  );
+
+  CanvasOpsController _newOpsController() => CanvasOpsController(
+    channelId: channelId,
+    client: _client,
+    document: document,
+    commits: commits,
+    onError: _reportRefusedWrite,
+    onRemoveFailed: () {
+      _fetched = null;
+      return fetch(keepError: true);
+    },
+    isLocked: objectLocks.isLocked,
+    typed: _ref.read(canvasTextOutboxProvider),
+    deleted: _ref.read(canvasDeletedIdsProvider),
+    onWrite: _opening.viewerActed,
+    onObjectPlaced: hydrator.hydrate,
+    onUnknownOutcome: sync.caughtUp,
   );
 
   /// Ends in the same turn it decides to, so a read asked for in between

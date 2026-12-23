@@ -66,6 +66,7 @@ Future<void> _pumpComposer(
                 channelId: 'c1',
                 channelName: 'general',
                 onSend: (_) async {},
+                onTakeLine: (_) => (_) async {},
               ),
             ],
           ),

@@ -17,7 +17,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/composer/providers/composer_attachment_drop.dart';
+import 'package:slimm_app/src/features/composer/widgets/composer_attachments.dart'
+    show attachmentStagingProvider;
 
+import '../../ui_snapshot_support.dart' show snapshotBoundary;
 import 'composer_harness.dart';
 
 /// Watches the registry for [channelId] and exposes the latest value through
@@ -204,4 +207,37 @@ void main() {
           'a later drop could land in unseen',
     );
   });
+
+  testWidgets(
+    'a drop that began in one channel stays there when another opens',
+    (tester) async {
+      ComposerAttachmentDropTarget? c1Target;
+      Widget harness(String channelId) => composerHarness(
+        controller: controller,
+        sends: sends,
+        platform: TargetPlatform.linux,
+        channelId: channelId,
+        extra: _RegistryProbe(
+          channelId: 'c1',
+          onChanged: (value) => c1Target = value ?? c1Target,
+        ),
+      );
+      await tester.pumpWidget(harness('c1'));
+      await tester.pump();
+      final began = c1Target!;
+      await tester.pumpWidget(harness('c2'));
+      await tester.pump();
+
+      await began.stage(Uint8List.fromList([1, 2, 3]), 'dropped.png');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(snapshotBoundary)),
+      );
+
+      expect(
+        container.read(attachmentStagingProvider('c1')).items,
+        hasLength(1),
+      );
+      expect(container.read(attachmentStagingProvider('c2')).items, isEmpty);
+    },
+  );
 }

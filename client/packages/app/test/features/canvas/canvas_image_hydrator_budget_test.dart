@@ -150,4 +150,62 @@ void main() {
     expect(urls.map((u) => u.queryParameters['w']), ['320', '640']);
     expect(hydrator.decodedBytes, lessThan(640 * 640 * 4 + 1));
   });
+
+  test('copies of one picture stamped together are downloaded once', () async {
+    var requests = 0;
+    final png = solidPng(64, 64);
+    final document = CanvasDocument()..setViewport(const Size(400, 400));
+    final hydrator = CanvasImageHydrator(
+      client: testApi(
+        (request) async {
+          requests++;
+          return http.Response.bytes(
+            png,
+            200,
+            headers: {'content-type': 'image/png'},
+          );
+        },
+        session: api.SessionStore(
+          tokens: const api.TokenPair(
+            userId: 'me',
+            accessToken: 'a',
+            refreshToken: 'r',
+            accessExpiresAt: 0,
+          ),
+        ),
+      ),
+      document: document,
+    );
+    addTearDown(() {
+      hydrator.dispose();
+      document.dispose();
+    });
+    final ids = [for (var i = 0; i < 6; i++) 'copy-$i'];
+    for (var i = 0; i < ids.length; i++) {
+      document.applyPlaced(
+        CanvasStrokeInput(
+          id: ids[i],
+          seq: i + 1,
+          zIndex: i + 1,
+          x: i * 30,
+          y: 0,
+          w: 20,
+          h: 20,
+          points: const [],
+          width: 0,
+          colorKey: '',
+          kind: CanvasObjectKind.image,
+          attachmentId: 'att-a',
+        ),
+      );
+    }
+    document.refresh();
+    hydrator.hydrateVisible();
+    for (var i = 0; i < 400 && !ids.every(document.hasImageBitmap); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+
+    expect(ids.every(document.hasImageBitmap), isTrue);
+    expect(requests, 1);
+  });
 }

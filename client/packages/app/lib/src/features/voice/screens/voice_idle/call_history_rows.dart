@@ -197,6 +197,7 @@ class _HistoryRowState extends ConsumerState<_HistoryRow> {
           'Call on ${callDayLabel(model.startedAt, now: widget.now)}, '
           '${formatSpan(model.lengthMs)}',
       excludeSemantics: true,
+      onTap: widget.onTap,
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
         onShowHoverHighlight: (v) => setState(() => _hovered = v),

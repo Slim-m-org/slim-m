@@ -25,6 +25,7 @@ class MessageExtras {
     this.threadUnreadCount,
     this.mentionsMe = false,
     this.linkPreviewsRemoved = false,
+    this.fromMessage = false,
   });
 
   final List<api.ReactionSummary> reactions;
@@ -86,6 +87,11 @@ class MessageExtras {
   /// `message.link_previews_removed` frame sets it, and nothing clears it.
   final bool linkPreviewsRemoved;
 
+  /// Whether the message itself was seen, so a missing [repostOfAuthorId] means
+  /// it re-posts nobody. False when only frames about it were, as for a reaction
+  /// or a thread reply on a message that was never loaded.
+  final bool fromMessage;
+
   MessageExtras copyWith({
     List<api.ReactionSummary>? reactions,
     List<api.Attachment>? attachments,
@@ -117,6 +123,7 @@ class MessageExtras {
     threadUnreadCount: threadUnreadCount,
     mentionsMe: mentionsMe,
     linkPreviewsRemoved: linkPreviewsRemoved ?? this.linkPreviewsRemoved,
+    fromMessage: fromMessage,
   );
 
   /// A poll, an app launch or a call record: its text is not what it is, so it is never edited.

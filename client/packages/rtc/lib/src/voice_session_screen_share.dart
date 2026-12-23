@@ -2,7 +2,10 @@
 /// The screen-share half of a voice session, apart from the call lifecycle.
 library;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'dart:async';
+
+import 'package:flutter/foundation.dart'
+    show ValueListenable, visibleForTesting;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -49,6 +52,7 @@ class VoiceScreenShareHost {
     required this.noteError,
     required this.refresh,
     required this.reported,
+    required this.mayPublish,
   });
 
   final lk.Room? Function() room;
@@ -56,6 +60,17 @@ class VoiceScreenShareHost {
   final void Function() refresh;
   final Future<T> Function<T>(
       String action, T fallback, Future<T> Function() run) reported;
+
+  /// Whether the SFU lets this client publish at all.
+  final bool Function() mayPublish;
+}
+
+/// The cause of a camera or share refused because the call is listen-only.
+class PublishNotAllowed implements Exception {
+  const PublishNotAllowed();
+
+  @override
+  String toString() => 'You do not have permission to speak in this channel.';
 }
 
 /// Starts, stops, watches and mutes the local share on the session's room.
@@ -66,10 +81,12 @@ class VoiceScreenShare {
     required this.desktopSources,
     required ShareAudioIsolation isolation,
     required this.codec,
+    @visibleForTesting bool Function()? isWindows,
   }) : control = ScreenShareControl(broadcast, isolation: isolation) {
     watch = ScreenShareWatch(
       participant: () => host.room()?.localParticipant,
       apply: _apply,
+      isWindows: isWindows,
       ownWindowHidden: () => windowHidden,
     );
     sourceWatch = ShareSourceWatch(
@@ -104,9 +121,31 @@ class VoiceScreenShare {
     return true;
   }
 
+  final _sentNothing = StreamController<void>.broadcast();
+
+  /// A share that ended because its encoder sent no picture; the next one uses another codec.
+  Stream<void> get sentNothing => _sentNothing.stream;
+
+  /// Ends the running share for good after its encoder sent nothing, and says so.
+  ///
+  /// A share that [watch] restarts by itself goes on, since the new capture uses the other codec.
+  Future<void> endSilentShare(ShareRequest request) async {
+    if (watch.restartsSilentShare) {
+      AppLog.info(
+          LogTag.voice, 'The silent window share is left to its restart');
+      return;
+    }
+    watch.stop();
+    sourceWatch.running(null);
+    final outcome = await _apply(false, request);
+    if (outcome != ScreenShareOutcome.stopped || _sentNothing.isClosed) return;
+    _sentNothing.add(null);
+  }
+
   void dispose() {
     watch.stop();
     sourceWatch.dispose();
+    unawaited(_sentNothing.close());
   }
 
   Future<List<ScreenShareSource>> sources() async {
@@ -121,14 +160,57 @@ class VoiceScreenShare {
 
   Future<ScreenShareOutcome> setEnabled(
       bool enabled, ShareRequest request) async {
+    if (enabled && !host.mayPublish()) {
+      host.noteError(const PublishNotAllowed());
+      return ScreenShareOutcome.failed;
+    }
     watch.stop();
-    final outcome = await _apply(enabled, request);
+    final revokes = _revokes;
+    if (enabled) {
+      _starting++;
+      _revoked = false;
+    }
+    var outcome = await _apply(enabled, request)
+        .whenComplete(() => enabled ? _starting-- : null);
+    if (enabled && revokes != _revokes) outcome = await _apply(false, request);
     sourceWatch.running(
       enabled && outcome == ScreenShareOutcome.started ? request : null,
     );
     if (enabled) watch.watch(request, outcome);
     return outcome;
   }
+
+  /// How many starts are running, and how many revokes there were, so a start one overtook is undone.
+  int _starting = 0;
+  int _revokes = 0;
+
+  /// A revoke was the last word on sharing; the next start clears it.
+  bool _revoked = false;
+
+  /// Speak was taken away, and sharing with it; a grant that follows starts nothing by itself.
+  Future<void> revoke() async {
+    _revokes++;
+    _revoked = true;
+    watch.stop();
+    final request = sourceWatch.request;
+    if (request != null ||
+        _starting > 0 ||
+        control.awaitingBroadcast ||
+        isSharingScreen(host.room()?.localParticipant)) {
+      await setEnabled(false, request ?? _anyShare);
+    } else {
+      // The SFU's unpublish can land first, and it does not end an iOS recording.
+      await control.stopActiveBroadcast();
+    }
+  }
+
+  /// Stops a share that landed though a revoke had ended it.
+  Future<void> onPublished() async {
+    if (_revoked) await setEnabled(false, _anyShare);
+  }
+
+  static const _anyShare =
+      ShareRequest(ScreenShareQuality.standard, null, false, null);
 
   Future<ScreenShareOutcome> _apply(bool enabled, ShareRequest request) async {
     final ShareRequest(:sourceId, :includeAudio, :maxHeight) = request;
@@ -151,6 +233,7 @@ class VoiceScreenShare {
         maxHeight: maxHeight,
         measureSource: _measureAndKeep,
         codec: codec,
+        endSilentShare: () => endSilentShare(request),
       ),
       isSharing: () => isSharingScreen(room.localParticipant),
       onSettled: (error) {

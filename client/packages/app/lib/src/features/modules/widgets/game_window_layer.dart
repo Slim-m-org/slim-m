@@ -13,10 +13,14 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../desktop/desktop_window_port.dart' show DesktopWindowEventKind;
+import '../../../desktop/desktop_window_shell.dart';
+import '../../../desktop/window_fullscreen_hold.dart';
 import '../../../providers/bottom_surfaces.dart';
 import '../../../providers/dock_reservation.dart';
 import '../../../routing/router.dart' show routerProvider;
 import '../../../routing/routes.dart';
+import '../../voice/providers/fullscreen_video.dart';
 import '../providers/game_window_geometry.dart';
 import '../providers/running_game.dart';
 import '../providers/web_app_fullscreen.dart';
@@ -45,6 +49,10 @@ class GameWindowLayer extends ConsumerStatefulWidget {
 class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
   final _live = ValueNotifier<bool>(false);
   StreamSubscription<bool>? _fullscreenChanges;
+  StreamSubscription<DesktopWindowEventKind>? _windowLeaves;
+
+  /// The desktop window's full screen is shared with video and canvas tiles, so the app's chrome steps aside and the saved size stays as it was; null where the page is not in a desktop window.
+  WindowFullscreenHold? _windowHold;
   bool _fullscreen = false;
   bool _interacting = false;
 
@@ -71,6 +79,19 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
       _controller.live = _live.value;
       if (_live.value) _wasLive = true;
     });
+    final shell = ref.read(desktopWindowShellProvider);
+    if (shell.active) {
+      _windowHold = WindowFullscreenHold(
+        ref.read(fullscreenVideoActiveProvider.notifier),
+        shell,
+      );
+      _windowLeaves = shell.port.events
+          .where((kind) => kind == DesktopWindowEventKind.leaveFullScreen)
+          .listen((_) {
+            _asked = false;
+            if (mounted && _fullscreen) setState(() => _fullscreen = false);
+          });
+    }
     _fullscreenChanges = webAppFullscreenChanges().listen((on) {
       // Only the game's own full screen counts: a stream's must not be ended by it.
       if (!_asked && on) return;
@@ -84,7 +105,11 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     if (identical(_active, this)) _active = null;
     _recountTimer?.cancel();
     unawaited(_fullscreenChanges?.cancel());
-    if (_fullscreen) unawaited(setWebAppFullscreen(false));
+    unawaited(_windowLeaves?.cancel());
+    _windowHold?.release();
+    if (_fullscreen && _windowHold == null) {
+      unawaited(setWebAppFullscreen(false));
+    }
     _live.dispose();
     _scope.dispose();
     super.dispose();
@@ -135,7 +160,17 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
     final next = !_fullscreen;
     _asked = next;
     setState(() => _fullscreen = next);
-    await setWebAppFullscreen(next);
+    await _setFullscreen(next);
+  }
+
+  Future<void> _setFullscreen(bool on) async {
+    final hold = _windowHold;
+    if (hold == null) return setWebAppFullscreen(on);
+    if (on) {
+      await hold.enter();
+    } else {
+      hold.release();
+    }
   }
 
   void _bringBack(RunningGame game) => unawaited(
@@ -150,7 +185,7 @@ class _GameWindowLayerState extends ConsumerState<GameWindowLayer> {
       if (next?.size != GameSize.full && _fullscreen) {
         _asked = false;
         setState(() => _fullscreen = false);
-        unawaited(setWebAppFullscreen(false));
+        unawaited(_setFullscreen(false));
       }
       if (next == null ||
           !next.isGame(prev?.channelId ?? '', prev?.moduleId ?? '')) {

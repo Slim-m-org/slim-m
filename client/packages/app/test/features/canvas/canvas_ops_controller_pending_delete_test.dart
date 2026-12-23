@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Deleting a stroke that is still being saved goes through the placement
-/// queue the way the eraser and undo do: a stroke not yet sent is cancelled, a
+/// Deleting or undoing a stroke that is still being saved goes through the
+/// placement queue, as the eraser does: a stroke not yet sent is cancelled, a
 /// stroke in flight is removed once it lands, and nothing is left on the
 /// server that the author no longer sees.
 library;
@@ -72,14 +72,19 @@ class _Harness {
             'created_at': 0,
           });
         }
-        final ids = (body['object_ids'] as List).cast<String>();
+        if (refuseRemove) return _json({'error': 'no'}, 403);
+        final ids = body['kind'] == 'restore'
+            ? <String>[]
+            : (body['object_ids'] as List).cast<String>();
+        if (ids.isEmpty) serverObjects.addAll(removedBy[body['target_op']]!);
         if (ids.any((id) => !serverObjects.contains(id))) {
           return _json({'error': 'not found'}, 404);
         }
         serverObjects.removeAll(ids);
+        removedBy[body['id'] as String] = ids;
         return _json({
           'op': {
-            'id': 'op1',
+            'id': body['id'],
             'seq': 10,
             'kind': 'remove',
             'affected': ids.length,
@@ -129,6 +134,8 @@ class _Harness {
   final List<String> errors = [];
   final List<String> placeRequests = [];
   final Set<String> serverObjects = {};
+  final Map<String, List<String>> removedBy = {};
+  bool refuseRemove = false;
   Completer<void> placeGate = Completer<void>();
 
   void addPending(String id) {
@@ -138,8 +145,17 @@ class _Harness {
     commits.add(_commit(id));
   }
 
+  /// An object the server has, drawn as a step of its own.
+  void addLanded(String id) {
+    serverObjects.add(id);
+    document
+      ..applyPlaced(_stroke(id))
+      ..refresh();
+    ops.recordDraw([id]);
+  }
+
   Future<void> landPlacements() async {
-    placeGate.complete();
+    if (!placeGate.isCompleted) placeGate.complete();
     await pumpEventQueue();
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
@@ -189,4 +205,76 @@ void main() {
       expect(h.ops.canUndo, isTrue);
     },
   );
+
+  test(
+    'undo takes only the stroke still being saved, and redo draws it again',
+    () async {
+      final h = _Harness()
+        ..addLanded('box')
+        ..addPending('s');
+      h.ops.recordDraw(['s']);
+      await pumpEventQueue();
+
+      await h.ops.undo();
+      expect(h.document.isAlive('box'), isTrue);
+      expect(h.document.isAlive('s'), isFalse);
+      await h.landPlacements();
+      expect(h.serverObjects, {'box'});
+
+      await h.ops.redo();
+      expect(h.document.objectCount.value, 2);
+      await h.landPlacements();
+      expect(h.serverObjects, {'box', h.placeRequests.last});
+
+      await h.ops.undo();
+      expect(h.serverObjects, {'box'});
+      expect(h.document.isAlive('box'), isTrue);
+      expect(h.errors, isEmpty);
+    },
+  );
+
+  test('undo and redo of a mark saved in part keep all of it', () async {
+    final h = _Harness()
+      ..addLanded('box')
+      ..addLanded('landed')
+      ..addPending('sending')
+      ..addPending('waiting');
+    h.ops.recordDraw(['landed', 'sending', 'waiting']);
+    await pumpEventQueue();
+
+    await h.ops.undo();
+    await h.landPlacements();
+    expect(h.serverObjects, {'box'});
+    expect(h.placeRequests, ['sending']);
+
+    await h.ops.redo();
+    await h.landPlacements();
+    expect(h.serverObjects, hasLength(4));
+    expect(h.serverObjects, containsAll(['box', 'landed']));
+
+    await h.ops.undo();
+    await h.landPlacements();
+    expect(h.serverObjects, {'box'});
+    expect(h.document.isAlive('box'), isTrue);
+    expect(h.errors, isEmpty);
+  });
+
+  test('a stroke whose undo failed in part is still drawn again', () async {
+    final h = _Harness()
+      ..addLanded('landed')
+      ..addPending('sending')
+      ..addPending('waiting');
+    h.ops.recordDraw(['landed', 'waiting']);
+    await pumpEventQueue();
+
+    h.refuseRemove = true;
+    await h.ops.undo();
+    expect(h.errors, hasLength(1));
+    h.refuseRemove = false;
+    await h.ops.undo();
+    await h.ops.redo();
+    await h.landPlacements();
+    expect(h.serverObjects, hasLength(3));
+    expect(h.serverObjects, containsAll(['landed', 'sending']));
+  });
 }

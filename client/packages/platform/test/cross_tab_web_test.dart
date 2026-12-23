@@ -8,6 +8,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart' show tabClaimsDatabaseLock, tabOpenLock;
 import 'package:slimm_platform/platform.dart';
 import 'package:web/web.dart' as web;
 
@@ -68,5 +69,14 @@ void main() {
       isNull,
       reason: 'a fresh id on every load would make a reload its own stranger',
     );
+  });
+
+  test('an open tab holds the marker that it claims its database', () async {
+    CrossTab();
+    final locks = (await web.window.navigator.locks.query().toDart).held.toDart;
+    final markers = locks.where((l) => l.name == tabClaimsDatabaseLock);
+    final open = locks.where((l) => l.name == tabOpenLock);
+    expect(open, hasLength(1));
+    expect(markers.single.clientId, open.single.clientId);
   });
 }

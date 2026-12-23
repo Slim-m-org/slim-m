@@ -8,6 +8,7 @@ library;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_data/data.dart';
 
+import '../../../providers/providers.dart' show sessionProvider;
 import 'message_actions.dart' show retryMessage, unreachableSendReason;
 import 'message_search.dart' show ProviderReader;
 
@@ -72,6 +73,9 @@ Future<void> _runOnce(
         .where((m) => m.id == queued.id)
         .firstOrNull;
     if (message == null) continue;
+    // A row a previous account left behind is not this account's to send.
+    final me = read(sessionProvider).tokens?.userId;
+    if (me != null && message.authorId != me) continue;
     if (transportOnly && message.failureReason != unreachableSendReason) {
       continue;
     }

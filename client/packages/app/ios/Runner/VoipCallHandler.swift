@@ -54,12 +54,15 @@ enum CallKitCallEvent: Equatable {
   case ringing(UUID)
   case answered(UUID)
   case ended(UUID)
+  /// The ring ended with nobody pressing anything, so Dart must not decline it.
+  case unanswered(UUID)
 
   var wire: [String: String] {
     switch self {
     case .ringing(let id): return ["event": "ringing", "id": id.uuidString]
     case .answered(let id): return ["event": "answered", "id": id.uuidString]
     case .ended(let id): return ["event": "ended", "id": id.uuidString]
+    case .unanswered(let id): return ["event": "unanswered", "id": id.uuidString]
     }
   }
 }
@@ -133,12 +136,15 @@ final class VoipCallHandler {
   /// The provider was reset: CallKit forgot every call, so Dart is told each one ended.
   func reset() {
     ringTimersLock.lock()
-    let live = Set(ringTimers.keys).union(answered)
+    let ringing = Set(ringTimers.keys)
+    let picked = Set(answered)
     ringTimers.values.forEach { $0.cancel() }
     ringTimers = [:]
     answered = []
     ringTimersLock.unlock()
-    for id in live.sorted(by: { $0.uuidString < $1.uuidString }) { onEvent?(.ended(id)) }
+    for id in ringing.union(picked).sorted(by: { $0.uuidString < $1.uuidString }) {
+      onEvent?(picked.contains(id) ? .ended(id) : .unanswered(id))
+    }
   }
 
   private func forget(_ id: UUID) {
@@ -154,7 +160,7 @@ final class VoipCallHandler {
       guard let self = self else { return }
       guard self.replaceRingTimer(id, with: nil) != nil else { return }
       self.provider.reportCall(with: id, endedAt: Date(), reason: .unanswered)
-      self.onEvent?(.ended(id))
+      self.onEvent?(.unanswered(id))
     }
     replaceRingTimer(id, with: timer)?.cancel()
     schedule(VoipCallHandler.ringTimeout, timer)

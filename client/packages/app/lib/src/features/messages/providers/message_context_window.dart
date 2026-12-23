@@ -32,8 +32,14 @@ class MessageContextController
   int _ticket = 0;
   List<String> _pinned = const [];
 
+  /// Closed for whoever signs in next: these rows are not in the store that is cleared for them.
   @override
-  MessageContextWindow? build(String channelId) => null;
+  MessageContextWindow? build(String channelId) {
+    ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+    _ticket++;
+    _pinned = const [];
+    return null;
+  }
 
   /// Fetches the page around [messageId] and shows it; the fetch's errors
   /// reach the caller, which words them as a jump refusal.

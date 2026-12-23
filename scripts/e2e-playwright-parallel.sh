@@ -99,7 +99,7 @@ build_once() {
   bash "$ROOT/client/packages/app/tool/fetch_web_assets.sh"
   if [[ ! -f "$web_dir/main.dart.js" || -n "${E2E_REBUILD:-}" ]]; then
     rm -rf "$web_dir"
-    ( cd "$ROOT/client/packages/app" && flutter build web --release --no-web-resources-cdn )
+    ( cd "$ROOT/client/packages/app" && flutter build web --release --no-web-resources-cdn --dart-define=SLIMM_WEB_BUILD=e2e-web-build )
   fi
   export E2E_WEB_DIR="${E2E_WEB_DIR:-$web_dir}"
   unset E2E_REBUILD

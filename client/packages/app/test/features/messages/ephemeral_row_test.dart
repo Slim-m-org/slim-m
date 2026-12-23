@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -241,6 +242,23 @@ void main() {
     final label = tester.getSemantics(find.byType(EphemeralRow)).label;
     expect(label, startsWith(ephemeralNotice));
     expect(label, contains('you have 500 chips'));
+    handle.dispose();
+  });
+
+  testWidgets('only the Report link carries a tap for a screen reader', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final h = await _pump(tester, const []);
+    h.send('e1', 2000, 'hello there');
+    await tester.pump();
+    await tester.pump();
+
+    final row = tester.getSemantics(find.text('hello there'));
+    expect(row.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+    expect(row.label, isNot(contains('Report')));
+    final report = tester.getSemantics(find.text('Report'));
+    expect(report.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     handle.dispose();
   });
 

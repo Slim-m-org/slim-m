@@ -135,12 +135,19 @@ class VoiceAudioSession {
   /// Whether this call replaced LiveKit's options and has not given them back.
   bool get taken => _taken;
 
+  /// The hand-back still running, process-wide like the session itself: a join waits for it.
+  static Future<void> _handingBack = Future<void>.value();
+
+  /// A native deactivate that never returns must not keep a leave open, or later calls from joining.
+  static const _handBackWait = Duration(seconds: 3);
+
   /// Names the call now up: an [end] for an earlier call, run late, passes this one by.
   int get epoch => _epoch;
 
   /// Before the room connects. A failure leaves LiveKit's own session in force.
   Future<void> begin(CallAudioPlan plan) async {
     _epoch++;
+    await _handingBack.timeout(_handBackWait, onTimeout: () {});
     if (_taken) await end();
     if (!_mobile) return;
     if (!plan.sharesAudio) return _restoreIfOwed();
@@ -174,6 +181,10 @@ class VoiceAudioSession {
     if (!_taken || (owner != null && owner != _epoch)) return;
     _taken = false;
     if (identical(_live, this)) _live = null;
+    await (_handingBack = _handBack()).timeout(_handBackWait, onTimeout: () {});
+  }
+
+  Future<void> _handBack() async {
     try {
       _owesRestore = await _port.release();
     } on Object catch (error, stack) {

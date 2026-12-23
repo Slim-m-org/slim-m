@@ -6,9 +6,11 @@
 #endif
 
 #include "clipboard_image_channel.h"
+#include "draw_destroy_guard.h"
 #include "drop_data_guard.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "flutter_view_focus.h"
+#include "gl_context_guard.h"
 #include "linux_screen_overlay_channel.h"
 #include "linux_second_instance_channel.h"
 #include "linux_tray_probe_channel.h"
@@ -16,6 +18,7 @@
 #include "linux_window_mapped_channel.h"
 #include "linux_window_present_channel.h"
 #include "linux_window_suspended_channel.h"
+#include "view_present_guard.h"
 #include "web_app_channel.h"
 #include "youtube_player_channel.h"
 
@@ -196,6 +199,10 @@ static void my_application_startup(GApplication* application) {
   // Perform any actions required at application startup.
 
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+
+  draw_destroy_guard_install();
+  gl_context_guard_install(fl_view_get_type());
+  view_present_guard_install(fl_view_get_type());
 }
 
 // Implements GApplication::shutdown.

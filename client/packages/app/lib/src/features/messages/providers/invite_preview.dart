@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// What an invite link in a message shows: the Space it points at, fetched
 /// once per invite for the session through the unauthenticated check route.
+///
+/// This deployment and servers with a signed-in account load by themselves;
+/// any other server waits for a tap (see [inviteMayLoadProvider]).
 library;
 
 import 'dart:async';
@@ -26,10 +29,14 @@ typedef InviteEmbedKey = ({String origin, String code});
 InviteEmbedKey? inviteEmbedKey(({Uri server, String code}) invite) {
   if (invite.code.isEmpty || looksLikeWebAddress(invite.code)) return null;
   if (invite.server.host.isEmpty) return null;
-  return (
-    origin: originOf(reduceServerAddress(invite.server)),
-    code: invite.code,
-  );
+  final origin = originOf(reduceServerAddress(invite.server));
+  // An origin that does not read back (an IPv6 literal loses its brackets) cannot be asked.
+  final read = Uri.tryParse(origin);
+  if (read == null ||
+      read.host.toLowerCase() != invite.server.host.toLowerCase()) {
+    return null;
+  }
+  return (origin: origin, code: invite.code);
 }
 
 /// The invite links in [urls], in order, deduplicated and capped at [max].
@@ -65,14 +72,34 @@ class UnusableInvitePreview extends InvitePreview {
 bool mayPreviewFrom(Uri server, Uri home) =>
     server.scheme == 'https' || originOf(server) == originOf(home);
 
-/// The preview for one invite, cached for the session. Errors are cached too,
-/// so a dead host is asked once; the card draws nothing for them.
-final invitePreviewProvider =
-    FutureProvider.family<InvitePreview, InviteEmbedKey>((ref, key) async {
+/// The invites the reader asked to see: never stored, and theirs alone.
+final shownInvitesProvider = StateProvider<Set<InviteEmbedKey>>((ref) {
+  // The next person signed in here has asked for nothing.
+  ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+  return const {};
+});
+
+/// Whether [InviteEmbedKey]'s server may be contacted now.
+final inviteMayLoadProvider = Provider.autoDispose.family<bool, InviteEmbedKey>(
+  (ref, key) =>
+      ref.watch(shownInvitesProvider.select((shown) => shown.contains(key))) ||
+      originOf(ref.watch(serverUrlProvider)) == key.origin ||
+      ref.watch(inviteEmbedMemberProvider(key.origin)),
+);
+
+/// The preview for one invite, cached for one signed-in user once it has been
+/// asked for. Errors are cached too, so a dead host is asked once.
+final invitePreviewProvider = FutureProvider.autoDispose
+    .family<InvitePreview, InviteEmbedKey>((ref, key) async {
+      ref.watch(sessionProvider.select((s) => s.tokens?.userId));
       final server = Uri.parse(key.origin);
       if (!mayPreviewFrom(server, ref.read(serverUrlProvider))) {
         throw StateError('Invite embed refused for ${key.origin}');
       }
+      if (!ref.watch(inviteMayLoadProvider(key))) {
+        throw StateError('Invite embed waits for a tap for ${key.origin}');
+      }
+      ref.keepAlive();
       final client = ref.read(probeApiProvider)(server);
       try {
         final check = await client
@@ -85,6 +112,9 @@ final invitePreviewProvider =
           ),
           _ => const UnusableInvitePreview(),
         };
+      } catch (error, stack) {
+        api.reportFailure(api.LogTag.auth, 'preview an invite', error, stack);
+        rethrow;
       } finally {
         client.close();
       }

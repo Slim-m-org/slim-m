@@ -322,6 +322,17 @@ void main() {
       ),
     };
 
+    test('Linux gets the owner-only file', () {
+      const linux = HostPlatformKind(
+        isWeb: false,
+        isIOS: false,
+        isAndroid: false,
+        isMacOS: false,
+        isWindows: false,
+      );
+      expect(createPersistentKeyStore(platform: linux), isA<FileKeyStore>());
+    });
+
     for (final entry in platforms.entries.where((e) => e.key != 'iOS')) {
       test('${entry.key} gets the keychain backend', () {
         expect(
@@ -358,6 +369,18 @@ void main() {
       expect(legacyFile().existsSync(), isFalse);
     });
 
+    test('a later move never overwrites what the new store already holds',
+        () async {
+      final legacy = FileKeyStore(directory: dir);
+      await legacy.put('slimm.accounts', 'stale');
+      final destination = InMemoryKeyStore();
+      await destination.put('slimm.accounts', 'kept');
+
+      await migrateLegacyFileSecrets(legacy: legacy, destination: destination);
+
+      expect(await destination.read('slimm.accounts'), 'kept');
+    });
+
     test('nothing to migrate when the legacy file never existed', () async {
       final legacy = FileKeyStore(directory: dir);
       final destination = InMemoryKeyStore();
@@ -383,8 +406,8 @@ void main() {
     });
 
     test(
-        'migrateLegacyFileSecretsIfNeeded does nothing on a platform that '
-        'never wrote the file - this suite runs on Linux', () async {
+        'migrateLegacyFileSecretsIfNeeded does nothing on Linux, which still '
+        'uses the file', () async {
       await expectLater(migrateLegacyFileSecretsIfNeeded(), completes);
     }, testOn: 'linux');
   });

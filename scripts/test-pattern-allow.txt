@@ -78,7 +78,7 @@ client/packages/app/test/diagnostics/troubleshooting_pane_test.dart 2 6
 client/packages/app/test/downloads/download_failures_test.dart 8 0
 client/packages/app/test/features/accounts/account_options_test.dart 0 3
 client/packages/app/test/features/accounts/account_switcher_snapshot_test.dart 0 3
-client/packages/app/test/features/accounts/account_switcher_test.dart 1 9
+client/packages/app/test/features/accounts/account_switcher_test.dart 1 8
 client/packages/app/test/features/admin_alerts/storage_alerts_test.dart 1 0
 client/packages/app/test/features/admin_setup/admin_setup_flow_test.dart 3 0
 client/packages/app/test/features/auth/auth_sheet_field_errors_test.dart 2 0
@@ -90,7 +90,7 @@ client/packages/app/test/features/auth/client_too_old_action_test.dart 6 1
 client/packages/app/test/features/auth/connect_to_space_dialog_test.dart 1 0
 client/packages/app/test/features/auth/database_reset_notice_remount_test.dart 4 0
 client/packages/app/test/features/auth/database_reset_notice_test.dart 2 0
-client/packages/app/test/features/auth/dismissed_sheet_setstate_test.dart 3 5
+client/packages/app/test/features/auth/dismissed_sheet_setstate_test.dart 2 5
 client/packages/app/test/features/auth/first_run_polish_test.dart 3 0
 client/packages/app/test/features/auth/invite_dialog_field_errors_test.dart 1 0
 client/packages/app/test/features/auth/invite_dialog_unvouched_test.dart 1 0
@@ -135,7 +135,7 @@ client/packages/app/test/features/canvas/canvas_board_focus_ring_test.dart 6 0
 client/packages/app/test/features/canvas/canvas_board_keys_test.dart 4 10
 client/packages/app/test/features/canvas/canvas_board_pane_test.dart 2 2
 client/packages/app/test/features/canvas/canvas_call_failure_test.dart 2 1
-client/packages/app/test/features/canvas/canvas_call_participants_test.dart 0 7
+client/packages/app/test/features/canvas/canvas_call_participants_test.dart 0 6
 client/packages/app/test/features/canvas/canvas_channel_bar_test.dart 1 0
 client/packages/app/test/features/canvas/canvas_channel_screen_test.dart 1 0
 client/packages/app/test/features/canvas/canvas_chat_toggle_test.dart 1 0
@@ -171,8 +171,9 @@ client/packages/app/test/features/canvas/canvas_note_bar_follow_test.dart 2 0
 client/packages/app/test/features/canvas/canvas_note_compact_colour_test.dart 1 0
 client/packages/app/test/features/canvas/canvas_note_edit_pane_test.dart 18 10
 client/packages/app/test/features/canvas/canvas_note_field_test.dart 7 3
-client/packages/app/test/features/canvas/canvas_note_first_typing_test.dart 2 0
-client/packages/app/test/features/canvas/canvas_note_in_place_test.dart 6 0
+client/packages/app/test/features/canvas/canvas_note_first_typing_test.dart 1 0
+client/packages/app/test/features/canvas/canvas_note_in_place_support.dart 2 0
+client/packages/app/test/features/canvas/canvas_note_in_place_test.dart 4 0
 client/packages/app/test/features/canvas/canvas_note_remote_move_test.dart 4 0
 client/packages/app/test/features/canvas/canvas_note_typing_keys_test.dart 7 3
 client/packages/app/test/features/canvas/canvas_notice_test.dart 3 0
@@ -976,7 +977,7 @@ client/packages/app/test/features/voice/soundboard_grid_rows_test.dart 1 0
 client/packages/app/test/features/voice/soundboard_volume_test.dart 1 0
 client/packages/app/test/features/voice/source_picker_sheets_test.dart 4 6
 client/packages/app/test/features/voice/stream_quality_row_test.dart 1 0
-client/packages/app/test/features/voice/stream_volume_test.dart 6 2
+client/packages/app/test/features/voice/stream_volume_test.dart 2 2
 client/packages/app/test/features/voice/video_playback_controls_test.dart 4 0
 client/packages/app/test/features/voice/video_quality_settings_test.dart 1 5
 client/packages/app/test/features/voice/video_state_cards_test.dart 2 0
@@ -1063,7 +1064,7 @@ client/packages/app/test/snapshots/ui_overlay_snapshot_invite_landing_test.dart 
 client/packages/app/test/snapshots/ui_overlay_snapshot_join_gate_test.dart 0 2
 client/packages/app/test/snapshots/ui_overlay_snapshot_member_selection_test.dart 0 5
 client/packages/app/test/snapshots/ui_overlay_snapshot_moderation_test.dart 0 2
-client/packages/app/test/snapshots/ui_overlay_snapshot_onboarding_test.dart 19 12
+client/packages/app/test/snapshots/ui_overlay_snapshot_onboarding_test.dart 14 12
 client/packages/app/test/snapshots/ui_overlay_snapshot_phone_inset_test.dart 1 0
 client/packages/app/test/snapshots/ui_overlay_snapshot_signin_test.dart 10 6
 client/packages/app/test/snapshots/ui_snapshot_attachment_states_test.dart 0 1

@@ -163,6 +163,7 @@ class StrokePainter extends CustomPainter {
             document,
             document.elevatedObjectId,
             document.editingObjectId,
+            document.imageFrames,
           ]),
         );
 
@@ -244,6 +245,9 @@ class StrokePainter extends CustomPainter {
   @visibleForTesting
   bool get debugHasInkTexture => _ink.hasImage;
 
+  @visibleForTesting
+  int get debugTexturesRasterised => _ink.debugRasterised;
+
   /// Every object drawn so far, live or into the texture: the work a benchmark counts.
   @visibleForTesting
   int debugObjectsPainted = 0;
@@ -324,8 +328,22 @@ class StrokePainter extends CustomPainter {
       ok = built && usable();
     }
     if (!ok) return false;
-    _ink.draw(canvas, camera, _inkTexturePaint);
-    final liveNotes = _paintSlots(canvas, camera, extras!, elevated);
+    final playing = [
+      for (final id in document.playingImages)
+        if (document.objectBounds(id) case final box?)
+          Rect.fromLTWH(box.x, box.y, box.w, box.h),
+    ];
+    final liveNotes = <String>{};
+    _ink.draw(
+      canvas,
+      camera,
+      _inkTexturePaint,
+      holes: playing,
+      order: order,
+      paintSlots: (c, cam, slots) =>
+          liveNotes.addAll(_paintSlots(c, cam, slots, elevated)),
+    );
+    liveNotes.addAll(_paintSlots(canvas, camera, extras!, elevated));
     // A note left out of the texture still paints live from its cached text.
     if (builtNotes != null) {
       _objects.noteLabels.retain({...builtNotes, ...liveNotes});
@@ -390,20 +408,12 @@ class StrokePainter extends CustomPainter {
             editing: stroke.id == document.editingObjectId.value,
           );
           continue;
-        case CanvasObjectKind.frame:
-          noteIds.add(stroke.id);
-          _objects.paintFrame(
-            canvas,
-            stroke,
-            camera,
-            elevated: isElevated,
-            editing: stroke.id == document.frameTitleEdit.value,
-          );
-          continue;
         case CanvasObjectKind.tile:
           _paintTile(canvas, stroke, camera, elevated: isElevated);
           continue;
+        // Each has a layer of its own under this one.
         case CanvasObjectKind.edge:
+        case CanvasObjectKind.frame:
           continue;
         case CanvasObjectKind.stroke:
           break;

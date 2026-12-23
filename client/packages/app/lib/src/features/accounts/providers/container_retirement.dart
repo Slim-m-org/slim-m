@@ -18,14 +18,23 @@ class ContainerRetirement {
   /// reads from a closed container. A hidden window draws no frame, so there a
   /// container with no widgets under it is closed at once instead: waiting
   /// would keep a removed account's socket and timers alive until it is shown.
-  void closeWhenUnshown(ProviderContainer container) {
+  ///
+  /// Completes once it is closed.
+  Future<void> closeWhenUnshown(ProviderContainer container) {
+    final closed = Completer<void>();
+    void close() {
+      container.dispose();
+      closed.complete();
+    }
+
     final scheduler = SchedulerBinding.instance;
     if (!scheduler.framesEnabled && !_stillMounted.contains(container)) {
-      Timer.run(container.dispose);
-      return;
+      Timer.run(close);
+      return closed.future;
     }
-    scheduler.addPostFrameCallback((_) => container.dispose());
+    scheduler.addPostFrameCallback((_) => close());
     scheduler.ensureVisualUpdate();
+    return closed.future;
   }
 
   /// Released by the first frame after the notify that swaps the tree; a

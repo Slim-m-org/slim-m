@@ -81,6 +81,7 @@ Future<_Server> _pump(
   WidgetTester tester, {
   bool installed = false,
   Completer<void>? installGate,
+  String? withdrawn,
 }) async {
   tester.view.physicalSize = const Size(900, 1400);
   tester.view.devicePixelRatio = 1;
@@ -94,7 +95,19 @@ Future<_Server> _pump(
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       mockApiOverride((request) async {
         final path = request.url.path;
-        if (path == '/space/dock/modules') return _json(<Object>[]);
+        if (path == '/space/dock/modules') {
+          return _json([
+            if (withdrawn != null)
+              {
+                'id': 'jellyfin',
+                'name': 'Jellyfin',
+                'version': '0.1.0',
+                'summary': 's',
+                'withdrawn': ['0.1.0'],
+                'withdrawn_reason': withdrawn,
+              },
+          ]);
+        }
         if (path == '/space/dock/installed') {
           return _json([if (server.installed) _installed()]);
         }
@@ -211,6 +224,21 @@ void main() {
     await _settle(tester);
     expect(server.installs, isEmpty);
     expect(find.text('Copy token'), findsNothing);
+  });
+
+  testWidgets('a withdrawn connector says why in its sheet too', (
+    tester,
+  ) async {
+    final server = await _pump(tester, withdrawn: 'it leaks tokens');
+    const why = 'The registry withdrew this version: it leaks tokens';
+    expect(find.text(why), findsOneWidget, reason: 'on the page');
+    await tester.tap(find.text('Install v0.1.0'));
+    await _settle(tester);
+    expect(find.text(why), findsNWidgets(2), reason: 'page and sheet');
+    await tester.tap(find.widgetWithText(AppButton, 'Install'));
+    await _settle(tester);
+    expect(server.installs, hasLength(1), reason: 'a warning, not a refusal');
+    await expireToasts(tester);
   });
 
   testWidgets('a new token replaces the old one after a confirm', (

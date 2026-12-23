@@ -39,7 +39,9 @@ class InputSensitivityMeter extends ConsumerWidget {
         ? ref.watch(autoInputThresholdProvider).valueOrNull
         : ref.watch(previewAutoThresholdProvider).valueOrNull;
     final threshold = auto ? (live ?? manual) : manual;
-    final reading = ref.watch(inputGateReadingProvider).valueOrNull;
+    final gate = ref.watch(inputGateReadingProvider).valueOrNull;
+    // An unmeasured reading is a placeholder, not silence.
+    final reading = gate?.measured == true ? gate : null;
     final preview = inCall ? null : ref.watch(micMeterProvider);
     final level = inCall ? reading?.levelDb : preview?.levelDb;
     final voice = inCall ? reading?.voice : preview?.voice;

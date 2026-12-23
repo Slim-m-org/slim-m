@@ -13,11 +13,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/modules/providers/web_apps.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/modules/widgets/app_surface_view.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
 
 const _tokens = api.TokenPair(
@@ -242,6 +244,65 @@ void main() {
 
     expect(find.bySemanticsLabel('Step forward'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('a board stays mounted while the web app list is read again', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final reread = Completer<void>();
+    var listReads = 0;
+    final container = ProviderContainer(
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        liveEventsProvider.overrideWithValue(const Stream.empty()),
+        mockApiOverride((request) async {
+          if (request.url.path.endsWith('/web-apps')) {
+            if (++listReads > 1) await reread.future;
+            return http.Response(
+              '[]',
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response(
+            jsonEncode({'ok': true, 'output': _scene('s1')}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const Scaffold(
+            body: AppSurfaceView(
+              messageId: 'm1',
+              channelId: 'c1',
+              surface: api.AppSurface(moduleId: 'music-box', command: 'seq'),
+              title: 'music-box',
+            ),
+          ),
+        ),
+      ),
+    );
+    await pumpFrames(tester, frames: 20);
+    expect(find.bySemanticsLabel('Step forward'), findsOneWidget);
+
+    container.invalidate(webAppsProvider('c1'));
+    await pumpFrames(tester, frames: 5);
+
+    expect(find.bySemanticsLabel('Step forward'), findsOneWidget);
+    reread.complete();
+    await pumpFrames(tester, frames: 5);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
   });
 }
 

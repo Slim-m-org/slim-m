@@ -10,6 +10,18 @@ import 'package:slimm_app/src/api_failure.dart';
 import 'package:slimm_app/src/permissions.dart';
 
 void main() {
+  test('a file that cannot be read is not blamed on the connection', () {
+    final message = describeApiFailure(
+      'attach the file',
+      const api.UnreadableFileException('the file could not be read: gone'),
+    );
+
+    expect(
+      message,
+      'Could not attach the file: the file could not be read any more.',
+    );
+  });
+
   test('a transport failure never leaks the exception string', () {
     final message = describeApiFailure(
       'join the call',

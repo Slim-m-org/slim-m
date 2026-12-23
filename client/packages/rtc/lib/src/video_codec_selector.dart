@@ -66,11 +66,12 @@ class VideoCodecSelector {
   /// Keeps this session on software codecs after a hardware encoder failed.
   void forceSoftware() => _softwareForced = true;
 
-  /// Records that [seen] (or the probed encoder) sent no video; reports once.
+  /// Records the probed encoder, else [seen], as sending no video; reports once.
+  ///
+  /// [hardwareEncoderName] is what a later decision compares with; the stats name only wraps it.
   void reportNoFrames(String? seen) {
-    final name =
-        (seen?.trim().isNotEmpty ?? false) ? seen!.trim() : _known.name;
-    if (name == null || _noFramesReported) return;
+    final name = hardwareEncoderName(_platform, _known) ?? seen?.trim();
+    if (name == null || name.isEmpty || _noFramesReported) return;
     _noFramesReported = true;
     distrustedEncoder = name;
     onEncoderDistrusted?.call(name);
@@ -97,7 +98,7 @@ class VideoCodecSelector {
 /// H.264 encoder is software or never produces a frame within the window.
 ///
 /// Every outcome logs one line naming [source], the decision and the encoder seen.
-/// Sampling stops at the first verdict, and when the track is gone or replaced.
+/// Sampling stops at the first verdict, and when the track is gone, replaced or muted.
 Future<void> checkEncoderFallback({
   required VideoSource source,
   required lk.LocalVideoTrack? Function() track,
@@ -120,6 +121,10 @@ Future<void> checkEncoderFallback({
       outcome('stopped: the track is gone');
       return;
     }
+    if (current.muted) {
+      outcome('stopped: the track is muted');
+      return;
+    }
     final List<VideoSenderStats> stats;
     try {
       stats = await current.getSenderStats();
@@ -131,6 +136,10 @@ Future<void> checkEncoderFallback({
         stack,
       );
       continue;
+    }
+    if (current.muted) {
+      outcome('stopped: the track is muted');
+      return;
     }
     reads++;
     name ??= stats

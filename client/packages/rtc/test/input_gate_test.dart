@@ -16,6 +16,7 @@ class _FakeGate {
   bool? strongestNoiseSuppression;
   double? levelerGainDb;
   bool fail = false;
+  bool unavailable = false;
 
   Future<Object?> invoke(String method, [Object? args]) async {
     calls.add((method, args));
@@ -24,6 +25,7 @@ class _FakeGate {
       return {
         'levelDb': levelDb,
         'voice': voice,
+        if (unavailable) 'unavailable': true,
         if (strongNoiseSuppression != null)
           'strongNoiseSuppression': strongNoiseSuppression,
         if (strongestNoiseSuppression != null)
@@ -113,6 +115,42 @@ void main() {
       expect(active.first, isFalse, reason: 'an older native build has no key');
       expect(active, contains(true));
       expect(active.last, isFalse);
+    });
+  });
+
+  test('a chain that is not running reads as unmeasured, not as silence', () {
+    fakeAsync((async) {
+      final fake = _FakeGate()..unavailable = true;
+      final gate = InputGateMonitor(invoke: fake.invoke, supported: true);
+      final measured = <bool>[];
+      gate.readings.listen((r) => measured.add(r.measured));
+      gate.start(() {});
+      expect(gate.measured, isTrue, reason: 'until a reading says otherwise');
+
+      async.elapse(const Duration(milliseconds: 60));
+
+      expect(measured, [false]);
+      expect(gate.measured, isFalse);
+      fake.unavailable = false;
+      async.elapse(const Duration(milliseconds: 60));
+      expect(gate.measured, isTrue);
+      gate.stop();
+    });
+  });
+
+  test('an unmeasured gate gives no local voice, so the SFU report is used',
+      () {
+    fakeAsync((async) {
+      final fake = _FakeGate()..unavailable = true;
+      final gate = InputGateMonitor(invoke: fake.invoke, supported: true);
+      gate.start(() {});
+      async.elapse(const Duration(milliseconds: 60));
+      expect(gate.localVoice, isNull);
+
+      fake.unavailable = false;
+      async.elapse(const Duration(milliseconds: 60));
+      expect(gate.localVoice, isFalse);
+      gate.stop();
     });
   });
 

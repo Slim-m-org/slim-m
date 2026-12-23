@@ -83,8 +83,10 @@ class _AppSurfaceViewState extends ConsumerState<AppSurfaceView> {
       if (app != null) {
         return WebAppCard(channelId: channelId, moduleId: app.moduleId);
       }
-      // The card replaces the scene, so no scene is run while the page list is still unknown.
-      if (apps.isLoading) return const SizedBox.shrink();
+      // The card replaces the scene, so no scene is run while the page list is still unknown; a read again keeps the board it has.
+      if (apps.isLoading && !apps.hasValue && !apps.hasError) {
+        return const SizedBox.shrink();
+      }
     }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final sharedRun = _sharedRun();

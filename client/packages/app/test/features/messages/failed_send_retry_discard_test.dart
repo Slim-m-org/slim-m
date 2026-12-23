@@ -123,4 +123,26 @@ void main() {
       expect(ids, isNot(contains(second)));
     },
   );
+
+  test('a failed send another account left behind is not posted', () async {
+    final rig = await _rig(failedIds: ['mine']);
+    await rig.store.addPending(
+      id: 'theirs',
+      channelId: 'c1',
+      authorId: 'alice',
+      content: 'text theirs',
+    );
+    await rig.store.markFailed('theirs', reason: 'offline');
+
+    final pass = retryFailedSends(
+      rig.container.read,
+      rig.store,
+      isCurrent: () => true,
+    );
+    await _until(() => rig.posted.isNotEmpty);
+    rig.gates.single.complete();
+    await pass;
+
+    expect(rig.posted, ['mine']);
+  });
 }

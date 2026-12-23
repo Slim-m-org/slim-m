@@ -79,6 +79,7 @@ class VoiceSessionCore {
     Duration cameraJoinTimeout = kJoinCameraTimeout,
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
+    bool Function()? mayConfigureInputGate,
   })  : audioSession = audioSession ?? VoiceAudioSession(),
         joinTimings = joinTimings ?? JoinTimings(),
         signal = signalOpen == null ? null : SignalRoute(signalOpen) {
@@ -123,6 +124,7 @@ class VoiceSessionCore {
         refresh: refresh,
         diag: diag,
         reopenCapture: reopenCapture,
+        mayConfigure: mayConfigureInputGate ?? () => true,
       ),
       gate: gate,
       mic: mic,
@@ -156,6 +158,7 @@ class VoiceSessionCore {
         selectOutput: (device) => devices.selectOutput(device, remember: false),
         micPublished: () => this.joinTimings.mark(JoinStage.micPublished),
         reconnecting: () => healthWatch.health.reconnect.restarting.value,
+        mayPublish: () => readiness.mayPublish,
       ),
       mic: mic,
       gate: gate,
@@ -172,6 +175,7 @@ class VoiceSessionCore {
         noteError: noteError,
         refresh: refresh,
         reported: reported,
+        mayPublish: () => readiness.mayPublish,
       ),
       broadcast: broadcast ?? const MethodChannelBroadcastBridge(),
       desktopSources: desktopSources ?? const WebrtcDesktopSources(),
@@ -220,7 +224,7 @@ class VoiceSessionCore {
       VoiceRosterHost(
         refresh: refresh,
         reconnecting: () => healthWatch.health.reconnect.restarting.value,
-        localVoice: () => gate.fast ? gate.voice : null,
+        localVoice: () => gate.localVoice,
         deafened: () => listener.deafened,
       ),
     );

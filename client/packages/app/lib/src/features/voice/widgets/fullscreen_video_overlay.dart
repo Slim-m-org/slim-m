@@ -185,8 +185,17 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
 
   void _exit() {
     if (_exiting) return;
+    final route = ModalRoute.of(context);
+    // Not maybePop: a sheet opened over this page would be the one popped.
+    if (route == null || !route.isActive) return;
     _exiting = true;
-    Navigator.of(context).maybePop();
+    final navigator = Navigator.of(context);
+    // Only a page with nothing above it can pop, and popping is what plays the exit fade.
+    if (route.isCurrent) {
+      navigator.pop();
+    } else {
+      navigator.removeRoute(route);
+    }
   }
 
   @override
@@ -247,6 +256,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
       initiallyShown: true,
       tapToggles: true,
       idleHides: true,
+      wakesOnKey: true,
       builder: (context, shown, hold) => Stack(
         children: [
           // A game window floats over everything but a page that covers it.

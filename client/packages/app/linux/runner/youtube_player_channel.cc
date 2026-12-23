@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string>
 
+#include "draw_destroy_guard.h"
 #include "flutter_view_focus.h"
 #include "webkit_loader.h"
 #include "youtube_player_input.h"
@@ -187,15 +188,27 @@ void OnWebProcessTerminated(GtkWidget* view, int reason, gpointer user_data) {
   Send("{\"event\":\"error\",\"code\":-1}");
 }
 
-void Destroy() {
+void StopCapture() {
   if (g_player.capture != 0) g_source_remove(g_player.capture);
   g_player.capture = 0;
+}
+
+// GTK destroys the view with the main window, and GApplication still runs a due capture after its loop.
+void OnViewDestroyed(GtkWidget* view, gpointer user_data) {
+  // A view whose destroy was put off goes after the next one has opened.
+  if (view != g_player.view) return;
+  StopCapture();
+  g_player.view = nullptr;
+}
+
+void Destroy() {
+  StopCapture();
   if (g_player.view != nullptr) {
     if (g_player.fullscreen) OnLeaveFullscreen(g_player.view, nullptr);
     flutter_view_focus_take_back(FlutterView(), g_player.view);
     GdkWindow* window = gtk_widget_get_window(g_player.view);
     if (window != nullptr) gdk_window_set_invalidate_handler(window, nullptr);
-    gtk_widget_destroy(g_player.view);
+    draw_destroy_guard_destroy(g_player.view);
     g_player.view = nullptr;
   }
   if (g_player.texture != nullptr) {
@@ -249,6 +262,7 @@ int64_t Create(const char* html) {
   g_signal_connect(view, "web-process-terminated",
                    G_CALLBACK(OnWebProcessTerminated), nullptr);
   g_signal_connect(view, "realize", G_CALLBACK(OnRealize), nullptr);
+  g_signal_connect(view, "destroy", G_CALLBACK(OnViewDestroyed), nullptr);
   g_player.view = view;
   gtk_overlay_add_overlay(g_player.overlay, view);
   // WebKit grabs GTK focus on a click, which would leave every Flutter text field deaf; keys never go to the player.

@@ -19,6 +19,7 @@ void main() {
         {'event': 'ringing', 'id': 'a'},
         {'event': 'nonsense', 'id': 'a'},
         {'event': 'answered', 'id': 'a'},
+        {'event': 'unanswered', 'id': 'b'},
       ],
     );
     addTearDown(
@@ -34,6 +35,7 @@ void main() {
     expect(pending.map((e) => e.kind), [
       CallKitIncomingKind.ringing,
       CallKitIncomingKind.answered,
+      CallKitIncomingKind.unanswered,
     ]);
   });
 

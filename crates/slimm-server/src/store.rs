@@ -367,7 +367,10 @@ pub use space_video_limits::{
     MAX_VIDEO_BITRATE_KBPS, MIN_VIDEO_BITRATE_KBPS, VideoCodecPreference, VideoLimits,
     bitrate_in_range,
 };
-pub use space_welcome::{DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, SpaceWelcome};
+pub use space_welcome::{
+    DEFAULT_WELCOME_MESSAGE, MAX_WELCOME_MESSAGE_CHARS, SpaceWelcome, render_welcome,
+    welcome_message_id,
+};
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
@@ -391,6 +394,7 @@ pub use voice_call_events::{
     bucket_activity,
 };
 pub use voice_commands::VoiceCommands;
+pub use voice_rooms::NEUTRAL_ROOM_NAME;
 pub use voice_sessions::{SessionScope, VOICE_SESSION_RETENTION_DAYS, VoiceSession};
 pub use voice_silences::VoiceSilence;
 pub use voice_transcripts::{TranscriptOutcome, TranscriptStatus, VoiceCandidate, VoiceTranscript};

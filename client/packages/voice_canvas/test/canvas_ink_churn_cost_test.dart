@@ -161,4 +161,34 @@ void main() {
       reason: 'each undo replayed $perUndo objects of a $_board stroke board',
     );
   });
+
+  test('placing and moving a frame redraws none of the ink', () {
+    final textures = painter.debugTexturesRasterised;
+    final objects = painter.debugObjectsPainted;
+    for (var k = 0; k < 3; k++) {
+      document
+        ..applyPlaced(
+          CanvasStrokeInput(
+            id: 'frame',
+            seq: _board + 1 + k,
+            zIndex: 0,
+            x: 20.0 + 40 * k,
+            y: 20,
+            w: 600,
+            h: 600,
+            points: const [],
+            width: 0,
+            colorKey: '',
+            kind: CanvasObjectKind.frame,
+          ),
+          overwrite: true,
+        )
+        ..refresh();
+      frame();
+      frame();
+    }
+    expect(document.objectCount.value, _board + 1);
+    expect(painter.debugTexturesRasterised, textures);
+    expect(painter.debugObjectsPainted - objects, lessThan(_board / 5));
+  });
 }

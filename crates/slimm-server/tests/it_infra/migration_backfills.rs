@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The data backfills inside migrations 0125 (a bot's assigned prefix), 0144
 //! (a canvas clear's affected count), 0194 (voice data per message), 0197
-//! (the Space owner) and 0198 (distinct role positions), run against rows that existed before them.
+//! (the Space owner), 0198 (distinct role positions) and 0247 (kept nicknames), run against rows that existed before them.
 
 use std::path::Path;
 
@@ -371,5 +371,39 @@ async fn roles_tied_at_the_default_take_distinct_positions_in_the_order_they_wer
     assert_eq!(
         positions,
         expected.map(|(name, at)| (name.to_owned(), at)).to_vec()
+    );
+}
+
+#[tokio::test]
+async fn a_closed_account_loses_the_nicknames_the_log_kept_for_it() {
+    let (pool, full, _guard) = pool_before(247).await;
+    let (gone, living) = (id(1), id(2));
+    seed(
+        &pool,
+        &format!(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, deleted_at, is_anonymized) VALUES
+               ({gone}, 'deleted-x', 'Deleted User', NULL, 1, 5, 1),
+               ({living}, 'living', 'Living', 'h', 1, NULL, 0);
+             INSERT INTO moderation_audit_log (actor_id, subject_id, action, reason, created_at) VALUES
+               ({living}, {gone}, 'nickname_set', 'Old name', 2),
+               ({gone}, {living}, 'nickname_set', 'Kept name', 3),
+               ({living}, {gone}, 'voice_kick', 'General', 3),
+               ({living}, {gone}, 'remove', 'spam', 4),
+               (NULL, {gone}, 'nickname_set', 'Later name', 4)"
+        ),
+    )
+    .await;
+
+    full.run(&pool).await.unwrap();
+
+    let reasons: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT reason FROM moderation_audit_log ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let kept = |name: &str| Some(name.to_owned());
+    assert_eq!(
+        reasons,
+        vec![None, kept("Kept name"), kept("General"), kept("spam"), None]
     );
 }

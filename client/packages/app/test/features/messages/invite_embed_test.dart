@@ -37,6 +37,7 @@ Future<void> _pump(
         preferencesProvider.overrideWith(
           (ref) => SharedPreferences.getInstance(),
         ),
+        inviteMayLoadProvider(_key).overrideWithValue(true),
         invitePreviewProvider(_key).overrideWith((ref) async => preview),
         inviteEmbedMemberProvider(_key.origin).overrideWithValue(member),
         inviteEmbedActionProvider.overrideWithValue((server, code) async {
@@ -183,6 +184,7 @@ void main() {
             preferencesProvider.overrideWith(
               (ref) => SharedPreferences.getInstance(),
             ),
+            inviteMayLoadProvider(_key).overrideWithValue(true),
             invitePreviewProvider(
               _key,
             ).overrideWith((ref) async => throw StateError('down')),

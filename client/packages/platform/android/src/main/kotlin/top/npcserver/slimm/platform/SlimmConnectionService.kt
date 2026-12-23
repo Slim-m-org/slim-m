@@ -4,6 +4,7 @@ package top.npcserver.slimm.platform
 import android.telecom.Connection
 import android.telecom.ConnectionRequest
 import android.telecom.ConnectionService
+import android.telecom.DisconnectCause
 import android.telecom.PhoneAccountHandle
 
 /**
@@ -27,6 +28,10 @@ class SlimmConnectionService : ConnectionService() {
         val extras = request.extras
         val callId = extras?.getString(SlimmConnection.EXTRA_CALL_ID).orEmpty()
         val callerName = extras?.getString(SlimmConnection.EXTRA_CALLER_NAME).orEmpty()
+        // The ring ended before Telecom got here, and nothing is left to end a connection made now.
+        if (!IncomingRings.isLive(callId)) {
+            return Connection.createFailedConnection(DisconnectCause(DisconnectCause.CANCELED))
+        }
         SlimmConnection.registry.remove(callId)?.endReplaced()
         val connection = SlimmConnection(applicationContext, callId, callerName)
         connection.setRinging()

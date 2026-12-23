@@ -3,7 +3,8 @@
 
 use serde::Serialize;
 
-use crate::store::{Channel, DM_CHANNEL_KIND};
+use crate::ids::ChannelId;
+use crate::store::{Channel, DM_CHANNEL_KIND, Store};
 
 /// `pub(crate)` so `http::ws` can reuse the exact same wire shape for the
 /// live `channel.created`/`channel.updated` frames, the way `MessageDto`
@@ -132,4 +133,15 @@ impl ChannelDto {
             ..Self::from(channel)
         }
     }
+}
+
+/// Whether a channel just written is restricted; a failed read says so, so the change is still told.
+pub(crate) async fn restricted_after_write(store: &Store, channel_id: ChannelId) -> bool {
+    store
+        .channel_restricted(channel_id)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::warn!(%err, channel = %channel_id, "written, but could not read its visibility");
+            true
+        })
 }

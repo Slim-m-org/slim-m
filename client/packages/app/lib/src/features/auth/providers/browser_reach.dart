@@ -8,6 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'browser_reach_stub.dart'
     if (dart.library.js_interop) 'browser_reach_web.dart';
 
+export 'browser_reach_stub.dart'
+    if (dart.library.js_interop) 'browser_reach_web.dart'
+    show browserCameOnline;
+
 /// True when [server]'s `/healthz` answers at all, false when nothing does,
 /// and null where no browser stands between the app and the server.
 typedef BrowserReachProbe = Future<bool?> Function(Uri server);

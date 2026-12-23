@@ -37,6 +37,7 @@ class VoiceMicRecoveryHost {
     required this.selectOutput,
     required this.micPublished,
     required this.reconnecting,
+    required this.mayPublish,
   });
 
   final lk.Room? Function() room;
@@ -57,6 +58,9 @@ class VoiceMicRecoveryHost {
 
   /// Whether livekit is rebuilding the connection, which republishes the microphone itself.
   final bool Function() reconnecting;
+
+  /// Whether the SFU lets this client publish at all.
+  final bool Function() mayPublish;
 }
 
 /// Owns whether the microphone is wanted and brings the capture back when it
@@ -111,6 +115,8 @@ class VoiceMicRecovery {
         if (_lostUnpublished && mic.hasTrack && mic.open) return true;
         // A track that failed mid-restart is still published but dead.
         if (mic.hasTrack) await mic.discard();
+        // Closed while that ran, and asking again would open it behind the person's back.
+        if (!micWanted) return false;
         _captureProgress.reset();
         return await setEnabled(true) && mic.open;
       },
@@ -184,6 +190,9 @@ class VoiceMicRecovery {
 
   /// Counts [setEnabled] calls, so one can tell a later ask overtook it.
   int _asks = 0;
+
+  /// Counts [revoke] calls, so an ask one overtook is refused even where its publish still landed.
+  int _revokes = 0;
   int _unpublishedProbes = 0;
 
   /// The last loss was only a missing publication, so a track that has since
@@ -237,8 +246,8 @@ class VoiceMicRecovery {
   /// mean no and the UI must show what happened. The last ask wins: one
   /// overtaken before it reached the microphone only says whether it agrees.
   Future<bool> setEnabled(bool enabled) async {
-    if (_host.room() == null) return false;
-    // Nothing can be published before the connect, so the join applies this once it has.
+    if (enabled && !_host.mayPublish()) return false;
+    // Nothing can be published before the connect, or before the room exists, so the join applies this once it has.
     if (_host.state() == VoiceSessionState.connecting) {
       _askedWhileConnecting = enabled;
       if (!_host.roomConnected()) {
@@ -247,6 +256,7 @@ class VoiceMicRecovery {
         return true;
       }
     }
+    if (_host.room() == null) return false;
     final ask = ++_asks;
     final intent = _wanted;
     _wanted = enabled;
@@ -256,6 +266,7 @@ class VoiceMicRecovery {
       // The later ask already reached the microphone, which applies asks in order.
       if (ask != _asks) return _wanted == enabled;
     }
+    final revokes = _revokes;
     _setting++;
     try {
       final reopen = enabled && release.onUnmuting();
@@ -269,19 +280,54 @@ class VoiceMicRecovery {
       if (enabled) _host.followPreferred();
       _setFailure(null);
       _recovery.reset();
-      return true;
+      return !enabled || revokes == _revokes;
     } catch (e, stack) {
       reportFailure(LogTag.voice, 'turn the microphone on or off', e, stack);
       // A later ask stands; putting this one's old intent back would undo it.
       if (ask == _asks) _wanted = intent;
       if (enabled && mic.hasTrack) release.onMuted();
-      if (enabled) unawaited(noteFailure(classifyMicFailure(e)));
+      if (enabled && revokes == _revokes) {
+        unawaited(noteFailure(classifyMicFailure(e)));
+      }
       _host.noteError(e);
       _host.refresh();
       return false;
     } finally {
       _setting--;
     }
+  }
+
+  /// Speak was taken away: the microphone closes as if the person had muted it, so neither the
+  /// SFU's unpublish, a retry, a device change nor a later grant opens it; only a new ask does.
+  Future<void> revoke() {
+    _revokes++;
+    _asks++;
+    _wanted = false;
+    if (_host.state() == VoiceSessionState.connecting) {
+      _askedWhileConnecting = false;
+    }
+    _setFailure(null);
+    _recovery.reset();
+    return _close();
+  }
+
+  /// Closes a microphone that landed open though nobody wants it on.
+  void onPublished() {
+    if (!_wanted && _setting == 0 && mic.open) unawaited(_close());
+  }
+
+  /// Mutes behind any publish still in flight, whatever that one ends as.
+  Future<void> _close() async {
+    _setting++;
+    try {
+      await mic.setEnabled(false, _host.openCaptureOptions(reopen: false));
+      release.onMuted();
+    } on Object catch (e, stack) {
+      reportFailure(LogTag.voice, 'close the microphone', e, stack);
+    } finally {
+      _setting--;
+    }
+    _host.refresh();
   }
 
   void _noteSet(bool enabled) {
@@ -291,7 +337,9 @@ class VoiceMicRecovery {
 
   /// Strong suppression turns a quiet room into near-silence, so its readings say nothing about the mic.
   void _observeGateReading(InputGateReading reading) {
-    if (!reading.strongActive) _observeLevel(reading.levelDb);
+    if (reading.measured && !reading.strongActive) {
+      _observeLevel(reading.levelDb);
+    }
   }
 
   void _observeLevel(double levelDb) => _watchdog.observe(

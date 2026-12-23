@@ -26,6 +26,7 @@ class _CallFoldLinkState extends State<CallFoldLink> {
     return Semantics(
       button: true,
       excludeSemantics: true,
+      onTap: widget.onPressed,
       label: widget.label,
       child: InkWell(
         onTap: widget.onPressed,

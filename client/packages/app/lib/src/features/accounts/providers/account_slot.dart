@@ -37,5 +37,5 @@ class AccountSlot {
     return account = _chooseServer(this, server);
   }
 
-  String get databaseFile => account?.dbFile ?? legacyDatabaseFile;
+  String get databaseFile => account?.dbFile ?? unfiledDatabaseFile;
 }

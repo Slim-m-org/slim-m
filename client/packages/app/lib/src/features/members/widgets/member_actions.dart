@@ -20,6 +20,7 @@ import '../providers/member_moderation_error.dart';
 import '../../channels/providers/dms.dart' show openDirectMessage;
 import '../providers/member_presence.dart' show refreshRostersAfterModeration;
 import '../../settings/providers/notification_schedule_controller.dart';
+import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/menu_outcome.dart';
 import '../../../widgets/confirm_dialog.dart';
@@ -56,11 +57,15 @@ Future<void> messageMember(
   ProviderContainer container,
   api.UserProfile profile,
 ) async {
+  final router = GoRouter.of(host);
+  final where = routerPosition(router);
   final failure = await runGuarded(
     whatFailed: 'open a conversation with ${profile.displayName}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
-      if (host.mounted) host.go(Routes.channel(channelId));
+      if (host.mounted && routerPosition(router) == where) {
+        router.go(Routes.channel(channelId));
+      }
     },
   );
   if (failure != null && host.mounted) showMenuFailure(host, failure);
@@ -75,12 +80,14 @@ Future<void> callMember(
   ProviderContainer container,
   api.UserProfile profile,
 ) async {
+  final router = GoRouter.of(host);
+  final where = routerPosition(router);
   final failure = await runGuarded(
     whatFailed: 'call ${profile.displayName}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
-      if (!host.mounted) return;
-      host.go(Routes.channel(channelId));
+      if (!(host.mounted && routerPosition(router) == where)) return;
+      router.go(Routes.channel(channelId));
       startDmCall(container.read, channelId);
     },
   );

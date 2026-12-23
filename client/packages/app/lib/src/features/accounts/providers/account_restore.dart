@@ -55,7 +55,11 @@ Future<bool> restoreAccountSession(
   container.read(chosenServerProvider.notifier).restore(account.serverUrl);
   try {
     final stored = await store.readSession(account);
+    // The container may have been pointed at another server while the store answered.
+    if (runtime.account != account) return false;
     runtime.slot.restoreFailed = false;
+    // A sign-in made by hand since then is newer than what the store kept.
+    if (container.read(sessionProvider).isSignedIn) return true;
     if (stored == null) return false;
     final tokens = sessionFromStored(
       container.read(webSessionModeProvider),
@@ -70,7 +74,7 @@ Future<bool> restoreAccountSession(
     return true;
   } catch (error, stack) {
     reportFailure(LogTag.auth, 'restore the saved session', error, stack);
-    runtime.slot.restoreFailed = true;
+    if (runtime.account == account) runtime.slot.restoreFailed = true;
     return false;
   }
 }

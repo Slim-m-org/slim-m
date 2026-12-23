@@ -8,6 +8,8 @@ library;
 import 'package:flutter/foundation.dart';
 
 import 'canvas_edge_painter.dart';
+import 'canvas_frame_painter.dart';
+import 'canvas_object_painter.dart';
 import 'canvas_painters.dart';
 import 'canvas_surface.dart';
 import 'selection_painter.dart';
@@ -22,6 +24,7 @@ class CanvasSurfacePainters {
         _draftShape = shapeDraft,
         _glideTick = glideTick {
     _strokes = _buildStrokes(surface);
+    _frames = _buildFrames(surface);
     _draft = _buildDraft(surface);
     _shapeDraft = _buildShapeDraft(surface);
     _remoteDrafts = _buildRemoteDrafts(surface);
@@ -35,6 +38,7 @@ class CanvasSurfacePainters {
   final DraftShape _draftShape;
   final ValueNotifier<int> _glideTick;
   late StrokePainter _strokes;
+  late FramePainter _frames;
   late DraftPainter _draft;
   late DraftShapePainter _shapeDraft;
   late RemoteDraftPainter? _remoteDrafts;
@@ -46,6 +50,9 @@ class CanvasSurfacePainters {
   double? _devicePixelRatio;
 
   StrokePainter get strokes => _strokes;
+
+  /// Under the edges.
+  FramePainter get frames => _frames;
   DraftPainter get draft => _draft;
   DraftShapePainter get shapeDraft => _shapeDraft;
 
@@ -93,6 +100,8 @@ class CanvasSurfacePainters {
         o.elevationShadow != w.elevationShadow) {
       _strokes.dispose();
       _strokes = _buildStrokes(w);
+      _frames.dispose();
+      _frames = _buildFrames(w);
     }
     if (documentChanged || o.shapeColor != w.shapeColor || o.ink != w.ink) {
       _shapeDraft = _buildShapeDraft(w);
@@ -135,6 +144,7 @@ class CanvasSurfacePainters {
     _edgeLabels?.dispose();
     _cursors?.disposeLabels();
     _strokes.dispose();
+    _frames.dispose();
   }
 
   StrokePainter _buildStrokes(CanvasSurface w) {
@@ -157,6 +167,20 @@ class CanvasSurfacePainters {
         placeholderFill: w.placeholderFill,
         placeholderIcon: w.placeholderIcon,
         elevationShadow: w.elevationShadow,
+      );
+
+  FramePainter _buildFrames(CanvasSurface w) => FramePainter(
+        document: w.document,
+        objects: ObjectPainter(
+          palette: w.notePalette,
+          ink: w.ink,
+          inkColors: w.inkColors,
+          textFontFamily: w.cursorLabelFontFamily,
+          noteSpans: w.noteSpans,
+          textSpans: w.textSpans,
+          noteSpansRevision: w.noteSpansRevision,
+          elevationShadow: w.elevationShadow,
+        ),
       );
 
   DraftPainter _buildDraft(CanvasSurface w) => DraftPainter(

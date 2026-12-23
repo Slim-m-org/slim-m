@@ -3,11 +3,13 @@
 /// and the two ways off the screen that do not need an update at all.
 library;
 
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../../../desktop/startup_screen.dart' show updateActionHint;
 import '../../accounts/providers/account_host.dart';
+import '../../accounts/widgets/sign_out_confirm.dart';
 
 /// Where a build that cannot self-update sends someone instead.
 const releasesUrl = 'https://github.com/Slim-m-org/slim-m/releases';
@@ -79,7 +81,11 @@ Future<void> useAnotherSpace(AccountHost host) async {
 }
 
 /// Ends the active Space's session, which also lifts the floor: it only blocks a signed-in client.
-Future<void> signOutOfThisSpace(AccountHost host) async {
-  final origin = host.active?.account?.origin;
-  if (origin != null) await host.signOut(origin);
+Future<void> signOutOfThisSpace(BuildContext context, AccountHost host) async {
+  final runtime = host.active;
+  final origin = runtime?.account?.origin;
+  if (runtime == null || origin == null) return;
+  final choice = await askSignOut(context, runtime.container.read);
+  if (choice == SignOutChoice.cancel) return;
+  await host.signOut(origin, deleteTrial: choice == SignOutChoice.deleteTrial);
 }
