@@ -78,3 +78,25 @@ async fn a_long_wait_for_files_is_a_pause_and_not_a_copy_that_runs() {
     assert!(status.problem.unwrap().contains("refuses to hand out"));
     side.assert_same().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_for_pictures_does_not_hold_the_messages_up() {
+    let spec = Spec {
+        messages: 1000,
+        people: 40,
+        ..Spec::default()
+    };
+    let side = Side::new("import-pictures-long", spec).await;
+    side.fake
+        .faults()
+        .change(|plan| plan.no_pictures_for = 3600);
+    let options = Options {
+        files: false,
+        ..Options::default()
+    };
+    let report = side.copy(options).await;
+    side.assert_same().await;
+    let left_out = about(&report, "emoji_left_out");
+    assert!(!left_out.is_empty(), "{report:?}");
+    assert!(!about(&report, "avatars").is_empty(), "{report:?}");
+}

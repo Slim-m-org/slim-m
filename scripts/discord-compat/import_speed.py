@@ -91,7 +91,11 @@ class Server:
         with self.renewing:
             if time.monotonic() > self.renew_at:
                 self.renew_at = float("inf")
-                self.ask("POST", "/auth/refresh", {"refresh_token": self.refresh})
+                try:
+                    self.ask("POST", "/auth/refresh", {"refresh_token": self.refresh})
+                except OSError:
+                    self.renew_at = time.monotonic() + 5
+                    raise
 
     def ask(self, method: str, path: str, body=None):
         if time.monotonic() > self.renew_at:
@@ -202,11 +206,20 @@ def agree(server: Server, fake: dict):
 
 def watch(server: Server, args, notes: dict) -> dict:
     """Until it is over; writes down how far it was once a minute."""
-    began = last_line = last_kill = last_look = time.monotonic()
+    began = last_line = last_kill = last_look = last_answer = time.monotonic()
     phases = notes.setdefault("phase_seconds", {})
     while True:
-        shown = server.ask("GET", "/discord-import")["import"]
-        now = time.monotonic()
+        try:
+            shown = server.ask("GET", "/discord-import")["import"]
+        except OSError as problem:
+            # One slow answer is a finding and no reason to end a run of hours.
+            notes["status_failed"] = notes.get("status_failed", 0) + 1
+            if server.process.poll() is not None or time.monotonic() - last_answer > 600:
+                raise
+            print(round(time.monotonic() - began), "no status:", problem, file=sys.stderr, flush=True)
+            time.sleep(1)
+            continue
+        now = last_answer = time.monotonic()
         phases[shown["phase"]] = round(phases.get(shown["phase"], 0) + now - last_look, 1)
         last_look = now
         if shown["state"] in ("done", "failed", "cancelled"):

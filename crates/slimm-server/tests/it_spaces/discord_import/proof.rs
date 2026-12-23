@@ -84,8 +84,8 @@ async fn what_stays_lost_is_in_the_report() {
     assert_eq!(told, [(channel.name.clone(), 1)]);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn what_got_lost_before_a_restart_is_found_after_it() {
+/// A later copy that was stopped while it caught up, with a message gone from one channel.
+async fn stopped_with_a_loss() -> (Side, u64) {
     let mut side = Side::new("import-proof-restart", small()).await;
     side.copy(Options::default()).await;
     let places: Vec<u64> = {
@@ -112,13 +112,36 @@ async fn what_got_lost_before_a_restart_is_found_after_it() {
         here < places.len() as i64,
         "all {here} came before the restart"
     );
-    let lost = sqlx::query(
-        "DELETE FROM messages WHERE id = (SELECT id FROM messages WHERE content = 'second' LIMIT 1)",
-    );
-    let lost = lost.execute(&side.pool).await.unwrap();
-    assert_eq!(lost.rows_affected(), 1);
-
+    let (lost, place): (uuid::Uuid, i64) = sqlx::query_as(
+        "SELECT m.id, d.snowflake FROM messages m JOIN discord_channels d USING (channel_id)
+          WHERE m.content = 'second' LIMIT 1",
+    )
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    let lost = sqlx::query("DELETE FROM messages WHERE id = ?").bind(lost);
+    assert_eq!(lost.execute(&side.pool).await.unwrap().rows_affected(), 1);
     side.fake.faults().change(|plan| plan.latency_ms = 0);
+    (side, place as u64)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_stays_lost_because_discord_refuses_is_told_so() {
+    let (side, place) = stopped_with_a_loss().await;
+    side.fake
+        .faults()
+        .change(|plan| _ = plan.forbidden.insert(place));
+    side.imports().start(&side.state, None).await.unwrap();
+    let told = side.done().await.report.unwrap().differences;
+    let lost: Vec<_> = told.iter().filter(|one| one.kind == "lost").collect();
+    assert_eq!(lost.len(), 1, "{told:?}");
+    assert_eq!(lost[0].count, 1);
+    assert!(lost[0].detail.contains("refused to show them"), "{lost:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_got_lost_before_a_restart_is_found_after_it() {
+    let (side, _) = stopped_with_a_loss().await;
     side.imports().start(&side.state, None).await.unwrap();
     let status = side.done().await;
     side.assert_same().await;
