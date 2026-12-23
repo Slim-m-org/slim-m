@@ -25,12 +25,14 @@ void main() {
             'online': false,
           },
           'token': 'slimbot_new',
+          'discord_token': 'MTIz.abcdef.rest',
         }),
         200,
       );
     });
     final reissued = await api.reissueBotToken('b1');
     expect(reissued.token, 'slimbot_new');
+    expect(reissued.discordToken, 'MTIz.abcdef.rest');
     expect(reissued.bot.userId, 'b1');
   });
 }
