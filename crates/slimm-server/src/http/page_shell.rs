@@ -89,11 +89,9 @@ pub(super) fn shell(title: &str, inner: &str, script: &str) -> String {
     )
 }
 
-/// Reveals "Open in browser", and swaps the `web-yes` text in for `web-no`, only when
-/// this deployment serves the web client.
+/// Reveals "Open in browser" only when this deployment serves the web client.
 pub(super) const WEB_PROBE: &str = "<script>fetch('/app/version.json',{cache:'no-store'})\
 .then(function(r){return r.ok?r.json():null})\
 .then(function(j){if(!j||typeof j.build!=='string')return;\
-document.getElementById('web').hidden=false;\
-document.querySelectorAll('.web-yes,.web-no').forEach(function(e){e.hidden=!e.hidden})})\
+document.getElementById('web').hidden=false})\
 .catch(function(){})</script>";

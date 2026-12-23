@@ -20,7 +20,7 @@ Without a link, open the space's address with `/get/windows`, `/get/macos`, `/ge
 | Windows | `/get/windows`. If Windows warns, choose "More info" then "Run anyway". |
 | macOS | `/get/macos` |
 | Android | Google Play internal testing, or `/get/android` |
-| iPhone | Ask the space's owner for a TestFlight invite |
+| iPhone or iPad | [The App Store](https://apps.apple.com/app/id6794496135) |
 
 ## The browser, which needs no install
 
@@ -134,10 +134,11 @@ A release from before 0.126.0 has no apk in its manifest, so on those the button
 
 ## iPhone
 
-iOS builds go out through TestFlight, which needs the space owner to add your Apple ID first.
-Ask them, accept the email invite, install TestFlight from the App Store, and slim-m appears inside it.
+Get slim-m from [the App Store](https://apps.apple.com/app/id6794496135), on an iPhone or an iPad.
+There is no way to sideload on iOS, so there is no file to download.
 
-There is no way to sideload on iOS, so TestFlight is the only route.
+The store version can be a little behind the other systems, because Apple reviews each one first.
+Test builds go out through TestFlight, for people a maintainer has invited.
 
 ## Updates and uninstalling
 
@@ -161,7 +162,7 @@ Per-user installs keep their own update path.
 | macOS app in `~/Applications` | In the app, from a signed manifest; never run on a real Mac yet, so treat it as unconfirmed | Drag the app to the bin |
 | Android from Google Play | By Play | Uninstall as any app |
 | Android apk | In the app, from a signed manifest, with Android's installer confirming | Uninstall as any app |
-| iPhone | TestFlight | Delete the app |
+| iPhone or iPad | By the App Store, or by TestFlight for a test build | Delete the app |
 | Web client | Reload when the page offers it | Nothing installed |
 
 A per-user install keeps the previous version until the new one has run for 20 seconds.

@@ -41,7 +41,7 @@ impl System {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::http) enum Visitor {
     Desktop(System),
-    /// An iPhone or iPad, which has no file to download.
+    /// An iPhone or iPad, which gets the App Store and no file.
     Ios,
     /// Says it is a Mac, which an iPad does too: only the pointer tells them apart.
     MacOrIpad,

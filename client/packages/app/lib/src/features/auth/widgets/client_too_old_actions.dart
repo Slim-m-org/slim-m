@@ -27,7 +27,7 @@ Uri downloadUrl(Uri server) {
 const playListingUrl = 'market://details?id=top.npcserver.slimm';
 const playListingWebUrl =
     'https://play.google.com/store/apps/details?id=top.npcserver.slimm';
-const appStoreUrl = 'https://apps.apple.com/search?term=slim-m';
+const appStoreUrl = 'https://apps.apple.com/app/id6794496135';
 
 const _appStoreInstaller = 'com.apple';
 

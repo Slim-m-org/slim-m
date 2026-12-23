@@ -154,31 +154,27 @@ struct DownloadSection {
     after: String,
 }
 
-const WINDOWS_WARNING: &str = "<p class=\"muted note\">If Windows warns you, choose More info, \
-                               then Run anyway.</p>";
-
-const NO_IOS_DOWNLOAD: &str = "<p class=\"muted note web-no\">There is no iPhone or iPad \
-    download. Ask the person who invited you for a TestFlight invite.</p>\
-    <p class=\"muted note web-yes\" hidden>There is no iPhone or iPad download. \
-    Use Open in browser.</p>";
+/// The store finds the visitor's own country from an address that names none.
+const APP_STORE_URL: &str = "https://apps.apple.com/app/id6794496135";
 
 fn download_section(visitor: Visitor) -> DownloadSection {
     let (buttons, after) = match visitor {
         Visitor::Desktop(system) => (download_button(system), other_systems(system)),
-        Visitor::Ios => (String::new(), NO_IOS_DOWNLOAD.to_owned()),
+        Visitor::Ios => (app_store_button("Get it on the App Store"), String::new()),
         Visitor::MacOrIpad => (
             format!(
-                "<div class=\"on-mouse\">{}</div>",
-                download_button(System::Mac)
+                "<div class=\"on-mouse\">{}</div><div class=\"on-touch\">{}</div>",
+                download_button(System::Mac),
+                app_store_button("Get it on the App Store")
             ),
             format!(
-                "<div class=\"on-mouse\">{}</div><div class=\"on-touch\">{NO_IOS_DOWNLOAD}</div>",
+                "<div class=\"on-mouse\">{}</div>",
                 other_systems(System::Mac)
             ),
         ),
         Visitor::Unknown => (
-            System::ALL.map(download_button).concat(),
-            WINDOWS_WARNING.to_owned(),
+            System::ALL.map(download_button).concat() + &app_store_button("Download for iPhone"),
+            String::new(),
         ),
     };
     DownloadSection { buttons, after }
@@ -192,20 +188,20 @@ fn download_button(system: System) -> String {
     )
 }
 
-/// The Windows warning, where it applies, and every other system by name.
+fn app_store_button(label: &str) -> String {
+    format!("<a class=\"btn\" href=\"{APP_STORE_URL}\">{label}</a>")
+}
+
+/// Every system but `own` by name, the iPhone last.
 fn other_systems(own: System) -> String {
-    let warning = if own == System::Windows {
-        WINDOWS_WARNING
-    } else {
-        ""
-    };
-    let links: Vec<String> = System::ALL
+    let mut links: Vec<String> = System::ALL
         .into_iter()
         .filter(|system| *system != own)
         .map(|system| format!("<a href=\"/get/{}\">{}</a>", system.slug(), system.name()))
         .collect();
+    links.push(format!("<a href=\"{APP_STORE_URL}\">iPhone</a>"));
     format!(
-        "{warning}<p class=\"muted note\">Other systems: {}</p>",
+        "<p class=\"muted note\">Other systems: {}</p>",
         links.join(" ")
     )
 }
@@ -268,19 +264,20 @@ mod tests {
             for system in System::ALL {
                 assert!(html.contains(&format!("href=\"/get/{}\"", system.slug())));
             }
-            assert_eq!(
-                html.contains("If Windows warns you, choose More info, then Run anyway."),
-                own == System::Windows
-            );
             assert!(html.contains("Other systems:"));
+            assert!(html.contains(&format!("href=\"{APP_STORE_URL}\">iPhone</a>")));
+            assert!(!html.contains("Run anyway"));
         }
     }
 
     #[test]
-    fn an_iphone_is_offered_no_file() {
+    fn an_iphone_is_sent_to_the_app_store() {
         let html = page_for(Visitor::Ios);
         assert!(!html.contains("/get/"));
-        assert!(html.contains("There is no iPhone or iPad download."));
+        assert!(!html.contains("TestFlight"));
+        assert!(html.contains(&format!(
+            "href=\"{APP_STORE_URL}\">Get it on the App Store</a>"
+        )));
         assert!(html.contains("Open in browser</a>"));
     }
 
@@ -288,7 +285,9 @@ mod tests {
     fn a_mac_page_carries_the_ipad_answer_for_a_touch_screen() {
         let html = page_for(Visitor::MacOrIpad);
         assert!(html.contains("<div class=\"on-mouse\"><a class=\"btn\" href=\"/get/macos\">"));
-        assert!(html.contains("<div class=\"on-touch\"><p"));
+        assert!(html.contains(&format!(
+            "<div class=\"on-touch\"><a class=\"btn\" href=\"{APP_STORE_URL}\">"
+        )));
     }
 
     #[test]
@@ -297,5 +296,6 @@ mod tests {
         for system in System::ALL {
             assert!(html.contains(&format!("Download for {}</a>", system.name())));
         }
+        assert!(html.contains("Download for iPhone</a>"));
     }
 }
