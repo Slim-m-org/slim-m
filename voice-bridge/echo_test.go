@@ -5,6 +5,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/pion/webrtc/v4"
 )
 
 func TestSoundThatNobodyReportsOnIsLost(t *testing.T) {
@@ -17,7 +19,7 @@ func TestSoundThatNobodyReportsOnIsLost(t *testing.T) {
 			now = now.Add(400 * time.Millisecond)
 			e.sent(now)
 			if answers++; answering && answers%5 == 0 {
-				pulse.look(answers, now)
+				pulse.beat(now)
 			}
 			if reported {
 				e.reported()
@@ -68,17 +70,27 @@ func TestSoundThatNobodyReportsOnIsLost(t *testing.T) {
 }
 
 func TestOnlyNewAnswersCount(t *testing.T) {
-	now := time.Now()
-	pulse := Pulse{answers: 1, last: now, steady: now}
-	pulse.look(1, now.Add(2*time.Second))
-	if pulse.last != now {
-		t.Fatal("an old answer counted again")
+	var answers Answers
+	first, second := &webrtc.PeerConnection{}, &webrtc.PeerConnection{}
+	for i, look := range []struct {
+		on    *webrtc.PeerConnection
+		count uint64
+		grew  bool
+	}{{first, 1, true}, {first, 1, false}, {first, 2, true}, {second, 2, true}, {second, 2, false}} {
+		if answers.grew(look.on, look.count) != look.grew {
+			t.Fatalf("look %d", i)
+		}
 	}
-	pulse.look(2, now.Add(2*time.Second))
+}
+
+func TestAGapEndsASteadyPulse(t *testing.T) {
+	now := time.Now()
+	pulse := Pulse{last: now, steady: now}
+	pulse.beat(now.Add(2 * time.Second))
 	if pulse.last == now || pulse.steady != now {
 		t.Fatal("two seconds between answers are no gap")
 	}
-	pulse.look(3, now.Add(9*time.Second))
+	pulse.beat(now.Add(9 * time.Second))
 	if pulse.steady == now {
 		t.Fatal("seven seconds between answers are a gap")
 	}

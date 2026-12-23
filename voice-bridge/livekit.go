@@ -145,25 +145,30 @@ func (h liveHall) withdraw(track *lksdk.LocalTrack) {
 	}
 }
 
+// answered goes by the connection on which the bot speaks. The other one counts while that is not
+// connected: before the first sound, and when it hangs after LiveKit went on, which a new publish ends.
 func (h liveHall) answered() time.Time {
 	me := h.room.LocalParticipant
-	at := me.GetPublisherPeerConnection()
-	if at == nil || at != h.pulse.on && !isConnected(at) {
-		// Before a bot's first sound there is only the connection on which it hears.
-		at = me.GetSubscriberPeerConnection()
-	}
-	if isConnected(at) {
-		// ICE asks every two seconds.
-		pair, _ := at.SCTP().Transport().ICETransport().GetSelectedCandidatePairStats()
-		h.pulse.on = at
-		h.pulse.look(pair.ResponsesReceived, time.Now())
+	isSpeaking, isNew := answersOn(me.GetPublisherPeerConnection(), &h.pulse.speaking)
+	_, isNewToo := answersOn(me.GetSubscriberPeerConnection(), &h.pulse.hearing)
+	if isNew || isNewToo && !isSpeaking {
+		h.pulse.beat(time.Now())
 	}
 	return h.pulse.last
 }
 
-// isConnected must come before a look at the connection's numbers: while a connection starts, pion
+// answersOn looks at LiveKit's answers to ICE, which asks every two seconds.
+func answersOn(at *webrtc.PeerConnection, before *Answers) (isConnected, isNew bool) {
+	if !hasConnected(at) {
+		return false, false
+	}
+	pair, _ := at.SCTP().Transport().ICETransport().GetSelectedCandidatePairStats()
+	return true, before.grew(at, pair.ResponsesReceived)
+}
+
+// hasConnected must come before a look at the connection's numbers: while a connection starts, pion
 // writes there without a lock.
-func isConnected(at *webrtc.PeerConnection) bool {
+func hasConnected(at *webrtc.PeerConnection) bool {
 	if at == nil {
 		return false
 	}
