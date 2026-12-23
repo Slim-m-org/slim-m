@@ -2,8 +2,11 @@
 /// A bot's command filled in field by field, and what becomes of the run.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/app_commands/providers/app_command_runs.dart';
 import 'package:slimm_app/src/features/app_commands/widgets/app_command_pickers.dart';
@@ -174,6 +177,7 @@ void main() {
     await tester.tap(fieldOf('fruit'));
     await settle(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
@@ -267,6 +271,74 @@ void main() {
       await settle(tester);
     },
   );
+
+  group('a suggestion', () {
+    final play = command('play', [
+      option(
+        'song',
+        api.AppCommandOptionType.text,
+        required: true,
+        autocomplete: true,
+      ),
+    ]);
+    http.Response found(String name) => jsonHttpResponse({
+      'choices': [
+        {'name': name, 'value': 'id-$name'},
+      ],
+    });
+
+    testWidgets('for an earlier text is gone, and Enter takes none unasked', (
+      tester,
+    ) async {
+      final world = await pumpSheet(tester, play);
+      world.answer = (request) => request.url.path.endsWith('/suggestions')
+          ? found('First')
+          : jsonHttpResponse({'id': 'x', 'created_at': 1});
+      await tester.enterText(fieldOf('song'), 'f');
+      await tester.pump(suggestionPause);
+      await settle(tester);
+      expect(find.text('First'), findsOneWidget);
+      await tester.enterText(fieldOf('song'), 'my own');
+      await tester.pump();
+      expect(find.text('First'), findsNothing);
+      await tester.pump(suggestionPause);
+      await settle(tester);
+      expect(find.text('First'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect((world.lastRun['options'] as List).single['value'], 'my own');
+      world.answered();
+      await settle(tester);
+    });
+
+    testWidgets('that comes late does not replace a later one', (tester) async {
+      final world = await pumpSheet(tester, play);
+      final slow = Completer<http.Response>();
+      world.delayed = (body) =>
+          '$body'.contains('value: a,') ? slow.future : null;
+      world.answer = (_) => found('Later');
+      await tester.enterText(fieldOf('song'), 'a');
+      await tester.pump(suggestionPause);
+      await tester.enterText(fieldOf('song'), 'ab');
+      await tester.pump(suggestionPause);
+      await settle(tester);
+      expect(find.text('Later'), findsOneWidget);
+      slow.complete(found('Earlier'));
+      await settle(tester);
+      expect(find.text('Later'), findsOneWidget);
+      expect(find.text('Earlier'), findsNothing);
+    });
+
+    testWidgets('of the wrong shape ends the wait', (tester) async {
+      final world = await pumpSheet(tester, play);
+      world.answer = (_) => jsonHttpResponse({'choices': 'none'});
+      await tester.enterText(fieldOf('song'), 'a');
+      await tester.pump(suggestionPause);
+      await settle(tester);
+      expect(find.textContaining('No suggestions'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   testWidgets('a command that must have a file says so and cannot run', (
     tester,

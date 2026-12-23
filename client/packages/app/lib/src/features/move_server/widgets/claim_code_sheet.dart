@@ -13,6 +13,7 @@ import '../../../api_failure.dart';
 import '../../../widgets/labeled_field.dart';
 import '../../auth/widgets/reauth_sheet.dart';
 import '../../members/widgets/one_time_code_sheet.dart';
+import '../../members/widgets/user_avatar.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
 
@@ -69,6 +70,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
   bool _busy = false;
   String? _refused;
   String? _failure;
+  api.DiscordClaimPreview? _found;
   api.DiscordClaim? _claimed;
 
   @override
@@ -77,7 +79,12 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  /// Runs one of the two requests; a refusal goes under the code, which is
+  /// where another one is typed.
+  Future<void> _ask(
+    String what,
+    Future<void> Function(MoveServerActions actions, String code) request,
+  ) async {
     final code = _code.text.trim();
     if (_busy || code.isEmpty) return;
     setState(() {
@@ -85,22 +92,18 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       _refused = null;
       _failure = null;
     });
-    api.DiscordClaim? claimed;
     String? refused;
     String? failure;
     try {
-      claimed = await ref.read(moveServerActionsProvider).claim(code);
+      await request(ref.read(moveServerActionsProvider), code);
     } on api.ApiException catch (error, stack) {
-      final said = reportFailureSentence(
-        api.LogTag.ui,
-        'claim the account',
-        error,
-        stack,
-      );
+      final said = reportFailureSentence(api.LogTag.ui, what, error, stack);
       switch (error) {
         case api.NotFoundException():
           refused = 'That code is not right, or it was used already.';
-        case api.BadRequestException() || api.ConflictException():
+        case api.BadRequestException() ||
+            api.ConflictException() ||
+            api.ForbiddenException():
           refused = sentenceCase(error.message);
         default:
           failure = said;
@@ -111,9 +114,19 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
       _busy = false;
       _refused = refused;
       _failure = failure;
-      _claimed = claimed;
+      if (refused != null) _found = null;
     });
   }
+
+  Future<void> _lookUp() => _ask(
+    'look up the code',
+    (actions, code) async => _found = await actions.lookUpClaim(code),
+  );
+
+  Future<void> _claim() => _ask(
+    'claim the account',
+    (actions, code) async => _claimed = await actions.claim(code),
+  );
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -126,9 +139,10 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: switch (_claimed) {
-        final claimed? => _done(claimed),
-        null => _form(),
+      children: switch ((_claimed, _found)) {
+        (final claimed?, _) => _done(claimed),
+        (_, final found?) => _question(found),
+        _ => _form(),
       },
     ),
   );
@@ -152,9 +166,22 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
         semanticLabel: 'Claim code',
         errorText: _refused,
         onChanged: (_) => setState(() => _refused = null),
-        onSubmitted: (_) => _submit(),
+        onSubmitted: (_) => _lookUp(),
       ),
     ),
+    ..._failed(),
+    const SizedBox(height: AppSpacing.s12),
+    AppButton(
+      label: 'Look it up',
+      variant: AppButtonVariant.primary,
+      full: true,
+      busy: _busy,
+      disabled: _code.text.trim().isEmpty,
+      onPressed: _lookUp,
+    ),
+  ];
+
+  List<Widget> _failed() => [
     if (_failure case final failure?) ...[
       const SizedBox(height: AppSpacing.s8),
       AppErrorState(
@@ -162,16 +189,78 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
         onDismiss: () => setState(() => _failure = null),
       ),
     ],
-    const SizedBox(height: AppSpacing.s12),
-    AppButton(
-      label: 'Claim',
-      variant: AppButtonVariant.primary,
-      full: true,
-      busy: _busy,
-      disabled: _code.text.trim().isEmpty,
-      onPressed: _submit,
-    ),
   ];
+
+  /// Whose account it is, before the one step nobody can take back.
+  List<Widget> _question(api.DiscordClaimPreview found) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return [
+      const AppSheetHeader(
+        'Is this you?',
+        padding: EdgeInsets.only(bottom: AppSpacing.s12),
+      ),
+      Row(
+        spacing: AppSpacing.s12,
+        children: [
+          UserAvatar.known(
+            userId: found.userId,
+            name: found.displayName,
+            avatarUpdatedAt: found.avatarUpdatedAt,
+            size: AppAvatarSize.s40,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  found.displayName,
+                  style: AppText.body.copyWith(
+                    color: tokens.textPrimary,
+                    fontWeight: AppWeights.semi,
+                  ),
+                ),
+                Text(
+                  countOf(found.messages, 'message', 'messages'),
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.s12),
+      Text(
+        'Their messages become yours for good. This cannot be undone.',
+        style: AppText.ui.copyWith(color: tokens.textSecondary),
+      ),
+      ..._failed(),
+      const SizedBox(height: AppSpacing.s16),
+      Row(
+        spacing: AppSpacing.s8,
+        children: [
+          Expanded(
+            child: AppButton(
+              label: 'Not me',
+              variant: AppButtonVariant.ghost,
+              full: true,
+              disabled: _busy,
+              onPressed: () => setState(() => _found = null),
+            ),
+          ),
+          Expanded(
+            child: AppButton(
+              label: 'Claim',
+              semanticLabel: 'Claim the account of ${found.displayName}',
+              variant: AppButtonVariant.primary,
+              full: true,
+              busy: _busy,
+              onPressed: _claim,
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
 
   List<Widget> _done(api.DiscordClaim claimed) {
     final tokens = Theme.of(context).extension<AppTokens>()!;

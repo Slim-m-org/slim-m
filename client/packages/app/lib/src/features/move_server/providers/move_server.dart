@@ -142,6 +142,9 @@ class MoveServerActions {
     required String password,
   }) => _api.issueDiscordClaimCode(userId, password: password);
 
+  Future<DiscordClaimPreview> lookUpClaim(String code) =>
+      _api.lookUpDiscordClaim(code);
+
   Future<DiscordClaim> claim(String code) => _api.claimDiscordPerson(code);
 }
 

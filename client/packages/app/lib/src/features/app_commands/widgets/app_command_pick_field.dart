@@ -42,6 +42,7 @@ class AppCommandPickField extends StatefulWidget {
     this.emptyMessage = 'Nothing matches.',
     this.busy = false,
     this.enabled = true,
+    this.takesFirst = true,
     this.autofocus = false,
     this.onOpened,
     this.onSubmitted,
@@ -66,6 +67,10 @@ class AppCommandPickField extends StatefulWidget {
   /// The picks are being fetched.
   final bool busy;
   final bool enabled;
+
+  /// Whether Enter takes the best match of what was typed. Off where [picks]
+  /// need not match it.
+  final bool takesFirst;
   final bool autofocus;
   final VoidCallback? onOpened;
 
@@ -81,7 +86,14 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
   late final _focus = FocusNode()..addListener(_onFocus);
   final _scroll = ScrollController();
   bool _open = false;
-  int _highlighted = 0;
+
+  /// The row the arrow keys chose; null before one was pressed.
+  int? _arrowed;
+
+  /// The row Enter takes.
+  int? get _highlighted =>
+      _arrowed ??
+      (widget.takesFirst && widget.text.trim().isNotEmpty ? 0 : null);
 
   @override
   void didUpdateWidget(AppCommandPickField oldWidget) {
@@ -92,7 +104,7 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
         selection: TextSelection.collapsed(offset: widget.text.length),
       );
     }
-    if (_highlighted >= widget.picks.length) _highlighted = 0;
+    if ((_arrowed ?? 0) >= widget.picks.length) _arrowed = null;
   }
 
   @override
@@ -114,9 +126,11 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
   void _move(int by) {
     final count = widget.picks.length;
     if (!_open || count == 0) return;
-    setState(() => _highlighted = (_highlighted + by) % count);
+    final from = _highlighted ?? (by > 0 ? -1 : count);
+    final to = (from + by) % count;
+    setState(() => _arrowed = to);
     if (!_scroll.hasClients) return;
-    final top = _highlighted * _rowHeight;
+    final top = to * _rowHeight;
     final view = _scroll.position;
     if (top < view.pixels) {
       _scroll.jumpTo(top);
@@ -131,8 +145,9 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
   }
 
   void _onEnter() {
-    if (_open && widget.picks.isNotEmpty) {
-      _pick(widget.picks[_highlighted]);
+    final row = _highlighted;
+    if (_open && row != null && widget.picks.isNotEmpty) {
+      _pick(widget.picks[row]);
     } else {
       widget.onSubmitted?.call();
     }
@@ -188,7 +203,7 @@ class _AppCommandPickFieldState extends State<AppCommandPickField> {
               onChanged: (text) {
                 setState(() {
                   _open = true;
-                  _highlighted = 0;
+                  _arrowed = null;
                 });
                 widget.onText(text);
               },

@@ -91,6 +91,73 @@ void main() {
     expect(world.reads, before + 1);
   });
 
+  testWidgets('an accepted token is not left in the field', (tester) async {
+    // A copy that is over keeps the field, so the same one is looked at again.
+    await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('cancelled'),
+    );
+    await tester.enterText(find.byKey(_token), 't0ken');
+    await tester.pump();
+    await tester.tap(find.text('Check the bot'));
+    await settle(tester);
+    expect(
+      tester
+          .widget<EditableText>(find.bySubtype<EditableText>())
+          .controller
+          .text,
+      isEmpty,
+    );
+  });
+
+  for (final status in [500, 404]) {
+    testWidgets('one answer of $status does not end the asking', (
+      tester,
+    ) async {
+      final world = await pumpMoveServer(
+        tester,
+        (world) => world.import = importJson('running'),
+      );
+      world.readFault = status;
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(world.readFault, isNull);
+      world.import = importJson('done');
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester);
+      expect(find.text('Copied'), findsOneWidget);
+    });
+  }
+
+  for (final (state, more) in [
+    ('waiting', {'code': '482913', 'code_seconds_left': 840}),
+    ('ready', const <String, dynamic>{}),
+    ('running', const <String, dynamic>{}),
+    ('done', const <String, dynamic>{}),
+  ]) {
+    testWidgets('$state fits a small phone with large text', (tester) async {
+      await pumpMoveServer(
+        tester,
+        (world) => world
+          ..import = importJson(state, {...more, 'space_confirmed': false})
+          ..copied = copiedJson(name: 'The Harbour and Everything Around It')
+          ..gone = [
+            {
+              'channel_id': 'c1',
+              'name': 'announcements-from-long-ago',
+              'is_deleted': true,
+              'messages': 120400,
+              'is_deleting': false,
+            },
+          ],
+        size: const Size(320, 6000),
+        textScale: 2,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('a code that ran out offers a new one first', (tester) async {
     final world = await pumpMoveServer(
       tester,

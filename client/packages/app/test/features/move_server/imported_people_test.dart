@@ -227,34 +227,54 @@ void main() {
     expect(find.text('K7QD'), findsOneWidget);
   });
 
-  testWidgets('a wrong claim code stays in the field, a right one tells', (
+  testWidgets('a code shows whose account it is before it is claimed', (
     tester,
   ) async {
-    var right = false;
+    var status = 404;
     final requests = await _pump(
       tester,
       (context) => TextButton(
         onPressed: () => showClaimAccountSheet(context),
         child: const Text('open'),
       ),
-      answer: (_) => right
+      answer: (path) => status != 200
           ? jsonHttpResponse({
+              'error': 'you are linked to another account already',
+            }, status)
+          : jsonHttpResponse({
+              'user_id': 'u9',
               'display_name': 'Priya',
               'messages': 1204,
               'held_back': ['Helpers'],
-            })
-          : jsonHttpResponse({'error': 'not found'}, 404),
+            }),
     );
-    await tester.tap(find.text('open'));
-    await settle(tester);
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await settle(tester);
+    }
+
+    await tap('open');
     await tester.enterText(find.byKey(const Key('claim-code-field')), ' ab ');
     await tester.pump();
-    await tester.tap(find.text('Claim'));
-    await settle(tester);
+    await tap('Look it up');
     expect(find.textContaining('That code is not right'), findsOneWidget);
-    right = true;
-    await tester.tap(find.text('Claim'));
-    await settle(tester);
+    status = 200;
+    await tap('Look it up');
+    expect(requests.last.$1, 'POST /me/discord-claim/preview');
+    expect(find.text('Is this you?'), findsOneWidget);
+    expect(find.text('Priya'), findsOneWidget);
+    await tap('Not me');
+    expect(find.text('Claim'), findsNothing);
+    await tap('Look it up');
+    status = 403;
+    await tap('Claim');
+    expect(
+      find.text('You are linked to another account already.'),
+      findsOneWidget,
+    );
+    status = 200;
+    await tap('Look it up');
+    await tap('Claim');
     expect(requests.last.$1, 'POST /me/discord-claim');
     expect(requests.last.$2, {'code': 'ab'});
     expect(find.text('You are Priya'), findsOneWidget);

@@ -23,6 +23,16 @@ extension SlimmApiDiscordClaims on SlimmApi {
     return ResetCodeIssued.fromJson(json as Map<String, dynamic>);
   }
 
+  /// Whose account [code] was issued for, without using it up.
+  Future<DiscordClaimPreview> lookUpDiscordClaim(String code) async {
+    final json = await send(
+      'POST',
+      '/me/discord-claim/preview',
+      body: {'code': code},
+    );
+    return DiscordClaimPreview.fromJson(json as Map<String, dynamic>);
+  }
+
   /// Makes the caller the person behind the account [code] was issued for.
   Future<DiscordClaim> claimDiscordPerson(String code) async {
     final json = await send('POST', '/me/discord-claim', body: {'code': code});

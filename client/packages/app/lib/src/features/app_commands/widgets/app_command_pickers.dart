@@ -301,6 +301,12 @@ class _SuggestionPickerState extends ConsumerState<SuggestionPicker> {
 
   void _ask(String text) {
     _pause?.cancel();
+    // Neither what is shown nor an answer on its way belongs to the new text.
+    _asked++;
+    setState(() {
+      _busy = false;
+      _found = const [];
+    });
     _pause = Timer(suggestionPause, () => unawaited(_fetch(text)));
   }
 
@@ -319,7 +325,7 @@ class _SuggestionPickerState extends ConsumerState<SuggestionPicker> {
                 .fill(option.name, AppCommandEntry(text: text))
                 .values(focused: option),
           );
-    } on api.ApiException catch (e, stack) {
+    } on Object catch (e, stack) {
       // The option can still be typed, so the empty list is all there is to say.
       api.reportFailure(api.LogTag.ui, 'suggest an option', e, stack);
     }
@@ -347,6 +353,7 @@ class _SuggestionPickerState extends ConsumerState<SuggestionPicker> {
       ],
       placeholder: 'Type to search',
       busy: _busy,
+      takesFirst: false,
       emptyMessage: 'No suggestions. You can still type an answer.',
       enabled: slot.enabled,
       autofocus: slot.autofocus,

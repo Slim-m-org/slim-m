@@ -97,6 +97,9 @@ class CommandWorld {
     {'id': 'x', 'created_at': 1, 'choices': const <Object>[]},
   );
 
+  /// An answer that takes its time, by the request's body; null for [answer].
+  Future<http.Response>? Function(Map<String, dynamic> body)? delayed;
+
   Map<String, dynamic> get lastRun =>
       requests.lastWhere((r) => r.$1.endsWith('/run')).$2;
 
@@ -132,7 +135,7 @@ Future<CommandWorld> pumpSheet(
                 ? <String, dynamic>{}
                 : jsonDecode(request.body) as Map<String, dynamic>;
             world.requests.add((request.url.path, body));
-            return world.answer(request);
+            return await world.delayed?.call(body) ?? world.answer(request);
           });
           ref.onDispose(client.close);
           return client;

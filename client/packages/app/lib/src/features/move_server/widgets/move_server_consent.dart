@@ -19,6 +19,9 @@ import '../../settings/widgets/settings_value_row.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
 
+const _newCodeWords = 'make a new code';
+const _cancelWords = 'cancel the copy';
+
 class MoveServerConsent extends ConsumerStatefulWidget {
   const MoveServerConsent(this.import, {super.key});
 
@@ -30,15 +33,21 @@ class MoveServerConsent extends ConsumerStatefulWidget {
 
 class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
     with GuardedActionState<MoveServerConsent> {
-  Future<void> _newCode() => guard(
-    whatFailed: 'make a new code',
-    action: ref.read(moveServerActionsProvider).newCode,
-  );
+  /// The action that is on its way.
+  String? _busy;
 
-  Future<void> _cancel() => guard(
-    whatFailed: 'cancel the copy',
-    action: ref.read(moveServerActionsProvider).cancel,
-  );
+  Future<void> _run(String what, Future<void> Function() action) async {
+    if (_busy != null) return;
+    setState(() => _busy = what);
+    await guard(whatFailed: what, action: action);
+    if (mounted) setState(() => _busy = null);
+  }
+
+  Future<void> _newCode() =>
+      _run(_newCodeWords, ref.read(moveServerActionsProvider).newCode);
+
+  Future<void> _cancel() =>
+      _run(_cancelWords, ref.read(moveServerActionsProvider).cancel);
 
   void _copy(String command) {
     unawaited(Clipboard.setData(ClipboardData(text: command)));
@@ -95,11 +104,15 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
                   variant: works
                       ? AppButtonVariant.secondary
                       : AppButtonVariant.primary,
+                  busy: _busy == _newCodeWords,
+                  disabled: _busy == _cancelWords,
                   onPressed: () => unawaited(_newCode()),
                 ),
                 AppButton(
                   label: 'Cancel',
                   variant: AppButtonVariant.ghost,
+                  busy: _busy == _cancelWords,
+                  disabled: _busy == _newCodeWords,
                   onPressed: () => unawaited(_cancel()),
                 ),
               ],
