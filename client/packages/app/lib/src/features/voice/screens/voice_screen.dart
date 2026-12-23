@@ -26,6 +26,8 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'package:go_router/go_router.dart';
 
+import '../../../widgets/bottom_surface.dart';
+import '../widgets/voice_strip_indicator.dart';
 import '../providers/call_recap.dart';
 import '../../channels/providers/last_text_channel.dart';
 import '../providers/dm_call_ring_controller.dart';
@@ -463,19 +465,30 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (widget.isDm) {
       return PaneSurface(color: tokens.surfaceBase, child: callBody);
     }
-    final canDock = PaneRoom.sidePaneDocks(context);
     return PaneSurface(
       color: tokens.surfaceBase,
-      child: canDock
-          ? VoiceCallWithChatPane(
-              channelId: channelId,
-              chatOpen: voiceChatPaneVisibleProvider,
-              call: callBody,
-              details: stage == 'call'
-                  ? CallDetailsPanel(channelId: channelId)
-                  : null,
-            )
-          : VoiceCallWithChatTabs(channelId: channelId, call: callBody),
+      child: VoiceCallWithChatPane(
+        channelId: channelId,
+        docks: PaneRoom.sidePaneDocks(context),
+        call: callBody,
+        details: stage == 'call'
+            ? CallDetailsPanel(channelId: channelId)
+            : null,
+        // The compact shell carries this strip itself; a wider one has none, and a call must always be endable.
+        underChat: LayoutClass.of(context).showsBothPanes
+            ? BottomSurface(
+                child: VoiceStripIndicator(
+                  beforeReturn: voice.channelId == channelId
+                      ? () =>
+                            ref
+                                    .read(voiceChatPaneVisibleProvider.notifier)
+                                    .state =
+                                false
+                      : null,
+                ),
+              )
+            : null,
+      ),
     );
   }
 }

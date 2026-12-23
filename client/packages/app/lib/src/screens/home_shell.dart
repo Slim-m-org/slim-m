@@ -8,6 +8,8 @@ export '../features/channels/screens/conversation_pane.dart'
     show ConversationPane;
 export 'home_shell_empty_state.dart' show NoChannelPage, NoChannelSelected;
 
+import '../features/voice/providers/voice_text_tab.dart'
+    show voiceChatPaneVisibleProvider;
 import '../features/composer/providers/composer_panel.dart';
 import '../features/home/widgets/close_drawer_on_back.dart';
 import 'package:flutter/material.dart';
@@ -270,7 +272,10 @@ class HomeShell extends ConsumerWidget {
                 child: Semantics(
                   container: true,
                   sortKey: const OrdinalSortKey(1),
-                  child: videoStripAbove(child, show: facts.videoStrip),
+                  child: SettledPaneWidth(
+                    width: facts.middleWidth,
+                    child: videoStripAbove(child, show: facts.videoStrip),
+                  ),
                 ),
               ),
             ),
@@ -384,7 +389,19 @@ class HomeShell extends ConsumerWidget {
                 ),
               // The strip decides if a call is live, here or in another community.
               if (!callOnScreen && !keyboardUp && !panelOpen)
-                const BottomSurface(child: VoiceStripIndicator()),
+                BottomSurface(
+                  child: VoiceStripIndicator(
+                    beforeReturn: chatOverCall && voiceChannelId == channelId
+                        ? () =>
+                              ref
+                                      .read(
+                                        voiceChatPaneVisibleProvider.notifier,
+                                      )
+                                      .state =
+                                  false
+                        : null,
+                  ),
+                ),
             ],
           ),
         ),

@@ -112,6 +112,20 @@ ShellFacts resolveShellFacts(
     (_, true) => AppMemberPane.width,
     _ => 0.0,
   };
+  final railWidth = _railWidth(
+    ref,
+    layout,
+    width,
+    dockedPane,
+    keep:
+        (callSide || canvasChatDocked) &&
+            middleBeside(dockedPane) >= kMinCallWithSidePaneWidth
+        ? kMinCallWithSidePaneWidth
+        : kMinTranscriptWidth,
+  );
+  final railDrawn = ref.watch(channelRailExpandedProvider)
+      ? railWidth
+      : ChannelRail.compactWidth;
   return ShellFacts(
     selected: selected,
     canvasOpen: canvasOpen,
@@ -131,17 +145,14 @@ ShellFacts resolveShellFacts(
     membersUnderVideo: videoSide && membersWanted,
     notFound: notFound,
     rosterPending: channelRow != null && !channelRow.loaded && synced,
-    railWidth: _railWidth(
-      ref,
-      layout,
-      width,
-      dockedPane,
-      keep: callSide && middleBeside(dockedPane) >= kMinCallWithSidePaneWidth
-          ? kMinCallWithSidePaneWidth
-          : kMinTranscriptWidth,
-    ),
+    railWidth: railWidth,
+    // The rail's edge takes its one hairline from the row.
+    middleWidth:
+        width - (canvasFullscreen ? 0 : railDrawn + _railEdge) - dockedPane,
   );
 }
+
+const double _railEdge = 1;
 
 typedef _ChannelRow = ({bool loaded, bool missing, bool call});
 
@@ -198,6 +209,7 @@ class ShellFacts {
     required this.notFound,
     required this.rosterPending,
     required this.railWidth,
+    required this.middleWidth,
   });
 
   final String? selected;
@@ -222,4 +234,7 @@ class ShellFacts {
   final bool notFound;
   final bool rosterPending;
   final double railWidth;
+
+  /// The conversation pane's width once the rail has finished moving.
+  final double middleWidth;
 }

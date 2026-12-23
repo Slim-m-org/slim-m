@@ -17,8 +17,8 @@ const double kMinCallWidth = kMinTranscriptWidth;
 /// The narrowest middle that holds a call or a board with its chat or details docked beside it.
 const double kMinCallWithSidePaneWidth = kMinCallWidth + kThreadPaneWidth;
 
-/// The width the conversation pane really has, measured where it is laid out,
-/// so a dragged rail and every docked pane are already taken off.
+/// The width the conversation pane has, a dragged rail and every docked pane
+/// already taken off.
 class PaneRoom extends InheritedWidget {
   const PaneRoom({required this.width, required super.child, super.key});
 
@@ -27,13 +27,35 @@ class PaneRoom extends InheritedWidget {
   /// Whether a call's or a board's side pane docks here; without a measured pane, judged from the window.
   static bool sidePaneDocks(BuildContext context) {
     final room = context.dependOnInheritedWidgetOfExactType<PaneRoom>();
-    if (room != null) return room.width >= kMinCallWithSidePaneWidth;
+    if (room != null) return _holdsSidePane(room.width);
     final width = MediaQuery.sizeOf(context).width;
     return LayoutClass.fromWidth(width).fitsThreadPane(width);
   }
 
+  // Readers only ask yes or no, so a drag does not rebuild the call every frame.
   @override
-  bool updateShouldNotify(PaneRoom old) => old.width != width;
+  bool updateShouldNotify(PaneRoom old) =>
+      _holdsSidePane(old.width) != _holdsSidePane(width);
+
+  static bool _holdsSidePane(double width) =>
+      width >= kMinCallWithSidePaneWidth;
+}
+
+/// The width the shell knows the conversation pane settles at, so a rail still moving decides nothing.
+class SettledPaneWidth extends InheritedWidget {
+  const SettledPaneWidth({
+    required this.width,
+    required super.child,
+    super.key,
+  });
+
+  final double width;
+
+  static double? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettledPaneWidth>()?.width;
+
+  @override
+  bool updateShouldNotify(SettledPaneWidth old) => old.width != width;
 }
 
 /// What the shell decided about the member list, for the headers and boards under it.

@@ -144,7 +144,9 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
   @override
   Widget build(BuildContext context) {
     ref.listen(dockHintEpochProvider, (_, _) => unawaited(_resolve()));
-    final hint = widget.enabled ? _hint : null;
+    // A call covered by its chat points at nothing, and its hint waits to be seen.
+    final shown = widget.enabled && TickerMode.valuesOf(context).enabled;
+    final hint = shown ? _hint : null;
     _sync(hint?.target == widget.target ? hint : null);
     final left = widget.target == DockHintTarget.mic;
     return OverlayPortal(

@@ -68,7 +68,7 @@ class ConversationPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
     builder: (context, box) => PaneRoom(
-      width: box.maxWidth,
+      width: SettledPaneWidth.maybeOf(context) ?? box.maxWidth,
       child: Consumer(builder: (context, ref, _) => _build(context, ref)),
     ),
   );
@@ -226,9 +226,11 @@ class ConversationPane extends ConsumerWidget {
             child: canvas,
           )
         : canvas;
-    if (!canvasChatDocks(context)) return board;
+    // Always the same pane, so a board is not rebuilt when its chat starts or stops docking.
     return VoiceCallWithChatPane(
       channelId: channelId,
+      docks: canvasChatDocks(context),
+      covers: false,
       chatOpen: isCanvasChannel
           ? canvasChannelChatOpenProvider(channelId)
           : voiceChatPaneVisibleProvider,
