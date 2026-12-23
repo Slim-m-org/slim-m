@@ -26,6 +26,8 @@ use crate::ratelimit::Class;
 
 /// Far above any body the native routes would take.
 const JSON_MAX: usize = 1024 * 1024;
+/// An avatar and a banner of the largest size taken, in the third more room that base64 needs.
+const PICTURES_MAX: usize = 9 * 1024 * 1024;
 const BODY_FIELD: &str = "payload_json";
 /// Room for the JSON and the lines between the parts, beside the files themselves.
 const FORM_EXTRA: u64 = 2 * 1024 * 1024;
@@ -151,7 +153,16 @@ fn one_at_a_time(body: Body) -> impl Stream<Item = Result<Bytes, axum::Error>> +
 
 /// A body that can only be JSON. An empty one reads as all fields left out.
 pub(crate) async fn read_json<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
-    let body = axum::body::to_bytes(request.into_body(), JSON_MAX).await;
+    read_up_to(request, JSON_MAX).await
+}
+
+/// The same for one that may hold pictures, whose own limits are for whoever takes them.
+pub(crate) async fn read_pictures<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
+    read_up_to(request, PICTURES_MAX).await
+}
+
+async fn read_up_to<T: DeserializeOwned + Default>(request: Request, most: usize) -> Answer<T> {
+    let body = axum::body::to_bytes(request.into_body(), most).await;
     let body = body.map_err(|_| Fault::Code(error::FILE_TOO_LARGE))?;
     match body.is_empty() {
         true => Ok(T::default()),

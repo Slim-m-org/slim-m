@@ -38,6 +38,15 @@ where
     Ok(Some(number))
 }
 
+/// A number of a channel, whose decimals are cut off: a bot that divides milliseconds sends 0.005
+/// for a slow mode, and Discord takes it for 0.
+pub fn cut_number<'de, D: Deserializer<'de>>(from: D) -> Read<i64, D::Error> {
+    let sent = Value::deserialize(from)?;
+    let cut = sent.as_f64().filter(|number| number.fract() != 0.0);
+    maybe_number(cut.map_or(sent, |number| Value::from(number.trunc() as i64)))
+        .map_err(D::Error::custom)
+}
+
 /// A whole number, however it is written.
 pub(crate) fn whole(value: &Value) -> Option<i64> {
     const EXACT: f64 = (1_i64 << 53) as f64;
@@ -94,6 +103,22 @@ mod tests {
         assert_eq!(embed.fields[1].value, None);
         assert!(read::<Embed>(json!({"title": 1.5})).is_none());
         assert!(read::<Embed>(json!({"color": "red"})).is_none());
+    }
+
+    #[test]
+    fn a_channel_cuts_decimals_off() {
+        let cut = |sent: Value| super::cut_number(sent).ok();
+        for (sent, read) in [
+            (json!(0.005), Some(0)),
+            (json!(5.0), Some(5)),
+            (json!(5.7), Some(5)),
+            (json!("5"), Some(5)),
+            (Value::Null, None),
+        ] {
+            assert_eq!(cut(sent), Some(read));
+        }
+        assert_eq!(cut(json!("five")), None);
+        assert_eq!(cut(json!([5])), None);
     }
 
     #[test]

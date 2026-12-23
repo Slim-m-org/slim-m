@@ -29,7 +29,9 @@ mod layout;
 mod polls;
 
 pub(crate) use embeds::to_bodies as embed_bodies;
-pub(crate) use files::{FILES_MAX, Kept, Uploaded, native_ids, read, read_body, read_json};
+pub(crate) use files::{
+    FILES_MAX, Kept, Uploaded, native_ids, read, read_body, read_json, read_pictures,
+};
 pub(crate) use polls::NewPoll;
 
 /// Discord's own limit for a bot's text.
