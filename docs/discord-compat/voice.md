@@ -99,7 +99,7 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 ### Sound
 
 - **From the bot.** The packet is opened, its header is written anew, and the Opus payload goes on as it is. There is no jitter buffer: listeners have one, and a second only adds delay.
-- **Time.** Libraries stop their RTP clock during a pause. The bridge moves the clock on by the time that passed, so a song that goes on after a pause is not taken for a late packet.
+- **Time.** Libraries stop their RTP clock during a pause. The bridge moves the clock on by the time that passed, so a song that goes on after a pause is not taken for a late packet. A mute counts as a pause too: after a short one the sound goes on in the same track, where LiveKit drops whatever looks older than the newest packet.
 - **Pace.** A bot may be ahead of real time by one second of sound. What is beyond is dropped.
 - **To the bot.** Each person has an SSRC of their own per bot. Slim-m clients send continuous silence where Discord's send nothing, so silent frames are dropped after five; a bot that waits for a person to stop talking depends on it.
 - A bot that deafened itself, as most music bots do, is sent nothing and costs nothing.
