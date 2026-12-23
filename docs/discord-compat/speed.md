@@ -78,6 +78,15 @@ This is worked out, not measured.
 - Files come on top and depend on how many there are. At 100 to 150 a second, a million files take two to three hours, side by side with the text.
 - Memory did not grow with the size of the server in the runs that finished.
 
+## Running the copy again
+
+Discord tells nobody afterwards that an old message was edited, and one more and one less look like nothing in a count.
+So a later copy reads every channel again, whole, and compares each message.
+
+- That takes as long as reading it the first time: about 100 messages a second per channel, and 5,000 a second for the server.
+  Files and people are not fetched again, unless they changed.
+- With `quick` it takes one count per channel and the newest 1,000 messages of each. It finds what was written since, and deletions that change a count, but no edit of an older message.
+
 ## Decisions that came from measuring
 
 - **The search index is filled along the way.** Filling it afterwards is faster (5,201 messages a second against 3,398 in pages of a thousand, on 600,000 made-up rows), but both are far above the 100 a second of a channel, and search stays right during the copy.

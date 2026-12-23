@@ -74,6 +74,7 @@ pub async fn messages(
         Some(after) => newer(&fake, &chan, after, limit),
         None => older(&fake, &chan, page.before.unwrap_or(u64::MAX >> 1), limit),
     };
+    let found: Vec<Value> = found.into_iter().map(|m| fake.as_it_is_now(m)).collect();
     Json(found).into_response()
 }
 
@@ -118,17 +119,25 @@ fn newer(fake: &Fake, chan: &Chan, after: u64, limit: usize) -> Vec<Value> {
     found
 }
 
+impl Fake {
+    /// A message as a reader gets it.
+    pub fn message_now(&self, channel: u64, id: u64) -> Option<Value> {
+        let chan = self.chan(channel)?;
+        find(self, &chan, id)
+    }
+}
+
 fn find(fake: &Fake, chan: &Chan, id: u64) -> Option<Value> {
     if fake.is_deleted(id) {
         return None;
     }
     if let Some(added) = fake.added(chan.id).into_iter().find(|a| a.id == id) {
-        return Some(added.value);
+        return Some(fake.as_it_is_now(added.value));
     }
     let world = fake.world();
     let n = world.slot_below(chan, id + 1)?;
     (world.id_at(chan, n) == id && !world.is_deleted(chan, n))
-        .then(|| build(world, fake.base(), chan, n))
+        .then(|| fake.as_it_is_now(build(world, fake.base(), chan, n)))
 }
 
 pub async fn message(State(fake): State<Fake>, Path((channel, id)): Path<(u64, u64)>) -> Response {

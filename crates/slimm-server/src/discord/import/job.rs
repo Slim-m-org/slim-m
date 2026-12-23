@@ -21,9 +21,12 @@ use crate::store::discord_import::Note;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Check {
-    /// Compare counts, and read a channel again when they differ.
+    /// Compare counts and read again where they differ. What an earlier copy finished is read
+    /// again whole: no count tells of an edit, and one more and one less look like nothing.
     #[default]
     Counts,
+    /// The same without that: only the newest messages of what is finished are read again.
+    Quick,
     /// Read every channel a second time and compare every message.
     Full,
     Off,

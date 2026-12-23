@@ -42,6 +42,8 @@ pub(super) struct Changes {
     /// Channels that hide their history after so many more answers.
     blind_after: HashMap<u64, u64>,
     threads: Vec<Opened>,
+    /// Fields of messages that say something else now.
+    messages: HashMap<u64, Value>,
 }
 
 impl Fake {
@@ -51,6 +53,31 @@ impl Fake {
 
     pub fn set_rules(&self, channel: u64, rules: &[Overwrite]) {
         self.changes().rules.insert(channel, rules.to_vec());
+    }
+
+    /// Replaces fields of any message, old ones as well.
+    pub fn change(&self, message: u64, fields: Value) {
+        let mut changes = self.changes();
+        let known = changes.messages.entry(message).or_insert_with(|| json!({}));
+        for (name, value) in fields.as_object().expect("fields by name") {
+            known[name] = value.clone();
+        }
+    }
+
+    /// An edit: Discord says when it was.
+    pub fn rewrite(&self, message: u64, mut fields: Value) {
+        fields["edited_timestamp"] = json!(iso(crate::cdn::now_secs() * 1000));
+        self.change(message, fields);
+    }
+
+    pub(super) fn as_it_is_now(&self, mut message: Value) -> Value {
+        let id = message["id"].as_str().and_then(|id| id.parse().ok());
+        if let Some(fields) = id.and_then(|id: u64| self.changes().messages.get(&id).cloned()) {
+            for (name, value) in fields.as_object().expect("fields by name") {
+                message[name] = value.clone();
+            }
+        }
+        message
     }
 
     pub fn set_everyone(&self, rights: u64) {

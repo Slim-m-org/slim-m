@@ -205,26 +205,51 @@ The text as Discord sent it stays aside wherever it was changed.
 Discord's search counts the messages of a channel together with its threads, between any two ids.
 The copy keeps the same count: what is here, plus what was left out on purpose, minus what was made here.
 Where the two differ, the stretch of time that holds the difference is halved until about a thousand messages are left, and only those are read again.
-A missing and a surplus message in the same channel would cancel each other out in a count; the option `check: full` reads everything twice and finds that as well.
+A missing and a surplus message in the same stretch would cancel each other out in a count.
+In a first copy that takes a fault twice over; the option `check: full` reads everything twice and finds that as well.
 Discord's count runs about a minute late, so the last five minutes before the copy began are not compared.
 
 Without the right to read the history Discord answers with an empty list and no error.
 So an empty page counts as the end of a channel only when a message that was read before can still be read, or when the bot's rights, worked out from the server, its roles and the channel's rules, say that it may read there.
 A channel where it may not is named in the report as `no_access`, and nothing is deleted in it.
 
-A later copy looks at every channel again: it compares the counts, and it reads the newest thousand messages of each again for edits, because no count shows those.
-Older edits are found with `check: full`.
-That takes at least one page for every channel and thread that was copied.
+## Copying again
 
-What was deleted on Discord is deleted here:
+A server is moved in two steps: a first copy while everybody is still there, and another one when they have moved, for what happened since.
+The other one has to bring all of it, and Discord tells of an edit in no list and no count.
+So it reads every channel again from the newest message to the oldest and compares each message with the one here.
+
+- What was written since is added in its place: in channels, threads, posts and channels that are new.
+- What was edited since gets its new text, cards, buttons and files.
+- What was deleted since goes, as described below.
+- Reactions and votes are brought up to date, although they change without an edit.
+- A message whose time of editing is the same is left alone, so nothing is written for what did not change.
+
+It takes as long as reading takes, about a second for a hundred messages in the largest channel, but files that are here are not loaded again.
+Stopped in the middle, it begins again with the channels that it had not finished.
+The option `check: quick` compares the counts and reads only the newest thousand messages of each channel again.
+It misses edits of older messages, and a message that was added and another that was deleted in the same stretch.
+
+These are not brought up to date in what an earlier copy made, because the Space may have changed them on purpose: names, topics and order of channels, rules, roles, and pins that were taken off.
+
+## What was deleted on Discord
+
+It is deleted here as well:
 
 - A message that is missing between others that Discord still shows was deleted there, and it goes here, however many there are.
-- Where Discord shows nothing of a channel at all, although the bot may read it, up to a hundred messages go. With more, nothing is deleted, the report says `many_gone`, and an administrator decides.
-- A channel or thread that is gone on Discord stays here, the report says `channel_gone`, and an administrator decides whether it goes as well.
+- Where Discord shows nothing of a channel at all, although the bot may read it, up to a hundred messages go. With more, nothing is deleted, the report says `many_gone`, and the owner of the Space decides.
+- A channel or thread that is gone on Discord stays here, the report says `channel_gone`, and the owner decides whether it goes as well.
 - When a reading stops halfway, it deletes nothing.
 
-An administrator answers each of these questions once, with delete or keep.
+The owner answers each of these questions once, with delete or keep.
 What members of the Space wrote in such a channel stays, and the channel with it.
+
+## More than one server
+
+Several Discord servers can be copied into one Space, one after the other; decided by the project's owner on 2026-12-22.
+Each keeps its own channels, roles, emoji and people, also when two of them have the same names.
+Somebody who is in more than one of them is one person here.
+Only one copy or removal runs at a time, and a removal takes the last server out and leaves the others alone.
 
 ## Removing a copy
 
@@ -258,15 +283,16 @@ When the server stops in the middle of a removal, it goes on with what is left. 
 
 ## What cannot be the same
 
-- **Nobody can sign in for somebody else.** The history belongs to accounts that wait. A person gets theirs by linking their Discord account.
+- **Nobody can sign in for somebody else.** The history belongs to accounts that wait. A person gets theirs by linking their Discord account, or with a code from an administrator who knows them.
 - **Private messages** are not visible to any bot, and are not part of a server.
 - **Somebody whose role is unknown** because the bot has no Server Members intent waits without roles, and claims none.
 - **Channels the bot may not see** are missing. The report names each one.
 - **Who reacted and who voted** is missing, only the numbers are here.
 - **Earlier versions of edited messages** and **deleted messages** are not handed out by Discord.
 - **Changes while it copies**: new messages and deletions are caught up before it ends.
-  An edit, a reaction or a card that changes after its message was copied is not noticed by the same copy, because no list or count of Discord shows it. A later copy finds edits as described above, but no changed reactions or cards.
+  An edit, a reaction or a vote that comes after its message was copied is not noticed by the same copy, because no list or count of Discord shows it. The next copy finds it. A preview that Discord adds to a link later is no edit, and is not noticed.
   The two-way link follows such changes from the moment it runs.
 - **Names inside the text** of a message stay when the names of people are hidden, and when a person is removed only their own messages go. The number of a removed person is taken out of the original text of messages that mention them.
 - **Roles are from the day of the copy.** Decided by the project's owner on 2026-12-22: somebody who claims their account gets the roles they had when the server was last copied, and Discord is not asked again. Roles with power over others, in the whole Space or by the rules of one channel, are held back until an administrator gives them.
 - **Somebody who cuts the link** to their Discord account keeps what was moved to them until then. What the same person says on Discord after that goes to a copied account again, and to the member once they link it again.
+- **Somebody who came by a code** is that person for later copies as well, until somebody links that Discord account, or they link another one: a link proves it, so it says more than an administrator. What is theirs by then stays theirs.

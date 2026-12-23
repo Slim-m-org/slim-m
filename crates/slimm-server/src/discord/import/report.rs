@@ -3,12 +3,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::job::{Job, Stop, note};
+use super::family::LATELY;
+use super::job::{Check, Job, Options, Stop, note};
 use crate::store::Store;
 use crate::store::discord_import::{Import, ImportState, Note, SAID_AT};
 
 /// Discord answers a hundred messages a second per channel.
 const PER_CHANNEL: f64 = 100.0;
+/// And fifty requests a second for the whole server.
+const ALL_CHANNELS: f64 = 5000.0;
 const FAILED_FILES_SHOWN: i64 = 200;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -18,6 +21,9 @@ pub struct Progress {
     pub messages: i64,
     /// What Discord says there is; 0 until it was asked.
     pub messages_expected: i64,
+    /// Read a second time: what an earlier copy brought is compared with Discord.
+    pub messages_checked: i64,
+    pub messages_to_check: i64,
     pub files_waiting: i64,
     pub files_failed: i64,
     /// From the speed so far and the largest channel left; absent until there is a speed.
@@ -46,20 +52,32 @@ pub(super) async fn progress(store: &Store, import: &Import) -> anyhow::Result<P
     let Some(guild) = import.guild_id else {
         return Ok(Progress::default());
     };
-    let totals = store.discord_import_totals(guild).await?;
+    let options: Options = serde_json::from_str(&import.options).unwrap_or_default();
+    let at_most = match options.check {
+        Check::Quick => LATELY,
+        _ => i64::MAX,
+    };
+    let totals = store.discord_import_totals(guild, at_most).await?;
     let mut progress = Progress {
         channels: totals.channels,
         channels_done: totals.channels_done,
         messages: totals.copied,
         messages_expected: totals.expected,
+        messages_checked: totals.checked,
+        messages_to_check: totals.to_check,
         files_waiting: totals.files_open,
         files_failed: totals.files_failed,
         seconds_left: None,
     };
     if import.state == ImportState::Running && totals.copied > 0 {
-        let largest = store.largest_open_discord_channel(guild).await?;
-        let speed = totals.copied as f64 / (import.active_ms.max(1000) as f64 / 1000.0);
-        let all = (totals.expected - totals.copied).max(0) as f64 / speed;
+        let largest = store.largest_open_discord_channel(guild, at_most).await?;
+        // What an earlier copy brought says nothing about the speed of this one.
+        let speed = match totals.to_check {
+            0 => totals.copied as f64 / (import.active_ms.max(1000) as f64 / 1000.0),
+            _ => ALL_CHANNELS,
+        };
+        let left = totals.expected - totals.copied + totals.to_check - totals.checked;
+        let all = left.max(0) as f64 / speed;
         progress.seconds_left = Some(all.max(largest as f64 / PER_CHANNEL).ceil() as i64);
     }
     Ok(progress)
@@ -98,7 +116,7 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         };
         store.note_discord_import(job.id, &[kept]).await?;
     }
-    let totals = store.discord_import_totals(job.guild_column()).await?;
+    let totals = store.discord_import_totals(job.guild_column(), 0).await?;
     let differences = store
         .discord_import_notes(job.id)
         .await?

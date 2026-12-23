@@ -16075,7 +16075,7 @@ paths:
       tags: [imports]
       summary: The copy of a Discord server that is going on, or the last one.
       description: >
-        Administrators only. `import` is null when nobody ever started one. The bot
+        The owner of this Space only. `import` is null when nobody ever started one. The bot
         token is in no answer. Ask every few seconds while `state` is `running`.
       responses:
         "200":
@@ -16133,7 +16133,7 @@ paths:
       tags: [imports]
       summary: Stop a copy for good.
       description: >
-        Administrators only. The token is deleted. What is copied stays, and a
+        The owner of this Space only. The token is deleted. What is copied stays, and a
         later copy of the same server goes on from it.
       responses:
         "200":
@@ -16157,7 +16157,7 @@ paths:
       tags: [imports]
       summary: A new code for the owner; the old one stops working.
       description: >
-        Administrators only, and only while `state` is `waiting`.
+        The owner of this Space only, and only while `state` is `waiting`.
       responses:
         "200":
           description: With the new code.
@@ -16180,7 +16180,7 @@ paths:
       tags: [imports]
       summary: The channels of the Discord server, to choose from.
       description: >
-        Administrators only, and only after the owner agreed. In the order Discord
+        The owner of this Space only, and only after the owner agreed. In the order Discord
         shows them. Counting takes up to ten seconds; what is not counted by then
         has no `messages`.
       responses:
@@ -16240,7 +16240,7 @@ paths:
       tags: [imports]
       summary: Pause the copy.
       description: >
-        Administrators only. Start it again to go on.
+        The owner of this Space only. Start it again to go on.
       responses:
         "200":
           description: The copy rests.
@@ -16294,7 +16294,7 @@ paths:
       tags: [imports]
       summary: Decide about a channel that Discord has nothing of any more.
       description: >
-        Administrators only, for a channel in `gone` of the overview. With `delete`
+        The owner of this Space only, for a channel in `gone` of the overview. With `delete`
         its copied messages go in the background, also after a restart, and the
         channel with them when it is deleted on Discord and nobody here added
         anything. Without it they stay, and no later copy asks again about them.
@@ -16333,7 +16333,7 @@ paths:
       tags: [imports]
       summary: Show or hide who the people from Discord are.
       description: >
-        Administrators only. Hidden, everybody who has no account here appears as
+        The owner of this Space only. Hidden, everybody who has no account here appears as
         "Discord member" without a picture. Names inside the text of messages stay.
       requestBody:
         required: true
@@ -24722,18 +24722,20 @@ components:
             them. Default false; a Space nobody uses yet takes them anyway.
         check:
           type: string
-          enum: [counts, full, "off"]
+          enum: [counts, quick, full, "off"]
           description: >
             How messages that were missed, or deleted or edited since an earlier
-            copy, are looked for at the end. `counts` reads a channel again when
-            Discord counts differently, and the last 1000 messages of one that an
-            earlier copy finished; `full` reads all of them a second time.
+            copy, are looked for. `counts` reads a channel again where Discord
+            counts differently, and what an earlier copy finished it reads again
+            whole, so that nothing changed since is missed. `quick` reads only the
+            last 1000 messages of what is finished, and may miss older edits;
+            `full` reads everything a second time, new channels as well.
             Default `counts`.
 
     DiscordImportProgress:
       type: object
       required:
-        [channels, channels_done, messages, messages_expected, files_waiting, files_failed]
+        [channels, channels_done, messages, messages_expected, messages_checked, messages_to_check, files_waiting, files_failed]
       properties:
         channels:
           type: integer
@@ -24749,6 +24751,15 @@ components:
           type: integer
           format: int64
           description: What Discord counts, which is not always exact.
+        messages_checked:
+          type: integer
+          format: int64
+          description: >
+            Messages of an earlier copy that were compared with Discord so far.
+            Such a copy brings little that is new, so this is how far it is.
+        messages_to_check:
+          type: integer
+          format: int64
         files_waiting:
           type: integer
           format: int64

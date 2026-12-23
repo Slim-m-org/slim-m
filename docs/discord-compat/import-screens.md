@@ -3,9 +3,8 @@
 
 The server side is done; this is for whoever builds the screens.
 The routes are under the tag `discord-import` in `schema/openapi.yaml`, the client binding is `SlimmApiDiscordImport`.
-Everything here is for administrators only.
-Beginning a copy, starting or continuing it, and removing one are for the owner of the Space alone; another administrator gets 403 with a sentence that says so.
-Every administrator can look, pause, cancel and answer the questions below.
+Moving a server is for the owner of the Space alone, from looking at it to taking it out (decided on 2026-12-22); another administrator gets 403 with a sentence that says so.
+Two things about one person stay with every administrator: a claim code, and removing what somebody wrote.
 
 ## The way through
 
@@ -53,11 +52,14 @@ In a Space nobody else uses yet, the first copy gives everyone the rights they h
 A good line below the list is the largest number divided by 100, as time.
 
 Options worth a switch, all on by default: name and picture of the server, files, pictures of people, private threads.
-`check` belongs behind "Advanced": `full` reads everything twice.
+`check` belongs behind "Advanced".
+In a first copy `counts` is enough, and `full` reads everything twice.
+In a later copy `counts` reads everything that is here again, so that no edit is missed; `quick` is much faster and misses edits of older messages. Say so, and offer it only there.
 
 ## While it runs
 
 - `messages_expected` comes from Discord and is not exact, so a bar can stand at 99 or pass 100. Stop it at 100.
+- A later copy brings little that is new, so its bar goes by `messages_checked` of `messages_to_check`: "Compared 40,000 of 1,200,000 messages". Both are 0 in a first copy.
 - `seconds_left` is missing until there is a speed.
 - Everybody can use the Space meanwhile. New messages take their place after the history.
 - A channel that is being copied fills from newest to oldest. A client that reaches the oldest message so far believes that the channel begins there, because the page is shorter than it asked for. The client should show "History is still being copied" there, or ask again when the reader comes back.
@@ -104,7 +106,8 @@ It is there after the copy ended as well, until somebody answers.
 
 - `is_imported` on a profile draws the badge "From Discord". The badge is built. The profile card should offer no direct message, call or moderation, because nobody is behind the account.
 - A person claims their messages by linking Discord in their account settings. Say so on the profile card of an imported person, and on the screen for linked accounts.
-- Roles that hold power over others are not handed over by linking; an administrator gives them by hand. `held_back` lists the members and the roles they still miss, and gets shorter by itself when a role is given.
+- Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts an hour, and a member has eight tries for both, then one every five minutes.
+- Roles that hold power over others are not handed over by linking or by a code; an administrator gives them by hand. `held_back` lists the members and the roles they still miss for the owner, and gets shorter by itself when a role is given.
 - `PUT /discord-import/names` with `shown: false` shows everybody who has no account here as "Discord member" without a picture, and their account name says nothing either. Names inside the text of messages stay. Offer it while `copied.has_people` is true.
 - `DELETE /discord-import/people/{user_id}` is for somebody who wants their words removed without having an account here. It deletes their messages for good, and a later import does not bring them back. It needs a confirmation.
 
@@ -112,7 +115,7 @@ It is there after the copy ended as well, until somebody answers.
 
 Offer it to the owner of the Space while `copied` is not null.
 `copied` names the last server of which something is here, whatever became of a newer import, and its `guild_name` is what has to be typed.
-The server refuses while an import is not over, so say that then. `POST /discord-import/removal` takes `guild_name`, which the administrator types.
+The server refuses while an import is not over, so say that then. `POST /discord-import/removal` takes `guild_name`, which the owner types.
 Say before it what goes and what stays; the table is in `mapping.md` under "Removing a copy".
 While `removal.finished_at` is missing it goes on: show the counts and no way to begin a new copy, which the server would refuse.
 Afterwards `kept` names what stayed because members use it.

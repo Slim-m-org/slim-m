@@ -63,6 +63,9 @@ pub(crate) struct Totals {
     pub channels_done: i64,
     pub expected: i64,
     pub copied: i64,
+    /// Messages that are read a second time, and how many were so far.
+    pub to_check: i64,
+    pub checked: i64,
     pub files_open: i64,
     pub files_failed: i64,
 }
@@ -217,15 +220,24 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) async fn discord_import_totals(&self, guild: i64) -> anyhow::Result<Totals> {
-        let (channels, channels_done, expected, copied): (i64, i64, i64, i64) = sqlx::query_as(
+    /// `at_most` is how much of a finished channel this copy reads again.
+    pub(crate) async fn discord_import_totals(
+        &self,
+        guild: i64,
+        at_most: i64,
+    ) -> anyhow::Result<Totals> {
+        let counted: (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
             "SELECT COUNT(*), COALESCE(SUM(state NOT IN ('waiting', 'reading', 'checking')), 0),
-                    COALESCE(SUM(MAX(expected, copied)), 0), COALESCE(SUM(copied), 0)
-               FROM discord_channels WHERE guild_id = ? AND kind != 4 AND state != 'skipped'",
+                    COALESCE(SUM(MAX(expected, copied)), 0), COALESCE(SUM(copied), 0),
+                    COALESCE(SUM(MAX(again, CASE WHEN reopened AND state = 'checking' THEN MIN(copied, ?2) ELSE 0 END)), 0),
+                    COALESCE(SUM(again), 0)
+               FROM discord_channels WHERE guild_id = ?1 AND kind != 4 AND state != 'skipped'",
         )
         .bind(guild)
+        .bind(at_most)
         .fetch_one(&self.pool)
         .await?;
+        let (channels, channels_done, expected, copied, to_check, checked) = counted;
         let (files_open, files_failed): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NULL),
                     (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL)",
@@ -237,18 +249,26 @@ impl Store {
             channels_done,
             expected,
             copied,
+            to_check,
+            checked,
             files_open,
             files_failed,
         })
     }
 
     /// Messages left in the channel that will take longest: one channel cannot be read faster by asking twice.
-    pub(crate) async fn largest_open_discord_channel(&self, guild: i64) -> anyhow::Result<i64> {
+    pub(crate) async fn largest_open_discord_channel(
+        &self,
+        guild: i64,
+        at_most: i64,
+    ) -> anyhow::Result<i64> {
         let left: Option<i64> = sqlx::query_scalar(
-            "SELECT MAX(expected - copied) FROM discord_channels
-              WHERE guild_id = ? AND state IN ('waiting', 'reading')",
+            "SELECT MAX(CASE WHEN state = 'checking' THEN MIN(copied, ?2) - again ELSE expected - copied END)
+               FROM discord_channels
+              WHERE guild_id = ?1 AND (state IN ('waiting', 'reading') OR (state = 'checking' AND reopened))",
         )
         .bind(guild)
+        .bind(at_most)
         .fetch_one(&self.pool)
         .await?;
         Ok(left.unwrap_or(0).max(0))
@@ -272,7 +292,7 @@ impl Store {
         finished: bool,
     ) -> anyhow::Result<()> {
         sqlx::query(
-            "UPDATE discord_channels SET reopened = state = 'done',
+            "UPDATE discord_channels SET reopened = state = 'done', again = 0,
                     state = CASE WHEN state = 'done' THEN 'checking' WHEN before IS NULL THEN 'waiting' ELSE 'reading' END
               WHERE guild_id = ?1 AND (state = 'no_access' OR (?2 AND state = 'done' AND channel_id IS NOT NULL))",
         )

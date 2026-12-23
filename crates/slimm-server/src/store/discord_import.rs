@@ -10,6 +10,7 @@ mod channels;
 mod claim_codes;
 mod claims;
 mod counts;
+mod edits;
 mod files;
 mod gone;
 mod jobs;

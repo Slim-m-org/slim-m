@@ -12,7 +12,7 @@ use super::pages::{PlacedMessage, Target, insert_messages};
 use super::places::{between, not_before};
 use super::{SEQ_STEP, to_column};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::{MessageDeletion, Store, now_ms};
+use crate::store::{MessageDeletion, Store};
 
 /// A copied message as it stands here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,37 +202,6 @@ impl Store {
             .await?;
         tx.commit().await?;
         Ok(added)
-    }
-
-    /// An edit made on Discord after the message was copied.
-    pub(crate) async fn edit_discord_message(
-        &self,
-        id: Uuid,
-        content: &str,
-        edited_at: i64,
-    ) -> anyhow::Result<()> {
-        let mut tx = self.begin_write().await?;
-        let channel: Option<ChannelId> = sqlx::query_scalar(
-            "UPDATE messages SET content = ?, edited_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING channel_id",
-        )
-        .bind(content)
-        .bind(edited_at)
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if let Some(channel) = channel {
-            crate::store::message_ops::insert_message_op(
-                &mut tx,
-                channel,
-                MessageId(id),
-                "edit",
-                None,
-                now_ms(),
-            )
-            .await?;
-        }
-        tx.commit().await?;
-        Ok(())
     }
 
     /// A message deleted on Discord after it was copied, removed as nobody's doing.

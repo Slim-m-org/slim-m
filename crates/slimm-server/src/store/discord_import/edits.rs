@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! What changed about a message on Discord after it was copied.
+
+use std::collections::HashMap;
+
+use slimm_discord::ids::Snowflake;
+use sqlx::{QueryBuilder, SqliteConnection};
+use uuid::Uuid;
+
+use super::pages::PlacedMessage;
+use super::parts::{insert_cards, insert_files, insert_reactions, insert_texts, insert_votes};
+use super::{SAID_AT, to_column};
+use crate::ids::{ChannelId, MessageId};
+use crate::store::{Store, now_ms};
+
+/// Counts by message, each with what is counted, in the order they are shown.
+type Counted<T> = HashMap<Uuid, Vec<(T, i64)>>;
+
+/// Beside a reply whose original is not on Discord any more.
+const REPLY_TO: &str = "reply_to";
+
+impl Store {
+    /// An edit made on Discord: the text, the cards, the buttons and the files as they are now.
+    pub(crate) async fn edit_discord_message(
+        &self,
+        channel: Snowflake,
+        message: &PlacedMessage,
+    ) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        let here: Option<ChannelId> = sqlx::query_scalar(
+            "UPDATE messages SET content = ?, edited_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING channel_id",
+        )
+        .bind(&message.content)
+        .bind(message.edited_at)
+        .bind(message.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(here) = here else {
+            return Ok(());
+        };
+        let kept: Option<String> =
+            sqlx::query_scalar("SELECT body FROM imported_message_extras WHERE message_id = ?")
+                .bind(message.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        for sql in [
+            "DELETE FROM message_embed_fields WHERE message_id = ?",
+            "DELETE FROM message_embeds WHERE message_id = ?",
+            "DELETE FROM message_components WHERE message_id = ?",
+            "DELETE FROM imported_message_extras WHERE message_id = ?",
+            "DELETE FROM webhook_message_usernames WHERE message_id = ?",
+            "DELETE FROM message_link_preview_suppressions WHERE message_id = ?",
+        ] {
+            sqlx::query(sql).bind(message.id).execute(&mut *tx).await?;
+        }
+        let mut message = message.clone();
+        message.extras = with_own_notes(message.extras.take(), kept)?;
+        insert_texts(&mut tx, &[&message]).await?;
+        insert_cards(&mut tx, &[&message]).await?;
+        if has_other_files(&mut tx, &message).await? {
+            for sql in [
+                "DELETE FROM message_attachments WHERE message_id = ?",
+                "DELETE FROM discord_import_files WHERE message_id = ?",
+            ] {
+                sqlx::query(sql).bind(message.id).execute(&mut *tx).await?;
+            }
+            insert_files(&mut tx, to_column(channel), &[&message]).await?;
+        }
+        crate::store::message_ops::insert_message_op(
+            &mut tx,
+            here,
+            MessageId(message.id),
+            "edit",
+            None,
+            now_ms(),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Brings reactions and votes up to date, which change without an edit. How many
+    /// messages had other ones.
+    pub(crate) async fn recount_discord_messages(
+        &self,
+        messages: &[PlacedMessage],
+    ) -> anyhow::Result<usize> {
+        if messages.is_empty() {
+            return Ok(0);
+        }
+        let ids = serde_json::to_string(&messages.iter().map(|m| hex(m.id)).collect::<Vec<_>>())?;
+        let reactions: Vec<(Uuid, String, i64)> = sqlx::query_as(
+            "SELECT message_id, emoji, count FROM imported_reactions
+              WHERE message_id IN (SELECT unhex(value) FROM json_each(?)) ORDER BY message_id, position",
+        )
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await?;
+        let votes: Vec<(Uuid, i64, i64)> = sqlx::query_as(
+            "SELECT message_id, position, count FROM imported_poll_votes
+              WHERE message_id IN (SELECT unhex(value) FROM json_each(?)) ORDER BY message_id, position",
+        )
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await?;
+        let (mut reactions, mut votes) = (by_message(reactions), by_message(votes));
+        let mut changed = 0;
+        for message in messages {
+            let reacted = reactions.remove(&message.id).unwrap_or_default();
+            let voted = votes.remove(&message.id).unwrap_or_default();
+            let is_reacted = reacted != reactions_of(message);
+            let is_voted = voted != votes_of(message);
+            if !is_reacted && !is_voted {
+                continue;
+            }
+            let mut tx = self.begin_write().await?;
+            if is_reacted {
+                sqlx::query("DELETE FROM imported_reactions WHERE message_id = ?")
+                    .bind(message.id)
+                    .execute(&mut *tx)
+                    .await?;
+                insert_reactions(&mut tx, &[message]).await?;
+            }
+            if is_voted {
+                sqlx::query("DELETE FROM imported_poll_votes WHERE message_id = ?")
+                    .bind(message.id)
+                    .execute(&mut *tx)
+                    .await?;
+                insert_votes(&mut tx, &[message]).await?;
+            }
+            tx.commit().await?;
+            changed += 1;
+        }
+        Ok(changed)
+    }
+
+    /// A channel is read a second time from here on.
+    pub(crate) async fn begin_reading_again(&self, channel: Snowflake) -> anyhow::Result<()> {
+        sqlx::query("UPDATE discord_channels SET again = 0 WHERE snowflake = ? AND again != 0")
+            .bind(to_column(channel))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn was_read_again(
+        &self,
+        channel: Snowflake,
+        messages: i64,
+    ) -> anyhow::Result<()> {
+        sqlx::query("UPDATE discord_channels SET again = again + ? WHERE snowflake = ?")
+            .bind(messages)
+            .bind(to_column(channel))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+}
+
+fn hex(id: Uuid) -> String {
+    id.simple().to_string()
+}
+
+fn by_message<T>(rows: Vec<(Uuid, T, i64)>) -> Counted<T> {
+    let mut all = Counted::new();
+    for (message, what, count) in rows {
+        all.entry(message).or_default().push((what, count));
+    }
+    all
+}
+
+/// As they are stored: two kinds that are one emoji here are counted together.
+fn reactions_of(message: &PlacedMessage) -> Vec<(String, i64)> {
+    let mut all: Vec<(String, i64)> = Vec::new();
+    for (emoji, count) in &message.reactions {
+        match all.iter_mut().find(|(known, _)| known == emoji) {
+            Some((_, sum)) => *sum += count,
+            None => all.push((emoji.clone(), *count)),
+        }
+    }
+    all
+}
+
+fn votes_of(message: &PlacedMessage) -> Vec<(i64, i64)> {
+    let options = message.poll.iter().flat_map(|poll| poll.options.iter());
+    options
+        .enumerate()
+        .filter(|(_, (_, votes))| *votes > 0)
+        .map(|(position, (_, votes))| (position as i64, *votes))
+        .collect()
+}
+
+/// What the copy itself wrote beside a message stays when the rest is replaced.
+fn with_own_notes(new: Option<String>, old: Option<String>) -> anyhow::Result<Option<String>> {
+    let read = |body: &Option<String>| -> anyhow::Result<serde_json::Map<_, _>> {
+        Ok(body
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default())
+    };
+    let (mut body, old) = (read(&new)?, read(&old)?);
+    for own in [SAID_AT, REPLY_TO] {
+        if let Some(note) = old.get(own) {
+            body.entry(own).or_insert_with(|| note.clone());
+        }
+    }
+    Ok((!body.is_empty()).then(|| serde_json::Value::Object(body).to_string()))
+}
+
+/// Whether the files of a message are others than those that are here or on their way.
+async fn has_other_files(
+    conn: &mut SqliteConnection,
+    message: &PlacedMessage,
+) -> anyhow::Result<bool> {
+    let mut query =
+        QueryBuilder::new("SELECT filename FROM message_attachments WHERE message_id = ");
+    query.push_bind(message.id);
+    query.push(" UNION ALL SELECT filename FROM discord_import_files WHERE message_id = ");
+    query.push_bind(message.id);
+    let mut here: Vec<String> = query.build_query_scalar().fetch_all(conn).await?;
+    let mut there: Vec<String> = message.files.iter().map(|f| f.filename.clone()).collect();
+    here.sort_unstable();
+    there.sort_unstable();
+    Ok(here != there)
+}

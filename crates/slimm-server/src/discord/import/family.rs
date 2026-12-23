@@ -27,8 +27,8 @@ const MOST_ASKED: usize = 200;
 /// Discord's count runs about a minute late, and two clocks never quite agree.
 pub(super) const TOO_FRESH_MS: i64 = 5 * 60 * 1000;
 const AT_ONCE: usize = 16;
-/// No count tells that a message was edited, so a later copy reads this many of the newest again.
-const LATELY: i64 = 1000;
+/// So many of the newest messages of a finished channel a quick copy reads again, for edits.
+pub(super) const LATELY: i64 = 1000;
 
 /// The channel a thread belongs to, or the channel itself.
 pub(super) fn head_of(channel: &ChannelRow) -> Snowflake {
@@ -78,7 +78,13 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
         _ if is_back => read_again(job, open, vec![EVERYTHING]).await?,
         Check::Off => {}
         Check::Full => read_again(job, open, vec![EVERYTHING]).await?,
-        Check::Counts => {
+        Check::Counts | Check::Quick => {
+            let is_quick = job.options.check == Check::Quick;
+            let is_later = is_later && is_quick;
+            if !is_quick {
+                let finished: Vec<_> = open.iter().filter(|c| c.reopened).cloned().collect();
+                read_again(job, finished, vec![EVERYTHING]).await?;
+            }
             let until = store.discord_channel_seen_at(head).await? - TOO_FRESH_MS;
             let spans = differing(job, head, until).await?;
             if !spans.is_empty() || is_later {
@@ -177,10 +183,12 @@ async fn stretches(job: Arc<Job>, channel: ChannelRow, spans: Arc<Vec<Span>>) ->
     let mut result = Ok(());
     let mut missed = Missed::default();
     let mut spans = spans.to_vec();
+    let store = &job.state.store;
+    store.begin_reading_again(channel.snowflake).await?;
     if channel.reopened
-        && spans != [EVERYTHING]
+        && job.options.check == Check::Quick
         && let Some(id) = channel.channel_id
-        && let Some(since) = job.state.store.time_of_last_messages(id, LATELY).await?
+        && let Some(since) = store.time_of_last_messages(id, LATELY).await?
     {
         spans.push((since, EVERYTHING.1));
     }

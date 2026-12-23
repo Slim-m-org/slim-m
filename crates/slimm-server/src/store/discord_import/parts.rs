@@ -42,7 +42,7 @@ pub(super) async fn insert_parts(
     insert_files(conn, to_column(target.channel), messages).await
 }
 
-async fn insert_texts(
+pub(super) async fn insert_texts(
     conn: &mut SqliteConnection,
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
@@ -79,7 +79,7 @@ async fn insert_texts(
     .await
 }
 
-async fn insert_reactions(
+pub(super) async fn insert_reactions(
     conn: &mut SqliteConnection,
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
@@ -100,7 +100,7 @@ async fn insert_reactions(
     .await
 }
 
-async fn insert_cards(
+pub(super) async fn insert_cards(
     conn: &mut SqliteConnection,
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
@@ -171,22 +171,33 @@ async fn insert_polls(
         .iter()
         .flat_map(|(message, poll)| {
             let options = poll.options.iter().enumerate();
-            options.map(move |(n, (label, votes))| (message.id, n as i64, label, *votes))
+            options.map(move |(n, (label, _))| (message.id, n as i64, label))
         })
         .collect();
     let head = "INSERT INTO poll_options (message_id, position, label) ";
-    insert(
-        conn,
-        (head, ""),
-        &options,
-        |row, (id, position, label, _)| {
-            row.push_bind(*id).push_bind(*position).push_bind(*label);
-        },
-    )
+    insert(conn, (head, ""), &options, |row, (id, position, label)| {
+        row.push_bind(*id).push_bind(*position).push_bind(*label);
+    })
     .await?;
-    let votes: Vec<_> = options.iter().filter(|(.., votes)| *votes > 0).collect();
+    insert_votes(conn, messages).await
+}
+
+pub(super) async fn insert_votes(
+    conn: &mut SqliteConnection,
+    messages: &[&PlacedMessage],
+) -> anyhow::Result<()> {
+    let polls = messages
+        .iter()
+        .filter_map(|m| Some((m.id, m.poll.as_ref()?)));
+    let votes: Vec<_> = polls
+        .flat_map(|(id, poll)| {
+            let options = poll.options.iter().enumerate();
+            options.map(move |(n, (_, votes))| (id, n as i64, *votes))
+        })
+        .filter(|(.., votes)| *votes > 0)
+        .collect();
     let head = "INSERT INTO imported_poll_votes (message_id, position, count) ";
-    insert(conn, (head, ""), &votes, |row, (id, position, _, votes)| {
+    insert(conn, (head, ""), &votes, |row, (id, position, votes)| {
         row.push_bind(*id).push_bind(*position).push_bind(*votes);
     })
     .await
@@ -213,7 +224,7 @@ async fn insert_forwards(
     .await
 }
 
-async fn insert_files(
+pub(super) async fn insert_files(
     conn: &mut SqliteConnection,
     channel: i64,
     messages: &[&PlacedMessage],

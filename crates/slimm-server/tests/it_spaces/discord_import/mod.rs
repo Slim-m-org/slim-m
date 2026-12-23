@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Copying a made-up Discord server and comparing what arrived with what is there.
 
+mod again;
 mod api;
 mod changes;
 mod claim_codes;

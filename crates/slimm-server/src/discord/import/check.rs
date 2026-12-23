@@ -26,6 +26,7 @@ pub(super) struct Repairs {
     edited: usize,
     unplaced: usize,
     restored: usize,
+    recounted: usize,
 }
 
 impl Repairs {
@@ -35,6 +36,7 @@ impl Repairs {
         self.edited += more.edited;
         self.unplaced += more.unplaced;
         self.restored += more.restored;
+        self.recounted += more.recounted;
     }
 }
 
@@ -48,6 +50,7 @@ pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> a
         edited,
         unplaced,
         restored,
+        recounted,
     } = repairs;
     if unplaced > 0 {
         let why = "are missing: there is no place left between the messages around them";
@@ -58,11 +61,11 @@ pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> a
         let store = &job.state.store;
         store.note_discord_import(job.id, &[missing]).await?;
     }
-    if added + removed + edited + restored == 0 {
+    if added + removed + edited + restored + recounted == 0 {
         return Ok(());
     }
     let detail = format!(
-        "after a second reading: {added} added, {removed} removed, {edited} edited, {restored} brought back"
+        "after a second reading: {added} added, {removed} removed, {edited} edited, {restored} brought back, {recounted} with other reactions or votes"
     );
     job.note("repaired", &channel.name, &detail).await
 }
@@ -130,6 +133,7 @@ pub(super) async fn read_again(
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
         pass.missed.is_shown |= !page.is_empty();
         pass.page(&page).await?;
+        store.was_read_again(id, page.len() as i64).await?;
         pass.fill_some().await?;
         seen = oldest.or(seen);
         match oldest {
@@ -173,6 +177,7 @@ impl Pass<'_> {
         let known: HashMap<_, _> = known.into_iter().chain(saved).collect();
         let author_of = |m: &PlacedMessage| m.author.and_then(|id| known.get(&id).copied());
         let mut back = Vec::new();
+        let mut stay = Vec::new();
         for message in read.messages {
             let Some(here) = held.get(&message.id) else {
                 let author = author_of(&message);
@@ -190,13 +195,20 @@ impl Pass<'_> {
             let changed = message
                 .edited_at
                 .filter(|at| here.edited_at.is_none_or(|known| known < *at));
-            if let Some(at) = changed.filter(|_| here.deleted_at.is_none()) {
+            if here.deleted_at.is_some() {
+                continue;
+            }
+            if changed.is_some() {
+                let _turn = self.job.writing.lock().await;
                 store
-                    .edit_discord_message(message.id, &message.content, at)
+                    .edit_discord_message(self.channel.snowflake, &message)
                     .await?;
                 self.repairs.edited += 1;
+                self.job.new_files.notify_waiters();
             }
+            stay.push(message);
         }
+        self.repairs.recounted += store.recount_discord_messages(&stay).await?;
         if !back.is_empty() {
             let place = (self.channel.snowflake, self.channel_id);
             let _turn = self.job.writing.lock().await;
