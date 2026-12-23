@@ -138,4 +138,46 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.159.0',
+    headline: 'More room in calls',
+    points: [
+      WhatsNewPoint(
+        'In a narrow window the call, its chat and the member list '
+        'make room for each other, and come back when you widen it.',
+      ),
+      WhatsNewPoint(
+        'A stream you do not watch no longer takes up a tile. The '
+        'person has a small Watch button instead.',
+      ),
+      WhatsNewPoint(
+        'Eject from call is at the top of a person\'s menu in a call. '
+        'Taking away their access to the channel is a separate choice '
+        'under Moderate, and you can give it back.',
+      ),
+      WhatsNewPoint(
+        'While you watch in full screen, a short note says who joins '
+        'or leaves the call.',
+      ),
+      WhatsNewPoint(
+        'The captions menu in full screen stays open while you reach '
+        'for it.',
+      ),
+      WhatsNewPoint(
+        'A bot\'s controls come back by themselves when it is let into '
+        'a channel again.',
+      ),
+      WhatsNewPoint(
+        'You can give a bot its own picture and banner from its menu.',
+      ),
+      WhatsNewPoint(
+        'The audit log has a search, and filters for who, what, where '
+        'and when.',
+      ),
+      WhatsNewPoint(
+        'If you lose a channel while typing in it, your text stays '
+        'there as a draft and nothing is sent to another channel.',
+      ),
+    ],
+  ),
 ];
