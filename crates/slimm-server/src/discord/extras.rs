@@ -83,6 +83,12 @@ pub(crate) struct ControlExtra {
     /// Set when the button was sent without a label.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) no_label: bool,
+    /// A link button's address as sent, where the app has another one or none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) url: Option<String>,
+    /// Whether a button without a usable address was sent disabled; the app shows it so either way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) disabled: Option<bool>,
     /// A menu other than a text menu, which slim-m shows as one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) kind: Option<u8>,

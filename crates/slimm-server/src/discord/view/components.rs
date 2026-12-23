@@ -31,6 +31,8 @@ fn button(button: Button, extras: &Extras) -> Component {
         emoji,
         no_label,
         label,
+        url,
+        disabled,
         ..
     } = extra.unwrap_or_default();
     let native = match button.style {
@@ -44,9 +46,9 @@ fn button(button: Button, extras: &Extras) -> Component {
         style: Some(style.unwrap_or(native)),
         label: (!no_label).then(|| label.unwrap_or(button.label)),
         emoji,
-        custom_id: button.custom_id,
-        url: button.url,
-        disabled: button.disabled,
+        custom_id: button.custom_id.filter(|_| url.is_none()),
+        url: url.or(button.url),
+        disabled: disabled.unwrap_or(button.disabled),
         ..Component::default()
     }
 }
