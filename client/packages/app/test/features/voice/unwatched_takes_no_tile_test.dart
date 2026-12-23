@@ -240,7 +240,7 @@ void main() {
       of: _mark('a'),
       matching: find.byWidgetPredicate((w) => w is Icon && w.icon == icon),
     );
-    expect(inMark(AppIcons.watchStream), findsOneWidget);
+    expect(inMark(AppIcons.watch), findsOneWidget);
     expect(inMark(AppIcons.screenShare), findsNothing);
     await call.leave();
   });

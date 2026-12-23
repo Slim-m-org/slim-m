@@ -140,7 +140,7 @@ class _ChoiceButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadii.control),
               border: Border.all(color: tokens.accent),
             ),
-            child: Icon(AppIcons.watchStream, size: 14, color: tokens.accent),
+            child: Icon(AppIcons.watch, size: 14, color: tokens.accent),
           ),
         ),
       ),

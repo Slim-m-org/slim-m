@@ -132,7 +132,7 @@ class StreamWatchMark extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         spacing: AppSpacing.s4,
         children: [
-          glyph(AppIcons.watchStream),
+          glyph(AppIcons.watch),
           if (!iconOnly)
             Text(
               _words,
