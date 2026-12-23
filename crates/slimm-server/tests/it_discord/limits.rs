@@ -224,6 +224,7 @@ async fn files_are_limited_by_address() {
     let paths = [
         "/cdn/emojis/1.png",
         "/cdn/avatars/1/x.png",
+        "/cdn/embed/avatars/6.png",
         "/cdn/attachments/1/2/a.txt?ex=0&is=00000000000000000000000000000000&a=a&hm=a",
     ];
     for path in paths {
