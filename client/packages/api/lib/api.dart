@@ -161,6 +161,7 @@ export 'src/events.dart'
         CategoryMuteChanged,
         SpaceSettingsChanged,
         SpaceThemesChanged,
+        EmojiChanged,
         DmChanged,
         WebhooksChanged,
         ChannelCreated,

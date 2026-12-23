@@ -111,6 +111,13 @@ extension SlimmApiEmoji on SlimmApi {
         .toList(growable: false);
   }
 
+  /// Gives an emoji another name. Requires MANAGE_SERVER. Its reactions keep
+  /// showing it; text written with the old name does not.
+  Future<CustomEmoji> renameCustomEmoji(String emojiId, String name) async {
+    final json = await send('PATCH', '/emoji/$emojiId', body: {'name': name});
+    return CustomEmoji.fromJson(json as Map<String, dynamic>);
+  }
+
   /// Removes an emoji. Requires MANAGE_SERVER. Idempotent: removing one
   /// already gone succeeds, so a retry never has to tell "gone" from "never
   /// existed".

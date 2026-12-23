@@ -368,6 +368,11 @@ class SpaceThemesChanged extends ServerEvent {
   const SpaceThemesChanged();
 }
 
+/// A custom emoji was added, renamed or removed: re-read [SlimmApi.listCustomEmoji].
+class EmojiChanged extends ServerEvent {
+  const EmojiChanged();
+}
+
 /// Someone's presence on a channel's voice call changed: a join, a clean
 /// hangup, or the stale-heartbeat sweep evicting someone. Carries only the
 /// channel id, never who - unlike [ThreadUpdated]'s reply count, a voice

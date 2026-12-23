@@ -276,6 +276,11 @@ final customEmojiProvider = FutureProvider.autoDispose<List<api.CustomEmoji>>((
   ref,
 ) {
   ref.watch(syncResyncProvider);
+  // Another manager or a bot can change the set at any time.
+  final changes = ref.read(liveEventsProvider).listen((event) {
+    if (event is api.EmojiChanged) ref.invalidateSelf();
+  });
+  ref.onDispose(changes.cancel);
   return ref.watch(apiProvider).listCustomEmoji();
 });
 
