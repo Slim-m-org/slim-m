@@ -14,15 +14,11 @@
 /// desktop pane, or opening/closing the compact chat view - already pairs
 /// correctly with no extra wiring.
 ///
-/// The desktop pane reuses `kThreadPaneWidth`/`fitsThreadPane`
-/// (`routing/breakpoints.dart`): a chat pane needs the same room a docked
-/// thread does (a transcript and a composer, not a list), and a second
-/// constant for the identical number would only invite the two to drift.
-/// `VoiceScreen` uses `fitsThreadPane` to fall back to the compact tab
-/// layout below that width even at a technically non-compact width, per the
-/// "width decides, re-checked live on resize" rule
-/// (desktop-vs-mobile.md law 1): a narrow medium window has no room to dock
-/// the call and a transcript side by side.
+/// The desktop pane is `kThreadPaneWidth` wide, the room a docked thread
+/// takes. `PaneRoom.sidePaneDocks` (`routing/pane_room.dart`) judges the width
+/// the middle really has, and below it the chat takes the call's place the way
+/// compact does, per "width decides, re-checked live on resize"
+/// (desktop-vs-mobile.md law 1).
 ///
 /// The same slot holds the call's details (`call_details_pane.dart`) instead
 /// of the chat while they are open: one pane beside the call at a time, the
@@ -45,6 +41,9 @@ import 'call_details_pane.dart';
 import 'voice_text_surface.dart';
 
 export '../providers/voice_text_tab.dart' show voiceChatPaneVisibleProvider;
+
+/// The call's own box beside a docked pane, or the whole middle without one.
+const voiceCallSlotKey = Key('voice-call-slot');
 
 /// Whether the call's details are docked open beside it. Opening the chat
 /// closes them, since the two share the one slot.
@@ -104,7 +103,7 @@ class VoiceCallWithChatPane extends ConsumerWidget {
       // A body shorter than the pane, the idle page's, starts under the header rather than centred.
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: call),
+        Expanded(key: voiceCallSlotKey, child: call),
         // Snapped, not animated: every frame of a width tween relaid the call's dock and tiles beside a live share.
         ClipRect(
           child: SizedBox(
@@ -161,7 +160,9 @@ class VoiceCallWithChatTabs extends ConsumerWidget {
     return AppFadeIn(
       key: ValueKey('voice-chat-open-$chatOpen'),
       offset: 0,
-      child: chatOpen ? VoiceTextSurface(channelId: channelId) : call,
+      child: chatOpen
+          ? VoiceTextSurface(channelId: channelId)
+          : KeyedSubtree(key: voiceCallSlotKey, child: call),
     );
   }
 }

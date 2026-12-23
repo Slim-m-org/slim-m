@@ -26,10 +26,22 @@ Platform checks are only ever for capability (push, tray, file pickers), never f
 
 - **compact** `< 600` - one pane, drill-down with a back action. `kCompactWidth` in `design_system/.../app_metrics.dart` is the single source (shared with hit targets so the two cannot drift).
 - **medium** `600-1000` - adds the channel rail. Thresholds in `app/.../routing/breakpoints.dart`.
-- **expanded** `>= 1000` - adds the member pane.
+- **expanded** `>= 1000` - adds the member pane (see below for when it does not fit).
 
 A resize crossing a threshold animates at 180ms.
 On compact: back is `compact_channel_app_bar`, the rail becomes `channel_rail_drawer`, and the member list is an end drawer (`compact_drawer_scaffold.dart`) opened from the channel header or an edge swipe, not a drill-in route.
+
+## When the panes do not all fit
+
+A pane does not judge the window as if it were the only one open.
+The middle is never narrower than it can draw (`app/.../routing/pane_room.dart`), judged by the width really left after the rail as it was dragged and every docked pane, and re-checked live on resize.
+
+- A call or a board needs `kMinCallWidth` (330, the width of the dock's mute, deafen, camera, share and hang up in one row); a transcript needs `kMinTranscriptWidth`, the same number.
+- A rail dragged past its default gives that extra back first.
+- Then the member list leaves the dock and opens over the content as the end drawer, from the header's members button.
+- Then the call's chat takes the whole middle in place of the call, the view compact already has, with the same toggle leading back. Call details, which have no such form, open as a sheet. A canvas keeps its board and sheets its chat.
+- Nothing the person opened is written over, so widening the window brings it all back.
+- Narrower than the dock's five buttons (a very small phone), deafen, camera and share fold into its More menu; mute and hang up always stay, at the same hit size.
 
 ## Which surface? Answer in order, stop at the first yes
 

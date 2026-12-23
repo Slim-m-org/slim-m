@@ -17,6 +17,7 @@ import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart'
     show initialSyncCompleteProvider;
 import '../../../routing/breakpoints.dart';
+import '../../../routing/pane_room.dart';
 import '../../../routing/routes.dart';
 import '../widgets/compact_channel_app_bar.dart';
 import '../widgets/channel_header.dart';
@@ -65,7 +66,14 @@ class ConversationPane extends ConsumerWidget {
   final bool openDetails;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
+    builder: (context, box) => PaneRoom(
+      width: box.maxWidth,
+      child: Consumer(builder: (context, ref, _) => _build(context, ref)),
+    ),
+  );
+
+  Widget _build(BuildContext context, WidgetRef ref) {
     final layout = LayoutClass.of(context);
     final storeAsync = ref.watch(storeProvider);
 
@@ -268,7 +276,7 @@ class ConversationPane extends ConsumerWidget {
 
 /// A voice channel's one header: [ChannelHeader] with the toggle for
 /// `voice_text_pane.dart`'s chat: docked beside the call where
-/// [LayoutClass.fitsThreadPane] allows it, swapped in over the call below
+/// [PaneRoom.sidePaneDocks] allows it, swapped in over the call below
 /// that, so the toggle is always offered. The chat passes `showHeader: false`,
 /// so this is the only bar. In the call it also toggles the call's details.
 class _VoiceConversationHeader extends ConsumerWidget {

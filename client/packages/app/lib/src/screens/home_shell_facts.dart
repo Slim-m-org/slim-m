@@ -21,8 +21,12 @@ import '../features/members/widgets/member_pane.dart';
 import '../features/modules/widgets/module_panel_slot.dart';
 import '../features/video/providers/desktop_video.dart';
 import '../features/voice/providers/dm_call.dart';
+import '../features/voice/providers/voice_flags.dart';
+import '../features/voice/screens/voice_text_pane.dart'
+    show callDetailsOpenProvider, voiceChatPaneVisibleProvider;
 import '../providers/sync_controller.dart' show initialSyncCompleteProvider;
 import '../routing/breakpoints.dart';
+import '../routing/pane_room.dart';
 
 ShellFacts resolveShellFacts(
   WidgetRef ref,
@@ -43,8 +47,13 @@ ShellFacts resolveShellFacts(
   // The canvas asked for the whole pane; the rail and the roster are exactly the chrome it asked to be rid of, and both unmount rather than sitting at zero width, so neither keeps polling behind it.
   final fullscreenChannel = ref.watch(canvasFullscreenProvider);
   final canvasFullscreen = canvasOpen && fullscreenChannel == selected;
-  // The header toggle can only hide the pane, not summon room that is not there (see LayoutClass.fitsMemberPane).
-  final membersFit = layout.fitsMemberPane(width);
+  // The rail no docked pane can take: as dragged, up to its default.
+  final railAsked = ref.watch(channelRailExpandedProvider)
+      ? ref.watch(railWidthControllerProvider) ?? layout.defaultRailWidth
+      : ChannelRail.compactWidth;
+  final railKept = math.min(railAsked, layout.defaultRailWidth);
+  double middleBeside(double pane) =>
+      width - railKept - AppSizes.rowPointer - pane;
   // A docked thread and the roster share the third-pane slot, so the roster yields (see fitsThreadPane); narrower, the thread stays a modal route.
   final openThread = dockedThreadBeside(
     ref.watch(dockedThreadsProvider),
@@ -56,18 +65,26 @@ ShellFacts resolveShellFacts(
   final channelRow = _channelRow(ref, selected);
   final synced = ref.watch(initialSyncCompleteProvider);
   final notFound = (channelRow?.missing ?? false) && synced;
+  final boardSideRoom =
+      layout.showsBothPanes && middleBeside(0) >= kMinCallWithSidePaneWidth;
   // A docked canvas chat takes the third-pane slot, so the roster yields as it does to a docked thread.
   final canvasChatDocked =
       canvasOpen &&
-      layout.fitsThreadPane(width) &&
+      boardSideRoom &&
       ref.watch(canvasChatFlaggedOpenProvider(selected));
   final membersWanted =
-      membersFit &&
-      !canvasChatDocked &&
-      !notFound &&
-      !canvasFullscreen &&
-      !showThread &&
-      memberPaneWanted(ref, size);
+      !notFound && !canvasFullscreen && memberPaneWanted(ref, size);
+  final callOpen =
+      !canvasOpen && (channelRow?.call ?? false) && selected != null;
+  // A call's chat takes the middle when it cannot dock, so it keeps the roster away at every width it is open; details only where they can dock.
+  final callSide =
+      callOpen &&
+      (ref.watch(voiceChatPaneVisibleProvider) ||
+          (boardSideRoom &&
+              ref.watch(callDetailsOpenProvider) &&
+              ref.watch(
+                voiceFlagsProvider.select((v) => v.inCallStageFor(selected)),
+              )));
   // A docked video takes the third pane, with the roster under it; a docked thread there sends it to the strip above the chat.
   final videoDocked = ref.watch(
     desktopVideoProvider.select((v) => v?.docked ?? false),
@@ -75,7 +92,18 @@ ShellFacts resolveShellFacts(
   final sideFree = threadFits && !showThread && !canvasFullscreen;
   final panelSide = modulePanelDocked(ref, fits: sideFree);
   final videoSide = videoDocked && sideFree && !panelSide;
-  final showMembers = membersWanted && !videoSide && !panelSide;
+  // Under a docked video the roster takes no width of its own.
+  final membersDock =
+      videoSide ||
+      (!showThread &&
+          !panelSide &&
+          !canvasChatDocked &&
+          layout.fitsMemberPane(
+            width,
+            railWidth: railAsked,
+            middle: callSide ? kMinCallWithSidePaneWidth : kMinTranscriptWidth,
+          ));
+  final showMembers = membersWanted && membersDock && !videoSide && !panelSide;
   final dockedPane = switch ((
     showThread || videoSide || panelSide,
     showMembers,
@@ -90,7 +118,9 @@ ShellFacts resolveShellFacts(
     canvasChannel: canvasChannel,
     dmCallOpen: dmCallOpen,
     canvasFullscreen: canvasFullscreen,
-    membersFit: membersFit,
+    membersDock: membersDock,
+    membersFitAlone:
+        videoSide || layout.fitsMemberPane(width, railWidth: railAsked),
     openThread: openThread,
     threadFits: threadFits,
     showThread: showThread,
@@ -101,11 +131,19 @@ ShellFacts resolveShellFacts(
     membersUnderVideo: videoSide && membersWanted,
     notFound: notFound,
     rosterPending: channelRow != null && !channelRow.loaded && synced,
-    railWidth: _railWidth(ref, layout, width, dockedPane),
+    railWidth: _railWidth(
+      ref,
+      layout,
+      width,
+      dockedPane,
+      keep: callSide && middleBeside(dockedPane) >= kMinCallWithSidePaneWidth
+          ? kMinCallWithSidePaneWidth
+          : kMinTranscriptWidth,
+    ),
   );
 }
 
-typedef _ChannelRow = ({bool loaded, bool missing});
+typedef _ChannelRow = ({bool loaded, bool missing, bool call});
 
 _ChannelRow? _channelRow(WidgetRef ref, String? selected) {
   if (selected == null) return null;
@@ -115,6 +153,9 @@ _ChannelRow? _channelRow(WidgetRef ref, String? selected) {
       (row) => (
         loaded: row.hasValue,
         missing: row is AsyncData<Channel?> && row.value == null,
+        call:
+            row.valueOrNull?.kind == 'voice' &&
+            !(row.valueOrNull?.createsRooms ?? false),
       ),
     ),
   );
@@ -124,14 +165,12 @@ double _railWidth(
   WidgetRef ref,
   LayoutClass layout,
   double width,
-  double dockedPane,
-) {
-  final defaultRailWidth = layout == LayoutClass.expanded
-      ? ChannelRail.expandedWidth
-      : ChannelRail.mediumWidth;
-  // A dragged width wins, but never squeezes the conversation below its floor beside a docked pane.
-  final railRoom =
-      width - AppSizes.rowPointer - dockedPane - kMinTranscriptWidth;
+  double dockedPane, {
+  required double keep,
+}) {
+  final defaultRailWidth = layout.defaultRailWidth;
+  // A dragged width wins, but gives back what it holds past the default before the middle loses anything.
+  final railRoom = width - AppSizes.rowPointer - dockedPane - keep;
   return math.min(
     ref.watch(railWidthControllerProvider) ?? defaultRailWidth,
     math.max(defaultRailWidth, railRoom),
@@ -146,7 +185,8 @@ class ShellFacts {
     required this.canvasChannel,
     required this.dmCallOpen,
     required this.canvasFullscreen,
-    required this.membersFit,
+    required this.membersDock,
+    required this.membersFitAlone,
     required this.openThread,
     required this.threadFits,
     required this.showThread,
@@ -167,7 +207,10 @@ class ShellFacts {
   final bool canvasChannel;
   final bool dmCallOpen;
   final bool canvasFullscreen;
-  final bool membersFit;
+  final bool membersDock;
+
+  /// Whether the roster would dock with a board's chat closed.
+  final bool membersFitAlone;
   final String? openThread;
   final bool threadFits;
   final bool showThread;

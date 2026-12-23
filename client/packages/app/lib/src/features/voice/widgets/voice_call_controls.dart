@@ -68,6 +68,7 @@ class CallControls extends ConsumerStatefulWidget {
     required this.voice,
     this.extras = const [],
     this.tight = false,
+    this.folded = false,
     this.spilledOnly = false,
     this.inlineExtras = true,
     this.pinRoom = true,
@@ -82,6 +83,9 @@ class CallControls extends ConsumerStatefulWidget {
 
   /// For a card too narrow for More beside the primary row: the carets give way to a long press and the optional controls leave this row.
   final bool tight;
+
+  /// For a card too narrow even for that: the row is mute and More, and deafen, camera and share are rows in More.
+  final bool folded;
 
   /// Draws only the More button, as a card row of its own above a [tight] row.
   final bool spilledOnly;
@@ -181,7 +185,10 @@ class _CallControlsState extends ConsumerState<CallControls> {
         context,
         ref,
         voice: voice,
-        extras: widget.extras,
+        extras: [
+          if (widget.folded) ..._foldedItems(listenOnly),
+          ...widget.extras,
+        ],
         canSwitch: canSwitch,
         switchCameraButton: canSwitch
             ? _switchCameraButton(context)
@@ -199,6 +206,16 @@ class _CallControlsState extends ConsumerState<CallControls> {
       return split.hasMore
           ? DockMoreButton(split: split)
           : const SizedBox.shrink();
+    }
+    if (widget.folded) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _micGroup(voice, listenOnly, micCaret: false),
+          SizedBox(width: gap),
+          DockMoreButton(split: split),
+        ],
+      );
     }
     final primary = Row(
       mainAxisSize: MainAxisSize.min,
@@ -241,6 +258,14 @@ class _CallControlsState extends ConsumerState<CallControls> {
     );
     return primary;
   }
+
+  List<DockItem> _foldedItems(String? listenOnly) => foldedCallItems(
+    widget.voice,
+    cameraAllowed: listenOnly == null,
+    deafen: () => unawaited(widget.controller.toggleDeafen()),
+    camera: () => unawaited(widget.controller.toggleCamera()),
+    share: () => _share.toggle(context),
+  );
 
   /// The mic button with its menu, its one-time hint and the talking-while-muted cue.
   Widget _micGroup(

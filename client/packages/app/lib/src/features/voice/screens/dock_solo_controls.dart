@@ -5,6 +5,8 @@
 /// They draw in the More menu unless the person pinned them to the dock. The
 /// row never shrinks a control: when pinned ones do not fit they go back to
 /// More, and when even the primary row plus More does not fit, the carets go.
+/// Narrower than the five primary buttons, deafen, camera and share fold into
+/// More too; mute and leave always stay in the row.
 library;
 
 import 'package:flutter/material.dart';
@@ -105,6 +107,18 @@ List<Widget> callRowsWithExtras(
         pinned: const [],
         inlineAllowed: false,
       ).hasMore;
+  if (fit == DockFit.minimal) {
+    return [
+      CallControls(
+        controller: options.controller,
+        voice: options.voice,
+        extras: extras,
+        folded: true,
+        inlineExtras: false,
+        hints: false,
+      ),
+    ];
+  }
   return [
     if (hasMore)
       CallControls(
@@ -130,7 +144,7 @@ List<Widget> callRowsWithExtras(
 }
 
 /// How much of a call row fits.
-enum DockFit { pinned, moreOnly, tight }
+enum DockFit { pinned, moreOnly, tight, minimal }
 
 /// Whether the row holds [split]'s inline items at [options]'s width.
 bool _rowFits(BuildContext context, CallRowOptions options, DockSplit split) {
@@ -146,7 +160,7 @@ bool _rowFits(BuildContext context, CallRowOptions options, DockSplit split) {
   );
 }
 
-/// The widest form of the row for [options] that fits: pinned items inline, only More, or More in a row above with no carets.
+/// The widest form of the row for [options] that fits: pinned items inline, only More, More in a row above with no carets, or mute and leave alone.
 DockFit callRowFitFor(
   BuildContext context,
   WidgetRef ref,
@@ -171,7 +185,7 @@ DockFit callRowFitFor(
   )) {
     return DockFit.moreOnly;
   }
-  return DockFit.tight;
+  return _tightRowFits(context, options) ? DockFit.tight : DockFit.minimal;
 }
 
 /// Whether every control still in More would land inline if pinned, by the same fit [callRowFitFor] applies.
@@ -266,25 +280,39 @@ bool callRowFits(
   bool musicCaret = false,
 }) {
   final touch = AppTouchTargets.of(context);
-  final hitTarget = touch ? AppSizes.rowTouch : AppSizes.rowPointer;
-  final chip = AppSizes.controlMd > hitTarget ? AppSizes.controlMd : hitTarget;
-  final button = chip + 2 * (focusRingGap + focusRingWidth);
-  // mic, deafen, camera, share and leave, then the optional buttons (More included).
-  final controlCount = 5 + optionalCount;
-  final cardPadding = dockCardSidePadding(context) * 2 + 2;
-  // The divider before leave takes the place of one gap: s4, 1dp, s4.
-  const leaveDivider = AppSpacing.s4 * 2 + 1;
   // Measured, not derived: each caret's width less what its primary half gives back, at pointer density only; the mic, camera and share each carry one.
   final carets = touch
       ? (shareCaret ? _touchShareCaret : 0.0)
       : (musicCaret ? 4 : 3) * AppSpacing.s24;
-  final needed =
-      carets +
+  // mic, deafen, camera, share and leave, then the optional buttons (More included).
+  return _rowWidth(context, controlCount: 5 + optionalCount, carets: carets) <=
+      width;
+}
+
+double _rowWidth(
+  BuildContext context, {
+  required int controlCount,
+  required double carets,
+}) {
+  final touch = AppTouchTargets.of(context);
+  final hitTarget = touch ? AppSizes.rowTouch : AppSizes.rowPointer;
+  final chip = AppSizes.controlMd > hitTarget ? AppSizes.controlMd : hitTarget;
+  final button = chip + 2 * (focusRingGap + focusRingWidth);
+  final cardPadding = dockCardSidePadding(context) * 2 + 2;
+  // The divider before leave takes the place of one gap: s4, 1dp, s4.
+  const leaveDivider = AppSpacing.s4 * 2 + 1;
+  return carets +
       controlCount * button +
       (controlCount - 2) * dockButtonGap(context) +
       leaveDivider +
       cardPadding;
-  return needed <= width;
+}
+
+/// Whether the five primary buttons fit one line with no mic or camera caret.
+bool _tightRowFits(BuildContext context, CallRowOptions options) {
+  // Share keeps its caret at pointer density.
+  final caret = AppTouchTargets.of(context) ? 0.0 : AppSpacing.s24;
+  return _rowWidth(context, controlCount: 5, carets: caret) <= options.width;
 }
 
 /// Measured: the share caret's touch hit box plus the wider gap before share, less what the primary gives back.

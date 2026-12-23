@@ -109,15 +109,14 @@ class ChannelHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    // The pane only docks where LayoutClass.fitsMemberPane says there is
-    // room; a toggle shown past that would sit lit over a pane that never appears.
-    final canToggleMembers = !isDm && MemberListToggle.fits(context);
-    // Medium widths too narrow to dock the pane open the roster as a drawer.
+    // A toggle shown where the pane cannot dock would sit lit over a pane that never appears.
+    final canToggleMembers = !isDm && MemberListToggle.docks(context);
+    // Where it cannot dock beside what is open, the roster opens over the content as a drawer.
     final scaffold = Scaffold.maybeOf(context);
     final opensMemberDrawer =
         !isDm &&
         !canToggleMembers &&
-        LayoutClass.of(context) == LayoutClass.medium &&
+        LayoutClass.of(context).showsBothPanes &&
         scaffold != null &&
         scaffold.hasEndDrawer;
 

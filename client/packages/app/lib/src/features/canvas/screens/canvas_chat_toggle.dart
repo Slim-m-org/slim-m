@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Opens the channel's own text chat from the canvas, a voice channel's or a canvas channel's.
 ///
-/// Where `LayoutClass.fitsThreadPane` has room the chat docks beside the
+/// Where `PaneRoom.sidePaneDocks` has room the chat docks beside the
 /// canvas: through the `voiceChatPaneVisibleProvider` the call view uses for a
 /// voice channel (`voice_text_pane.dart`), through the channel's own
 /// `canvasChannelChatOpenProvider` for a canvas channel. Narrower, it is a sheet over the canvas
@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../routing/breakpoints.dart';
+import '../../../routing/pane_room.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../channels/screens/channel_screen.dart';
 import '../../voice/providers/voice_chat_unread.dart';
@@ -85,8 +85,7 @@ Future<void> showCanvasChatSheet(BuildContext context, String channelId) async {
 }
 
 /// Whether this width docks the chat beside the canvas instead of sheeting it.
-bool canvasChatDocks(BuildContext context) =>
-    LayoutClass.of(context).fitsThreadPane(MediaQuery.sizeOf(context).width);
+bool canvasChatDocks(BuildContext context) => PaneRoom.sidePaneDocks(context);
 
 class CanvasChatToggle extends ConsumerStatefulWidget {
   const CanvasChatToggle({super.key, required this.channelId});
