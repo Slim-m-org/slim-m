@@ -41,6 +41,39 @@ const PARTLY: &[(&str, &str)] = &[
         "create_application_emoji",
         "a server emoji, so it needs Manage Server",
     ),
+    (
+        "list_guild_stickers",
+        "always empty; stickers are not planned",
+    ),
+    (
+        "create_guild_sticker",
+        "always refused; stickers are not planned",
+    ),
+    (
+        "get_guild_sticker",
+        "always unknown; stickers are not planned",
+    ),
+    (
+        "update_guild_sticker",
+        "always unknown; stickers are not planned",
+    ),
+    (
+        "delete_guild_sticker",
+        "always unknown; stickers are not planned",
+    ),
+    (
+        "list_sticker_packs",
+        "always empty; stickers are not planned",
+    ),
+    (
+        "get_sticker_pack",
+        "always unknown; stickers are not planned",
+    ),
+    ("get_sticker", "always unknown; stickers are not planned"),
+    ("get_soundboard_default_sounds", "always empty"),
+    ("create_guild_soundboard_sound", "mp3 and wav, no volume"),
+    ("update_guild_soundboard_sound", "no volume"),
+    ("send_soundboard_sound", "only a bot in the call"),
     ("get_answer_voters", "always refused, votes are secret"),
     ("create_webhook", "no picture"),
     ("update_webhook", "the name, not the picture or the channel"),

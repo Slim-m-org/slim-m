@@ -130,6 +130,16 @@ Popular bots rest on that, so there are two kinds now:
 For the owner to decide: whether a webhook may show a picture for one message.
 0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
 
+## Emoji, polls and sounds
+
+- Texts and reactions hold a custom emoji by its name. Giving it another name takes its reactions along in the same transaction; text stays as it was written, and the old name in it shows as text.
+- `emoji.changed` tells every connection that the set changed, and names nothing. The app reads the list again, and a bot is given the whole list, as on Discord.
+- slim-m has one set of emoji, so an application's own are those its bot added to the server. They need the same permission as any other emoji and everybody sees them.
+- Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
+- A poll with more than four answers or several votes each is refused rather than cut down, because people would then answer another question than the bot asked. More answers would be a change of slim-m's own polls.
+- Ending a poll early is up to its author alone, in the app's API too.
+- Sounds are the clips of the soundboard, with its limits. Stickers are not planned.
+
 ## Kicking (decided by the owner, 2026-12-22)
 
 - Kick Members also removes people, as on Discord. There is no separate permission for it, and roles that already held it gained this with the update.

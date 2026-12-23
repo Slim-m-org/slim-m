@@ -33,6 +33,7 @@ pub enum Kind {
     Command = 9,
     Interaction = 10,
     Sticker = 11,
+    Sound = 12,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

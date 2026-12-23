@@ -38,6 +38,8 @@ mod pins;
 mod polls;
 mod reactions;
 mod role_edit;
+mod sounds;
+mod stickers;
 mod users;
 mod visit;
 mod voice_states;
@@ -66,6 +68,8 @@ fn area() -> Router<Discord> {
         .merge(polls::routes())
         .merge(reactions::routes())
         .merge(role_edit::routes())
+        .merge(sounds::routes())
+        .merge(stickers::routes())
         .merge(users::routes())
         .merge(voice_states::routes())
         .merge(webhooks::routes())

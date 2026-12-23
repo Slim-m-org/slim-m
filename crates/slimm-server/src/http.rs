@@ -75,7 +75,7 @@ mod extract;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
-mod soundboard;
+pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;

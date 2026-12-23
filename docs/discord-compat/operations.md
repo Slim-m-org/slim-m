@@ -4,7 +4,7 @@
 Every operation Discord's published description offers to a bot token, and what this server does with it.
 `crates/slimm-server/tests/it_discord/coverage.rs` compares this table with the real router; run it with `--no-capture` for the new text.
 
-77 done, 22 partly, 146 missing.
+80 done, 34 partly, 131 missing.
 
 | Operation | Address | State |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Every operation Discord's published description offers to a bot token, and what 
 | poll_expire | `POST /channels/{channel_id}/polls/{message_id}/expire` | done |
 | add_group_dm_user | `PUT /channels/{channel_id}/recipients/{user_id}` | missing |
 | delete_group_dm_user | `DELETE /channels/{channel_id}/recipients/{user_id}` | missing |
-| send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | missing |
+| send_soundboard_sound | `POST /channels/{channel_id}/send-soundboard-sound` | partly: only a bot in the call |
 | list_thread_members | `GET /channels/{channel_id}/thread-members` | missing |
 | join_thread | `PUT /channels/{channel_id}/thread-members/@me` | missing |
 | leave_thread | `DELETE /channels/{channel_id}/thread-members/@me` | missing |
@@ -158,16 +158,16 @@ Every operation Discord's published description offers to a bot token, and what 
 | list_guild_scheduled_event_users | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users` | missing |
 | count_guild_scheduled_event_users | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users/counts` | missing |
 | list_guild_scheduled_event_exception_users | `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/{guild_scheduled_event_exception_id}/users` | missing |
-| list_guild_soundboard_sounds | `GET /guilds/{guild_id}/soundboard-sounds` | missing |
-| create_guild_soundboard_sound | `POST /guilds/{guild_id}/soundboard-sounds` | missing |
-| get_guild_soundboard_sound | `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}` | missing |
-| update_guild_soundboard_sound | `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}` | missing |
-| delete_guild_soundboard_sound | `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}` | missing |
-| list_guild_stickers | `GET /guilds/{guild_id}/stickers` | missing |
-| create_guild_sticker | `POST /guilds/{guild_id}/stickers` | missing |
-| get_guild_sticker | `GET /guilds/{guild_id}/stickers/{sticker_id}` | missing |
-| update_guild_sticker | `PATCH /guilds/{guild_id}/stickers/{sticker_id}` | missing |
-| delete_guild_sticker | `DELETE /guilds/{guild_id}/stickers/{sticker_id}` | missing |
+| list_guild_soundboard_sounds | `GET /guilds/{guild_id}/soundboard-sounds` | done |
+| create_guild_soundboard_sound | `POST /guilds/{guild_id}/soundboard-sounds` | partly: mp3 and wav, no volume |
+| get_guild_soundboard_sound | `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}` | done |
+| update_guild_soundboard_sound | `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}` | partly: no volume |
+| delete_guild_soundboard_sound | `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}` | done |
+| list_guild_stickers | `GET /guilds/{guild_id}/stickers` | partly: always empty; stickers are not planned |
+| create_guild_sticker | `POST /guilds/{guild_id}/stickers` | partly: always refused; stickers are not planned |
+| get_guild_sticker | `GET /guilds/{guild_id}/stickers/{sticker_id}` | partly: always unknown; stickers are not planned |
+| update_guild_sticker | `PATCH /guilds/{guild_id}/stickers/{sticker_id}` | partly: always unknown; stickers are not planned |
+| delete_guild_sticker | `DELETE /guilds/{guild_id}/stickers/{sticker_id}` | partly: always unknown; stickers are not planned |
 | list_guild_templates | `GET /guilds/{guild_id}/templates` | missing |
 | create_guild_template | `POST /guilds/{guild_id}/templates` | missing |
 | sync_guild_template | `PUT /guilds/{guild_id}/templates/{code}` | missing |
@@ -222,14 +222,14 @@ Every operation Discord's published description offers to a bot token, and what 
 | bot_partner_sdk_token | `POST /partner-sdk/token/bot` | missing |
 | get_sku_subscriptions | `GET /skus/{sku_id}/subscriptions` | missing |
 | get_sku_subscription | `GET /skus/{sku_id}/subscriptions/{subscription_id}` | missing |
-| get_soundboard_default_sounds | `GET /soundboard-default-sounds` | missing |
+| get_soundboard_default_sounds | `GET /soundboard-default-sounds` | partly: always empty |
 | create_stage_instance | `POST /stage-instances` | missing |
 | get_stage_instance | `GET /stage-instances/{channel_id}` | missing |
 | update_stage_instance | `PATCH /stage-instances/{channel_id}` | missing |
 | delete_stage_instance | `DELETE /stage-instances/{channel_id}` | missing |
-| list_sticker_packs | `GET /sticker-packs` | missing |
-| get_sticker_pack | `GET /sticker-packs/{pack_id}` | missing |
-| get_sticker | `GET /stickers/{sticker_id}` | missing |
+| list_sticker_packs | `GET /sticker-packs` | partly: always empty; stickers are not planned |
+| get_sticker_pack | `GET /sticker-packs/{pack_id}` | partly: always unknown; stickers are not planned |
+| get_sticker | `GET /stickers/{sticker_id}` | partly: always unknown; stickers are not planned |
 | get_my_user | `GET /users/@me` | done |
 | update_my_user | `PATCH /users/@me` | partly: no banner |
 | create_dm | `POST /users/@me/channels` | done |
@@ -287,6 +287,9 @@ Every operation Discord's published description offers to a bot token, and what 
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused, and a reply loses the message it answers.
 - **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
 - **A poll is open for at most 31 days**; Discord's 32nd day is cut off. Its end is told by MESSAGE_UPDATE only when the bot ends it early, and no message with the result is posted.
+- **Stickers are not planned.** slim-m has none, and custom emoji and GIFs cover what they are used for. Lists are empty, one sticker is 10060, and adding one is 30039, the answer of a server that takes no more. A message with text and a sticker is sent without the sticker; one with nothing else is 50081.
+- **Sounds** are the server's soundboard clips: mp3 or wav, at most 5 seconds and 512 KB, names taken once each. `volume` is always 1, as each listener sets their own. Discord's Ogg files are refused, since iPhones do not play them.
+- **Playing a sound** needs the bot in that call; from outside it is 40032. No GUILD_SOUNDBOARD event is sent and gateway opcode 31 is not answered.
 - **Files of a message** are kept, added and removed by an edit as on Discord. The same bytes twice on one message are one file. A private answer cannot get another file after it was sent.
 - **Hiding embeds** (flag 4) cannot be undone: the previews of links stay away, and a bot's own embeds are taken off. A bot that may manage messages hides the links of anybody's message.
 - **There are no announcement channels**, so publishing a message is always 50024, as on Discord in any other channel.

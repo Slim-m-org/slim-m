@@ -96,6 +96,7 @@ pub(crate) async fn draft(
     let poll = asked_poll(&mut body, embeds.as_deref(), &files, &mut wrong);
     wrong.done()?;
 
+    let has_stickers = !body.sticker_ids.is_empty();
     let mut draft = Draft {
         ephemeral: body.has_flag(FLAG_EPHEMERAL),
         suppress: body.has_flag(FLAG_SUPPRESS_EMBEDS),
@@ -146,6 +147,10 @@ pub(crate) async fn draft(
     }
     if let Some(reference) = &body.message_reference {
         draft.reference = pointer(view, channel, reference, allowed).await?;
+    }
+    // Beside something else a sticker is left out; alone there would be nothing to send.
+    if has_stickers && draft.is_empty() {
+        return Err(error::INVALID_STICKER.into());
     }
     Ok(draft)
 }
