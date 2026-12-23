@@ -62,11 +62,16 @@ impl AuditFeed {
     }
 }
 
-async fn news(store: &Store, last: &mut LastRows) -> anyhow::Result<Vec<AuditLine>> {
-    let now = store.last_audit_rows().await?;
-    // Row ids start over once the newest rows are cleared away.
+/// Row ids start over once the newest rows are cleared away. Without this a log that shrank
+/// would be passed over for as long as the other one has more than one look's worth waiting.
+fn start_over(last: &mut LastRows, now: LastRows) {
     last.moderation = last.moderation.min(now.moderation);
     last.admin = last.admin.min(now.admin);
+}
+
+async fn news(store: &Store, last: &mut LastRows) -> anyhow::Result<Vec<AuditLine>> {
+    let now = store.last_audit_rows().await?;
+    start_over(last, now);
     if now == *last {
         return Ok(Vec::new());
     }
@@ -87,4 +92,23 @@ async fn news(store: &Store, last: &mut LastRows) -> anyhow::Result<Vec<AuditLin
         }
     }
     Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_that_shrank_is_read_from_its_new_end() {
+        let rows = |moderation, admin| LastRows { moderation, admin };
+        for (now, wanted) in [
+            (rows(2, 900), rows(2, 7)),
+            (rows(900, 2), rows(5, 2)),
+            (rows(900, 900), rows(5, 7)),
+        ] {
+            let mut last = rows(5, 7);
+            start_over(&mut last, now);
+            assert_eq!(last, wanted, "{now:?}");
+        }
+    }
 }

@@ -74,7 +74,7 @@ async fn limited(name: &str) -> (World, RateLimiter, String) {
 }
 
 /// Leaves `left` calls, as of an hour from now: until the next call nothing is added to them.
-fn leave(limiter: &RateLimiter, class: Class, key: &str, left: f64) {
+pub(super) fn leave(limiter: &RateLimiter, class: Class, key: &str, left: f64) {
     let later = Instant::now() + Duration::from_secs(3600);
     let probe = uuid::Uuid::now_v7();
     // A cost above the burst is always refused, which is how the burst is found.
@@ -234,4 +234,14 @@ async fn files_are_limited_by_address() {
     for path in paths {
         assert_eq!(fetch(path).await, 429, "{path}");
     }
+}
+
+/// An answer from no native route still costs a read.
+#[tokio::test]
+async fn an_answer_for_what_slim_m_lacks_is_paid_for() {
+    let (world, limiter, key) = limited("never-charged").await;
+    leave(&limiter, Class::AuthedRead, &key, 0.0);
+    let path = format!("/guilds/{}/auto-moderation/rules", world.guild);
+    let reply = world.call("GET", &path, Value::Null).await;
+    assert_eq!(reply.status.as_u16(), 429, "{}", reply.body);
 }

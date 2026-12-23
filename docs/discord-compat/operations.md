@@ -278,7 +278,8 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Bulk deletions in the audit log** are shown as MESSAGE_DELETE (72) with a count, one entry for each author, and not as MESSAGE_BULK_DELETE (73).
 - **Cleared reactions** are in no log, on Discord as here. The bot's own log has to say who asked for it.
 - **GUILD_AUDIT_LOG_ENTRY_CREATE** comes up to a second after the act.
-- **An entry about a channel the bot cannot see** has `0` as the channel's id.
+- **A channel the bot cannot see in the audit log.** Where an entry says in which channel a message was, or where somebody was moved to, it says `0`.
+  An entry about the channel itself carries the channel's number, without its name or fields.
 - **Voice regions.** There is one, the server itself.
 
 ## What "not planned" means
