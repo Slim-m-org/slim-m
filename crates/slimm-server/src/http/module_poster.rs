@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
+use super::error::ApiError;
 use super::messages::validate_content;
 use super::module_hooks::{Draft, HookPoint, Intercepted, guard_module_post};
 use super::module_host::hides_text;
@@ -17,7 +18,7 @@ use super::module_output_fit::fit;
 use crate::hidden_chars::strip_reading_rewrites;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::module_runtime::{MessagePoster, PostRefused};
+use crate::module_runtime::{HOOK_QUEUE_WAIT, MessagePoster, PostRefused};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{InstalledModule, ModuleStamp, NewMessage};
@@ -106,7 +107,11 @@ impl ChannelPoster {
         deadline: Option<Instant>,
     ) -> Result<MessageId, PostRefused> {
         let state = &self.state;
-        let checks = self.check(named, content);
+        // Half of what the run has left, so a module told that it is busy still has time to act on it.
+        let wait = deadline.map_or(HOOK_QUEUE_WAIT, |at| {
+            (at.saturating_duration_since(Instant::now()) / 2).min(HOOK_QUEUE_WAIT)
+        });
+        let checks = self.check(named, content, wait);
         let checked = match deadline {
             Some(at) => tokio::time::timeout_at(at.into(), checks)
                 .await
@@ -156,7 +161,12 @@ impl ChannelPoster {
 
     /// The same checks a first-party send makes, evaluated for the invoking
     /// user, so a module can post exactly where that user could.
-    async fn check(&self, named: Option<&str>, content: &str) -> Result<Checked, PostRefused> {
+    async fn check(
+        &self,
+        named: Option<&str>,
+        content: &str,
+        wait: Duration,
+    ) -> Result<Checked, PostRefused> {
         let state = &self.state;
         let channel_id = self.channel;
         if let Some(named) = named {
@@ -198,10 +208,15 @@ impl ChannelPoster {
                 carries_more: false,
                 own_module: Some(&self.module_id),
             },
-            !self.background,
+            (!self.background, wait),
         )
         .await
-        .map_err(|_| PostRefused("a hook on this server refused that message"))?;
+        .map_err(|err| match err {
+            ApiError::RateLimited { .. } => {
+                PostRefused("the module host is busy; try again in a moment")
+            }
+            _ => PostRefused("a hook on this server refused that message"),
+        })?;
         // The hooks may have taken seconds, long enough to be removed or timed out in.
         self.require_may_post().await?;
         Ok(Checked {

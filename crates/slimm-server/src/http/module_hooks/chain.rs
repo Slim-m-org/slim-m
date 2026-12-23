@@ -2,6 +2,8 @@
 //! The interceptor chain on a message before it is stored: reject, then
 //! annotate, then rewrite, each phase ordered by the admin's priority.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value, json};
 
 use super::registry::{Entry, Snapshot};
@@ -15,7 +17,7 @@ use crate::ids::{ChannelId, MessageId, UserId};
 use crate::module_runtime::INTERCEPTOR_CONTRACT;
 use crate::store::HookDecl;
 
-const COMMAND: &str = "@intercept";
+pub(super) const COMMAND: &str = "@intercept";
 const MAX_NOTE_KEYS: usize = 8;
 const MAX_NOTE_KEY_CHARS: usize = 32;
 const MAX_NOTE_VALUE_CHARS: usize = 256;
@@ -87,12 +89,17 @@ pub(super) enum Target {
     Field { max_chars: usize },
 }
 
+/// One text the chain is asked about besides the content, and the characters a rewrite may have.
+pub(super) type Question = (String, usize);
+
 /// One message on its way through the chain, its runs charged to `round`.
 pub(super) struct Pass<'a, 'r> {
-    round: &'a mut Round<'r>,
-    snapshot: &'a Snapshot,
-    draft: &'a Draft<'a>,
-    is_bot: bool,
+    pub(super) round: &'a mut Round<'r>,
+    pub(super) snapshot: &'a Snapshot,
+    pub(super) draft: &'a Draft<'a>,
+    pub(super) is_bot: bool,
+    /// The modules that already looked at all the texts left, see `rest`.
+    pub(super) finished: HashSet<&'a str>,
 }
 
 impl<'a, 'r> Pass<'a, 'r> {
@@ -108,29 +115,41 @@ impl<'a, 'r> Pass<'a, 'r> {
             snapshot,
             draft,
             is_bot,
+            finished: HashSet::new(),
         }
     }
 
+    /// Runs the chain on `original`; `rest` is what it is asked about after this.
     pub(super) async fn run(
         &mut self,
         original: &str,
         target: Target,
+        rest: &[Question],
     ) -> Result<Intercepted, ApiError> {
-        let draft = self.draft;
+        let (draft, snapshot) = (self.draft, self.snapshot);
+        let together = self.look_at_the_rest(original, rest);
         let mut out = Intercepted::default();
         let mut text = original.to_owned();
         let phases = PHASES
             .iter()
             .filter(|phase| matches!(target, Target::Content { .. }) || **phase != "annotate");
         for &phase in phases {
-            let stage = self
-                .snapshot
+            let stage = snapshot
                 .interceptors
                 .iter()
                 .filter(|e| applies(e, draft) && e.decl.phase == phase);
             for entry in stage {
+                let module = entry.module.id.as_str();
+                if self.finished.contains(module) {
+                    if let Some(texts) = together.asked_of(module)
+                        && phase != "annotate"
+                    {
+                        self.check_together(entry, texts).await?;
+                    }
+                    continue;
+                }
                 let sent = input((draft, self.is_bot), &entry.decl, &text, &out.annotations);
-                let verdict = self.round.run(entry, (COMMAND, &sent)).await;
+                let verdict = self.round.run(entry, (COMMAND, &sent)).await?;
                 match verdict_step(verdict, phase, target) {
                     Ok(Step::Allow) => {}
                     Ok(Step::Reject(reason)) => return Err(rejection(entry, &reason)),
@@ -141,19 +160,24 @@ impl<'a, 'r> Pass<'a, 'r> {
                         text = new;
                         out.content = Some(text.clone());
                     }
-                    Err(why) => {
-                        tracing::info!(module = %entry.module.id, hook = draft.point.name(), %why, "interceptor failed");
-                        if entry.fail_closed {
-                            return Err(ApiError::ForbiddenDetail(format!(
-                                "{} could not check this message, so it was not sent",
-                                entry.module.name
-                            )));
-                        }
-                    }
+                    Err(why) => self.unchecked(entry, &why)?,
                 }
             }
         }
         Ok(out)
+    }
+
+    /// Goes on without `entry`'s answer, or refuses the message when its admin asked for that.
+    pub(super) fn unchecked(&self, entry: &Entry, why: &str) -> Result<(), ApiError> {
+        let hook = self.draft.point.name();
+        tracing::info!(module = %entry.module.id, hook, %why, "interceptor failed");
+        if entry.fail_closed {
+            return Err(ApiError::ForbiddenDetail(format!(
+                "{} could not check this message, so it was not sent",
+                entry.module.name
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -169,7 +193,7 @@ pub(super) fn hooked<'s>(
 }
 
 /// Whether `entry` runs for `draft`: it hooks this point, and the message is not its own module's.
-fn applies(entry: &Entry, draft: &Draft<'_>) -> bool {
+pub(super) fn applies(entry: &Entry, draft: &Draft<'_>) -> bool {
     entry.decl.hook == draft.point.name() && draft.own_module != Some(entry.module.id.as_str())
 }
 
@@ -180,7 +204,7 @@ fn reads_bot(entries: &[Entry], point: HookPoint) -> bool {
         .any(|e| e.decl.hook == point.name() && e.decl.reads.iter().any(|r| r == "is_bot"))
 }
 
-fn rejection(entry: &Entry, reason: &str) -> ApiError {
+pub(super) fn rejection(entry: &Entry, reason: &str) -> ApiError {
     ApiError::ForbiddenDetail(format!(
         "{} blocked this message: {reason}",
         entry.module.name
@@ -188,7 +212,7 @@ fn rejection(entry: &Entry, reason: &str) -> ApiError {
 }
 
 /// What one module's reply asks the chain to do.
-enum Step {
+pub(super) enum Step {
     Allow,
     Reject(String),
     Notes(Map<String, Value>),
@@ -210,7 +234,7 @@ fn verdict_step(verdict: Verdict, phase: &str, target: Target) -> Result<Step, S
     }
 }
 
-fn reject_step(reply: &Value) -> Result<Step, String> {
+pub(super) fn reject_step(reply: &Value) -> Result<Step, String> {
     match reply.get("action").and_then(Value::as_str) {
         Some("allow") => Ok(Step::Allow),
         Some("reject") => {
@@ -265,7 +289,7 @@ fn rewrite_step(reply: &Value, target: Target) -> Result<Step, String> {
 }
 
 /// What the module is sent: only the fields its manifest declared.
-fn input(
+pub(super) fn input(
     (draft, is_bot): (&Draft<'_>, bool),
     decl: &HookDecl,
     text: &str,

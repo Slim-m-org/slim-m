@@ -44,13 +44,14 @@ async fn post(w: &World, token: &str, uri: &str, body: Value) -> (u16, Duration)
     (response.status().as_u16(), started.elapsed())
 }
 
-/// Posts what `body` makes to `uri` every `gap`, not waiting for the last one; the times of those stored.
+/// Posts what `body` makes to `uri` every `gap`, not waiting for the last one; the times of those stored,
+/// and how many were told to slow down.
 async fn every(
     w: Arc<World>,
     (token, uri): (String, String),
     gap: Duration,
     body: fn(usize) -> Value,
-) -> Vec<Duration> {
+) -> (Vec<Duration>, usize) {
     let mut ticks = tokio::time::interval(gap);
     let started = Instant::now();
     let mut sent = Vec::new();
@@ -61,14 +62,15 @@ async fn every(
             async move { post(&w, &token, &uri, body).await },
         ));
     }
-    let mut times = Vec::new();
+    let (mut times, mut slowed) = (Vec::new(), 0);
     for send in sent {
         let (status, took) = send.await.unwrap();
         if status == 200 {
             times.push(took);
         }
+        slowed += usize::from(status == 429);
     }
-    times
+    (times, slowed)
 }
 
 fn id() -> String {
@@ -198,17 +200,19 @@ async fn scenario(label: &str, lock_for: Option<Duration>) {
         tokio::time::sleep(length).await;
         sqlx::query("ROLLBACK").execute(&mut holder).await.unwrap();
     };
-    let (mut chats, polls, embeds, ()) = tokio::join!(chats, polls, embeds, lock);
+    let ((mut chats, slowed), polls, embeds, ()) = tokio::join!(chats, polls, embeds, lock);
     chats.sort();
     let at = |percent: usize| chats[(chats.len() - 1) * percent / 100];
     println!(
-        "{label}: chat {} sent, p50 {:.1?}, p95 {:.1?}, max {:.1?}; {} polls, {} embeds",
+        "{label}: chat {} sent, p50 {:.1?}, p95 {:.1?}, max {:.1?}; {} polls, {} embeds; told to slow down: {slowed}, {}, {}",
         chats.len(),
         at(50),
         at(95),
         at(100),
-        polls.len(),
-        embeds.len()
+        polls.0.len(),
+        embeds.0.len(),
+        polls.1,
+        embeds.1
     );
     for (name, channel) in ["chat", "polls", "bots"].iter().zip(&channels) {
         let (unread, masked) = texts_in(&w, *channel).await;

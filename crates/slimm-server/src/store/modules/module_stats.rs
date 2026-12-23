@@ -36,7 +36,7 @@ pub struct ModuleRunStat {
 }
 
 /// When one run happened, how long it took and how much fuel it burned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RunTiming {
     pub at: i64,
     pub duration_ms: i64,
@@ -74,7 +74,9 @@ impl Store {
         timing: impl Into<RunTiming>,
     ) -> anyhow::Result<()> {
         let mut conn = self.pool.acquire().await?;
-        record_run_in(&mut conn, (module_id, command), result, timing.into()).await
+        let mut run = RunTally::default();
+        run.add(result, timing.into());
+        record_runs_in(&mut conn, (module_id, command), &run).await
     }
 
     /// Every module's recorded commands, grouped by module id.
@@ -169,43 +171,68 @@ impl Store {
     }
 }
 
-/// [`Store::record_module_run`] on a connection the caller holds.
-pub(super) async fn record_run_in(
+/// Runs of one command added up in the order they ended, so many cost one write.
+#[derive(Debug, Default)]
+pub(super) struct RunTally {
+    runs: i64,
+    failures: i64,
+    last: RunTiming,
+    ok_at: Option<i64>,
+    /// The first failure after the last success among these runs.
+    failing_since: Option<i64>,
+    error: Option<(String, i64)>,
+    max_duration_ms: i64,
+    max_fuel: i64,
+}
+
+impl RunTally {
+    pub(super) fn add(&mut self, result: &RunResult, timing: RunTiming) {
+        let at = timing.at;
+        self.runs += 1;
+        self.last = timing;
+        self.max_duration_ms = self.max_duration_ms.max(timing.duration_ms);
+        self.max_fuel = self.max_fuel.max(timing.fuel_used.unwrap_or(0));
+        match result {
+            RunResult::Ok => {
+                self.ok_at = Some(at);
+                self.failing_since = None;
+            }
+            RunResult::Failed(text) => {
+                self.failures += 1;
+                self.failing_since.get_or_insert(at);
+                self.error = Some((text.chars().take(MAX_ERROR_CHARS).collect(), at));
+            }
+        }
+    }
+}
+
+/// Records `tally`, runs of one command of a module, on a connection the caller holds.
+pub(super) async fn record_runs_in(
     conn: &mut sqlx::SqliteConnection,
     (module_id, command): (&str, &str),
-    result: &RunResult,
-    timing: RunTiming,
+    tally: &RunTally,
 ) -> anyhow::Result<()> {
     let RunTiming {
         at,
         duration_ms,
         fuel_used,
-    } = timing;
-    let max_fuel = fuel_used.unwrap_or(0);
-    let (failed, error) = match result {
-        RunResult::Ok => (0_i64, None),
-        RunResult::Failed(text) => (
-            1,
-            Some(text.chars().take(MAX_ERROR_CHARS).collect::<String>()),
-        ),
-    };
-    let ok_at = (failed == 0).then_some(at);
-    let error_at = (failed == 1).then_some(at);
-    let failing_since = (failed == 1).then_some(at);
+    } = tally.last;
+    let (error, error_at) = tally.error.as_ref().map(|(e, at)| (e, at)).unzip();
     sqlx::query!(
         "INSERT INTO module_run_stats
                  (module_id, command, run_count, failure_count, last_run_at, last_ok_at,
                   failing_since, last_error, last_error_at, last_duration_ms, max_duration_ms,
                   last_fuel_used, max_fuel_used)
-             VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (module_id, command) DO UPDATE SET
-                 run_count = run_count + 1,
+                 run_count = run_count + excluded.run_count,
                  failure_count = failure_count + excluded.failure_count,
                  last_run_at = excluded.last_run_at,
                  last_ok_at = COALESCE(excluded.last_ok_at, last_ok_at),
-                 failing_since = CASE WHEN excluded.failure_count = 0 THEN NULL
-                                      ELSE COALESCE(failing_since, excluded.failing_since) END,
-                 last_error = CASE WHEN excluded.failure_count = 0 THEN last_error ELSE excluded.last_error END,
+                 failing_since = CASE WHEN excluded.last_ok_at IS NULL
+                                      THEN COALESCE(failing_since, excluded.failing_since)
+                                      ELSE excluded.failing_since END,
+                 last_error = COALESCE(excluded.last_error, last_error),
                  last_error_at = COALESCE(excluded.last_error_at, last_error_at),
                  last_duration_ms = excluded.last_duration_ms,
                  max_duration_ms = MAX(max_duration_ms, excluded.max_duration_ms),
@@ -213,16 +240,17 @@ pub(super) async fn record_run_in(
                  max_fuel_used = MAX(max_fuel_used, excluded.max_fuel_used)",
         module_id,
         command,
-        failed,
+        tally.runs,
+        tally.failures,
         at,
-        ok_at,
-        failing_since,
+        tally.ok_at,
+        tally.failing_since,
         error,
         error_at,
         duration_ms,
-        duration_ms,
+        tally.max_duration_ms,
         fuel_used,
-        max_fuel
+        tally.max_fuel
     )
     .execute(conn)
     .await?;

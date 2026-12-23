@@ -87,6 +87,18 @@ pub fn when_sent_after(fills: u32, needle: &str, hit: &Value, miss: &Value) -> V
     working_filter(if fills == 0 { "" } else { &work }, needle, hit, miss)
 }
 
+/// [`when_sent`] after `fills` rounds of filling 64 KiB for every byte of its input, the way a
+/// module that reads its text slowly spends its fuel.
+pub fn when_sent_per_byte(fills: u32, needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
+    let work = format!(
+        "(loop $l
+            (memory.fill (i32.const 65536) (i32.const 0) (i32.const 65536))
+            (local.set $t (i32.add (local.get $t) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $t) (i32.mul (local.get $len) (i32.const {fills})))))"
+    );
+    working_filter(&work, needle, hit, miss)
+}
+
 /// [`when_sent`] after `turns` of a bare loop, the way a module that computes spends its fuel.
 pub fn when_sent_turning(turns: u32, needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
     let work = format!(
@@ -104,7 +116,7 @@ fn working_filter(work: &str, needle: &str, hit: &Value, miss: &Value) -> Vec<u8
     let text = format!(
         r#"(module
             (memory (export "memory") 2)
-            (func $work (local $t i32) {work})
+            (func $work (param $len i32) (local $t i32) {work})
             (data (i32.const 1024) "{hit_data}")
             (data (i32.const 3072) "{miss_data}")
             (data (i32.const 5120) "{needle_data}")
@@ -127,7 +139,7 @@ fn working_filter(work: &str, needle: &str, hit: &Value, miss: &Value) -> Vec<u8
                         (br $outer)))
                 (i32.const 0))
             (func (export "run") (param $in_ptr i32) (param $in_len i32) (result i64)
-                (call $work)
+                (call $work (local.get $in_len))
                 (if (result i64) (call $found (local.get $in_ptr) (local.get $in_len))
                     (then (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {hit_len})))
                     (else (i64.or (i64.shl (i64.const 3072) (i64.const 32)) (i64.const {miss_len}))))))"#,

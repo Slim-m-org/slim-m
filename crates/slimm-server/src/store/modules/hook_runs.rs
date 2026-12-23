@@ -2,12 +2,14 @@
 //! Recording how the hook runs of finished messages went, many in one write:
 //! each hook's run stats, and the failure streak its outcome counts toward.
 
+use std::collections::BTreeMap;
+
 use super::super::Store;
-use super::module_health::{background_failure_in, background_ok_in};
-use super::module_stats::{RunResult, RunTiming, record_run_in};
+use super::module_health::{background_failures_in, background_ok_in};
+use super::module_stats::{RunResult, RunTally, RunTiming, record_runs_in};
 
 /// Which failure streak of its module a hook run moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum HookStreak {
     /// None: the machine, not the module, decided how it ended.
     Neither,
@@ -27,39 +29,94 @@ pub struct HookRunRecord<'a> {
     pub streak: HookStreak,
 }
 
-impl Store {
-    /// Records `runs` in order in one transaction and returns the failure streak after each, 0 when
-    /// it succeeded or moved none. A run whose module is gone is skipped.
-    pub async fn record_hook_runs(&self, runs: &[HookRunRecord<'_>]) -> anyhow::Result<Vec<i64>> {
-        let mut tx = self.begin_write().await?;
-        let mut streaks = Vec::with_capacity(runs.len());
-        for run in runs {
-            streaks.push(match record_in(&mut tx, run).await {
-                Ok(streak) => streak,
-                Err(err) => {
-                    tracing::warn!(%err, module = %run.module_id, "could not record a hook run");
-                    0
-                }
-            });
+/// One module's runs of a batch that move the same streak, reduced to what they do to it.
+#[derive(Default)]
+struct StreakTally {
+    /// Failures before the first success, which carry on the streak from before.
+    carried: i64,
+    succeeded: bool,
+    /// Failures since the last success.
+    since: i64,
+    /// The longest streak that began after a success.
+    longest: i64,
+}
+
+impl StreakTally {
+    fn add(&mut self, failed: bool) {
+        match (failed, self.succeeded) {
+            (false, _) => (self.succeeded, self.since) = (true, 0),
+            (true, false) => self.carried += 1,
+            (true, true) => {
+                self.since += 1;
+                self.longest = self.longest.max(self.since);
+            }
         }
-        tx.commit().await?;
-        Ok(streaks)
     }
 }
 
-async fn record_in(
+impl Store {
+    /// Records `runs`, in the order they ended, in one transaction and one write for each hook and
+    /// each streak, however many runs there are. Returns the longest failure streak each module
+    /// reached meanwhile; a streak nobody moved is left out, and so is a module that is gone.
+    pub async fn record_hook_runs<'a>(
+        &self,
+        runs: &[HookRunRecord<'a>],
+    ) -> anyhow::Result<Vec<((&'a str, HookStreak), i64)>> {
+        let mut stats: BTreeMap<(&str, &str), RunTally> = BTreeMap::new();
+        let mut streaks: BTreeMap<(&'a str, HookStreak), StreakTally> = BTreeMap::new();
+        for run in runs {
+            let hook = stats.entry((run.module_id, run.stats_key)).or_default();
+            hook.add(&run.result, run.timing);
+            if run.streak != HookStreak::Neither {
+                let streak = streaks.entry((run.module_id, run.streak)).or_default();
+                streak.add(matches!(run.result, RunResult::Failed(_)));
+            }
+        }
+        let mut tx = self.begin_write().await?;
+        for (hook, tally) in &stats {
+            if let Err(err) = record_runs_in(&mut tx, *hook, tally).await {
+                tracing::warn!(%err, module = %hook.0, "could not record a hook's runs");
+            }
+        }
+        let mut reached = Vec::with_capacity(streaks.len());
+        for (whose, tally) in streaks {
+            match record_streak_in(&mut tx, whose, &tally).await {
+                Ok(longest) => reached.push((whose, longest)),
+                Err(err) => {
+                    tracing::warn!(%err, module = %whose.0, "could not count a hook's failures");
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(reached)
+    }
+}
+
+async fn record_streak_in(
     conn: &mut sqlx::SqliteConnection,
-    run: &HookRunRecord<'_>,
+    (id, kind): (&str, HookStreak),
+    tally: &StreakTally,
 ) -> anyhow::Result<i64> {
-    let id = run.module_id;
-    record_run_in(conn, (id, run.stats_key), &run.result, run.timing).await?;
-    let failed = matches!(run.result, RunResult::Failed(_));
-    match (run.streak, failed) {
-        (HookStreak::Neither, _) => Ok(0),
-        (HookStreak::Breaker, true) => background_failure_in(conn, id).await,
-        (HookStreak::KeptOn, true) => hook_failure_in(conn, id).await,
-        (HookStreak::Breaker, false) => background_ok_in(conn, id).await.map(|()| 0),
-        (HookStreak::KeptOn, false) => hook_ok_in(conn, id).await.map(|()| 0),
+    let carried = failures_in(conn, (id, kind), tally.carried).await?;
+    if tally.succeeded {
+        match kind {
+            HookStreak::KeptOn => hook_ok_in(conn, id).await?,
+            _ => background_ok_in(conn, id).await?,
+        }
+        failures_in(conn, (id, kind), tally.since).await?;
+    }
+    Ok(carried.max(tally.longest))
+}
+
+async fn failures_in(
+    conn: &mut sqlx::SqliteConnection,
+    (id, kind): (&str, HookStreak),
+    count: i64,
+) -> anyhow::Result<i64> {
+    match (count, kind) {
+        (0, _) => Ok(0),
+        (_, HookStreak::KeptOn) => hook_failures_in(conn, id, count).await,
+        _ => background_failures_in(conn, id, count).await,
     }
 }
 
@@ -74,18 +131,46 @@ async fn hook_ok_in(conn: &mut sqlx::SqliteConnection, module_id: &str) -> anyho
     Ok(())
 }
 
-/// A fail-closed hook run failed; returns its streak, which never counts toward turning the module off.
-async fn hook_failure_in(
+/// `count` runs of fail-closed hooks failed; returns its streak, which never counts toward turning the module off.
+async fn hook_failures_in(
     conn: &mut sqlx::SqliteConnection,
     module_id: &str,
+    count: i64,
 ) -> anyhow::Result<i64> {
     let streak = sqlx::query_scalar!(
-        r#"INSERT INTO module_health (module_id, hook_failures) VALUES (?, 1)
-               ON CONFLICT (module_id) DO UPDATE SET hook_failures = hook_failures + 1
+        r#"INSERT INTO module_health (module_id, hook_failures) VALUES (?, ?)
+               ON CONFLICT (module_id) DO UPDATE
+                   SET hook_failures = hook_failures + excluded.hook_failures
                RETURNING hook_failures AS "streak!: i64""#,
-        module_id
+        module_id,
+        count
     )
     .fetch_one(conn)
     .await?;
     Ok(streak)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tally(runs: &str) -> (i64, bool, i64, i64) {
+        let mut tally = StreakTally::default();
+        runs.chars().for_each(|run| tally.add(run == 'x'));
+        let StreakTally {
+            carried,
+            succeeded,
+            since,
+            longest,
+        } = tally;
+        (carried, succeeded, since, longest)
+    }
+
+    #[test]
+    fn a_batch_of_runs_moves_a_streak_as_one_run_after_another_would() {
+        assert_eq!(tally("xxx"), (3, false, 0, 0));
+        assert_eq!(tally("..."), (0, true, 0, 0));
+        assert_eq!(tally("xx.x"), (2, true, 1, 1));
+        assert_eq!(tally("x.xxxxx.xx"), (1, true, 2, 5));
+    }
 }

@@ -11,7 +11,7 @@ use super::short;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::ids::{ChannelId, UserId};
-use crate::module_runtime::PERMISSION_HOOK_CONTRACT;
+use crate::module_runtime::{HOOK_QUEUE_WAIT, PERMISSION_HOOK_CONTRACT};
 
 const COMMAND: &str = "@allow";
 
@@ -46,7 +46,7 @@ pub(crate) async fn check_permission(
         return Ok(());
     };
     let runs = hooked(&snapshot, action).map(|e| (e.module.id.as_str(), 1));
-    let mut round = Round::open(state, member, runs);
+    let mut round = Round::open(state, (member, HOOK_QUEUE_WAIT), runs).await?;
     ask(&mut round, &snapshot, member, (action, channel)).await
 }
 
@@ -70,7 +70,7 @@ pub(super) async fn ask(
     };
     for entry in hooked(snapshot, action) {
         let sent = input(action, channel, joined, &entry.decl.reads);
-        let verdict = round.run(entry, (COMMAND, &sent)).await;
+        let verdict = round.run(entry, (COMMAND, &sent)).await?;
         match denial(verdict) {
             Ok(None) => {}
             Ok(Some(reason)) => {

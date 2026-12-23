@@ -26,6 +26,8 @@ pub(super) struct Budget {
     /// The fuel each module has left; one module's use never takes another's.
     fuel: HashMap<String, u64>,
     wall: Duration,
+    /// Whether the message needs more runs than the wall clock limit grows with.
+    wall_capped: bool,
     started: Instant,
 }
 
@@ -40,12 +42,13 @@ impl Budget {
         let all = each.values().fold(0u64, |sum, n| sum.saturating_add(*n));
         let further = u32::try_from(all.saturating_sub(1)).unwrap_or(u32::MAX);
         let fuel = |runs: u64| HOOK_FUEL * runs.clamp(1, MAX_FULL_RUNS);
+        let wall = WALL_PER_FURTHER_RUN
+            .saturating_mul(further)
+            .saturating_add(WALL);
         Self {
             fuel: each.into_iter().map(|(m, runs)| (m, fuel(runs))).collect(),
-            wall: WALL_PER_FURTHER_RUN
-                .saturating_mul(further)
-                .saturating_add(WALL)
-                .min(MAX_WALL),
+            wall: wall.min(MAX_WALL),
+            wall_capped: wall > MAX_WALL,
             started: Instant::now(),
         }
     }
@@ -59,6 +62,21 @@ impl Budget {
             Duration::ZERO => Err(OUT_OF_WALL),
             left => Ok(left),
         }
+    }
+
+    /// Whether `module`, with `runs` to make on each text, has to look at all remaining texts at
+    /// once now, so that it still can. Never so for a message whose every run fits in the budget.
+    pub(super) fn nearly_spent(&self, module: &str, runs: usize) -> bool {
+        let two_texts = HOOK_FUEL.saturating_mul(2).saturating_mul(runs as u64);
+        let fuel = self.fuel.get(module).copied().unwrap_or(0);
+        let left = self.wall.saturating_sub(self.started.elapsed());
+        fuel < two_texts || (self.wall_capped && left < WALL)
+    }
+
+    /// Whether `limit` was reached because the message holds so much, and not because the machine
+    /// was slow: fuel always is, since a message of up to [`MAX_FULL_RUNS`] runs has enough for each.
+    pub(super) fn is_the_messages_doing(&self, limit: &str) -> bool {
+        limit == OUT_OF_FUEL || self.wall_capped
     }
 
     /// Takes the fuel a run of `module` burned off that module's share.
@@ -97,5 +115,36 @@ mod tests {
         assert!(budget.left("b").is_ok(), "another module's share is whole");
         budget.wall = Duration::ZERO;
         assert_eq!(budget.left("b"), Err(OUT_OF_WALL));
+    }
+
+    #[test]
+    fn a_message_that_fits_never_has_its_last_texts_looked_at_together() {
+        for texts in 1..=9 {
+            let mut budget = Budget::for_runs([("a", 1), ("a", texts), ("a", texts)]);
+            budget.charge("a", HOOK_FUEL);
+            for _ in 1..texts {
+                assert!(!budget.nearly_spent("a", 2), "{texts} texts");
+                budget.charge("a", 2 * HOOK_FUEL);
+            }
+            assert!(budget.left("a").is_ok());
+        }
+    }
+
+    #[test]
+    fn a_message_past_the_caps_looks_at_the_rest_while_it_still_can() {
+        let mut budget = Budget::for_runs([("a", 40)]);
+        budget.charge("a", 18 * HOOK_FUEL);
+        assert!(!budget.nearly_spent("a", 1));
+        budget.charge("a", 1);
+        assert!(budget.nearly_spent("a", 1));
+
+        let mut slow = Budget::for_runs([("a", 40)]);
+        slow.wall = WALL;
+        assert!(slow.nearly_spent("a", 1));
+        assert!(slow.is_the_messages_doing(OUT_OF_WALL));
+        let mut short = Budget::for_runs([("a", 9)]);
+        short.wall = WALL;
+        assert!(!short.nearly_spent("a", 1));
+        assert!(!short.is_the_messages_doing(OUT_OF_WALL));
     }
 }

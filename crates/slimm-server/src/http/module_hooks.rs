@@ -16,6 +16,7 @@ mod ledger;
 mod module_hooks_admin;
 mod permission;
 mod registry;
+mod rest;
 mod round;
 
 pub(crate) use chain::{Draft, HookPoint, Intercepted};

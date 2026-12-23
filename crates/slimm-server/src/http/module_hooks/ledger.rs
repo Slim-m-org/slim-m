@@ -36,12 +36,19 @@ pub(super) struct Report {
 }
 
 impl Report {
-    fn record(&self) -> HookRunRecord<'_> {
-        let streak = match (self.ended, self.fail_closed) {
+    fn streak(&self) -> HookStreak {
+        match (self.ended, self.fail_closed) {
             (Ended::Stalled(_) | Ended::Skipped(_), _) => HookStreak::Neither,
             (_, true) => HookStreak::KeptOn,
             (_, false) => HookStreak::Breaker,
-        };
+        }
+    }
+
+    fn counts_toward(&self, module: &str, streak: HookStreak) -> bool {
+        self.module.id == module && self.streak() == streak
+    }
+
+    fn record(&self) -> HookRunRecord<'_> {
         let result = match self.ended {
             Ended::Ok => RunResult::Ok,
             Ended::Failed(why) | Ended::Stalled(why) | Ended::Skipped(why) => {
@@ -53,7 +60,7 @@ impl Report {
             stats_key: &self.stats_key,
             result,
             timing: self.timing,
-            streak,
+            streak: self.streak(),
         }
     }
 }
@@ -99,14 +106,18 @@ impl Ledger {
                 return;
             }
         };
-        for (report, streak) in batch.iter().zip(streaks) {
-            let Ended::Failed(why) = report.ended else {
+        for ((module, kind), streak) in streaks {
+            let last = batch.iter().rev().find_map(|report| match report.ended {
+                Ended::Failed(why) if report.counts_toward(module, kind) => Some((report, why)),
+                _ => None,
+            });
+            let Some((report, why)) = last else {
                 continue;
             };
             if report.fail_closed {
                 keep_on(state, &report.module, streak).await;
             } else if let Err(err) = trip(state, &report.module, streak, why).await {
-                tracing::warn!(%err, module = %report.module.id, "could not turn a failing module off");
+                tracing::warn!(%err, module, "could not turn a failing module off");
             }
         }
     }

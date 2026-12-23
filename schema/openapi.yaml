@@ -16623,6 +16623,8 @@ components:
         `Retry-After` header (whole seconds, at least 1) computed from the
         class's own refill rate: the time until the caller's bucket holds one
         more token. The same number is in the body's `retry_after_seconds`.
+        Also answered to a member whose earlier actions a module is still
+        checking, once the next one has waited for them.
       headers:
         Retry-After:
           description: Seconds to wait before retrying.

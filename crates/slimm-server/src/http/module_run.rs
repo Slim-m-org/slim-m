@@ -311,7 +311,7 @@ fn lane_for(request: &RunRequest<'_>) -> RunLane {
         RunKind::Command | RunKind::Room => RunLane::MemberOf(request.caller),
         RunKind::Background => RunLane::Background,
         RunKind::Slot => RunLane::Slot,
-        RunKind::Hook => RunLane::HookOf(request.caller),
+        RunKind::Hook => RunLane::Hook,
     }
 }
 
@@ -359,7 +359,7 @@ mod tests {
         assert_eq!(lane(RunKind::Command, member), RunLane::MemberOf(member));
         assert_eq!(lane(RunKind::Background, member), RunLane::Background);
         assert_eq!(lane(RunKind::Slot, member), RunLane::Slot);
-        assert_eq!(lane(RunKind::Hook, member), RunLane::HookOf(member));
+        assert_eq!(lane(RunKind::Hook, member), RunLane::Hook);
         assert_eq!(lane(RunKind::Room, member), RunLane::MemberOf(member));
     }
 }

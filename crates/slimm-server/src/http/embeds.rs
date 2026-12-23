@@ -174,7 +174,7 @@ impl From<EphemeralEmbed> for EmbedDto {
 }
 
 /// Every piece of text in `embeds` a reader sees, for the interceptor chain to read and rewrite:
-/// all the titles first, since they stand out most and a message's budget may not reach the end.
+/// all the titles first, since they stand out most.
 pub(crate) fn text_fields(embeds: &mut [NewEmbed]) -> Vec<Field<'_>> {
     let mut fields = Vec::new();
     let mut rest = Vec::new();
