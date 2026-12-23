@@ -223,6 +223,11 @@ void main() {
       'changed a soundboard clip: name, emoji',
     ),
     (_change('soundboard.delete', target: 'c1'), 'removed a soundboard clip'),
+    (
+      _change('emoji.rename', target: 'e1', detail: {'name': 'fiesta'}),
+      'renamed an emoji to :fiesta:',
+    ),
+    (_change('emoji.rename', target: 'e1'), 'renamed an emoji'),
     (_change('emoji.delete', target: 'e1'), 'deleted :party:'),
     (_change('module.install', target: 'polls'), 'installed module polls'),
     (
