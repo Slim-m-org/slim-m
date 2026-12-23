@@ -72,6 +72,37 @@ void main() {
     expect(give.options.last.type, AppCommandOptionType.unknown);
   });
 
+  test('one odd command loses its bound or is left out, never the list', () {
+    Map<String, Object?> command(String name, [Object? options]) => {
+          'id': name,
+          'bot_user_id': 'b',
+          'bot_display_name': 'Helper',
+          'kind': 'chat',
+          'name': name,
+          'options': options,
+        };
+    Map<String, Object?> amount(Object? min, [Object? longest]) => {
+          'type': 4,
+          'name': 'amount',
+          'min_value': min,
+          'max_length': longest,
+        };
+    final commands = AppCommand.listFromJson([
+      command('text', [amount('2', '5')]),
+      command('words', [amount('two', {})]),
+      command('odd', 'not a list'),
+      {'kind': 'chat'},
+      'not a command',
+      command('last', [amount(1.5, 5.0)]),
+    ]);
+    expect(commands.map((c) => c.name), ['text', 'words', 'last']);
+    final bounds = [
+      for (final c in commands)
+        (c.options.single.minValue, c.options.single.maxLength),
+    ];
+    expect(bounds, [(2, 5), (null, null), (1.5, 5)]);
+  });
+
   test('a run nests its values and names its target only when it has one',
       () async {
     final bodies = <Map<String, dynamic>>[];

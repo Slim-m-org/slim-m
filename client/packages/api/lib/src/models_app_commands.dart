@@ -3,6 +3,8 @@
 /// a client fills in field by field. See docs/discord-compat/client-commands.md.
 library;
 
+import 'logging/app_log.dart';
+
 /// Where a command is offered.
 enum AppCommandKind {
   /// Typed into the composer.
@@ -113,12 +115,20 @@ class AppCommandOption {
         channelTypes: (json['channel_types'] as List<dynamic>? ?? const [])
             .cast<int>()
             .toList(growable: false),
-        minValue: json['min_value'] as num?,
-        maxValue: json['max_value'] as num?,
-        minLength: json['min_length'] as int?,
-        maxLength: json['max_length'] as int?,
+        minValue: _bound(json['min_value']),
+        maxValue: _bound(json['max_value']),
+        minLength: _bound(json['min_length'])?.toInt(),
+        maxLength: _bound(json['max_length'])?.toInt(),
       );
 }
+
+/// A limit only helps while filling in; the bot's side checks it again. So one
+/// that is no number is dropped, and the option stays.
+num? _bound(Object? json) => switch (json) {
+      final num value when value.isFinite => value,
+      final String text => _bound(num.tryParse(text)),
+      _ => null,
+    };
 
 List<AppCommandOption> _options(Object? json) =>
     (json as List<dynamic>? ?? const [])
@@ -158,9 +168,19 @@ class AppCommand {
 
   static List<AppCommand> listFromJson(Object? json) => [
         for (final entry in json as List<dynamic>? ?? const [])
-          if (_fromJson(entry as Map<String, dynamic>) case final command?)
-            command,
+          if (_read(entry) case final command?) command,
       ];
+
+  /// Null for one that cannot be read: it must not take the others with it.
+  static AppCommand? _read(Object? entry) {
+    try {
+      return _fromJson(entry as Map<String, dynamic>);
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+          LogTag.net, 'Left out a command that cannot be read', error, stack);
+      return null;
+    }
+  }
 
   static AppCommand? _fromJson(Map<String, dynamic> json) {
     final kind = AppCommandKind.fromWire(json['kind'] as String?);
