@@ -37,10 +37,12 @@ pub struct Dialed {
 }
 
 impl Dialed {
+    /// What the server says next. The time is for all of it, because its pings never stop.
     pub async fn next(&mut self) -> Value {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
         loop {
-            let frame = tokio::time::timeout(Duration::from_secs(10), self.socket.next()).await;
-            match frame.expect("a frame within ten seconds").unwrap().unwrap() {
+            let frame = tokio::time::timeout_at(deadline, self.socket.next()).await;
+            match frame.expect("the server says something").unwrap().unwrap() {
                 Message::Text(text) => return serde_json::from_str(&text).unwrap(),
                 Message::Close(_) => return Value::Null,
                 _ => {}

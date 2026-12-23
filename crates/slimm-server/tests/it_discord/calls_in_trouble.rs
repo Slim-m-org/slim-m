@@ -112,6 +112,19 @@ async fn a_call_that_broke_is_not_set_up_again_without_the_right() {
 }
 
 #[tokio::test]
+async fn a_call_that_broke_does_not_squeeze_into_a_full_room() {
+    let (mut stage, call, _) = joined("trouble-full").await;
+    let admin = &stage.world.app.admin;
+    stage.sfu.seat(&[admin.id]);
+    let path = format!("/channels/{}", stage.lounge);
+    let full = json!({"name": "lounge", "user_limit": 1});
+    stage.world.native(&admin.token, "PATCH", &path, full).await;
+    drop(call);
+    while !stage.live.next("VOICE_STATE_UPDATE").await["channel_id"].is_null() {}
+    assert!(stage.bridge.try_recv().is_err(), "it was not set up again");
+}
+
+#[tokio::test]
 async fn a_right_that_goes_before_the_bridge_answered_ends_the_call() {
     let mut stage = Stage::start("trouble-early", SPEAKER).await;
     let lounge = stage.lounge.clone();
