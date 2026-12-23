@@ -17220,7 +17220,9 @@ components:
             and `left_group` for a group the caller posted in and is no longer
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
-            caller did not write. `on_call_elsewhere` on a 409 from
+            caller did not write. `voice_muted` on a 403 from `speakTts` and
+            `playSoundboardClip`: a moderator muted the caller in calls.
+            `on_call_elsewhere` on a 409 from
             `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
             400 and `name_taken` on a 409 from adding or renaming a soundboard
             clip.

@@ -125,6 +125,7 @@ async fn a_muted_member_is_not_heard_by_other_means() {
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {said}");
         let reason = said["error"].as_str().unwrap();
         assert!(reason.contains("muted"), "{path}: {reason}");
+        assert_eq!(said["code"], "voice_muted", "{path}: {said}");
     }
 }
 

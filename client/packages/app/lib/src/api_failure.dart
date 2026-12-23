@@ -60,6 +60,8 @@ String describeApiFailure(String whatFailed, api.ApiException e) => switch (e) {
     'Could not $whatFailed: pins are not available in direct messages.',
   api.ForbiddenException(code: api.ForbiddenException.notAuthorCode) =>
     'Could not $whatFailed: only its author can edit it.',
+  api.ForbiddenException(code: api.ForbiddenException.voiceMutedCode) =>
+    'Could not $whatFailed: a moderator muted you in calls.',
   api.ForbiddenException() =>
     'Could not $whatFailed: you are not allowed to do that.',
   api.UnauthorizedException() =>
