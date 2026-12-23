@@ -158,6 +158,8 @@ async fn a_bot_without_the_right_changes_no_channel() {
         json!({"nsfw": true}),
         json!({"position": 9}),
         json!({"permission_overwrites": []}),
+        // Left out here, so no native route is asked.
+        json!({"bitrate": 64000}),
     ] {
         asked.push(("PATCH", general.clone(), change));
     }

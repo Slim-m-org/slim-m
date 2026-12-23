@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::channel_edit::{KEEPER, at};
 use super::hidden::hide;
 use super::socket::{EVERYTHING, Live};
-use super::world::{World, number};
+use super::world::{PLAIN, World, number};
 
 /// Every event about a place up to the message `end`, as its name and the place it is about.
 async fn told(world: &World, live: &mut Live) -> Vec<(String, String)> {
@@ -107,6 +107,28 @@ async fn a_hidden_place_is_never_told_of_and_comes_whole_when_it_opens() {
     );
     world.native(admin, "DELETE", &path, Value::Null).await;
     assert_eq!(told(&world, &mut live).await, []);
+}
+
+/// Both go in one step here, as they also do for a session that is behind.
+#[tokio::test]
+async fn a_category_comes_before_its_channel_and_goes_after_it() {
+    let world = World::with("place-both", 0).await;
+    world.give_everyone(PLAIN).await;
+    let admin = &world.app.admin.token;
+    let desk = uuid::Uuid::now_v7().to_string();
+    let body = json!({"id": desk, "name": "Desk"});
+    world.native(admin, "POST", "/categories", body).await;
+    let body = json!({"name": "staff", "kind": "text", "category_id": desk});
+    let staff = world.native(admin, "POST", "/channels", body).await;
+    let staff = staff["id"].as_str().unwrap();
+    let mut live = Live::start(&world, EVERYTHING).await;
+    let both = |name: &str, order: [&str; 2]| order.map(|id| (name.to_owned(), number(id)));
+    hide(&world, staff).await;
+    let gone = both("CHANNEL_DELETE", [staff, &desk]);
+    assert_eq!(told(&world, &mut live).await, gone);
+    world.unhide(staff).await;
+    let back = both("CHANNEL_CREATE", [&desk, staff]);
+    assert_eq!(told(&world, &mut live).await, back);
 }
 
 #[tokio::test]

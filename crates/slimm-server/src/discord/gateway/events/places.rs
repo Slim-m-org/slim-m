@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Channels, categories, threads and roles.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -29,6 +30,15 @@ fn same(one: &Arc<Channel>, other: &Arc<Channel>) -> bool {
 /// Where a channel is told of: threads have events of their own.
 fn name(channel: &Channel, [plain, thread]: [&'static str; 2]) -> &'static str {
     if channel.is_thread() { thread } else { plain }
+}
+
+/// A category comes before what is in it, and a channel before its threads.
+fn rank(channel: &Channel) -> u8 {
+    match channel.kind {
+        CATEGORY => 0,
+        _ if channel.is_thread() => 2,
+        _ => 1,
+    }
 }
 
 fn deleted(gone: &Channel) -> anyhow::Result<Told> {
@@ -62,7 +72,10 @@ impl Session {
         self.translator.remember(&channels, &threads);
         let now = &self.translator.channels;
         let mut told = Vec::new();
-        for (id, gone) in &before {
+        // The other way round than they come: what is in a category goes before it.
+        let mut left: Vec<_> = before.iter().collect();
+        left.sort_by_key(|(_, channel)| Reverse(rank(channel)));
+        for (id, gone) in left {
             // One can also turn from a thread into a channel, when the one it belongs to goes.
             let still = now.get(id);
             if still.is_some_and(|still| still.is_thread() == gone.is_thread()) {
@@ -80,12 +93,6 @@ impl Session {
         let is_new = |id: &Snowflake, channel: &Channel| {
             let old = before.get(id);
             old.is_none_or(|old| old.is_thread() != channel.is_thread())
-        };
-        // A category before what is in it, and a channel before its threads.
-        let rank = |channel: &Channel| match channel.kind {
-            CATEGORY => 0,
-            _ if channel.is_thread() => 2,
-            _ => 1,
         };
         let mut all: Vec<_> = now.iter().collect();
         all.sort_by_key(|(_, channel)| rank(channel));
