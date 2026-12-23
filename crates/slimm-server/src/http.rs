@@ -144,6 +144,7 @@ pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
     hold_render_slots, set_picture_budget, set_render_deadline, try_hold_render_slots,
 };
+pub use members::hold_removal_places;
 pub(crate) use members::{AtOnce, log_what_is_left};
 pub(crate) use messages::message_layouts::PieceDto;
 pub(crate) use module_breaker::FAILURE_LIMIT;

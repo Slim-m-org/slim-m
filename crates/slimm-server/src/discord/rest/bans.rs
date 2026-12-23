@@ -278,7 +278,13 @@ pub(super) async fn remove(native: &Native, users: &[UserId], how: &Value) -> An
             .extension(at_once.clone())
             .body(Body::from(how.clone()));
         let request = request.map_err(|error| Fault::Broken(error.into()))?;
-        out.push(free.raw(request).await.is_ok());
+        match free.raw(request).await {
+            // Asked again, those who are out already are no error.
+            Err(refused) if refused.status == StatusCode::TOO_MANY_REQUESTS => {
+                return Err(refused.into());
+            }
+            done => out.push(done.is_ok()),
+        }
     }
     Ok(out)
 }

@@ -50,6 +50,7 @@ pub(super) mod members_bulk;
 pub(super) mod members_list;
 mod removed_messages;
 
+pub use removed_messages::hold_removal_places;
 pub(crate) use removed_messages::{AtOnce, log_what_is_left};
 
 const BODY_LIMIT: usize = 4 * 1024;
