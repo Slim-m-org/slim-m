@@ -106,7 +106,7 @@ class _MoveServerHeldBackState extends ConsumerState<MoveServerHeldBack>
       children: [
         if (rows.length > 1 || _busy)
           SettingsActionRow(
-            message: 'Or give each role by itself below.',
+            message: 'All at once, or one by one below.',
             action: AppButton(
               label: 'Give back to all',
               size: AppButtonSize.sm,

@@ -230,7 +230,10 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
             key: Key('member-picker-row-${member.id}'),
             highlighted: index == _highlighted,
             touch: touch,
-            semanticLabel: member.displayName,
+            semanticLabel: [
+              member.displayName,
+              if (_atDiscord(member) case final it?) '${it.label} ${it.value}',
+            ].join(', '),
             onTap: () => _choose(member),
             child: PalettePersonBody(
               member: member,
