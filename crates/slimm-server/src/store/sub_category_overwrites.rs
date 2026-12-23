@@ -3,7 +3,8 @@
 //! carries a copy of its parent's overwrites, and its synced channels of those.
 
 use super::Store;
-use super::category_overwrites::copy_category_overwrites;
+use super::category_overwrites::{category_rows, copy_category_overwrites};
+use super::permissions::ChannelOverwrite;
 use crate::ids::{ChannelCategoryId, ChannelId};
 
 /// Replaces `child`'s category overwrites with `parent`'s, leaving its synced flag alone.
@@ -112,7 +113,7 @@ impl Store {
     pub async fn sync_category_permissions(
         &self,
         category: ChannelCategoryId,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<Option<(Vec<ChannelOverwrite>, Vec<ChannelOverwrite>)>> {
         let mut tx = self.begin_write().await?;
         let parent = sqlx::query_scalar!(
             r#"SELECT parent_id AS "parent_id: ChannelCategoryId"
@@ -123,9 +124,11 @@ impl Store {
         .await?
         .flatten();
         let Some(parent) = parent else {
-            return Ok(false);
+            return Ok(None);
         };
+        let before = category_rows(&mut tx, category).await?;
         copy_parent_overwrites(&mut tx, category, parent).await?;
+        let after = category_rows(&mut tx, category).await?;
         sqlx::query!(
             "UPDATE channel_categories SET permissions_synced = 1 WHERE id = ?",
             category
@@ -136,6 +139,6 @@ impl Store {
             copy_category_overwrites(&mut tx, channel, home).await?;
         }
         tx.commit().await?;
-        Ok(true)
+        Ok(Some((before, after)))
     }
 }

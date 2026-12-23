@@ -298,7 +298,7 @@ async fn set(
     reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
 
     let before = visible_before(&state, &[channel_id], &[target]).await?;
-    match target {
+    let was = match target {
         Target::Role(role_id) => {
             if state.store.role(role_id).await?.is_none() {
                 return Err(ApiError::NotFound("role not found"));
@@ -306,24 +306,19 @@ async fn set(
             state
                 .store
                 .set_role_overwrite(channel_id, role_id, allow, deny)
-                .await?;
+                .await?
         }
         Target::Member(user_id) => {
             require_member_target(&state, user_id).await?;
             state
                 .store
                 .set_member_overwrite(channel_id, user_id, allow, deny)
-                .await?;
+                .await?
         }
-    }
+    };
     publish_changed(&state, before);
     let mut changes = PermissionChanges::default();
-    changes.add(
-        target_type,
-        target_id,
-        Some((old_allow, old_deny)),
-        (allow, deny),
-    );
+    changes.add(target_type, target_id, was, (allow, deny));
     Ok((changes.recorded(), StatusCode::NO_CONTENT))
 }
 
@@ -372,7 +367,6 @@ async fn batch_set(
     let mut named = std::collections::HashSet::new();
     let mut entries = Vec::with_capacity(req.overwrites.len());
     let mut targets = Vec::with_capacity(req.overwrites.len());
-    let mut earlier = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
         let allow = Permissions::from_bits(item.allow);
@@ -407,7 +401,6 @@ async fn batch_set(
         reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
 
         targets.push(target);
-        earlier.push((old_allow, old_deny));
         entries.push(OverwriteBatchEntry {
             target_type,
             target_id,
@@ -417,7 +410,7 @@ async fn batch_set(
     }
 
     let before = visible_before(&state, &[channel_id], &targets).await?;
-    state
+    let was = state
         .store
         .set_channel_overwrites_batch(channel_id, &entries)
         .await?;
@@ -436,7 +429,7 @@ async fn batch_set(
         })
         .collect();
     Ok((
-        PermissionChanges::of_batch(&entries, &earlier).recorded(),
+        PermissionChanges::of_batch(&entries, &was).recorded(),
         Json(OverwritesDto {
             overwrites,
             synced: Some(false),
@@ -478,7 +471,7 @@ async fn clear(
     reach_target(&state, &ladder, ctx.user_id, target, old_deny).await?;
 
     let before = visible_before(&state, &[channel_id], &[target]).await?;
-    match target {
+    let was = match target {
         Target::Role(role_id) => {
             state
                 .store
@@ -491,13 +484,13 @@ async fn clear(
                 .delete_member_overwrite(channel_id, user_id)
                 .await?
         }
-    }
+    };
     publish_changed(&state, before);
     let mut changes = PermissionChanges::default();
     changes.add(
         target_type,
         target_id,
-        old,
+        was,
         (Permissions::NONE, Permissions::NONE),
     );
     Ok((changes.recorded(), StatusCode::NO_CONTENT))

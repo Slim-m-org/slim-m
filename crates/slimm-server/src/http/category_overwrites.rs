@@ -109,7 +109,6 @@ async fn batch_set(
     let mut named = std::collections::HashSet::new();
     let mut entries = Vec::with_capacity(req.overwrites.len());
     let mut targets = Vec::with_capacity(req.overwrites.len());
-    let mut earlier = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
         let allow = Permissions::from_bits(item.allow);
@@ -140,7 +139,6 @@ async fn batch_set(
         refuse_ungrantable(caller, granted)?;
         reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
         targets.push(target);
-        earlier.push((old_allow, old_deny));
         entries.push(OverwriteBatchEntry {
             target_type,
             target_id,
@@ -151,10 +149,10 @@ async fn batch_set(
 
     let synced = state.store.synced_channels_beneath(id).await?;
     let before = visible_before(&state, &synced, &targets).await?;
-    state.store.set_category_overwrites(id, &entries).await?;
+    let was = state.store.set_category_overwrites(id, &entries).await?;
     publish_changed(&state, before);
     Ok((
-        PermissionChanges::of_batch(&entries, &earlier).recorded(),
+        PermissionChanges::of_batch(&entries, &was).recorded(),
         Json(category_dto(&state, id).await?),
     ))
 }
@@ -206,11 +204,13 @@ async fn sync_category(
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let channels = state.store.synced_channels_beneath(category.id).await?;
     let before = visible_before(&state, &channels, &targets).await?;
-    state.store.sync_category_permissions(category.id).await?;
+    let synced = state.store.sync_category_permissions(category.id).await?;
     publish_changed(&state, before);
-    let now = state.store.category_overwrites(category.id).await?;
+    let changes = synced.map_or_else(PermissionChanges::default, |(was, now)| {
+        PermissionChanges::between(&was, &now)
+    });
     Ok((
-        PermissionChanges::between(&own, &now).recorded(),
+        changes.recorded(),
         Json(category_dto(&state, category.id).await?),
     ))
 }
@@ -236,11 +236,14 @@ async fn sync(
     let targets = refuse_sync_escalation(caller, &parent, &own)?;
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let before = visible_before(&state, &[channel_id], &targets).await?;
-    state.store.sync_channel_permissions(channel_id).await?;
+    let synced = state.store.sync_channel_permissions(channel_id).await?;
     publish_changed(&state, before);
+    let changes = synced.map_or_else(PermissionChanges::default, |(was, now)| {
+        PermissionChanges::between(&was, &now)
+    });
     let overwrites = state.store.channel_overwrites(channel_id).await?;
     Ok((
-        PermissionChanges::between(&own, &overwrites).recorded(),
+        changes.recorded(),
         Json(OverwritesDto {
             overwrites: overwrites.into_iter().map(OverwriteDto::from).collect(),
             synced: Some(true),

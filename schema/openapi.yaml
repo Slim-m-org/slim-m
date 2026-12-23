@@ -12749,9 +12749,15 @@ paths:
         The filters combine: a row must pass every one given, and `action`
         and `group` together mean any of the named actions. A page holds
         `limit` rows unless the log ends. A row about a channel or category
-        the caller cannot see keeps its action and actor only, so it never
-        matches `target`, and matches `q` only by its actor's name. Rows
-        about invites never match `target`. A server that reports the
+        the caller cannot see keeps its action, actor and target id only
+        (`detail` is `{"redacted": true}`); it never matches `target`, and
+        matches `q` only by its actor's name. Who was changed by a permission
+        write, and which rights, is told only to a caller who could read those
+        overrides on their own route; for anybody else the row says
+        `overwrites_withheld` and neither `target` nor `q` matches on them.
+        `target` searches only the entries a row kept (at most 36 overrides).
+        Rows about invites never match `target`. A third read with `q` or `target`
+        while two of the caller's are running is refused with 429. A server that reports the
         `audit_log_filters` capability takes these; an older one ignores them.
       parameters:
         - name: actor
@@ -18260,10 +18266,19 @@ components:
             override changed, as `kind`, `id`, and the allow and deny bits
             before (`was`) and after (`now`); `overwrites_omitted` counts any
             left out. Rows written before this have none.
+            `overwrites_withheld` stands in for them where the reader may not
+            read the overrides.
           additionalProperties: true
         created_at:
           type: integer
           format: int64
+        role_names:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            The current name of each role this row mentions, keyed by id.
+            Left out when it mentions none.
     LinkedAccount:
       type: object
       required: [provider, username, display_name, linked_at]
