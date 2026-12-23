@@ -19,6 +19,7 @@ import '../../app_motion.dart';
 import '../../app_tokens.dart';
 import '../../app_typography.dart';
 import '../../press_tracking.dart';
+import '../../system_fonts_builder.dart';
 import 'spinner.dart';
 import '../../touch_targets.dart';
 
@@ -323,16 +324,19 @@ class _AppButtonState extends State<AppButton> with PressTracking {
         // Flexible so a long label at a large text scale ellipsizes instead of
         // overflowing; with room to spare the intrinsic width is unchanged.
         Flexible(
-          child: Text(
-            widget.label,
-            maxLines: widget.wrapLabel ? null : 1,
-            textAlign: TextAlign.center,
-            overflow:
-                widget.wrapLabel ? TextOverflow.clip : TextOverflow.ellipsis,
-            style: metrics.textStyle.copyWith(
-                color: look.foreground,
-                fontWeight: look.weight,
-                height: widget.wrapLabel ? 1.25 : 1),
+          child: SystemFontsBuilder(
+            builder: (_, fonts) => Text(
+              widget.label,
+              key: ValueKey(fonts),
+              maxLines: widget.wrapLabel ? null : 1,
+              textAlign: TextAlign.center,
+              overflow:
+                  widget.wrapLabel ? TextOverflow.clip : TextOverflow.ellipsis,
+              style: metrics.textStyle.copyWith(
+                  color: look.foreground,
+                  fontWeight: look.weight,
+                  height: widget.wrapLabel ? 1.25 : 1),
+            ),
           ),
         ),
         if (widget.trailingIcon != null) ...[
