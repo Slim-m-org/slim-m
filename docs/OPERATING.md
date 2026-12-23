@@ -489,3 +489,13 @@ Caddy, LiveKit and Litestream are pinned in `docker-compose.yml` and you bump th
 Rolling the image back is not enough on its own, because migrations are forward-only; you restore a database from before the upgrade and put `SLIMM_VERSION` back to match.
 [deploy/README.md](../deploy/README.md#upgrading) has the steps.
 If you want to hold clients to a minimum version after an upgrade, set `SLIMM_MIN_CLIENT_VERSION`, and only when an old client genuinely cannot work against the new server.
+
+### Before the version that lets bots written for Discord in
+
+For its release notes, and to know before updating:
+
+- The picture of a custom emoji can be loaded by its number without signing in, as on Discord. Whoever has the address of a picture sees it.
+- Kick Members now also removes people from the server until they sign in again, where it only covered timeouts, nicknames and taking somebody out of a call before. Look at who holds it before you update.
+- A bot that opens many new private conversations is slowed: twenty at once, then one every five seconds.
+
+`SLIMM_DISCORD_API=off` keeps the bot side closed.
