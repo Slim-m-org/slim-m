@@ -227,3 +227,28 @@ async fn an_applications_description_is_what_the_bot_says_about_itself() {
     let refused = world.call("PATCH", "/applications/@me", away).await;
     assert_eq!(refused.status.as_u16(), 400);
 }
+
+/// YAGPDB takes back a deferred answer and says what it has to say after it. Not tried against
+/// Discord, where only a person can start an interaction: discord.js offers it as `deleteReply`.
+#[tokio::test]
+async fn a_deferred_answer_can_be_taken_back_before_it_came() {
+    let mut stage = stage("defer-back", json!({"name": "slow", "description": "x"})).await;
+    for flags in [0, 64] {
+        let sent = stage.run(json!([]), None).await;
+        let later = json!({"type": 5, "data": {"flags": flags}});
+        assert_eq!(stage.answer(&sent, later).await.status, 200);
+        let original = format!("{}/messages/@original", stage.webhook(&sent));
+        let world = &stage.world;
+        world.ok("DELETE", &original, Value::Null).await;
+        for method in ["GET", "DELETE"] {
+            let gone = (method, original.as_str());
+            world.refused(gone, Value::Null, 404, 10008).await;
+        }
+        let said = json!({"content": "After all"});
+        let said = world.ok("POST", &stage.webhook(&sent), said).await;
+        assert_eq!(
+            (&said["content"], &said["flags"]),
+            (&json!("After all"), &json!(0))
+        );
+    }
+}
