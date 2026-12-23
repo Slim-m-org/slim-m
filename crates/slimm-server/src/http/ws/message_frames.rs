@@ -37,6 +37,7 @@ pub(super) struct MessageExtras {
     pub embeds: Vec<Embed>,
     pub call: Option<CallRecord>,
     pub components: Vec<crate::components::ComponentRow>,
+    pub without_previews: bool,
 }
 
 /// [`created`] for a [`MessageEvent::Created`], cloning its shared payload only
@@ -72,6 +73,7 @@ pub(super) async fn created_from_event(
         embeds: (*embeds).clone(),
         call: call.map(|c| (*c).clone()),
         components: (*components).clone(),
+        without_previews: lookups.sent_without_previews(),
     };
     let repost_author = store
         .repost_author_for_viewer(viewer, facts.repost_author)
@@ -118,6 +120,7 @@ fn created(
     dto.poll = extras.poll.map(PollDto::from);
     dto.embeds = embeds::dtos_from_stored(link_previews, extras.embeds);
     dto.components = extras.components;
+    dto.link_previews_removed = extras.without_previews;
     if let Some(run) = extras.code_run {
         dto.code_runs = vec![CodeRunDto {
             block_index: run.block_index,

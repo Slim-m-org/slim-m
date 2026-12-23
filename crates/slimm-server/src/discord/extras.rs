@@ -56,10 +56,23 @@ pub(crate) struct PollExtra {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct WebhookExtra {
     pub(crate) id: uuid::Uuid,
-    /// As sent; people may be shown a shorter one.
+    /// As sent, and what of it people were to be shown. A moderation module may have changed that,
+    /// and then its name is the one everybody gets.
     pub(crate) name: String,
+    pub(crate) shown: String,
+}
+
+impl WebhookExtra {
+    /// The name as sent, if `stored` is still what became of it.
+    pub(crate) fn name_for<'a>(&'a self, stored: Option<&'a str>) -> &'a str {
+        match stored {
+            Some(stored) if stored != self.shown => stored,
+            _ => &self.name,
+        }
+    }
 }
 
 /// The text as sent, and the hash of the native text it became.

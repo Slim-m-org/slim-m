@@ -173,6 +173,12 @@ async fn create(
     };
     let body = json!({"channel_id": channel.id.0, "label": name});
     let made = caller.native.post::<Made>("/webhooks", &body).await;
+    if made
+        .as_ref()
+        .is_err_and(|refused| refused.code.as_deref() == Some("too_many_webhooks"))
+    {
+        return Err(error::TOO_MANY_WEBHOOKS.into());
+    }
     let made = made.or_unknown(error::WRONG_CHANNEL_TYPE)?;
     caller.show_webhook(WebhookId(made.webhook.id)).await
 }

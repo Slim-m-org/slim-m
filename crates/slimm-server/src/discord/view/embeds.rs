@@ -8,6 +8,8 @@ use crate::discord::extras::Extras;
 use crate::store::Embed as StoredEmbed;
 
 fn media(url: Option<String>) -> Option<EmbedMedia> {
+    // A picture kept by name has no address; what the bot sent is kept beside the message.
+    let url = url.filter(|url| url.starts_with("http"));
     url.map(|url| EmbedMedia {
         url: Some(url),
         ..EmbedMedia::default()

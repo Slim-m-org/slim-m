@@ -72,7 +72,7 @@ fn check_one(embed: &Embed, at: &str, wrong: &mut FieldErrors) {
             }
         }
     }
-    if embed.timestamp.as_ref().is_some_and(|t| !t.is_null()) && embed.timestamp_ms().is_none() {
+    if embed.time().is_err() {
         let said = "Could not parse the timestamp. Should be ISO8601.";
         wrong.add(&at("timestamp"), "DATE_TIME_TYPE_PARSE", said);
     }
@@ -113,6 +113,7 @@ pub(crate) fn to_bodies(sent: Vec<Embed>, names: &NativeNames) -> (Vec<Value>, V
     let mut kept = Vec::with_capacity(sent.len());
     for mut embed in sent {
         embed.kind = Some("rich".to_owned());
+        let embed = embed.echoed();
         let shown = translated(&embed, names);
         native.push(body(&shown));
         kept.push(EmbedExtra::new(embed, &shown));

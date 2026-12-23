@@ -205,7 +205,10 @@ impl View {
         };
         let through = extras.webhook.as_ref();
         let author = match through {
-            Some(webhook) => self.hook_user(webhook).await?,
+            Some(webhook) => {
+                let stored = message.webhook_username.as_deref();
+                self.hook_user(webhook, stored).await?
+            }
             None => self.author(message).await?,
         };
         let files: Vec<Attachment> = message
@@ -217,6 +220,7 @@ impl View {
             let named = files.iter().find(|file| file.filename == name);
             named.map(|file| file.url.clone())
         };
+        let components = super::components::components(message, &extras, &files);
         let stored = page.embeds.get(&id).cloned().unwrap_or_default();
         let mut wire = WireMessage {
             id: wire_id,
@@ -230,11 +234,7 @@ impl View {
             attachments: files,
             reactions: self.reactions(message).await?,
             pinned: page.pinned.contains(&id),
-            components: super::components::components(
-                message.components.clone(),
-                &extras,
-                &message.content,
-            ),
+            components,
             flags: extras.flags,
             poll: message
                 .poll
@@ -287,9 +287,14 @@ impl View {
     }
 
     /// Who a message posted through a bot's webhook is by, as Discord shows it.
-    pub(crate) async fn hook_user(&self, webhook: &WebhookExtra) -> anyhow::Result<User> {
+    /// `stored` is the name people see.
+    async fn hook_user(
+        &self,
+        webhook: &WebhookExtra,
+        stored: Option<&str>,
+    ) -> anyhow::Result<User> {
         let id = self.ids().out(Kind::Webhook, webhook.id).await?;
-        let mut user = User::new(id, webhook.name.clone());
+        let mut user = User::new(id, webhook.name_for(stored).to_owned());
         user.bot = true;
         Ok(user)
     }
@@ -473,6 +478,7 @@ impl View {
             hash: &file.id,
             name: &shown,
             reader: self.bot().0,
+            private: file.private,
         };
         let url = self.origin.http(&place.signed_path(&page.key));
         Attachment {

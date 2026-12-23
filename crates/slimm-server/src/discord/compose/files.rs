@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Request bodies: JSON, a form with `payload_json`, and the files inside one.
+//! Request bodies: JSON, a form of either kind with `payload_json`, and the files inside one.
 //!
 //! A file goes straight on to the native upload route while it arrives, so it
 //! is never held in memory and meets the same checks as anybody's upload.
@@ -16,6 +16,7 @@ use slimm_discord::attachment::AttachmentRequest;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Snowflake;
 
+use super::line_ends::LineEnds;
 use crate::discord::Discord;
 use crate::discord::extras::Extras;
 use crate::discord::fault::{Answer, Fault};
@@ -66,32 +67,49 @@ fn boundary(headers: &HeaderMap) -> Option<String> {
     multer::parse_boundary(kind).ok()
 }
 
-/// The body as `T`, whichever of the two ways it was sent, and its files.
+fn is_urlencoded(headers: &HeaderMap) -> bool {
+    let kind = headers
+        .get(CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok());
+    let kind = kind.and_then(|kind| kind.split(';').next());
+    kind.is_some_and(|kind| {
+        kind.trim()
+            .eq_ignore_ascii_case("application/x-www-form-urlencoded")
+    })
+}
+
+/// The body of a form, which can have one only.
+fn take_body<T: DeserializeOwned>(body: &mut Option<T>, field: &[u8]) -> Answer<()> {
+    if body.is_some() {
+        let said = "This field can be sent once.";
+        return Err(FieldErrors::one(BODY_FIELD, "FORM_TYPE_INVALID", said).into());
+    }
+    *body = Some(parse(field)?);
+    Ok(())
+}
+
+/// The body as `T`, whichever of the ways it was sent, and its files.
 pub(crate) async fn read<T: DeserializeOwned + Default>(
     request: Request,
     (discord, native): (&Discord, &Native),
     channel: ChannelId,
 ) -> Answer<(T, Vec<Uploaded>)> {
     let Some(boundary) = boundary(request.headers()) else {
-        return Ok((read_json(request).await?, Vec::new()));
+        return Ok((read_plain(request).await?, Vec::new()));
     };
     // Every file is held to its own limit by the native upload; this bounds the form around them.
     let files = (FILES_MAX as u64).saturating_mul(discord.app.media.max_attachment_bytes());
     let limits = SizeLimit::new()
         .whole_stream(files.saturating_add(FORM_EXTRA))
         .for_field(BODY_FIELD, JSON_MAX as u64);
-    let stream = one_at_a_time(request.into_body());
+    let stream = pieces(request.into_body(), &boundary);
     let limits = Constraints::new().size_limit(limits);
     let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
     let (mut body, mut files) = (None, Vec::new());
     while let Some(part) = form.next_field().await.map_err(broken_form)? {
         let name = part.name().unwrap_or_default().to_owned();
         if name == BODY_FIELD {
-            if body.is_some() {
-                let said = "This field can be sent once.";
-                return Err(FieldErrors::one(BODY_FIELD, "FORM_TYPE_INVALID", said).into());
-            }
-            body = Some(parse(&part.bytes().await.map_err(broken_form)?)?);
+            take_body(&mut body, &part.bytes().await.map_err(broken_form)?)?;
             continue;
         }
         let Some(filename) = part.file_name().map(str::to_owned) else {
@@ -121,11 +139,11 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
 /// The body alone; whatever files came with it are read past.
 pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
     let Some(boundary) = boundary(request.headers()) else {
-        return read_json(request).await;
+        return read_plain(request).await;
     };
     let limits = SizeLimit::new().whole_stream(FORM_EXTRA);
     let limits = Constraints::new().size_limit(limits);
-    let stream = one_at_a_time(request.into_body());
+    let stream = pieces(request.into_body(), &boundary);
     let mut form = multer::Multipart::with_constraints(stream, boundary, limits);
     while let Some(part) = form.next_field().await.map_err(broken_form)? {
         if part.name() == Some(BODY_FIELD) {
@@ -133,6 +151,15 @@ pub(crate) async fn read_body<T: DeserializeOwned + Default>(request: Request) -
         }
     }
     Ok(T::default())
+}
+
+/// A form as its reader takes it.
+fn pieces(
+    body: Body,
+    boundary: &str,
+) -> impl Stream<Item = Result<Bytes, axum::Error>> + Send + 'static {
+    let mut ends = LineEnds::new(boundary);
+    one_at_a_time(body).map(move |piece| piece.map(|piece| ends.pass(piece)))
 }
 
 /// The form's reader takes whatever is ready before it looks at any of it, so a fast sender
@@ -151,6 +178,30 @@ fn one_at_a_time(body: Body) -> impl Stream<Item = Result<Bytes, axum::Error>> +
     })
 }
 
+/// A body that has no files: JSON, or the kind of form a library sends when it has none to add.
+async fn read_plain<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
+    if !is_urlencoded(request.headers()) {
+        return read_json(request).await;
+    }
+    let form = whole(request, FORM_EXTRA as usize).await?;
+    let mut body = None;
+    for (name, field) in url::form_urlencoded::parse(&form) {
+        if name != BODY_FIELD {
+            continue;
+        }
+        if field.len() > JSON_MAX {
+            return Err(error::FILE_TOO_LARGE.into());
+        }
+        take_body(&mut body, field.as_bytes())?;
+    }
+    Ok(body.unwrap_or_default())
+}
+
+async fn whole(request: Request, most: usize) -> Answer<Bytes> {
+    let body = axum::body::to_bytes(request.into_body(), most).await;
+    body.map_err(|_| Fault::Code(error::FILE_TOO_LARGE))
+}
+
 /// A body that can only be JSON. An empty one reads as all fields left out.
 pub(crate) async fn read_json<T: DeserializeOwned + Default>(request: Request) -> Answer<T> {
     read_up_to(request, JSON_MAX).await
@@ -162,17 +213,16 @@ pub(crate) async fn read_pictures<T: DeserializeOwned + Default>(request: Reques
 }
 
 async fn read_up_to<T: DeserializeOwned + Default>(request: Request, most: usize) -> Answer<T> {
-    let body = axum::body::to_bytes(request.into_body(), most).await;
-    let body = body.map_err(|_| Fault::Code(error::FILE_TOO_LARGE))?;
+    let body = whole(request, most).await?;
     match body.is_empty() {
         true => Ok(T::default()),
         false => parse(&body),
     }
 }
 
-fn parse<T: DeserializeOwned>(body: &Bytes) -> Answer<T> {
+fn parse<T: DeserializeOwned>(body: &[u8]) -> Answer<T> {
     serde_json::from_slice(body).map_err(|wrong| match wrong.is_data() {
-        true => FieldErrors::one("", "BASE_TYPE_BAD_TYPE", wrong.to_string()).into(),
+        true => FieldErrors::unreadable("", &wrong).into(),
         false => error::INVALID_JSON.into(),
     })
 }

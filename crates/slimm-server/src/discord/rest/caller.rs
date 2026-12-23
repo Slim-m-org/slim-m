@@ -19,6 +19,7 @@ use crate::discord::posting::Bot;
 use crate::discord::sign_in::sign_in;
 use crate::discord::view::View;
 use crate::hidden_chars::is_hidden_char;
+use crate::http::in_process::Payer;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::ratelimit::Class;
 use crate::store::{Channel, Role};
@@ -50,7 +51,7 @@ impl FromRequestParts<Discord> for Caller {
         let ctx = ctx.ok_or_else(|| discord.refuse(parts, error::UNAUTHORIZED))?;
         discord.admit(ctx.user_id)?;
         let bill = parts.extensions.get::<Bill>().cloned().unwrap_or_default();
-        let _ = bill.account.set(ctx.user_id);
+        let _ = bill.payer.set(Payer::Account(ctx.user_id));
         let native = Native::new(discord.native.clone(), ctx, bill.meter);
         let origin = Origin::of(&parts.headers);
         Ok(Self {

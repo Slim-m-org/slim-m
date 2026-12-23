@@ -69,6 +69,31 @@ async fn each_bot_gets_its_own_file_links_and_mentions() {
 }
 
 #[tokio::test]
+async fn each_bot_gets_its_own_file_links_in_a_layout() {
+    let (world, mut bots) = pair("shared-layout", PLAIN).await;
+    let media = json!({"url": "attachment://a.png"});
+    let layout = json!({"flags": 1 << 15, "components": [{"type": 17, "components": [
+        {"type": 12, "items": [{"media": media}]},
+        {"type": 13, "file": media},
+    ]}]});
+    let body = form(&layout.to_string(), &[("files[0]", "a.png", "one")]);
+    let sent = world.raw(posted(&world, Body::from(body))).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    for (live, bot) in &mut bots {
+        let shown = live.next("MESSAGE_CREATE").await;
+        let url = own_link(&world, &shown, bot).await;
+        let inside = &shown["components"][0]["components"];
+        for media in [&inside[0]["items"][0]["media"], &inside[1]["file"]] {
+            assert_eq!(
+                (&media["url"], &media["proxy_url"]),
+                (&json!(url), &json!(url))
+            );
+        }
+        assert_eq!(inside[1]["name"], "a.png");
+    }
+}
+
+#[tokio::test]
 async fn each_bot_sees_which_reaction_is_its_own() {
     let (world, mut bots) = pair("shared-reactions", PLAIN).await;
     let sent = world.say(json!({"content": "react"})).await;

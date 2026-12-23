@@ -3,12 +3,15 @@
 
 use serde_json::Value;
 
-use super::{CHAT, Choice, CommandBody, CommandOption, MESSAGE, option};
+use super::{CHAT, Choice, CommandBody, CommandOption, MESSAGE, WHOLE_MAX, option};
 use crate::error::FieldErrors;
 
 const MAX_OPTIONS: usize = 25;
 const MAX_CHOICES: usize = 25;
 const MAX_TEXT: i64 = 6000;
+/// The highest place a command can be used in, and the highest way to install its app.
+pub(super) const CONTEXTS: u64 = 2;
+pub(super) const INTEGRATION_TYPES: u64 = 1;
 
 /// Everything wrong with `body`, addressed below `at` ("" for a single command, "3" in a bulk list).
 pub fn validate(body: &CommandBody, at: &str, errors: &mut FieldErrors) {
@@ -36,6 +39,14 @@ pub fn validate(body: &CommandBody, at: &str, errors: &mut FieldErrors) {
             "Context menu commands cannot have description",
         );
     }
+    check_places(&body.contexts, CONTEXTS, &place("contexts"), errors);
+    let at_types = place("integration_types");
+    check_places(
+        &body.integration_types,
+        INTEGRATION_TYPES,
+        &at_types,
+        errors,
+    );
     let options = body.options.as_deref().unwrap_or_default();
     if kind != CHAT && !options.is_empty() {
         errors.add(
@@ -53,6 +64,30 @@ fn join(at: &str, field: &str) -> String {
         field.to_owned()
     } else {
         format!("{at}.{field}")
+    }
+}
+
+pub(super) fn is_place(sent: &Value, most: u64) -> bool {
+    sent.as_u64().is_some_and(|place| place <= most)
+}
+
+fn check_places(sent: &Option<Value>, most: u64, at: &str, errors: &mut FieldErrors) {
+    let list = match sent {
+        None => return,
+        Some(Value::Array(list)) => list,
+        Some(_) => {
+            let said = "Only iterables may be used in a ListType";
+            return errors.add(at, "LIST_TYPE_CONVERT", said);
+        }
+    };
+    let wrong = |place: &(usize, &Value)| !is_place(place.1, most);
+    for (index, _) in list.iter().enumerate().filter(wrong).take(MAX_OPTIONS) {
+        let known: Vec<_> = (0..=most).map(|place| place.to_string()).collect();
+        errors.add(
+            &join(at, &index.to_string()),
+            "BASE_TYPE_CHOICES",
+            format!("Value must be one of {{{}}}.", known.join(", ")),
+        );
     }
 }
 
@@ -134,6 +169,12 @@ fn check_kind(
         return;
     }
     check_choices(one, at, errors);
+    for (field, bound) in [("min_value", &one.min_value), ("max_value", &one.max_value)] {
+        if bound.as_ref().is_some_and(|bound| !bound.is_number()) {
+            let said = "The value is not a number.";
+            errors.add(&join(at, field), "NUMBER_TYPE_COERCE", said);
+        }
+    }
     for (field, length) in [
         ("min_length", one.min_length),
         ("max_length", one.max_length),
@@ -185,11 +226,13 @@ fn check_choices(one: &CommandOption, at: &str, errors: &mut FieldErrors) {
     }
 }
 
-fn fits_kind(choice: &Choice, kind: u8) -> bool {
+pub(super) fn fits_kind(choice: &Choice, kind: u8) -> bool {
     match &choice.value {
         Value::String(text) => kind == option::STRING && text.chars().count() <= 100,
         Value::Number(number) => {
-            kind == option::NUMBER || (kind == option::INTEGER && number.is_i64())
+            let whole = number.as_i64().map(i64::unsigned_abs);
+            kind == option::NUMBER
+                || (kind == option::INTEGER && whole.is_some_and(|whole| whole <= WHOLE_MAX))
         }
         _ => false,
     }
@@ -252,5 +295,35 @@ mod tests {
         let mut choice = option(4, "a", false);
         choice["choices"] = json!([{"name": "one", "value": "1"}]);
         assert!(options(json!([choice])).contains("BASE_TYPE_BAD_TYPE"));
+        for (value, fits) in [
+            (9_007_199_254_740_991_i64, true),
+            (-9_007_199_254_740_992, false),
+        ] {
+            choice["choices"][0]["value"] = json!(value);
+            assert_eq!(options(json!([choice])).is_empty(), fits, "{value}");
+        }
+    }
+
+    #[test]
+    fn places_and_bounds_are_numbers() {
+        let with = |field: &str, value: Value| {
+            wrong(json!({"name": "x", "description": "d", field: value}))
+        };
+        for (field, most) in [("contexts", 2), ("integration_types", 1)] {
+            assert_eq!(with(field, json!((0..=most).collect::<Vec<_>>())), "");
+            assert_eq!(with(field, Value::Null), "");
+            for bad in [json!(["x"]), json!([1.5]), json!([most + 1]), json!([-1])] {
+                let said = with(field, bad);
+                assert!(said.contains(field) && said.contains("\"0\""), "{said}");
+            }
+            assert!(with(field, json!("0")).contains("LIST_TYPE_CONVERT"));
+        }
+        for field in ["min_value", "max_value"] {
+            let mut option = json!({"type": 4, "name": "n", "description": "d"});
+            for (value, fits) in [(json!(5), true), (json!("x"), false), (json!({}), false)] {
+                option[field] = value;
+                assert_eq!(!with("options", json!([option])).contains(field), fits);
+            }
+        }
     }
 }

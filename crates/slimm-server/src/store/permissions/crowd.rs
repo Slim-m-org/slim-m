@@ -181,10 +181,17 @@ impl<'a> Crowd<'a> {
         let members = members.get(&channel_id);
         let mut holders = Vec::new();
         for &user in among {
-            let evaluated = roles.of(user).evaluate_for(user, &overwrites);
+            let context = roles.of(user);
             let keeps = approved.get(&user);
-            let keeps = keeps.is_some_and(|rights| rights.has(DiscordRight::ManageThreads));
-            let locked = locked && (is_private || !(evaluated.manages_threads || keeps));
+            let evaluated = match keeps {
+                Some(rights) if rights.has(DiscordRight::ManageThreads) => RoleContext {
+                    approved_for_threads: true,
+                    ..context.clone()
+                }
+                .evaluate_for(user, &overwrites),
+                _ => context.evaluate_for(user, &overwrites),
+            };
+            let locked = locked && (is_private || !evaluated.manages_threads);
             let mut held = evaluated.permissions;
             if is_private {
                 held = narrowed(held, members.is_some_and(|all| all.contains(&user)));

@@ -61,6 +61,47 @@ async fn a_file_alone_makes_a_message_and_can_be_fetched() {
     assert_eq!(fetched.status, 200);
 }
 
+/// As DiscordPHP writes a form: bare line feeds, names without quotes, and a boundary that begins
+/// with dashes of its own.
+#[tokio::test]
+async fn a_form_with_bare_line_feeds_is_taken_and_its_files_stay_as_they_are() {
+    let world = World::start("files-feeds").await;
+    let edge = "--DiscordPHPSendFileBoundary";
+    let part = format!("--{edge}\nContent-Disposition: form-data; name=");
+    let text =
+        format!("{part}payload_json\nContent-Type: application/json\n\n{{\"content\":\"hi\"}}\n");
+    let lines = "\none\r\n\n--\n\ntwo\n";
+    let file = format!("{part}files[0]; filename=a.txt\nContent-Type: text/plain\n\n{lines}\n");
+    let send = async |body: String| {
+        let request = Request::post(format!("/api/v10/channels/{}/messages", world.general))
+            .header("authorization", format!("Bot {}", world.bot))
+            .header("host", "bots.example")
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={edge}"),
+            )
+            .body(Body::from(body));
+        world.raw(request.unwrap()).await
+    };
+    let alone = send(format!("{text}--{edge}--\n")).await;
+    assert_eq!(alone.status, 200, "{}", alone.body);
+    assert_eq!(alone.body["content"], "hi");
+
+    let both = send(format!("{text}{file}--{edge}--\n")).await;
+    assert_eq!(both.status, 200, "{}", both.body);
+    let sent = &both.body["attachments"][0];
+    assert_eq!(
+        (&sent["filename"], &sent["size"]),
+        (&json!("a.txt"), &json!(lines.len()))
+    );
+    let url = sent["url"].as_str().unwrap();
+    let local = url.split_once("bots.example").unwrap().1;
+    let stored = Request::get(local).body(Body::empty()).unwrap();
+    let stored = world.app.router.clone().oneshot(stored).await.unwrap();
+    let stored = axum::body::to_bytes(stored.into_body(), 1 << 10).await;
+    assert_eq!(stored.unwrap(), lines);
+}
+
 pub fn posted(world: &World, body: Body) -> Request<Body> {
     Request::post(format!("/api/v10/channels/{}/messages", world.general))
         .header("authorization", format!("Bot {}", world.bot))
@@ -91,14 +132,17 @@ const JSON_PART: &str = "--b\r\nContent-Disposition: form-data; name=\"payload_j
 async fn a_forms_json_is_limited_while_it_is_read() {
     let world = World::start("files-json").await;
     let head = format!("{JSON_PART}{{\"content\":\"hi\"");
-    let (body, read) = pieces(&head, 300, "}\r\n--b--\r\n");
-    let reply = world.raw(posted(&world, body)).await;
-    assert_eq!(
-        (reply.status.as_u16(), &reply.body["code"]),
-        (413, &json!(40005))
-    );
-    let read = read.load(Ordering::Relaxed);
-    assert!(read < 8, "{read} MiB were read first");
+    for end in ["\r\n", "\n"] {
+        let (head, tail) = (head.replace("\r\n", end), format!("}}{end}--b--{end}"));
+        let (body, read) = pieces(&head, 300, &tail);
+        let reply = world.raw(posted(&world, body)).await;
+        assert_eq!(
+            (reply.status.as_u16(), &reply.body["code"]),
+            (413, &json!(40005))
+        );
+        let read = read.load(Ordering::Relaxed);
+        assert!(read < 8, "{read} MiB were read first");
+    }
 }
 
 #[tokio::test]
@@ -108,11 +152,14 @@ async fn a_form_is_limited_as_a_whole() {
     let world = World::in_app(app, PLAIN).await;
     // A field nobody asked for is read past, and still counts.
     let head = "--b\r\nContent-Disposition: form-data; name=\"other\"\r\n\r\n";
-    let (body, read) = pieces(head, 300, "\r\n--b--\r\n");
-    let reply = world.raw(posted(&world, body)).await;
-    assert_eq!(reply.status, 413, "{}", reply.body);
-    let read = read.load(Ordering::Relaxed);
-    assert!(read < 8, "{read} MiB were read first");
+    for end in ["\r\n", "\n"] {
+        let (head, tail) = (head.replace("\r\n", end), format!("{end}--b--{end}"));
+        let (body, read) = pieces(&head, 300, &tail);
+        let reply = world.raw(posted(&world, body)).await;
+        assert_eq!(reply.status, 413, "{}", reply.body);
+        let read = read.load(Ordering::Relaxed);
+        assert!(read < 8, "{read} MiB were read first");
+    }
 }
 
 #[tokio::test]

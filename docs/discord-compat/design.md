@@ -141,17 +141,26 @@ Popular bots rest on that, so there are two kinds now:
 - A webhook a **bot** made through the Discord-compatible API posts as that bot, under the bot's own permissions, with the name it was given or the name of the single message. People see that name beside the Bot badge.
   Its token also reads, changes and deletes the messages posted through this webhook, in its channel and the threads the bot sees there, and nothing else.
   When the bot loses a permission, is removed or its token is revoked, its webhooks lose the same.
+  Posting takes what the bot needs to post there itself. Renaming and deleting take Manage Server or the approved Manage Webhooks (see "Rights kept beside a bot"), and stop once neither is held.
+  That holds at both addresses, Discord's and the app's own, and also after the webhook was given a new one: the row says that it was made for a bot (`webhooks.is_for_bot`).
+  A webhook that a bot makes with the app's own API has no such mark and goes on as 0030 has it.
 - The token is not stored. It is made from the server's key, the webhook and the bot, so it can be shown to the bot again.
   Nobody else is shown it: another bot that may manage webhooks reads the webhook without a token.
   When an administrator gives the webhook a new address, that one is random, and the bot no longer has it.
-- A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins.
+- A wrong number and a wrong token are the same answer (404, code 10015) and count towards the limit of failed sign-ins. An address that is over that limit is refused before anything is looked up.
+- What is sent through a webhook is charged to that webhook and not to its bot, so whoever holds one address cannot use up what the bot itself may do.
+  All webhooks of one bot together may do three times what one may.
+  In a channel with slow mode their messages count as the bot's, since the bot is their author.
 
 For the owner to decide: whether a webhook may show a picture for one message.
 0030 drops `avatar_url`, because the picture would come from any address on the internet and could be a member's.
 
 ## Emoji, polls and sounds
 
-- Texts and reactions hold a custom emoji by its name. Giving it another name takes its reactions along in the same transaction; text stays as it was written, and the old name in it shows as text.
+- Texts and reactions hold a custom emoji by its name. Giving it another name takes its reactions along; text stays as it was written, and the old name in it shows as text.
+  An emoji may have millions of reactions and SQLite has one writer, so they move in steps of 500, the newest messages first, with room for others between them (`store/reaction_moves.rs`).
+  Until its turn comes, a message shows such a reaction as the old name in text. The old name is refused as taken until all have moved, and a restart goes on where it stopped.
+  What a deleted emoji of the new name left behind is dropped first, so nobody's old reaction turns into another picture. Deleting an emoji touches no reaction.
 - `emoji.changed` tells every connection that the set changed, and names nothing. The app reads the list again, and a bot is given the whole list, as on Discord.
 - **An application's emoji** belong to its bot and need no right, as on Discord (decided by the project lead for now, 2026-12-23, open for the owner to change).
   They are rows of the same table with a `bot_id` (migration 0350), because whoever reads a message finds an emoji by the name in the text. That name is made by the server, `blob_` and ten hex digits of the id, so a person's `:blob:` never turns into the bot's picture and a Space emoji may have the same name. The bot sees only its own name for it.

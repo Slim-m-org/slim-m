@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM attachments WHERE sha256 = ?1\n             AND NOT EXISTS (SELECT 1 FROM attachment_uploaders WHERE sha256 = ?1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "7f08a7cf13235d31c80a68bae2a8ee5a44a806bfe4641325b721b60e66b2aed0"
+}

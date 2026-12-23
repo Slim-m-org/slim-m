@@ -7,10 +7,12 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::description::is_a;
+use super::limits::{leave, limited_with};
 use super::socket::{EVERYTHING, Live, listen};
 use super::support::app::{TestApp, call};
 use super::world::{PLAIN, World, make_bot, number};
 use slimm_server::hub::Hub;
+use slimm_server::ratelimit::Class;
 
 const GUILDS: u64 = 1;
 const GUILD_MESSAGES: u64 = 1 << 9;
@@ -240,6 +242,24 @@ async fn a_wrong_token_closes_the_connection() {
     live.send(json!({"op": 2, "d": who})).await;
     while live.frame().await.is_some() {}
     assert_eq!(live.closed, Some(4004));
+}
+
+/// Tokens can be guessed here as well as over HTTP, so the same address is counted for it.
+#[tokio::test]
+async fn wrong_tokens_are_counted_and_then_nobody_is_let_in() {
+    let (world, limiter, _) = limited_with("gateway-guesses", PLAIN).await;
+    let addr = listen(&world).await;
+    leave(&limiter, Class::HelloFailure, "ip:127.0.0.1", 1.0);
+    let mut live = Live::open(addr, "").await;
+    let who = json!({"token": "nope", "intents": 0, "properties": {}});
+    live.send(json!({"op": 2, "d": who})).await;
+    while live.frame().await.is_some() {}
+    let address = format!("ws://{addr}/gateway/?v=10&encoding=json");
+    let refused = tokio_tungstenite::connect_async(address).await;
+    let tokio_tungstenite::tungstenite::Error::Http(answer) = refused.unwrap_err() else {
+        panic!("not refused over HTTP");
+    };
+    assert_eq!(answer.status(), 429);
 }
 
 #[tokio::test]

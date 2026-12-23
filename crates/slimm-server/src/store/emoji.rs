@@ -7,7 +7,7 @@
 //! costs one copy. See `migrations/0016_custom_emoji.sql` for why the name and
 //! its uniqueness are the only things this table adds.
 
-use super::reactions::move_key;
+use super::reaction_moves::{is_being_left, order_rename};
 use super::{BotEmoji, Store, now_ms};
 use crate::ids::{EmojiId, UserId};
 use crate::media::to_hex;
@@ -94,10 +94,8 @@ impl Store {
             return Ok(Some(CreateEmojiError::Full));
         }
 
-        let taken = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE name = ?", name)
-            .fetch_one(&self.pool)
-            .await?;
-        Ok((taken > 0).then_some(CreateEmojiError::NameTaken))
+        let taken = is_taken(&mut *self.pool.acquire().await?, name).await?;
+        Ok(taken.then_some(CreateEmojiError::NameTaken))
     }
 
     /// Records an emoji against already-written bytes.
@@ -126,10 +124,7 @@ impl Store {
             return Ok(Err(CreateEmojiError::Full));
         }
 
-        let taken = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE name = ?", name)
-            .fetch_one(&mut *tx)
-            .await?;
-        if taken > 0 {
+        if is_taken(&mut tx, name).await? {
             return Ok(Err(CreateEmojiError::NameTaken));
         }
 
@@ -194,11 +189,7 @@ impl Store {
 
         let mut animated = Vec::with_capacity(rows.len());
         for (index, (id, name, sha256)) in rows.iter().enumerate() {
-            let taken =
-                sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE name = ?", name)
-                    .fetch_one(&mut *tx)
-                    .await?;
-            if taken > 0 {
+            if is_taken(&mut tx, name).await? {
                 return Ok(Err((index, CreateEmojiError::NameTaken)));
             }
             sqlx::query!(
@@ -234,6 +225,9 @@ impl Store {
     /// Gives an emoji another name, and its reactions with it, which are kept by that name. What
     /// people wrote with the old name stays as they wrote it. `None` for an emoji that is gone and
     /// for a bot's, which only the bot renames.
+    ///
+    /// Of very many reactions the older ones follow after this returns, in short steps of their
+    /// own: see [`super::reaction_moves`].
     pub async fn rename_custom_emoji(
         &self,
         id: EmojiId,
@@ -249,26 +243,32 @@ impl Store {
         let Some(old) = old else {
             return Ok(Ok(None));
         };
-        let holder = sqlx::query_scalar!(
-            r#"SELECT id AS "id!: EmojiId" FROM custom_emoji WHERE name = ?"#,
-            name
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        if holder.is_some_and(|holder| holder != id) {
-            return Ok(Err(CreateEmojiError::NameTaken));
-        }
+        let mut have_moved = true;
         if old != name {
+            if is_taken(&mut tx, name).await? {
+                return Ok(Err(CreateEmojiError::NameTaken));
+            }
             sqlx::query!("UPDATE custom_emoji SET name = ? WHERE id = ?", name, id)
                 .execute(&mut *tx)
                 .await?;
-            let (from, to) = (format!(":{old}:"), format!(":{name}:"));
-            move_key(&mut tx, &from, &to).await?;
+            have_moved = order_rename(&mut tx, (&old, name), now_ms()).await?;
         }
         tx.commit().await?;
+        if !have_moved {
+            let store = self.clone();
+            tokio::spawn(async move { store.move_the_rest().await });
+        }
         let id = id.to_string();
         let all = self.list_custom_emoji().await?;
         Ok(Ok(all.into_iter().find(|emoji| emoji.id == id)))
+    }
+
+    /// [`Store::finish_reaction_moves`] with nobody waiting for it. What fails is taken up again
+    /// by the next rename or the next start.
+    pub async fn move_the_rest(&self) {
+        if let Err(error) = self.finish_reaction_moves().await {
+            tracing::warn!(%error, "some reactions still have the old name of their emoji");
+        }
     }
 
     /// The bytes the emoji of this name points at, or None if no emoji
@@ -319,6 +319,14 @@ impl Store {
         tx.commit().await?;
         Ok(in_space)
     }
+}
+
+/// Whether another emoji has this name, or had it until just now and its reactions still do.
+async fn is_taken(conn: &mut sqlx::SqliteConnection, name: &str) -> Result<bool, sqlx::Error> {
+    let held = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE name = ?", name)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(held > 0 || is_being_left(conn, name).await?)
 }
 
 async fn is_animated(

@@ -15,8 +15,7 @@ use tower::ServiceExt;
 
 use super::Discord;
 use super::fault::Fault;
-use crate::http::in_process::{ActingAs, Mentioned, Meter, Moving, PostedUnder};
-use crate::http::user_limit_key;
+use crate::http::in_process::{ActingAs, Meter, Moving, Payer, SentAs};
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
@@ -33,8 +32,7 @@ pub(crate) struct Native {
     as_bot: ActingAs,
     /// The same bot, looking something up for this server and not for itself.
     lookups: Arc<Meter>,
-    under: Option<PostedUnder>,
-    mentioned: Option<Mentioned>,
+    sent_as: SentAs,
     moving: Option<Moving>,
 }
 
@@ -79,14 +77,20 @@ impl Refusal {
 
 impl Native {
     pub(crate) fn new(router: Router, ctx: SessionContext, meter: Arc<Meter>) -> Self {
+        let payer = Payer::Account(ctx.user_id);
         Self {
             router,
-            as_bot: ActingAs { ctx, meter },
+            as_bot: ActingAs { ctx, payer, meter },
             lookups: Arc::new(Meter::free()),
-            under: None,
-            mentioned: None,
+            sent_as: SentAs::default(),
             moving: None,
         }
+    }
+
+    /// The same bot, spending what `payer` has.
+    pub(crate) fn paid_by(mut self, payer: Payer) -> Self {
+        self.as_bot.payer = payer;
+        self
     }
 
     pub(crate) fn ctx(&self) -> &SessionContext {
@@ -100,11 +104,7 @@ impl Native {
     /// Pays for an answer that comes from no native route.
     pub(crate) fn charge(&self, discord: &Discord, class: Class) -> Result<(), Fault> {
         self.meter().note(class);
-        let key = user_limit_key(self.ctx().user_id);
-        let paid = discord.app.limiter.admit(class, &key);
-        paid.map_err(|_| Fault::Limited {
-            retry_after: discord.wait(class, &key),
-        })
+        discord.charge(self.as_bot.payer, class)
     }
 
     /// The same routes and checks without a charge, for what a translation has to look up.
@@ -116,18 +116,23 @@ impl Native {
 
     /// The same bot, whose messages show `name` in place of its own.
     pub(crate) fn under(&self, name: String) -> Self {
-        Self {
-            under: Some(PostedUnder(name)),
-            ..self.clone()
-        }
+        let mut under = self.clone();
+        under.sent_as.name = Some(name);
+        under
+    }
+
+    /// The same bot, whose messages never show a preview of a link.
+    pub(crate) fn hiding_previews(&self, hides: bool) -> Self {
+        let mut hiding = self.clone();
+        hiding.sent_as.hides_previews = hides;
+        hiding
     }
 
     /// The same bot, whose message lets `people` into the private thread it is posted in.
     pub(crate) fn mentioning(&self, people: Vec<UserId>) -> Self {
-        Self {
-            mentioned: Some(Mentioned(people)),
-            ..self.clone()
-        }
+        let mut mentioning = self.clone();
+        mentioning.sent_as.mentioned = people;
+        mentioning
     }
 
     /// The same bot, whose request for an order names only what moves.
@@ -193,12 +198,7 @@ impl Native {
     /// The route's own response, body unread.
     pub(crate) async fn respond(&self, mut request: Request<Body>) -> Response {
         request.extensions_mut().insert(self.as_bot.clone());
-        if let Some(under) = &self.under {
-            request.extensions_mut().insert(under.clone());
-        }
-        if let Some(mentioned) = &self.mentioned {
-            request.extensions_mut().insert(mentioned.clone());
-        }
+        request.extensions_mut().insert(self.sent_as.clone());
         if let Some(moving) = &self.moving {
             request.extensions_mut().insert(moving.clone());
         }

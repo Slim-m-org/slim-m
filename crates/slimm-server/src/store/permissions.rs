@@ -26,6 +26,7 @@ pub use crowd::Crowd;
 pub use permissions_shared::SharedOverwrites;
 
 /// A user's roles, resolved once and reused by every permission read path.
+#[derive(Clone)]
 pub(super) struct RoleContext {
     pub(super) everyone_id: Option<Uuid>,
     pub(super) everyone_perms: Permissions,

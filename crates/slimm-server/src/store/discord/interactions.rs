@@ -75,6 +75,29 @@ impl Store {
         Ok(())
     }
 
+    /// Hands the id of a deferred answer, and whether it is private, to one caller only: the one
+    /// that sends the message, or the one that takes the answer back.
+    pub async fn take_discord_promise(
+        &self,
+        id: InteractionId,
+    ) -> anyhow::Result<Option<(Uuid, bool)>> {
+        let Some(given) = self.discord_answer(id).await? else {
+            return Ok(None);
+        };
+        let Some(promised) = given.promised_id else {
+            return Ok(None);
+        };
+        let taken = sqlx::query(
+            "UPDATE discord_interactions SET promised_id = NULL
+             WHERE interaction_id = ? AND promised_id = ?",
+        )
+        .bind(id)
+        .bind(promised)
+        .execute(&self.pool)
+        .await?;
+        Ok((taken.rows_affected() == 1).then_some((promised, given.ephemeral)))
+    }
+
     /// Names the message `@original` stands for, or nothing once it was deleted.
     pub async fn set_discord_original(
         &self,

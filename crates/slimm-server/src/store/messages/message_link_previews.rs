@@ -41,6 +41,22 @@ async fn audit_removal(
     .await
 }
 
+/// Hides the previews of a message that is being sent, in its own transaction.
+pub(in crate::store) async fn hide_new_previews(
+    tx: &mut sqlx::SqliteConnection,
+    message_id: MessageId,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO message_link_preview_suppressions (message_id, suppressed_at) VALUES (?, ?)",
+        message_id,
+        now,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 impl Store {
     /// Records that `message_id`'s link previews were removed, and files the
     /// removal in the channel's op stream so a client that was offline learns

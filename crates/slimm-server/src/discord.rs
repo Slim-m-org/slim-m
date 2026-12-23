@@ -23,6 +23,7 @@ pub(crate) mod channel_extras;
 pub(crate) mod commands;
 pub(crate) mod compose;
 pub(crate) mod door;
+mod edited_files;
 pub(crate) mod extras;
 pub(crate) mod fault;
 pub(crate) mod gateway;
