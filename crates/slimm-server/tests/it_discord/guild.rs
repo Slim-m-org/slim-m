@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::support::app::call;
 use super::world::{World, number};
 
 #[tokio::test]
@@ -92,10 +93,19 @@ const PICTURE: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAY
 #[tokio::test]
 async fn a_bot_changes_its_name_and_picture() {
     let world = World::start("rename").await;
-    let change = json!({"username": "Dice Goblin", "avatar": PICTURE});
+    let change = json!({"username": "Dice Goblin", "avatar": PICTURE, "banner": PICTURE});
     let own = world.ok("PATCH", "/users/@me", change).await;
     assert_eq!(own["username"], "Dice Goblin");
-    assert!(own["avatar"].is_string());
+    for (kind, field) in [("avatars", "avatar"), ("banners", "banner")] {
+        let hash = own[field].as_str().unwrap();
+        let picture = |hash: &str| format!("/cdn/{kind}/{}/{hash}.png", world.bot_id);
+        let router = &world.app.router;
+        let (status, _) = call(router, "GET", &picture(hash), None, None).await;
+        assert_eq!(status.as_u16(), 200, "{field}");
+        let guess = picture(&"0".repeat(hash.len()));
+        let (status, _) = call(router, "GET", &guess, None, None).await;
+        assert_eq!(status.as_u16(), 404, "{field}");
+    }
     let seen = world
         .member_reads(&format!("/users/{}", world.bot_uuid))
         .await;
@@ -107,6 +117,16 @@ async fn a_bot_changes_its_name_and_picture() {
         (&own["username"], &own["avatar"]),
         (&json!("Dice Goblin"), &Value::Null)
     );
+    assert!(own["banner"].is_string(), "the other picture stays");
+    let wrong = json!({"avatar": PICTURE, "banner": "data:text/plain,x"});
+    let refused = ("PATCH", "/users/@me");
+    world.refused(refused, wrong, 400, 50035).await;
+    let own = world.get("/users/@me").await;
+    assert_eq!(own["avatar"], Value::Null, "nothing of it was taken");
+    let own = world
+        .ok("PATCH", "/users/@me", json!({"banner": null}))
+        .await;
+    assert_eq!(own["banner"], Value::Null);
     world
         .refused(
             ("PATCH", "/users/@me"),

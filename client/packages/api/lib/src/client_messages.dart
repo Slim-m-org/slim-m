@@ -6,8 +6,8 @@ import 'models.dart';
 import 'client.dart';
 import 'client_transport.dart';
 
-/// The whole `messages` tag: sending, reading, editing, deleting,
-/// full-text search and reactions.
+/// The whole `messages` tag: sending, reading, editing, deleting
+/// and full-text search. Reactions are in `client_reactions.dart`.
 ///
 /// The first three used to sit in `client.dart` and the rest here, which
 /// was a line-count boundary rather than a real one.
@@ -273,58 +273,6 @@ extension SlimmApiMessages on SlimmApi {
     );
     final json = await send('GET', '/search/messages', query: query);
     return parseMessagePage(json as List<dynamic>).messages;
-  }
-
-  /// Reacts to a message with one [emoji]. Idempotent: reacting twice with
-  /// the same emoji leaves one reaction. [emoji] is user content, never
-  /// chrome, so it is a plain runtime string rather than a literal in source.
-  ///
-  /// The server keys the reaction on the string, not on a codepoint: it takes
-  /// any non-empty run under 64 bytes (`MAX_EMOJI_BYTES`, `store/reactions.rs`)
-  /// and hands it back verbatim in every summary. So one of the deployment's
-  /// own emoji rides here as its `:shortcode:`, at most 34 bytes, and the
-  /// colons stay unescaped in the path because they are legal there.
-  Future<void> addReaction({
-    required String messageId,
-    required String emoji,
-  }) =>
-      send(
-        'PUT',
-        '/messages/$messageId/reactions/${Uri.encodeComponent(emoji)}',
-        expectNoContent: true,
-      );
-
-  /// Removes the caller's own reaction of one [emoji] from a message.
-  /// Idempotent: removing a reaction that is not there succeeds, since the
-  /// caller's intent already holds.
-  Future<void> removeReaction({
-    required String messageId,
-    required String emoji,
-  }) =>
-      send(
-        'DELETE',
-        '/messages/$messageId/reactions/${Uri.encodeComponent(emoji)}',
-        expectNoContent: true,
-      );
-
-  /// Who left [emoji] on a message, oldest first, as the caller may see them:
-  /// a reactor the caller has blocked is left out, exactly as the tally leaves
-  /// them out of the count. [after] is a previous page's `nextCursor`.
-  Future<ReactionUsersPage> listReactionUsers({
-    required String messageId,
-    required String emoji,
-    int? limit,
-    String? after,
-  }) async {
-    final json = await send(
-      'GET',
-      '/messages/$messageId/reactions/${Uri.encodeComponent(emoji)}',
-      query: {
-        if (limit != null) 'limit': '$limit',
-        if (after != null) 'after': after,
-      },
-    );
-    return ReactionUsersPage.fromJson(json as Map<String, dynamic>);
   }
 
   /// Runs the fenced code block at [blockIndex] in a message and shares the

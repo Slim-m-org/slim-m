@@ -20,6 +20,11 @@ const fn code(code: u32, message: &'static str, status: u16) -> Code {
     }
 }
 
+/// A refusal in this server's own words, for what it is not going to have.
+pub const fn never(message: &'static str) -> Code {
+    code(0, message, 403)
+}
+
 pub const UNAUTHORIZED: Code = code(0, "401: Unauthorized", 401);
 pub const NOT_FOUND: Code = code(0, "404: Not Found", 404);
 pub const METHOD_NOT_ALLOWED: Code = code(0, "405: Method Not Allowed", 405);
@@ -36,11 +41,16 @@ pub const UNKNOWN_USER: Code = code(10_013, "Unknown User", 404);
 pub const UNKNOWN_EMOJI: Code = code(10_014, "Unknown Emoji", 404);
 pub const UNKNOWN_WEBHOOK: Code = code(10_015, "Unknown Webhook", 404);
 pub const UNKNOWN_BAN: Code = code(10_026, "Unknown Ban", 404);
+pub const UNKNOWN_ENTITLEMENT: Code = code(10_029, "Unknown Entitlement", 404);
+pub const UNKNOWN_TEMPLATE: Code = code(10_057, "Unknown guild template", 404);
+pub const UNKNOWN_STICKER_PACK: Code = code(10_061, "Unknown Sticker Pack", 404);
 pub const UNKNOWN_INTERACTION: Code = code(10_062, "Unknown interaction", 404);
 pub const UNKNOWN_COMMAND: Code = code(10_063, "Unknown application command", 404);
 pub const UNKNOWN_COMMAND_PERMISSIONS: Code =
     code(10_066, "Unknown application command permissions", 404);
 pub const UNKNOWN_VOICE_STATE: Code = code(10_065, "Unknown Voice State", 404);
+pub const UNKNOWN_STAGE: Code = code(10_067, "Unknown Stage Instance", 404);
+pub const UNKNOWN_WELCOME: Code = code(10_069, "Unknown Guild Welcome Screen", 404);
 pub const NOT_IN_VOICE: Code = code(40_032, "Target user is not connected to voice.", 400);
 pub const FILE_TOO_LARGE: Code = code(40_005, "Request entity too large", 413);
 pub const ALREADY_ACKNOWLEDGED: Code =
@@ -57,6 +67,7 @@ pub const TOO_MANY_COMMANDS: Code = code(
 );
 pub const RATE_LIMITED: Code = code(0, "You are being rate limited.", 429);
 pub const MISSING_ACCESS: Code = code(50_001, "Missing Access", 403);
+pub const WIDGET_OFF: Code = code(50_004, "Widget Disabled", 403);
 pub const EDIT_OTHERS_MESSAGE: Code = code(
     50_005,
     "Cannot edit a message authored by another user",

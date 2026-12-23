@@ -65,7 +65,7 @@ pub use event::{
 };
 use event_class::{is_ephemeral, sender_of};
 pub(crate) use event_class::{moves_permissions, moves_places};
-pub use event_util::{CastBallot, ReactionMoved};
+pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
 pub use handshake::{PendingGuard, UserSocketGuard};
 pub use listening_bots::{Listening, ListeningBots};
 use memory_guard::MemoryGuard;
@@ -461,6 +461,7 @@ mod headroom_tests {
             channel_id,
             message_id: MessageId::generate(),
             op_seq: None,
+            batch: None,
         })
     }
 

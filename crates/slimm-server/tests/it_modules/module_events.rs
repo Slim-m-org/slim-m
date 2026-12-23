@@ -241,6 +241,7 @@ async fn a_channel_the_principal_cannot_view_and_a_direct_message_deliver_nothin
         channel_id: secret.id,
         message_id: MessageId::generate(),
         op_seq: None,
+        batch: None,
     }));
     send_message(&w, dm.id, "a private word").await;
     let visible = MessageId::generate();
@@ -248,6 +249,7 @@ async fn a_channel_the_principal_cannot_view_and_a_direct_message_deliver_nothin
         channel_id: open.id,
         message_id: visible,
         op_seq: None,
+        batch: None,
     }));
 
     let seen = recorded_of(&w, "listener", "message.deleted", 1).await;

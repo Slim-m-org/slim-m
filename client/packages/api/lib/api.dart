@@ -90,6 +90,7 @@ export 'src/client.dart'
         SlimmApiLinkPreview,
         SlimmApiMemberModeration,
         SlimmApiMessages,
+        SlimmApiReactions,
         MessagePage,
         SlimmApiMetrics,
         SlimmApiModeration,

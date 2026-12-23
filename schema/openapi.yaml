@@ -7392,6 +7392,50 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/reactions:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: clearReactions
+      tags: [messages]
+      summary: Take other people's reactions off a message.
+      description: >
+        Without a query every reaction goes; `emoji` limits it to one reaction
+        and `user_id` to what one person left, and both together to that one.
+        Needs MANAGE_MESSAGES in the channel. A message the caller cannot see
+        answers as a missing one. Idempotent: clearing what is not there
+        succeeds. Subscribers get the usual `message.reactions` tally.
+      parameters:
+        - name: emoji
+          in: query
+          description: The reaction, in any form that adding one takes.
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          description: The person whose reactions go.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: They are gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /messages/{messageId}/reactions/{emoji}:
     parameters:
       - name: messageId
@@ -11487,6 +11531,7 @@ paths:
         what it wrote stays attributed to it, exactly as revoking a person's
         session does.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        A bot may always revoke itself, which is how one leaves.
       responses:
         "204":
           description: Revoked.

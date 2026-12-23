@@ -349,6 +349,7 @@ async fn durable_lag_still_forces_a_resync_close() {
             channel_id: channel.id,
             message_id: MessageId::generate(),
             op_seq: None,
+            batch: None,
         }));
     }
 

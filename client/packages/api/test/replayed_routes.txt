@@ -35,6 +35,7 @@ DELETE /members/$userId/nickname
 DELETE /members/$userId/removal
 DELETE /members/$userId/roles/$roleId
 DELETE /members/$userId/timeout
+DELETE /messages/$messageId/reactions
 DELETE /messages/$messageId/reactions/${Uri.encodeComponent(emoji)}
 DELETE /messages/$messageId/save
 DELETE /notification-preferences/categories/$categoryId

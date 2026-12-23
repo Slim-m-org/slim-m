@@ -77,6 +77,7 @@ async fn prune_with_one_subscriber(name: &str, count: usize) -> Tally {
                     channel_id,
                     message_id,
                     op_seq,
+                    ..
                 })) => {
                     tally.deleted += 1;
                     tally.bytes += format!(
