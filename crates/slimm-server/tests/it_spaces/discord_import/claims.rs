@@ -7,6 +7,7 @@ use slimm_server::discord::import::{self, Options};
 use slimm_server::ids::{MessageId, RoleId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::{Imported, LinkedAccount};
+use uuid::Uuid;
 
 use super::world::Side;
 
@@ -300,4 +301,68 @@ async fn a_second_member_with_the_same_discord_account_gets_nothing_of_it() {
     assert_eq!(links(&side, sam, discord).await, Vec::<String>::new());
     assert_eq!(written_by(&side, sam).await, 0);
     assert_eq!(written_by(&side, robin).await, messages);
+}
+
+/// Which account bots find under a Discord number, and the number an account goes by.
+async fn found(side: &Side, discord: i64) -> Option<Uuid> {
+    let store = &side.state.store;
+    let number = Snowflake(discord as u64);
+    store.discord_object(Kind::User, number).await.unwrap()
+}
+
+async fn number(side: &Side, user: UserId) -> i64 {
+    let store = &side.state.store;
+    store.discord_number(Kind::User, user.0).await.unwrap().0 as i64
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_discord_number_goes_with_whoever_claimed_it_last() {
+    let side = copied("import-claim-number").await;
+    let store = &side.state.store;
+    let (discord, imported, _) = busiest(&side).await;
+    assert_eq!(found(&side, discord).await, Some(imported.0));
+    assert_eq!(number(&side, imported).await, discord);
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    let own = number(&side, robin).await;
+    links(&side, robin, discord).await;
+    assert_eq!(found(&side, discord).await, Some(robin.0));
+    // Until its messages have moved, the copy goes by the member's number.
+    for user in [robin, imported] {
+        assert_eq!(number(&side, user).await, discord);
+    }
+
+    // Copied anew after the link was cut, and claimed by somebody else.
+    assert!(store.unlink_account(robin, "discord").await.unwrap());
+    side.copy(Options::default()).await;
+    let sam = store.create_user("sam", "Sam").await.unwrap().id;
+    links(&side, sam, discord).await;
+    assert_eq!(found(&side, discord).await, Some(sam.0));
+    for user in [sam, imported] {
+        assert_eq!(number(&side, user).await, discord);
+    }
+    assert_eq!(number(&side, robin).await, own);
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_account_leaves_no_trace_of_the_discord_number() {
+    let side = copied("import-number-gone").await;
+    side.with_keeper().await;
+    let store = &side.state.store;
+    let (discord, imported, _) = busiest(&side).await;
+    let robin = store.create_user("robin", "Robin").await.unwrap().id;
+    links(&side, robin, discord).await;
+    store.delete_account(robin).await.unwrap();
+    store.forget_discord_numbers();
+    assert_eq!(found(&side, discord).await, None);
+    for user in [robin, imported] {
+        assert_ne!(number(&side, user).await, discord);
+    }
+
+    // The same for somebody who never came here and asked to be removed.
+    let (discord, imported, _) = busiest(&side).await;
+    assert!(import::erase(&side.state, imported).await.unwrap());
+    until(async || found(&side, discord).await.is_none()).await;
+    store.forget_discord_numbers();
+    assert_ne!(number(&side, imported).await, discord);
 }

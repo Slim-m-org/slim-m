@@ -35,6 +35,7 @@ mod data_key_startup;
 mod debug_logs;
 mod diagnostics;
 mod direct_route;
+mod discord_import_progress_plan;
 mod enum_column_validation;
 mod fts_update_trigger;
 mod healthcheck_cli;

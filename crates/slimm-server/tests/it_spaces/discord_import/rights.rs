@@ -193,6 +193,8 @@ async fn a_member_who_linked_before_the_copy_keeps_their_own_picture() {
         assert_eq!(media.read_avatar(&member.to_string()).await.unwrap(), own);
         let user = store.user_profile(member).await.unwrap().unwrap();
         assert_eq!((user.avatar_updated_at, user.imported), (set, None));
+        let number = store.discord_number(Kind::User, member.0).await.unwrap();
+        assert_eq!(number.0, discord, "bots find them by it");
         // Taken away here, the role does not come back with the next copy.
         let given = RoleId(side.id(Kind::Role, world.roles[3]).await);
         let has = store.members_with_role(given).await.unwrap();

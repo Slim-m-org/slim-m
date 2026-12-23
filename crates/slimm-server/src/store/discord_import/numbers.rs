@@ -12,6 +12,8 @@ use sqlx::{QueryBuilder, Row, SqliteConnection};
 use uuid::Uuid;
 
 use super::to_column;
+use crate::ids::UserId;
+use crate::store::{Store, now_ms};
 
 /// How many random numbers are tried; the second is already rare.
 const TRIES: usize = 16;
@@ -24,6 +26,7 @@ fn tables(kind: Kind) -> &'static [&'static str] {
         Kind::Message => &["messages"],
         Kind::Channel => &["channels", "channel_categories"],
         Kind::Role => &["roles"],
+        Kind::User => &["users"],
         _ => &[],
     }
 }
@@ -169,18 +172,98 @@ pub(super) async fn share_numbers(
     Ok(())
 }
 
-/// Gives the Space the server's number. False when it has one from an earlier copy.
+/// Gives the Space the server's number, which bots know it by. False when it goes by that
+/// already, or by the one of another copied server that is still here.
 pub(super) async fn take_server_number(
     conn: &mut SqliteConnection,
     guild: Snowflake,
 ) -> anyhow::Result<bool> {
     let done = sqlx::query(
         "INSERT INTO discord_id_overrides (kind, snowflake, id)
-         SELECT ?, ?, id FROM roles WHERE is_everyone = 1 ON CONFLICT DO NOTHING",
+         SELECT ?1, ?2, id FROM roles WHERE is_everyone = 1
+         ON CONFLICT (kind, id) DO UPDATE SET snowflake = excluded.snowflake
+          WHERE discord_id_overrides.snowflake != excluded.snowflake
+            AND NOT EXISTS (SELECT 1 FROM discord_channels WHERE guild_id = discord_id_overrides.snowflake)",
     )
     .bind(Kind::Guild as i64)
     .bind(to_column(guild))
     .execute(&mut *conn)
     .await?;
     Ok(done.rows_affected() == 1)
+}
+
+/// Gives a member the number they have on Discord, whoever went by it before. False when it is
+/// theirs already.
+pub(super) async fn take_person_number(
+    conn: &mut SqliteConnection,
+    member: UserId,
+    id: Snowflake,
+) -> anyhow::Result<bool> {
+    let holder: Option<UserId> =
+        sqlx::query_scalar("SELECT id FROM discord_id_overrides WHERE kind = 4 AND snowflake = ?")
+            .bind(to_column(id))
+            .fetch_optional(&mut *conn)
+            .await?;
+    if holder == Some(member) {
+        return Ok(false);
+    }
+    for sql in [
+        "DELETE FROM discord_id_overrides WHERE kind = 4 AND (id = ?1 OR snowflake = ?2)",
+        "INSERT INTO discord_id_overrides (kind, snowflake, id) VALUES (4, ?2, ?1)",
+    ] {
+        sqlx::query(sql)
+            .bind(member)
+            .bind(to_column(id))
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(true)
+}
+
+/// The copied accounts of somebody who is being deleted, whose ids still spell who they are on
+/// Discord. To be asked before their claims are forgotten.
+pub(crate) async fn accounts_that_tell(
+    conn: &mut SqliteConnection,
+    user: UserId,
+) -> anyhow::Result<Vec<UserId>> {
+    Ok(sqlx::query_scalar(
+        "SELECT user_id FROM imported_people WHERE user_id = ?1
+         UNION SELECT imported_id FROM imported_people_claims WHERE user_id = ?1",
+    )
+    .bind(user)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Gives such accounts a number that tells nothing, so that nobody comes by the real one.
+pub(crate) async fn hide_numbers(
+    conn: &mut SqliteConnection,
+    accounts: &[UserId],
+) -> anyhow::Result<()> {
+    for account in accounts {
+        own_number(conn, Kind::User, account.0, now_ms() as u64).await?;
+    }
+    Ok(())
+}
+
+impl Store {
+    /// Members who linked their Discord account before anything of theirs was copied go by
+    /// their number there as well. How many got it now.
+    pub(crate) async fn number_linked_people(&self) -> anyhow::Result<usize> {
+        let mut tx = self.begin_write().await?;
+        let linked: Vec<(i64, UserId)> = sqlx::query_as(
+            "SELECT m.snowflake, m.user_id FROM discord_members m
+               JOIN linked_accounts l ON l.user_id = m.user_id AND l.provider = 'discord'
+                AND l.external_id = CAST(m.snowflake AS TEXT)
+              WHERE NOT EXISTS (SELECT 1 FROM discord_id_overrides o
+                                 WHERE o.kind = 4 AND o.snowflake = m.snowflake AND o.id = m.user_id)",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for (id, member) in &linked {
+            take_person_number(&mut tx, *member, super::from_column(*id)).await?;
+        }
+        tx.commit().await?;
+        Ok(linked.len())
+    }
 }

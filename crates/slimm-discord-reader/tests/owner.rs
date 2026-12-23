@@ -32,6 +32,7 @@ async fn reader(base: &str) -> Arc<Reader> {
         file_origins: vec![base.to_owned()],
         per_second: 5000,
         only_guild: None,
+        ..Config::default()
     };
     Reader::connect(Token::new(TOKEN), config).await.unwrap()
 }

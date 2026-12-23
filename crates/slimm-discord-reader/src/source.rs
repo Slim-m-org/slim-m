@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The one interface between reading Discord and filling a Space.
 
-use std::time::Duration;
-
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
@@ -41,9 +39,9 @@ pub trait Source: Send + Sync + 'static {
     /// Reads the server's owner anew and ends the agreement if it changed.
     fn confirm(&self) -> Answer<'_, ()>;
 
-    /// How long Discord's live line has said nothing. It carries `/move stop`, so a copy
-    /// must not go on without it.
-    fn silence(&self) -> Duration;
+    /// Whether Discord's live line is cut. It carries `/move stop`, so a copy must not go on
+    /// without it.
+    fn is_silent(&self) -> bool;
 
     fn guild(&self) -> Answer<'_, Value>;
     /// The bot's own membership, with its roles.

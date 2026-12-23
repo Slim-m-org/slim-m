@@ -90,7 +90,9 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     store.note_discord_removal(&done).await?;
     people(state, &mut done).await?;
     store.note_discord_removal(&done).await?;
-    store.end_discord_removal(removal.guild).await
+    store.end_discord_removal(removal.guild).await?;
+    store.forget_discord_numbers();
+    Ok(())
 }
 
 fn keep_name(done: &mut Removed, name: String) {
@@ -112,6 +114,7 @@ async fn take_out(state: &AppState, channel: &Copied, done: &mut Removed) -> any
             break;
         }
         done.messages += messages as i64;
+        state.hub.wait_for_publish_headroom().await;
         crate::http::publish_cascaded(state, cascade).await;
         for hex in freed {
             crate::blobs::release(store, &state.media, &hex).await;
@@ -138,6 +141,7 @@ async fn empty(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow
                 }
                 continue;
             }
+            state.hub.wait_for_publish_headroom().await;
             let gone = store.erase_discord_message(channel.id, id).await?;
             crate::http::announce_deletion(state, (channel.id, id), gone).await;
             done.messages += 1;

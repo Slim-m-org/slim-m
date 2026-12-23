@@ -106,6 +106,8 @@ pub(crate) struct PlacedRoles {
     pub everyone_changed: bool,
     /// The first copy found people here, so their rights stayed as they are.
     pub everyone_kept: bool,
+    /// The Space goes by the server's number now.
+    pub renumbered: bool,
 }
 
 /// What stays the same for everything a server's channels are made from.
@@ -360,6 +362,7 @@ async fn set_everyone(
         added: 0,
         everyone_changed: false,
         everyone_kept: false,
+        renumbered: is_first,
     };
     // Its steps run more than once, and the administrator may have changed the rights since.
     let is_chosen = match everyone.chosen_for {

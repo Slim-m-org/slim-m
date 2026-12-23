@@ -326,3 +326,29 @@ async fn pictures_hidden_for_days_are_there_when_names_are_shown_again() {
         assert!(media.read_avatar(&user.to_string()).await.is_ok());
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn somebody_who_wrote_much_is_removed_a_block_at_a_time() {
+    let side = Side::new("import-erase-blocks", small()).await;
+    side.copy(Options::default()).await;
+    side.with_keeper().await;
+    let who: UserId = sqlx::query_scalar(
+        "SELECT user_id FROM imported_people WHERE is_bot = 0 AND is_webhook = 0 LIMIT 1",
+    )
+    .fetch_one(&side.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE messages SET author_id = ? WHERE id IN (SELECT id FROM messages WHERE deleted_at IS NULL LIMIT 600)")
+        .bind(who)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    let began = std::time::Instant::now();
+    assert!(import::erase(&side.state, who).await.unwrap());
+    while side.state.store.user_profile(who).await.unwrap().is_some() {
+        assert!(began.elapsed() < Duration::from_secs(60));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Three blocks, and everybody connected has a moment to take each in.
+    assert!(began.elapsed() >= Duration::from_millis(600));
+}

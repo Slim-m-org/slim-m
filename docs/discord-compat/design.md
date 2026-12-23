@@ -47,7 +47,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
   Deleting an account is the exception: the stored number says who the person is on Discord, so it goes with them.
   Nobody else can come by it, because the server makes the ids of people.
   The running server forgets it within six hours.
-- Two numbers can change: the Space's own at the first copy, and a person's when they claim their Discord account.
+- Two numbers can change: the Space's own at the first copy (and at the first of another server once that copy was removed), and a person's when they claim their Discord account.
   `pass_discord_number` hands a copied account's number to the member inside the claim's transaction.
   Until the copy's messages have moved, the copy goes by the member's number too; `account_behind` in `store/discord/ids.rs` is where the import says who claimed whom.
   After the commit `discord_renumbered` has to be called: it forgets the remembered numbers and has the bots' sessions start anew.

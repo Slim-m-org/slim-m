@@ -169,10 +169,13 @@ async fn holder(
 
 /// The account whose number `user` goes by. For one that was copied from Discord and claimed
 /// since, that is the member who claimed it, for as long as messages still name the copy.
-///
-/// The import fills this in: its table `imported_people_claims` says who claimed whom.
-async fn account_behind(_conn: &mut SqliteConnection, user: Uuid) -> anyhow::Result<Uuid> {
-    Ok(user)
+async fn account_behind(conn: &mut SqliteConnection, user: Uuid) -> anyhow::Result<Uuid> {
+    let sql = "SELECT user_id FROM imported_people_claims WHERE imported_id = ?";
+    let member = sqlx::query_scalar(sql)
+        .bind(user)
+        .fetch_optional(conn)
+        .await?;
+    Ok(member.unwrap_or(user))
 }
 
 /// The number `id` has already, if nothing has to be written for it.

@@ -5,6 +5,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use uuid::Uuid;
 
+use super::numbers::take_person_number;
 use super::to_column;
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
@@ -70,16 +71,7 @@ impl Store {
         ] {
             sqlx::query(sql).bind(imported).bind(member).execute(&mut *tx).await?;
         }
-        for sql in [
-            "DELETE FROM discord_id_overrides WHERE kind = 4 AND (id = ?1 OR snowflake = ?2)",
-            "INSERT INTO discord_id_overrides (kind, snowflake, id) VALUES (4, ?2, ?1)",
-        ] {
-            sqlx::query(sql)
-                .bind(member)
-                .bind(to_column(id))
-                .execute(&mut *tx)
-                .await?;
-        }
+        take_person_number(&mut tx, member, id).await?;
         sqlx::query("DELETE FROM imported_people WHERE user_id = ?")
             .bind(imported)
             .execute(&mut *tx)

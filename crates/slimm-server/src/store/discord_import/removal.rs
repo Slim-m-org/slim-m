@@ -429,15 +429,11 @@ impl Store {
         Ok(ids.into_iter().map(UserId).collect())
     }
 
-    /// Whatever is left in the tables of the copy. What was asked to stay away stays away.
+    /// Whatever is left in the tables of the copy. What was asked to stay away stays away, and
+    /// the Space keeps the server's number, because bots were told it.
     pub(crate) async fn end_discord_removal(&self, guild: i64) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         sqlx::query("DELETE FROM discord_imports WHERE guild_id = ?")
-            .bind(guild)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("DELETE FROM discord_id_overrides WHERE kind = ? AND snowflake = ?")
-            .bind(Kind::Guild as i64)
             .bind(guild)
             .execute(&mut *tx)
             .await?;

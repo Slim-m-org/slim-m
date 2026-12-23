@@ -19,6 +19,7 @@ async fn open(limits: Limits, link_seconds: u64) -> (Fake, Arc<dyn Source>) {
         file_origins: vec![base],
         per_second: 5000,
         only_guild: None,
+        ..Config::default()
     };
     let reader = Reader::connect(Token::new(TOKEN), config).await.unwrap();
     let agreement = Agreement {

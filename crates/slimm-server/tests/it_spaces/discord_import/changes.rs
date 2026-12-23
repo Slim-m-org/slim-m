@@ -118,15 +118,21 @@ async fn a_hole_of_ten_thousand_messages_is_filled() {
         .await
         .unwrap();
     let gone = sqlx::query(
-        "DELETE FROM messages WHERE id IN (SELECT m.id FROM messages m JOIN discord_channels d ON d.channel_id = m.channel_id
-          WHERE d.name = 'general' AND d.kind = 0 AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.parent_message_id = m.id)
-          ORDER BY m.seq LIMIT 10000 OFFSET 200)",
+        "DELETE FROM messages WHERE id IN (SELECT id FROM (
+            SELECT m.id, ROW_NUMBER() OVER (ORDER BY m.seq) AS nth FROM messages m
+              JOIN discord_channels d ON d.channel_id = m.channel_id WHERE d.name = 'general' AND d.kind = 0)
+          WHERE nth BETWEEN 201 AND 10206 AND nth % 1500 != 0)",
     )
     .execute(&side.pool)
     .await
     .unwrap()
     .rows_affected();
     assert_eq!(gone, 10_000);
+    // The six left within the hole are gone on Discord, and so are ten just below it.
+    let general = side.fake.world().channels[6].id;
+    for id in &side.held(general).await[190..206] {
+        side.fake.delete(general, *id);
+    }
     side.copy(Options {
         check: Check::Full,
         ..Options::default()

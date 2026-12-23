@@ -155,6 +155,10 @@ The text as Discord sent it stays aside wherever it was changed.
 
 - Channels, threads, roles, people, emoji and messages keep the number they had on Discord, and the Space takes the server's number at the first copy.
   A second server copied into the same Space leaves that number as it is.
+  It stays also when the copy is removed, because bots were told it; only the first copy of another server after that gives the Space a new one.
+- A member goes by the number they have on Discord as soon as their link is known and something of the server was copied, whichever came first.
+  When somebody else links the same Discord account and claims it later, the number goes to them.
+  When a member deletes their account, or a copied person is erased, the account that stood for them gets a number that says nothing, and the real one leads nowhere.
 - A thread and the message it hangs off share one number, as on Discord. A line that was made here for a forum post or a loose thread has a number of its own.
 - Where something made here goes by the same number already, it keeps it, and the copied object gets a new one. That takes intent or an unlikely accident.
 - Within a channel the time never falls from one message to the next.
@@ -196,7 +200,7 @@ It runs in the background, in blocks, and goes on after a restart; no new copy b
 | Roles no member has | Roles a member has |
 | Emoji | Name and picture of the Space, and what everyone may do |
 | People who did not claim their account, with their pictures | Messages that somebody claimed as theirs |
-| The numbers from Discord, the token, the reports | Who asked to be left out, so that no later copy brings them back |
+| The numbers from Discord but for the server's, the token, the reports | Who asked to be left out, so that no later copy brings them back |
 
 Reactions and votes of members on a copied message go with it.
 A copied message that a thread of members hangs off stays in its place without its words and its author.

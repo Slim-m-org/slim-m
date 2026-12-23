@@ -22,8 +22,6 @@ const CLOCK_EVERY: Duration = Duration::from_secs(5);
 /// How often Discord is asked who owns the server now.
 const CONFIRM_EVERY: Duration = Duration::from_secs(60);
 
-/// The live line answers every minute, so this is several tries to get it back.
-const SILENT_FOR: Duration = Duration::from_secs(5 * 60);
 const NO_LINE: &str =
     "Discord's live connection is down, so the server's owner could not stop the copy";
 const NO_ROOM: &str = "this server's disk is nearly full";
@@ -83,7 +81,7 @@ async fn keep_watch(job: &Job) -> Stop {
         if job.state.media.has_free_floor() && job.state.media.below_free_floor(0, 0) {
             return Stop::Later(NO_ROOM.to_owned());
         }
-        if job.source.silence() > SILENT_FOR {
+        if job.source.is_silent() {
             return Stop::Later(NO_LINE.to_owned());
         }
         if confirmed.elapsed() < CONFIRM_EVERY {

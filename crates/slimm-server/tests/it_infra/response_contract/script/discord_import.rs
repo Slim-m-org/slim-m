@@ -30,6 +30,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
             file_origins: vec![base],
             per_second: 5000,
             only_guild: None,
+            ..SourceConfig::default()
         },
         Some("https://space.example".to_owned()),
     );

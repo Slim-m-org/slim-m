@@ -27,11 +27,13 @@ pub(crate) use claims::POWERS;
 pub(crate) use counts::Uneven;
 pub(crate) use files::{OpenFile, StoredFile};
 pub(crate) use jobs::{Import, ImportState, Note, Phase};
+pub(crate) use numbers::{accounts_that_tell, hide_numbers};
 pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
 pub(crate) use people::{PersonRow, imported_name};
 pub(crate) use reads::with_imported;
 pub(crate) use removal::{Cleared, Copied};
 pub use removal::{Removal, Removed};
+pub(crate) use repair::Below;
 pub(crate) use structure::{Everyone, Laying, NewChannelRow, NewRole};
 
 /// History counts down from here and what is said afterwards counts up.

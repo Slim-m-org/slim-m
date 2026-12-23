@@ -2,7 +2,6 @@
 //! Reading one server under its owner's agreement.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -106,8 +105,8 @@ impl Source for Move {
         })
     }
 
-    fn silence(&self) -> Duration {
-        self.reader.silence()
+    fn is_silent(&self) -> bool {
+        self.reader.is_silent()
     }
 
     fn confirm(&self) -> BoxFuture<'_, Result<(), ReadError>> {

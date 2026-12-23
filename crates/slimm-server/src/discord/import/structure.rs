@@ -13,7 +13,7 @@ use slimm_discord_reader::ReadError;
 use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
-use crate::hub::Event;
+use crate::hub::{Event, Renumbered};
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
 use crate::store::discord_import::{Everyone, Laying, NewRole, POWERS};
@@ -124,6 +124,7 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     for id in made {
         if let Some(channel) = store.channel(id).await? {
             let restricted = store.channel_restricted(id).await?;
+            job.state.hub.wait_for_publish_headroom().await;
             job.state
                 .hub
                 .publish(Event::ChannelCreated(Arc::new(channel), restricted));
@@ -242,6 +243,9 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
         notes.push(note("everyone_held_back", "@everyone", &names));
     }
     store.note_discord_import(job.id, &notes).await?;
+    if placed.renumbered {
+        job.state.discord_renumbered(Renumbered::Server);
+    }
     if placed.added > 0 || placed.everyone_changed {
         job.state.hub.publish(Event::RoleChanged {
             role_id: job.everyone,

@@ -69,7 +69,8 @@ async fn nothing_of_a_copy_nobody_used_is_left() {
         (0, "SELECT COUNT(*) FROM message_attachments"),
         (0, "SELECT COUNT(*) FROM discord_channels"),
         (0, "SELECT COUNT(*) FROM discord_objects"),
-        (0, "SELECT COUNT(*) FROM discord_id_overrides"),
+        // The Space keeps the number that bots were told.
+        (1, "SELECT COUNT(*) FROM discord_id_overrides"),
         (0, "SELECT COUNT(*) FROM discord_imports"),
         (0, "SELECT COUNT(*) FROM discord_count_offsets"),
     ] {

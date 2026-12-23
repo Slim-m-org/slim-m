@@ -14,7 +14,9 @@ use super::job::Job;
 use super::rights;
 use super::walk::{self, Trouble};
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::discord_import::{ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, written_at};
+use crate::store::discord_import::{
+    Below, ChannelRow, FIRST_LIVE_SEQ, PlacedMessage, SEQ_STEP, written_at,
+};
 
 /// What a second reading of a channel put right.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +54,9 @@ pub(super) async fn note(job: &Job, channel: &ChannelRow, repairs: Repairs) -> a
     );
     job.note("repaired", &channel.name, &detail).await
 }
+
+/// So many missing messages are kept before they are written.
+const HELD_AT_MOST: usize = 1000;
 
 struct Pass<'a> {
     job: &'a Job,
@@ -107,6 +112,7 @@ pub(super) async fn read_again(
         let page = job.patiently(|| job.source.page(id.0, cursor, 0)).await?;
         let oldest = page.iter().filter_map(|m| inbound::id(&m["id"])).min();
         pass.page(&page).await?;
+        pass.fill_some().await?;
         seen = oldest.or(seen);
         match oldest {
             // Missing ones need the next that is here below them, or the end.
@@ -190,6 +196,66 @@ impl Pass<'_> {
         revived.is_some_and(|since| deleted_at.is_some_and(|at| at >= since))
     }
 
+    /// Writes the upper part of a hole that is still being read, so that a large one never is in
+    /// memory whole. Its messages keep the distance the walk leaves, and where there is not that
+    /// much room, half of it stays free for what comes.
+    async fn fill_some(&mut self) -> Result<(), Trouble> {
+        let store = &self.job.state.store;
+        while self.missing.len() >= HELD_AT_MOST {
+            // Copied ones above the hole that were not met yet would end up on its wrong side.
+            let above = store
+                .discord_messages_between(self.channel_id, self.above - 1, self.roof)
+                .await?;
+            if above.iter().any(|id| self.is_copied(id)) {
+                return Ok(());
+            }
+            let room = self.missing.len() as i64 + 1;
+            let below = store
+                .next_message_below(self.channel_id, self.above)
+                .await?;
+            let Some(below) = below else {
+                let low = self.above - room * SEQ_STEP;
+                self.fill(Some(low)).await?;
+                (self.above, self.roof) = (low + 1, low + 1);
+                return Ok(());
+            };
+            let newer = self
+                .missing
+                .partition_point(|(m, _)| self.is_after(m, &below));
+            if newer == self.missing.len() {
+                let half = below.seq + (self.above - below.seq) / 2;
+                let low = half.max(self.above - room * SEQ_STEP);
+                self.fill(Some(low)).await?;
+                (self.above, self.roof) = (low + 1, low + 1);
+                return Ok(());
+            }
+            // Discord was read past the one below without meeting it, so it is gone there.
+            let older = self.missing.split_off(newer);
+            self.fill(Some(below.seq)).await?;
+            self.missing = older;
+            if below.is_live && self.is_copied(&below.id) {
+                self.gone.push(below.id);
+            }
+            (self.above, self.roof) = (below.seq, below.seq);
+        }
+        Ok(())
+    }
+
+    /// The line a loose thread hangs off was made here and is not Discord's to miss.
+    fn is_copied(&self, id: &MessageId) -> bool {
+        Snowflake::from_uuid(id.0)
+            .is_some_and(|s| s.is_imported(id.0, Kind::Message, &self.job.key))
+    }
+
+    /// Whether Discord has a message after the one here. A copied one may show a later time than
+    /// it has there, so only its number counts.
+    fn is_after(&self, message: &PlacedMessage, below: &Below) -> bool {
+        match Snowflake::from_uuid(below.id.0).filter(|_| self.is_copied(&below.id)) {
+            Some(number) => message.snowflake > number,
+            None => message.created_at > below.created_at,
+        }
+    }
+
     async fn fill(&mut self, below: Option<i64>) -> Result<(), Trouble> {
         if self.missing.is_empty() {
             return Ok(());
@@ -210,15 +276,14 @@ impl Pass<'_> {
     /// What is here between two neighbours of Discord's was deleted there meanwhile.
     async fn remove_between(&mut self, below: i64) -> Result<(), Trouble> {
         let store = &self.job.state.store;
-        // The line a loose thread hangs off was made here and is not Discord's to miss.
-        let is_copied = |id: &MessageId| {
-            Snowflake::from_uuid(id.0)
-                .is_some_and(|s| s.is_imported(id.0, Kind::Message, &self.job.key))
-        };
         let between = store
             .discord_messages_between(self.channel_id, below, self.roof)
             .await?;
-        self.gone.extend(between.into_iter().filter(is_copied));
+        let gone: Vec<_> = between
+            .into_iter()
+            .filter(|id| self.is_copied(id))
+            .collect();
+        self.gone.extend(gone);
         Ok(())
     }
 }
@@ -250,6 +315,7 @@ pub(super) async fn remove(
     }
     let store = &job.state.store;
     for id in gone {
+        job.state.hub.wait_for_publish_headroom().await;
         let gone = store
             .delete_discord_message(&job.key, channel_id, id)
             .await?;

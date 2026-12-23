@@ -64,6 +64,9 @@ pub struct Config {
     pub per_second: u32,
     /// Look at this server only: everything about another one is dropped unread.
     pub only_guild: Option<u64>,
+    /// Without a word over the live line for this long it counts as cut: `/move stop` would not
+    /// be heard. Discord answers a heartbeat every 41 seconds.
+    pub silent_after: Duration,
 }
 
 impl Default for Config {
@@ -76,6 +79,7 @@ impl Default for Config {
                 .to_vec(),
             per_second: 45,
             only_guild: None,
+            silent_after: Duration::from_secs(5 * 60),
         }
     }
 }
@@ -148,9 +152,9 @@ impl Reader {
         *self.heard.lock().expect("nothing panics under this lock") = Instant::now();
     }
 
-    pub(crate) fn silence(&self) -> Duration {
+    pub(crate) fn is_silent(&self) -> bool {
         let heard = self.heard.lock().expect("nothing panics under this lock");
-        heard.elapsed()
+        heard.elapsed() > self.config.silent_after
     }
 
     /// Waits for a server's owner to answer `offer`; dropping the receiver takes it back.

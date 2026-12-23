@@ -77,6 +77,7 @@ pub(super) async fn of_late_threads(job: &Job) -> Result<(), Stop> {
         placed.map_err(Stop::from)?;
         for thread in late {
             let id = ChannelId(thread.imported_uuid(Kind::Channel, &job.key));
+            job.state.hub.wait_for_publish_headroom().await;
             crate::http::notify_reply(&job.state, id).await;
         }
     }

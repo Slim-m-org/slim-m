@@ -4,9 +4,9 @@
 use std::time::Duration;
 
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Check, Options, spawn_resume};
+use slimm_server::discord::import::{Check, Imports, Options, SourceConfig, spawn_resume};
 
-use super::world::Side;
+use super::world::{Side, config};
 
 fn middle() -> Spec {
     Spec {
@@ -214,4 +214,41 @@ async fn a_copy_that_cannot_go_on_after_a_restart_does_not_say_it_runs() {
     assert_eq!(side.status().await.state, "running");
     spawn_resume(side.state.clone());
     side.until(|s| s.state == "paused").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_waits_for_the_state_while_a_copy_connects() {
+    let mut side = Side::new("import-slow-connect", middle()).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 0).await;
+    side.imports().pause(&side.state).await.unwrap();
+    side.restarted().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 3000);
+    let state = side.state.clone();
+    let starting = tokio::spawn(async move { state.discord_imports.start(&state, None).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(side.status().await.state, "paused");
+    assert!(!starting.is_finished());
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    starting.await.unwrap().unwrap();
+    side.done().await;
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_rests_when_the_owner_could_not_stop_it() {
+    let mut side = Side::new("import-no-line", middle()).await;
+    // Discord's first answer to a heartbeat is due after 41 seconds.
+    side.state.discord_imports = Imports::with(SourceConfig {
+        silent_after: Duration::from_secs(2),
+        ..config(&side.base)
+    });
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 500);
+    side.start(Options::default()).await;
+    let status = side.until(|s| s.state != "running").await;
+    assert_eq!(status.state, "paused");
+    assert!(status.problem.unwrap().contains("could not stop"));
 }

@@ -47,6 +47,7 @@ pub fn config(base: &str) -> SourceConfig {
         file_origins: vec![base.to_owned()],
         per_second: 5000,
         only_guild: None,
+        ..SourceConfig::default()
     }
 }
 

@@ -25,6 +25,14 @@ pub(crate) struct Held {
 /// Messages of a hole written in one transaction.
 const FILLED_AT_ONCE: usize = 200;
 
+/// The message next to a hole, on its older side.
+pub(crate) struct Below {
+    pub id: MessageId,
+    pub seq: i64,
+    pub created_at: i64,
+    pub is_live: bool,
+}
+
 impl Store {
     pub(crate) async fn held_discord_messages(
         &self,
@@ -68,6 +76,31 @@ impl Store {
         .bind(high)
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    /// The last message with a number below `high`, deleted or not.
+    pub(crate) async fn next_message_below(
+        &self,
+        channel: ChannelId,
+        high: i64,
+    ) -> anyhow::Result<Option<Below>> {
+        let row = sqlx::query(
+            "SELECT id, seq, created_at, deleted_at IS NULL AS is_live FROM messages
+              WHERE channel_id = ? AND seq < ? ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(channel)
+        .bind(high)
+        .fetch_optional(&self.pool)
+        .await?;
+        let read = |row: sqlx::sqlite::SqliteRow| -> anyhow::Result<Below> {
+            Ok(Below {
+                id: row.try_get("id")?,
+                seq: row.try_get("seq")?,
+                created_at: row.try_get("created_at")?,
+                is_live: row.try_get("is_live")?,
+            })
+        };
+        row.map(read).transpose()
     }
 
     /// Fits missing messages, newest first, in before the number `high`: after `low`, or down to

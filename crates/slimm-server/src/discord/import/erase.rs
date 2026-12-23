@@ -6,7 +6,7 @@ use std::time::Duration;
 use slimm_discord::ids::Snowflake;
 
 use crate::http::announce_deletion;
-use crate::hub::Event;
+use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
 use crate::state::AppState;
 
@@ -32,6 +32,7 @@ pub async fn claimed(
         });
     }
     state.hub.publish(Event::ProfileChanged(member));
+    state.discord_renumbered(Renumbered::Person);
     let store = state.store.clone();
     tokio::spawn(async move {
         if let Err(err) = store.move_claimed_messages().await {
@@ -71,6 +72,7 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             tokio::time::sleep(BETWEEN_BLOCKS).await;
             for (channel_id, message_id) in some {
                 // Forwards of their words by others go along, as with any deleted message.
+                state.hub.wait_for_publish_headroom().await;
                 let gone = store.erase_discord_message(channel_id, message_id).await?;
                 announce_deletion(state, (channel_id, message_id), gone).await;
             }
