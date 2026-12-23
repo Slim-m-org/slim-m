@@ -15,6 +15,7 @@ use crate::admin_audit_search::{everyone_id, get, seed};
 use crate::support::app::{app, json_body};
 
 const VIEW: i64 = 1 << 1;
+const CONNECT: i64 = 1 << 11;
 
 async fn write(router: &Router, d: &Deployment, method: &str, uri: &str, body: Option<Value>) {
     let request = match body {
@@ -294,27 +295,69 @@ async fn a_category_sync_records_the_change_and_counts_what_it_leaves_out() {
 }
 
 #[tokio::test]
+async fn a_deleted_channels_override_details_are_withheld_from_a_manager() {
+    let d = deployment("slimm-audit-deleted-details").await;
+    let bits = Permissions::MANAGE_SERVER.union(Permissions::MANAGE_ROLES);
+    let (_, token) = member_with(&d.store, "both", bits).await;
+    let kit = d.store.create_user("kit", "Kit").await.unwrap().id;
+    let gone = d.store.create_channel("gone", "text").await.unwrap().id;
+    let router = app(d.store.clone());
+    let uri = format!("/channels/{gone}/overwrites/member/{kit}");
+    write(&router, &d, "PUT", &uri, Some(json!({ "deny": CONNECT }))).await;
+    write(&router, &d, "DELETE", &format!("/channels/{gone}"), None).await;
+
+    let rows = get(&router, &token, "action=channel.overwrite_set").await;
+    assert_eq!(rows[0]["detail"], json!({ "overwrites_withheld": true }));
+    assert!(
+        get(&router, &token, &format!("target={kit}"))
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn category_override_details_need_manage_roles() {
+    let d = deployment("slimm-audit-category-roles").await;
+    let (_, token) = member_with(&d.store, "server", Permissions::MANAGE_SERVER).await;
+    let kit = d.store.create_user("kit", "Kit").await.unwrap().id;
+    let category = d.store.create_category("Rooms").await.unwrap().id;
+    let router = app(d.store.clone());
+    let entries = json!({ "overwrites": [
+        { "kind": "member", "id": kit.to_string(), "allow": 0, "deny": CONNECT },
+    ] });
+    let uri = format!("/categories/{category}/overwrites");
+    write(&router, &d, "PUT", &uri, Some(entries)).await;
+
+    let rows = get(&router, &token, "action=category.overwrites").await;
+    assert_eq!(rows[0]["detail"], json!({ "overwrites_withheld": true }));
+    assert!(
+        get(&router, &token, &format!("target={kit}"))
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn a_third_search_at_once_is_told_to_wait() {
     let d = deployment("slimm-audit-search-cap").await;
     for _ in 0..400 {
         seed(&d, d.admin, "space.update", None, json!({ "name": "x" })).await;
     }
     let router = app(d.store.clone());
-    let searches = (0..10).map(|_| {
-        let request = bare("GET", "/space/audit-log?q=zz", &d.admin_token);
-        router.clone().oneshot(request)
-    });
-    let responses = futures_util::future::join_all(searches).await;
-    let statuses: Vec<_> = responses
-        .iter()
-        .map(|r| r.as_ref().unwrap().status())
-        .collect();
-    assert!(statuses.contains(&StatusCode::OK), "{statuses:?}");
-    let refused = responses
-        .into_iter()
-        .map(|r| r.unwrap())
-        .find(|r| r.status() == StatusCode::TOO_MANY_REQUESTS)
-        .expect("ten at once");
-    assert!(refused.headers().contains_key("retry-after"));
-    assert!(get(&router, &d.admin_token, "q=zz").await.is_empty());
+    for query in ["q=zz", "target=zz"] {
+        let uri = format!("/space/audit-log?{query}");
+        let searches = (0..10).map(|_| {
+            let request = bare("GET", &uri, &d.admin_token);
+            router.clone().oneshot(request)
+        });
+        let mut responses = futures_util::future::join_all(searches)
+            .await
+            .into_iter()
+            .map(|response| response.unwrap());
+        let refused = responses
+            .find(|r| r.status() == StatusCode::TOO_MANY_REQUESTS)
+            .unwrap_or_else(|| panic!("ten of {query} at once"));
+        assert!(refused.headers().contains_key("retry-after"));
+        assert!(get(&router, &d.admin_token, query).await.is_empty());
+    }
 }
