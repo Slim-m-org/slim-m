@@ -71,7 +71,7 @@ class _EditDisplayNameSheetState extends ConsumerState<_EditDisplayNameSheet> {
           .updateMe(displayName: _name.text.trim());
       // updateMe returns a UserProfile, not the Me shape meProvider holds, so refetch rather than merge.
       container.invalidate(meProvider);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) dismissAppSheet<void>(context);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'save the display name', e, stack);
       if (mounted) {

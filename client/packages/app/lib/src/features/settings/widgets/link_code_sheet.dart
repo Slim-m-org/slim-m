@@ -67,7 +67,7 @@ class _LinkCodeSheetState extends ConsumerState<_LinkCodeSheet> {
     final failure = await finisher.complete(_code.text);
     if (!mounted) return;
     if (failure == null) {
-      Navigator.of(context).pop();
+      dismissAppSheet<void>(context);
       return;
     }
     setState(() {

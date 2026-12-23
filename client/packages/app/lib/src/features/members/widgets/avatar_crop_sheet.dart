@@ -188,7 +188,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
       });
       return;
     }
-    Navigator.of(context).pop(out);
+    dismissAppSheet(context, out);
   }
 
   /// Rasters [object] at [_captureEdge] and reduces it to the output size.

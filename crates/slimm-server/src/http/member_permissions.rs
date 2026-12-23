@@ -144,22 +144,28 @@ async fn get_hidden_channels(
 ) -> Result<Json<HiddenChannelsDto>, ApiError> {
     let user_id = UserId(parse_uuid(&user_id)?);
     let managed = Permissions::VIEW_CHANNEL.union(Permissions::MANAGE_ROLES);
-    let mut channel_ids = Vec::new();
-    for channel_id in state.store.member_overwrite_channels(user_id).await? {
-        let denies_view = state
-            .store
-            .overwrite_for(channel_id, "member", user_id.0)
-            .await?
-            .is_some_and(|(_, deny)| deny.contains(Permissions::VIEW_CHANNEL));
-        if denies_view
-            && state
+    // Anybody may ask, so somebody who could be told nothing costs next to nothing.
+    let hidden = match state
+        .store
+        .may_hold_somewhere(ctx.user_id, Permissions::MANAGE_ROLES)
+        .await?
+    {
+        true => {
+            state
                 .store
-                .permissions_in_channel(ctx.user_id, channel_id)
+                .channels_denying_member(user_id, Permissions::VIEW_CHANNEL)
                 .await?
-                .contains(managed)
-        {
-            channel_ids.push(channel_id.to_string());
         }
-    }
+        false => Vec::new(),
+    };
+    let mine = state
+        .store
+        .permissions_in_channels(ctx.user_id, &hidden)
+        .await?;
+    let channel_ids = hidden
+        .into_iter()
+        .filter(|id| mine.get(id).is_some_and(|held| held.contains(managed)))
+        .map(|id| id.to_string())
+        .collect();
     Ok(Json(HiddenChannelsDto { channel_ids }))
 }

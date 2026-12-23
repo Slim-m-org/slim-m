@@ -110,6 +110,52 @@ impl Store {
         .await?)
     }
 
+    /// The channels whose own overwrite on `user_id` denies any of `bits`.
+    pub async fn channels_denying_member(
+        &self,
+        user_id: UserId,
+        bits: Permissions,
+    ) -> anyhow::Result<Vec<ChannelId>> {
+        let bits = bits.bits();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT channel_id AS "channel_id!: ChannelId" FROM channel_overwrites
+               WHERE target_type = 'member' AND target_id = ? AND (deny & ?) != 0"#,
+            user_id,
+            bits
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Whether any role or overwrite could give `user_id` the `bit` in some channel: false is certain,
+    /// true still needs the per-channel answer.
+    pub async fn may_hold_somewhere(
+        &self,
+        user_id: UserId,
+        bit: Permissions,
+    ) -> anyhow::Result<bool> {
+        let base = self.granted_base_permissions(user_id).await?;
+        if base.contains(Permissions::ADMINISTRATOR) || base.contains(bit) {
+            return Ok(true);
+        }
+        let bits = bit.bits();
+        let allowed = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM channel_overwrites
+                   WHERE (allow & ?1) != 0
+                     AND ((target_type = 'member' AND target_id = ?2)
+                       OR (target_type = 'role' AND target_id IN (
+                             SELECT id FROM roles WHERE is_everyone = 1
+                             UNION SELECT role_id FROM member_roles WHERE user_id = ?2)))
+               ) AS "allowed!: bool""#,
+            bits,
+            user_id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(allowed)
+    }
+
     /// Every overwrite set on a channel, role and member alike, so an editor
     /// can see the current allow/deny pairs before changing one rather than
     /// overwriting blind. Ordered stably for a deterministic response.

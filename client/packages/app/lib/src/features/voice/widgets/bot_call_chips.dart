@@ -84,7 +84,7 @@ Future<void> showBotControlsSheet({
       ];
       if (groups.isEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+          if (sheetContext.mounted) dismissAppSheet<void>(sheetContext);
         });
         return const SizedBox.shrink();
       }

@@ -102,7 +102,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
     }
     if (!mounted) return;
     if (failure == null) {
-      Navigator.of(context).pop(true);
+      dismissAppSheet(context, true);
       return;
     }
     setState(() {

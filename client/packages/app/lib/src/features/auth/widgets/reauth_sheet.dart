@@ -149,7 +149,7 @@ class _ReauthSheetState extends State<_ReauthSheet> {
     }
     if (!mounted) return;
     if (failure == null) {
-      Navigator.of(context).pop(true);
+      dismissAppSheet(context, true);
       return;
     }
     setState(() {

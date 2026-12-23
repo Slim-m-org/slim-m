@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (\n                   SELECT 1 FROM channel_overwrites\n                   WHERE (allow & ?1) != 0\n                     AND ((target_type = 'member' AND target_id = ?2)\n                       OR (target_type = 'role' AND target_id IN (\n                             SELECT id FROM roles WHERE is_everyone = 1\n                             UNION SELECT role_id FROM member_roles WHERE user_id = ?2)))\n               ) AS \"allowed!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "allowed!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4607cc1d20e20f9c7c18cd265074ccb00fbd6687b7faf19773b355897122b413"
+}

@@ -2,6 +2,8 @@
 /// One member's access to one channel: the deny "Remove access" writes, and its way back.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
@@ -14,10 +16,17 @@ typedef ChannelMember = ({String channelId, String memberId});
 /// The channels this member's own overwrite hides from them, among those the viewer could give back.
 final memberHiddenChannelsProvider = FutureProvider.autoDispose
     .family<List<String>, String>((ref, memberId) async {
+      Timer? burst;
       final changes = ref.watch(liveEventsProvider).listen((event) {
-        if (event is api.OverwriteChanged) ref.invalidateSelf();
+        if (event is! api.OverwriteChanged) return;
+        // One editor save sends a frame per channel; ask once when they stop.
+        burst?.cancel();
+        burst = Timer(const Duration(milliseconds: 300), ref.invalidateSelf);
       });
-      ref.onDispose(changes.cancel);
+      ref.onDispose(() {
+        burst?.cancel();
+        changes.cancel();
+      });
       try {
         return await ref.watch(apiProvider).getMemberHiddenChannels(memberId);
       } on api.NotFoundException {
@@ -64,22 +73,18 @@ Future<void> denyMemberChannel(api.SlimmApi client, ChannelMember key) async {
   );
 }
 
-/// Takes away that denial and nothing else; an overwrite left empty is cleared.
+/// Takes away the View denial and nothing else; an overwrite left empty is cleared.
 Future<void> restoreMemberChannel(
   api.SlimmApi client,
-  ChannelMember key, {
-  required bool isVoice,
-}) async {
+  ChannelMember key,
+) async {
   final own = _ownOf(
     await client.getChannelOverwrites(key.channelId),
     key.memberId,
   );
   if (own == null) return;
-  // Removals used to write exactly this pair on a voice channel, so both halves are theirs.
-  final written = isVoice && own.deny == Perm.viewChannel | Perm.connect
-      ? own.deny
-      : Perm.viewChannel;
-  final deny = own.deny & ~written;
+  // A Connect denial beside it may have been set by hand, so it stays and is asked about.
+  final deny = own.deny & ~Perm.viewChannel;
   if (own.allow == 0 && deny == 0) {
     await client.deleteChannelOverwrite(
       channelId: key.channelId,
@@ -134,31 +139,33 @@ Future<bool> memberViewsChannel(api.SlimmApi client, ChannelMember key) async {
   }
 }
 
-/// Allows the member View, and Connect only where a voice channel's roles leave them without it.
-Future<void> letMemberIn(
+/// Whether the member's own overwrite or their roles keep them out of the call; [roles] null answers by the overwrite alone.
+Future<bool> memberLacksConnect(
   api.SlimmApi client,
   api.UserProfile member,
-  String channelId, {
-  required bool isVoice,
-  required List<api.Role>? roles,
-}) async {
+  String channelId,
+  List<api.Role>? roles,
+) async {
   final overwrites = await client.getChannelOverwrites(channelId);
   final own = _ownOf(overwrites, member.id);
-  final allow = own?.allow ?? 0;
-  final deny = own?.deny ?? 0;
-  // Their own denial of Connect is a setting of its own and stays.
-  final lacksConnect =
-      isVoice &&
-      roles != null &&
-      deny & Perm.connect == 0 &&
-      _effective(member, roles, overwrites, (allow: allow, deny: deny)) &
-              Perm.connect ==
-          0;
-  final given = Perm.viewChannel | (lacksConnect ? Perm.connect : 0);
-  await _write(
-    client,
-    (channelId: channelId, memberId: member.id),
-    allow: allow | given,
-    deny: deny & ~given,
+  final bits = (allow: own?.allow ?? 0, deny: own?.deny ?? 0);
+  if (bits.deny & Perm.connect != 0) return true;
+  return roles != null &&
+      _effective(member, roles, overwrites, bits) & Perm.connect == 0;
+}
+
+/// Allows the member [bit] by name. False, writing nothing, when View has been denied again since the question was put.
+Future<bool> allowMember(
+  api.SlimmApi client,
+  ChannelMember key,
+  int bit,
+) async {
+  final own = _ownOf(
+    await client.getChannelOverwrites(key.channelId),
+    key.memberId,
   );
+  final deny = own?.deny ?? 0;
+  if (deny & Perm.viewChannel != 0) return false;
+  await _write(client, key, allow: (own?.allow ?? 0) | bit, deny: deny & ~bit);
+  return true;
 }

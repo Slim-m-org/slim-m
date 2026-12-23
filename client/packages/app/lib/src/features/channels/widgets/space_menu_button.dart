@@ -54,8 +54,9 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
     context,
     bare: true,
     builder: (sheet) => Consumer(
-      builder: (context, ref, _) =>
-          AppSheetMenu(children: _items(ref, () => Navigator.of(sheet).pop())),
+      builder: (context, ref, _) => AppSheetMenu(
+        children: _items(ref, () => dismissAppSheet<void>(sheet)),
+      ),
     ),
   );
 

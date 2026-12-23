@@ -71,7 +71,7 @@ class _SignInState extends State<_SignIn> {
     if (!mounted) return;
     final error = widget.controller.signInError;
     if (error == null) {
-      Navigator.of(context).pop(true);
+      dismissAppSheet(context, true);
       return;
     }
     setState(() {

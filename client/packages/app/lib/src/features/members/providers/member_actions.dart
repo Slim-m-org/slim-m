@@ -105,19 +105,18 @@ class MemberActions {
   Future<void> removeChannelAccess(ChannelMember key) =>
       denyMemberChannel(_api, key);
 
-  Future<void> restoreChannelAccess(
-    ChannelMember key, {
-    required bool isVoice,
-  }) => restoreMemberChannel(_api, key, isVoice: isVoice);
+  Future<void> restoreChannelAccess(ChannelMember key) =>
+      restoreMemberChannel(_api, key);
 
   Future<bool> viewsChannel(ChannelMember key) => memberViewsChannel(_api, key);
 
-  Future<void> letIn(
+  Future<bool> lacksConnect(
     UserProfile member,
-    String channelId, {
-    required bool isVoice,
-    required List<Role>? roles,
-  }) => letMemberIn(_api, member, channelId, isVoice: isVoice, roles: roles);
+    String channelId,
+    List<Role>? roles,
+  ) => memberLacksConnect(_api, member, channelId, roles);
+
+  Future<bool> allow(ChannelMember key, int bit) => allowMember(_api, key, bit);
 
   Future<bool> channelFollowsCategory(String channelId) async =>
       (await _api.getChannelOverwriteSet(channelId)).synced;

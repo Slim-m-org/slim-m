@@ -169,7 +169,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
     final sheet = _sheet;
     if (sheet != null) {
       _sheet = null;
-      Navigator.of(sheet).pop();
+      dismissAppSheet<void>(sheet);
     }
     _controller.hide();
     _open.value = false;

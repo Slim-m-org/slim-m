@@ -294,7 +294,7 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
       confirmLabel: midRun ? 'Close' : 'Discard',
       cancelLabel: midRun ? 'Keep waiting' : 'Keep editing',
     );
-    if (leave && mounted) Navigator.of(context).pop();
+    if (leave && mounted) dismissAppSheet<void>(context);
   }
 
   @override

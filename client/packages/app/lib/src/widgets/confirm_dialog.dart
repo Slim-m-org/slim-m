@@ -84,6 +84,7 @@ Future<bool> confirmChoice(
   required String confirmLabel,
   String cancelLabel = 'Cancel',
   AppButtonVariant confirmVariant = AppButtonVariant.primary,
+  bool cancelIsDefault = false,
   Key? confirmKey,
   Key? cancelKey,
 }) async {
@@ -95,6 +96,7 @@ Future<bool> confirmChoice(
       confirm: (label: confirmLabel, key: confirmKey),
       cancel: (label: cancelLabel, key: cancelKey),
       confirmVariant: confirmVariant,
+      cancelIsDefault: cancelIsDefault,
     ),
   );
   return answer == ConfirmAnswer.confirm;
@@ -110,6 +112,7 @@ class _ConfirmSheet extends StatelessWidget {
     required this.cancel,
     required this.confirmVariant,
     this.otherLabel,
+    this.cancelIsDefault = false,
   });
 
   final String title;
@@ -120,6 +123,9 @@ class _ConfirmSheet extends StatelessWidget {
   final _Choice cancel;
   final AppButtonVariant confirmVariant;
   final String? otherLabel;
+
+  /// The way out takes the filled button and the focus, and the choice steps back.
+  final bool cancelIsDefault;
 
   @override
   Widget build(BuildContext context) {
@@ -163,12 +169,18 @@ class _ConfirmSheet extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: AppButton(
-                  key: cancel.key,
-                  label: cancel.label,
-                  variant: AppButtonVariant.ghost,
-                  onPressed: () =>
-                      Navigator.of(context).pop(ConfirmAnswer.cancel),
+                child: _Focused(
+                  take: cancelIsDefault,
+                  builder: (node) => AppButton(
+                    key: cancel.key,
+                    focusNode: node,
+                    label: cancel.label,
+                    variant: cancelIsDefault
+                        ? AppButtonVariant.primary
+                        : AppButtonVariant.ghost,
+                    onPressed: () =>
+                        Navigator.of(context).pop(ConfirmAnswer.cancel),
+                  ),
                 ),
               ),
               if (confirm case final yes?) ...[
@@ -177,7 +189,9 @@ class _ConfirmSheet extends StatelessWidget {
                   child: AppButton(
                     key: yes.key,
                     label: yes.label,
-                    variant: confirmVariant,
+                    variant: cancelIsDefault
+                        ? AppButtonVariant.secondary
+                        : confirmVariant,
                     onPressed: () =>
                         Navigator.of(context).pop(ConfirmAnswer.confirm),
                   ),
@@ -189,4 +203,38 @@ class _ConfirmSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Gives its button the keyboard when [take] is set, once the sheet's own scope has it.
+class _Focused extends StatefulWidget {
+  const _Focused({required this.take, required this.builder});
+
+  final bool take;
+  final Widget Function(FocusNode? node) builder;
+
+  @override
+  State<_Focused> createState() => _FocusedState();
+}
+
+class _FocusedState extends State<_Focused> {
+  final _node = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.take) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _node.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(widget.take ? _node : null);
 }

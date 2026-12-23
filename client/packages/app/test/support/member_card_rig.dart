@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider.dart';
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
 import 'package:slimm_app/src/features/voice/providers/member_voice_channel.dart';
@@ -109,6 +110,7 @@ class MemberCardRig {
     this.refusesKick = false,
     int? spacePermissions,
     bool rolesFail = false,
+    this.hiddenStatus,
   }) : _own = overwrite,
        session = ScreenAudioSession() {
     container = ProviderContainer(
@@ -130,6 +132,17 @@ class MemberCardRig {
         ),
         channelByIdProvider.overrideWith(
           (ref, id) => Stream.value(channel ?? voiceChannel()),
+        ),
+        myVisibleChannelsProvider.overrideWith(
+          (ref) async => [
+            api.Channel(
+              id: voiceId,
+              name: 'voice',
+              kind: 'voice',
+              createdAt: 0,
+              permissions: permissions,
+            ),
+          ],
         ),
         currentVoiceRosterProvider.overrideWith(
           (ref, id) => AsyncData([
@@ -186,6 +199,9 @@ class MemberCardRig {
 
   final bool refusesKick;
 
+  /// A status the hidden-channels read fails with, until a test clears it.
+  int? hiddenStatus;
+
   /// How often a pumped menu asked to be closed.
   int closed = 0;
 
@@ -214,6 +230,10 @@ class MemberCardRig {
     if (request.method == 'DELETE') _own = null;
     if (refusesKick && path.endsWith('/kick')) {
       return http.Response('{"error":"insufficient permissions"}', 403);
+    }
+    if (hiddenStatus case final status?
+        when path.endsWith('/hidden-channels')) {
+      return http.Response('', status);
     }
     Object? body;
     if (path.endsWith('/voice/token')) {

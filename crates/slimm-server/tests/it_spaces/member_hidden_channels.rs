@@ -77,4 +77,20 @@ async fn lists_view_denials_to_whoever_manages_that_channel_only() {
         vec![kept.to_string()]
     );
     assert!(hidden(&app, member, &member_token).await.is_empty());
+
+    // Manage Roles from a role's overwrite alone, which no base grant shows.
+    let (helper, helper_token) = register(&store, "dan").await;
+    let role = store
+        .create_role("helpers", Permissions::NONE, false)
+        .await
+        .unwrap();
+    store.assign_role(helper, role).await.unwrap();
+    store
+        .set_role_overwrite(shut, role, Permissions::MANAGE_ROLES, Permissions::NONE)
+        .await
+        .unwrap();
+    assert_eq!(
+        hidden(&app, member, &helper_token).await,
+        vec![shut.to_string()]
+    );
 }

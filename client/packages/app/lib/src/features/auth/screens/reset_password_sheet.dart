@@ -135,7 +135,7 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
         code: _code.text.trim(),
         newPassword: _password.text,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) dismissAppSheet(context, true);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'reset the password', e, stack);
       if (!mounted) return;
