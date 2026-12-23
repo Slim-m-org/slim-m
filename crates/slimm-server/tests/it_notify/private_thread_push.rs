@@ -30,7 +30,8 @@ impl Desk {
             by: app.admin.id,
             invitable: true,
         };
-        app.store.start_private_thread(new).await.unwrap();
+        let turn = app.store.turn().await.unwrap();
+        app.store.start_private_thread(turn, new).await.unwrap();
         Self { app, under, thread }
     }
 
@@ -63,7 +64,11 @@ async fn its_members_are_woken_unless_they_muted_the_channel() {
     let (store, member) = (&desk.app.store, &desk.app.member);
     desk.with_phone(member).await;
     assert!(!desk.wakes(member.id, "words").await, "not in it");
-    store.join_thread(desk.thread, member.id).await.unwrap();
+    let turn = store.turn().await.unwrap();
+    store
+        .join_thread(turn, desk.thread, member.id)
+        .await
+        .unwrap();
     assert!(desk.wakes(member.id, "words").await);
     let mute = NotificationPreference::Nothing;
     store

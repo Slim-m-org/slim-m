@@ -21,6 +21,7 @@ use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::private_threads::too_many;
+use super::space_owner::turn_to_judge;
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -180,27 +181,39 @@ async fn lock(
     State(state): State<AppState>,
     Json(req): Json<LockRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let thread = thread(&state, ctx.user_id, &channel_id).await?;
-    let who = (ctx.user_id, thread.held);
-    if !may_manage_thread(&state, &parts, who, thread.id).await? {
-        return Err(ApiError::Forbidden);
-    }
-    if req.invitable.is_some() && thread.private_under.is_none() {
-        return Err(ApiError::BadRequest("only a private thread has that"));
-    }
+    let channel = ChannelId(parse_uuid(&channel_id)?);
+    may_lock(&state, &parts, ctx.user_id, channel, &req).await?;
     let patch = ThreadPatch {
         locked: Some(req.locked),
         invitable: req.invitable,
         ..ThreadPatch::default()
     };
-    let turn = state.store.turn().await?;
-    let stored = state.store.edit_thread(turn, thread.id, patch).await?;
+    let (judge, turn) = turn_to_judge(&state).await?;
+    may_lock(&judge, &parts, ctx.user_id, channel, &req).await?;
+    let stored = judge.store.edit_thread(turn, channel, patch).await?;
     if stored.map_err(too_many)? {
         state.hub.publish(Event::ThreadChanged {
-            channel_id: thread.id,
+            channel_id: channel,
         });
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn may_lock(
+    state: &AppState,
+    parts: &Parts,
+    caller: UserId,
+    channel: ChannelId,
+    req: &LockRequest,
+) -> Result<(), ApiError> {
+    let thread = thread_at(state, caller, channel).await?;
+    if !may_manage_thread(state, parts, (caller, thread.held), channel).await? {
+        return Err(ApiError::Forbidden);
+    }
+    match req.invitable.is_some() && thread.private_under.is_none() {
+        true => Err(ApiError::BadRequest("only a private thread has that")),
+        false => Ok(()),
+    }
 }
 
 #[derive(Serialize)]
@@ -229,18 +242,13 @@ async fn add(
     Path((channel_id, user_id)): Path<(String, String)>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    let thread = thread(&state, ctx.user_id, &channel_id).await?;
+    let channel = ChannelId(parse_uuid(&channel_id)?);
     let user = UserId(parse_uuid(&user_id)?);
-    if user != ctx.user_id {
-        if !thread.may_invite(&state, ctx.user_id).await? {
-            return Err(ApiError::Forbidden);
-        }
-        if !thread.may_take(&state, user).await? {
-            return Err(ApiError::NotFound("member not found"));
-        }
-    }
-    let before = state.store.viewers_among(thread.id, &[user]).await?;
-    match state.store.join_thread(thread.id, user).await? {
+    may_let_in(&state, ctx.user_id, channel, user).await?;
+    let (judge, turn) = turn_to_judge(&state).await?;
+    let thread = may_let_in(&judge, ctx.user_id, channel, user).await?;
+    let before = judge.store.viewers_among(channel, &[user]).await?;
+    match judge.store.join_thread(turn, channel, user).await? {
         Joined::New => {}
         Joined::Already => return Ok(StatusCode::NO_CONTENT),
         Joined::Full => return Err(ApiError::Conflict(FULL)),
@@ -253,6 +261,25 @@ async fn add(
     };
     thread.announce(&state, before, change);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The thread, if `caller` may join it or let `user` in.
+async fn may_let_in(
+    state: &AppState,
+    caller: UserId,
+    channel: ChannelId,
+    user: UserId,
+) -> Result<Thread, ApiError> {
+    let thread = thread_at(state, caller, channel).await?;
+    if user != caller {
+        if !thread.may_invite(state, caller).await? {
+            return Err(ApiError::Forbidden);
+        }
+        if !thread.may_take(state, user).await? {
+            return Err(ApiError::NotFound("member not found"));
+        }
+    }
+    Ok(thread)
 }
 
 /// How many people one message lets into a private thread.
@@ -278,27 +305,27 @@ async fn try_bring_in(
     channel: ChannelId,
     people: &[UserId],
 ) -> Result<(), ApiError> {
-    let is_private = |one: Channel| one.private_under.is_some();
-    if people.is_empty() || !state.store.channel(channel).await?.is_some_and(is_private) {
+    if people.is_empty()
+        || private_to_bring_into(state, caller, channel)
+            .await?
+            .is_none()
+    {
         return Ok(());
     }
-    let thread = thread_at(state, caller, channel).await?;
-    if !thread.may_invite(state, caller).await? {
+    let (judge, turn) = turn_to_judge(state).await?;
+    let Some(thread) = private_to_bring_into(&judge, caller, channel).await? else {
         return Ok(());
-    }
+    };
     let people = &people[..people.len().min(MAX_BROUGHT_IN)];
-    let before = state.store.viewers_among(thread.id, people).await?;
-    let mut added = Vec::new();
+    let before = judge.store.viewers_among(channel, people).await?;
+    let mut allowed = Vec::new();
     for user in people {
-        if !thread.may_take(state, *user).await? {
-            continue;
-        }
-        match state.store.join_thread(thread.id, *user).await? {
-            Joined::New => added.push(*user),
-            Joined::Already | Joined::Gone => {}
-            Joined::Full => break,
+        if thread.may_take(&judge, *user).await? {
+            allowed.push(*user);
         }
     }
+    let added = judge.store.join_thread_together(turn, channel, &allowed);
+    let added = added.await?;
     if !added.is_empty() {
         let change = Event::ThreadMembersChanged {
             channel_id: thread.id,
@@ -310,6 +337,21 @@ async fn try_bring_in(
     Ok(())
 }
 
+/// The private thread at `channel`, if there is one that `caller` may bring others into.
+async fn private_to_bring_into(
+    state: &AppState,
+    caller: UserId,
+    channel: ChannelId,
+) -> Result<Option<Thread>, ApiError> {
+    let is_private = |one: Channel| one.private_under.is_some();
+    if !state.store.channel(channel).await?.is_some_and(is_private) {
+        return Ok(None);
+    }
+    let thread = thread_at(state, caller, channel).await?;
+    let may_invite = thread.may_invite(state, caller).await?;
+    Ok(may_invite.then_some(thread))
+}
+
 /// Leaves, or takes somebody out, for which one has to manage the thread. Asked again, as the
 /// app does after a dropped connection, it answers the same.
 async fn remove(
@@ -318,30 +360,18 @@ async fn remove(
     Path((channel_id, user_id)): Path<(String, String)>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
+    let channel = ChannelId(parse_uuid(&channel_id)?);
     let user = UserId(parse_uuid(&user_id)?);
-    let thread = match thread(&state, ctx.user_id, &channel_id).await {
-        // Whoever left a private one sees it no more, and learns only that they are out.
-        Err(ApiError::Forbidden) if user == ctx.user_id => {
-            let id = ChannelId(parse_uuid(&channel_id)?);
-            return match state.store.has_left_thread(id, user).await? {
-                true => Ok(StatusCode::NO_CONTENT),
-                false => Err(ApiError::Forbidden),
-            };
-        }
-        thread => thread?,
+    let who = (ctx.user_id, user);
+    if may_take_out(&state, &parts, who, channel).await?.is_none() {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let (judge, turn) = turn_to_judge(&state).await?;
+    let Some(thread) = may_take_out(&judge, &parts, who, channel).await? else {
+        return Ok(StatusCode::NO_CONTENT);
     };
-    let who = (ctx.user_id, thread.held);
-    if user != ctx.user_id && !may_manage_thread(&state, &parts, who, thread.id).await? {
-        return Err(ApiError::Forbidden);
-    }
-    if !thread.has(&state, user).await? {
-        return match state.store.has_left_thread(thread.id, user).await? {
-            true => Ok(StatusCode::NO_CONTENT),
-            false => Err(ApiError::NotFound("member not found")),
-        };
-    }
-    let before = state.store.viewers_among(thread.id, &[user]).await?;
-    state.store.leave_thread(thread.id, user).await?;
+    let before = judge.store.viewers_among(channel, &[user]).await?;
+    judge.store.leave_thread(turn, channel, user).await?;
     let change = Event::ThreadMembersChanged {
         channel_id: thread.id,
         added: Vec::new(),
@@ -349,4 +379,34 @@ async fn remove(
     };
     thread.announce(&state, before, change);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The thread, if `caller` may take `user` out of it; `None` when they are out already.
+async fn may_take_out(
+    state: &AppState,
+    parts: &Parts,
+    (caller, user): (UserId, UserId),
+    channel: ChannelId,
+) -> Result<Option<Thread>, ApiError> {
+    let thread = match thread_at(state, caller, channel).await {
+        // Whoever left a private one sees it no more, and learns only that they are out.
+        Err(ApiError::Forbidden) if user == caller => {
+            return match state.store.has_left_thread(channel, user).await? {
+                true => Ok(None),
+                false => Err(ApiError::Forbidden),
+            };
+        }
+        thread => thread?,
+    };
+    let who = (caller, thread.held);
+    if user != caller && !may_manage_thread(state, parts, who, channel).await? {
+        return Err(ApiError::Forbidden);
+    }
+    if thread.has(state, user).await? {
+        return Ok(Some(thread));
+    }
+    match state.store.has_left_thread(channel, user).await? {
+        true => Ok(None),
+        false => Err(ApiError::NotFound("member not found")),
+    }
 }

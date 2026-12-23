@@ -410,7 +410,8 @@ async fn a_private_thread_of_members_keeps_the_channel_it_is_under() {
         by: robin,
         invitable: true,
     };
-    store.start_private_thread(new).await.unwrap();
+    let turn = store.turn().await.unwrap();
+    store.start_private_thread(turn, new).await.unwrap();
     let mine = say(&side, robin, thread, "between us").await;
     let name = name(&side).await;
     let removing = side.imports().remove(&side.state, side.admin, &name);

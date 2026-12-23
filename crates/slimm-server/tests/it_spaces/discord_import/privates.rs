@@ -161,7 +161,8 @@ async fn whoever_is_taken_out_here_is_not_let_in_again() {
     side.copy(Options::default()).await;
     let store = &side.state.store;
     let thread = talk.here().await;
-    store.leave_thread(thread, talk.robin).await.unwrap();
+    let turn = store.turn().await.unwrap();
+    store.leave_thread(turn, thread, talk.robin).await.unwrap();
     side.copy(Options::default()).await;
     assert!(!talk.sees(talk.robin).await);
 }

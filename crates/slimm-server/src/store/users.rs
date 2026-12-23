@@ -10,7 +10,7 @@ use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use super::models::Imported;
-use super::{Store, User};
+use super::{Store, Turn, User};
 use crate::ids::{ChannelId, UserId};
 
 /// The fields [`Store::update_profile`] may change, one entry per column. A
@@ -371,15 +371,25 @@ impl Store {
     /// Returns `None` if the account is gone, the same tiny race documented
     /// on [`Store::update_profile`].
     pub async fn set_avatar_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let turn = self.turn().await?;
+        self.set_avatar_updated_in(turn, user_id).await
+    }
+
+    pub async fn set_avatar_updated_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
         let now = super::now_ms();
         let affected = sqlx::query!(
             "UPDATE users SET avatar_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
             now,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         if affected == 0 {
             return Ok(None);
         }
@@ -421,13 +431,23 @@ impl Store {
     /// Clears the caller's avatar. The file itself is removed by the caller
     /// (`Media::delete_avatar`) after this succeeds.
     pub async fn clear_avatar(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let turn = self.turn().await?;
+        self.clear_avatar_in(turn, user_id).await
+    }
+
+    pub async fn clear_avatar_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
         let affected = sqlx::query!(
             "UPDATE users SET avatar_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         if affected == 0 {
             return Ok(None);
         }

@@ -64,6 +64,24 @@ pub(super) async fn keep_avatar(
     target: UserId,
     body: &[u8],
 ) -> Result<Option<User>, ApiError> {
+    let picture = fitted_avatar(body).await?;
+    let _guard = state.media.profile_guard().await;
+    write_avatar(state, target, picture).await?;
+
+    let Some(user) = state.store.set_avatar_updated(target).await? else {
+        // The account went while this waited its turn, so the file just written has no owner.
+        if let Err(err) = state.media.delete_avatar(&target.to_string()).await {
+            tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
+        }
+        return Ok(None);
+    };
+    // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
+    state.hub.publish(Event::ProfileChanged(target));
+    Ok(Some(user))
+}
+
+/// An uploaded avatar as it is stored, or why it is refused.
+pub(super) async fn fitted_avatar(body: &[u8]) -> Result<Vec<u8>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
     }
@@ -79,28 +97,20 @@ pub(super) async fn keep_avatar(
         },
     )?;
 
-    let user_id = target.to_string();
-    let body = media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?;
-    let _guard = state.media.profile_guard().await;
-    state
-        .media
-        .write_avatar(&user_id, body)
-        .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to write an uploaded avatar");
-            ApiError::Internal
-        })?;
+    Ok(media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?)
+}
 
-    let Some(user) = state.store.set_avatar_updated(target).await? else {
-        // The account went while this waited its turn, so the file just written has no owner.
-        if let Err(err) = state.media.delete_avatar(&user_id).await {
-            tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
-        }
-        return Ok(None);
-    };
-    // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
-    state.hub.publish(Event::ProfileChanged(target));
-    Ok(Some(user))
+/// Puts the file in place, which only counts once the row says so. The caller holds the guard.
+pub(super) async fn write_avatar(
+    state: &AppState,
+    target: UserId,
+    picture: Vec<u8>,
+) -> Result<(), ApiError> {
+    let written = state.media.write_avatar(&target.to_string(), picture).await;
+    written.map_err(|err| {
+        tracing::error!(error = %err, "failed to write an uploaded avatar");
+        ApiError::Internal
+    })
 }
 
 /// Removes the caller's avatar.
@@ -125,6 +135,12 @@ pub(super) async fn remove_avatar(
         .await?
         .is_some_and(|user| user.avatar_updated_at.is_some());
     state.store.clear_avatar(target).await?;
+    avatar_was_cleared(state, target, had_avatar).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes the file behind a row that names it no more, and tells everybody.
+pub(super) async fn avatar_was_cleared(state: &AppState, target: UserId, had_avatar: bool) {
     if let Err(err) = state.media.delete_avatar(&target.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared avatar file");
     }
@@ -132,7 +148,6 @@ pub(super) async fn remove_avatar(
     if had_avatar {
         state.hub.publish(Event::ProfileChanged(target));
     }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Fetches a user's avatar bytes. Any authenticated caller may fetch any

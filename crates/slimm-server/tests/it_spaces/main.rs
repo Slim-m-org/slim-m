@@ -50,6 +50,7 @@ mod data_key_confirm;
 mod discord_import;
 mod first_overwrites;
 mod hide_bots_in_member_list;
+mod judged_in_turn;
 mod judging_turn;
 mod kicks;
 mod member_account_deletion;

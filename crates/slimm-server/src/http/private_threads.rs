@@ -18,6 +18,7 @@ use super::error::ApiError;
 use super::extract::{Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::space_owner::turn_to_judge;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -70,13 +71,7 @@ async fn start(
 ) -> Result<Json<ChannelDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::PrivateThread)?;
     let under = ChannelId(parse_uuid(&channel_id)?);
-    let held = state
-        .store
-        .permissions_in_channel(ctx.user_id, under)
-        .await?;
-    if !held.contains(needed(state.store.is_bot(ctx.user_id).await?)) {
-        return Err(ApiError::Forbidden);
-    }
+    may_start(&state, ctx.user_id, under).await?;
     let new = NewPrivateThread {
         id: ChannelId(parse_uuid(&req.id)?),
         under,
@@ -86,7 +81,9 @@ async fn start(
         invitable: req.invitable,
     };
     let in_order = state.hub.channel_news().await;
-    let made = match state.store.start_private_thread(new).await {
+    let (judge, turn) = turn_to_judge(&state).await?;
+    may_start(&judge, ctx.user_id, under).await?;
+    let made = match judge.store.start_private_thread(turn, new).await {
         Ok(made) => made,
         Err(PrivateThreadError::NoPlace) => {
             return Err(ApiError::BadRequest(
@@ -109,6 +106,14 @@ async fn start(
         return Err(ApiError::Forbidden);
     }
     Ok(Json(ChannelDto::with_restricted(made.channel, true)))
+}
+
+async fn may_start(state: &AppState, caller: UserId, under: ChannelId) -> Result<(), ApiError> {
+    let held = state.store.permissions_in_channel(caller, under).await?;
+    match held.contains(needed(state.store.is_bot(caller).await?)) {
+        true => Ok(()),
+        false => Err(ApiError::Forbidden),
+    }
 }
 
 /// Beside the refusal of one more open thread, and of one more at all.

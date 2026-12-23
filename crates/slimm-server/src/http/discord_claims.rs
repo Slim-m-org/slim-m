@@ -15,6 +15,7 @@ use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::recovery::ResetCodeIssued;
 use super::role_ladder::Ladder;
+use super::space_owner::turn_to_judge;
 use crate::discord::import;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
@@ -75,13 +76,21 @@ async fn issue(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<ResetCodeIssued>, ApiError> {
-    require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
-    super::reauth::require_admin_password(&state, ctx.user_id, &body).await?;
     let person = UserId(parse_uuid(&user_id)?);
-    check_rank(&state, ctx.user_id, person).await?;
-    let issued = state.store.issue_discord_claim_code(ctx.user_id, person);
+    may_issue(&state, ctx.user_id, person).await?;
+    super::reauth::require_admin_password(&state, ctx.user_id, &body).await?;
+    let (judge, turn) = turn_to_judge(&state).await?;
+    may_issue(&judge, ctx.user_id, person).await?;
+    let issued = judge
+        .store
+        .issue_discord_claim_code(turn, ctx.user_id, person);
     let (code, expires_at) = issued.await?;
     Ok(Json(ResetCodeIssued { code, expires_at }))
+}
+
+async fn may_issue(state: &AppState, by: UserId, person: UserId) -> Result<(), ApiError> {
+    require_base_permission(state, by, Permissions::ADMINISTRATOR).await?;
+    check_rank(state, by, person).await
 }
 
 #[derive(Deserialize)]
@@ -156,7 +165,9 @@ async fn claim(
 ) -> Result<Json<ClaimDto>, ApiError> {
     let code = body.checked()?;
     look_up(&state, ctx.user_id, code).await?;
-    let done = state.store.claim_with_code(ctx.user_id, code);
+    let (judge, turn) = turn_to_judge(&state).await?;
+    look_up(&judge, ctx.user_id, code).await?;
+    let done = judge.store.claim_with_code(turn, ctx.user_id, code);
     let (person, claim) = done.await?;
     Ok(Json(ClaimDto {
         display_name: person.display_name,

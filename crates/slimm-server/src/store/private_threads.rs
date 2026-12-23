@@ -11,7 +11,7 @@ use super::private_thread_room::{Whose, room};
 use super::removals::must_be_here;
 use super::{
     Channel, ChannelDefaults, CreateChannelError, CreatedChannel, MAX_IDS_PER_QUERY, NewChannel,
-    Store, TEXT_CHANNEL_KIND, now_ms,
+    Store, TEXT_CHANNEL_KIND, Turn, now_ms,
 };
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -70,6 +70,7 @@ impl Store {
     /// Asking again with the same id gives the same thread, unless it is another's id by now.
     pub async fn start_private_thread(
         &self,
+        Turn { mut tx, .. }: Turn,
         new: NewPrivateThread<'_>,
     ) -> Result<CreatedChannel, PrivateThreadError> {
         if let Some(channel) = self.channel_including_deleted(new.id).await? {
@@ -87,7 +88,6 @@ impl Store {
             };
         }
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         must_be_here(&mut tx, new.by).await?;
         let place: Option<(Option<uuid::Uuid>, i64)> = sqlx::query_as(
             "SELECT category_id, position FROM channels

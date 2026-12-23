@@ -75,6 +75,26 @@ async fn only_who_is_let_in_sees_a_private_thread() {
 }
 
 #[tokio::test]
+async fn a_lock_is_refused_to_a_bot_whose_right_goes_while_it_waits() {
+    let world = World::with("private-judged", KEEPER).await;
+    let thread = world.private_thread("Ticket").await;
+    let path = at(&thread);
+    let mut held = world.app.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let demoted = async {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        let gone = sqlx::query("DELETE FROM member_roles").execute(&mut *held);
+        gone.await.unwrap();
+        held.commit().await.unwrap();
+    };
+    let lock = world.call("PATCH", &path, json!({"locked": true}));
+    let (said, ()) = tokio::join!(lock, demoted);
+    assert_eq!(said.status, 403, "{}", said.body);
+    let locks = sqlx::query_scalar("SELECT COUNT(*) FROM thread_locks");
+    let locks: i64 = locks.fetch_one(&world.app.pool).await.unwrap();
+    assert_eq!(locks, 0);
+}
+
+#[tokio::test]
 async fn a_private_thread_is_listed_among_threads_only() {
     let world = World::with("private-lists", KEEPER).await;
     let thread = world.private_thread("Ticket").await;

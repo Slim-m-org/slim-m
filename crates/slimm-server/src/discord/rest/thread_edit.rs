@@ -15,8 +15,9 @@ use crate::discord::view::is_archived;
 use crate::http::admin_audit::thread_was_edited;
 use crate::http::private_threads::may_be_called;
 use crate::hub::Event;
+use crate::ids::UserId;
 use crate::permissions::Permissions;
-use crate::store::{ThreadPatch, Turn, now_ms};
+use crate::store::{Store, ThreadPatch, Turn, now_ms};
 
 /// The fields a thread has beside those of a channel, whose name and slow mode it shares.
 #[derive(Default, Deserialize)]
@@ -49,8 +50,12 @@ impl Change<'_> {
 
     /// Whoever made the thread may name it, put it away and take it out; the rest is for those who
     /// manage threads. Anybody who writes there may take out one that is not locked.
-    async fn allowed(&self, caller: &Caller, thread: &Thread) -> Answer<()> {
-        let (store, bot) = (caller.view.store(), caller.view.bot());
+    async fn allowed(
+        &self,
+        store: &Store,
+        bot: UserId,
+        (thread, is_own): (&Thread, bool),
+    ) -> Answer<()> {
         let held = store.permissions_in_channel(bot, thread.channel.id).await?;
         if store.manages_threads(bot, thread.channel.id).await? {
             return Ok(());
@@ -59,7 +64,6 @@ impl Change<'_> {
         let set_for_all = own.invitable.is_some() || own.auto_archive_duration.is_some();
         let for_managers =
             own.locked.is_some() || self.slow_mode.is_some() || thread.is_private() && set_for_all;
-        let is_own = thread.shown.owner_id == Some(caller.view.ids().user(bot).await?);
         let only_out = own.archived == Some(false)
             && self.name.is_none()
             && own.invitable.is_none()
@@ -74,7 +78,10 @@ impl Change<'_> {
 
 pub(super) async fn edit(caller: &Caller, thread: &Thread, change: &Change<'_>) -> Answer<()> {
     change.check()?;
-    change.allowed(caller, thread).await?;
+    let bot = caller.view.bot();
+    let is_own = thread.shown.owner_id == Some(caller.view.ids().user(bot).await?);
+    let judged = (thread, is_own);
+    change.allowed(caller.view.store(), bot, judged).await?;
     if is_archived(&thread.shown) && change.own.archived != Some(false) {
         let nothing = change.own.archived == Some(true);
         return match nothing {
@@ -95,6 +102,7 @@ pub(super) async fn edit(caller: &Caller, thread: &Thread, change: &Change<'_>) 
     let _in_order = app.hub.channel_news().await;
     // From before the rest is read, so that of two changes at once neither undoes the other.
     let turn = app.store.turn().await?;
+    change.allowed(turn.store(), bot, judged).await?;
     let extras = turn.store().discord_channel_extras(thread.key()).await?;
     let mut extras = ChannelExtras::read(extras.as_deref());
     keep(&mut extras, change, named.unwrap_or(&thread.channel.name));
@@ -107,7 +115,7 @@ pub(super) async fn edit(caller: &Caller, thread: &Thread, change: &Change<'_>) 
         extras: Some((thread.key(), extras.as_deref())),
     };
     store_all(caller, thread, turn, patch).await?;
-    note(caller, thread, change, &patch).await
+    note(caller, judged, change, &patch).await
 }
 
 fn keep(extras: &mut ChannelExtras, change: &Change<'_>, native_name: &str) {
@@ -149,12 +157,11 @@ async fn store_all(
 /// one for a public thread that is not the bot's own.
 async fn note(
     caller: &Caller,
-    thread: &Thread,
+    (thread, is_own): (&Thread, bool),
     change: &Change<'_>,
     patch: &ThreadPatch<'_>,
 ) -> Answer<()> {
     let bot = caller.view.bot();
-    let is_own = thread.shown.owner_id == Some(caller.view.ids().user(bot).await?);
     let of_others = !is_own && !thread.is_private();
     let said = |fields: [(&'static str, bool); 2]| -> Vec<&'static str> {
         let said = fields.into_iter().filter(|(_, said)| *said);

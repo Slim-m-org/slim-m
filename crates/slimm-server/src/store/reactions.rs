@@ -12,8 +12,8 @@
 
 use sqlx::QueryBuilder;
 
-use super::Store;
 use super::discord_import::with_imported;
+use super::{Store, Turn};
 use crate::ids::{MessageId, UserId};
 
 /// Longest an emoji may be. Grapheme clusters with modifiers and zero-width
@@ -156,6 +156,7 @@ impl Store {
     /// Returns what went, as emoji and reactor.
     pub async fn clear_reactions(
         &self,
+        Turn { mut tx, .. }: Turn,
         message_id: MessageId,
         emoji: Option<&str>,
         user_id: Option<UserId>,
@@ -168,8 +169,9 @@ impl Store {
             emoji,
             user_id
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(gone
             .into_iter()
             .map(|row| (row.emoji, row.user_id))

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
-use super::{Store, now_ms};
+use super::{Store, Turn, now_ms};
 use crate::ids::UserId;
 
 /// What is withheld from somebody in calls; the default is nothing.
@@ -63,12 +63,12 @@ impl Store {
     /// Sets what is withheld from `user_id`; whether that changed anything.
     pub async fn set_voice_silence(
         &self,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         silence: VoiceSilence,
         (set_by, reason): (UserId, Option<&str>),
     ) -> anyhow::Result<bool> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         let before = sqlx::query!(
             r#"DELETE FROM voice_silences WHERE user_id = ?
                RETURNING muted AS "muted!: bool", deafened AS "deafened!: bool""#,

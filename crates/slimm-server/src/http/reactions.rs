@@ -28,12 +28,13 @@ use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::post_commit::run_to_completion;
 use super::reaction_emoji::canonical;
+use super::space_owner::turn_to_judge;
 use super::viewable_message::viewable_message;
 use crate::hub::{Event, MessageEvent, ReactionChange, ReactionMoved};
-use crate::ids::MessageId;
+use crate::ids::{MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{ReactError, ReactorCursor};
+use crate::store::{Message, ReactError, ReactorCursor};
 
 /// Nothing here carries a body; the emoji is in the path.
 const BODY_LIMIT: usize = 1024;
@@ -175,15 +176,14 @@ async fn clear(
 ) -> Result<StatusCode, ApiError> {
     let message_id = MessageId(parse_uuid(&message_id)?);
     let user_id = params.user_id.as_deref().map(parse_uuid).transpose()?;
-    let user_id = user_id.map(crate::ids::UserId);
-    let (message, permissions) = viewable_message(&state, ctx.user_id, message_id).await?;
-    if !permissions.contains(Permissions::MANAGE_MESSAGES) {
-        return Err(ApiError::Forbidden);
-    }
+    let user_id = user_id.map(UserId);
+    may_clear(&state, ctx.user_id, message_id).await?;
     let emoji = params.emoji.map(|emoji| canonical(&emoji).into_owned());
-    let gone = state
+    let (judge, turn) = turn_to_judge(&state).await?;
+    let message = may_clear(&judge, ctx.user_id, message_id).await?;
+    let gone = judge
         .store
-        .clear_reactions(message_id, emoji.as_deref(), user_id)
+        .clear_reactions(turn, message_id, emoji.as_deref(), user_id)
         .await?;
     let gone = gone.into_iter().map(|(emoji, user_id)| ReactionMoved {
         emoji,
@@ -203,6 +203,18 @@ async fn clear(
         publish(&state, at, Some(ReactionChange::One(one))).await?;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn may_clear(
+    state: &AppState,
+    caller: UserId,
+    message_id: MessageId,
+) -> Result<Message, ApiError> {
+    let (message, permissions) = viewable_message(state, caller, message_id).await?;
+    match permissions.contains(Permissions::MANAGE_MESSAGES) {
+        true => Ok(message),
+        false => Err(ApiError::Forbidden),
+    }
 }
 
 /// Folds every stored reaction key into [`canonical`]'s form, run once at startup so rows

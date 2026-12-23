@@ -438,7 +438,8 @@ async fn a_private_thread_is_named_only_to_who_sees_it() {
         invitable: false,
     };
     let id = thread.id.to_string();
-    assert!(d.store.start_private_thread(thread).await.is_ok());
+    let turn = d.store.turn().await.unwrap();
+    assert!(d.store.start_private_thread(turn, thread).await.is_ok());
     let made = json!({ "name": "vault-plans" });
     seed(&d, inside_id, "channel.private_thread", Some(&id), made).await;
     let router = app(d.store.clone());

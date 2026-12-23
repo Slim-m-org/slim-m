@@ -18,6 +18,7 @@ use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
 use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
+use super::super::space_owner::turn_to_judge;
 use super::{BODY_LIMIT, authorize};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -47,18 +48,17 @@ async fn set(
     Json(req): Json<SilenceRequest>,
 ) -> Result<StatusCode, ApiError> {
     let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
+    may_silence(&state, ctx.user_id, target).await?;
     let reason = validate_reason(req.reason.as_deref(), false)?;
-    if state.store.user_profile(target).await?.is_none() {
-        return Err(ApiError::NotFound("no such member"));
-    }
     let silence = VoiceSilence {
         muted: req.muted,
         deafened: req.deafened,
     };
-    let changed = state
+    let (judge, turn) = turn_to_judge(&state).await?;
+    may_silence(&judge, ctx.user_id, target).await?;
+    let changed = judge
         .store
-        .set_voice_silence(target, silence, (ctx.user_id, reason.as_deref()))
+        .set_voice_silence(turn, target, silence, (ctx.user_id, reason.as_deref()))
         .await?;
     if silence.muted {
         state.tts.forget(target);
@@ -71,4 +71,12 @@ async fn set(
         });
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn may_silence(state: &AppState, caller: UserId, target: UserId) -> Result<(), ApiError> {
+    authorize(state, caller, target, Permissions::KICK_MEMBERS).await?;
+    match state.store.user_profile(target).await? {
+        Some(_) => Ok(()),
+        None => Err(ApiError::NotFound("no such member")),
+    }
 }

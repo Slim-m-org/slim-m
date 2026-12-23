@@ -88,14 +88,19 @@ async fn who_was_put_out_gets_into_no_private_thread() {
         by,
         invitable: true,
     };
-    let standing = store.start_private_thread(thread(world.app.admin.id)).await;
+    let turn = async || store.turn().await.unwrap();
+    let by_admin = thread(world.app.admin.id);
+    let standing = store.start_private_thread(turn().await, by_admin).await;
     let standing = standing.unwrap().channel.id;
     world.put_out().await;
-    let late = store.start_private_thread(thread(bot)).await;
+    let late = store.start_private_thread(turn().await, thread(bot)).await;
     let Err(PrivateThreadError::Channel(CreateChannelError::Internal(refused))) = late else {
         panic!("{late:?}");
     };
     assert!(refused.is::<PutOut>());
-    let joined = store.join_thread(standing, bot).await.unwrap();
+    let joined = store
+        .join_thread(turn().await, standing, bot)
+        .await
+        .unwrap();
     assert_eq!(joined, Joined::Gone);
 }

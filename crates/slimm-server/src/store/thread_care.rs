@@ -6,8 +6,10 @@
 
 use std::collections::HashSet;
 
+use sqlx::SqliteConnection;
+
 use super::removals::removed;
-use super::{MAX_IDS_PER_QUERY, Store, now_ms};
+use super::{MAX_IDS_PER_QUERY, Store, Turn, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 
@@ -152,37 +154,34 @@ impl Store {
         }))
     }
 
-    pub async fn join_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<Joined> {
-        let mut tx = self.begin_write().await?;
-        let (members, is_in): (i64, bool) = sqlx::query_as(
-            "SELECT COUNT(*), COALESCE(MAX(user_id = ?), 0) FROM thread_members
-             WHERE channel_id = ? AND left_at IS NULL",
-        )
-        .bind(user)
-        .bind(thread)
-        .fetch_one(&mut *tx)
-        .await?;
-        if removed(&mut tx, user).await? {
-            return Ok(Joined::Gone);
-        }
-        if is_in {
-            return Ok(Joined::Already);
-        }
-        if members >= MAX_MEMBERS_PER_THREAD {
-            return Ok(Joined::Full);
-        }
-        sqlx::query(
-            "INSERT INTO thread_members (channel_id, user_id, joined_at) VALUES (?, ?, ?)
-             ON CONFLICT(channel_id, user_id) DO UPDATE SET
-                 joined_at = excluded.joined_at, left_at = NULL",
-        )
-        .bind(thread)
-        .bind(user)
-        .bind(now_ms())
-        .execute(&mut *tx)
-        .await?;
+    pub async fn join_thread(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        thread: ChannelId,
+        user: UserId,
+    ) -> anyhow::Result<Joined> {
+        let joined = join(&mut tx, thread, user).await?;
         tx.commit().await?;
-        Ok(Joined::New)
+        Ok(joined)
+    }
+
+    /// Lets in as many of `users` as there is room for. Answers who was not in it before.
+    pub async fn join_thread_together(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        thread: ChannelId,
+        users: &[UserId],
+    ) -> anyhow::Result<Vec<UserId>> {
+        let mut added = Vec::new();
+        for user in users {
+            match join(&mut tx, thread, *user).await? {
+                Joined::New => added.push(*user),
+                Joined::Already | Joined::Gone => {}
+                Joined::Full => break,
+            }
+        }
+        tx.commit().await?;
+        Ok(added)
     }
 
     /// Whether they were in it and left or were taken out, and nothing let them in since.
@@ -198,7 +197,12 @@ impl Store {
         Ok(found.is_some())
     }
 
-    pub async fn leave_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<()> {
+    pub async fn leave_thread(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        thread: ChannelId,
+        user: UserId,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO thread_members (channel_id, user_id, joined_at, left_at)
              VALUES (?1, ?2, ?3, ?3)
@@ -207,8 +211,44 @@ impl Store {
         .bind(thread)
         .bind(user)
         .bind(now_ms())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
+}
+
+async fn join(
+    conn: &mut SqliteConnection,
+    thread: ChannelId,
+    user: UserId,
+) -> anyhow::Result<Joined> {
+    let (members, is_in): (i64, bool) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(MAX(user_id = ?), 0) FROM thread_members
+         WHERE channel_id = ? AND left_at IS NULL",
+    )
+    .bind(user)
+    .bind(thread)
+    .fetch_one(&mut *conn)
+    .await?;
+    if removed(conn, user).await? {
+        return Ok(Joined::Gone);
+    }
+    if is_in {
+        return Ok(Joined::Already);
+    }
+    if members >= MAX_MEMBERS_PER_THREAD {
+        return Ok(Joined::Full);
+    }
+    sqlx::query(
+        "INSERT INTO thread_members (channel_id, user_id, joined_at) VALUES (?, ?, ?)
+         ON CONFLICT(channel_id, user_id) DO UPDATE SET
+             joined_at = excluded.joined_at, left_at = NULL",
+    )
+    .bind(thread)
+    .bind(user)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
+    Ok(Joined::New)
 }

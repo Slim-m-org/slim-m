@@ -13,7 +13,7 @@ use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::store::linked_accounts::{generate_handoff, normalize_handoff};
 use crate::store::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 /// Long enough to send it to somebody who first has to sign up.
 const LIFETIME_MS: i64 = 60 * 60 * 1000;
@@ -72,11 +72,11 @@ impl Store {
     /// Makes the one code of a copied person. The one from before stops working.
     pub(crate) async fn issue_discord_claim_code(
         &self,
+        Turn { mut tx, .. }: Turn,
         by: UserId,
         person: UserId,
     ) -> Result<(String, i64), NoCode> {
         let key = self.discord_key().await?;
-        let mut tx = self.begin_write().await?;
         let known: Option<(i64, bool, bool)> = sqlx::query_as(
             "SELECT p.snowflake, p.is_bot OR p.is_webhook,
                     p.is_banned OR EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id)
@@ -175,14 +175,14 @@ impl Store {
     }
 
     /// Uses a code up: `member` is that person from now on, as after linking their account.
+    /// Whether it still is as good as when it was made was judged in this turn.
     pub(crate) async fn claim_with_code(
         &self,
+        Turn { mut tx, .. }: Turn,
         member: UserId,
         code: &str,
     ) -> Result<(Claimable, Claim), NoClaim> {
-        self.look_up_discord_claim(member, code).await?;
         let key = self.discord_key().await?;
-        let mut tx = self.begin_write().await?;
         let person = holder(&mut tx, member, code).await?;
         sqlx::query(
             "INSERT INTO discord_vouched (snowflake, user_id, created_at) VALUES (?, ?, ?)
