@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::AppState;
-use super::attachment_ids::parse_attachment_ids;
 use super::embeds::{EmbedDto, RawEmbed, any_visible, build_embeds, resolve_tokens};
 use super::ephemeral_anchor::{Target, resolve};
+use super::ephemeral_files::{Asked, NOT_THEIRS, files_after, files_for, keep};
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::message_dto::AttachmentDto;
@@ -53,9 +53,11 @@ struct SendEphemeralRequest {
     #[serde(default)]
     interaction_id: Option<String>,
     content: String,
-    /// Existing files, by id, that the recipient can already fetch.
+    /// The bot's own uploads, and files the recipient can already fetch.
     #[serde(default)]
     attachment_ids: Vec<String>,
+    #[serde(default)]
+    spoiler_attachment_ids: Vec<String>,
     #[serde(default)]
     embeds: Vec<RawEmbed>,
     /// Buttons and menus only the recipient sees and can use, for as long as an interaction lives.
@@ -66,10 +68,15 @@ struct SendEphemeralRequest {
     layout: Option<Vec<Piece>>,
 }
 
-/// The whole new form of a private message; its files stay as they are.
+/// The whole new form of a private message.
 #[derive(Deserialize)]
 struct ReplaceEphemeralRequest {
     content: String,
+    /// The files it has from now on; left out, they stay as they are.
+    #[serde(default)]
+    attachment_ids: Option<Vec<String>>,
+    #[serde(default)]
+    spoiler_attachment_ids: Vec<String>,
     #[serde(default)]
     embeds: Vec<RawEmbed>,
     #[serde(default)]
@@ -136,6 +143,7 @@ struct Shown {
     embeds: Vec<EphemeralEmbed>,
     components: Vec<ComponentRow>,
     layout: Option<EphemeralLayout>,
+    attachments: Vec<AttachmentSummary>,
 }
 
 impl Shown {
@@ -143,11 +151,14 @@ impl Shown {
         state: &AppState,
         (bot, reader): (UserId, UserId),
         sent: Sent,
-        files: &[String],
+        mut attachments: Vec<AttachmentSummary>,
     ) -> Result<Self, ApiError> {
+        let files: Vec<String> = attachments.iter().map(|file| file.id.clone()).collect();
+        let hidden = attachments.iter().filter(|file| file.spoiler);
+        let spoilers: Vec<String> = hidden.map(|file| file.id.clone()).collect();
         let own = Own {
-            files,
-            spoilers: &[],
+            files: &files,
+            spoilers: &spoilers,
             is_alone: sent.content.is_empty()
                 && sent.embeds.is_empty()
                 && sent.components.is_empty(),
@@ -160,12 +171,18 @@ impl Shown {
         let layout = message_layouts::honored(state, (bot, readers), sent.layout, own).await?;
         if let Some(pieces) = layout {
             let spread = message_layouts::spread(state, &pieces)?;
+            // For an app that shows them without the layout.
+            let covered = covered_files(&pieces);
+            for file in &mut attachments {
+                file.spoiler |= covered.contains(&file.id);
+            }
             let shown = message_layouts::dtos(&state.link_previews, pieces.clone());
             return Ok(Self {
                 content: spread.content,
                 embeds: resolved(spread.embeds),
                 components: spread.components,
                 layout: Some(EphemeralLayout { pieces, shown }),
+                attachments,
             });
         }
         let embeds = build_embeds(sent.embeds, &state.link_previews)?;
@@ -177,17 +194,8 @@ impl Shown {
             embeds: resolved(embeds),
             components,
             layout: None,
+            attachments,
         })
-    }
-
-    /// Hides the files that the layout hides, for an app that shows them without it.
-    fn cover(&self, mut files: Vec<AttachmentSummary>) -> Vec<AttachmentSummary> {
-        let pieces = self.layout.iter().flat_map(|layout| &layout.pieces);
-        let covered = covered_files(&pieces.cloned().collect::<Vec<_>>());
-        for file in &mut files {
-            file.spoiler = covered.contains(&file.id);
-        }
-        files
     }
 }
 
@@ -210,7 +218,7 @@ async fn send_ephemeral(
             ));
         }
     };
-    let attachment_ids = parse_attachment_ids(&req.attachment_ids)?;
+    let asked = Asked::read(&req.attachment_ids, &req.spoiler_attachment_ids)?;
     let sent = Sent {
         content: req.content,
         embeds: req.embeds,
@@ -221,7 +229,7 @@ async fn send_ephemeral(
         return Err(ApiError::Forbidden);
     }
     let mut needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
-    if !attachment_ids.is_empty() {
+    if !asked.is_empty() {
         needed = needed.union(Permissions::ATTACH_FILES);
     }
     if !state
@@ -241,8 +249,8 @@ async fn send_ephemeral(
         return Err(ApiError::Forbidden);
     }
     let between = (ctx.user_id, recipient_id);
-    let shown = Shown::of(&state, between, sent, &req.attachment_ids).await?;
-    let attachments = fetchable_by_both(&state, ctx.user_id, recipient_id, &attachment_ids).await?;
+    let files = files_for(&state, between, &asked).await?;
+    let shown = Shown::of(&state, between, sent, files.shown).await?;
     let now = crate::store::now_ms();
     let charged =
         state
@@ -257,6 +265,9 @@ async fn send_ephemeral(
         .user_profile(ctx.user_id)
         .await?
         .ok_or(ApiError::Forbidden)?;
+    if !keep(&state, ctx.user_id, &files.own).await? {
+        return Err(NOT_THEIRS);
+    }
     let message = Arc::new(EphemeralMessage {
         id: MessageId(Uuid::now_v7()),
         channel_id,
@@ -264,7 +275,7 @@ async fn send_ephemeral(
         author_display_name: author.display_name,
         in_reply_to_id: anchor.in_reply_to_id,
         created_at: now,
-        attachments: shown.cover(attachments),
+        attachments: shown.attachments,
         content: shown.content,
         embeds: shown.embeds,
         components: shown.components,
@@ -272,7 +283,7 @@ async fn send_ephemeral(
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
     let held = state.hub.private_messages();
-    held.hold(recipient_id, message.clone());
+    held.hold(recipient_id, message.clone(), files.own);
     state.hub.publish(Event::EphemeralMessage {
         recipient_id,
         message,
@@ -315,12 +326,24 @@ async fn replace_ephemeral(
         components: req.components,
         layout: req.layout,
     };
+    let asked = match &req.attachment_ids {
+        Some(ids) => Some(Asked::read(ids, &req.spoiler_attachment_ids)?),
+        None => None,
+    };
+    let mut files = files_after(&state, &before, asked).await?;
+    // Only the new layout says what is hidden: it may show what the old one hid.
+    let layout = before.message.layout.as_ref();
+    let covered = layout
+        .map(|old| covered_files(&old.pieces))
+        .unwrap_or_default();
+    for file in &mut files.shown {
+        file.spoiler &= !covered.contains(&file.id);
+    }
     let between = (ctx.user_id, before.recipient_id);
-    let files = before.message.attachments.iter();
-    let files: Vec<String> = files.map(|file| file.id.clone()).collect();
-    let shown = Shown::of(&state, between, sent, &files).await?;
+    let shown = Shown::of(&state, between, sent, files.shown).await?;
+    keep(&state, ctx.user_id, &files.own).await?;
     let message = Arc::new(EphemeralMessage {
-        attachments: shown.cover(before.message.attachments.clone()),
+        attachments: shown.attachments,
         content: shown.content,
         embeds: shown.embeds,
         components: shown.components,
@@ -328,7 +351,7 @@ async fn replace_ephemeral(
         ..EphemeralMessage::clone(&before.message)
     });
     let dto = EphemeralMessageDto::from(message.as_ref());
-    held.hold(before.recipient_id, message.clone());
+    held.hold(before.recipient_id, message.clone(), files.own);
     state.hub.publish(Event::EphemeralMessage {
         recipient_id: before.recipient_id,
         message,
@@ -338,35 +361,4 @@ async fn replace_ephemeral(
         super::interactions::answer_from_bot(&state, ctx.user_id, channel_id, press).await?;
     }
     Ok(Json(dto))
-}
-
-/// Summaries of `ids`, each of which the bot and the recipient can both fetch
-/// already. An ephemeral message is never stored, so it cannot make a file
-/// fetchable; anything else is one 400 that does not say which side failed.
-/// Each carries the bot's own voice mark, as a stored send would.
-async fn fetchable_by_both(
-    state: &AppState,
-    bot_id: UserId,
-    recipient_id: UserId,
-    ids: &[Vec<u8>],
-) -> Result<Vec<AttachmentSummary>, ApiError> {
-    let mut summaries = Vec::with_capacity(ids.len());
-    for id in ids {
-        let allowed = state.store.can_fetch_attachment(bot_id, id).await?
-            && state.store.can_fetch_attachment(recipient_id, id).await?;
-        let summary = state.store.attachment_summary(id).await?;
-        match summary {
-            Some(mut summary) if allowed => {
-                summary.original = None;
-                summary.voice = state.store.uploaded_voice(id, bot_id).await?;
-                summaries.push(summary);
-            }
-            _ => {
-                return Err(ApiError::BadRequest(
-                    "an attachment must already be visible to the member",
-                ));
-            }
-        }
-    }
-    Ok(summaries)
 }

@@ -121,9 +121,9 @@ fn refused(refusal: Refusal) -> Fault {
     match refusal.status {
         StatusCode::NOT_FOUND => error::UNKNOWN_SOUND.into(),
         StatusCode::CONFLICT | StatusCode::BAD_REQUEST => {
-            let field = match refusal.error.contains("name") {
-                true => "name",
-                false => "sound",
+            let field = match refusal.code.as_deref() {
+                Some("unusable_name" | "name_taken") => "name",
+                _ => "sound",
             };
             FieldErrors::one(field, "BASE_TYPE_BAD_VALUE", refusal.error).into()
         }

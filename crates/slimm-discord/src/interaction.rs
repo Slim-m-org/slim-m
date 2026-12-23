@@ -8,7 +8,7 @@ use crate::command::Choice;
 use crate::component::Component;
 use crate::ids::Snowflake;
 use crate::member::Member;
-use crate::message::Message;
+use crate::message::{FLAG_EPHEMERAL, Message};
 use crate::user::User;
 
 pub const PING: u8 = 1;
@@ -138,6 +138,21 @@ pub struct Callback {
     #[serde(rename = "type")]
     pub kind: u8,
     pub data: Option<Value>,
+}
+
+/// What `data` says of any answer with a message, also of one that is still to come.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ReplyFlags {
+    #[serde(deserialize_with = "crate::loose::maybe_number")]
+    flags: Option<i64>,
+}
+
+impl ReplyFlags {
+    /// Whether only the person who asked is to see it.
+    pub fn is_private(&self) -> bool {
+        self.flags.unwrap_or(0) & FLAG_EPHEMERAL != 0
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

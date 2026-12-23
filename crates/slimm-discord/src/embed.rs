@@ -26,7 +26,7 @@ pub struct Embed {
         deserialize_with = "crate::loose::maybe_number"
     )]
     pub color: Option<i64>,
-    /// ISO 8601 text; some libraries send epoch milliseconds instead.
+    /// ISO 8601 text, or something empty for no time at all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<Value>,
     #[serde(
@@ -107,12 +107,19 @@ pub struct EmbedProvider {
 }
 
 impl Embed {
-    pub fn timestamp_ms(&self) -> Option<i64> {
-        match self.timestamp.as_ref()? {
-            Value::String(text) => crate::time::parse(text),
-            Value::Number(number) => number.as_i64(),
-            _ => None,
+    /// `None` for no time, an error for what is none.
+    pub fn time(&self) -> Result<Option<i64>, NotATime> {
+        match self.timestamp.as_ref() {
+            None | Some(Value::Null | Value::Bool(false)) => Ok(None),
+            Some(Value::String(text)) if text.is_empty() => Ok(None),
+            Some(Value::String(text)) => crate::time::parse(text).map(Some).ok_or(NotATime),
+            Some(Value::Number(number)) if number.as_f64() == Some(0.0) => Ok(None),
+            Some(_) => Err(NotATime),
         }
+    }
+
+    pub fn timestamp_ms(&self) -> Option<i64> {
+        self.time().ok().flatten()
     }
 
     /// The form Discord sends back: a `rich` type, and one spelling of the time.
@@ -122,6 +129,10 @@ impl Embed {
         self
     }
 }
+
+/// An embed's time that cannot be read as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotATime;
 
 /// Reads `null` as an empty list, which several libraries send for "nothing here".
 pub(crate) fn null_is_empty<'de, D, T>(from: D) -> Result<Vec<T>, D::Error>
@@ -151,8 +162,25 @@ mod tests {
     }
 
     #[test]
-    fn a_number_is_a_time_too() {
-        let embed: Embed = serde_json::from_value(serde_json::json!({"timestamp": 5})).unwrap();
-        assert_eq!(embed.timestamp_ms(), Some(5));
+    fn an_empty_time_is_none_and_a_number_is_refused() {
+        let time = |time: &str| {
+            let embed: Embed = serde_json::from_str(&format!("{{\"timestamp\": {time}}}")).unwrap();
+            embed.time()
+        };
+        for none in ["0", "0.0", "\"\"", "null", "false"] {
+            assert_eq!(time(none), Ok(None), "{none}");
+        }
+        for wrong in [
+            "5",
+            "-1",
+            "0.5",
+            "1700000000000",
+            "true",
+            "\"soon\"",
+            "{}",
+            "[]",
+        ] {
+            assert_eq!(time(wrong), Err(NotATime), "{wrong}");
+        }
     }
 }

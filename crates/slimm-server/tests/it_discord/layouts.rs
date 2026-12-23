@@ -93,8 +93,14 @@ async fn a_bot_reads_back_the_layout_it_sent() {
         *parts
     );
 
-    let again = world.say(laid_out(parts.clone())).await;
-    assert_eq!(again["components"], *parts, "sent on as it was read");
+    let mut again = world.say(laid_out(parts.clone())).await["components"].take();
+    let mut parts = parts.clone();
+    // A picture has a number of its own on each message.
+    for shown in [&mut again, &mut parts] {
+        shown[1]["components"][2]["accessory"]["media"]["id"].take();
+        shown[2]["items"][0]["media"]["id"].take();
+    }
+    assert_eq!(again, parts, "sent on as it was read");
 }
 
 #[tokio::test]

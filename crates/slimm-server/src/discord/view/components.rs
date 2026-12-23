@@ -1,23 +1,53 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Stored buttons and menus as Discord's components.
 
+use slimm_discord::attachment::Attachment;
 use slimm_discord::component::{
-    BUTTON, Component, STRING_SELECT, STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY, STYLE_SECONDARY,
-    STYLE_SUCCESS, SelectOption, numbered,
+    BUTTON, Component, Media, STRING_SELECT, STYLE_DANGER, STYLE_LINK, STYLE_PRIMARY,
+    STYLE_SECONDARY, STYLE_SUCCESS, SelectOption, answered, numbered,
 };
 
 use crate::components::select::Select;
-use crate::components::{Button, ButtonStyle, ComponentRow};
+use crate::components::{Button, ButtonStyle};
+use crate::discord::cdn::file_id;
 use crate::discord::extras::{ControlExtra, Extras};
+use crate::discord::native::dto::Message;
 
-/// The stored rows with styles, emoji and menu kinds put back in.
-pub(super) fn components(rows: Vec<ComponentRow>, extras: &Extras) -> Vec<Component> {
+/// The stored rows with styles, emoji and menu kinds put back in, or the layout as it was sent.
+pub(super) fn components(
+    message: &Message,
+    extras: &Extras,
+    files: &[Attachment],
+) -> Vec<Component> {
+    if !extras.layout.is_empty() && extras.text_of(&message.content).is_some() {
+        let media = |address: &str| media(message, files, address);
+        return answered(extras.layout.clone(), &media);
+    }
+    let rows = message.components.clone();
     let rows = rows.into_iter().map(|row| {
         let menu = row.select.map(|select| menu(select, extras));
         let buttons = row.buttons.into_iter().map(|one| button(one, extras));
         Component::row(buttons.chain(menu).collect())
     });
     numbered(rows.collect())
+}
+
+/// What an address in a layout stands for: one of the message's own files, or something elsewhere.
+fn media(message: &Message, files: &[Attachment], address: &str) -> Media {
+    let name = address.strip_prefix("attachment://");
+    let file = name.and_then(|name| files.iter().find(|file| file.filename == name));
+    match file {
+        Some(file) => Media {
+            id: file.id,
+            url: file.url.clone(),
+            attached: Some((file.filename.clone(), file.size)),
+        },
+        None => Media {
+            id: file_id(message.id, address),
+            url: address.to_owned(),
+            attached: None,
+        },
+    }
 }
 
 fn button(button: Button, extras: &Extras) -> Component {

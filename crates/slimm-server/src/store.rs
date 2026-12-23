@@ -108,6 +108,7 @@ mod polls;
 mod pool_access;
 mod presence;
 mod push;
+mod reaction_moves;
 mod reactions;
 mod read_markers;
 mod read_state;
@@ -131,6 +132,7 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_files;
 mod private_thread_room;
 mod private_threads;
 mod safety;
@@ -257,7 +259,7 @@ pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, Moderation
 pub use discord::commands::{NewCommand, StoredCommand};
 pub use discord::moves::{Move, Moves};
 pub use discord::rights::{DiscordRight, DiscordRights};
-pub use discord::webhooks::WebhookHolder;
+pub use discord::webhooks::WEBHOOKS_PER_CHANNEL;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -292,7 +294,7 @@ pub use message_ops::{MessageOpEntry, MessageOpKind, MessageOpsPage};
 pub use message_retention::{MAX_MESSAGE_RETENTION_DAYS, PrunedMessage, SweptMessageRetention};
 pub use message_search::{FtsQuery, SearchError};
 pub use message_search_filters::{HasKind, MessageSearchFilters};
-pub use messages::{Edited, MessageDeletion, NewMessage, SendError, Sent};
+pub use messages::{Edited, MessageDeletion, NewMessage, SendError, SendRules, Sent};
 pub use messages_bulk::{BulkDeleteError, BulkDeletion, DeletedMessage};
 pub(crate) use models::{
     CANVAS_CHANNEL_KIND, CANVAS_OPEN_SQL, DM_CHANNEL_KIND, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,

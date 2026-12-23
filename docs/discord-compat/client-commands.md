@@ -134,7 +134,7 @@ A message keeps its layout in a table of its own (`message_layouts`), beside the
 - A layout without a word in it says "Picture", "Hidden picture" or "Message without text" in its flat form.
 - A retry with the id of a message that says something else changes nothing.
 - An answer that only one person sees takes a layout too.
-- The bot reads back what it sent, with the numbers and defaults Discord adds.
+- The bot reads back what it sent, with the numbers and defaults Discord adds and without the keys it left empty.
   Once a message is laid out, Discord never lets it become plain text again, and neither does the compatible API.
 
 ### What the app draws

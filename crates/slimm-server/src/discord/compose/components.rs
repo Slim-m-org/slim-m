@@ -244,7 +244,7 @@ pub(super) fn button(sent: &Component, emoji: &Emoji, extras: &mut Extras) -> Bu
             _ => ButtonStyle::Primary,
         },
         custom_id: match dead {
-            true => Some(format!("dead-link-{}", extras.controls.len())),
+            true => Some(format!("dead-link-{}", uuid::Uuid::now_v7())),
             false => sent.custom_id.clone().filter(|_| address.is_none()),
         },
         url: opens,

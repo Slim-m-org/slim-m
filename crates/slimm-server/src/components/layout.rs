@@ -14,10 +14,11 @@ use super::{
     Button, ComponentRow, MAX_BUTTONS_PER_ROW, MAX_ROWS, Select, validate_button, validate_row,
 };
 use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
+use crate::http::OwnPicture;
 
 mod covers;
 
-pub use covers::{cover, covered_files, files};
+pub use covers::{cover, covered_files, files, pictures_mut};
 
 /// Every piece counts, and every text, picture beside a text and control inside one.
 pub const MAX_PIECES: usize = 40;
@@ -253,6 +254,9 @@ impl Check<'_> {
     }
 
     fn address(&self, url: &str) -> Result<(), &'static str> {
+        if OwnPicture::read(url).is_some() {
+            return Ok(());
+        }
         let odd = |c: char| c.is_whitespace() || (self.hidden)(c);
         let read = url::Url::parse(url).ok();
         let web = read.is_some_and(|url| matches!(url.scheme(), "http" | "https"));

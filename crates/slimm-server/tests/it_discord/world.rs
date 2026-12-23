@@ -117,6 +117,23 @@ impl World {
         reply
     }
 
+    /// The same without signing in.
+    pub async fn bare_form(
+        &self,
+        (method, path): (&str, &str),
+        payload: Value,
+        files: &[(&str, &str, &str)],
+    ) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/api/v10{path}"))
+            .header("content-type", "multipart/form-data; boundary=b")
+            .body(Body::from(form(&payload.to_string(), files)));
+        let reply = self.raw(request.unwrap()).await;
+        judge(method, path, reply.status, &reply.body);
+        reply
+    }
+
     /// One call as the bot, with a reason for the moderation log.
     pub async fn call_because(&self, asked: (&str, &str), body: Value, reason: &str) -> Reply {
         let request = Request::builder()

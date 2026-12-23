@@ -24,9 +24,9 @@ async fn pair(name: &str, permissions: i64) -> (World, [(Live, String); 2]) {
 }
 
 /// The file's address, once it was seen to be `reader`'s own and to work.
-async fn own_link(world: &World, message: &Value, reader: &str) -> String {
-    let url = message["attachments"][0]["url"].as_str().unwrap();
-    assert_eq!(message["attachments"][0]["proxy_url"], url);
+async fn own_link(world: &World, file: &Value, reader: &str) -> String {
+    let url = file["url"].as_str().unwrap();
+    assert_eq!(file["proxy_url"], url);
     let local = &url[url.find("/cdn/").unwrap()..];
     let mine = format!("is={}&", reader.replace('-', ""));
     assert!(local.contains(&mine), "{local} is not for {reader}");
@@ -54,17 +54,45 @@ async fn each_bot_gets_its_own_file_links_and_mentions() {
 
     for (live, bot) in &mut bots {
         let shown = live.next("MESSAGE_CREATE").await;
-        let url = own_link(&world, &shown, bot).await;
+        let url = own_link(&world, &shown["attachments"][0], bot).await;
         assert_eq!(shown["embeds"][0]["image"]["url"], json!(url));
         assert_eq!(shown["member"]["user"], Value::Null);
         let reply = live.next("MESSAGE_CREATE").await;
-        own_link(&world, &reply, bot).await;
+        own_link(&world, &reply["attachments"][0], bot).await;
         let parent = &reply["referenced_message"];
-        let url = own_link(&world, parent, bot).await;
+        let url = own_link(&world, &parent["attachments"][0], bot).await;
         assert_eq!(parent["embeds"][0]["image"]["url"], json!(url));
         let mentioned = reply["mentions"].as_array().unwrap();
         assert_eq!(mentioned.len(), 1, "{mentioned:?}");
         assert_eq!(mentioned[0]["username"], "second");
+    }
+}
+
+#[tokio::test]
+async fn each_bot_gets_its_own_file_links_in_a_layout() {
+    let (world, mut bots) = pair("shared-layout", PLAIN).await;
+    let media = json!({"url": "attachment://a.png"});
+    let layout = json!({"flags": 1 << 15, "components": [{"type": 17, "components": [
+        {"type": 12, "items": [{"media": media}]},
+        {"type": 13, "file": media},
+    ]}]});
+    let files = [("files[0]", "a.png", "one"), ("files[1]", "b.txt", "two")];
+    let body = form(&layout.to_string(), &files);
+    let sent = world.raw(posted(&world, Body::from(body))).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    for (live, bot) in &mut bots {
+        let shown = live.next("MESSAGE_CREATE").await;
+        let inside = &shown["components"][0]["components"];
+        for media in [&inside[0]["items"][0]["media"], &inside[1]["file"]] {
+            own_link(&world, media, bot).await;
+        }
+        let beside = &shown["attachments"][0];
+        assert_eq!(
+            beside["filename"], "b.txt",
+            "the one the layout does not show"
+        );
+        own_link(&world, beside, bot).await;
+        assert_eq!(inside[1]["name"], "a.png");
     }
 }
 

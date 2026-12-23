@@ -9,7 +9,9 @@ use slimm_discord::message::Message as WireMessage;
 use uuid::Uuid;
 
 use super::cause;
+use crate::components::layout;
 use crate::discord::compose::{Draft, native_ids};
+use crate::discord::edited_files::{describe, files_after};
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::posting::Bot;
 use crate::discord::view::View;
@@ -77,17 +79,13 @@ impl<'a> Answering<'a> {
             let said = "This server has no polls that only one person sees.";
             return Err(FieldErrors::one("poll", "BASE_TYPE_BAD_VALUE", said).into());
         }
-        let ids = [
-            native_ids(&draft.files, false),
-            native_ids(&draft.files, true),
-        ]
-        .concat();
         let body = json!({
             "interaction_id": self.interaction.id.0,
             "content": draft.content.unwrap_or_default(),
             "embeds": draft.embeds.unwrap_or_default(),
             "components": draft.components.unwrap_or_default(),
-            "attachment_ids": ids,
+            "attachment_ids": native_ids(&draft.files, false),
+            "spoiler_attachment_ids": native_ids(&draft.files, true),
             "layout": draft.layout,
         });
         let path = format!("/channels/{}/ephemeral-messages", self.channel());
@@ -135,29 +133,37 @@ impl<'a> Answering<'a> {
     }
 
     async fn edit_private(self, id: MessageId, draft: Draft, press: bool) -> Answer<WireMessage> {
-        if !draft.files.is_empty() {
-            let said = "This server cannot add files to a private message that was already sent.";
-            return Err(FieldErrors::one("attachments", "ATTACHMENTS_NOT_EDITABLE", said).into());
-        }
         let before = self.view().held(id).or_unknown(error::UNKNOWN_MESSAGE)?;
         let mut extras = self.view().extras_of(id).await?;
         let press = press.then_some(self.interaction.id.0);
+        let stays = !(draft.named.content || draft.named.embeds || draft.named.components);
+        let before_layout = before.message.layout.as_ref().map(|layout| &layout.pieces);
+        let layout = draft.layout.as_ref().or(before_layout.filter(|_| stays));
+        let held = before.message.attachments.iter();
+        let held = (id.0, held.map(|file| file.id.as_str()));
+        let placed = layout
+            .map(|pieces| layout::files(pieces))
+            .unwrap_or_default();
+        let files = files_after(held, &placed, &draft)?;
+        if let Some(files) = &files {
+            describe(&mut extras, files, &draft);
+        }
+        let ids = files.map(|files| files.into_iter().map(|(id, _)| id).collect::<Vec<_>>());
         let kept = match draft.embeds {
             Some(embeds) => serde_json::Value::from(embeds),
             None => self.view().native_embeds(&before)?,
         };
-        let stays = !(draft.named.content || draft.named.embeds || draft.named.components);
-        let before_layout = before.message.layout.as_ref().map(|layout| &layout.pieces);
-        let layout = draft.layout.as_ref().or(before_layout.filter(|_| stays));
-        let body = match layout {
-            Some(layout) => json!({"content": "", "layout": layout, "interaction_id": press}),
+        let mut body = match layout {
+            Some(layout) => json!({"content": "", "layout": layout}),
             None => json!({
                 "content": draft.content.unwrap_or_else(|| before.message.content.clone()),
                 "embeds": kept,
                 "components": draft.components.unwrap_or_else(|| before.message.components.clone()),
-                "interaction_id": press,
             }),
         };
+        body["interaction_id"] = json!(press);
+        body["attachment_ids"] = json!(ids);
+        body["spoiler_attachment_ids"] = json!(native_ids(&draft.files, true));
         let path = format!("/channels/{}/ephemeral-messages/{id}", self.channel());
         let done = self.bot.native.done(Method::PUT, &path, Some(&body)).await;
         done.or_unknown(error::UNKNOWN_MESSAGE)?;

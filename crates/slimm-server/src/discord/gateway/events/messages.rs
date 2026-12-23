@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use slimm_discord::gateway::intent;
-use slimm_discord::ids::Snowflake;
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::message::Message as WireMessage;
 use slimm_discord::time::iso;
 
@@ -227,7 +227,7 @@ async fn reaction(
         .and_then(|m| m.author_id)
     {
         data["message_author_id"] = match view.extras_of(message).await?.webhook {
-            Some(webhook) => json!(view.hook_user(&webhook).await?.id),
+            Some(webhook) => json!(view.ids().out(Kind::Webhook, webhook.id).await?),
             None => json!(view.ids().user(author).await?),
         };
     }

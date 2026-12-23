@@ -30,6 +30,7 @@ use super::message_dto::AttachmentDto;
 use super::storage_room::{Incoming, reserve_room, room_for};
 use super::upload_errors::storage_error;
 use crate::media::{self, StreamError};
+use crate::private_files;
 use crate::store::AttachmentSummary;
 
 /// The attachment routes, mounted by [`super::router`] right after
@@ -305,8 +306,12 @@ pub(super) async fn may_fetch(
 ) -> Result<bool, ApiError> {
     // The uploader may always fetch what they uploaded, even before it is on any message
     // (previewing a just-picked GIF needs it); everyone else needs VIEW_CHANNEL on a
-    // referencing channel, a rule `may_link` shares; a screen stamp adds a fetch-only grant.
+    // referencing channel, a rule `may_link` shares; a screen stamp and a private answer each
+    // add a fetch-only grant.
     Ok(state.store.can_fetch_attachment(user_id, sha256).await?
+        || private_files::name_for(state, user_id, &media::to_hex(sha256))
+            .await
+            .is_some()
         || super::screen_stamps::stamp_access::may_fetch_stamp_picture(state, user_id, sha256)
             .await)
 }
@@ -336,11 +341,14 @@ pub(super) async fn serve_for(
         .attachment_summary(&sha256)
         .await?
         .ok_or(ApiError::NotFound("attachment not found"))?;
-    meta.filename = state
+    let mut name = state
         .store
         .attachment_display_filename(user_id, &sha256)
-        .await?
-        .unwrap_or_else(|| NEUTRAL_FILENAME.to_owned());
+        .await?;
+    if name.is_none() {
+        name = private_files::name_for(state, user_id, &attachment_id).await;
+    }
+    meta.filename = name.unwrap_or_else(|| NEUTRAL_FILENAME.to_owned());
     if params.original == Some(true) {
         return super::attachment_original::serve(
             state,

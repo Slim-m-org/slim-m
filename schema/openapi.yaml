@@ -6037,7 +6037,10 @@ paths:
         (`placeScreenStamp`) is also readable for 24 hours by its sharer and
         by anyone in that call who can view the channel, and by a moderator
         of a report it is part of; that grant is fetch-only and never lets
-        anyone attach the picture to a message. An id nothing attaches (or already
+        anyone attach the picture to a message. A file a bot uploaded for a
+        private message (`sendEphemeralMessage`) is readable in the same
+        fetch-only way by its recipient alone, for as long as the message can
+        still be changed. An id nothing attaches (or already
         reclaimed) answers 404 for everyone but its uploader. The response always carries
         `X-Content-Type-Options: nosniff` and a Content-Disposition that
         forces a download for every content type except the handful of
@@ -6498,7 +6501,9 @@ paths:
       description: >
         Streams the image a token stands for, so a card never loads an image
         straight from the third-party host. The token gates it: only an image
-        a real preview surfaced can be proxied, never an arbitrary URL.
+        a real preview surfaced can be proxied, never an arbitrary URL. A
+        token may also stand for a picture this server holds itself (see
+        `image_token` of `Embed`), which works with previews off too.
       responses:
         "200":
           description: The image's raw bytes, sniffed rather than trusting the upstream content type.
@@ -11914,10 +11919,12 @@ paths:
         empty when `embeds`, `components` or `attachment_ids` is given. Buttons
         and menus in `components` work for the recipient alone, for the 15
         minutes a press may be answered. Embeds follow
-        `sendMessage`'s caps. An attachment must already be fetchable by both
-        the bot and the recipient, since nothing here can make a file
-        fetchable; anything else is one 400. Also metered as an ordinary
-        write.
+        `sendMessage`'s caps. An attachment is either the bot's own upload,
+        which the recipient alone may then fetch beside the bot until the
+        message is gone, or one that both can fetch already; anything else is
+        one 400. The bot's upload is deleted with the message unless something
+        else has it, so upload it again for the next one. Also metered as an
+        ordinary write.
       requestBody:
         required: true
         content:
@@ -11959,7 +11966,8 @@ paths:
       summary: Change a private message its recipient still has on screen.
       description: >-
         Replaces the text, embeds and controls of a message the caller sent
-        with `sendEphemeralMessage` within the last 15 minutes; its files stay.
+        with `sendEphemeralMessage` within the last 15 minutes. Its files stay
+        unless `attachment_ids` names the ones it is to have.
         The recipient gets it as another `message.ephemeral` with the same id.
         With `interaction_id` the change is also the answer to that press.
         Anything the caller did not send, or that is gone, is the same 404.
@@ -12887,7 +12895,11 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
-          description: The account the webhook posts as is timed out (code `timed_out`).
+          description: >-
+            The account the webhook posts as is timed out (code `timed_out`),
+            or a bot made the webhook through the Discord-compatible API and
+            may not see the channel or post in it. Such a webhook answers 404
+            while its bot has no token.
           content:
             application/json:
               schema:
@@ -15837,7 +15849,9 @@ paths:
       description: >
         Requires MANAGE_SERVER. The name is held to the rules of a new emoji's.
         The reactions made with it are moved to the new name, which is what a
-        reaction is stored under. Text written with the old name is not
+        reaction is stored under: the newest at once, and the rest of very
+        many shortly after. Until then a reaction reads as the old name, and
+        the old name counts as taken. Text written with the old name is not
         changed and stops showing the image.
       parameters:
         - name: emoji_id
@@ -17183,7 +17197,9 @@ components:
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `on_call_elsewhere` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`.
+            `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
+            400 and `name_taken` on a 409 from adding or renaming a soundboard
+            clip.
             `command_refused` on a 400 or 409 from sending text that spells a
             command, or running one: its bot is offline, or the options do not
             fit; `error` says which, and the text belongs back in the composer.
@@ -21743,8 +21759,14 @@ components:
           items:
             type: string
           description: >-
-            Hex sha256 ids of files already on a message both sides can see.
-            Needs `ATTACH_FILES`.
+            Hex sha256 ids of the bot's own uploads, or of files both sides
+            can fetch already. Needs `ATTACH_FILES`.
+        spoiler_attachment_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+          description: Which of `attachment_ids` are behind a spoiler.
         embeds:
           type: array
           items:
@@ -21770,6 +21792,20 @@ components:
       properties:
         content:
           type: string
+        attachment_ids:
+          type: [array, "null"]
+          maxItems: 10
+          items:
+            type: string
+          description: >-
+            The files it has from now on: those it had, and new ones under the
+            rules of `sendEphemeralMessage`. Left out, they stay.
+        spoiler_attachment_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+          description: Which of the new files are behind a spoiler.
         embeds:
           type: array
           items:
@@ -24636,8 +24672,9 @@ components:
           description: >-
             Whether the author or a moderator removed this message's
             link-preview cards. Set on reads, on an edit response and on a
-            `message.edited` frame; a `message.created` frame says false, and
-            `message.link_previews_removed` carries the change.
+            `message.edited` frame. A `message.created` frame says true only
+            for a message whose bot sent it without cards, and
+            `message.link_previews_removed` carries a later change.
         webhook_username:
           type: [string, "null"]
           description: >-
@@ -24796,7 +24833,9 @@ components:
             guard decision 0019 already runs for link previews, or this
             deployment has not opted into outbound image fetching at all
             (`SLIMM_LINK_PREVIEWS`). Every one of those degrades identically:
-            the embed still posts, with no image.
+            the embed still posts, with no image. A picture of this server
+            itself, which a bot of the Discord-compatible API names by its
+            address there, needs no outbound fetch and is there in any case.
         thumbnail_token:
           type: [string, "null"]
           description: Same treatment as image_token, for the smaller slot.

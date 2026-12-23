@@ -30,7 +30,18 @@ static DRAWN: LazyLock<Vec<Bytes>> = LazyLock::new(|| GROUNDS.map(draw).to_vec()
 
 pub(super) async fn picture(Path(name): Path<String>) -> Response {
     let number = name.strip_suffix(".png").and_then(|n| n.parse().ok());
-    let Some(drawn) = number.and_then(|n: usize| DRAWN.get(n)) else {
+    match number {
+        Some(number) => drawn(number),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+pub(super) fn exists(number: usize) -> bool {
+    number < GROUNDS.len()
+}
+
+pub(crate) fn drawn(number: usize) -> Response {
+    let Some(drawn) = DRAWN.get(number) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let headers = [

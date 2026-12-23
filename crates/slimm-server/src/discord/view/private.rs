@@ -12,7 +12,6 @@ use crate::discord::extras::Extras;
 use crate::discord::native::dto::{Attachment as NativeFile, Message};
 use crate::ids::{ChannelId, MessageId};
 use crate::private_messages::Held;
-use crate::store::AttachmentSummary;
 
 impl View {
     /// A private message this bot sent, while it can still be used.
@@ -39,7 +38,7 @@ impl View {
         id: MessageId,
     ) -> anyhow::Result<OwnFiles> {
         let files = match self.held(id) {
-            Some(held) => held.message.attachments.iter().map(native_file).collect(),
+            Some(held) => native_files(&held),
             None => {
                 let message = self.read_message(channel.0, id.0).await?;
                 message.map(|sent| sent.attachments).unwrap_or_default()
@@ -60,8 +59,18 @@ impl View {
             .embeds
             .iter()
             .map(|one| super::wire_embed(one.embed.clone()));
-        let (bodies, _) =
+        let (mut bodies, _) =
             crate::discord::compose::embed_bodies(embeds.collect(), &NativeNames::default());
+        for (body, one) in bodies.iter_mut().zip(&held.message.embeds) {
+            for (part, url) in [
+                ("image", &one.embed.image_url),
+                ("thumbnail", &one.embed.thumbnail_url),
+            ] {
+                if let Some(url) = url {
+                    body[part] = serde_json::json!({"url": url});
+                }
+            }
+        }
         Ok(serde_json::Value::from(bodies))
     }
 
@@ -98,7 +107,7 @@ impl View {
             author_display_name: Some(sent.author_display_name.clone()),
             content: sent.content.clone(),
             created_at: sent.created_at,
-            attachments: sent.attachments.iter().map(native_file).collect(),
+            attachments: native_files(held),
             components: sent.components.clone(),
             ..Message::default()
         };
@@ -113,9 +122,10 @@ impl View {
     }
 }
 
-/// A file of a private message, as the native routes would tell of it.
-fn native_file(file: &AttachmentSummary) -> NativeFile {
-    NativeFile {
+/// The files of a private message, as the native routes would tell of them.
+fn native_files(held: &Held) -> Vec<NativeFile> {
+    let files = held.message.attachments.iter();
+    let native = files.map(|file| NativeFile {
         id: file.id.clone(),
         filename: file.filename.clone(),
         content_type: file.content_type.clone(),
@@ -124,5 +134,7 @@ fn native_file(file: &AttachmentSummary) -> NativeFile {
         voice: false,
         duration_ms: None,
         waveform: None,
-    }
+        private: held.own_files.contains(&file.id),
+    });
+    native.collect()
 }

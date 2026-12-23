@@ -47,16 +47,12 @@ impl Visit {
         draft(&self.view, self.interaction.channel_id, body, files).await
     }
 
-    /// The deferred answer whose message is still to come.
-    async fn promise(&self) -> Answer<Option<(Uuid, bool)>> {
-        let given = self
-            .view
-            .store()
-            .discord_answer(self.interaction.id)
-            .await?;
-        let given = given.or_unknown(error::UNKNOWN_WEBHOOK)?;
-        let promised = given.promised_id.filter(|_| given.original_id.is_none());
-        Ok(promised.map(|id| (id, given.ephemeral)))
+    /// The deferred answer whose message is still to come, which is now the caller's alone.
+    async fn take_promise(&self) -> Answer<Option<(Uuid, bool)>> {
+        let (store, id) = (self.view.store(), self.interaction.id);
+        let given = store.discord_answer(id).await?;
+        given.or_unknown(error::UNKNOWN_WEBHOOK)?;
+        Ok(store.take_discord_promise(id).await?)
     }
 
     /// Whether the message is private was settled when it was promised.
@@ -64,7 +60,13 @@ impl Visit {
         let (store, id) = (self.view.store(), self.interaction.id);
         let (promised, ephemeral) = promise;
         draft.ephemeral = ephemeral;
-        let posted = self.answering().send(draft, Some(promised)).await?;
+        let posted = match self.answering().send(draft, Some(promised)).await {
+            Ok(posted) => posted,
+            Err(refused) => {
+                store.promise_discord_original(id, promised).await?;
+                return Err(refused);
+            }
+        };
         store.set_discord_original(id, Some(posted.id)).await?;
         posted.shown.map(Json)
     }
@@ -112,7 +114,7 @@ async fn send(
 
 async fn answer(visit: &Visit, request: Request) -> Answer<Json<Message>> {
     let draft = visit.draft(request).await?;
-    if let Some(promise) = visit.promise().await? {
+    if let Some(promise) = visit.take_promise().await? {
         return visit.keep(promise, draft).await;
     }
     let posted = visit.answering().send(draft, None).await?;
@@ -152,7 +154,7 @@ async fn edit(
         other => return other.hook()?.edit(asked, &name, request).await.map(Json),
     };
     if name == ORIGINAL
-        && let Some(promise) = visit.promise().await?
+        && let Some(promise) = visit.take_promise().await?
     {
         return visit.keep(promise, visit.draft(request).await?).await;
     }
@@ -174,7 +176,7 @@ async fn delete(
     };
     let is_original = name == ORIGINAL;
     // Of a promised answer nothing is out yet, so all there is to take back is the promise.
-    if !(is_original && visit.promise().await?.is_some()) {
+    if !(is_original && visit.take_promise().await?.is_some()) {
         let id = visit.find(&name).await?;
         visit.answering().delete(id).await?;
     }

@@ -5,6 +5,7 @@
 use sqlx::QueryBuilder;
 
 use crate::ids::MessageId;
+use crate::store::now_ms;
 
 /// Tables whose rows keep an `attachments` row alive. `canvas_object_attachments` has no ON
 /// DELETE guard, so a holder missing here fails the FK on delete or sweeps a live blob.
@@ -26,8 +27,9 @@ pub(in crate::store) fn held_sql(sha_column: &str) -> String {
 }
 
 /// Whether the blob `sha256` must outlive the release of `releasing` messages: a permanent
-/// holder, or an upload from someone other than those messages' authors still inside the
-/// compose window (`pending_cutoff` is its start), which the orphan sweep reclaims later.
+/// holder, an answer only one person sees, or an upload from someone other than those messages'
+/// authors still inside the compose window (`pending_cutoff` is its start), which the orphan
+/// sweep reclaims later.
 pub(in crate::store) async fn is_referenced(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     sha256: &[u8],
@@ -36,6 +38,11 @@ pub(in crate::store) async fn is_referenced(
 ) -> Result<bool, sqlx::Error> {
     let mut query = QueryBuilder::new("SELECT (");
     query.push(held_sql("t.sha"));
+    query.push(
+        ") OR EXISTS (SELECT 1 FROM attachment_uploaders u WHERE u.sha256 = t.sha \
+         AND u.private_until > ",
+    );
+    query.push_bind(now_ms());
     query.push(
         ") OR EXISTS (SELECT 1 FROM attachment_uploaders u WHERE u.sha256 = t.sha \
          AND u.uploaded_at >= ",

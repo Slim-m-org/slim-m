@@ -183,6 +183,15 @@ pub struct NewMessage<'a> {
     pub forward: Option<ForwardSource>,
 }
 
+/// What a send is held to and stored with, beside the message itself.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SendRules {
+    /// Refuses a fresh send inside this many milliseconds of the author's last message here.
+    pub slow_mode_window_ms: Option<i64>,
+    /// Stores the message with its link previews already removed.
+    pub hides_previews: bool,
+}
+
 impl<'a> NewMessage<'a> {
     /// An ordinary message: no attachments, not a reply, not a forward.
     pub fn plain(

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO message_link_preview_suppressions (message_id, suppressed_at) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "5a994d5362d7a5640f3191152aac4ef79eb609c344e8333df3c95800154f6a7b"
+}

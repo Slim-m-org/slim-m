@@ -16,8 +16,9 @@
 //!   other route shares - there is no session for it to resolve to.
 //! - No permission bit check. A webhook has exactly one verb on exactly one
 //!   channel, fixed at mint, so the only question is whether the credential
-//!   still resolves at all; see `Store::authenticate_webhook`'s own doc. A
-//!   module's deny-only `message.send` hook still runs, as on every send.
+//!   still resolves at all; see `Store::authenticate_webhook`'s own doc. The one
+//!   exception is a webhook a bot made through the Discord-compatible API, which
+//!   posts only while that bot could: see [`require_its_bot`]. A module's deny-only `message.send` hook still runs, as on every send.
 //! - Two rate-limit buckets in a specific order, the second charged directly
 //!   against the limiter rather than through `enforce`: see [`deliver`]'s
 //!   own doc.
@@ -46,8 +47,9 @@ use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId, WebhookId};
+use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{DM_CHANNEL_KIND, NewMessage};
+use crate::store::{DM_CHANNEL_KIND, NewMessage, WebhookContext};
 
 /// Same ceiling as an ordinary send's body limit
 /// (`messages::MESSAGE_BODY_LIMIT`); a Discord-shaped payload with an
@@ -178,6 +180,18 @@ async fn posts_somewhere(state: &AppState, channel: ChannelId) -> Result<bool, A
     Ok(live.is_some_and(|channel| channel.kind != DM_CHANNEL_KIND))
 }
 
+/// A bot's webhook has the bot's session and rights here too, as at its Discord-shaped address.
+async fn require_its_bot(state: &AppState, webhook: &WebhookContext) -> Result<(), ApiError> {
+    let Some(bot) = webhook.bot else {
+        return Ok(());
+    };
+    if state.store.live_bot_session(bot).await?.is_none() {
+        return Err(ApiError::NotFound("no such webhook"));
+    }
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    super::write_refusal::require(state, bot, webhook.channel_id, needed).await
+}
+
 /// Delivers one webhook post.
 ///
 /// Rate limiting is two independent charges against [`Class::Webhook`],
@@ -216,6 +230,7 @@ async fn deliver(
     if !posts_somewhere(&state, context.channel_id).await? {
         return Err(ApiError::NotFound("no such webhook"));
     }
+    require_its_bot(&state, &context).await?;
 
     let flags = body.flags.as_ref().and_then(serde_json::Value::as_u64);
     if flags.unwrap_or(0) & FLAG_COMPONENTS_V2 != 0 {

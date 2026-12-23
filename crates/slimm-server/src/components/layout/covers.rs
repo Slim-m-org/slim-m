@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What a layout hides, and what is said where all of it is hidden or a picture.
 
-use super::{Piece, in_order};
+use super::{Picture, Piece, in_order};
 
 pub(super) fn is_covered(piece: &Piece) -> bool {
     matches!(piece, Piece::Container { spoiler: true, .. })
@@ -35,20 +35,28 @@ pub fn cover(layout: &mut [Piece], files: &[String]) {
                 attachment_id,
                 spoiler,
             } => *spoiler |= is_hidden(Some(attachment_id)),
-            Piece::Section { thumbnail, .. } => {
-                if let Some(one) = thumbnail {
-                    one.spoiler |= is_hidden(one.attachment_id.as_ref());
-                }
-            }
-            Piece::Gallery { items } => {
-                for one in items {
-                    one.spoiler |= is_hidden(one.attachment_id.as_ref());
-                }
-            }
             Piece::Container { pieces, .. } => cover(pieces, files),
-            Piece::Text { .. } | Piece::Divider { .. } | Piece::Row(_) => {}
+            other => {
+                for one in pictures_mut(std::slice::from_mut(other)) {
+                    one.spoiler |= is_hidden(one.attachment_id.as_ref());
+                }
+            }
         }
     }
+}
+
+/// Every picture of the layout, those in containers too.
+pub fn pictures_mut(layout: &mut [Piece]) -> Vec<&mut Picture> {
+    let mut found = Vec::new();
+    for piece in layout {
+        match piece {
+            Piece::Section { thumbnail, .. } => found.extend(thumbnail),
+            Piece::Gallery { items } => found.extend(items),
+            Piece::Container { pieces, .. } => found.extend(pictures_mut(pieces)),
+            Piece::Text { .. } | Piece::File { .. } | Piece::Divider { .. } | Piece::Row(_) => {}
+        }
+    }
+    found
 }
 
 /// Every place of an own file, and whether it is hidden there.

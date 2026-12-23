@@ -102,20 +102,39 @@ async fn a_message_without_either_keeps_the_old_shape_plus_empty_lists() {
 }
 
 #[tokio::test]
-async fn a_file_the_recipient_could_not_already_fetch_is_refused() {
+async fn somebody_elses_file_is_refused_unless_both_can_fetch_it() {
     let w = world().await;
     let anchor = say(&w, &w.alice.1, w.channel, "!balance").await;
-    let only_bot = [1; 32];
     let only_alice = [2; 32];
     let unknown = [3; 32];
-    stored_file(&w, w.bot.0, only_bot).await;
     stored_file(&w, w.alice.0, only_alice).await;
 
-    for sha in [only_bot, only_alice, unknown] {
+    for sha in [only_alice, unknown] {
         let extra = json!({ "attachment_ids": [hex(&sha)] });
         let (status, _) = whisper_with(&w, &anchor, extra).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{}", hex(&sha));
     }
+}
+
+#[tokio::test]
+async fn the_bots_own_upload_goes_to_the_recipient_under_the_bots_name_for_it() {
+    let w = world().await;
+    let anchor = say(&w, &w.alice.1, w.channel, "!balance").await;
+    let store = &w.state.store;
+    let first = store.store_attachment(&FILE, 12, "image/png", "salary.png", Some(w.alice.0));
+    first.await.unwrap();
+    stored_file(&w, w.bot.0, FILE).await;
+    let extra = json!({ "attachment_ids": [hex(&FILE)], "spoiler_attachment_ids": [hex(&FILE)] });
+    let (status, sent) = whisper_with(&w, &anchor, extra).await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    let file = &sent["attachments"][0];
+    assert_eq!(
+        (&file["filename"], &file["spoiler"]),
+        (&json!("chart.png"), &json!(true))
+    );
+    let extra = json!({ "spoiler_attachment_ids": [hex(&FILE)] });
+    let (status, _) = whisper_with(&w, &anchor, extra).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

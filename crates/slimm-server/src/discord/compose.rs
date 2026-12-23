@@ -16,6 +16,7 @@ use slimm_discord::text::{
 };
 use uuid::Uuid;
 
+use super::cdn::{point_at_own, point_layout_at_own};
 use super::extras::{Extras, Named};
 use super::fault::{Answer, Fault};
 use super::view::View;
@@ -27,6 +28,7 @@ mod components;
 mod embeds;
 mod files;
 mod layout;
+mod line_ends;
 mod polls;
 
 pub(crate) use components::{channel_kinds, label, small_text};
@@ -186,7 +188,8 @@ async fn made(
             emoji: &emoji,
         };
         if !sent.is_empty() {
-            let pieces = maker.layout(&mut sent, &mut draft.extras)?;
+            let mut pieces = maker.layout(&mut sent, &mut draft.extras)?;
+            point_layout_at_own(&view.discord, &mut pieces).await?;
             let spelled_out = flatten(&pieces).text;
             draft.extras.keep_text(&spelled_out, &spelled_out);
             draft.extras.layout = sent;
@@ -208,7 +211,8 @@ async fn made(
         draft.mentioned = mentioned(view, &sent, allowed).await?;
     }
     if let Some(sent) = embeds {
-        let (native, kept) = embeds::to_bodies(sent, &names);
+        let (mut native, kept) = embeds::to_bodies(sent, &names);
+        point_at_own(&view.discord, &mut native).await?;
         draft.embeds = Some(native);
         draft.extras.embeds = kept;
     }

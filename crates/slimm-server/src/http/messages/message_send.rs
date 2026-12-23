@@ -14,7 +14,7 @@ use super::super::channel_slow_mode::enforce_slow_mode;
 use super::super::embeds;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
-use super::super::in_process::{Mentioned, PostedUnder};
+use super::super::in_process::SentAs;
 use super::super::interactions::{answer, own_interaction};
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::super::picked::Readers;
@@ -24,10 +24,10 @@ use super::super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
 use crate::components::layout::covered_files;
-use crate::hub::{Event, MessageEvent};
+use crate::hub::{CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, InteractionId, MessageId};
 use crate::permissions::Permissions;
-use crate::store::{Interaction, InteractionKind, NewMessage};
+use crate::store::{Interaction, InteractionKind, NewMessage, SendRules};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -55,15 +55,14 @@ use crate::store::{Interaction, InteractionKind, NewMessage};
 /// `channel_slow_mode::enforce_slow_mode`), gated on the same `stored_already`
 /// this function already computes for the forward check: a retry of a send
 /// that already landed must never be refused for arriving "too soon".
-/// `embeds` is honoured only from a bot, discarded otherwise. `under` is never the
-/// client's to set: see [`PostedUnder`]. Nor is `mentioned`, and it is honoured only once the
-/// message is stored, so that a refused one brings nobody into a private thread.
+/// `embeds` is honoured only from a bot, discarded otherwise. `sent_as` is never the
+/// client's to set: see [`SentAs`]. Whom it mentions is honoured only once the message is
+/// stored, so that a refused one brings nobody into a private thread.
 pub(super) async fn send(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
-    under: Option<Extension<PostedUnder>>,
-    mentioned: Option<Extension<Mentioned>>,
+    sent_as: Option<Extension<SentAs>>,
     Json(req): Json<SendRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -83,7 +82,10 @@ pub(super) async fn send(
     super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let id = MessageId(parse_uuid(&req.id)?);
-    let mut under = post_name(under.as_ref().map(|Extension(name)| name.0.as_str()))?;
+    let sent_as = sent_as
+        .map(|Extension(sent_as)| sent_as)
+        .unwrap_or_default();
+    let mut under = post_name(sent_as.name.as_deref())?;
     let mut embeds = embeds::honored_for_send(&state, ctx.user_id, req.embeds).await?;
     let mut components = super::message_components::honored_for_send(
         &state,
@@ -197,7 +199,7 @@ pub(super) async fn send(
     }
     let sent = state
         .store
-        .send_message_with_slow_mode(
+        .send_message_with(
             NewMessage {
                 channel_id,
                 author_id: ctx.user_id,
@@ -208,7 +210,10 @@ pub(super) async fn send(
                 reply_to_id,
                 forward,
             },
-            slow_mode_window_ms,
+            SendRules {
+                slow_mode_window_ms,
+                hides_previews: sent_as.hides_previews,
+            },
         )
         .await?;
 
@@ -222,9 +227,7 @@ pub(super) async fn send(
             let stored = state.store.set_webhook_message_username(id, name).await;
             after_commit("its name", stored);
         }
-        if let Some(Extension(Mentioned(people))) = &mentioned {
-            bring_in(&state, ctx.user_id, channel_id, people).await;
-        }
+        bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
     }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
     if let Some(author) = repost_author {
@@ -308,7 +311,7 @@ pub(super) async fn send(
             embeds: Arc::new(stored_embeds.clone()),
             call: None,
             components: Arc::new(stored_components.clone()),
-            lookups: Default::default(),
+            lookups: Arc::new(CreatedLookups::of_new(sent_as.hides_previews)),
         }));
 
         // Cheap in-memory decision only, real work detached; see this function's note.
@@ -336,6 +339,7 @@ pub(super) async fn send(
     dto.embeds = embeds::dtos_from_stored(&state.link_previews, stored_embeds);
     dto.components = stored_components;
     dto.webhook_username = under;
+    dto.link_previews_removed = sent_as.hides_previews;
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     dto.layout = layout.map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
     if let Some(press) = &press {

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 use slimm_discord::component::{
-    ACTION_ROW, BUTTON, CONTAINER, Component, FILE, MEDIA_GALLERY, SECTION, SEPARATOR,
-    TEXT_DISPLAY, THUMBNAIL,
+    ACTION_ROW, BUTTON, CONTAINER, Component, FILE, GALLERY, SECTION, SEPARATOR, TEXT_DISPLAY,
+    THUMBNAIL,
 };
 use slimm_discord::error::FieldErrors;
 use slimm_discord::text::{AllowedMentions, NativeNames, to_native, with_standard_emoji};
@@ -104,7 +104,7 @@ impl<'a> Check<'a> {
                     Some(_) => self.wrong_kind(&at, "(2, 11)"),
                 }
             }
-            MEDIA_GALLERY => {
+            GALLERY => {
                 let count = items(one).len();
                 self.count(&format!("{at}.items"), count, MAX_GALLERY_ITEMS);
             }
@@ -194,7 +194,7 @@ impl Maker<'_> {
                 },
             }),
             SECTION => self.section(one, at, (extras, wrong)),
-            MEDIA_GALLERY => {
+            GALLERY => {
                 let items = one.extra.get_mut("items").and_then(Value::as_array_mut);
                 let mut pictures = Vec::new();
                 for (number, item) in items.into_iter().flatten().enumerate() {
