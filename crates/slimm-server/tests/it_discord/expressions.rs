@@ -1,14 +1,42 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Soundboard clips under Discord's name for them, and the stickers there are none of.
 
+use std::time::Duration;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use slimm_server::permissions::Permissions;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 use super::hidden::hide;
+use super::socket::listen;
 use super::support::sounds::wav;
 use super::world::{PLAIN, World};
+
+/// As discord.py's client sees it, which gives up when the connection closes under its upload.
+#[tokio::test]
+async fn a_refusal_reaches_a_bot_that_is_still_sending_its_file() {
+    let world = World::start("still-sending").await;
+    let mut bot = TcpStream::connect(listen(&world).await).await.unwrap();
+    let head = format!(
+        "POST /api/v10/guilds/{}/stickers HTTP/1.1\r\nhost: a\r\nauthorization: Bot {}\r\ncontent-length: 40000\r\n\r\n",
+        world.guild, world.bot
+    );
+    let half = [b'x'; 20_000];
+    // Twice, since only a connection that stayed open takes another call.
+    for _ in 0..2 {
+        bot.write_all(head.as_bytes()).await.unwrap();
+        bot.write_all(&half).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        bot.write_all(&half).await.unwrap();
+        let mut said = [0; 4000];
+        let size = bot.read(&mut said).await.unwrap();
+        let said = std::str::from_utf8(&said[..size]).unwrap();
+        assert!(said.starts_with("HTTP/1.1 403"), "{said}");
+    }
+}
 
 const MANAGES: i64 = PLAIN | Permissions::MANAGE_SERVER.bits();
 

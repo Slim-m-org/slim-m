@@ -3,6 +3,8 @@
 """The person's side of the check: starts one bot in a container and uses it over slim-m's own API.
 
 usage: person.py <server> <docker network> <discordjs|discordpy> <work folder>
+
+The bot's image and its container are named as the network.
 """
 
 import json
@@ -76,7 +78,7 @@ def people():
 class Bot:
     def __init__(self, token, script="bot"):
         self.said = []
-        self.name = f"{NETWORK}-{KIND}"
+        self.name = NETWORK
         run = {"discordjs": ["node", f"{script}.js"], "discordpy": ["python", "-u", f"{script}.py"],
                "erlpack": ["node", f"{script}.js"]}[KIND]
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
@@ -226,9 +228,8 @@ def main():
 
 
 def run(path, token):
-    """Runs a command the way an app that draws every form does."""
     opened = new_id()
-    call("POST", path, {"id": opened, "rich_forms": True}, token)
+    call("POST", path, {"id": opened}, token)
     return opened
 
 
@@ -255,9 +256,9 @@ def layouts(check, chat, start, bot, me):
     check("a button beside a text redraws the layout", lambda: chat.shows("Round 2, by member")
           and len(chat.shows("Round 2")["layout"]) == 4)
     opened = start("survey")
-    picked = {"days": ["mon", "sun"], "with": [me], "size": ["l"]}
+    picked = {"days": ["mon", "sun"], "with": [me], "size": ["l"], "sure": ["true"]}
     check("a form with every kind of field", lambda: fill(
-        opened, {"fields": {"why": "fun", "sure": "true"}, "choices": picked})
+        opened, {"fields": {"why": "fun"}, "choices": picked})
         and chat.shows("Survey: fun mon,sun member l true"))
     asked = start("places")
     check("a channel and ticks", lambda: fill(asked, {"fields": {}, "choices": {

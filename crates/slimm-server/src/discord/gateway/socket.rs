@@ -302,6 +302,8 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
     ready::open(&mut session, shard).await.map_err(broken)?;
 
     let (orders, inbox) = mpsc::channel(16);
+    // First of all: a twin that starts at the same moment ends a session without a connection.
+    let waiting = ask_for_line(&orders, None).await.ok_or(End::Restart)?;
     let ended = discord
         .sessions
         .add(id.clone(), (ctx.user_id, shard), orders.clone());
@@ -312,7 +314,7 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
         let _ = twin.try_send(Order::EndIfAlone);
     }
     tokio::spawn(session.run(inbox));
-    let out = attach(&orders, None).await.ok_or(End::Restart)?;
+    let out = waiting.answered().await.ok_or(End::Restart)?;
     Ok(Some(Attached {
         discord: discord.clone(),
         ctx,
@@ -349,11 +351,27 @@ async fn resume(discord: &Discord, opening: &Opening, asked: Resume) -> Step<Opt
     }))
 }
 
-async fn attach(orders: &mpsc::Sender<Order>, seen: Option<u64>) -> Option<mpsc::Receiver<Out>> {
+/// A connection that asked a session for its events.
+struct Asked {
+    from: mpsc::Receiver<Out>,
+    kept: oneshot::Receiver<bool>,
+}
+
+impl Asked {
+    async fn answered(self) -> Option<mpsc::Receiver<Out>> {
+        self.kept.await.ok()?.then_some(self.from)
+    }
+}
+
+async fn ask_for_line(orders: &mpsc::Sender<Order>, seen: Option<u64>) -> Option<Asked> {
     let (out, from) = line();
     let (reply, kept) = oneshot::channel();
     orders.send(Order::Attach { out, seen, reply }).await.ok()?;
-    kept.await.ok()?.then_some(from)
+    Some(Asked { from, kept })
+}
+
+async fn attach(orders: &mpsc::Sender<Order>, seen: Option<u64>) -> Option<mpsc::Receiver<Out>> {
+    ask_for_line(orders, seen).await?.answered().await
 }
 
 impl Wire {
