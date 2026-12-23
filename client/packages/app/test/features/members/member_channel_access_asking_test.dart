@@ -2,16 +2,27 @@
 /// Who a member card asks the server about for "Channel access", and how often.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/permissions.dart';
-import 'package:slimm_app/src/providers/providers.dart';
 
 import '../../support/member_card_rig.dart';
 import '../voice/voice_controller_harness.dart' show tokens;
 
 const _manager = modPerms | Perm.manageRoles;
 const _hidden = 'GET /members/user-bot/hidden-channels';
+
+api.Me _me({int? topRolePosition}) => api.Me(
+  id: tokens.userId,
+  username: 'viewer',
+  displayName: 'viewer',
+  createdAt: 0,
+  permissions: Perm.viewChannel,
+  topRolePosition: topRolePosition,
+  reportsRoleLadder: true,
+);
 
 Future<void> _moderate(WidgetTester tester) async {
   await tester.tap(find.text('Moderate...'));
@@ -23,7 +34,10 @@ void main() {
     tester,
   ) async {
     // Ranks above the member and may moderate nothing, as with a purely decorative role.
-    final rig = MemberCardRig(permissions: Perm.viewChannel);
+    final rig = MemberCardRig(
+      permissions: Perm.viewChannel,
+      me: _me(topRolePosition: 5),
+    );
     await rig.pumpCard(tester);
     expect(rig.requests, contains(_hidden));
     expect(rig.channelListReads, 0);
@@ -55,25 +69,26 @@ void main() {
     await settleFrames(tester);
   });
 
-  testWidgets('a member with no role asks the server for nothing', (
-    tester,
-  ) async {
-    final rig = MemberCardRig(
-      permissions: Perm.viewChannel,
-      me: api.Me(
-        id: tokens.userId,
-        username: 'plain',
-        displayName: 'plain',
-        createdAt: 0,
+  for (final (who, position, asks) in [
+    ('a member with no role', null, 0),
+    ('a member with a role', 5, 1),
+  ]) {
+    testWidgets('$who asks nothing until their own profile is known', (
+      tester,
+    ) async {
+      final loaded = Completer<void>();
+      final rig = MemberCardRig(
         permissions: Perm.viewChannel,
-        reportsRoleLadder: true,
-      ),
-    );
-    // Held before the card asks who it outranks, as in the signed-in app.
-    await rig.container.read(meProvider.future);
-    await rig.pumpCard(tester, channelId: voiceId);
-    expect(rig.requests.where((r) => r.endsWith('/hidden-channels')), isEmpty);
-  });
+        me: _me(topRolePosition: position),
+        meGate: loaded.future,
+      );
+      await rig.pumpCard(tester, channelId: voiceId);
+      expect(rig.requests.where((r) => r == _hidden), isEmpty);
+      loaded.complete();
+      await settleFrames(tester);
+      expect(rig.requests.where((r) => r == _hidden), hasLength(asks));
+    });
+  }
 
   testWidgets('somebody outranked asks for nothing either', (tester) async {
     final rig = MemberCardRig(

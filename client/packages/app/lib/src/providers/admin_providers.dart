@@ -50,6 +50,11 @@ final _sessionMeProvider = Provider<api.Me?>((ref) {
   return me != null && me.id == self ? me : null;
 });
 
+/// Whether the caller's own profile has been read; until then [roleLadderProvider] ranks nobody out.
+final ownProfileKnownProvider = Provider<bool>(
+  (ref) => ref.watch(_sessionMeProvider) != null,
+);
+
 /// Where the caller stands on the role ladder; see [RoleLadder.of].
 final roleLadderProvider = Provider<RoleLadder>(
   (ref) => RoleLadder.of(

@@ -53,6 +53,7 @@ Future<void> _capture(WidgetTester tester, double width, String name) async {
     ProviderScope(
       overrides: [
         myPermissionsProvider.overrideWithValue(0),
+        ownProfileKnownProvider.overrideWithValue(true),
         membersProvider.overrideWith((ref) async => [_other]),
         channelByIdProvider.overrideWith((ref, id) => Stream.value(_channel)),
         memberHiddenChannelsProvider.overrideWith((ref, id) => const []),

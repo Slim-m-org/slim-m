@@ -14,7 +14,11 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../action_labels.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart'
-    show myPermissionsProvider, roleLadderProvider, rolesProvider;
+    show
+        myPermissionsProvider,
+        ownProfileKnownProvider,
+        roleLadderProvider,
+        rolesProvider;
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
@@ -75,14 +79,19 @@ bool _managesSomewhere(WidgetRef ref, String? channelId) {
           false);
 }
 
+/// Whether to ask which channels [profile] is shut out of. The route answers anybody, and cheaply,
+/// so rank is all that is checked, once the own profile is there to check it with.
+bool _asksForHidden(WidgetRef ref, api.UserProfile profile) =>
+    ref.watch(ownProfileKnownProvider) &&
+    ref.watch(roleLadderProvider).outranks(profile);
+
 /// Whether there is anything here, so "Moderate..." can show for it: a removal from the card's channel, or a way back.
 bool offersChannelAccess(
   WidgetRef ref,
   String? channelId,
   api.UserProfile profile,
 ) {
-  // The route answers anybody, and cheaply, so rank is all that is checked before asking.
-  if (!ref.watch(roleLadderProvider).outranks(profile)) return false;
+  if (!_asksForHidden(ref, profile)) return false;
   final read = ref.watch(memberHiddenChannelsProvider(profile.id));
   // A failed read still opens the view, which says so and offers another go.
   if (read.hasError) return _managesSomewhere(ref, channelId);
@@ -121,9 +130,7 @@ class MemberChannelAccessSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(roleLadderProvider).outranks(profile)) {
-      return const SizedBox.shrink();
-    }
+    if (!_asksForHidden(ref, profile)) return const SizedBox.shrink();
     final hidden = ref.watch(memberHiddenChannelsProvider(profile.id));
     if (hidden.hasError) {
       return _managesSomewhere(ref, channelId)

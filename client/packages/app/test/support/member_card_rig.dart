@@ -100,6 +100,7 @@ class MemberCardRig {
     int permissions = 0,
     this.sharing = false,
     api.Me? me,
+    Future<void>? meGate,
     this.overwrite,
     this.listed = true,
     this.roles = const [everyoneRole],
@@ -155,7 +156,18 @@ class MemberCardRig {
               ),
           ]),
         ),
-        if (me != null) meProvider.overrideWith((ref) async => me),
+        // Signed in, the own profile is read; by default from a server with no role ladder.
+        meProvider.overrideWith((ref) async {
+          await meGate;
+          return me ??
+              api.Me(
+                id: tokens.userId,
+                username: 'mod',
+                displayName: 'mod',
+                createdAt: 0,
+                permissions: permissions,
+              );
+        }),
         channelJoinMutedProvider.overrideWithValue((_) async => false),
         voiceControllerProvider.overrideWith(
           (ref) => VoiceController(ref, session: session),
