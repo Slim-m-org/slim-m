@@ -359,6 +359,7 @@ impl Store {
             "DELETE FROM message_embeds WHERE message_id = ?",
             "DELETE FROM message_components WHERE message_id = ?",
             "DELETE FROM message_forwards WHERE message_id = ?",
+            "DELETE FROM discord_forward_origins WHERE message_id = ?",
             "DELETE FROM polls WHERE message_id = ?",
             "DELETE FROM webhook_message_usernames WHERE message_id = ?",
             "DELETE FROM webhook_message_pictures WHERE message_id = ?",

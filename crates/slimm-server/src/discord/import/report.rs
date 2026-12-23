@@ -96,6 +96,16 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
     for (_, name, why) in store.failed_discord_files(FAILED_FILES_SHOWN).await? {
         job.note("file_missing", &name, &why).await?;
     }
+    let guild = job.guild_column();
+    for (name, count, some) in store.discord_channels_with_taken_ids(guild).await? {
+        let detail =
+            format!("not copied, because messages in other channels here have their ids: {some}");
+        let taken = Note {
+            count,
+            ..note("id_taken", &name, &detail)
+        };
+        store.note_discord_import(job.id, &[taken]).await?;
+    }
     for (part, count) in store.count_imported_extras().await? {
         if part == SAID_AT {
             let detail = "were said before something that was written here, and show the time of the message above them";

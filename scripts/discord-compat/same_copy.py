@@ -6,6 +6,8 @@
 
 Ids differ between two Spaces, also those inside the text, so messages are compared by place, time, words,
 author, answer, files, reactions, votes, cards and pins, channel by channel.
+An answer to a message deleted on Discord counts as the same whether that message was copied before or never:
+one copy still points to the deleted message, the other keeps its number. against_discord.py checks which it is.
 """
 
 import hashlib
@@ -16,7 +18,9 @@ from checked import database
 
 ROWS = """
 SELECT m.created_at, m.content, m.edited_at, u.username,
-       (SELECT r.created_at || r.content FROM messages r WHERE r.id = m.reply_to_id),
+       COALESCE((SELECT r.created_at || r.content FROM messages r WHERE r.id = m.reply_to_id AND r.deleted_at IS NULL),
+          CASE WHEN m.reply_to_id IS NOT NULL OR EXISTS (SELECT 1 FROM imported_message_extras x
+             WHERE x.message_id = m.id AND x.body ->> 'reply_to' IS NOT NULL) THEN 'gone' END),
        (SELECT group_concat(f, ',') FROM (SELECT hex(a.sha256) || a.filename AS f
           FROM message_attachments a WHERE a.message_id = m.id ORDER BY f)),
        (SELECT group_concat(r, ',') FROM (SELECT count AS r
@@ -25,7 +29,8 @@ SELECT m.created_at, m.content, m.edited_at, u.username,
           WHERE v.message_id = m.id ORDER BY position)),
        (SELECT COUNT(*) FROM message_embeds e WHERE e.message_id = m.id),
        (SELECT p.pinned_at FROM pinned_messages p WHERE p.message_id = m.id),
-       (SELECT x.body FROM imported_message_extras x WHERE x.message_id = m.id)
+       (SELECT NULLIF(json_remove(x.body, '$.reply_to'), '{}') FROM imported_message_extras x
+          WHERE x.message_id = m.id)
   FROM discord_channels d JOIN messages m ON m.channel_id = d.channel_id
   LEFT JOIN users u ON u.id = m.author_id
  WHERE d.snowflake = ? AND m.deleted_at IS NULL ORDER BY m.seq

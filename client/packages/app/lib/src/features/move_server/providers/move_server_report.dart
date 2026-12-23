@@ -54,6 +54,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'emoji_left_out' ||
   'no_room' ||
   'lost' ||
+  'id_taken' ||
   'private_threads_left_out' ||
   'count' => ReportGroup.missing,
   'thread_hidden' || 'thread_unplaced' => ReportGroup.unseen,

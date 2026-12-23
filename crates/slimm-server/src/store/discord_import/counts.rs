@@ -23,6 +23,8 @@ pub(crate) enum Uneven {
     Made,
     /// Deleted on Discord after it was copied.
     Gone,
+    /// A message in another channel here has its id.
+    Taken,
 }
 
 impl Uneven {
@@ -33,6 +35,7 @@ impl Uneven {
             Self::Unreadable => ("unreadable", 1),
             Self::Made => ("made", -1),
             Self::Gone => ("gone", -1),
+            Self::Taken => ("taken", 1),
         }
     }
 }
@@ -50,7 +53,8 @@ pub(super) async fn write_uneven(
         sqlx::query(
             "INSERT INTO discord_count_offsets (channel, reason, item, at, by)
              SELECT ?1, ?2, ?3, ?4, ?5
-              WHERE ?5 < 0 OR NOT EXISTS (SELECT 1 FROM messages WHERE id = ?6)
+              WHERE ?5 < 0 OR NOT EXISTS (SELECT 1 FROM messages WHERE id = ?6 AND channel_id =
+                        (SELECT channel_id FROM discord_channels WHERE snowflake = ?1))
              ON CONFLICT DO NOTHING",
         )
         .bind(to_column(channel))
@@ -101,6 +105,42 @@ impl Store {
         query.push(")");
         let found: Vec<i64> = query.build_query_scalar().fetch_all(&self.pool).await?;
         Ok(found.into_iter().map(from_column).collect())
+    }
+
+    /// How many of these were passed over because a message elsewhere has their id.
+    pub(crate) async fn discord_ids_taken(
+        &self,
+        channel: Snowflake,
+        messages: impl Iterator<Item = Snowflake>,
+    ) -> anyhow::Result<usize> {
+        let mut query = QueryBuilder::new(
+            "SELECT COUNT(*) FROM discord_count_offsets WHERE reason = 'taken' AND channel = ",
+        );
+        query.push_bind(to_column(channel)).push(" AND item IN (");
+        let mut list = query.separated(", ");
+        for message in messages {
+            list.push_bind(to_column(message));
+        }
+        query.push(")");
+        let count: i64 = query.build_query_scalar().fetch_one(&self.pool).await?;
+        Ok(count as usize)
+    }
+
+    /// Every channel of a server with messages whose id is taken: its name, how many, and some of them.
+    pub(crate) async fn discord_channels_with_taken_ids(
+        &self,
+        guild: i64,
+    ) -> anyhow::Result<Vec<(String, i64, String)>> {
+        Ok(sqlx::query_as(
+            "SELECT d.name, COUNT(*), group_concat(o.item, ', ') FILTER (WHERE o.nth <= 10)
+               FROM (SELECT channel, item, ROW_NUMBER() OVER (PARTITION BY channel ORDER BY item) AS nth
+                       FROM discord_count_offsets WHERE reason = 'taken') o
+               JOIN discord_channels d ON d.snowflake = o.channel
+              WHERE d.guild_id = ? GROUP BY d.snowflake ORDER BY d.snowflake",
+        )
+        .bind(guild)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     /// What Discord should count for a channel and its threads from one moment until another.

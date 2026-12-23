@@ -15,7 +15,9 @@ use super::job::{Job, Stop};
 use super::layout::chosen;
 use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
-use super::{files, gone, people, posts, privates, proof, report, rights, structure, words};
+use super::{
+    files, gone, people, post_pictures, posts, privates, proof, report, rights, structure, words,
+};
 use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
 use crate::store::now_ms;
 
@@ -150,6 +152,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     if job.options.avatars {
         people::avatars(job).await?;
     }
+    post_pictures::copy(job, job.options.avatars).await?;
     super::sweep(&job.state).await?;
     gone::ask(job).await?;
     report::finish(job).await?;

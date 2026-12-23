@@ -358,10 +358,15 @@ impl View {
             });
         }
         if let Some(from) = &message.forwarded {
+            // A copied forward whose original is not here says only what it said.
+            let original = match from.message_id.is_nil() {
+                true => None,
+                false => Some(self.ids().message(MessageId(from.message_id)).await?),
+            };
             wire.message_reference = Some(Reference {
                 kind: 1,
                 channel_id: self.ids().channel(ChannelId(from.channel_id)).await?,
-                message_id: Some(self.ids().message(MessageId(from.message_id)).await?),
+                message_id: original,
                 guild_id: self.guild_of(from.channel_id).await?,
             });
             wire.message_snapshots = Some(vec![json!({"message": {

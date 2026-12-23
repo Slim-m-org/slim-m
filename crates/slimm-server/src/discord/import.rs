@@ -9,6 +9,7 @@ mod check;
 mod closed;
 mod code;
 mod erase;
+mod expire;
 mod family;
 mod files;
 mod gone;
@@ -17,6 +18,7 @@ mod layout;
 mod map;
 mod pace;
 mod people;
+mod post_pictures;
 mod posts;
 mod privates;
 mod proof;
@@ -43,6 +45,7 @@ use uuid::Uuid;
 pub use crate::store::discord_import::{Gone, Removal, Removed};
 pub(crate) use erase::announce_claim;
 pub use erase::{claimed, erase, sweep};
+pub use expire::expire;
 pub use job::{Check, Options};
 pub use report::{Difference, Progress, Report};
 pub use resume::spawn_resume;
@@ -237,6 +240,10 @@ impl Imports {
         if import.state != ImportState::Waiting {
             return Err(Refusal::Conflict("the owner has agreed already"));
         }
+        let store = &state.store;
+        store
+            .set_discord_import_state(import.id, ImportState::Waiting, None)
+            .await?;
         let mut live = self.0.live.lock().await;
         self.wake(state, &mut live, &import).await?;
         if let Some(live) = live.as_mut() {

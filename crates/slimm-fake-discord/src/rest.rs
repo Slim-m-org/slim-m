@@ -169,6 +169,23 @@ impl Fake {
         self.say_as(None, (channel, who), content)
     }
 
+    /// Forwards a message of any channel into `channel`, with what it says.
+    pub fn forward(&self, (channel, who): (u64, u64), of: (u64, u64), content: &str) -> u64 {
+        let id = self.say_as(None, (channel, who), "");
+        let mut added = self.0.added.lock().expect("no panic holds this");
+        let mut list = added.entry(channel).or_default().iter_mut();
+        let message = list.find(|a| a.id == id).expect("just added");
+        message.value["flags"] = json!(1 << 14);
+        message.value["message_reference"] =
+            json!({ "type": 1, "channel_id": of.0.to_string(), "message_id": of.1.to_string() });
+        message.value["message_snapshots"] = json!([{ "message": {
+            "type": 0, "content": content, "embeds": [], "attachments": [], "components": [],
+            "timestamp": crate::seed::iso(crate::seed::ms_of(of.1)), "edited_timestamp": null,
+            "flags": 0, "mentions": [], "mention_roles": [],
+        } }]);
+        id
+    }
+
     /// The first message of a forum post has the number of its thread.
     pub fn say_as(&self, id: Option<u64>, (channel, who): (u64, u64), content: &str) -> u64 {
         let mut added = self.0.added.lock().expect("no panic holds this");

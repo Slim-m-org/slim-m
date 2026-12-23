@@ -28,6 +28,8 @@ pub(crate) enum OwnPicture {
     Emoji(EmojiId),
     /// Drawn for somebody without a picture, by number.
     StandIn(usize),
+    /// What one copied post through a webhook was shown with; it never changes.
+    Post(Uuid),
 }
 
 const SCHEME: &str = "slimm-picture:";
@@ -42,6 +44,7 @@ impl fmt::Display for OwnPicture {
             Self::SpaceBanner(at) => write!(f, "space-banner/{at}"),
             Self::Emoji(id) => write!(f, "emoji/{}", id.0),
             Self::StandIn(number) => write!(f, "stand-in/{number}"),
+            Self::Post(id) => write!(f, "post/{id}"),
         }
     }
 }
@@ -56,6 +59,7 @@ impl OwnPicture {
             ["space-icon", at] => Self::SpaceIcon(at.parse().ok()?),
             ["space-banner", at] => Self::SpaceBanner(at.parse().ok()?),
             ["emoji", id] => Self::Emoji(EmojiId(Uuid::parse_str(id).ok()?)),
+            ["post", id] => Self::Post(Uuid::parse_str(id).ok()?),
             ["stand-in", number] => Self::StandIn(number.parse().ok()?),
             _ => return None,
         })
@@ -101,7 +105,7 @@ impl Now {
                 }
                 OwnPicture::SpaceIcon(_) | OwnPicture::SpaceBanner(_) => space = true,
                 OwnPicture::Emoji(_) => emoji = true,
-                OwnPicture::StandIn(_) => {}
+                OwnPicture::StandIn(_) | OwnPicture::Post(_) => {}
             }
         }
         let mut now = Self::default();
@@ -134,7 +138,7 @@ impl Now {
             OwnPicture::SpaceIcon(_) => self.icon.map(OwnPicture::SpaceIcon),
             OwnPicture::SpaceBanner(_) => self.banner.map(OwnPicture::SpaceBanner),
             OwnPicture::Emoji(id) => self.emoji.contains(&id).then_some(old),
-            OwnPicture::StandIn(_) => Some(old),
+            OwnPicture::StandIn(_) | OwnPicture::Post(_) => Some(old),
         }
     }
 }
@@ -159,12 +163,22 @@ pub(super) async fn serve(state: &AppState, picture: OwnPicture) -> Result<Respo
         OwnPicture::SpaceBanner(_) => super::space_banner_image(state).await.into_response(),
         OwnPicture::Emoji(id) => super::emoji_image(state, id).await.into_response(),
         OwnPicture::StandIn(number) => crate::discord::cdn::stand_in(number),
+        OwnPicture::Post(id) => post_picture(state, id).await?,
     };
     if response.status().is_success() {
         let headers = response.headers_mut();
         headers.insert(CACHE_CONTROL, super::link_preview::READER_KEEP);
     }
     Ok(response)
+}
+
+async fn post_picture(state: &AppState, id: Uuid) -> Result<Response, ApiError> {
+    let gone = ApiError::NotFound("that preview image is no longer available");
+    let Ok(bytes) = state.media.read_post_picture(id).await else {
+        return Err(gone);
+    };
+    let content_type = crate::media::sniff_content_type(&bytes).ok_or(gone)?;
+    Ok(super::asset_response::serve(bytes, content_type, "avatar"))
 }
 
 #[cfg(test)]
@@ -181,6 +195,7 @@ mod tests {
             OwnPicture::SpaceBanner(5),
             OwnPicture::Emoji(EmojiId(id)),
             OwnPicture::StandIn(5),
+            OwnPicture::Post(id),
         ] {
             assert_eq!(OwnPicture::read(&picture.to_string()), Some(picture));
         }

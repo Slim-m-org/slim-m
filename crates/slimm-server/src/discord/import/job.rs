@@ -16,7 +16,7 @@ use super::files::LONGEST_REST;
 use super::rights::Rights;
 use crate::ids::RoleId;
 use crate::state::AppState;
-use crate::store::discord_import::{Note, NumberTwice};
+use crate::store::discord_import::Note;
 
 /// How the copy looks for messages it missed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,10 +78,6 @@ pub(super) enum Stop {
 
 impl From<anyhow::Error> for Stop {
     fn from(err: anyhow::Error) -> Self {
-        // Trying again cannot help here.
-        if let Some(twice) = err.downcast_ref::<NumberTwice>() {
-            return Self::Later(twice.to_string());
-        }
         tracing::error!(error = %err, "a Discord import stopped on an error of this server");
         Self::Here
     }

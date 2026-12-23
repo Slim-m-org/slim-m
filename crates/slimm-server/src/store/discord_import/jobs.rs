@@ -247,11 +247,14 @@ impl Store {
     }
 
     pub(crate) async fn add_discord_import_time(&self, id: Uuid, ms: i64) -> anyhow::Result<()> {
-        sqlx::query("UPDATE discord_imports SET active_ms = active_ms + ? WHERE id = ?")
-            .bind(ms)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE discord_imports SET active_ms = active_ms + ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(ms)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
@@ -275,6 +278,28 @@ impl Store {
         .bind(report)
         .bind(now)
         .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// [`Self::end_discord_import`] as failed, if nothing happened with it since `since`.
+    pub(crate) async fn expire_discord_import(
+        &self,
+        id: Uuid,
+        since: i64,
+        problem: &str,
+    ) -> anyhow::Result<bool> {
+        let now = now_ms();
+        let done = sqlx::query(
+            "UPDATE discord_imports SET state = 'failed', problem = ?1, token = NULL,
+                    updated_at = ?2, finished_at = ?2
+              WHERE id = ?3 AND updated_at < ?4 AND state IN ('waiting', 'ready', 'running', 'paused')",
+        )
+        .bind(problem)
+        .bind(now)
+        .bind(id)
+        .bind(since)
         .execute(&self.pool)
         .await?;
         Ok(done.rows_affected() == 1)

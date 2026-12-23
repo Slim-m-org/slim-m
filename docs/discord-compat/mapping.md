@@ -82,7 +82,7 @@ A message that somebody deletes takes its side rows with it.
 - An overwrite for a role goes to that role, one for a person to their account. A channel whose overwrites equal its category's stays in step with it.
 - Discord collects what all roles of a person deny and then what they allow, so an allow wins between two roles. In slim-m the deny wins. The report names every channel where that makes a difference, and nobody ever sees more than on Discord.
 - The everyone role takes Discord's rights at the first import, and only into a Space with no other member yet. In a Space that is in use they stay as they are, unless the administrator turns on `everyone_rights` for that copy. A later import does not undo what was set since.
-- Rights with power over others never go to everyone, whatever Discord says: administrator, managing roles, channels, messages or the Space, kicking, banning, moving, and the like. A right of that kind that everyone has in the Space already stays. The report names what was held back.
+- Rights with power over others never go to everyone, whatever Discord says: administrator, managing roles, channels, messages or the Space, kicking, banning, moving, mentioning everyone, and the like. A right of that kind that everyone has in the Space already stays. The report names what was held back.
 - The same rights are left out of a channel's rules for everyone and for single people, because nobody would see that they came with them. A role keeps them unless a member already has it, and is handed out by hand, see People.
 - View Channel of everyone in the Space is never changed. Each copied channel says for itself who sees it.
 
@@ -167,7 +167,7 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `content` | here | Up to 4000 characters, as long as slim-m allows. |
 | `edited_timestamp` | here | Discord does not hand out what was written before the edit. |
 | `author` | here | |
-| `webhook_id`, name and picture of a webhook message | here | Both stay with each message, the picture as its address on Discord. |
+| `webhook_id`, name and picture of a webhook message | here | Both stay with each message. Each different picture is kept here once, 256 pixels wide, at most 20,000 of them, the most used first; the report counts the rest, which stay addresses on Discord. |
 | Mentions of people | text | `\@Name` for somebody who is not here, so that nobody is meant by accident, and `@name` for a member. |
 | Mentions of roles | text | `@[Role]`, as slim-m writes them. A role whose name has a `]` is plain text. |
 | Mentions of channels | here | `<#id>` with the id the channel has here. One that was not copied keeps Discord's number. |
@@ -183,7 +183,7 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | Reactions with an emoji of another server, super reactions | aside | |
 | `pinned` | here | In the order of the pins. |
 | `message_reference` of a reply | here | A reply to a deleted message says so. |
-| `message_reference` of a forward, `message_snapshots` | here | Text, files and cards. |
+| `message_reference` of a forward, `message_snapshots` | here | Text, files and cards. It leads to the original once that is copied from the channel Discord names; until then, and when the id is in use by another message here, it leads nowhere. Discord's numbers of the original and its channel are kept beside it. |
 | `thread` | here | |
 | `poll` | here | Question, answers, the number of votes, whether it takes several, and the end. An emoji of an answer stands before its text. |
 | Custom emoji in a poll | aside | |

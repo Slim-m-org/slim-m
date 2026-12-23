@@ -39,6 +39,7 @@ class MoveServerOutcome extends StatelessWidget {
               SettingsCardBlock(
                 children: [AppErrorState(message: sentenceCase(problem))],
               ),
+            const SettingsInfoLine(botAfterwards),
           ],
         ),
         if (groups.isNotEmpty)

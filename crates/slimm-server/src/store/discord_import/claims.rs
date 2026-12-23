@@ -13,7 +13,7 @@ use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{Store, now_ms};
 
-/// Rights over other people or over the Space. An admin gives these by hand: whoever took
+/// Rights over other people or over the Space, and to call everyone at once. An admin gives these by hand: whoever took
 /// over a Discord account must not find the keys to a Space in it.
 pub(crate) const POWERS: Permissions = Permissions::ADMINISTRATOR
     .union(Permissions::MANAGE_MESSAGES)
@@ -24,6 +24,7 @@ pub(crate) const POWERS: Permissions = Permissions::ADMINISTRATOR
     .union(Permissions::KICK_MEMBERS)
     .union(Permissions::BAN_MEMBERS)
     .union(Permissions::MOVE_MEMBERS)
+    .union(Permissions::MENTION_EVERYONE)
     .union(Permissions::VIEW_MODERATION_HISTORY)
     .union(Permissions::VIEW_TRANSCRIPTS);
 
