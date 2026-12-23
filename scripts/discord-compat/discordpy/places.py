@@ -51,11 +51,22 @@ async def look(step, value):
         await asyncio.sleep(0.05)
 
 
+TALK = "Talk about it"
+
+
+def named(name):
+    """Sets the name discord.py files a handler under."""
+    def rename(handler):
+        handler.__name__ = name
+        return handler
+    return rename
+
+
 def listen(name, key):
+    @client.event
+    @named(f"on_{name}")
     async def on(*args):
         heard.append(f"{name}:{key(*args)}")
-    on.__name__ = f"on_{name}"
-    client.event(on)
 
 
 for event in ("guild_channel_create", "guild_channel_delete", "thread_create", "thread_delete"):
@@ -103,10 +114,10 @@ async def channels(guild, member):
 async def threads(guild, member):
     general = discord.utils.get(guild.text_channels, name="general")
     message = await general.send("Suggestion: more colours")
-    talk = await message.create_thread(name="Talk about it")
+    talk = await message.create_thread(name=TALK)
     await talk.send("What do you think?")
-    same("talk", (talk.name, talk.parent_id, talk.id), ("Talk about it", general.id, message.id))
-    await hear("thread_create:Talk about it")
+    same("talk", (talk.name, talk.parent_id, talk.id), (TALK, general.id, message.id))
+    await hear(f"thread_create:{TALK}")
     ticket = await general.create_thread(name="Ticket 2", type=discord.ChannelType.private_thread, invitable=False)
     await ticket.add_user(member)
     await hear(f"thread_member_join:{member.id}")
@@ -114,14 +125,14 @@ async def threads(guild, member):
     await look("private thread", ticket.name)
     await ticket.edit(name="Closed 2", locked=True, archived=True)
     await hear("thread_update:Closed 2")
-    same("active", [thread.name for thread in await guild.active_threads()], ["Talk about it"])
+    same("active", [thread.name for thread in await guild.active_threads()], [TALK])
     away = [thread.name async for thread in general.archived_threads(private=True)]
     same("away", away, ["Closed 2"])
     await ticket.delete()
     await talk.leave()
     await talk.join()
     await talk.delete()
-    await hear("thread_delete:Talk about it")
+    await hear(f"thread_delete:{TALK}")
     forum = await guild.create_forum("help")
     post = await forum.create_thread(name="It does not start", content="Since today")
     same("post", (post.thread.name, post.message.content), ("It does not start", "Since today"))

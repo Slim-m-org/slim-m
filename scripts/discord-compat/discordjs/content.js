@@ -107,7 +107,10 @@ client.once(Events.ClientReady, async () => {
   say('done');
 });
 let updates = 0;
-client.on(Events.WebhooksUpdate, () => say('webhook events', (updates += 1)));
+client.on(Events.WebhooksUpdate, () => {
+  updates += 1;
+  say('webhook events', updates);
+});
 const told = { [Events.GuildEmojiCreate]: 'added', [Events.GuildEmojiUpdate]: 'renamed', [Events.GuildEmojiDelete]: 'removed' };
 for (const [event, what] of Object.entries(told)) client.on(event, () => say(`emoji ${what}`));
 client.on(Events.Error, failed('client'));

@@ -51,15 +51,19 @@ def main():
         check("lists and ends it", lambda: looked() or wait(bot, "invites"))
         check("changes the server and hears of a pin", lambda: bot.step("done"))
         print(f"     {KIND} {bot.step('version')} places, {sum(results)} of {len(results)}")
-        for one in bot.said:
-            if one["step"] == "waits":
-                print(f"     {KIND} waited: {one['value']}")
+        print_waits(bot)
         if not all(results):
             print(json.dumps(bot.said, indent=1))
     finally:
         bot.stop()
         call("POST", f"/bots/{made['bot']['user_id']}/revoke", {}, owner)
     sys.exit(0 if all(results) else 1)
+
+
+def print_waits(bot):
+    for one in bot.said:
+        if one["step"] == "waits":
+            print(f"     {KIND} waited: {one['value']}")
 
 
 def wait(bot, step):

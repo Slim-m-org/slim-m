@@ -9,12 +9,13 @@ const { API, TOKEN } = process.env;
 const say = (step, value = true) => console.log(JSON.stringify({ step, value }));
 process.on('unhandledRejection', (error) => say('error', String(error?.stack ?? error)));
 
-const INTENTS = 1 << 0 | 1 << 1 | 1 << 9 | 1 << 10 | 1 << 15;
+const INTENTS = 1 | 1 << 1 | 1 << 9 | 1 << 10 | 1 << 15;
 const COMPARED = ['GUILD_CREATE', 'MESSAGE_CREATE', 'MESSAGE_UPDATE', 'MESSAGE_REACTION_ADD', 'GUILD_MEMBERS_CHUNK'];
 
 /** Opens one connection and keeps what it hears by the event's name. */
 function listen(encoding, compress) {
-  const query = `v=10&encoding=${encoding}${compress ? `&compress=${compress}` : ''}`;
+  const compression = compress ? `&compress=${compress}` : '';
+  const query = `v=10&encoding=${encoding}${compression}`;
   const socket = new WebSocket(`${API.replace('http', 'ws')}/gateway/?${query}`);
   const heard = {}, waiting = {};
   const inflate = zlib.createInflate({ flush: zlib.constants.Z_SYNC_FLUSH });
