@@ -497,5 +497,10 @@ For its release notes, and to know before updating:
 - The picture of a custom emoji can be loaded by its number without signing in, as on Discord. Whoever has the address of a picture sees it.
 - Kick Members now also removes people from the server until they sign in again, where it only covered timeouts, nicknames and taking somebody out of a call before. Look at who holds it before you update.
 - A bot that opens many new private conversations is slowed: twenty at once, then one every five seconds.
+- When somebody is removed together with what they wrote, the first 1,000 messages are gone with the answer and the rest goes shortly after it.
+  Letting them back in ends that, and so does a restart; the log says at the stop how many messages were left.
+- After copying a server from Discord, reset the token of the bot you copied it with in Discord's developer portal. Until then, whoever got hold of that token can use the bot on Discord.
 
-`SLIMM_DISCORD_API=off` keeps the bot side closed.
+`SLIMM_DISCORD_API=off` keeps the bot side closed, and the log says so at the start.
+It does not switch off the bots themselves: their accounts and their slim-m tokens go on working on slim-m's own API.
+So it is no answer to a leaked token; revoke that one or give the bot a new one.
