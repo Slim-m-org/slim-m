@@ -137,6 +137,10 @@ class StreamWatchMark extends StatelessWidget {
             Text(
               _words,
               maxLines: 1,
+              // The pill's height is fixed, and larger text would be cut by it.
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.4),
               style: AppText.caption.copyWith(color: tokens.textPrimary),
             )
           else if (paired)

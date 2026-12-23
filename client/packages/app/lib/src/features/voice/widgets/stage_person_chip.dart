@@ -39,9 +39,15 @@ class StagePersonChip extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final person = participant;
     final label = person?.name ?? '+$overflowCount';
-    // Two buttons at touch size would cover the name, so one opens the choice.
-    final buttons = marks.length > 1 && AppTouchTargets.of(context)
-        ? [_ChoiceButton(identity: person!.identity, name: person.name)]
+    // Two buttons would cover the name, so one opens the choice.
+    final buttons = marks.length > 1
+        ? [
+            StreamWatchChoice(
+              identity: person!.identity,
+              name: person.name,
+              own: person.isLocal,
+            ),
+          ]
         : marks;
     final chip = Semantics(
       container: true,
@@ -112,38 +118,6 @@ class StagePersonChip extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
         ),
       ],
-    );
-  }
-}
-
-/// The one button for a person with two unwatched streams, opening both.
-class _ChoiceButton extends StatelessWidget {
-  const _ChoiceButton({required this.identity, required this.name});
-
-  final String identity;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Center(
-      child: AppTouchHitArea(
-        child: FocusableTapTarget(
-          key: StreamWatchMark.choiceKeyFor(identity),
-          semanticLabel: "Choose which of $name's streams to watch",
-          onTap: () => showStreamWatchSheet(context, [identity]),
-          builder: (context, focused, hovered) => Container(
-            width: StreamWatchMark.height,
-            height: StreamWatchMark.height,
-            decoration: BoxDecoration(
-              color: tokens.surfaceRaised,
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: tokens.accent),
-            ),
-            child: Icon(AppIcons.watch, size: 14, color: tokens.accent),
-          ),
-        ),
-      ),
     );
   }
 }

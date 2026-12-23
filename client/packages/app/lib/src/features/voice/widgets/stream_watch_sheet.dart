@@ -18,11 +18,53 @@ void showStreamWatchSheet(BuildContext context, List<String> identities) {
   unawaited(
     showAppSheet<void>(
       context,
-      scrolls: true,
       semanticLabel: 'People in the call',
       builder: (_) => _StreamWatchList(identities: identities),
     ),
   );
+}
+
+/// The one button for a person with two unwatched streams where two would
+/// cover them; it opens both.
+class StreamWatchChoice extends StatelessWidget {
+  const StreamWatchChoice({
+    super.key,
+    required this.identity,
+    required this.name,
+    this.own = false,
+  });
+
+  final String identity;
+  final String name;
+  final bool own;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: AppTouchHitArea(
+        child: FocusableTapTarget(
+          key: StreamWatchMark.choiceKeyFor(identity),
+          semanticLabel: own
+              ? 'Choose which of your streams to show'
+              : "Choose which of $name's streams to watch",
+          onTap: () => showStreamWatchSheet(context, [identity]),
+          builder: (context, focused, hovered) => Container(
+            width: StreamWatchMark.height,
+            height: StreamWatchMark.height,
+            decoration: BoxDecoration(
+              color: tokens.surfaceRaised,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              border: Border.all(color: tokens.accent),
+            ),
+            child: Icon(AppIcons.watch, size: 14, color: tokens.accent),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _StreamWatchList extends ConsumerWidget {
