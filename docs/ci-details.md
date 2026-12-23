@@ -113,6 +113,12 @@ The key is the runner OS and arch plus `hashFiles('client/pubspec.lock', 'client
 Only `shared` is cached because the per-hook directories beside it embed absolute pub-cache paths and are cheap to rebuild.
 With `shared` restored and no network, the hook finishes and the tests pass, which is how this was checked locally.
 
+The action also fetches the libraries itself, before the build, with `fetch_sqlite.py`.
+The hook downloads once and fails the job when a file arrives damaged, so the script tries each one up to three times and keeps only a file whose hash matches the list in the pinned package.
+The hook hashes the file again before using it, and a hash that is wrong on all three attempts fails the step.
+It runs with the cache off too, and resolves the workspace (`flutter pub get --enforce-lockfile`) to find that list, so the action has to come after the Flutter setup.
+No build or test run is retried.
+
 Before this, nothing cached it, so an upstream hiccup failed an unrelated PR with only `Building assets for package:sqlite3 failed` (seen on #1501).
 `native-hooks-diagnose` runs as an `if: failure()` step after the build.
 Flutter does not keep a failed hook's stderr (`stderr.txt` is empty), so the action finds every hook directory with an `input.json` and no `output.json` and re-runs the command recorded in its `stdout.txt`, printing the real cause.

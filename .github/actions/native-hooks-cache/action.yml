@@ -41,3 +41,10 @@ runs:
       with:
         path: client/packages/app/build/linux/x64/release/mimalloc-*.tar.gz
         key: mimalloc-${{ runner.arch }}-${{ hashFiles('client/pubspec.lock') }}
+    # Outside the `cache` flag on purpose: a release build downloads too, and every file is hashed.
+    - name: fetch the sqlite3mc libraries, again if one arrives damaged
+      shell: bash
+      run: |
+        py=python3
+        if [ "$RUNNER_OS" = Windows ]; then py=python; fi
+        "$py" "$GITHUB_ACTION_PATH/fetch_sqlite.py"
