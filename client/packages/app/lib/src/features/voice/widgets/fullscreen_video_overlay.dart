@@ -25,6 +25,8 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../desktop/window_fullscreen_hold.dart';
 import '../providers/fullscreen_video.dart';
+import 'call_arrivals_notice.dart';
+import 'call_people_strip.dart';
 import '../../../providers/phone_landscape.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -342,7 +344,9 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
           data: forcedDarkTheme,
           child: Material(
             type: MaterialType.transparency,
-            child: ColoredBox(color: Colors.black, child: stage),
+            child: CallArrivalsOverlay(
+              child: ColoredBox(color: Colors.black, child: stage),
+            ),
           ),
         ),
       ),
@@ -384,11 +388,13 @@ class _VideoHeader extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(color: tokens.textSecondary),
+              child: FullscreenHeaderTitle(
+                title: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.ui.copyWith(color: tokens.textSecondary),
+                ),
               ),
             ),
             AppIconButton(
