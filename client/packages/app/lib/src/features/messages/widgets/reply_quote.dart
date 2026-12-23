@@ -16,6 +16,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../emoji/providers/emoji_keys.dart' show withPlainEmojiNames;
 import '../../../message_preview.dart';
 import '../../members/providers/mention_names.dart';
 import '../providers/message_extras.dart';
@@ -155,7 +156,7 @@ class ReplyQuote extends ConsumerWidget {
         label: switch (label) {
           null when loading => 'Reply to a message that is loading',
           null => 'Reply to a message that is not available',
-          _ => 'Reply to $label: $snippet',
+          _ => 'Reply to $label: ${withPlainEmojiNames(snippet)}',
         },
         child: AppFocusRing(
           radius: AppRadii.control,

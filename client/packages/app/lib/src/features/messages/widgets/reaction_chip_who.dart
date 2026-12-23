@@ -19,6 +19,7 @@ import '../providers/reaction_users.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../../widgets/context_menu_focus.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/providers/emoji_keys.dart' show isBotEmojiToken;
 import '../../emoji/widgets/emoji_names.dart';
 import 'reaction_users_list.dart';
 import 'reaction_users_surface.dart';
@@ -96,6 +97,9 @@ class _ReactionChipWhoState extends ConsumerState<ReactionChipWho> {
       botNames: widget.customEmoji.isEmpty
           ? const {}
           : ref.watch(botEmojiNamesProvider),
+      unknownBots: isBotEmojiToken(widget.reaction.emoji)
+          ? ref.watch(unknownBotEmojiProvider)
+          : 'emoji',
     );
     final summary = _summary();
     return name == null ? summary : '$name\n$summary';

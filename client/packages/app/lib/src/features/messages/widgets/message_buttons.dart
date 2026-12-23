@@ -15,6 +15,7 @@ import '../../../external_link.dart';
 import '../providers/button_presses.dart';
 import '../../../widgets/link_destination.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import 'message_inline.dart' show rewriteTimes;
 import 'message_select.dart';
@@ -44,31 +45,52 @@ AppButtonVariant _variantFor(api.ComponentButtonStyle style) => switch (style) {
 
 /// What a button shows: its words, and the picture before them.
 class _Face {
-  const _Face({required this.label, required this.spoken, this.emojiId});
+  const _Face({
+    required this.label,
+    required this.spoken,
+    this.emojiId,
+    this.gone,
+  });
 
-  /// [botNames] is what bots call their own emoji, by id.
+  /// [botNames] is what bots call their own emoji, by id; [unknownBots] what one without a
+  /// picture is called, asked only where there is one.
   factory _Face.of(
     api.MessageButton button,
     Map<String, String> emoji, {
     Map<String, String> botNames = const {},
+    String Function()? unknownBots,
   }) {
     final label = rewriteTimes(button.label);
     final written = button.emoji ?? label;
     // A button's own emoji comes as the bare name.
     final name = _emojiLabel.firstMatch(written)?.group(1) ?? button.emoji;
     final id = name == null ? null : emoji[name.toLowerCase()];
-    final words = button.emoji == null && id != null ? '' : label;
+    final gone = id == null && name != null && isBotEmojiToken(':$name:')
+        ? ':$name:'
+        : null;
+    final hasPicture = id != null || gone != null;
+    final words = button.emoji == null && hasPicture ? '' : label;
     return _Face(
       // Without its picture a button still has to show something.
-      label: words.isEmpty && id == null ? written : words,
-      spoken: words.isEmpty ? botNames[id] ?? name ?? written : words,
+      label: words.isEmpty && !hasPicture ? written : words,
+      spoken: switch (words) {
+        '' when gone != null => unknownBots?.call() ?? 'emoji',
+        '' => botNames[id] ?? name ?? written,
+        _ => words,
+      },
       emojiId: id,
+      gone: gone,
     );
   }
 
   final String label;
   final String spoken;
   final String? emojiId;
+
+  /// The `:name:` of a bot's emoji that is not there.
+  final String? gone;
+
+  bool get hasPicture => emojiId != null || gone != null;
 }
 
 /// The width the short buttons of several rows share, so that rows of
@@ -90,7 +112,7 @@ double? _sharedWidth(
       face.label,
       size: AppButtonSize.sm,
       variant: _variantFor(button.style),
-      leading: face.emojiId != null,
+      leading: face.hasPicture,
     );
     if (width <= limit) widest = math.max(widest, width);
   }
@@ -125,7 +147,12 @@ class MessageButtons extends ConsumerWidget {
 
   Widget _rowView(
     api.ComponentRow row,
-    ({double? width, Map<String, String> emoji, Map<String, String> botNames})
+    ({
+      double? width,
+      Map<String, String> emoji,
+      Map<String, String> botNames,
+      String Function() unknownBots,
+    })
     look,
     Map<String, ButtonPress> presses,
     void Function(String customId, [List<String>? values]) press,
@@ -146,7 +173,12 @@ class MessageButtons extends ConsumerWidget {
         for (final button in row.buttons)
           _ButtonView(
             button: button,
-            face: _Face.of(button, look.emoji, botNames: look.botNames),
+            face: _Face.of(
+              button,
+              look.emoji,
+              botNames: look.botNames,
+              unknownBots: look.unknownBots,
+            ),
             sharedWidth: look.width,
             pending: presses[button.customId]?.pending ?? false,
             disabled: unavailable || button.disabled,
@@ -171,6 +203,7 @@ class MessageButtons extends ConsumerWidget {
       botNames: customEmoji.isEmpty
           ? const <String, String>{}
           : ref.watch(botEmojiNamesProvider),
+      unknownBots: () => ref.watch(unknownBotEmojiProvider),
     );
     final presses = ref.watch(messageButtonPressesProvider(messageId));
     final controller = ref.read(buttonPressesProvider.notifier);
@@ -246,7 +279,7 @@ class _ButtonView extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLink = button.style == api.ComponentButtonStyle.link;
     final url = button.url;
-    final emojiId = face.emojiId;
+    final _Face(:emojiId, :gone) = face;
     final view = ConstrainedBox(
       constraints: BoxConstraints(
         minWidth: isLink ? 0 : sharedWidth ?? _minWidth,
@@ -263,9 +296,11 @@ class _ButtonView extends StatelessWidget {
           variant: _variantFor(button.style),
           size: AppButtonSize.sm,
           icon: isLink ? AppIcons.externalLink : null,
-          leading: emojiId == null
-              ? null
-              : CustomEmojiImage(emojiId: emojiId, size: AppSizes.icon16),
+          leading: emojiId != null
+              ? CustomEmojiImage(emojiId: emojiId, size: AppSizes.icon16)
+              : gone != null
+              ? BotEmoji(gone, size: AppSizes.icon16, named: false)
+              : null,
           disabled: disabled,
           busy: pending && !isLink,
           onPressed: isLink ? _linkPressed(url) : onPressed,

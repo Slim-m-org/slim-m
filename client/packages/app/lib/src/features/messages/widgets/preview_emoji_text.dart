@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_preview.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import 'message_text_spans.dart' show inlineWidgetSpan;
 
@@ -31,7 +32,7 @@ List<InlineSpan> previewEmojiSpans(
   required Map<String, String> customEmoji,
   required double size,
 }) {
-  if (customEmoji.isEmpty || !preview.contains(':')) {
+  if (!preview.contains(':')) {
     return [TextSpan(text: preview)];
   }
   final tokens = previewEmojiTokens(source);
@@ -41,10 +42,9 @@ List<InlineSpan> previewEmojiSpans(
   var at = preview.indexOf(':');
   while (at >= 0) {
     final raw = _shortcode.matchAsPrefix(preview, at)?.group(0);
-    final id = raw != null && tokens.contains(raw)
-        ? customEmojiIdFor(raw, customEmoji)
-        : null;
-    if (id == null) {
+    final isEmoji = raw != null && tokens.contains(raw);
+    final id = isEmoji ? customEmojiIdFor(raw, customEmoji) : null;
+    if (id == null && !(isEmoji && isBotEmojiToken(raw))) {
       at = preview.indexOf(':', at + 1);
       continue;
     }
@@ -52,7 +52,11 @@ List<InlineSpan> previewEmojiSpans(
       spans.add(TextSpan(text: preview.substring(textFrom, at)));
     }
     spans.add(
-      inlineWidgetSpan(CustomEmojiImage(emojiId: id, label: raw, size: size)),
+      inlineWidgetSpan(
+        id == null
+            ? BotEmoji(raw!, size: size)
+            : CustomEmojiImage(emojiId: id, label: raw, size: size),
+      ),
     );
     textFrom = at + raw!.length;
     at = preview.indexOf(':', textFrom);

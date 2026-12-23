@@ -57,6 +57,15 @@ final botEmojiNamesProvider = Provider<Map<String, String>>((ref) {
   };
 });
 
+/// What a bot's emoji without a picture is called: gone only once the set is
+/// here and does not have it.
+final unknownBotEmojiProvider = Provider<String>((ref) {
+  final isKnown = ref.watch(customEmojiProvider.select((s) => s.hasValue));
+  return isKnown ? removedEmojiWords : 'emoji';
+});
+
+const removedEmojiWords = 'removed emoji';
+
 /// How many [customEmojiImageProvider] fetches may be in flight at once,
 /// across every family member.
 ///
