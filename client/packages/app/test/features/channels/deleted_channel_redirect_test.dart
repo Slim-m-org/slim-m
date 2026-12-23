@@ -40,6 +40,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> _open(
   WidgetTester tester,
   double width, {
   Future<Response?> Function(Request request)? answer,
+  String? start,
 }) async {
   final quiet = quietClient();
   final s = setup(
@@ -60,8 +61,14 @@ Future<({ProviderContainer container, SlimmDatabase db})> _open(
     ),
     const api.Channel(id: 'c3', name: 'plans', kind: 'text', createdAt: 0),
   ]);
-  await pumpAtWidth(tester, s.container, width, location: '/channels/c1');
+  await pumpAtWidth(
+    tester,
+    s.container,
+    width,
+    location: start ?? '/channels/c1',
+  );
   await _settle(tester);
+  if (start != null) return s;
   _router(tester).go('/channels/c2');
   await _settle(tester);
   return s;
@@ -249,6 +256,31 @@ void main() {
       s.container.read(toastsProvider).map((t) => t.message),
       contains('You no longer have access to #ticket-0004'),
     );
+    await teardown(tester, s.container, s.db);
+  });
+
+  testWidgets('with no channel to go back to, Enter does not open the next one '
+      'in the list', (tester) async {
+    final s = await _open(tester, 1400, start: '/channels');
+    // Opened by keyboard, so the row in the list is what had the focus before.
+    Focus.of(tester.element(find.text('ticket-0004'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _settle(tester);
+    expect(_location(tester), '/channels/c2');
+    await tester.tap(find.text('Message #ticket-0004'));
+    await _settle(tester);
+    tester.testTextInput.enterText('half a sentence');
+    await tester.pump();
+
+    await _delete(s.container, s.db);
+    await _settle(tester);
+    expect(_location(tester), '/channels');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _settle(tester);
+
+    expect(_location(tester), '/channels');
+    expect(tester.testTextInput.hasAnyClients, isFalse);
     await teardown(tester, s.container, s.db);
   });
 

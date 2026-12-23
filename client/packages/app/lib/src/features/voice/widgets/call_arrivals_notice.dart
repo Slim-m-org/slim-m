@@ -188,7 +188,8 @@ class _Pill extends StatelessWidget {
       ),
     );
     if (MediaQuery.boldTextOf(context)) {
-      style = style.copyWith(fontWeight: FontWeight.bold);
+      // Measured as it is drawn: the typeface's heaviest face is 600.
+      style = style.copyWith(fontWeight: FontWeight.w600);
     }
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);

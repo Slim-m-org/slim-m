@@ -371,7 +371,11 @@ class _LeaveRemovedRoomState extends ConsumerState<_LeaveRemovedRoom> {
   /// the focus before, except where a dialog over this screen has them.
   void _dropCaret() {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
-    FocusScope.of(context).requestScopeFocus();
+    // With nowhere to go back to, this page's own scope goes as well and would hand the keys to the list.
+    final scope = widget.fallback == null
+        ? FocusManager.instance.rootScope
+        : FocusScope.of(context);
+    scope.requestScopeFocus();
   }
 
   @override
