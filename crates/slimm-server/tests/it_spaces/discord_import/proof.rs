@@ -1,28 +1,32 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A message that Discord showed and that is not here afterwards is read again, or reported.
 
+use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::Options;
 
 use super::world::Side;
 
-/// A second copy with three new messages, the middle one of which is lost `times` times.
-async fn lost(times: i64) -> (Side, u64, Vec<(String, i64)>) {
-    let spec = Spec {
+fn small() -> Spec {
+    Spec {
         messages: 2000,
         people: 40,
         ..Spec::default()
-    };
-    let side = Side::new("import-proof", spec).await;
+    }
+}
+
+/// A second copy with these new messages. Those that say "lost" get lost, `times` times in all.
+async fn lost(texts: &[&str], times: i64) -> (Side, u64, Vec<(String, i64)>) {
+    let side = Side::new("import-proof", small()).await;
     side.copy(Options::default()).await;
     let place = side.fake.world().channels[6].id;
-    for text in ["first", "second", "third"] {
+    for text in texts {
         side.fake.say(place, 4, text);
     }
     for sql in [
         "CREATE TABLE lost (times INTEGER NOT NULL)",
         "CREATE TRIGGER lose AFTER INSERT ON messages
-           WHEN new.content = 'second' AND (SELECT times FROM lost) > 0
+           WHEN new.content = 'lost' AND (SELECT times FROM lost) > 0
          BEGIN
            UPDATE lost SET times = times - 1;
            DELETE FROM messages WHERE id = new.id;
@@ -46,19 +50,31 @@ async fn lost(times: i64) -> (Side, u64, Vec<(String, i64)>) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_got_lost_after_it_was_shown_is_read_again() {
-    let (side, _, told) = lost(1).await;
+    // In the middle, the newest, and the last two.
+    for texts in [
+        ["a", "lost", "c"],
+        ["a", "b", "lost"],
+        ["a", "lost", "lost"],
+    ] {
+        comes_back(&texts).await;
+    }
+}
+
+async fn comes_back(texts: &[&str]) {
+    let times = texts.iter().filter(|text| **text == "lost").count();
+    let (side, _, told) = lost(texts, times as i64).await;
     let left: i64 = sqlx::query_scalar("SELECT times FROM lost")
         .fetch_one(&side.pool)
         .await
         .unwrap();
     assert_eq!(left, 0, "nothing was lost, so this proves nothing");
     side.assert_same().await;
-    assert_eq!(told, []);
+    assert_eq!(told, [], "{texts:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_stays_lost_is_in_the_report() {
-    let (side, place, told) = lost(1000).await;
+    let (side, place, told) = lost(&["a", "lost", "c"], 1000).await;
     let world = side.fake.world();
     let channel = world.channels.iter().find(|c| c.id == place).unwrap();
     assert_eq!(
@@ -70,12 +86,7 @@ async fn what_stays_lost_is_in_the_report() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_got_lost_before_a_restart_is_found_after_it() {
-    let spec = Spec {
-        messages: 2000,
-        people: 40,
-        ..Spec::default()
-    };
-    let mut side = Side::new("import-proof-restart", spec).await;
+    let mut side = Side::new("import-proof-restart", small()).await;
     side.copy(Options::default()).await;
     let places: Vec<u64> = {
         let channels = side.fake.world().channels.iter();
@@ -117,4 +128,51 @@ async fn what_got_lost_before_a_restart_is_found_after_it() {
         side.count("SELECT COUNT(*) FROM discord_caught_up").await,
         0
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_whose_place_is_taken_is_tried_again() {
+    let side = Side::new("import-proof-taken", small()).await;
+    side.copy(Options::default()).await;
+    let place = side.fake.world().channels[6].id;
+    let taken = uuid::Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO messages (id, channel_id, seq, content, created_at)
+         SELECT ?, channel_id, next_seq, 'in the way', 1 FROM channel_seq_counters
+          WHERE channel_id = ? AND stream = 'message'",
+    )
+    .bind(taken)
+    .bind(side.id(Kind::Channel, place).await)
+    .execute(&side.pool)
+    .await
+    .unwrap();
+    side.fake.say(place, 4, "needs that place");
+    side.begin_agreed().await;
+    side.start(Options::default()).await;
+    side.until(|s| s.phase == "finishing" || s.state != "running")
+        .await;
+    // Only a copy that begins its steps again goes back to an earlier phase.
+    let again = side.until(|s| s.phase != "finishing").await;
+    assert_eq!((again.state, again.phase), ("running", "structure"));
+    sqlx::query("DELETE FROM messages WHERE id = ?")
+        .bind(taken)
+        .execute(&side.pool)
+        .await
+        .unwrap();
+    side.done().await;
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_number_in_two_channels_stops_the_copy_and_is_named() {
+    let side = Side::new("import-proof-twice", small()).await;
+    side.copy(Options::default()).await;
+    let channels = &side.fake.world().channels;
+    let number = side.fake.say(channels[6].id, 4, "here");
+    side.fake.say_as(Some(number), (channels[7].id, 4), "there");
+    side.begin_agreed().await;
+    side.start(Options::default()).await;
+    let status = side.until(|s| s.state != "running").await;
+    let problem = format!("Discord shows message {number} in two channels");
+    assert_eq!((status.state, status.problem), ("paused", Some(problem)));
 }

@@ -54,3 +54,27 @@ async fn refused_files_never_keep_messages_from_coming() {
     );
     assert_eq!(side.status().await.progress.files_waiting, 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_for_files_is_a_pause_and_not_a_copy_that_runs() {
+    let spec = Spec {
+        messages: 1000,
+        people: 40,
+        ..Spec::default()
+    };
+    let side = Side::new("import-files-long", spec).await;
+    side.fake.faults().change(|plan| {
+        plan.no_files = true;
+        plan.no_files_for = 3600;
+    });
+    let options = Options {
+        avatars: false,
+        ..Options::default()
+    };
+    side.begin_agreed().await;
+    side.start(options).await;
+    let status = side.until(|s| s.state != "running").await;
+    assert_eq!(status.state, "paused", "{status:?}");
+    assert!(status.problem.unwrap().contains("refuses to hand out"));
+    side.assert_same().await;
+}

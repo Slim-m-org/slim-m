@@ -58,7 +58,11 @@ impl Store {
                 let id = from_column(*message).imported_uuid(Kind::Message, key);
                 row.push_bind(*message).push_bind(id);
             });
-            query.push(") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2)");
+            query.push(
+                ") WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = column2 AND channel_id =
+                    (SELECT channel_id FROM discord_channels WHERE snowflake = ",
+            );
+            query.push_bind(to_column(channel)).push("))");
             let found: Vec<i64> = query.build_query_scalar().fetch_all(&self.pool).await?;
             lost.extend(found.into_iter().map(from_column));
         }

@@ -29,10 +29,16 @@ pub(super) async fn look(job: &Job) -> Result<(), Stop> {
                 Ok(repairs) => Ok(check::note(job, &channel, repairs).await?),
                 Err(trouble) => Err(trouble),
             };
+            let was_read = result.is_ok();
             settle(job, &channel, result).await?;
             let lost = store.lost_discord_messages(&job.key, place).await?;
             if !lost.is_empty() {
-                let why = "were shown by Discord and are not here, also after a second reading";
+                let why = match was_read {
+                    true => "were shown by Discord and are not here, also after a second reading",
+                    false => {
+                        "were shown by Discord and are not here; it refused to show them again"
+                    }
+                };
                 let missing = Note {
                     count: lost.len() as i64,
                     ..job::note("lost", &channel.name, why)

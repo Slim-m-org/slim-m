@@ -39,6 +39,7 @@ pub(crate) struct Below {
 impl Store {
     pub(crate) async fn held_discord_messages(
         &self,
+        channel: ChannelId,
         ids: &[Uuid],
     ) -> anyhow::Result<HashMap<Uuid, Held>> {
         if ids.is_empty() {
@@ -50,8 +51,9 @@ impl Store {
                 AND NOT EXISTS (SELECT 1 FROM discord_import_files f WHERE f.message_id = m.id)
                 AND NOT EXISTS (SELECT 1 FROM message_embeds e WHERE e.message_id = m.id)
                 AND NOT EXISTS (SELECT 1 FROM message_components c WHERE c.message_id = m.id) AS is_blank
-               FROM messages m WHERE id IN (",
+               FROM messages m WHERE channel_id = ",
         );
+        query.push_bind(channel).push(" AND id IN (");
         let mut list = query.separated(", ");
         for id in ids {
             list.push_bind(*id);
