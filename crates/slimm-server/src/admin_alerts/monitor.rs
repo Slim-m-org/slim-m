@@ -52,6 +52,7 @@ pub struct Monitor {
     voice: VoiceService,
     push: PushSender,
     media: crate::media::Media,
+    dock: crate::http::dock::Dock,
     settings: MonitorSettings,
     livekit: LivekitWatch,
     /// The sentence each open alert carries, so a changed one is written again.
@@ -68,6 +69,7 @@ impl Monitor {
             voice: state.voice.clone(),
             push: state.push.clone(),
             media: state.media.clone(),
+            dock: state.dock.clone(),
             settings,
             livekit: LivekitWatch::default(),
             open: HashMap::new(),
@@ -108,6 +110,7 @@ impl Monitor {
         .await;
 
         self.settle_modules().await;
+        self.settle_stalled().await;
         self.settle_data_key().await;
     }
 
@@ -193,6 +196,19 @@ impl Monitor {
                 self.notifier
                     .resolve(AlertKind::ModuleBreaker, &module_id)
                     .await;
+            }
+        }
+    }
+
+    /// Raised where the checks are stopped; here it closes once one of the module's checks finished again.
+    async fn settle_stalled(&mut self) {
+        let kind = AlertKind::ModuleStalled;
+        let Ok(subjects) = self.store.open_admin_alert_subjects(kind.as_str()).await else {
+            return;
+        };
+        for module_id in subjects {
+            if !self.dock.hooks().is_stalled(&module_id) {
+                self.notifier.resolve(kind, &module_id).await;
             }
         }
     }

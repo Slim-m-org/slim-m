@@ -3,16 +3,15 @@
 //! allowed the action, so a module can turn an allow into a deny and nothing
 //! else: a refused action never reaches it.
 
-use std::time::Instant;
-
 use serde_json::{Value, json};
 
-use super::runner::{Verdict, run};
-use super::{CHAIN_CAP, short};
+use super::registry::{Entry, Snapshot};
+use super::round::{Round, Verdict};
+use super::short;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::ids::{ChannelId, UserId};
-use crate::module_runtime::PERMISSION_HOOK_CONTRACT;
+use crate::module_runtime::{HOOK_QUEUE_WAIT, PERMISSION_HOOK_CONTRACT};
 
 const COMMAND: &str = "@allow";
 
@@ -46,21 +45,32 @@ pub(crate) async fn check_permission(
     let Some(snapshot) = state.dock.hooks().active(&state.store).await else {
         return Ok(());
     };
-    let started = Instant::now();
-    let hooked = || {
-        snapshot
-            .permissions
-            .iter()
-            .filter(|e| e.decl.hook == action.name())
-    };
-    let joined = match hooked().any(|e| e.decl.reads.iter().any(|r| r == "member_joined_ms")) {
-        true => member_joined_ms(state, member).await,
+    let runs = hooked(&snapshot, action).map(|e| (e.module.id.as_str(), 1));
+    let mut round = Round::open(state, (member, HOOK_QUEUE_WAIT), runs).await?;
+    ask(&mut round, &snapshot, member, (action, channel)).await
+}
+
+/// The hooks that stand in front of `action`.
+pub(super) fn hooked(snapshot: &Snapshot, action: Action) -> impl Iterator<Item = &Entry> {
+    let entries = snapshot.permissions.iter();
+    entries.filter(move |e| e.decl.hook == action.name())
+}
+
+/// [`check_permission`] as part of a larger `round`.
+pub(super) async fn ask(
+    round: &mut Round<'_>,
+    snapshot: &Snapshot,
+    member: UserId,
+    (action, channel): (Action, Option<ChannelId>),
+) -> Result<(), ApiError> {
+    let wants_age = |e: &Entry| e.decl.reads.iter().any(|r| r == "member_joined_ms");
+    let joined = match hooked(snapshot, action).any(wants_age) {
+        true => member_joined_ms(round.state, member).await,
         false => None,
     };
-    for entry in hooked() {
+    for entry in hooked(snapshot, action) {
         let sent = input(action, channel, joined, &entry.decl.reads);
-        let remaining = CHAIN_CAP.saturating_sub(started.elapsed());
-        let verdict = run(state, entry, (COMMAND, member, &sent), remaining).await;
+        let verdict = round.run(entry, (COMMAND, &sent)).await?;
         match denial(verdict) {
             Ok(None) => {}
             Ok(Some(reason)) => {
@@ -86,7 +96,7 @@ pub(crate) async fn check_permission(
 /// A well-formed deny is the only answer that changes anything.
 fn denial(verdict: Verdict) -> Result<Option<String>, String> {
     let reply = match verdict {
-        Verdict::Unavailable => return Err("no time left to run it".into()),
+        Verdict::Unavailable(limit) => return Err(limit.into()),
         Verdict::Failed(why) => return Err(why.into()),
         Verdict::Reply(reply) => reply,
     };

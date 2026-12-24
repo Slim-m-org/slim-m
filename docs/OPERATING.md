@@ -121,6 +121,10 @@ This is what protects your members' data today, stated plainly.
 - Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
   Operators and anyone with access to the host can read it.
 
+## Routes a proxy must never block
+
+Never block `/version` or `/identity/proof` at the proxy: apps ask both before they send a sign-in, and hold it back while something else answers there.
+
 ## Reverse proxy timeouts for uploads
 
 An attachment upload is one request whose body can take minutes on a slow uplink, and the server allows it 30 minutes.

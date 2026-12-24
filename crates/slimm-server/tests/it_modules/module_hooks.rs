@@ -12,7 +12,7 @@ use support::module_hooks_world::{
     HookModule, answering, interceptor, permission_hook, rewrites_to_its_input, trapping,
 };
 use support::module_world::{Install, World, post_request, world};
-use support::wasm_fixtures::{fuel_burner_wasm, host_call_loop_wasm};
+use support::wasm_fixtures::{host_call_loop_wasm, quick_fuel_burner_wasm};
 
 const SEND: &str = "message.pre_send";
 const EDIT: &str = "message.pre_edit";
@@ -275,25 +275,28 @@ async fn a_fail_closed_hook_refuses_when_it_cannot_check() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn three_slow_modules_cannot_hold_a_send_past_the_chain_cap() {
+async fn three_slow_modules_each_stop_at_their_own_fuel_budget() {
     let w = world("slimm-hooks-cap").await;
     let channel = general(&w).await;
-    for id in ["slow-a", "slow-b", "slow-c"] {
+    let slow = ["slow-a", "slow-b", "slow-c"];
+    for id in slow {
         w.install_hook_module(HookModule {
             id,
-            wasm: fuel_burner_wasm(),
+            wasm: quick_fuel_burner_wasm(),
             hooks: vec![interceptor(SEND, "reject", &["content"])],
         })
         .await;
     }
-    let started = std::time::Instant::now();
     let (status, body) = w.say(channel, "hello").await;
-    let took = started.elapsed();
     assert_eq!(status, 200, "fail open: {body}");
-    assert!(
-        took < std::time::Duration::from_millis(900),
-        "took {took:?}"
-    );
+    let stats = w.store.module_run_stats().await.unwrap();
+    for id in slow {
+        let run = &stats[id][0];
+        let why = run.last_error.as_deref().unwrap_or_default();
+        assert!(why.contains("out of fuel"), "{id}: {why}");
+        let used = run.max_fuel_used;
+        assert!((9_900_000..=10_000_000).contains(&used), "{id}: {used}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -6,7 +6,7 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use sha2::{Digest, Sha256};
@@ -195,17 +195,26 @@ impl ModuleHost {
         let deadline = Instant::now() + wall;
         // The slot is held until the blocking thread ends, not until the caller gives up.
         let task_meter = Arc::clone(meter);
+        let started = Arc::new(AtomicBool::new(false));
+        let task_started = Arc::clone(&started);
         let task = tokio::task::spawn_blocking(move || {
             let _slot = permit;
+            task_started.store(true, Ordering::Relaxed);
             run_sync(&module, limits, &input, (surface, deadline), &task_meter)
         });
+        let queued = task.abort_handle();
         match tokio::time::timeout(wall, task).await {
             Ok(Ok(result)) => result,
             Ok(Err(_join_error)) => Err(RunError::Trap("module task did not complete".to_owned())),
             Err(_elapsed) => {
                 // The blocking thread may still be running and writing its own reading; the run is reported as unmetered.
                 meter.store(UNMETERED, Ordering::Relaxed);
-                Err(RunError::Timeout)
+                if started.load(Ordering::Relaxed) {
+                    return Err(RunError::Timeout);
+                }
+                // Still waiting for a thread: the host's load, and nobody wants the answer any more.
+                queued.abort();
+                Err(RunError::Busy)
             }
         }
     }
@@ -220,6 +229,8 @@ struct HostState {
     limits: StoreLimits,
     surface: CapabilitySurface,
     deadline: Instant,
+    /// Whether the module's `alloc` is making room for an answer right now, see [`host_call`].
+    answering: bool,
 }
 
 fn run_sync(
@@ -247,6 +258,7 @@ fn run_sync(
             limits: store_limits(limits.memory_bytes),
             surface,
             deadline,
+            answering: false,
         },
     );
     store.limiter(|state| &mut state.limits);
@@ -340,6 +352,10 @@ fn read_guest<'a, T: 'a>(
     memory.data(ctx).get(ptr..end).map(<[u8]>::to_vec)
 }
 
+/// Largest request a module may hand `host_call`: above the biggest real one
+/// (a `net.fetch` with its 64 KiB body), checked before anything is copied.
+const MAX_HOST_CALL_REQUEST_BYTES: usize = 128 * 1024;
+
 /// The single host function a capability-using module may import. It reads the
 /// UTF-8 JSON request from the module's memory, hands it to the surface to gate
 /// and answer (see [`super::capabilities`]), then writes the response back into
@@ -351,12 +367,11 @@ fn read_guest<'a, T: 'a>(
 /// as "no bytes" and treats as an error; a misbehaving module can make this
 /// return nothing but can never make it read or write outside its own memory,
 /// nor turn a bad request into a host error.
-/// Largest request a module may hand `host_call`: above the biggest real one
-/// (a `net.fetch` with its 64 KiB body), checked before anything is copied.
-const MAX_HOST_CALL_REQUEST_BYTES: usize = 128 * 1024;
-
+///
+/// That `alloc` only makes room, so it gets no answers of its own: one answer at
+/// a time.
 fn host_call(mut caller: Caller<'_, HostState>, req_ptr: i32, req_len: i32) -> i64 {
-    if Instant::now() > caller.data().deadline {
+    if caller.data().answering || Instant::now() > caller.data().deadline {
         return 0;
     }
     let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
@@ -394,7 +409,10 @@ fn host_call(mut caller: Caller<'_, HostState>, req_ptr: i32, req_len: i32) -> i
     let Ok(out_len) = i32::try_from(response.len()) else {
         return 0;
     };
-    let Ok(out_ptr) = alloc.call(&mut caller, out_len) else {
+    caller.data_mut().answering = true;
+    let allocated = alloc.call(&mut caller, out_len);
+    caller.data_mut().answering = false;
+    let Ok(out_ptr) = allocated else {
         return 0;
     };
     if memory

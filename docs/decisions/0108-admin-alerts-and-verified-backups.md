@@ -25,7 +25,7 @@ The owner approved a nightly verified backup that the admin Storage screen repor
 
 ## Alerts
 
-Seven conditions, each one row keyed by kind and subject in `admin_alerts` (migration 0177):
+Each condition is one row keyed by kind and subject in `admin_alerts` (migration 0177):
 
 | Kind | Raised when |
 | --- | --- |
@@ -34,6 +34,7 @@ Seven conditions, each one row keyed by kind and subject in `admin_alerts` (migr
 | `sweep_failing` | a recorded sweep has missed 3 scheduled runs, once the process has been up that long |
 | `backup` | the newest run failed (the alert names the run's first note), the status is unreadable, or the last verified backup is over 48 hours old; subject `sealing_paused` while blob sealing waits for room on the backup disk by a report from the last 48 hours; subject `profile_pictures` while a picture cannot be proven whole for the backup |
 | `module_breaker` | the circuit breaker turns a module off (raised where it trips) |
+| `module_stalled` | a module's hooks were stopped by the wall clock 5 times in a row (raised where it happens, closed once one of them finishes again); the module stays on |
 | `push_relay` | 3 sends in a row never reached the relay |
 | `plain_http` | a caller outside the local network reached the server over plain http in the last 15 minutes (decided from `X-Forwarded-Proto` behind a trusted proxy) |
 

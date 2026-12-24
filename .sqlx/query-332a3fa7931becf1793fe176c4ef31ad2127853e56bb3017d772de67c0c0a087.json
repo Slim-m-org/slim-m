@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO module_health (module_id, hook_failures) VALUES (?, 1)\n               ON CONFLICT (module_id) DO UPDATE SET hook_failures = hook_failures + 1\n               RETURNING hook_failures AS \"streak!: i64\"",
+  "query": "INSERT INTO module_health (module_id, hook_failures) VALUES (?, ?)\n               ON CONFLICT (module_id) DO UPDATE\n                   SET hook_failures = hook_failures + excluded.hook_failures\n               RETURNING hook_failures AS \"streak!: i64\"",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false
     ]
   },
-  "hash": "e469a5c5ee23b8fc724e258b4cf472cd947fd795d65c47306951607a31de0a34"
+  "hash": "332a3fa7931becf1793fe176c4ef31ad2127853e56bb3017d772de67c0c0a087"
 }

@@ -13,6 +13,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/auth/providers/foreign_answers.dart';
 import 'package:slimm_app/src/features/auth/providers/server_identity_recheck.dart';
 import 'package:slimm_app/src/features/auth/providers/server_version_probe.dart';
 import 'package:slimm_app/src/features/auth/widgets/server_identity_confirmation.dart';
@@ -274,6 +275,7 @@ Future<IdentityRig> identityRig({
   String? pinned = identityKeyA,
   bool realKey = false,
   Duration? foreignPatience,
+  InMemoryKeyStore? keyStore,
 }) async {
   final server = IdentityServer();
   await server.start();
@@ -283,7 +285,7 @@ Future<IdentityRig> identityRig({
   addTearDown(db.close);
   final store = MessageStore(db);
   final session = SessionStore(tokens: _tokens);
-  final keys = InMemoryKeyStore();
+  final keys = keyStore ?? InMemoryKeyStore();
   if (pinned != null) {
     await keys.put(identityHandleFor(server.url), pinned);
   }
@@ -291,7 +293,9 @@ Future<IdentityRig> identityRig({
     overrides: [
       keyStoreProvider.overrideWithValue(keys),
       sessionProvider.overrideWithValue(session),
-      serverUrlProvider.overrideWith((ref) => server.url),
+      serverUrlProvider.overrideWith(
+        (ref) => ref.watch(chosenServerProvider) ?? server.url,
+      ),
       storeProvider.overrideWith((ref) async => store),
       versionRetryDelaysProvider.overrideWithValue(const []),
       if (foreignPatience != null)

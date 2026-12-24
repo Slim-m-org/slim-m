@@ -116,4 +116,31 @@ void main() {
       reason: 'width still fills, so the box lines up with the rows above it',
     );
   });
+
+  testWidgets('buttons that wrap keep a gap between them', (tester) async {
+    await _pump(
+      tester,
+      SizedBox(
+        width: 180,
+        child: AppErrorState(
+          message: 'Nope',
+          retryLabel: 'Look again',
+          dismissLabel: 'Continue anyway',
+          onRetry: () {},
+          onDismiss: () {},
+        ),
+      ),
+    );
+    Rect button(String label) => tester.getRect(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate(
+              (w) => w is AppButton && w.label == label,
+            ),
+          ),
+        );
+    final first = button('Look again');
+    final second = button('Continue anyway');
+    expect(second.top - first.bottom, AppSpacing.s8);
+  });
 }

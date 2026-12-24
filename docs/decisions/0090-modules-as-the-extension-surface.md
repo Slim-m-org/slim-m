@@ -87,7 +87,8 @@ They exist only at a short named list of points, starting with pre-send and pre-
 - **Phases run in a fixed order:** reject, then annotate, then rewrite.
 - **Within a phase,** an integer priority orders modules, ties broken by install time, and the admin sees and edits the order.
 - **A rewrite is passed down the chain.** A reject stops it and shows the sender a reason.
-- **Each module has a time and fuel budget,** around 50 to 100 ms, and the whole chain has a cap per message.
+- **Each module has a budget for its own work,** counted in fuel, and the whole chain has a cap per message.
+  Wall clock limits are only an outer bound; the numbers are in [0100](0100-module-safety-contracts.md).
 - **Fail-open is the default.** A trap, a timeout or an exhausted budget lets the message through unchanged and counts as a failure.
   An admin can set a given hook to fail-closed.
 - **A circuit breaker disables a module after repeated consecutive failures** and tells the admins.

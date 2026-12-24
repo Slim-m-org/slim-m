@@ -268,7 +268,9 @@ async fn edit(
         .as_mut()
         .map(|list| embeds::text_fields(list))
         .unwrap_or_default();
-    let intercepted = guard_write(&state, &draft, &mut fields).await?;
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    let still_may = super::write_refusal::require(&state, ctx.user_id, channel_id, needed);
+    let intercepted = guard_write(&state, &draft, &mut fields, still_may).await?;
     let content = intercepted.text(content);
     let updated = match state
         .store
