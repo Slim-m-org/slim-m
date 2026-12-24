@@ -254,7 +254,7 @@ void main() {
   });
 
   test('three principals fit the padded phone grid without scrolling', () {
-    final metrics = GridMetrics.forWidth(358, columnCount: 3);
+    final metrics = GridMetrics.forWidth(358, columnCount: 3, touch: true);
     expect(metrics.scrolls, isFalse);
     expect(metrics.cellWidth, greaterThanOrEqualTo(66));
     expect(metrics.addWidth, AppSizes.rowTouch);

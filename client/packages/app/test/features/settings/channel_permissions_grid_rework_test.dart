@@ -116,7 +116,11 @@ void main() {
     await tester.tap(find.text(groups.first.title.toUpperCase()));
     await tester.pumpAndSettle();
     expect(_cell(Perm.sendMessages), findsNothing);
-    final metrics = GridMetrics.forWidth(_desktop.width, columnCount: 1);
+    final metrics = GridMetrics.forWidth(
+      _desktop.width,
+      columnCount: 1,
+      touch: false,
+    );
     expect(
       open - tester.getTopLeft(nextHeader).dy,
       closeTo(rows * metrics.rowHeight, 0.5),

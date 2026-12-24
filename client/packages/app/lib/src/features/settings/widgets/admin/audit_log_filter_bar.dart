@@ -199,7 +199,7 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
               filter: filter,
               pickers: pickers,
               names: widget.names,
-              touch: compact,
+              touch: AppTouchTargets.of(context),
               onChange: _change,
             ),
         ],

@@ -198,19 +198,18 @@ CallDockData? callDockDataFor(
   );
 }
 
-/// Measured at desktop density (every pane the non-compact dock draws is in a
-/// window of at least [kCompactWidth], so never touch density): the one-row
-/// card is at most 789dp, with the widest case being one armed options caret.
-/// Anything narrower takes two rows.
-const _oneRowMinWidth = 790.0;
+/// The narrowest pane each layout fits, measured with one armed options caret out;
+/// a finger's buttons are wider but carry their own gaps.
+///
+/// [oneRow]: the tools and the call side by side, else two rows. [twoRows]: tools
+/// and undo, redo and more on one row; the call group beside it must also pass
+/// [callRowFitFor], and anything narrower gives the five tools a row of their
+/// own. [optionalTool]: one tool button and its gap, for each of the stamp and
+/// connect tools the server offers.
+typedef _DockRoom = ({double oneRow, double twoRows, double optionalTool});
 
-/// Measured the same way: one tool button and the gap before it, for each of the stamp and connect tools the server offers.
-const _optionalToolExtent = 34.0;
-
-/// Measured the same way: tools and undo, redo and more on one row; the call
-/// group beside it must also pass [callRowFitsFor]. Anything narrower gives
-/// the five tools a row of their own.
-const _twoRowMinWidth = 410.0;
+const _DockRoom _pointerRoom = (oneRow: 790, twoRows: 410, optionalTool: 34);
+const _DockRoom _touchRoom = (oneRow: 808, twoRows: 454, optionalTool: 44);
 
 enum _DockLayout { oneRow, twoRows, stacked }
 
@@ -271,9 +270,10 @@ class CanvasCallDock extends ConsumerWidget {
         ),
       );
     }
+    final room = AppTouchTargets.of(context) ? _touchRoom : _pointerRoom;
     final stamp =
-        (ref.watch(canvasStampsSupportedProvider) ? _optionalToolExtent : 0) +
-        (ref.watch(canvasEdgesSupportedProvider) ? _optionalToolExtent : 0);
+        (ref.watch(canvasStampsSupportedProvider) ? room.optionalTool : 0) +
+        (ref.watch(canvasEdgesSupportedProvider) ? room.optionalTool : 0);
     final toggle = _toggle(
       canvas,
       ref.read(canvasToggleRefocusProvider.notifier),
@@ -316,9 +316,9 @@ class CanvasCallDock extends ConsumerWidget {
               ),
             ) ==
             DockFit.pinned;
-        final layout = width >= _oneRowMinWidth + extra
+        final layout = width >= room.oneRow + extra
             ? _DockLayout.oneRow
-            : width >= _twoRowMinWidth + stamp && callFits
+            : width >= room.twoRows + stamp && callFits
             ? _DockLayout.twoRows
             : _DockLayout.stacked;
         return FloatingDockCard(

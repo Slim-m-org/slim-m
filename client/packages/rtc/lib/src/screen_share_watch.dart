@@ -38,6 +38,7 @@ class ScreenShareWatch {
   late final ShareRecovery _recovery;
   final _windowSourceIds = <String>{};
   final _ownWindowSourceIds = <String>{};
+  final _applicationSourceIds = <String>{};
   ShareRequest? _request;
   int _generation = 0;
 
@@ -52,6 +53,19 @@ class ScreenShareWatch {
     _ownWindowSourceIds
       ..clear()
       ..addAll([for (final s in sources.where((s) => s.isOwnWindow)) s.id]);
+    _applicationSourceIds
+      ..clear()
+      ..addAll([for (final s in sources.where((s) => s.isApplication)) s.id]);
+  }
+
+  /// What [sourceId] captures; a source never listed here reads as a screen.
+  ShareSurface surfaceOf(String? sourceId) {
+    if (_applicationSourceIds.contains(sourceId)) {
+      return ShareSurface.application;
+    }
+    return _windowSourceIds.contains(sourceId)
+        ? ShareSurface.window
+        : ShareSurface.screen;
   }
 
   /// Whether [sourceId] names the app's own main window.

@@ -36,6 +36,7 @@ import 'create_channel_sheet.dart';
 import 'rail_notes_button.dart';
 import 'rail_participant_drag.dart';
 import 'rail_pending_order.dart';
+import 'rail_place_physics.dart';
 
 /// The channel id in [path], or null when [path] is not a channel route.
 ///
@@ -115,6 +116,7 @@ class ChannelRail extends ConsumerStatefulWidget {
 }
 
 class _ChannelRailState extends ConsumerState<ChannelRail> {
+  final _place = RailPlace();
   final _channels = StoreStream<List<Channel>>((s) => s.watchRailChannels());
   final _categories = StoreStream<List<ChannelCategoryRow>>(
     (s) => s.watchCategories(),
@@ -365,8 +367,16 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
     required bool canManageChannels,
     required ChannelOrderController orderController,
   }) {
+    _place.follow(touch: AppTouchTargets.of(context));
     return CustomScrollView(
       controller: widget.scrollController,
+      physics: RailPlacePhysics(
+        _place,
+        // What a scroll view with no controller of its own takes by default.
+        parent: widget.scrollController == null
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
+      ),
       slivers: [
         SliverPadding(
           // The right inset is load-bearing beyond its own look: RailDragHandle's reach cap assumes a row's own edge sits exactly here.

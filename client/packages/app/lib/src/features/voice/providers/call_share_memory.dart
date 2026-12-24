@@ -6,7 +6,8 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_rtc/rtc.dart' show ScreenShareSource;
+import 'package:slimm_rtc/rtc.dart'
+    show ScreenShareSource, ShareSurface, VoiceParticipant;
 
 import 'voice_flags.dart';
 
@@ -85,3 +86,25 @@ String localShareNoun(ScreenShareSource? source) {
   if (source.isApplication) return 'Your application';
   return 'Your screen';
 }
+
+/// How a viewer's surfaces name someone else's share: "Ada's screen", "Ada's window" or "Ada's app".
+String remoteShareLabel(String name, ShareSurface surface) =>
+    "$name's ${surface.noun}";
+
+/// [remoteShareLabel] for [p].
+String participantShareLabel(VoiceParticipant p) =>
+    remoteShareLabel(p.name, p.shareSurface);
+
+/// What [identity]'s running share captures.
+final shareSurfaceProvider = Provider.family<ShareSurface, String>(
+  (ref, identity) => ref.watch(
+    voiceParticipantsProvider.select(
+      (people) =>
+          people
+              .where((p) => p.identity == identity)
+              .firstOrNull
+              ?.shareSurface ??
+          ShareSurface.screen,
+    ),
+  ),
+);

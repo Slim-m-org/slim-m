@@ -3,11 +3,13 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/call_share_memory.dart';
 import '../providers/voice_controller.dart';
+import '../providers/voice_flags.dart';
 import 'fullscreen_video_overlay.dart';
 import 'screen_share_stage.dart';
 import 'share_stage_controls.dart';
@@ -95,6 +97,10 @@ Widget _stageTile(
   // Keyed by sharer so a refocus builds a new stage, which starts at fit.
   key: ValueKey('share-stage-${sharer.identity}'),
   sharerName: sharer.name,
+  surface: sharer.shareSurface,
+  voiceRing: sharer.isLocal
+      ? null
+      : _SharerVoiceRing(identity: sharer.identity, name: sharer.name),
   isLocal: sharer.isLocal,
   sharerMuted: !sharer.isLocal && sharer.isMuted,
   popOutIdentity: sharer.identity,
@@ -134,8 +140,35 @@ Widget _stageTile(
               listen: false,
             ).read(localShareSourceProvider),
           )
-        : "${sharer.name}'s screen",
+        : participantShareLabel(sharer),
     kind: FullscreenVideoKind.screenShare,
   ),
   child: controller.screenShareViewFor(sharer.identity),
 );
+
+/// A sharer has no tile of their own, so their share lights up while they talk, as a tile would.
+class _SharerVoiceRing extends ConsumerWidget {
+  const _SharerVoiceRing({required this.identity, required this.name});
+
+  final String identity;
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(participantSpeakingProvider(identity))) {
+      return const SizedBox.shrink();
+    }
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Semantics(
+      label: '$name is speaking',
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: tokens.accent, width: 2),
+            borderRadius: BorderRadius.circular(AppRadii.card),
+          ),
+        ),
+      ),
+    );
+  }
+}
