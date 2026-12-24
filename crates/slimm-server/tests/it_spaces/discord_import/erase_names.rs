@@ -67,7 +67,7 @@ async fn mentions_lose_the_name_and_typed_names_keep_it() {
 
     let store = &side.state.store;
     let here = MessageId(side.id(Kind::Message, edited).await);
-    let written = format!("ask \\@{NAME} later");
+    let written = format!("ask \\@{NAME}3 now");
     store
         .edit_message(here, &written, side.admin)
         .await
