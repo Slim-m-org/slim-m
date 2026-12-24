@@ -65,3 +65,6 @@ mod tests_lazy;
 
 #[cfg(test)]
 mod tests_shutdown;
+
+#[cfg(test)]
+mod tests_stack;

@@ -229,6 +229,8 @@ struct HostState {
     limits: StoreLimits,
     surface: CapabilitySurface,
     deadline: Instant,
+    /// Whether the module's `alloc` is making room for an answer right now, see [`host_call`].
+    answering: bool,
 }
 
 fn run_sync(
@@ -256,6 +258,7 @@ fn run_sync(
             limits: store_limits(limits.memory_bytes),
             surface,
             deadline,
+            answering: false,
         },
     );
     store.limiter(|state| &mut state.limits);
@@ -349,6 +352,10 @@ fn read_guest<'a, T: 'a>(
     memory.data(ctx).get(ptr..end).map(<[u8]>::to_vec)
 }
 
+/// Largest request a module may hand `host_call`: above the biggest real one
+/// (a `net.fetch` with its 64 KiB body), checked before anything is copied.
+const MAX_HOST_CALL_REQUEST_BYTES: usize = 128 * 1024;
+
 /// The single host function a capability-using module may import. It reads the
 /// UTF-8 JSON request from the module's memory, hands it to the surface to gate
 /// and answer (see [`super::capabilities`]), then writes the response back into
@@ -360,12 +367,11 @@ fn read_guest<'a, T: 'a>(
 /// as "no bytes" and treats as an error; a misbehaving module can make this
 /// return nothing but can never make it read or write outside its own memory,
 /// nor turn a bad request into a host error.
-/// Largest request a module may hand `host_call`: above the biggest real one
-/// (a `net.fetch` with its 64 KiB body), checked before anything is copied.
-const MAX_HOST_CALL_REQUEST_BYTES: usize = 128 * 1024;
-
+///
+/// That `alloc` runs on top of this call's native stack, so it gets no answers
+/// of its own: calling back in there would nest without end.
 fn host_call(mut caller: Caller<'_, HostState>, req_ptr: i32, req_len: i32) -> i64 {
-    if Instant::now() > caller.data().deadline {
+    if caller.data().answering || Instant::now() > caller.data().deadline {
         return 0;
     }
     let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
@@ -403,7 +409,10 @@ fn host_call(mut caller: Caller<'_, HostState>, req_ptr: i32, req_len: i32) -> i
     let Ok(out_len) = i32::try_from(response.len()) else {
         return 0;
     };
-    let Ok(out_ptr) = alloc.call(&mut caller, out_len) else {
+    caller.data_mut().answering = true;
+    let allocated = alloc.call(&mut caller, out_len);
+    caller.data_mut().answering = false;
+    let Ok(out_ptr) = allocated else {
         return 0;
     };
     if memory

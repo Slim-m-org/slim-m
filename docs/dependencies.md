@@ -181,6 +181,26 @@ Measured and left at `z`, with the binary's growth when the crate is built at `o
 Every crate tried, built at `opt-level = 3` at once, reached 23,064,240 bytes: 4,432 under the budget.
 Re-measure before adding a crate to the list, since each release moves the headroom.
 
+### wasmi runs its loop, not its tail calls
+
+`wasmi` is built with `portable-dispatch`.
+Its default in an optimised build is faster: each instruction's function calls the next one, and the compiler is expected to turn that call into a jump.
+Stable Rust does not promise that, and wasmi picks the mode by optimisation level, debug assertions and processor only.
+With this profile's LTO off and 16 codegen units, 1,137 of the 1,138 functions scanned did not end in a jump, and nearly every instruction a module ran took about 100 bytes of the thread's 2 MiB stack, so a long run overflows it.
+The shipped profile did compile to jumps on amd64 and arm64, but only the optimiser's choices kept it so.
+The loop needs no such luck: a run took about 5 KB of stack in every case tried.
+
+Measured 2026-12-23 with the official word filter on one thread, amd64, best of 60 runs, the median of three rounds on a shared machine:
+
+| what the filter checks | fuel | tail calls | loop |
+|---|---|---|---|
+| 5 words, 60 characters | 224,126 | 0.13 ms | 0.22 ms |
+| 100 words, 60 characters | 2,061,869 | 0.46 ms | 1.18 ms |
+| 100 words, 4,000 characters | 4,417,245 | 1.11 ms | 2.96 ms |
+| 3 patterns, 60 characters | 8,110,942 | 2.25 ms | 4.75 ms |
+
+Going back needs a check of the built image on both processors that no instruction leaves a frame behind.
+
 Dev and test builds stay at `opt-level = 0`, except `[profile.dev.package.argon2]` at `opt-level = 3`.
 Every test that builds an `Auth` hashes its decoy password, and each account a test registers hashes again.
 At `opt-level = 0` one hash of the production parameters took about 200 ms; at 3 it takes about 9 ms.
