@@ -61,7 +61,7 @@ async fn member(s: &Store) -> User {
 
 /// Installs `widget` with a `surf` command and an `app` extension point that
 /// launches it, both gated on the `play` permission.
-async fn install(s: &Store, enabled: bool) {
+pub(crate) async fn install(s: &Store, enabled: bool) {
     let wasm = canned_ok_wasm("done");
     let sha256 = sha256_hex(&wasm);
     s.install_module_with_artifact(
@@ -106,7 +106,7 @@ async fn install(s: &Store, enabled: bool) {
 }
 
 /// Grants `widget:play` to a fresh role and assigns it to `user`.
-async fn grant_play(s: &Store, user: &User) {
+pub(crate) async fn grant_play(s: &Store, user: &User) {
     let role = s
         .create_role("players", Permissions::NONE, false)
         .await

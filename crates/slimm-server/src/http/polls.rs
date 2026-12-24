@@ -338,6 +338,9 @@ async fn create(
         Err(CreatePollError::Internal(e)) => return Err(e.into()),
     };
 
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
+
     let poll = after_commit(
         "its poll",
         state.store.poll_for_message(id, ctx.user_id).await,
@@ -364,7 +367,6 @@ async fn create(
             )
             .await,
         );
-        crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
         // Nobody can have voted before this, the poll's own creation.
         let poll_for_event = poll.map(|mut poll| {

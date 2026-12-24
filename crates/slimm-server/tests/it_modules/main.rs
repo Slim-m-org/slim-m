@@ -43,6 +43,7 @@ mod dock_package;
 mod dock_serialized_changes;
 mod dock_sources;
 mod embed_caps_shared;
+mod marker_announced_first;
 mod member_permissions_in_channel;
 mod module_addon_api_range;
 mod module_artifact_cache;

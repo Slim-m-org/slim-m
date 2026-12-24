@@ -136,6 +136,8 @@ impl ChannelPoster {
             .send_module_message_with_slow_mode(message, &stamp, checked.slow_mode_window_ms)
             .await
             .map_err(|_| PostRefused("message.post is unavailable"))?;
+        // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+        crate::read_announce::announce_author_read(&state.hub, self.user_id, &sent);
 
         intercepted.save_annotations(state, id).await;
         // Committed with its attribution; nothing below may fail the call, or a retry duplicates it.
@@ -268,7 +270,6 @@ impl ChannelPoster {
         {
             tracing::warn!(%err, "module post: mention resolution failed");
         }
-        crate::read_announce::announce_author_read(&state.hub, self.user_id, sent);
         state.hub.publish(Event::Message(MessageEvent::Created {
             message: Arc::new(message.clone()),
             attachments: Arc::new(Vec::new()),

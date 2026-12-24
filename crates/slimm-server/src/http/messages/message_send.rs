@@ -141,6 +141,8 @@ pub(super) async fn send(
             },
         )
         .await?;
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
     if !sent.fresh && state.store.message_is_deleted(id).await? {
         return Ok(Json(sent.message.into()));
@@ -201,8 +203,6 @@ pub(super) async fn send(
 
     // An idempotent retry must not fan out or push again; see this function's note.
     if sent.fresh {
-        crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
-
         state.hub.publish(Event::Message(MessageEvent::Created {
             message: Arc::new(sent.message.clone()),
             attachments: Arc::new(attachments.clone()),
