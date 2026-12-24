@@ -189,3 +189,24 @@ async fn an_owner_who_was_signed_out_meanwhile_changes_nothing() {
     assert!(is_signed_out, "{said:?}");
     assert!(side.imports().names_shown(state).await.unwrap());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_of_a_copy_cancelled_just_before_does_not_say_that_it_runs() {
+    let one = Owned::open().await;
+    let (side, state) = (&one.side, &one.side.state);
+    side.begin_agreed().await;
+    let mut held = side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let cancelled = async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        sqlx::query("UPDATE discord_imports SET state = 'cancelled'")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let (said, ()) = tokio::join!(side.imports().start(state, None), cancelled);
+    let Err(Refusal::Conflict(why)) = said else {
+        panic!("{said:?}");
+    };
+    assert_eq!(why, "there is no copy going on");
+}

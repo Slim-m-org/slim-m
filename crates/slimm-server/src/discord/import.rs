@@ -328,6 +328,8 @@ impl Imports {
                     .store
                     .prepare_discord_import(turn, import.id, (&text, looks_again));
             if !prepared.await? {
+                // Cancelled a moment ago, or begun by another start.
+                self.open_import(state).await?;
                 return Err(RUNNING);
             }
         }
