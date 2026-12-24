@@ -119,24 +119,13 @@ class MediaLabelChip extends StatelessWidget {
   /// Defaults to the accent, which is how a live mic or share reads.
   final Color? iconColor;
 
-  /// The chip's height at this text size, for whatever sits above it.
-  static double heightFor(BuildContext context) {
-    const style = AppText.caption;
-    final line =
-        MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-        (style.height ?? 1.2);
-    return line + _verticalPadding * 2;
-  }
-
-  static const double _verticalPadding = 2;
-
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s8,
-        vertical: _verticalPadding,
+        vertical: 2,
       ),
       decoration: BoxDecoration(
         color: tokens.surfaceBase.withValues(alpha: 0.72),

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A very long name on a share is cut so "'s screen" stays, and its caption never runs under the pen bar.
+/// A very long name on a share is cut so "'s screen" stays, and the caption stays out of the pen bar's way.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,29 +70,68 @@ Future<void> _pump(
 void main() {
   setUpAll(loadRealFonts);
 
-  for (final (width, scale) in [(390.0, 1.0), (390.0, 2.0), (1280.0, 2.0)]) {
-    testWidgets('the caption clears the pen bar at $width, text $scale', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        ScreenShareStage(
-          sharerName: _name,
-          annotateSharerId: 'u-long',
-          child: const ColoredBox(color: Color(0xFF20252B)),
-        ),
-        size: Size(width, 700),
-        scale: scale,
-      );
-      final chip = tester.getRect(find.bySubtype<MediaLabelChip>());
-      final pen = tester.getRect(
-        find.bySemanticsLabel("Draw on $_name's screen"),
-      );
-      expect(chip.overlaps(pen), isFalse);
-      expect(pen.bottom, lessThanOrEqualTo(chip.top));
-      expect(chip.right, lessThanOrEqualTo(width));
-      expect(tester.takeException(), isNull);
-    });
+  for (final (name, screen, tile) in [
+    // The tile sizes the app really gives a share on these screens.
+    ('390x844', const Size(390, 844), const Size(358, 201)),
+    ('844x390', const Size(844, 390), const Size(231, 130)),
+    ('1280x800', const Size(1280, 800), const Size(900, 560)),
+  ]) {
+    for (final scale in [1.0, 2.0]) {
+      for (final sharer in ['Ada', _name]) {
+        testWidgets('the pen bar keeps the lower edge: $name, text $scale, '
+            '${sharer.length} letters', (tester) async {
+          await _pump(
+            tester,
+            Center(
+              child: SizedBox.fromSize(
+                size: tile,
+                child: ScreenShareStage(
+                  sharerName: sharer,
+                  annotateSharerId: 'u-long',
+                  stripQuality: (_) => const SizedBox(width: 90, height: 36),
+                  onExpand: () {},
+                  child: const ColoredBox(color: Color(0xFF20252B)),
+                ),
+              ),
+            ),
+            size: screen,
+            scale: scale,
+          );
+          final stage = tester.getRect(find.bySubtype<ScreenShareStage>());
+          final pen = find.bySemanticsLabel("Draw on $sharer's screen");
+          final chip = find.bySubtype<MediaLabelChip>();
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.addPointer(location: Offset.zero);
+          addTearDown(mouse.removePointer);
+
+          for (final at in [Offset.zero, stage.center]) {
+            await mouse.moveTo(at);
+            await tester.pump(const Duration(milliseconds: 400));
+            final bar = tester.getRect(pen);
+            expect(bar.top, greaterThan(stage.center.dy));
+            expect(stage.bottom - bar.bottom, lessThan(16));
+            final caption = tester.getRect(chip);
+            expect(caption.overlaps(bar), isFalse);
+            expect(caption.right, lessThanOrEqualTo(stage.right));
+            final full = find.byTooltip('Full screen');
+            expect(full, at == Offset.zero ? findsNothing : findsOneWidget);
+            if (at != Offset.zero) {
+              expect(caption.overlaps(tester.getRect(full)), isFalse);
+              expect(
+                caption.overlaps(
+                  tester.getRect(find.byTooltip('Stream options')),
+                ),
+                isFalse,
+              );
+            }
+          }
+          expect(tester.takeException(), isNull);
+          await tester.pump(const Duration(seconds: 6));
+        });
+      }
+    }
   }
 
   for (final suffix in ["'s screen", "'s camera", "'s stream"]) {

@@ -3,16 +3,19 @@
 /// upright and turned and on a desktop window, at text scale 1 and 2. PNGs are written only under SLIMM_UI_SNAPSHOTS=1.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/screen_annotation_feed.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_overlay.dart';
 import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_control_pill.dart';
 import 'package:slimm_app/src/providers/phone_landscape.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
@@ -98,10 +101,24 @@ ProviderContainer _container({required bool allowed}) => ProviderContainer(
   ],
 );
 
+/// The tile the app gives a share on a screen this size.
+Size _tile(String size) => switch (size) {
+  'phone' => const Size(358, 201),
+  'turned' => const Size(231, 130),
+  'narrow' => const Size(480, 270),
+  _ => const Size(1000, 620),
+};
+
+Widget _control(String label) => StreamControlPill(
+  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+  child: Text(label),
+);
+
 void main() {
   setUpAll(loadRealFonts);
 
   for (final (size, extent, inset) in [
+    ('narrow', const Size(768, 1024), FakeViewPadding.zero),
     ('desktop', const Size(1280, 800), FakeViewPadding.zero),
     ('phone', const Size(390, 844), const FakeViewPadding(top: 47, bottom: 34)),
     (
@@ -111,7 +128,7 @@ void main() {
     ),
   ]) {
     for (final scale in [1.0, 2.0]) {
-      for (final view in ['stage', 'full']) {
+      for (final view in ['stage', 'drawing', 'full']) {
         final name = 'long-name-$view-$size-x${scale.toInt()}';
         testWidgets(name, (tester) async {
           tester.view.physicalSize = extent;
@@ -129,15 +146,20 @@ void main() {
               theme: snapshotThemeData(theme),
               builder: (_, child) =>
                   RepaintBoundary(key: snapshotBoundary, child: child),
-              home: view == 'stage'
-                  ? const Scaffold(
-                      body: SafeArea(
-                        child: Padding(
-                          padding: EdgeInsets.all(12),
+              home: view != 'full'
+                  ? Scaffold(
+                      body: Center(
+                        child: SizedBox.fromSize(
+                          size: _tile(size),
                           child: ScreenShareStage(
                             sharerName: _long,
                             annotateSharerId: 'u-ada',
-                            child: ColoredBox(color: Color(0xFF6B7280)),
+                            onExpand: () {},
+                            stripVolume: _tile(size).width < 400
+                                ? null
+                                : (_) => _control('100%'),
+                            stripQuality: (_) => _control('720p 27'),
+                            child: const ColoredBox(color: Color(0xFFF2F2F2)),
                           ),
                         ),
                       ),
@@ -162,6 +184,17 @@ void main() {
 
           await tester.pumpWidget(build('dark'));
           await settle();
+          if (view == 'drawing') {
+            final mouse = await tester.createGesture(
+              kind: PointerDeviceKind.mouse,
+            );
+            await mouse.addPointer(location: Offset.zero);
+            addTearDown(mouse.removePointer);
+            await mouse.moveTo(tester.getCenter(find.byIcon(AppIcons.pen)));
+            await mouse.down(tester.getCenter(find.byIcon(AppIcons.pen)));
+            await mouse.up();
+            await settle();
+          }
           if (view == 'full') {
             await tester.tap(find.text('open'));
             await settle();
