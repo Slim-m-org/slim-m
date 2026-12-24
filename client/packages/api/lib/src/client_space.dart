@@ -161,6 +161,16 @@ extension SlimmApiSpace on SlimmApi {
     return (json as Map<String, dynamic>)['messages'] as int;
   }
 
+  /// Most custom emoji the Space may hold, 0 for no limit. Requires MANAGE_SERVER.
+  Future<int> spaceEmojiLimit() async {
+    final json = await send('GET', '/space/emoji-limit');
+    return (json as Map<String, dynamic>)['limit'] as int;
+  }
+
+  /// Sets the limit, 0 to clear it. It refuses new emoji and removes none.
+  Future<void> setSpaceEmojiLimit(int limit) =>
+      send('PATCH', '/space/emoji-limit', body: {'limit': limit});
+
   Future<int> spaceCanvasObjectCap() async {
     final json = await send('GET', '/space/canvas-cap');
     return (json as Map<String, dynamic>)['object_cap'] as int;

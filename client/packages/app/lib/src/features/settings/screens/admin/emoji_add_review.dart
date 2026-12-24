@@ -43,7 +43,7 @@ const _imageRefusals = {
 };
 
 /// The row problem for a reason the server gave for refusing one image, or
-/// null for a reason about the whole batch, such as the emoji limit.
+/// null for a reason about the whole batch, such as a full disk.
 String? problemForRefusal(String code) =>
     _nameRefusals[code] ?? _imageRefusals[code];
 

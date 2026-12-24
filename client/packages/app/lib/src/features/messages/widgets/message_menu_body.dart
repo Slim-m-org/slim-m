@@ -149,6 +149,13 @@ class MessageMenuBody extends ConsumerWidget {
           leading: AppIcons.pin,
           onTap: () => _run(_a.onTogglePin),
         ),
+      if (_a.canClosePoll)
+        if (_a.onClosePoll case final VoidCallback closePoll)
+          AppMenuItem(
+            label: 'Close poll',
+            leading: AppIcons.closePoll,
+            onTap: () => _run(closePoll),
+          ),
       if (_a.canDelete)
         if (_a.onStartSelecting case final VoidCallback start)
           AppMenuItem(

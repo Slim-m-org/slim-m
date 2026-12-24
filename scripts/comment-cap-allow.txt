@@ -189,9 +189,7 @@ crates/slimm-server/tests/it_canvas/canvas_index.rs 2
 crates/slimm-server/tests/it_canvas/canvas_spike.rs 1
 crates/slimm-server/tests/it_infra/cors.rs 2
 crates/slimm-server/tests/it_chat/emoji_import/importing.rs 1
-crates/slimm-server/tests/it_chat/emoji_import/limits.rs 2
 crates/slimm-server/tests/it_chat/emoji_import/refusals.rs 2
-crates/slimm-server/tests/it_chat/emoji_refusal.rs 1
 crates/slimm-server/tests/it_accounts/identity.rs 1
 crates/slimm-server/tests/it_accounts/invites.rs 3
 crates/slimm-server/tests/it_accounts/join_policy.rs 3

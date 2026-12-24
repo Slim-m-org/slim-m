@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name AS \"name!\" FROM custom_emoji\n               WHERE sha256 = ? AND id != ? AND bot_id IS NULL\n               ORDER BY created_at, rowid LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "name!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "88872b14b830dc659b46611bd6ec6ca1c2845af7cdd2362d5c7a202948ab9c5d"
+}

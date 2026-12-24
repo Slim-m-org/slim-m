@@ -335,6 +335,15 @@ void main() {
     });
   }
 
+  test('a poll somebody closed names its author and channel', () {
+    const detail = {'author_id': 'u1', 'channel_id': 'c1'};
+    expect(
+      describeAdminChange(_change('poll.close', detail: detail), _names),
+      'closed a poll by Ada in #general',
+    );
+    expect(describeAdminChange(_change('poll.close'), _names), 'closed a poll');
+  });
+
   test('a search text finds the actions whose sentence holds it', () {
     expect(auditActionsSaying('Discord'), [
       for (final action in auditActions)

@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use super::{AddError, MAX_IMAGE_BYTES, MAX_NAME_LEN, NameProblem};
 use crate::media::Media;
-use crate::store::{MAX_CUSTOM_EMOJI, Store};
+use crate::store::Store;
 
 /// What happened to one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,9 +45,7 @@ pub enum Outcome {
     NameTaken { name: String },
     /// Not imported, and why.
     Refused { reason: Refusal },
-    /// Not imported because the deployment is at [`MAX_CUSTOM_EMOJI`]. The
-    /// first such file was genuinely attempted; every later one was not,
-    /// since the cap cannot fall during an import.
+    /// Not imported because the Space is at its custom emoji limit.
     AtCapacity,
 }
 
@@ -148,10 +146,9 @@ impl fmt::Display for Outcome {
                 write!(f, "skipped, :{name}: already exists with a different image")
             }
             Outcome::Refused { reason } => write!(f, "refused, {reason}"),
-            Outcome::AtCapacity => write!(
-                f,
-                "not imported, this deployment already holds {MAX_CUSTOM_EMOJI} emoji"
-            ),
+            Outcome::AtCapacity => {
+                write!(f, "not imported, the Space is at its custom emoji limit")
+            }
         }
     }
 }
@@ -198,7 +195,6 @@ impl fmt::Display for Refusal {
 /// where it stopped.
 pub async fn import_directory(store: &Store, media: &Media, dir: &Path) -> anyhow::Result<Report> {
     let mut files = Vec::new();
-    let mut at_capacity = false;
 
     for path in sorted_entries(dir)? {
         let file = path
@@ -206,12 +202,7 @@ pub async fn import_directory(store: &Store, media: &Media, dir: &Path) -> anyho
             .unwrap_or(path.as_os_str())
             .to_string_lossy()
             .into_owned();
-        let outcome = if at_capacity {
-            Outcome::AtCapacity
-        } else {
-            import_one(store, media, &path).await?
-        };
-        at_capacity = at_capacity || outcome == Outcome::AtCapacity;
+        let outcome = import_one(store, media, &path).await?;
         files.push(FileReport { file, outcome });
     }
 
@@ -279,7 +270,8 @@ async fn import_one(store: &Store, media: &Media, path: &Path) -> anyhow::Result
 
     match super::add_emoji(store, media, &name, bytes, None).await {
         Ok(_) => Ok(Outcome::Imported { name }),
-        Err(AddError::Full) => Ok(Outcome::AtCapacity),
+        Err(AddError::SpaceFull) => Ok(Outcome::AtCapacity),
+        Err(AddError::Full) => Err(anyhow::anyhow!("only a bot's own emoji have that limit")),
         Err(AddError::NameTaken) => Ok(Outcome::NameTaken { name }),
         Err(AddError::UnusableName) => Ok(refused(Refusal::UnusableName)),
         Err(AddError::BuiltinName) => Ok(refused(Refusal::BuiltinName)),

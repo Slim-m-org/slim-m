@@ -203,7 +203,7 @@ Bots read `avatar` for the webhook's own picture only: for one from outside it i
   The number of one (`<:blob:id>`) works for its bot alone, and nobody else starts a reaction or stamps a screen with it, over either API. On a message that has such a reaction everybody may join in.
   Text is not checked: a person or another bot that writes the whole made-up name shows the picture, which does no harm.
   The list of emoji (`GET /emoji`) marks them with `bot`, for the app to draw them and to offer them to nobody; apps released before that show them in the picker.
-  One bot keeps 300 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
+  One bot keeps 300 and all bots 1000 together; the Space's own emoji have no limit unless an admin sets one. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
 - Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
 - A poll has two to ten answers and one or several votes for each person, as on Discord. More than ten answers are refused at their field rather than cut down, because people would then answer another question than the bot asked.
   Votes stay secret: a bot is told totals and its own vote, also of the poll it made, and the list of voters is refused.

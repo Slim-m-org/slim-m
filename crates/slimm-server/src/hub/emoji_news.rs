@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Telling of bots' emoji now and then. A bot puts up hundreds one by one when it first starts,
-//! and everybody who hears of one loads the whole list.
+//! Telling of emoji changes now and then. A bot puts up hundreds one by one when it first starts,
+//! an admin deletes as many, and everybody who hears of one loads the whole list.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -19,9 +19,16 @@ struct Told {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct EmojiNews(Arc<Mutex<Told>>);
+struct Pace(Arc<Mutex<Told>>);
 
-impl EmojiNews {
+/// The Space's own emoji and the bots' are paced apart, so one never delays the other.
+#[derive(Clone, Default)]
+pub(super) struct EmojiNews {
+    space: Pace,
+    bots: Pace,
+}
+
+impl Pace {
     /// When to tell of a change made now; `None` when that will be done anyway.
     fn when(&self, now: Instant) -> Option<Instant> {
         let mut told = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -42,21 +49,26 @@ impl EmojiNews {
 
 impl Hub {
     /// The first change is told of at once, and those of the next seconds together after them.
-    pub fn bot_emoji_changed(&self) {
+    pub fn emoji_changed(&self, in_space: bool) {
+        let pace = if in_space {
+            &self.emoji_news.space
+        } else {
+            &self.emoji_news.bots
+        };
         let now = Instant::now();
-        let Some(at) = self.emoji_news.when(now) else {
+        let Some(at) = pace.when(now) else {
             return;
         };
         if at == now {
-            self.publish(Event::EmojiChanged { in_space: false });
+            self.publish(Event::EmojiChanged { in_space });
             return;
         }
-        let hub = self.clone();
+        let (hub, pace) = (self.clone(), pace.clone());
         tokio::spawn(async move {
             tokio::time::sleep_until(at).await;
             // First, so that a change stored after this is told of again.
-            hub.emoji_news.is_due();
-            hub.publish(Event::EmojiChanged { in_space: false });
+            pace.is_due();
+            hub.publish(Event::EmojiChanged { in_space });
         });
     }
 }
@@ -67,7 +79,7 @@ mod tests {
 
     #[test]
     fn many_changes_are_told_of_twice_in_a_pause() {
-        let (news, start) = (EmojiNews::default(), Instant::now());
+        let (news, start) = (Pace::default(), Instant::now());
         let after = |seconds| start + Duration::from_secs(seconds);
         assert_eq!(news.when(start), Some(start));
         assert_eq!(news.when(after(2)), Some(after(10)));

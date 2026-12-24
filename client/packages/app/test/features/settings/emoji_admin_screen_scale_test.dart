@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// A deployment with a couple of emoji packs pushes this screen well past
-/// what a plain, eagerly-built list can afford: `MAX_CUSTOM_EMOJI` allows up
-/// to 500. This pins the fix at that scale rather than asserting a flag -
+/// what a plain, eagerly-built list can afford: there is no limit to how many
+/// a Space holds. This pins the fix at that scale rather than asserting a flag -
 /// the same `itemBuilder`-count technique `sheet_item_list_test.dart` uses,
 /// through the one proxy available from outside the screen's private row
 /// widget: one delete icon exists per row actually realized.
@@ -40,8 +40,8 @@ const _png = <int>[
   0x42, 0x60, 0x82,
 ];
 
-/// Two packs' worth, the size the report named.
-const _emojiCount = 400;
+/// Far past the 500 a Space once stopped at.
+const _emojiCount = 5000;
 
 List<Map<String, dynamic>> _bigCatalog() => [
   for (var i = 0; i < _emojiCount; i++)
@@ -73,52 +73,51 @@ http.Client _server() => MockClient((request) async {
 });
 
 void main() {
-  testWidgets(
-    'a catalog past MAX_CUSTOM_EMOJI realizes only the rows on screen',
-    (tester) async {
-      final container = ProviderContainer(
-        overrides: [
-          keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-          sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
-          apiProvider.overrideWith((ref) {
-            final api = SlimmApi(
-              baseUrl: Uri.parse('http://localhost:8080'),
-              session: ref.watch(sessionProvider),
-              httpClient: _server(),
-            );
-            ref.onDispose(api.close);
-            return api;
-          }),
-        ],
-      );
-      addTearDown(container.dispose);
+  testWidgets('a catalog of thousands realizes only the rows on screen', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
+        apiProvider.overrideWith((ref) {
+          final api = SlimmApi(
+            baseUrl: Uri.parse('http://localhost:8080'),
+            session: ref.watch(sessionProvider),
+            httpClient: _server(),
+          );
+          ref.onDispose(api.close);
+          return api;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildTheme(Brightness.light, AppTokens.light),
-            home: const EmojiScreen(),
-          ),
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const EmojiScreen(),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final realized = find.byIcon(AppIcons.delete).evaluate().length;
-      expect(
-        realized,
-        lessThan(50),
-        reason:
-            'a bounded lazy list must only realize the handful of rows '
-            'actually visible, not the whole $_emojiCount-emoji catalog',
-      );
-      expect(
-        realized,
-        greaterThan(0),
-        reason: 'the catalog must still render something',
-      );
-    },
-  );
+    final realized = find.byIcon(AppIcons.delete).evaluate().length;
+    expect(
+      realized,
+      lessThan(50),
+      reason:
+          'a bounded lazy list must only realize the handful of rows '
+          'actually visible, not the whole $_emojiCount-emoji catalog',
+    );
+    expect(
+      realized,
+      greaterThan(0),
+      reason: 'the catalog must still render something',
+    );
+  });
 
   testWidgets('the create button keeps the content gutter from the edge', (
     tester,

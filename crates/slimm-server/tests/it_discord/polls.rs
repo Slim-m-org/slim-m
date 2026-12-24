@@ -204,29 +204,17 @@ async fn a_bot_hears_of_no_vote_and_is_not_told_who_voted() {
 }
 
 #[tokio::test]
-async fn only_the_author_ends_a_poll_and_a_hidden_one_is_unknown() {
+async fn only_its_own_bot_expires_a_poll_and_a_hidden_one_is_unknown() {
     let world = World::start("poll-author").await;
     let sent = world.say(json!({"poll": lunch()})).await;
-    let (other, _) = make_bot(&world.app, "other", 1 << 1).await;
+    // Discord ends nobody else's, however much the bot may manage.
+    let (other, _) = make_bot(&world.app, "other", PLAIN | (1 << 3)).await;
     let path = at(&world, &sent, "expire");
     let refused = world.call_as(&other, "POST", &path, Value::Null).await;
     assert_eq!(
         (refused.status.as_u16(), &refused.body["code"]),
         (403, &json!(50005))
     );
-    let (shown, id) = native(&world).await;
-    assert_eq!(shown["poll"]["closed"], false);
-    let (status, _) = world
-        .app
-        .call(
-            "POST",
-            &format!("/messages/{id}/polls/end"),
-            &world.app.admin.token,
-            None,
-        )
-        .await;
-    assert_eq!(status.as_u16(), 403, "not even an administrator");
-
     let plain = world.say(json!({"content": "no poll"})).await;
     for (method, rest) in [("POST", "expire"), ("GET", "answers/1")] {
         let path = at(&world, &plain, rest);

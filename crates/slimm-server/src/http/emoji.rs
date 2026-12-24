@@ -34,9 +34,9 @@ use super::extract::enforce;
 use super::extract::require_manage_server;
 use super::extract::{ASSET, AUTHED_READ, AuthedLimited, Bytes, Json, Query, UPLOAD, WRITE};
 use super::manager_limited::ManagerLimited;
+use super::storage_room::{Incoming, reserve_room};
 use crate::emoji::bulk::{self, BulkAddError};
 use crate::emoji::{self, AddError};
-use crate::hub::Event;
 use crate::ids::EmojiId;
 use crate::media;
 use crate::ratelimit::Class;
@@ -146,7 +146,7 @@ async fn upload(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<(StatusCode, Json<CustomEmojiDto>), ApiError> {
-    super::storage_room::room_for(&state, body.len() as i64).await?;
+    let _room = reserve_room(&state, Incoming::unwritten(body.len() as i64), None).await?;
     let created = emoji::add_emoji(
         &state.store,
         &state.media,
@@ -156,14 +156,11 @@ async fn upload(
     )
     .await
     .map_err(refusal)?;
-    state.hub.publish(Event::EmojiChanged { in_space: true });
+    state.hub.emoji_changed(true);
     let same_image_as = state
         .store
-        .list_custom_emoji()
-        .await?
-        .into_iter()
-        .find(|e| e.sha256 == created.sha256 && e.id != created.id && e.bot.is_none())
-        .map(|e| e.name);
+        .other_emoji_with_image(&created.sha256, &created.id)
+        .await?;
 
     Ok((
         StatusCode::CREATED,
@@ -179,11 +176,9 @@ async fn upload(
 /// per-image charge made a large pack unimportable.
 ///
 /// Validated and written as a whole: an unusable image or a name collision
-/// anywhere in the batch refuses the entire request, so a caller can reason
-/// about it as one act rather than a sequence that might stop partway. A
-/// batch too large for one call, or too large to accept in this deployment's
-/// remaining storage, refuses the same way - never truncated to what would
-/// have fit.
+/// anywhere in the batch refuses the entire request, as does a batch too large
+/// for one call or for the remaining storage. The Space's emoji limit is the one
+/// exception: what fits is added in order and the answer lists only those.
 async fn bulk_upload(
     ManagerLimited(ctx): ManagerLimited<UPLOAD>,
     State(state): State<AppState>,
@@ -211,12 +206,12 @@ async fn bulk_upload(
         return Err(ApiError::BadRequest("too much image data in one request"));
     }
 
-    super::storage_room::room_for(&state, total_bytes as i64).await?;
+    let _room = reserve_room(&state, Incoming::unwritten(total_bytes as i64), None).await?;
 
     let created = bulk::add_emoji_bulk(&state.store, &state.media, items, Some(ctx.user_id))
         .await
         .map_err(|err| bulk_refusal(err, &names))?;
-    state.hub.publish(Event::EmojiChanged { in_space: true });
+    state.hub.emoji_changed(true);
 
     Ok((
         StatusCode::CREATED,
@@ -269,13 +264,13 @@ fn refusal_code(err: &AddError) -> &'static str {
         AddError::TooManyPixels => "too_many_pixels",
         AddError::NameTaken => "name_taken",
         AddError::BuiltinName => "builtin_name",
-        AddError::Full => "full",
+        AddError::Full | AddError::SpaceFull => "full",
         AddError::Storage(_) => "storage",
     }
 }
 
 /// The status and sentence each refusal deserves, or `None` for a failure of this server's own.
-/// Everything up to [`AddError::Full`] is something about this request.
+/// Everything but [`AddError::Storage`] is something about this request.
 fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
     let (status, message) = match err {
         AddError::UnusableName => (
@@ -297,9 +292,10 @@ fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
             StatusCode::CONFLICT,
             "that name is a standard emoji's shortcode, pick another",
         ),
-        AddError::Full => (
+        AddError::Full => (StatusCode::CONFLICT, "the bot is at its emoji limit"),
+        AddError::SpaceFull => (
             StatusCode::CONFLICT,
-            "this deployment is at its emoji limit",
+            "this Space is at its custom emoji limit",
         ),
         AddError::Storage(err) => {
             tracing::error!(error = %err, "failed to store an emoji");
@@ -333,7 +329,7 @@ async fn remove(
 
     let id = parse_id(&emoji_id)?;
     if let Some(in_space) = state.store.delete_custom_emoji(id).await? {
-        state.hub.publish(Event::EmojiChanged { in_space });
+        state.hub.emoji_changed(in_space);
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -348,7 +344,7 @@ async fn rename(
     let renamed = emoji::rename_emoji(&state.store, parse_id(&emoji_id)?, &req.name).await;
     let emoji = renamed.map_err(refusal)?;
     let emoji = emoji.ok_or(ApiError::NotFound("emoji not found"))?;
-    state.hub.publish(Event::EmojiChanged { in_space: true });
+    state.hub.emoji_changed(true);
     Ok(Json(emoji.into()))
 }
 

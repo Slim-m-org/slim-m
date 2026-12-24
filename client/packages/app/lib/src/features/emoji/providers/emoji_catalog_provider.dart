@@ -161,6 +161,28 @@ var emojiImageTombstoneCooldown = const Duration(seconds: 10);
 @visibleForTesting
 var emojiImageRetryDelay = const Duration(milliseconds: 250);
 
+/// How long a cell must stay on screen before its picture is asked for, so a fast scroll asks
+/// for nothing it has already passed. A `var` so a test can shrink it.
+@visibleForTesting
+var emojiImageSettleDelay = const Duration(milliseconds: 100);
+
+/// One rate limit holds back every picture still to be fetched, not only the one refused.
+class _Pause {
+  Future<void>? _over;
+
+  Future<void> over() async {
+    while (_over != null) {
+      await _over;
+    }
+  }
+
+  void hold(Duration wait) {
+    _over ??= Future<void>.delayed(wait).then((_) => _over = null);
+  }
+}
+
+final _emojiImagePauseProvider = Provider<_Pause>((ref) => _Pause());
+
 /// The most recently used emoji images whose bytes stay in memory unwatched.
 final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
   (ref) => KeepAliveCache(96),
@@ -171,9 +193,12 @@ final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
 /// A fetched image is held after its last cell goes away, but only the most
 /// recent [_recentEmojiImagesProvider] of them: the same emoji recurs down a
 /// transcript, so evicting it at once would refetch it on the way back, while
-/// a catalog of 500 images at up to 1 MiB each (`MAX_CUSTOM_EMOJI`,
-/// `MAX_IMAGE_BYTES`) must not sit in memory for the whole session. An
-/// evicted image comes back from [emojiImageCacheProvider], not the network.
+/// a catalog of any size, at up to 1 MiB an image, must not sit in memory for
+/// the whole session. An evicted image comes back from
+/// [emojiImageCacheProvider], not the network.
+///
+/// A fetch whose last watcher went away while it waited its turn is dropped, so
+/// scrolling past thousands does not leave the cells on screen behind them.
 ///
 /// [emojiImageCacheProvider] is checked first, so a repeat visit - including
 /// one on a later app launch, where this provider itself starts cold - can
@@ -186,10 +211,8 @@ final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
 /// the network, so no more than [emojiImageFetchConcurrencyCap] of these are
 /// ever outstanding at once no matter how many cells mount together - the
 /// picker grid does that on first paint, and the emoji settings screen used
-/// to before #942 made its own list lazy. The semaphore is acquired again for
-/// each retry attempt below rather than held across the backoff delay, so a
-/// rate-limited fetch backing off does not itself occupy a slot another
-/// cell's first attempt could use.
+/// to before #942 made its own list lazy. A rate limit holds the whole queue
+/// back ([_Pause]), since every cell behind the refused one would be refused too.
 ///
 /// The retry-with-backoff loop is the fallback, not the primary defence: with
 /// the concurrency capped, a burst should rarely reach the limiter at all,
@@ -213,20 +236,35 @@ final customEmojiImageProvider = FutureProvider.autoDispose
       }
     });
 
+/// A queued fetch nobody watches any more.
+class _Unwanted implements Exception {
+  const _Unwanted();
+}
+
 Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
+  // Only a lost watcher sets this: a plain read of the future never does.
+  var unwatched = false;
+  ref.onCancel(() => unwatched = true);
+  ref.onResume(() => unwatched = false);
   final cache = ref.watch(emojiImageCacheProvider);
   // Scoped by server so one deployment's bytes can never answer another's emoji id.
   final cacheKey = serverScopedKey(ref.watch(serverUrlProvider), emojiId);
   final cached = await cache.read(cacheKey);
   if (cached != null) return cached;
+  if (emojiImageSettleDelay > Duration.zero) {
+    await Future<void>.delayed(emojiImageSettleDelay);
+    if (unwatched) throw const _Unwanted();
+  }
 
   final api = ref.watch(apiProvider);
+  final pause = ref.read(_emojiImagePauseProvider);
   var delay = emojiImageRetryDelay;
   for (var attempt = 0; ; attempt++) {
     await _emojiImageFetchLimiter.acquire();
     Uint8List? bytes;
-    Duration? retryAfter;
     try {
+      await pause.over();
+      if (unwatched) throw const _Unwanted();
       bytes = (await api.fetchCustomEmojiImage(emojiId)).bytes;
     } on ApiException catch (e) {
       // Only a rate limit is retried in place; any other failure goes straight to the cooldown.
@@ -234,7 +272,7 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
         if (_isTransient(e)) _healAfterCooldown(ref);
         rethrow;
       }
-      retryAfter = e.retryAfter;
+      pause.hold(e.retryAfter ?? delay);
     } finally {
       _emojiImageFetchLimiter.release();
     }
@@ -242,7 +280,6 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
       await cache.write(cacheKey, bytes);
       return bytes;
     }
-    await Future<void>.delayed(retryAfter ?? delay);
     delay *= 2;
   }
 }

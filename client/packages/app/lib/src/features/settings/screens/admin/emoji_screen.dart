@@ -33,7 +33,9 @@ import '../../widgets/settings_catalog_card.dart';
 import '../../widgets/settings_entity_row.dart';
 import '../../widgets/settings_section_header.dart';
 import 'emoji_create.dart';
+import '../../providers/emoji_limit.dart';
 import 'emoji_intake.dart';
+import 'emoji_limit_section.dart';
 
 /// Marks the sizing box around the emoji list, so a test can measure it
 /// directly rather than inferring the fix from a screenshot - the same
@@ -88,16 +90,20 @@ class _EmojiPaneState extends ConsumerState<EmojiPane> {
   @override
   Widget build(BuildContext context) {
     final emoji = ref.watch(customEmojiProvider);
+    final limit = ref.watch(customEmojiLimitProvider).valueOrNull ?? 0;
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
     return AppDropZone(
-      enabled: !ref.watch(emojiAddOpenProvider),
+      enabled:
+          !ref.watch(emojiAddOpenProvider) &&
+          !ref.watch(customEmojiFullProvider),
       label: 'Drop to add emoji',
       icon: AppIcons.image,
       onDrop: (files, _) => unawaited(_dropped(files)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const EmojiLimitSection(),
           AppAsyncView<List<api.CustomEmoji>>(
             value: AppAsyncState(
               data: emoji.hasValue ? ref.watch(spaceEmojiProvider) : null,
@@ -125,9 +131,11 @@ class _EmojiPaneState extends ConsumerState<EmojiPane> {
               ];
               return SettingsCatalogCard(
                 title: _title,
-                count: shown.length == list.length
-                    ? '${list.length}'
-                    : '${shown.length} of ${list.length}',
+                count: shown.length != list.length
+                    ? '${shown.length} of ${list.length}'
+                    : limit > 0
+                    ? '${list.length} of $limit'
+                    : '${list.length}',
                 above: [
                   SettingsCardBlock(
                     children: [

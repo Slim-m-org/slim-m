@@ -8,14 +8,11 @@
 //! its uniqueness are the only things this table adds.
 
 use super::bot_emoji::is_native_name;
+use super::emoji_limit::room_left;
 use super::reaction_moves::{is_being_left, order_rename};
 use super::{BotEmoji, Store, now_ms};
 use crate::ids::{EmojiId, UserId};
-use crate::media::to_hex;
-
-/// Most emoji one deployment may hold, beside those of bots. Every client lists all of them to
-/// render `:shortcode:` at all, so this bounds a response nothing paginates.
-pub const MAX_CUSTOM_EMOJI: i64 = 500;
+use crate::media::{from_hex, to_hex};
 
 /// One custom emoji as a client needs it: the name it is typed by and the id
 /// its image is fetched at.
@@ -39,15 +36,47 @@ pub struct CustomEmoji {
 pub enum CreateEmojiError {
     /// Another emoji already answers to this name.
     NameTaken,
-    /// The deployment is at [`MAX_CUSTOM_EMOJI`].
+    /// The bot's own emoji are at their limit.
     Full,
+    /// The Space is at the limit its admin set.
+    SpaceFull,
+}
+
+/// A row of the two reads below, before it is a [`CustomEmoji`].
+struct EmojiRow {
+    id: EmojiId,
+    name: String,
+    sha256: Vec<u8>,
+    uploader_id: Option<UserId>,
+    created_at: i64,
+    animated: bool,
+    bot_id: Option<UserId>,
+    bot_name: Option<String>,
+}
+
+impl From<EmojiRow> for CustomEmoji {
+    fn from(row: EmojiRow) -> Self {
+        Self {
+            id: row.id.to_string(),
+            name: row.name,
+            sha256: to_hex(&row.sha256),
+            uploader_id: row.uploader_id.map(|id| id.to_string()),
+            created_at: row.created_at,
+            animated: row.animated,
+            bot: row
+                .bot_id
+                .zip(row.bot_name)
+                .map(|(bot_id, name)| BotEmoji { bot_id, name }),
+        }
+    }
 }
 
 impl Store {
-    /// Every custom emoji, oldest first. Unpaginated on purpose: a client
-    /// needs the whole set to render any message, and the set is capped.
+    /// Every custom emoji, oldest first. Unpaginated on purpose: a client needs the whole set to
+    /// render any message.
     pub async fn list_custom_emoji(&self) -> anyhow::Result<Vec<CustomEmoji>> {
-        let rows = sqlx::query!(
+        let rows = sqlx::query_as!(
+            EmojiRow,
             r#"SELECT e.id AS "id!: EmojiId", e.name AS "name!",
                       e.sha256 AS "sha256!", e.uploader_id AS "uploader_id?: UserId",
                       e.created_at AS "created_at!",
@@ -58,52 +87,70 @@ impl Store {
         )
         .fetch_all(&self.pool)
         .await?;
+        Ok(rows.into_iter().map(CustomEmoji::from).collect())
+    }
 
-        Ok(rows
-            .into_iter()
-            .map(|row| CustomEmoji {
-                id: row.id.to_string(),
-                name: row.name,
-                sha256: to_hex(&row.sha256),
-                uploader_id: row.uploader_id.map(|id| id.to_string()),
-                created_at: row.created_at,
-                animated: row.animated,
-                bot: row
-                    .bot_id
-                    .zip(row.bot_name)
-                    .map(|(bot_id, name)| BotEmoji { bot_id, name }),
-            })
-            .collect())
+    async fn one_custom_emoji(&self, id: EmojiId) -> anyhow::Result<Option<CustomEmoji>> {
+        let row = sqlx::query_as!(
+            EmojiRow,
+            r#"SELECT e.id AS "id!: EmojiId", e.name AS "name!",
+                      e.sha256 AS "sha256!", e.uploader_id AS "uploader_id?: UserId",
+                      e.created_at AS "created_at!",
+                      a.content_type = 'image/gif' AS "animated!: bool",
+                      e.bot_id AS "bot_id?: UserId", e.bot_name
+               FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256
+               WHERE e.id = ?"#,
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(CustomEmoji::from))
+    }
+
+    /// The name of the Space's oldest other emoji with exactly these bytes.
+    pub async fn other_emoji_with_image(
+        &self,
+        sha256_hex: &str,
+        than: &str,
+    ) -> anyhow::Result<Option<String>> {
+        let (Some(sha256), Ok(than)) = (from_hex(sha256_hex), than.parse().map(EmojiId)) else {
+            return Ok(None);
+        };
+        let name = sqlx::query_scalar!(
+            r#"SELECT name AS "name!" FROM custom_emoji
+               WHERE sha256 = ? AND id != ? AND bot_id IS NULL
+               ORDER BY created_at, rowid LIMIT 1"#,
+            sha256,
+            than
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(name)
     }
 
     /// Why creating an emoji named `name` would be refused right now, or
     /// `None` if it would be accepted.
     ///
     /// Asked before any bytes are written, so a refusal costs nothing and
-    /// leaves nothing behind. Advisory by construction: two callers can both
-    /// read a count below the cap and both go on to write, which is why
-    /// [`Store::create_custom_emoji`] asks again inside its own write
-    /// transaction and stays the only authority on the answer.
+    /// leaves nothing behind. Advisory by construction: two callers can both find
+    /// a name free, which is why [`Store::create_custom_emoji`] asks again inside
+    /// its own write transaction and stays the only authority on the answer.
     pub async fn custom_emoji_refusal(
         &self,
         name: &str,
     ) -> anyhow::Result<Option<CreateEmojiError>> {
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
-            .fetch_one(&self.pool)
-            .await?;
-        if count as i64 >= MAX_CUSTOM_EMOJI {
-            return Ok(Some(CreateEmojiError::Full));
+        let mut conn = self.pool.acquire().await?;
+        if is_taken(&mut conn, name).await? {
+            return Ok(Some(CreateEmojiError::NameTaken));
         }
-
-        let taken = is_taken(&mut *self.pool.acquire().await?, name).await?;
-        Ok(taken.then_some(CreateEmojiError::NameTaken))
+        let full = room_left(&mut conn).await? == Some(0);
+        Ok(full.then_some(CreateEmojiError::SpaceFull))
     }
 
     /// Records an emoji against already-written bytes.
     ///
-    /// Write-locked and counted inside the same transaction as the insert:
-    /// the cap is only a cap if two concurrent uploads cannot both read a
-    /// count below it and then both write.
+    /// Write-locked, so two concurrent uploads cannot both find a name free and
+    /// both write it.
     ///
     /// `uploader` is `None` for the bulk import, which runs from an operator's
     /// shell rather than an authenticated session, so there is no account to
@@ -118,15 +165,11 @@ impl Store {
     ) -> anyhow::Result<Result<CustomEmoji, CreateEmojiError>> {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
-            .fetch_one(&mut *tx)
-            .await?;
-        if count as i64 >= MAX_CUSTOM_EMOJI {
-            return Ok(Err(CreateEmojiError::Full));
-        }
-
         if is_taken(&mut tx, name).await? {
             return Ok(Err(CreateEmojiError::NameTaken));
+        }
+        if room_left(&mut tx).await? == Some(0) {
+            return Ok(Err(CreateEmojiError::SpaceFull));
         }
 
         sqlx::query!(
@@ -154,20 +197,13 @@ impl Store {
         }))
     }
 
-    /// Creates every emoji in `rows` as one transaction: either the whole
-    /// batch lands or none of it does.
+    /// Creates `rows` as one transaction, in order, as many as the Space's limit has room for.
+    /// The ones past it are left out; anything else that fails rolls the whole batch back.
     ///
-    /// Reuses [`Self::create_custom_emoji`]'s own cap-and-name check, but runs
-    /// it once against the whole batch rather than once per row: the cap is
-    /// checked against `rows.len()` all at once, and each name is checked
-    /// against both the existing table and the rows already inserted earlier
-    /// in this same transaction, so two rows in one batch that share a name
-    /// cannot both read a count below the cap and both go on to write, the
-    /// same race the single insert closes for one row at a time. A row that
-    /// fails either check rolls the whole transaction back (dropping it
-    /// uncommitted, same as the single path's own early return), naming which
-    /// index and why so the caller can report it the way [`refused`] already
-    /// reports a single refusal.
+    /// Reuses [`Self::create_custom_emoji`]'s own name check against both the existing
+    /// table and the rows already inserted earlier in this same transaction. A taken
+    /// name rolls the whole transaction back, naming which index and why so the caller
+    /// can report it the way [`refused`] already reports a single refusal.
     ///
     /// [`refused`]: crate::emoji::refused
     pub async fn create_custom_emoji_batch(
@@ -181,13 +217,10 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
 
-        let count = sqlx::query_scalar!("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
-            .fetch_one(&mut *tx)
-            .await?;
-        if count as i64 + rows.len() as i64 > MAX_CUSTOM_EMOJI {
-            return Ok(Err((0, CreateEmojiError::Full)));
+        let mut rows = rows;
+        if let Some(room) = room_left(&mut tx).await? {
+            rows.truncate(usize::try_from(room).unwrap_or(usize::MAX));
         }
-
         let mut animated = Vec::with_capacity(rows.len());
         for (index, (id, name, sha256)) in rows.iter().enumerate() {
             if is_taken(&mut tx, name).await? {
@@ -259,9 +292,7 @@ impl Store {
             let store = self.clone();
             tokio::spawn(async move { store.move_the_rest().await });
         }
-        let id = id.to_string();
-        let all = self.list_custom_emoji().await?;
-        Ok(Ok(all.into_iter().find(|emoji| emoji.id == id)))
+        Ok(Ok(self.one_custom_emoji(id).await?))
     }
 
     /// [`Store::finish_reaction_moves`] with nobody waiting for it. What fails is taken up again

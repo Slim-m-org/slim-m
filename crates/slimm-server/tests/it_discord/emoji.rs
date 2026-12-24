@@ -312,3 +312,22 @@ async fn a_picture_of_the_largest_size_fits() {
         assert!(made.status.is_success(), "{shelf} {}", made.body);
     }
 }
+
+/// Discord's own answer for a full server; the bot's application emoji are not the Space's.
+#[tokio::test]
+async fn a_full_space_is_discords_maximum_and_application_emoji_still_go_in() {
+    let world = World::with("emoji-full", MANAGES).await;
+    native_emoji(&world, "taken").await;
+    let token = &world.app.admin.token;
+    let limit = json!({"limit": 1});
+    world
+        .native(token, "PATCH", "/space/emoji-limit", limit)
+        .await;
+
+    let refused = world.call("POST", &shelf(&world), still("blob")).await;
+    assert_eq!(refused.status.as_u16(), 400, "{}", refused.body);
+    assert_eq!(refused.body["code"], 30_008);
+
+    let own = world.call("POST", &own_shelf(&world), still("own")).await;
+    assert_eq!(own.status.as_u16(), 201, "{}", own.body);
+}

@@ -23,10 +23,13 @@ import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_app/src/features/emoji/providers/emoji_catalog_provider.dart';
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   // The real plugin has no host here, and only the snapshot render path reaches it.
   setUp(() => SharedPreferences.setMockInitialValues(const {}));
+  // A picture cell's wait is a timer no widget test expects; its own test turns it on.
+  emojiImageSettleDelay = Duration.zero;
   await testMain();
 }

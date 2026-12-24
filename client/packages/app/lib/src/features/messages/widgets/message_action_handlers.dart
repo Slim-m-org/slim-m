@@ -25,6 +25,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_link.dart';
 import '../providers/message_actions.dart';
+import '../../../providers/providers.dart';
 import '../providers/message_api_actions.dart';
 import '../providers/message_editing.dart';
 import '../providers/message_extras.dart';
@@ -32,7 +33,6 @@ import '../providers/message_selection.dart';
 import '../../app_commands/providers/app_command_runs.dart';
 import '../../app_commands/widgets/app_command_menu.dart';
 import '../../channels/providers/pins_controller.dart';
-import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../channels/providers/threads.dart';
 import '../../../routing/breakpoints.dart';
@@ -114,6 +114,23 @@ Future<void> confirmAndDeleteMessage(
     context,
     'delete the message',
     () => deleteMessageAction(container.read, message),
+  );
+}
+
+/// Asks once, then ends the poll; the server tells everybody, this viewer included.
+Future<void> confirmAndClosePoll(BuildContext context, Message message) async {
+  final confirmed = await confirmDangerousAction(
+    context,
+    title: 'Close poll?',
+    message: 'Nobody can vote after this. This cannot be undone.',
+    confirmLabel: 'Close poll',
+  );
+  if (!confirmed || !context.mounted) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  await _reporting(
+    context,
+    'close the poll',
+    () => container.read(messageApiActionsProvider).endPoll(message.id),
   );
 }
 
@@ -364,6 +381,15 @@ MessageActions messageActionsFor(
         pinned: pinned,
       ),
     ),
+    canClosePoll:
+        !inPlace &&
+        canClosePoll(
+          message,
+          ref.read(messageExtrasProvider)[message.id]?.poll,
+          myId,
+          myPermissions,
+        ),
+    onClosePoll: () => unawaited(confirmAndClosePoll(context, message)),
     canReport: canReportMessage(message, myId),
     onReport: () => unawaited(reportMessage(context, message)),
     canBlockAuthor: canBlockMessageAuthor(message, myId),

@@ -72,6 +72,7 @@ mod dms;
 pub mod dock;
 pub(crate) mod embeds;
 mod emoji;
+mod emoji_limit;
 mod ephemeral_anchor;
 mod ephemeral_files;
 mod ephemeral_messages;
@@ -345,6 +346,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(debug_logs::routes())
         .merge(analytics::routes())
         .merge(attachment_limit::routes())
+        .merge(emoji_limit::routes())
         .merge(media_compression::routes())
         .merge(module_schedule::routes())
         .merge(module_call_audio::routes())
