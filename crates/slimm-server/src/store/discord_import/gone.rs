@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::jobs::{Note, write_notes};
 use super::{from_column, to_column};
 use crate::ids::{ChannelId, MessageId};
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 /// Messages looked at in one step of a deletion.
 const AT_ONCE: i64 = 200;
@@ -247,6 +247,7 @@ impl Store {
     /// Writes an administrator's answer down. False when this question is not the open one.
     pub(crate) async fn answer_gone(
         &self,
+        Turn { mut tx, .. }: Turn,
         (channel, question): (ChannelId, i64),
         delete: bool,
     ) -> anyhow::Result<bool> {
@@ -257,8 +258,9 @@ impl Store {
         .bind(if delete { "deleting" } else { "kept" })
         .bind(question)
         .bind(channel)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 

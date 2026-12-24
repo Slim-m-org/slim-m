@@ -160,7 +160,7 @@ impl Imports {
         id: Uuid,
         err: ReadError,
         is_by: impl Fn(&Live) -> bool,
-    ) -> anyhow::Result<Refusal> {
+    ) -> Result<Refusal, Refusal> {
         match err {
             ReadError::Token => {
                 self.ask_for_token(state, id, is_by).await?;
@@ -218,7 +218,11 @@ impl Imports {
             connected => connected?,
         };
         let mut live = self.0.live.lock().await;
-        if !state.store.renew_discord_token(import.id, token).await? {
+        let turn_to_write = self.turn_to_write(state).await?;
+        let renewed = state
+            .store
+            .renew_discord_token(turn_to_write, import.id, token);
+        if !renewed.await? {
             return Err(ENDED);
         }
         if import.state == ImportState::Waiting {

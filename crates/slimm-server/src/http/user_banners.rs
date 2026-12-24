@@ -14,7 +14,7 @@ use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::user_avatars::not_kept;
+use super::user_avatars::{not_kept, unreadable};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -121,10 +121,7 @@ pub(crate) async fn banner_of(
         .media
         .read_user_banner(&user_id.to_string())
         .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to read a stored banner");
-            ApiError::Internal
-        })?;
+        .map_err(|err| unreadable(err, "user has no banner"))?;
     let content_type = media::sniff_content_type(&bytes).ok_or_else(|| {
         tracing::error!("stored banner bytes no longer match the upload allowlist");
         ApiError::Internal

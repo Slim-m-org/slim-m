@@ -133,6 +133,17 @@ async fn a_code_dies_with_the_rank_of_whoever_made_it_even_while_it_is_used() {
 }
 
 #[tokio::test]
+async fn nobody_from_discord_is_removed_by_who_is_no_administrator_any_more() {
+    let desk = Desk::open("judged-erase").await;
+    let path = format!("/discord-import/people/{}", desk.copied);
+    let asked = asking("DELETE", &path, None);
+    let said = desk.while_demoted(&desk.keeper.token, asked).await;
+    assert_eq!(said, StatusCode::FORBIDDEN);
+    let blocked = "SELECT COUNT(*) FROM imported_people_blocked";
+    assert_eq!(desk.count(blocked).await, 0);
+}
+
+#[tokio::test]
 async fn nobody_is_silenced_by_who_may_not_any_more() {
     let desk = Desk::open("judged-silence").await;
     let path = format!("/members/{}/voice-silence", desk.app.member.id);
@@ -279,64 +290,135 @@ async fn a_bot_keeps_its_banner_when_another_is_refused() {
     }
 }
 
+/// A picture that is there already, and where to change it.
+struct Picture {
+    path: String,
+    look: String,
+    account: UserId,
+}
+
+impl Desk {
+    /// Gives a webhook or a bot its first picture, as the keeper.
+    async fn picture(&mut self, kind: &str) -> Picture {
+        let (whose, look) = kind.split_once(' ').unwrap();
+        let admin = self.app.admin.token.clone();
+        let (path, account) = match whose {
+            "webhook" => {
+                let channel = self.app.general_channel().await;
+                let new = json!({"channel_id": channel, "label": "sonarr"});
+                self.ok((&admin, "POST", "/webhooks", Some(new))).await;
+                let listed = self.ok((&admin, "GET", "/webhooks", None)).await;
+                let (id, account) = (&listed[0]["id"], &listed[0]["user_id"]);
+                let path = format!("/webhooks/{}/{look}", id.as_str().unwrap());
+                (path, UserId(account.as_str().unwrap().parse().unwrap()))
+            }
+            _ => {
+                // Only a person may change a bot.
+                let person = Account {
+                    id: self.app.member.id,
+                    token: self.app.member.token.clone(),
+                };
+                let moved = sqlx::query("UPDATE member_roles SET user_id = ? WHERE user_id = ?")
+                    .bind(person.id)
+                    .bind(self.keeper.id);
+                moved.execute(&self.app.pool).await.unwrap();
+                let bot = std::mem::replace(&mut self.keeper, person);
+                (format!("/bots/{}/{look}", bot.id), bot.id)
+            }
+        };
+        let look = look.to_owned();
+        let picture = Picture {
+            path,
+            look,
+            account,
+        };
+        let first = self.changing(&picture, "POST", b"first");
+        let done = self.app.router.clone().oneshot(first).await.unwrap();
+        assert_eq!(done.status(), StatusCode::OK, "{kind}");
+        picture
+    }
+
+    fn changing(&self, picture: &Picture, method: &str, words: &[u8]) -> Request<Body> {
+        let asked = Request::builder().method(method).uri(&picture.path);
+        let asked = asked.header("authorization", format!("Bearer {}", self.keeper.token));
+        asked.body(Body::from(png(16, 16, words))).unwrap()
+    }
+
+    async fn shown(&self, picture: &Picture) -> Vec<u8> {
+        let path = format!("/users/{}/{}", picture.account, picture.look);
+        let asked = Request::builder().uri(path);
+        let admin = format!("Bearer {}", self.app.admin.token);
+        let asked = asked.header("authorization", admin);
+        let asked = asked.body(Body::empty()).unwrap();
+        let said = self.app.router.clone().oneshot(asked).await.unwrap();
+        assert_eq!(said.status(), StatusCode::OK);
+        let bytes = to_bytes(said.into_body(), usize::MAX).await.unwrap();
+        bytes.to_vec()
+    }
+}
+
 async fn keeps_its_picture(kind: &str, refused: &str) {
     let mut desk = Desk::open("judged-picture").await;
-    let (whose, look) = kind.split_once(' ').unwrap();
-    let admin = desk.app.admin.token.clone();
-    let (path, account) = match whose {
-        "webhook" => {
-            let channel = desk.app.general_channel().await;
-            let new = json!({"channel_id": channel, "label": "sonarr"});
-            desk.ok((&admin, "POST", "/webhooks", Some(new))).await;
-            let listed = desk.ok((&admin, "GET", "/webhooks", None)).await;
-            let (id, account) = (&listed[0]["id"], &listed[0]["user_id"]);
-            let path = format!("/webhooks/{}/{look}", id.as_str().unwrap());
-            (path, account.as_str().unwrap().to_owned())
-        }
-        _ => {
-            // Only a person may change a bot.
-            let role = "UPDATE member_roles SET user_id = ? WHERE user_id = ?";
-            let moved = sqlx::query(role)
-                .bind(desk.app.member.id)
-                .bind(desk.keeper.id);
-            moved.execute(&desk.app.pool).await.unwrap();
-            let bot = std::mem::replace(
-                &mut desk.keeper,
-                Account {
-                    id: desk.app.member.id,
-                    token: desk.app.member.token.clone(),
-                },
-            );
-            (format!("/bots/{}/{look}", bot.id), bot.id.to_string())
-        }
-    };
-    let shown = format!("/users/{account}/{look}");
-    let read = async || {
-        let asked = Request::builder().uri(&shown);
-        let asked = asked.header("authorization", format!("Bearer {admin}"));
-        let asked = asked.body(Body::empty()).unwrap();
-        let said = desk.app.router.clone().oneshot(asked).await.unwrap();
-        assert_eq!(said.status(), StatusCode::OK, "{kind}");
-        to_bytes(said.into_body(), usize::MAX).await.unwrap()
-    };
-    let send = |method: &str, words: &[u8]| {
-        let asked = Request::builder().method(method).uri(&path);
-        asked.body(Body::from(png(16, 16, words))).unwrap()
-    };
-    let mut first = send("POST", b"first");
-    let bearer = format!("Bearer {}", desk.keeper.token).parse().unwrap();
-    first.headers_mut().insert("authorization", bearer);
-    let done = desk.app.router.clone().oneshot(first).await.unwrap();
-    assert_eq!(done.status(), StatusCode::OK, "{kind}");
-    let before = read().await;
-
+    let picture = desk.picture(kind).await;
+    let before = desk.shown(&picture).await;
     let while_it_waits = async {
         tokio::time::sleep(Duration::from_millis(300)).await;
-        read().await
+        desk.shown(&picture).await
     };
-    let said = desk.while_demoted(&desk.keeper.token, send(refused, b"second"));
+    let asked = desk.changing(&picture, refused, b"second");
+    let said = desk.while_demoted(&desk.keeper.token, asked);
     let (said, meanwhile) = tokio::join!(said, while_it_waits);
     assert_eq!(said, StatusCode::FORBIDDEN, "{kind}");
     assert_eq!(meanwhile, before, "{kind}: shown before it was allowed");
-    assert_eq!(read().await, before, "{kind}");
+    assert_eq!(desk.shown(&picture).await, before, "{kind}");
+}
+
+/// The one thread for files is taken while a new picture waits for its turn, so whatever is done
+/// with files after that stands still where a reader could see it.
+#[test]
+fn a_new_version_never_shows_the_picture_from_before() {
+    let one_thread = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    one_thread.block_on(async {
+        for (kind, column) in [
+            ("webhook avatar", "avatar_updated_at"),
+            ("bot avatar", "avatar_updated_at"),
+            ("bot banner", "banner_updated_at"),
+        ] {
+            has_its_file_first(kind, column).await;
+        }
+    });
+}
+
+async fn has_its_file_first(kind: &str, column: &str) {
+    let mut desk = Desk::open("judged-version").await;
+    let picture = desk.picture(kind).await;
+    let version = format!("SELECT {column} FROM users WHERE id = ?");
+    let version = async || -> i64 {
+        let asked = sqlx::query_scalar(sqlx::AssertSqlSafe(version.clone()));
+        let asked = asked.bind(picture.account).fetch_one(&desk.app.pool);
+        asked.await.unwrap()
+    };
+    let first = version().await;
+    let before = desk.shown(&picture).await;
+
+    let held = desk.app.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let asked = desk.changing(&picture, "POST", b"second");
+    let change = tokio::spawn(desk.app.router.clone().oneshot(asked));
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(desk.shown(&picture).await, before, "{kind}: while it waits");
+    let (let_go, until) = std::sync::mpsc::channel::<()>();
+    let files = tokio::task::spawn_blocking(move || until.recv().ok());
+    held.commit().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(version().await, first, "{kind}: a version without its file");
+    drop(let_go);
+    files.await.unwrap();
+
+    assert_eq!(change.await.unwrap().unwrap().status(), StatusCode::OK);
+    assert!(version().await > first, "{kind}");
+    assert_ne!(desk.shown(&picture).await, before, "{kind}: right after it");
 }

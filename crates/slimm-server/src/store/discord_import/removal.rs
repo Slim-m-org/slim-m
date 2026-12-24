@@ -12,7 +12,7 @@ use super::claim_codes::forget_codes;
 use super::to_column;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::forward_cascade::{ForwardCascade, cascade_to_copies};
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 /// Messages deleted in one transaction, so that nobody waits for long.
 const AT_ONCE: i64 = 200;
@@ -145,10 +145,10 @@ impl Store {
     /// False while a copy is not over, or another removal is not.
     pub(crate) async fn begin_discord_removal(
         &self,
+        Turn { mut tx, .. }: Turn,
         by: UserId,
         (guild, name): (i64, &str),
     ) -> anyhow::Result<bool> {
-        let mut tx = self.begin_write().await?;
         let done = sqlx::query(
             "INSERT INTO discord_removals (id, guild_id, guild_name, started_by, started_at)
              SELECT 1, ?1, ?2, ?3, ?4 WHERE NOT EXISTS

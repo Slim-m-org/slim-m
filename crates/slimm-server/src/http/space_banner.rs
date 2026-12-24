@@ -19,6 +19,7 @@ use super::extract::{
     require_manage_server,
 };
 use super::manager_limited::ManagerLimited;
+use super::user_avatars::unreadable;
 use crate::hub::Event;
 use crate::media;
 use crate::ratelimit::Class;
@@ -125,10 +126,8 @@ pub(crate) async fn banner_response(state: &AppState) -> Result<Response, ApiErr
     {
         return Err(ApiError::NotFound("no banner"));
     }
-    let bytes = state.media.read_space_banner().await.map_err(|err| {
-        tracing::error!(error = %err, "failed to read the space banner");
-        ApiError::Internal
-    })?;
+    let bytes = state.media.read_space_banner().await;
+    let bytes = bytes.map_err(|err| unreadable(err, "no banner"))?;
     let content_type = media::sniff_content_type(&bytes).ok_or_else(|| {
         tracing::error!("stored banner bytes no longer match the upload allowlist");
         ApiError::Internal

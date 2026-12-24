@@ -32,7 +32,9 @@ impl Imports {
                 "that is not the name of the copied server",
             ));
         }
-        if !store.begin_discord_removal(by, (guild, &known)).await? {
+        let turn = self.turn_to_write(state).await?;
+        let server = (guild, known.as_str());
+        if !store.begin_discord_removal(turn, by, server).await? {
             return Err(Refusal::Conflict(
                 "a copy is not finished, or it is being removed already",
             ));

@@ -13,6 +13,13 @@ pub struct WaitingPicture {
     file: Waiting,
 }
 
+/// Under its name, and not recorded yet.
+#[must_use]
+pub struct PlacedPicture {
+    key: String,
+    stored: String,
+}
+
 impl Media {
     pub async fn hold_avatar(&self, user_id: &str, bytes: Vec<u8>) -> io::Result<WaitingPicture> {
         self.hold_profile(user_id.to_owned(), bytes).await
@@ -38,12 +45,19 @@ impl Media {
         Ok(WaitingPicture { key, file })
     }
 
-    /// Puts the picture in place of the one from before and records the file it landed in.
-    pub async fn show_picture(&self, picture: WaitingPicture) -> io::Result<()> {
+    /// Puts the picture in place of the one from before. It is on disk, so this takes a moment.
+    pub async fn place_picture(&self, picture: WaitingPicture) -> io::Result<PlacedPicture> {
         let WaitingPicture { key, file } = picture;
+        let stored = blob_store::blocking(move || file.place()).await?;
+        Ok(PlacedPicture { key, stored })
+    }
+
+    /// Records the file for the backup, which writes to the database: not inside another write.
+    pub async fn record_picture(&self, picture: PlacedPicture) -> io::Result<()> {
+        let PlacedPicture { key, stored } = picture;
         let (dir, _, _) = self.profile_blob(&key);
-        let place = move || blob_store::placement_of(&dir, file.place()?);
-        let placement = blob_store::blocking(place).await?;
+        let look = move || blob_store::placement_of(&dir, stored);
+        let placement = blob_store::blocking(look).await?;
         self.record_profile(&key, placement).await
     }
 }
@@ -73,9 +87,10 @@ mod tests {
             assert_eq!(media.profile_files().await.unwrap().len(), 1);
 
             let waiting = media.hold_avatar(USER, b"new".to_vec()).await.unwrap();
-            media.show_picture(waiting).await.unwrap();
+            let placed = media.place_picture(waiting).await.unwrap();
             assert_eq!(media.read_avatar(USER).await.unwrap(), b"new");
             assert_eq!(media.profile_files().await.unwrap().len(), 1);
+            media.record_picture(placed).await.unwrap();
         }
     }
 }

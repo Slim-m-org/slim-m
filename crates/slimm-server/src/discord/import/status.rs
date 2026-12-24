@@ -25,6 +25,8 @@ use crate::store::discord_import::ImportState;
 pub enum Refusal {
     /// The request does not fit the state the copy is in.
     Conflict(&'static str),
+    /// Whoever asked does not own this Space any more.
+    NotOwner,
     /// Discord said no.
     Discord(String),
     Read(ReadError),
@@ -175,8 +177,9 @@ impl Imports {
     }
 
     /// Whether imported people appear under their own names and pictures.
-    pub async fn show_names(&self, state: &AppState, shown: bool) -> anyhow::Result<()> {
-        state.store.show_imported_names(shown).await
+    pub async fn show_names(&self, state: &AppState, shown: bool) -> Result<(), Refusal> {
+        let turn = self.turn_to_write(state).await?;
+        Ok(state.store.show_imported_names(turn, shown).await?)
     }
 
     pub async fn names_shown(&self, state: &AppState) -> anyhow::Result<bool> {

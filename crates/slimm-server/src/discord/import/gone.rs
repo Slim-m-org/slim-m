@@ -149,7 +149,9 @@ impl Imports {
         delete: bool,
     ) -> Result<(), Refusal> {
         let store = &state.store;
-        if !store.answer_gone((channel, question), delete).await? {
+        let turn = self.turn_to_write(state).await?;
+        let about = (channel, question);
+        if !store.answer_gone(turn, about, delete).await? {
             return Err(Refusal::Conflict(
                 "this question is not open any more; look at the list again",
             ));

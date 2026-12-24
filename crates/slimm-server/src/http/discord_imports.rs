@@ -20,7 +20,8 @@ use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_base_permi
 use super::invite_page::request_origin;
 use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
-use crate::discord::import::{self, Options, Refusal};
+use super::space_owner::turn_to_judge;
+use crate::discord::import::{self, Imports, Options, Refusal};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use shapes::{ChannelDto, CopiedDto, HeldBackDto, ImportDto, OptionsDto, OverviewDto, snowflake};
@@ -28,6 +29,7 @@ use shapes::{ChannelDto, CopiedDto, HeldBackDto, ImportDto, OptionsDto, Overview
 /// Room for a list of a few thousand chosen channels.
 const BODY_LIMIT: usize = 128 * 1024;
 const TOKEN_MAX: usize = 200;
+const OWNER_ONLY: &str = "only the owner of this Space may do that";
 
 pub fn routes() -> Router<AppState> {
     // Each changes something, and half of it would leave a bot signed in or a copy at work.
@@ -53,6 +55,7 @@ impl From<Refusal> for ApiError {
     fn from(refusal: Refusal) -> Self {
         match refusal {
             Refusal::Conflict(why) => Self::Conflict(why),
+            Refusal::NotOwner => Self::ForbiddenBecause(OWNER_ONLY),
             Refusal::Discord(why) => Self::ConflictDetail(why),
             Refusal::Read(why) => Self::ConflictDetail(why.to_string()),
             Refusal::Internal(err) => err.into(),
@@ -60,23 +63,22 @@ impl From<Refusal> for ApiError {
     }
 }
 
-/// Moving a server is for whoever owns this Space, from looking at it to taking it out.
-async fn require_owner(state: &AppState, user: UserId) -> Result<(), ApiError> {
+/// Moving a server is for whoever owns this Space, from looking at it to taking it out. What is
+/// changed through the answer is judged once more in the write.
+async fn for_owner(state: &AppState, user: UserId) -> Result<Imports, ApiError> {
     if super::space_owner::settled_owner(state).await? != Some(user) {
-        return Err(ApiError::ForbiddenBecause(
-            "only the owner of this Space may do that",
-        ));
+        return Err(ApiError::ForbiddenBecause(OWNER_ONLY));
     }
-    Ok(())
+    Ok(state.discord_imports.asked_by_owner(user))
 }
 
 async fn show(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<OverviewDto>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
     let held_back = state.store.held_back_discord_roles().await?;
-    let gone = state.discord_imports.gone(&state).await?;
+    let gone = imports.gone(&state).await?;
     Ok(Json(OverviewDto {
         copied: CopiedDto::find(&state).await?,
         gone: gone.into_iter().map(Into::into).collect(),
@@ -87,9 +89,9 @@ async fn show(
                 role_ids: roles.iter().map(ToString::to_string).collect(),
             })
             .collect(),
-        removal: state.discord_imports.removal(&state).await?.map(Into::into),
-        names_shown: state.discord_imports.names_shown(&state).await?,
-        import: state.discord_imports.status(&state).await?.map(Into::into),
+        removal: imports.removal(&state).await?.map(Into::into),
+        names_shown: imports.names_shown(&state).await?,
+        import: imports.status(&state).await?.map(Into::into),
     }))
 }
 
@@ -117,7 +119,7 @@ async fn begin(
     parts: Parts,
     Json(body): Json<BeginBody>,
 ) -> Result<(StatusCode, Json<ImportDto>), ApiError> {
-    require_owner(&state, ctx.user_id).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
     let token = plain(&body.token)?;
     let guild = body.guild_id.as_deref().map(snowflake).transpose()?;
     // The owner agrees to an address, so without one there is nothing to agree to.
@@ -128,15 +130,14 @@ async fn begin(
             parts.uri.authority()?
         ))
     };
-    let set = state.discord_imports.address().map(str::to_owned);
+    let set = imports.address().map(str::to_owned);
     let space = set
         .or_else(|| request_origin(&parts))
         .or_else(named)
         .ok_or(ApiError::BadRequest(
             "the request does not name this Space's address",
         ))?;
-    let status = state
-        .discord_imports
+    let status = imports
         .begin(&state, ctx.user_id, token, (&space, guild))
         .await?;
     Ok((StatusCode::CREATED, Json(status.into())))
@@ -146,8 +147,8 @@ async fn renew_code(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
-    Ok(Json(state.discord_imports.renew_code(&state).await?.into()))
+    let imports = for_owner(&state, ctx.user_id).await?;
+    Ok(Json(imports.renew_code(&state).await?.into()))
 }
 
 #[derive(Deserialize)]
@@ -161,9 +162,8 @@ async fn give_token(
     State(state): State<AppState>,
     Json(body): Json<TokenBody>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
     let token = plain(&body.token)?;
-    let imports = &state.discord_imports;
     Ok(Json(imports.give_token(&state, token).await?.into()))
 }
 
@@ -171,8 +171,8 @@ async fn channels(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ChannelDto>>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
-    let choices = state.discord_imports.choices(&state).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
+    let choices = imports.choices(&state).await?;
     Ok(Json(choices.into_iter().map(Into::into).collect()))
 }
 
@@ -187,9 +187,9 @@ async fn start(
     State(state): State<AppState>,
     Json(body): Json<StartBody>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
     let options = body.options.map(Options::try_from).transpose()?;
-    let status = state.discord_imports.start(&state, options).await?;
+    let status = imports.start(&state, options).await?;
     Ok(Json(status.into()))
 }
 
@@ -197,16 +197,16 @@ async fn pause(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
-    Ok(Json(state.discord_imports.pause(&state).await?.into()))
+    let imports = for_owner(&state, ctx.user_id).await?;
+    Ok(Json(imports.pause(&state).await?.into()))
 }
 
 async fn cancel(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
 ) -> Result<Json<ImportDto>, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
-    Ok(Json(state.discord_imports.cancel(&state).await?.into()))
+    let imports = for_owner(&state, ctx.user_id).await?;
+    Ok(Json(imports.cancel(&state).await?.into()))
 }
 
 #[derive(Deserialize)]
@@ -221,8 +221,7 @@ async fn remove(
     State(state): State<AppState>,
     Json(body): Json<RemovalBody>,
 ) -> Result<StatusCode, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
-    let imports = &state.discord_imports;
+    let imports = for_owner(&state, ctx.user_id).await?;
     imports
         .remove(&state, ctx.user_id, &body.guild_name)
         .await?;
@@ -244,9 +243,8 @@ async fn answer_gone(
     State(state): State<AppState>,
     Json(body): Json<GoneBody>,
 ) -> Result<StatusCode, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
     let about = (ChannelId(parse_uuid(&channel_id)?), body.question);
-    let imports = &state.discord_imports;
     imports.answer_gone(&state, about, body.delete).await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -261,8 +259,8 @@ async fn show_names(
     State(state): State<AppState>,
     Json(body): Json<NamesBody>,
 ) -> Result<StatusCode, ApiError> {
-    require_owner(&state, ctx.user_id).await?;
-    state.discord_imports.show_names(&state, body.shown).await?;
+    let imports = for_owner(&state, ctx.user_id).await?;
+    imports.show_names(&state, body.shown).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -273,7 +271,12 @@ async fn erase(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
-    if !import::erase(&state, UserId(parse_uuid(&user_id)?)).await? {
+    let person = UserId(parse_uuid(&user_id)?);
+    // Made on first use, which is itself a write.
+    state.store.discord_key().await?;
+    let (judge, turn) = turn_to_judge(&state).await?;
+    require_base_permission(&judge, ctx.user_id, Permissions::ADMINISTRATOR).await?;
+    if !import::erase_in(&state, turn, person).await? {
         return Err(ApiError::NotFound("nobody from Discord has that id"));
     }
     Ok(StatusCode::ACCEPTED)

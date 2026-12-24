@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Where the walk through each channel and thread stands.
 
-use sqlx::Row;
+use sqlx::{Row, SqliteConnection};
 
 use super::blocks::LeftOut;
 use super::jobs::words;
@@ -313,34 +313,6 @@ impl Store {
         .await?)
     }
 
-    /// What a new copy looks at again: channels an earlier one could not read, and unless
-    /// nothing is to be checked also those it finished.
-    pub(crate) async fn reopen_discord_channels(
-        &self,
-        guild: i64,
-        finished: bool,
-    ) -> anyhow::Result<()> {
-        super::gone::forget_unasked(&mut *self.pool.acquire().await?, guild).await?;
-        // What a copy that was given up had looked at may have changed since.
-        sqlx::query(
-            "DELETE FROM discord_second_looks
-              WHERE channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)",
-        )
-        .bind(guild)
-        .execute(&self.pool)
-        .await?;
-        sqlx::query(
-            "UPDATE discord_channels SET reopened = state = 'done', again = 0,
-                    state = CASE WHEN state = 'done' THEN 'checking' WHEN before IS NULL THEN 'waiting' ELSE 'reading' END
-              WHERE guild_id = ?1 AND (state = 'no_access' OR (?2 AND state = 'done' AND channel_id IS NOT NULL))",
-        )
-        .bind(guild)
-        .bind(finished)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     /// Channels that were opened again and then passed over are as finished as before.
     pub(crate) async fn close_passed_over_channels(&self, guild: i64) -> anyhow::Result<()> {
         sqlx::query(
@@ -376,4 +348,32 @@ impl Store {
             .fetch_one(&self.pool)
             .await?)
     }
+}
+
+/// What a new copy looks at again: channels an earlier one could not read, and unless
+/// nothing is to be checked also those it finished.
+pub(super) async fn reopen(
+    conn: &mut SqliteConnection,
+    guild: i64,
+    finished: bool,
+) -> anyhow::Result<()> {
+    super::gone::forget_unasked(conn, guild).await?;
+    // What a copy that was given up had looked at may have changed since.
+    sqlx::query(
+        "DELETE FROM discord_second_looks
+          WHERE channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)",
+    )
+    .bind(guild)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE discord_channels SET reopened = state = 'done', again = 0,
+                state = CASE WHEN state = 'done' THEN 'checking' WHEN before IS NULL THEN 'waiting' ELSE 'reading' END
+          WHERE guild_id = ?1 AND (state = 'no_access' OR (?2 AND state = 'done' AND channel_id IS NOT NULL))",
+    )
+    .bind(guild)
+    .bind(finished)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }

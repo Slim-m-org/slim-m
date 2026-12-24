@@ -84,7 +84,7 @@ pub use upload_session::{
     Reserved, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE,
     UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
-pub use waiting_picture::WaitingPicture;
+pub use waiting_picture::{PlacedPicture, WaitingPicture};
 
 /// Largest attachment a single upload may store, for [`Media::for_tests`],
 /// which builds a handle without a `Config` to read the real default from.

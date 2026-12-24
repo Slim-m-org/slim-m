@@ -282,7 +282,8 @@ impl Media {
     /// Writes profile picture `key` and records the file it landed in, once that file is in place.
     pub(super) async fn write_profile(&self, key: &str, bytes: Vec<u8>) -> io::Result<()> {
         let picture = self.hold_profile(key.to_owned(), bytes).await?;
-        self.show_picture(picture).await
+        let placed = self.place_picture(picture).await?;
+        self.record_picture(placed).await
     }
 
     pub(super) async fn read_profile(&self, key: &str) -> io::Result<Vec<u8>> {

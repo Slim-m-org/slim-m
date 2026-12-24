@@ -21,8 +21,9 @@ use super::participant::Participant;
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
 use crate::ids::UserId;
-use crate::media;
+use crate::media::{self, WaitingPicture};
 use crate::ratelimit::Class;
+use crate::store::Turn;
 
 /// Uploads (or replaces) the caller's avatar. Deliberately not an attachment:
 /// one mutable image per user, keyed by user id rather than content hash, and
@@ -83,6 +84,31 @@ pub(super) async fn fitted_avatar(body: &[u8]) -> Result<Vec<u8>, ApiError> {
 /// The answer to an upload whose file the disk did not take.
 pub(super) fn not_kept(err: std::io::Error) -> ApiError {
     tracing::error!(error = %err, "failed to write an uploaded picture");
+    ApiError::Internal
+}
+
+/// Puts a new picture in place and makes the change in `turn` count, in this order: once the
+/// version is new, nobody is shown the old picture for it, which they would keep.
+pub(super) async fn show(
+    state: &AppState,
+    turn: Turn,
+    picture: WaitingPicture,
+) -> Result<(), ApiError> {
+    let placed = state.media.place_picture(picture).await.map_err(not_kept)?;
+    turn.commit().await?;
+    if let Err(err) = state.media.record_picture(placed).await {
+        tracing::warn!(error = %err, "a new picture is not recorded for the backup yet; the next sweep does it");
+    }
+    Ok(())
+}
+
+/// Why a picture its row promises cannot be shown. One without a file is as good as none.
+pub(super) fn unreadable(err: std::io::Error, none: &'static str) -> ApiError {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        tracing::warn!("a profile picture has no file: {none}");
+        return ApiError::NotFound(none);
+    }
+    tracing::error!(error = %err, "failed to read a stored profile picture");
     ApiError::Internal
 }
 
@@ -148,10 +174,7 @@ pub(crate) async fn avatar_of(
         .media
         .read_avatar(&user_id.to_string())
         .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to read a stored avatar");
-            ApiError::Internal
-        })?;
+        .map_err(|err| unreadable(err, "user has no avatar"))?;
     // Re-sniffed from disk: the bytes cannot disagree with themselves.
     let content_type = media::sniff_content_type(&bytes).ok_or_else(|| {
         tracing::error!("stored avatar bytes no longer match the upload allowlist");

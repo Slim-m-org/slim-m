@@ -32,6 +32,10 @@ impl Turn {
     pub fn store(&self) -> &Store {
         &self.judge
     }
+
+    pub async fn commit(self) -> anyhow::Result<()> {
+        Ok(self.tx.commit().await?)
+    }
 }
 
 /// The connections kept for whoever holds the turn, opened when the first one does.

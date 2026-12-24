@@ -16,7 +16,7 @@ use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::post_commit::run_to_completion;
 use super::space_owner::turn_to_judge;
-use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept};
+use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::user_banners::{banner_was_cleared, fitted_banner};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
@@ -53,6 +53,8 @@ async fn managed_bot(state: &AppState, caller: UserId, bot_id: &str) -> Result<U
     Ok(bot_id)
 }
 
+const NO_BOT: ApiError = ApiError::NotFound("no such bot");
+
 #[derive(Clone, Copy)]
 enum Look {
     Avatar,
@@ -79,15 +81,18 @@ async fn set_look(
         Look::Banner => state.media.hold_user_banner(&account, picture).await,
     };
     let picture = picture.map_err(not_kept)?;
-    let (judge, turn) = turn_to_judge(state).await?;
+    let (judge, mut turn) = turn_to_judge(state).await?;
     managed_bot(&judge, caller, bot_id).await?;
-    let stored = match look {
-        Look::Avatar => judge.store.set_avatar_updated_in(turn, bot).await?,
-        Look::Banner => judge.store.set_banner_updated_in(turn, bot).await?,
+    let stamped = match look {
+        Look::Avatar => judge.store.stamp_avatar(&mut turn, bot).await?,
+        Look::Banner => judge.store.stamp_banner(&mut turn, bot).await?,
     };
-    let user = stored.ok_or(ApiError::NotFound("no such bot"))?;
-    state.media.show_picture(picture).await.map_err(not_kept)?;
+    if !stamped {
+        return Err(NO_BOT);
+    }
+    show(state, turn, picture).await?;
     state.hub.publish(Event::ProfileChanged(bot));
+    let user = state.store.user_profile(bot).await?.ok_or(NO_BOT)?;
     Ok(Json(to_dto(&state.store, user).await?))
 }
 

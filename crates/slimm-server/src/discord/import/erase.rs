@@ -9,6 +9,7 @@ use crate::http::announce_deletion;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
 use crate::state::AppState;
+use crate::store::Turn;
 use crate::store::discord_import::Claim;
 
 const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
@@ -53,7 +54,15 @@ pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> 
 /// Removes an imported person with everything they wrote, for good. False when the account
 /// is not one. The words go in the background; a restart goes on with it.
 pub async fn erase(state: &AppState, user: UserId) -> anyhow::Result<bool> {
-    if !state.store.block_imported_person(user).await? {
+    state.store.discord_key().await?;
+    let turn = state.store.turn().await?;
+    erase_in(state, turn, user).await
+}
+
+/// [`erase`] for somebody who was judged in `turn`.
+pub(crate) async fn erase_in(state: &AppState, turn: Turn, user: UserId) -> anyhow::Result<bool> {
+    let judge = turn.store().clone();
+    if !judge.block_imported_person(turn, user).await? {
         return Ok(false);
     }
     let state = state.clone();

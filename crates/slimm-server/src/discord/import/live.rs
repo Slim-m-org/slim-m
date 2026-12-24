@@ -127,15 +127,26 @@ impl Imports {
         *self.0.live.lock().await = None;
     }
 
-    /// Ends the copy, and is done once nothing more is written for it, or it is clear that this
-    /// takes longer: a removal and the next start wait for it as well. Goes on whoever stops
-    /// waiting, because a copy that is over must not have a bot signed in.
+    /// Ends the copy because of something that happened, whoever began it.
     pub(super) async fn finish(
         &self,
         state: &AppState,
         id: Uuid,
+        end: (ImportState, Option<Problem>),
+    ) -> Result<(), Refusal> {
+        let itself = Self(self.0.clone(), None);
+        itself.finish_as_asked(state, id, end).await
+    }
+
+    /// Ends the copy, and is done once nothing more is written for it, or it is clear that this
+    /// takes longer: a removal and the next start wait for it as well. Goes on whoever stops
+    /// waiting, because a copy that is over must not have a bot signed in.
+    pub(super) async fn finish_as_asked(
+        &self,
+        state: &AppState,
+        id: Uuid,
         (end, why): (ImportState, Option<Problem>),
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), Refusal> {
         let (imports, state) = (self.clone(), state.clone());
         let (ended, is_ended) = oneshot::channel();
         let stopped = tokio::spawn(async move {
@@ -143,7 +154,13 @@ impl Imports {
             // First, and without waiting for anybody: whoever is just connecting for it looks here.
             let store = &state.store;
             let why = why.as_ref().map(Problem::kept);
-            let written = store.end_discord_import(id, end, why, None).await;
+            let written = match imports.turn_to_write(&state).await {
+                Ok(turn) => {
+                    let ended = store.end_discord_import_in(turn, id, (end, why, None));
+                    ended.await.map(drop).map_err(Refusal::from)
+                }
+                Err(refused) => Err(refused),
+            };
             let is_written = written.is_ok();
             ended.send(written).ok();
             if is_written {
@@ -152,19 +169,20 @@ impl Imports {
                 wait_for(&state, work).await;
             }
         });
-        is_ended.await??;
+        is_ended.await.map_err(anyhow::Error::from)??;
         tokio::time::timeout(LAST_STEP, stopped).await.ok();
         Ok(())
     }
 
     /// Says that a running copy is paused and lets its work go, in one step for whoever starts it
     /// again. False when something else stopped it before, whose reason stays.
-    pub(super) async fn put_down(&self, state: &AppState, id: Uuid) -> anyhow::Result<bool> {
+    pub(super) async fn put_down(&self, state: &AppState, id: Uuid) -> Result<bool, Refusal> {
         // Held until the work wrote its last, because the next one must not walk beside it.
         let _stopping = self.0.stopping.lock().await;
         let work = {
             let mut live = self.0.live.lock().await;
-            if !state.store.pause_discord_import(id, None).await? {
+            let turn = self.turn_to_write(state).await?;
+            if !state.store.pause_discord_import_in(turn, id, None).await? {
                 return Ok(false);
             }
             let live = live.as_mut().filter(|live| live.id == id);

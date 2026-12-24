@@ -12,7 +12,7 @@ use sqlx::{QueryBuilder, SqliteConnection};
 use super::claim_codes::forget_codes;
 use super::from_column;
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 /// Numbers of people are as long as this at least: Discord began in 2015.
 const SHORTEST_ID: usize = 15;
@@ -128,9 +128,12 @@ impl Store {
     }
 
     /// Marks an imported person for removal. False when the account is not one.
-    pub(crate) async fn block_imported_person(&self, user: UserId) -> anyhow::Result<bool> {
+    pub(crate) async fn block_imported_person(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user: UserId,
+    ) -> anyhow::Result<bool> {
         let key = self.discord_key().await?;
-        let mut tx = self.begin_write().await?;
         let is_imported: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM imported_people p JOIN users u ON u.id = p.user_id
                              WHERE p.user_id = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL)",

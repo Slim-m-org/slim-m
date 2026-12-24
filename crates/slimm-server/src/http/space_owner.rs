@@ -30,6 +30,14 @@ pub(in crate::http) async fn turn_to_judge(state: &AppState) -> anyhow::Result<(
     ))
 }
 
+/// [`turn_to_judge`] for what only the owner of the Space may change; `None` if that is no longer
+/// `user`.
+pub(crate) async fn turn_of_owner(state: &AppState, user: UserId) -> anyhow::Result<Option<Turn>> {
+    let (judge, turn) = turn_to_judge(state).await?;
+    let owner = settled_owner(&judge).await?;
+    Ok((owner == Some(user)).then_some(turn))
+}
+
 /// The heir's profile now reads `is_owner`, their permissions moved, and a timeout on them ended.
 pub(in crate::http) fn announce_handoff(state: &AppState, handoff: Option<Handoff>) {
     let Some(Handoff {

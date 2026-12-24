@@ -13,7 +13,7 @@ use super::rules::keep_out_by_waiting_roles;
 use super::{from_column, to_column};
 use crate::ids::UserId;
 use crate::limits::MAX_NAME_CHARS;
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 /// Shown for everybody while the Space hides the names of people who are not here.
 pub(crate) const HIDDEN_NAME: &str = "Discord member";
@@ -251,8 +251,11 @@ impl Store {
     }
 
     /// Shows or hides every unclaimed person at once; nothing is copied again for it.
-    pub(crate) async fn show_imported_names(&self, shown: bool) -> anyhow::Result<()> {
-        let mut tx = self.begin_write().await?;
+    pub(crate) async fn show_imported_names(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        shown: bool,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO server_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         )

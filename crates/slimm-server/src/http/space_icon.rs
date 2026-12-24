@@ -19,6 +19,7 @@ use super::extract::{
     require_manage_server,
 };
 use super::manager_limited::ManagerLimited;
+use super::user_avatars::unreadable;
 use crate::hub::Event;
 use crate::media;
 use crate::ratelimit::Class;
@@ -119,10 +120,8 @@ pub(crate) async fn icon_response(state: &AppState) -> Result<Response, ApiError
     if state.store.space_landing().await?.icon_updated_at.is_none() {
         return Err(ApiError::NotFound("no icon"));
     }
-    let bytes = state.media.read_space_icon().await.map_err(|err| {
-        tracing::error!(error = %err, "failed to read the space icon");
-        ApiError::Internal
-    })?;
+    let bytes = state.media.read_space_icon().await;
+    let bytes = bytes.map_err(|err| unreadable(err, "no icon"))?;
     let content_type = media::sniff_content_type(&bytes).ok_or_else(|| {
         tracing::error!("stored icon bytes no longer match the upload allowlist");
         ApiError::Internal

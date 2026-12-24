@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use sqlx::Row;
 use uuid::Uuid;
 
+use super::channels::reopen;
+use super::files::retry_files;
 use crate::ids::UserId;
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 const TOKEN: &str = "discord-import-token";
 
@@ -131,9 +133,9 @@ impl Store {
     /// `None` when another copy is not over yet.
     pub(crate) async fn create_discord_import(
         &self,
+        Turn { mut tx, .. }: Turn,
         by: UserId,
-        token: &str,
-        new: NewImport<'_>,
+        (token, new): (&str, NewImport<'_>),
     ) -> anyhow::Result<Option<Uuid>> {
         let id = Uuid::now_v7();
         let sealed = self.data_key.seal(TOKEN, token)?;
@@ -152,8 +154,9 @@ impl Store {
         .bind(new.application)
         .bind(by)
         .bind(now)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok((made.rows_affected() == 1).then_some(id))
     }
 
@@ -228,6 +231,28 @@ impl Store {
         Ok(())
     }
 
+    /// What the first start says to copy, and that a new copy looks at channels again.
+    pub(crate) async fn prepare_discord_import(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        id: Uuid,
+        (options, looks_again): (&str, bool),
+    ) -> anyhow::Result<()> {
+        let guild: Option<Option<i64>> = sqlx::query_scalar(
+            "UPDATE discord_imports SET options = ?, updated_at = ? WHERE id = ? RETURNING guild_id",
+        )
+        .bind(options)
+        .bind(now_ms())
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(guild) = guild.flatten() {
+            reopen(&mut tx, guild, looks_again).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Forgets a token Discord refused. A copy that ran waits for another; the rest stay where they are.
     pub(crate) async fn refuse_discord_token(
         &self,
@@ -249,7 +274,12 @@ impl Store {
     }
 
     /// Another token of the same bot, for a copy that waits for one.
-    pub(crate) async fn renew_discord_token(&self, id: Uuid, token: &str) -> anyhow::Result<bool> {
+    pub(crate) async fn renew_discord_token(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        id: Uuid,
+        token: &str,
+    ) -> anyhow::Result<bool> {
         let done = sqlx::query(
             "UPDATE discord_imports SET token = ?, problem_code = NULL, problem = NULL, updated_at = ?
               WHERE id = ? AND token IS NULL AND state IN ('waiting', 'ready', 'paused')",
@@ -257,40 +287,64 @@ impl Store {
         .bind(self.data_key.seal(TOKEN, token)?)
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 
     /// Somebody still waits for the owner; false once there is an answer.
-    pub(crate) async fn renew_discord_code(&self, id: Uuid) -> anyhow::Result<bool> {
+    pub(crate) async fn renew_discord_code(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        id: Uuid,
+    ) -> anyhow::Result<bool> {
         let done = sqlx::query(
             "UPDATE discord_imports SET problem_code = NULL, problem = NULL, updated_at = ?
               WHERE id = ? AND state = 'waiting'",
         )
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 
-    /// Only what is not over can run; false when it is.
-    pub(crate) async fn run_discord_import(&self, id: Uuid) -> anyhow::Result<bool> {
+    /// Only what is not over can run; false when it is. Files that failed get another chance.
+    pub(crate) async fn run_discord_import(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        id: Uuid,
+    ) -> anyhow::Result<bool> {
         let done = sqlx::query(
             "UPDATE discord_imports SET state = 'running', problem_code = NULL, problem = NULL, updated_at = ?
               WHERE id = ? AND token IS NOT NULL AND state IN ('ready', 'running', 'paused')",
         )
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        if done.rows_affected() == 1 {
+            retry_files(&mut tx).await?;
+        }
+        tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 
     /// Pauses a copy that runs, and leaves one alone that says something else by now.
     pub(crate) async fn pause_discord_import(
         &self,
+        id: Uuid,
+        problem: Option<(&str, &str)>,
+    ) -> anyhow::Result<bool> {
+        let turn = self.turn().await?;
+        self.pause_discord_import_in(turn, id, problem).await
+    }
+
+    pub(crate) async fn pause_discord_import_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
         id: Uuid,
         problem: Option<(&str, &str)>,
     ) -> anyhow::Result<bool> {
@@ -302,8 +356,9 @@ impl Store {
         .bind(problem.map(|(_, words)| words))
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 
@@ -347,6 +402,17 @@ impl Store {
         problem: Option<(&str, &str)>,
         report: Option<&str>,
     ) -> anyhow::Result<bool> {
+        let turn = self.turn().await?;
+        let end = (state, problem, report);
+        self.end_discord_import_in(turn, id, end).await
+    }
+
+    pub(crate) async fn end_discord_import_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        id: Uuid,
+        (state, problem, report): (ImportState, Option<(&str, &str)>, Option<&str>),
+    ) -> anyhow::Result<bool> {
         debug_assert!(state.is_over());
         let now = now_ms();
         let done = sqlx::query(
@@ -360,8 +426,9 @@ impl Store {
         .bind(now)
         .bind(id)
         .bind(problem.map(|(code, _)| code))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(done.rows_affected() == 1)
     }
 

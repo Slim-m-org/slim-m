@@ -2,7 +2,7 @@
 //! Files of copied messages: fetched after their message, so text never waits for them.
 
 use slimm_discord::ids::Snowflake;
-use sqlx::Row;
+use sqlx::{Row, SqliteConnection};
 
 use super::structure::note_here;
 use super::{from_column, to_column};
@@ -148,16 +148,6 @@ impl Store {
         Ok(rows)
     }
 
-    /// Gives failed files another chance when a copy is started again.
-    pub(crate) async fn retry_discord_files(&self) -> anyhow::Result<()> {
-        sqlx::query(
-            "UPDATE discord_import_files SET problem = NULL, tries = 0 WHERE problem IS NOT NULL",
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     /// An emoji under the id its Discord number gives, so old reactions find it.
     pub(crate) async fn place_discord_emoji(
         &self,
@@ -228,4 +218,14 @@ impl Store {
                 .await?;
         Ok(count >= crate::store::MAX_CUSTOM_EMOJI)
     }
+}
+
+/// Gives failed files another chance when a copy is started again.
+pub(super) async fn retry_files(conn: &mut SqliteConnection) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE discord_import_files SET problem = NULL, tries = 0 WHERE problem IS NOT NULL",
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }

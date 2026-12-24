@@ -4,6 +4,7 @@
 //! The reading side is the `slimm-discord-reader` crate; this side only sees its
 //! `Source`. docs/discord-compat/mapping.md says what becomes of every field.
 
+mod asked;
 mod book;
 mod check;
 mod closed;
@@ -47,7 +48,7 @@ use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
 pub use crate::store::discord_import::{Gone, Removal, Removed};
-pub(crate) use erase::announce_claim;
+pub(crate) use erase::{announce_claim, erase_in};
 pub use erase::{claimed, erase, sweep};
 pub use expire::expire;
 pub use job::{Check, Options};
@@ -72,7 +73,11 @@ const RUNNING: Refusal = Refusal::Conflict("the copy is running already");
 
 /// The one copy that may be going on, and how to reach Discord.
 #[derive(Clone)]
-pub struct Imports(Arc<Inner>);
+pub struct Imports(
+    Arc<Inner>,
+    /// The owner who asks for what is done with it, if it is not this server itself.
+    Option<UserId>,
+);
 
 struct Inner {
     config: ReaderConfig,
@@ -126,7 +131,7 @@ impl Imports {
     }
 
     pub fn known_as(config: ReaderConfig, address: Option<String>) -> Self {
-        Self(Arc::new(Inner {
+        let inner = Inner {
             config,
             address,
             live: Mutex::default(),
@@ -135,7 +140,8 @@ impl Imports {
             stopping: Mutex::default(),
             names: Names::default(),
             code: CodePlace::default(),
-        }))
+        };
+        Self(Arc::new(inner), None)
     }
 
     /// The address the owner is shown. Without one that was set, a request has to name it.
@@ -165,7 +171,9 @@ impl Imports {
             space,
             only_guild: only,
         };
-        let made = state.store.create_discord_import(by, token, new).await?;
+        let turn = self.turn_to_write(state).await?;
+        let made = state.store.create_discord_import(turn, by, (token, new));
+        let made = made.await?;
         let id = made.ok_or(Refusal::Conflict("another copy is not finished"))?;
         let mut new = Live::new(id, reader, self.0.code.clone());
         self.offer(state, &mut new, space);
@@ -232,6 +240,11 @@ impl Imports {
             let is_by = |live: &Live| Arc::ptr_eq(&live.reader, &reader);
             return Err(self.lost(state, import.id, err, is_by).await?);
         }
+        // Before the old code goes, so that a refusal changes nothing.
+        let turn = self.turn_to_write(state).await?;
+        if !state.store.renew_discord_code(turn, import.id).await? {
+            return Err(AGREED);
+        }
         // Whoever agreed until now is told so at Discord, and then it counts.
         reader.withdraw();
         let mut live = self.0.live.lock().await;
@@ -240,7 +253,8 @@ impl Imports {
         if let Some(answer) = live_one.answer.take() {
             answer.await.ok();
         }
-        if !state.store.renew_discord_code(import.id).await? {
+        let now = state.store.discord_import(import.id).await?;
+        if now.is_none_or(|import| import.state != ImportState::Waiting) {
             return Err(AGREED);
         }
         self.offer(state, live_one, &import.space);
@@ -300,19 +314,18 @@ impl Imports {
         }
         // Only the first start says what to copy; after that there is a place to go on from.
         if import.state == ImportState::Ready {
-            let store = &state.store;
             let options = match options {
-                Some(options) => {
-                    let text = serde_json::to_string(&options).map_err(anyhow::Error::from)?;
-                    store.set_discord_import_options(import.id, &text).await?;
-                    options
-                }
+                Some(options) => options,
                 None => serde_json::from_str(&import.options).unwrap_or_default(),
             };
-            if let Some(guild) = import.guild_id {
-                let looks_again = options.check != Check::Off;
-                store.reopen_discord_channels(guild, looks_again).await?;
-            }
+            let text = serde_json::to_string(&options).map_err(anyhow::Error::from)?;
+            let looks_again = options.check != Check::Off;
+            let turn = self.turn_to_write(state).await?;
+            let prepared =
+                state
+                    .store
+                    .prepare_discord_import(turn, import.id, (&text, looks_again));
+            prepared.await?;
         }
         self.woken(state).await?;
         self.work(state, import.id).await?;
@@ -333,7 +346,6 @@ impl Imports {
             .ok_or(Refusal::Conflict("the owner has not agreed yet"))?;
         let store = &state.store;
         let import = store.discord_import(id).await?.ok_or(ENDED)?;
-        store.retry_discord_files().await?;
         let key = store.discord_key().await?;
         let job = Arc::new(Job {
             state: state.clone(),
@@ -354,7 +366,8 @@ impl Imports {
             unlisted: RwLock::default(),
         });
         // Cancelled a moment ago, it must not run again.
-        if !store.run_discord_import(id).await? {
+        let turn = self.turn_to_write(state).await?;
+        if !store.run_discord_import(turn, id).await? {
             *live = None;
             return Err(ENDED);
         }
@@ -382,7 +395,8 @@ impl Imports {
             Stop::Ended(end) => {
                 let why = Problem::from(end);
                 let end = (ImportState::Failed, Some(why));
-                self.finish(state, id, end).await
+                let ended = self.finish(state, id, end).await;
+                ended.map_err(|refusal| anyhow::anyhow!("{refusal:?}"))
             }
             Stop::Token => {
                 let is_by = |live: &Live| live.source.as_ref().is_some_and(|s| Arc::ptr_eq(s, by));

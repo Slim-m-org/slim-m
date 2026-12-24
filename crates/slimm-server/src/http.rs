@@ -218,6 +218,7 @@ mod space_banner;
 mod space_icon;
 mod space_link_previews;
 mod space_owner;
+pub(crate) use space_owner::turn_of_owner;
 mod space_setup;
 mod space_themes;
 mod space_video_limits;

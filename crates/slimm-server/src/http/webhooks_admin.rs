@@ -33,7 +33,7 @@ use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce}
 use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::space_owner::turn_to_judge;
-use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept};
+use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::users::AVATAR_MAX_BYTES;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId, WebhookId};
@@ -311,11 +311,12 @@ async fn set_picture(
     let picture = state.media.hold_avatar(&shown_as, picture).await;
     let picture = picture.map_err(not_kept)?;
     // Judged once more, for reading and fitting the picture took a while.
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, mut turn) = turn_to_judge(&state).await?;
     let webhook = to_picture(&judge, &parts, ctx.user_id, &webhook_id).await?;
-    let stored = judge.store.set_avatar_updated_in(turn, account).await?;
-    stored.ok_or(ApiError::NotFound("no such webhook"))?;
-    state.media.show_picture(picture).await.map_err(not_kept)?;
+    if !judge.store.stamp_avatar(&mut turn, account).await? {
+        return Err(ApiError::NotFound("no such webhook"));
+    }
+    show(&state, turn, picture).await?;
     state.hub.publish(Event::ProfileChanged(account));
     changed(&state, &webhook);
     let webhook = state.store.webhook_by_id(webhook.id).await?;

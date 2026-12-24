@@ -371,56 +371,54 @@ impl Store {
     /// Returns `None` if the account is gone, the same tiny race documented
     /// on [`Store::update_profile`].
     pub async fn set_avatar_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let turn = self.turn().await?;
-        self.set_avatar_updated_in(turn, user_id).await
+        let mut turn = self.turn().await?;
+        if !self.stamp_avatar(&mut turn, user_id).await? {
+            return Ok(None);
+        }
+        turn.commit().await?;
+        self.user_profile(user_id).await
     }
 
-    pub async fn set_avatar_updated_in(
-        &self,
-        Turn { mut tx, .. }: Turn,
-        user_id: UserId,
-    ) -> anyhow::Result<Option<User>> {
+    /// Gives the avatar a new version, which counts once `turn` is committed; false for an
+    /// account that is gone. Have the picture in place by then, or readers keep the old one as
+    /// the new version.
+    pub async fn stamp_avatar(&self, turn: &mut Turn, user_id: UserId) -> anyhow::Result<bool> {
         let now = super::now_ms();
         let affected = sqlx::query!(
             "UPDATE users SET avatar_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
             now,
             user_id
         )
-        .execute(&mut *tx)
+        .execute(&mut *turn.tx)
         .await?
         .rows_affected();
-        tx.commit().await?;
-        if affected == 0 {
-            return Ok(None);
-        }
-        self.user_profile(user_id).await
+        Ok(affected == 1)
     }
 
     /// Stamps `banner_updated_at` after the banner bytes are written, the same file-then-row order as an avatar.
     pub async fn set_banner_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let turn = self.turn().await?;
-        self.set_banner_updated_in(turn, user_id).await
+        let mut turn = self.turn().await?;
+        if !self.stamp_banner(&mut turn, user_id).await? {
+            return Ok(None);
+        }
+        turn.commit().await?;
+        self.user_profile(user_id).await
     }
 
-    pub async fn set_banner_updated_in(
-        &self,
-        Turn { mut tx, .. }: Turn,
-        user_id: UserId,
-    ) -> anyhow::Result<Option<User>> {
+    /// Gives the banner a new version, which counts once `turn` is committed; false for an
+    /// account that is gone. Have the picture in place by then, or readers keep the old one as
+    /// the new version.
+    pub async fn stamp_banner(&self, turn: &mut Turn, user_id: UserId) -> anyhow::Result<bool> {
         let now = super::now_ms();
         let affected = sqlx::query!(
             "UPDATE users SET banner_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
             now,
             user_id
         )
-        .execute(&mut *tx)
+        .execute(&mut *turn.tx)
         .await?
         .rows_affected();
-        tx.commit().await?;
-        if affected == 0 {
-            return Ok(None);
-        }
-        self.user_profile(user_id).await
+        Ok(affected == 1)
     }
 
     /// Clears the caller's banner so the profile colour shows again; the file is removed by the caller.

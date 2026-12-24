@@ -52,7 +52,7 @@ pub async fn go_on(state: &AppState, tried_for: Duration) -> bool {
     let result = tokio::time::timeout(ONE_TRY, once).await;
     let is_refused = matches!(result, Ok(Err(Refusal::Conflict(_))));
     let why = match result {
-        Ok(Ok(())) => return false,
+        Ok(Ok(()) | Err(Refusal::NotOwner)) => return false,
         Ok(Err(Refusal::Conflict(why))) => Problem::new(SERVER_PROBLEM, why),
         Ok(Err(Refusal::Internal(err))) => {
             tracing::error!(error = %err, "Discord import could not go on");
@@ -98,7 +98,7 @@ impl Imports {
         let is_cancelled = |import: &Import| import.state == ImportState::Cancelled;
         let import = last.filter(|import| is_open(import) || is_cancelled(import));
         let import = import.ok_or(Refusal::Conflict("there is no copy going on"))?;
-        self.finish(state, import.id, (ImportState::Cancelled, None))
+        self.finish_as_asked(state, import.id, (ImportState::Cancelled, None))
             .await?;
         self.shown(state).await
     }

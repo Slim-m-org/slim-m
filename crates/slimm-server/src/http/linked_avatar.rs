@@ -15,6 +15,7 @@ use super::asset_response::serve;
 use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited};
 use super::messages::parse_uuid;
+use super::user_avatars::unreadable;
 use crate::ids::UserId;
 use crate::media::{self, Motion};
 use crate::net_guard::{self, GuardResolver};
@@ -85,10 +86,7 @@ pub(super) async fn get_discord_avatar(
         .media
         .read_linked_avatar(super::linked_accounts::DISCORD, &user_id.to_string())
         .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to read a stored linked picture");
-            ApiError::Internal
-        })?;
+        .map_err(|err| unreadable(err, "no linked picture"))?;
     let content_type = media::sniff_content_type(&bytes).ok_or(ApiError::Internal)?;
     Ok(serve(bytes, content_type, "avatar"))
 }
