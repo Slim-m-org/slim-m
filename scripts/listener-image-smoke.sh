@@ -28,6 +28,6 @@ for engine in parakeet whisper; do
     text=$(curl -fsS -H "Authorization: Bearer $secret" --data-binary @"$clip" "http://$address/v1/transcribe") \
         || { docker logs "$name" >&2; echo "$engine failed on the clip" >&2; exit 1; }
     echo "$engine: $text"
-    grep -qi "yellow lamps" <<<"$text" || { echo "$engine did not write what was said" >&2; exit 1; }
+    grep -qi "the old portrait" <<<"$text" || { echo "$engine did not write what was said" >&2; exit 1; }
     docker rm -fv "$name" >/dev/null
 done

@@ -10,6 +10,7 @@ on:
       - "scripts/lib/make_fake_voice.py"
       - ".github/actions/listener-build-deps/**"
       - "scripts/fetch-piper-for-tests.sh"
+      - "scripts/listener-image-smoke.sh"
       - ".github/workflows/listener-ci.yml"
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - "docker/listener*"
       - ".github/actions/listener-build-deps/**"
       - "scripts/fetch-piper-for-tests.sh"
+      - "scripts/listener-image-smoke.sh"
       - ".github/workflows/listener-ci.yml"
   merge_group:
 
@@ -109,5 +111,10 @@ jobs:
           context: .
           file: docker/listener.Dockerfile
           push: false
+          load: true
+          tags: slimm-listener:smoke
           cache-from: type=gha,scope=listener
           cache-to: type=gha,mode=max,scope=listener
+      # The finished image, because sherpa-onnx and libwebrtc can clash only once they share a process.
+      - name: each engine writes down one spoken clip
+        run: bash scripts/listener-image-smoke.sh slimm-listener:smoke
