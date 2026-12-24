@@ -53,6 +53,7 @@ Future<ProviderContainer> _pump(
   double width = 1280,
   double dockWidth = 0,
   double? dockHeight,
+  bool touch = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 800);
@@ -70,13 +71,19 @@ Future<ProviderContainer> _pump(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: Scaffold(
-          body: Stack(
-            children: [
-              HoldMusicBadgeOverlay(fallbackBottom: 88, dockHeight: dockHeight),
-            ],
+      child: AppTouchTargets(
+        enabled: touch,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: Stack(
+              children: [
+                HoldMusicBadgeOverlay(
+                  fallbackBottom: 88,
+                  dockHeight: dockHeight,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -246,6 +253,14 @@ void main() {
     await tester.pump();
     expect(player.seeks, hasLength(1));
     expect(player.seeks.single, greaterThan(Duration.zero));
+  });
+
+  testWidgets('a finger gets the whole volume slider', (tester) async {
+    await _pump(tester, player: _Player(), touch: true);
+    await tester.tap(find.bySemanticsLabel('Music volume').first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the volume slider unfolds, sets the level and persists it', (

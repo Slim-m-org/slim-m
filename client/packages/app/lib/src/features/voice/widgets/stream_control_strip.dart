@@ -20,6 +20,9 @@ const double kStreamStripVolumeMinWidth = 400;
 /// Width, at text scale 1, below which the quality chip is left out so the buttons fit.
 const double kStreamStripQualityMinWidth = 200;
 
+/// What the strip's two buttons grow by for a finger.
+const double _touchGrowth = 2 * (AppSizes.rowTouch - AppSizes.rowPointer);
+
 class StreamControlStrip extends StatelessWidget {
   const StreamControlStrip({
     super.key,
@@ -80,8 +83,9 @@ class StreamControlStrip extends StatelessWidget {
               children: [
                 if (constraints.maxWidth >=
                     MediaQuery.textScalerOf(
-                      context,
-                    ).scale(kStreamStripQualityMinWidth))
+                          context,
+                        ).scale(kStreamStripQualityMinWidth) +
+                        (AppTouchTargets.of(context) ? _touchGrowth : 0))
                   ?quality,
                 if (onFullscreen != null)
                   AppIconButton(
