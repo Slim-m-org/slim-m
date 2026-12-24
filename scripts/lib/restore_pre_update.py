@@ -7,6 +7,7 @@ database is replaced, and every file beside it stays where it is.
 import re
 from pathlib import Path
 
+import backup_age
 import snapshot_info
 
 FOLDER = "pre-update"
@@ -52,3 +53,11 @@ def chosen(args):
     if not fitting or _newer_backup(args.backup_root, fitting[-1], args.before_migration):
         return None
     return fitting[-1]
+
+
+def newer_encrypted(backup_root, copy):
+    """Encrypted backups taken after `copy`. Whether they are from before the update takes the identity to say."""
+    if not backup_root:
+        return []
+    names = [snapshot.name for snapshot in backup_age.encrypted_snapshots(backup_root)]
+    return [name for name in names if name.removeprefix("slimm-") > _taken(copy)]

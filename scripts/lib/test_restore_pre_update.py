@@ -82,6 +82,16 @@ class RestorePreUpdateCopyTest(RestoreTestCase):
         self.assertEqual(code, 0, output)
         self.assertNotIn("made before an update", output)
 
+    def test_a_newer_encrypted_backup_it_cannot_look_into_is_named(self):
+        self.copy.rename(self.folder / "slimm-step0001-for9-20000101T000000Z.db")
+        for snapshot in (self.backup_root / "db").glob("slimm-*.db"):
+            snapshot.rename(f"{snapshot}.age")
+
+        code, output = self._restore("--before-migration", str(self.upgraded_to), "--force")
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("1 encrypted backup(s) are newer", output)
+
     def test_a_damaged_copy_is_not_put_in_place(self):
         self.copy.write_bytes(b"not a database")
 

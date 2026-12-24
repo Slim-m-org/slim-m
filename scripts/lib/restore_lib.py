@@ -384,6 +384,11 @@ def _restore_copy(args, copy):
     _report_sessions(revoke, dead_bots)
     print("the database is as it was before that update: anything written since is gone, and any "
           "account deletions and password changes made since have to be done again")
+    newer = restore_pre_update.newer_encrypted(args.backup_root, copy)
+    if newer:
+        print(f"note: {len(newer)} encrypted backup(s) are newer than this copy. --list with "
+              "--age-identity shows which are from before the update and hold more; restore one "
+              "with --db-snapshot")
     return 0
 
 
