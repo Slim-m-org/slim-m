@@ -228,6 +228,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'Over a full screen share, the drawing tools are now part of the call '
         'controls, also while those are folded away.',
       ),
+      WhatsNewPoint(
+        'When the server does not answer, the app now says the change may '
+        'still have happened.',
+      ),
     ],
   ),
 ];

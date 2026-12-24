@@ -334,7 +334,7 @@ void main() {
     expect(message, findsOneWidget);
     final paragraph = tester.renderObject<RenderParagraph>(message);
     expect(paragraph.didExceedMaxLines, isFalse);
-    expect(paragraph.text.toPlainText(), contains('Nothing was changed.'));
+    expect(paragraph.text.toPlainText(), contains('It may still have worked'));
 
     final uploadEvents = log.state.where((e) => e.source == 'media');
     expect(uploadEvents.single.source, 'media');

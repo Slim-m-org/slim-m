@@ -74,9 +74,15 @@ String describeApiFailure(String whatFailed, api.ApiException e) => switch (e) {
         'Wait a moment and try again.',
   api.UnreadableFileException() =>
     'Could not $whatFailed: the file could not be read any more.',
-  api.TransportException() =>
+  // Only a request that never left may promise that nothing changed.
+  api.TransportException(fate: api.RequestFate.neverSent) =>
     'Could not $whatFailed: the server could not be reached. '
         'Nothing was changed.',
+  api.TransportException(fate: api.RequestFate.readOnly) =>
+    'Could not $whatFailed: the server could not be reached.',
+  api.TransportException() =>
+    'No answer from the server. It may still have worked, so check '
+        'before you try to $whatFailed again.',
   api.ApiException() => 'Could not $whatFailed.',
 };
 

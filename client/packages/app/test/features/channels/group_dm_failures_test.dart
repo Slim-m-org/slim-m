@@ -15,8 +15,8 @@ const _blockedReason =
     'a block between two of these people stops them sharing a group';
 
 const _unreachable =
-    'Could not start the group: the server could not be reached. '
-    'Nothing was changed.';
+    'No answer from the server. It may still have worked, so check before '
+    'you try to start the group again.';
 
 /// The refusal a timed-out member gets, with the lift time and reason the server sends.
 Map<String, Object?> _timedOutBody() => {
