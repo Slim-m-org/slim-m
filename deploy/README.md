@@ -142,7 +142,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.voice.yml
 Before that line does anything useful you also need to uncomment `LIVEKIT_DOMAIN` in `.env`, point a second A/AAAA record at this host for it, and generate a key pair:
 
 ```bash
-docker run --rm livekit/livekit-server:v1.13.11 generate-keys
+docker run --rm livekit/livekit-server:v1.14.1 generate-keys
 ```
 
 Then `docker compose up -d` as usual, and `docker compose ps` shows `livekit` alongside the rest.
@@ -559,7 +559,7 @@ If you ever must run a build that relays to private peers, block it on the host 
 TURN/TLS (`turns:`) is off by default.
 Plain UDP TURN on 3478 already covers ordinary home and NAT networks; TURN/TLS is only for a client on a network that allows nothing but outbound 443.
 
-LiveKit always tells clients to reach TURN/TLS at `turns:<turn.domain>:443?transport=tcp`, whatever `tls_port` says (`pkg/service/roommanager.go` in livekit-server 1.13).
+LiveKit always tells clients to reach TURN/TLS at `turns:<turn.domain>:443?transport=tcp`, whatever `tls_port` says (`pkg/service/roommanager.go` in livekit-server 1.14).
 `tls_port` is only the port LiveKit itself listens on, so something on 443 has to hand TURN connections to it.
 Caddy already owns 443 here, and stock Caddy cannot route a non-HTTP TLS connection by name, so TURN/TLS needs one of these in front:
 
