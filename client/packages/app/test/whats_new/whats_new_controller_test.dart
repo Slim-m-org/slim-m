@@ -11,6 +11,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/whats_new/providers/older_whats_new_provider.dart';
 import 'package:slimm_app/src/whats_new/providers/whats_new_controller.dart';
+import 'package:slimm_app/src/whats_new/whats_new_content.dart';
+
+/// Stands in for the asset, which a test page in Chrome cannot load.
+const _older = [
+  WhatsNewEntry(
+    version: '0.17.2',
+    headline: 'an old one',
+    points: [WhatsNewPoint('old')],
+  ),
+  WhatsNewEntry(
+    version: '0.29.0',
+    headline: 'a later one',
+    points: [WhatsNewPoint('later')],
+  ),
+];
 
 void _mockVersion(String version) {
   PackageInfo.setMockInitialValues(
@@ -39,6 +54,7 @@ ProviderContainer _container({
     overrides: [
       isFreshInstallProvider.overrideWith((ref) => fresh),
       justRegisteredProvider.overrideWith((ref) => justRegistered),
+      olderWhatsNewProvider.overrideWith((ref) async => _older),
     ],
   );
   addTearDown(container.dispose);

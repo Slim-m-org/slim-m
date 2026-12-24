@@ -7,8 +7,6 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/whats_new/whats_new_content.dart';
 
-import '../support/older_whats_new.dart';
-
 void main() {
   group('compareVersions', () {
     test('orders numerically, not lexically', () {
@@ -44,10 +42,9 @@ void main() {
       // The newest shipped entry, or a new entry breaks this every release.
       final pending = pendingWhatsNewEntries(
         lastSeen: null,
-        currentVersion: allWhatsNewEntries().last.version,
-        entries: allWhatsNewEntries(),
+        currentVersion: recentWhatsNewEntries.last.version,
       );
-      expect(pending.length, allWhatsNewEntries().length);
+      expect(pending.length, recentWhatsNewEntries.length);
     });
 
     test('an entry newer than currentVersion is excluded', () {
@@ -84,7 +81,7 @@ void main() {
           headline: 'not released yet',
           points: [WhatsNewPoint('future')],
         );
-        // A fixture, not the module's live `allWhatsNewEntries()`, which grows.
+        // A fixture, not the module's live `recentWhatsNewEntries`, which grows.
         final pending = pendingWhatsNewEntries(
           lastSeen: '0.17.0',
           currentVersion: '0.18.5',
@@ -93,37 +90,5 @@ void main() {
         expect(pending, [unseen]);
       },
     );
-  });
-
-  group('whats-new assembly', () {
-    // Guards the archive split (the compiled files plus the JSON asset) against a move that drops, duplicates, or reorders an entry.
-    test('every entry sorts strictly after the one before it', () {
-      final entries = allWhatsNewEntries();
-      for (var i = 1; i < entries.length; i++) {
-        final previous = entries[i - 1].version;
-        final current = entries[i].version;
-        expect(
-          compareVersions(current, previous),
-          greaterThan(0),
-          reason:
-              'entry $current at index $i must sort strictly after $previous; '
-              'this fails on a duplicated version, a version out of order, '
-              'or the same entry appearing in two of the split files',
-        );
-      }
-    });
-
-    test('has every entry from the asset and the compiled files', () {
-      // Bump alongside every new entry; a move across the archive split must never change this on its own.
-      expect(allWhatsNewEntries().length, 136);
-    });
-
-    test('keeps everything from 0.150.0 on compiled, and nothing older', () {
-      expect(recentWhatsNewEntries.first.version, '0.150.0');
-      expect(
-        compareVersions(olderWhatsNewFromDisk().last.version, '0.150.0'),
-        lessThan(0),
-      );
-    });
   });
 }

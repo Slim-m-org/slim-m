@@ -2753,6 +2753,7 @@
 "test/voice_channel_one_header_test.dart": 2.2,
 "test/whats_new/release_notes_test.dart": 2.0,
 "test/whats_new/sheet_content_sizing_test.dart": 1.1,
+"test/whats_new/whats_new_assembly_test.dart": 0.8,
 "test/whats_new/whats_new_content_test.dart": 0.6,
 "test/whats_new/whats_new_controller_test.dart": 1.0,
 "test/whats_new/whats_new_desktop_shape_test.dart": 2.9,
