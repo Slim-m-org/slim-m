@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.160.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.159.1...client-v0.160.0) (2026-12-24)
+
+
+### Features
+
+* discord-compatible bot api for moving a community over ([#2675](https://github.com/Slim-m-org/slim-m/issues/2675)) ([70b44eb](https://github.com/Slim-m-org/slim-m/commit/70b44eb77dd88dd4380b45e80df44b9da1c64378))
+
 ## [0.159.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.159.0...client-v0.159.1) (2026-12-24)
 
 
