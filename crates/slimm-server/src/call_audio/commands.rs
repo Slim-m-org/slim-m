@@ -334,4 +334,6 @@ impl Listening {
 }
 
 #[cfg(test)]
+mod benchmark;
+#[cfg(test)]
 mod tests;

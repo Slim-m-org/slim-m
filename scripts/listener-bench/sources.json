@@ -1,0 +1,10 @@
+[
+ {"path": "ami/ami_public_manual_1.6.2.zip", "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip", "licence": "CC BY 4.0", "by": "AMI Meeting Corpus, University of Edinburgh and partners"},
+ {"path": "ami/{meeting}.Headset-{mic}.wav", "meeting": ["ES2004a", "IS1009a", "EN2002d"], "mic": [0, 1, 2, 3], "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{meeting}/audio/{meeting}.Headset-{mic}.wav", "licence": "CC BY 4.0", "by": "AMI Meeting Corpus, University of Edinburgh and partners"},
+ {"path": "libri/test-clean.tar.gz", "url": "https://www.openslr.org/resources/12/test-clean.tar.gz", "licence": "CC BY 4.0", "by": "LibriSpeech, V. Panayotov, G. Chen, D. Povey, S. Khudanpur (OpenSLR 12)"},
+ {"path": "libri/test-other.tar.gz", "url": "https://www.openslr.org/resources/12/test-other.tar.gz", "licence": "CC BY 4.0", "by": "LibriSpeech, V. Panayotov, G. Chen, D. Povey, S. Khudanpur (OpenSLR 12)"},
+ {"path": "slr83/{set}.zip", "set": ["irish_english_male", "scottish_english_female", "scottish_english_male", "welsh_english_male"], "url": "https://www.openslr.org/resources/83/{set}.zip", "licence": "CC BY-SA 4.0", "by": "Crowdsourced high-quality UK and Ireland English Dialect speech data set, Google (OpenSLR 83)"},
+ {"path": "music/star.ogg", "url": "https://upload.wikimedia.org/wikipedia/commons/6/65/Star_Spangled_Banner_instrumental.ogg", "licence": "Public domain", "by": "US Navy Band, via Wikimedia Commons"},
+ {"path": "music/advance.ogg", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a6/U.S._Navy_Band%2C_Advance_Australia_Fair_%28instrumental%29.ogg", "licence": "Public domain", "by": "US Navy Band, via Wikimedia Commons"},
+ {"path": "freedoom/freedoom-0.13.0.zip", "url": "https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip", "licence": "BSD-3-Clause", "by": "Freedoom contributors"}
+]
