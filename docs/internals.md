@@ -679,7 +679,8 @@ So a server that is killed in between, or a relay that cannot be reached, delays
   What it says about a single device is final, except for "retry" and "not attempted".
 - A message that a burst has covered keeps its row until the push that stands for it was delivered.
 - After a timeout the devices that were not asked yet come first the next time.
-- A stop begins nothing that waits; what it cuts off keeps its row.
+- A stopping server first lets its connections and writes end, and may begin a waiting push until then.
+  After that it begins none, and what the end of its 8 seconds cuts off keeps its row.
 - Rows that are answered within 100 ms are taken out in one commit.
 - What is given up is logged as a count.
 - With push switched off nothing is written, and a start empties the table.

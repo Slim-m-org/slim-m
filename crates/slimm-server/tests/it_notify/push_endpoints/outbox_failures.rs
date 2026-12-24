@@ -215,6 +215,42 @@ async fn a_burst_that_reached_one_of_two_devices_waits_for_the_other() {
     assert_eq!(to("bobs-tablet"), tablet + 1);
 }
 
+/// Who was not asked yet is written down first, and the next try, perhaps of the next server, keeps
+/// to that.
+#[tokio::test]
+async fn the_devices_are_asked_in_the_order_they_were_written_down_in() {
+    let world = world().await;
+    let mut tokens = Vec::new();
+    let app = slimm_server::http::router(world.state.clone());
+    for name in ["tablet", "laptop"] {
+        let session = world.store().open_session(world.bob.1, name).await.unwrap();
+        register_push(&app, &session.access_token, name).await;
+    }
+    let devices =
+        "SELECT id, push_token_ref FROM devices WHERE push_token_ref IS NOT NULL ORDER BY id";
+    let mut devices: Vec<(Vec<u8>, String)> = sqlx::query_as(devices)
+        .fetch_all(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(devices.len(), 3);
+    for _ in 0..2 {
+        devices.reverse();
+        let (ids, names): (Vec<_>, Vec<_>) = devices.iter().cloned().unzip();
+        world.left("Tea?", by_alice(&world)).await;
+        let written = sqlx::query("UPDATE push_outbox SET waiting = ?, next_try_at = 0");
+        written
+            .bind(ids.concat())
+            .execute(&world.pool)
+            .await
+            .unwrap();
+        tokens.extend(names);
+        let next = world.next_server();
+        outbox::pass(&next, now_ms() + 1).await.unwrap();
+        world.settles().await;
+        assert_eq!(world.tokens(), tokens);
+    }
+}
+
 /// They fail a moment apart, and a delay of its own for each would make several pushes of them.
 #[tokio::test]
 async fn what_failed_together_is_tried_together() {
