@@ -180,4 +180,36 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.159.1',
+    headline: 'Calmer server restarts',
+    points: [
+      WhatsNewPoint(
+        'While a space\'s server restarts, the app only says it is offline '
+        'and keeps you signed in.',
+      ),
+      WhatsNewPoint(
+        'If something else keeps answering wrongly at a space\'s address, '
+        'a Continue anyway button appears after a few minutes.',
+      ),
+      WhatsNewPoint(
+        'The sign-in screen is clearer when a space cannot be reached.',
+      ),
+      WhatsNewPoint(
+        'The line that marks new messages no longer has a box behind it.',
+      ),
+      WhatsNewPoint(
+        'Closing the channel access sheet no longer closes what is under '
+        'it, and giving access back works more reliably.',
+      ),
+      WhatsNewPoint(
+        'A channel you were moved to takes typing again once you leave it '
+        'and open it yourself.',
+      ),
+      WhatsNewPoint(
+        'Closing a video\'s full screen leaves a page opened over it in '
+        'place.',
+      ),
+    ],
+  ),
 ];

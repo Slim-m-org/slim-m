@@ -50,7 +50,7 @@ void main() {
       expect(rig.server.signedIn, isEmpty);
       expect(change(rig).foreignForLong, isTrue);
 
-      change(rig).useAnyway();
+      change(rig).useAnyway(rig.server.url);
       await rig.untilLive();
 
       expect(rig.server.bearers, {'Bearer access-1'});
@@ -59,7 +59,7 @@ void main() {
 
   test('the choice is for this address and this run only', () async {
     final first = await blocked();
-    change(first).useAnyway();
+    change(first).useAnyway(first.server.url);
     await first.untilLive();
     final answers = first.container.read(foreignAnswersProvider);
     expect(answers.accepted(first.server.url), isTrue);
@@ -77,7 +77,7 @@ void main() {
 
   test('another key after the choice still stops everything', () async {
     final rig = await blocked();
-    change(rig).useAnyway();
+    change(rig).useAnyway(rig.server.url);
     await rig.untilLive();
     // Lets the recheck that going live starts finish, so the next read is after the swap.
     await rig.quiet();
@@ -169,4 +169,83 @@ void main() {
       );
     },
   );
+
+  Future<IdentityServer> otherSpace(IdentityRig rig) async {
+    final other = IdentityServer();
+    await other.start();
+    addTearDown(() => other.http.close(force: true));
+    await rig.keys.put(identityHandleFor(other.url), identityKeyA);
+    return other;
+  }
+
+  test('a choice about a Space since switched away from is dropped', () async {
+    final rig = await blocked();
+    final other = await otherSpace(rig);
+    other.probe = VersionAnswer.badGateway;
+    rig.container.read(chosenServerProvider.notifier).choose(other.url);
+    await rig.container.read(serverIdentityChangeProvider.future);
+
+    change(rig).useAnyway(rig.server.url);
+    await rig.container.read(serverIdentityChangeProvider.future);
+    await rig.quiet();
+
+    final answers = rig.container.read(foreignAnswersProvider);
+    expect(answers.accepted(rig.server.url), isFalse);
+    expect(answers.accepted(other.url), isFalse);
+    expect(other.signedIn, isEmpty);
+  });
+
+  test("one address's wrong key is not carried to the next", () async {
+    final rig = await identityRig();
+    final other = await otherSpace(rig);
+    other.probe = VersionAnswer.badGateway;
+    rig.server.presentedKey = identityKeyB;
+    final mismatch = await rig.container.read(
+      serverIdentityChangeProvider.future,
+    );
+    expect(mismatch?.about, rig.server.url);
+
+    rig.container.read(chosenServerProvider.notifier).choose(other.url);
+
+    expect(
+      await rig.container.read(serverIdentityChangeProvider.future),
+      isNull,
+    );
+  });
+
+  test('only an unbroken stretch of wrong answers counts as long', () {
+    var now = Duration.zero;
+    final answers = ForeignAnswers(
+      const Duration(minutes: 3),
+      clock: () => now,
+    );
+    final server = Uri.parse('https://chat.example');
+    void seenAt(int minutes) {
+      now = Duration(minutes: minutes);
+      answers.seen(server);
+    }
+
+    seenAt(0);
+    seenAt(200);
+    expect(answers.longFor(server), isFalse);
+    seenAt(202);
+    expect(answers.longFor(server), isFalse);
+    seenAt(203);
+    expect(answers.longFor(server), isTrue);
+    seenAt(214);
+    expect(answers.longFor(server), isFalse);
+  });
+
+  test('somebody trying every four minutes is still offered the way past', () {
+    var now = Duration.zero;
+    final answers = ForeignAnswers(
+      const Duration(minutes: 3),
+      clock: () => now,
+    );
+    final server = Uri.parse('https://chat.example');
+    answers.seen(server);
+    now = const Duration(minutes: 4);
+    answers.seen(server);
+    expect(answers.longFor(server), isTrue);
+  });
 }

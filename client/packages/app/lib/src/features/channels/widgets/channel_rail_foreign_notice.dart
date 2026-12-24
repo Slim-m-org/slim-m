@@ -31,7 +31,7 @@ class ForeignAnswerNotice extends ConsumerWidget {
       final container = ProviderScope.containerOf(context, listen: false);
       final server = container.read(serverUrlProvider);
       if (!await askToUseAnyway(context, server)) return;
-      container.read(serverIdentityChangeProvider.notifier).useAnyway();
+      container.read(serverIdentityChangeProvider.notifier).useAnyway(server);
       await container.read(syncControllerProvider.notifier).start();
     }
 
