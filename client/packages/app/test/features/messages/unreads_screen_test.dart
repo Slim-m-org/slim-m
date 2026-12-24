@@ -208,7 +208,7 @@ void main() {
     await rig.openRouted(tester, const Size(956, 440), touch: true);
     final target = find.ancestor(
       of: find.text('#dev'),
-      matching: find.byWidgetPredicate((w) => w is InkWell),
+      matching: find.bySubtype<InkWell>(),
     );
     expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
   });
