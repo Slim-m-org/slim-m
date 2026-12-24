@@ -61,4 +61,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a badged title stays whole with nothing or a toggle beside it', (
+    tester,
+  ) async {
+    for (final row in [
+      const SettingsDetailRow(
+        icon: AppIcons.shield,
+        title: 'Two-factor authentication',
+        badge: AppBadge(variant: AppBadgeVariant.role, label: 'On'),
+        detail: 'On.',
+      ),
+      SettingsDetailRow(
+        title: 'Require fingerprint or screen lock',
+        detail: 'Uses your device passcode if biometrics fail.',
+        trailing: AppToggle(value: false, onChanged: (_) {}),
+      ),
+    ]) {
+      await _pump(tester, 1, row);
+      final title = tester.renderObject<RenderParagraph>(find.text(row.title));
+      expect(title.didExceedMaxLines, isFalse, reason: row.title);
+      expect(tester.takeException(), isNull);
+    }
+  });
 }
