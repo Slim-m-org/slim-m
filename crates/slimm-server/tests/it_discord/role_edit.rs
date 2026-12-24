@@ -162,7 +162,11 @@ async fn roles_are_put_in_order_below_the_bot() {
         .unwrap()
         .to_owned();
     let find = |name: &str| made.iter().find(|role| role["name"] == name).unwrap()["id"].clone();
-    let body = json!([{"id": find(&lowest), "position": 3}]);
+    let still = before
+        .iter()
+        .find(|name| **name != lowest && made.iter().any(|role| role["name"] == name.as_str()));
+    // One without a place stays where it is.
+    let body = json!([{"id": find(&lowest), "position": 3}, {"id": find(still.unwrap())}]);
     world.ok("PATCH", &world.roles(), body).await;
     let after = world.ladder().await;
     for role in made.iter().filter(|role| role["name"] != lowest) {

@@ -43,6 +43,7 @@ mod attention;
 mod call_end;
 mod call_ring;
 mod channel_label;
+mod channel_names;
 mod debounce;
 mod deliver;
 mod dispatch;
@@ -72,6 +73,7 @@ use debounce::Debounce;
 
 pub use admin_alert::AdminAlertPush;
 pub use attention::{SkipReason, narrow_for_attention, skip_reasons};
+pub(crate) use channel_names::ChannelNames;
 pub use recipients::{message_recipients, message_recipients_limited_to};
 pub use security::NewDeviceSignIn;
 pub use voice_notice::VoiceNotice;

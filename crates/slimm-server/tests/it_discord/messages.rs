@@ -214,9 +214,10 @@ async fn pins_and_typing_work_under_both_addresses() {
     let sent = world.say(json!({"content": "rules"})).await;
     let id = sent["id"].as_str().unwrap();
     let base = format!("/channels/{}", world.general);
-    world
-        .ok("POST", &format!("{base}/typing"), Value::Null)
-        .await;
+    let typing = format!("{base}/typing");
+    let typed = world.call("POST", &typing, Value::Null).await;
+    assert_eq!(typed.status, 204);
+    assert_eq!(typed.headers["content-type"], "text/html; charset=utf-8");
     world
         .ok("PUT", &format!("{base}/pins/{id}"), Value::Null)
         .await;

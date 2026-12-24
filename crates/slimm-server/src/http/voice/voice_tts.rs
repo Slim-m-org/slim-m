@@ -17,6 +17,7 @@ use super::super::messages::parse_uuid;
 use super::super::participant::Participant;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
+use crate::push::ChannelNames;
 use crate::tts::{Line, MAX_TEXT_CHARS, Refusal};
 use crate::voice::Listing;
 
@@ -76,6 +77,9 @@ async fn speak(
         .await?
         .map(|u| u.display_name)
         .unwrap_or_else(|| "someone".to_owned());
+    // Cut again: a name can be longer than the mention it stands for.
+    let text = ChannelNames::for_everybody(&state.store, text, &present).await;
+    let text = text.chars().take(MAX_TEXT_CHARS).collect();
     let line = Line {
         channel_id,
         user_id: ctx.user_id,

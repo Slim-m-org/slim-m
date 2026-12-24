@@ -197,6 +197,23 @@ async fn a_line_from_someone_in_the_call_is_spoken_by_a_labelled_participant() {
 }
 
 #[tokio::test]
+async fn a_channel_is_spoken_by_name_only_if_everybody_in_the_call_sees_it() {
+    let rig = rig().await;
+    let alice = rig.caller("alice", true).await;
+    let bob = rig.caller("bob", true).await;
+    let party = rig.store.create_channel("party", "text").await.unwrap().id;
+    let (open, view) = (rig.channel_id, Permissions::VIEW_CHANNEL);
+    rig.store
+        .set_member_overwrite(party, bob.id, Permissions::NONE, view)
+        .await
+        .unwrap();
+    let line = format!("from <#{open}> to <#{party}>");
+    let (status, body) = rig.say(&alice, &line).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(rig.spoken(1).await, vec!["from #lounge to #channel"]);
+}
+
+#[tokio::test]
 async fn someone_outside_the_call_cannot_speak_into_it() {
     let rig = rig().await;
     let watcher = rig.caller("watcher", false).await;

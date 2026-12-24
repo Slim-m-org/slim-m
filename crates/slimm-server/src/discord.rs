@@ -28,6 +28,7 @@ pub(crate) mod door;
 mod edited_files;
 pub(crate) mod extras;
 pub(crate) mod fault;
+mod forwarding;
 pub(crate) mod gateway;
 pub(crate) mod ids;
 pub mod import;

@@ -11,9 +11,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::ids::{ChannelId, MessageId, UserId};
-use crate::store::{Store, now_ms};
+use crate::store::{PushTarget, Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
+use super::channel_names::ChannelNames;
 use super::debounce::Debounce;
 use super::read_clear::ReadClearGate;
 use super::recipients::{MentionReach, message_audience};
@@ -233,22 +234,27 @@ async fn deliver_inner(
     let preview = if targets.iter().any(|target| target.include_content) {
         let text =
             super::preview_text::preview_with_names(&store, message_id, author_id, &content).await;
-        message_preview(&store, channel_id, (message_id, author_id), &text).await
+        let preview = message_preview(&store, channel_id, (message_id, author_id), &text).await;
+        let names = ChannelNames::for_push(&store, text, &targets).await;
+        preview.map(|preview| (preview, names))
     } else {
         None
     };
 
     // Read fresh here, not reused from the `now` above: sealing is what this timestamp defends.
     let sent_at = now_ms();
-    let messages = envelope::seal_for_message(
-        channel_id,
-        message_id,
-        seq,
-        sent_at,
-        preview.as_ref(),
-        &targets,
-        &mentioned,
-    );
+    let seal = |preview: Option<&envelope::MessagePreview>, targets: &[PushTarget]| {
+        let at = (channel_id, message_id, seq);
+        envelope::seal_for_message(at, sent_at, preview, targets, &mentioned)
+    };
+    let messages = match &preview {
+        Some((preview, names)) => names
+            .sorted(targets)
+            .iter()
+            .flat_map(|(text, targets)| seal(Some(&preview.saying(text)), targets))
+            .collect(),
+        None => seal(None, &targets),
+    };
 
     // Nothing sealed means nothing was attempted, so release; see this function's own doc.
     for (&user_id, &fired_at) in &opened {
@@ -285,8 +291,8 @@ async fn hide_blocked_forward(
     store: &Store,
     message_id: crate::ids::MessageId,
     content: &str,
-    mut targets: Vec<crate::store::PushTarget>,
-) -> Vec<crate::store::PushTarget> {
+    mut targets: Vec<PushTarget>,
+) -> Vec<PushTarget> {
     if !content.trim().is_empty() || !targets.iter().any(|t| t.include_content) {
         return targets;
     }
@@ -321,11 +327,12 @@ async fn hide_blocked_forward(
 /// The sender and channel names a content-carrying envelope needs, resolved
 /// once for the whole batch.
 ///
-/// One preview serves every recipient because none of it is per-viewer:
-/// blocking is already settled further up ([`super::message_recipients`] drops a
-/// blocked author's recipients outright rather than filtering their
-/// notification afterwards), and a display name and channel name are the same
-/// for everybody who can see the message at all.
+/// They serve every recipient because none of them is per-viewer: blocking is
+/// already settled further up ([`super::message_recipients`] drops a blocked
+/// author's recipients outright rather than filtering their notification
+/// afterwards), and a display name and channel name are the same for everybody
+/// who can see the message at all. The channels its text mentions are not the
+/// same, and [`ChannelNames`] sees to those.
 ///
 /// `None` on any failure, and on an author or channel that no longer resolves:
 /// the envelope simply goes out content-free, which is exactly what every

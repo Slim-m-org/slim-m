@@ -37,17 +37,22 @@ pub(super) fn routes() -> Router<Discord> {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_text")]
     name: Option<String>,
     permissions: Option<Value>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     color: Option<i64>,
     colors: Option<Colors>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     hoist: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     mentionable: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Colors {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     primary_color: Option<i64>,
 }
 
@@ -151,7 +156,9 @@ async fn create(
         let dressed = free.done(Method::PATCH, &path, Some(&look)).await;
         dressed.map_err(refused)?;
     }
-    role_now(&caller, id).await
+    let made = role_now(&caller, id).await?;
+    caller.after_its_event().await;
+    Ok(made)
 }
 
 async fn edit(caller: Caller, At(place): At<Place>, request: Request) -> Answer<Json<WireRole>> {
@@ -191,12 +198,14 @@ async fn delete(caller: Caller, At((guild, role)): At<Place>) -> Answer<StatusCo
     let path = format!("/roles/{}", role.id);
     let done = caller.native.done(Method::DELETE, &path, None::<&()>);
     done.await.map_err(refused)?;
+    caller.after_its_event().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
 struct Move {
     id: Option<Snowflake>,
+    #[serde(default, deserialize_with = "slimm_discord::loose::maybe_number")]
     position: Option<i64>,
 }
 

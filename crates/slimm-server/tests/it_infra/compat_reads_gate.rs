@@ -135,6 +135,9 @@ const OPEN: &[(&str, &str)] = &[
 /// decided by then that this bot may see the channel or message the read is about.
 const CHECKED: &[(&str, &str, &str)] = &[
     ("cdn.rs", "user_profile", "picture_hash"),
+    ("forwarding.rs", "attachments_for_messages", "sees"),
+    ("forwarding.rs", "forward_source", "sees"),
+    ("forwarding.rs", "poll_for_message", "sees"),
     ("gateway/audit_feed.rs", "audit_lines", "tell_audit"),
     ("gateway/events/messages.rs", "message", "show"),
     ("gateway/events/places.rs", "channel", "show"),

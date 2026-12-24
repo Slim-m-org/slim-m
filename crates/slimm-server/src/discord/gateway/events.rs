@@ -77,6 +77,10 @@ impl Session {
         let (app, ctx) = (self.discord.app.clone(), self.native.ctx().clone());
         let shown = self.translator.filter.show(&app, &ctx, event.clone()).await;
         let view = self.view().sharing(self.discord.sessions.shared.of(&event));
+        if let Event::ChannelDeleted { channel_id } = &event {
+            let shared = &self.discord.sessions.shared;
+            shared.forget(app.hub.places_epoch(), *channel_id);
+        }
         let told = match shown {
             Shown::Frame(frame) => {
                 if self.is_own_removal(&event) {

@@ -11,6 +11,7 @@ use super::compose::{Draft, Pointer, native_ids};
 use super::edited_files::{describe, files_after};
 use super::extras::Extras;
 use super::fault::{Answer, OrUnknown};
+use super::forwarding::files_of;
 use super::native::Native;
 use super::native::dto::Message;
 use super::view::View;
@@ -43,10 +44,16 @@ impl Bot<'_> {
         let by_webhook = draft.extras.webhook.is_some();
         let mut extras = draft.extras;
         let mut path = format!("/channels/{channel}/messages");
+        let own = native_ids(&draft.files, false);
+        let mut files: Vec<_> = own.iter().map(|id| (*id).to_owned()).collect();
         let (mut reply, mut ping, mut forward) = (None, false, None);
         match draft.reference {
             Some(Pointer::Reply { to, ping: loud }) => (reply, ping) = (Some(to), loud),
-            Some(Pointer::Forward(of)) => forward = Some(of),
+            Some(Pointer::Forward(of)) => {
+                let taken = files_of(self.view, of).await?;
+                files.extend(taken.into_iter().filter(|id| !own.contains(&id.as_str())));
+                forward = Some(of);
+            }
             None => {}
         }
         let mut body = json!({
@@ -54,7 +61,7 @@ impl Bot<'_> {
             "content": draft.content.unwrap_or_default(),
             "embeds": draft.embeds.unwrap_or_default(),
             "components": draft.components.unwrap_or_default(),
-            "attachment_ids": native_ids(&draft.files, false),
+            "attachment_ids": files,
             "spoiler_attachment_ids": native_ids(&draft.files, true),
             "reply_to_id": reply,
             "mention_reply": ping,

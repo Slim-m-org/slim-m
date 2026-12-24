@@ -13,6 +13,7 @@ use super::super::in_process::FromInside;
 use super::super::messages::parse_uuid;
 use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
+use super::voice_held;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -28,7 +29,8 @@ pub(super) struct MoveRequest {
 /// to be on the source call and allowed into the destination. Moving someone
 /// else takes them out of their call, so it is gated like a voice kick,
 /// except on the Discord-compatible API: there a bot moves whoever may enter
-/// the destination, however high they stand (docs/discord-compat/design.md).
+/// the destination, however high they stand (docs/discord-compat/design.md),
+/// and lends its own Connect for this one stay to who only lacks that.
 pub(super) async fn move_participant(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, user_id)): Path<(String, String)>,
@@ -49,9 +51,10 @@ pub(super) async fn move_participant(
     }
 
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::MOVE_MEMBERS);
+    let mut mover_held = Permissions::NONE;
     for id in [from_id, to_id] {
-        let held = state.store.permissions_in_channel(ctx.user_id, id).await?;
-        if !held.contains(needed) {
+        mover_held = state.store.permissions_in_channel(ctx.user_id, id).await?;
+        if !mover_held.contains(needed) {
             return Err(ApiError::Forbidden);
         }
     }
@@ -80,7 +83,10 @@ pub(super) async fn move_participant(
 
     let reachable = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     let target_held = state.store.permissions_in_channel(target, to_id).await?;
-    if !target_held.contains(reachable) {
+    let is_lent = is_inside
+        && mover_held.contains(Permissions::CONNECT)
+        && voice_held::may_be_lent(&state, target, target_held).await?;
+    if !is_lent && !target_held.contains(reachable) {
         return Err(ApiError::Conflict("that person cannot join that channel"));
     }
 
@@ -108,6 +114,11 @@ pub(super) async fn move_participant(
             tracing::warn!(%err, "could not take a moved participant out of their call");
             return Err(ApiError::Unavailable);
         }
+    }
+
+    // After the removal, which ends the person's earlier permit, and before their app hears of it.
+    if is_lent {
+        state.voice.move_permits().offer(target, to_id);
     }
 
     let recorded = state

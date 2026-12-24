@@ -129,7 +129,9 @@ async fn send(
         read::<MessageBody>(request, (&caller.discord, &caller.native), channel).await?;
     let draft = draft(&caller.view, channel, body, files).await?;
     let sent = caller.bot().send(channel, draft, None).await?;
-    Ok(Json(caller.view.message(sent).await?))
+    let shown = caller.view.message(sent).await?;
+    caller.after_its_event().await;
+    Ok(Json(shown))
 }
 
 async fn edit(
@@ -155,6 +157,7 @@ async fn delete(
 ) -> Answer<StatusCode> {
     let (channel, message) = caller.place(channel, message).await?;
     caller.bot().delete(channel, message).await?;
+    caller.after_its_event().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -204,5 +207,6 @@ async fn delete_many(
         caller.native.done(Method::POST, &path, Some(&body)).await?;
         caller.has_paid();
     }
+    caller.after_its_event().await;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -9,6 +9,7 @@ use tokio::sync::OnceCell;
 
 use crate::discord::view::{Common, Places, View};
 use crate::hub::{Event, MessageEvent};
+use crate::ids::ChannelId;
 
 /// Events whose reads are kept. A session further behind reads for itself.
 const KEPT: usize = 64;
@@ -95,6 +96,24 @@ impl Shared {
         common
     }
 
+    /// Takes a channel that was just deleted out of the list instead of having all of it read
+    /// again. Only when that is all that changed: the list is one change old and still has the
+    /// channel, so its deletion is that change. One with threads is left to the reading, which
+    /// knows what becomes of them.
+    pub(super) fn forget(&self, epoch: u64, channel: ChannelId) {
+        let mut slot = self.places.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.epoch + 1 != epoch {
+            return;
+        }
+        let without = slot.places.get().and_then(|all| all.without(channel));
+        if let Some(without) = without {
+            *slot = Slot {
+                epoch,
+                places: Arc::new(OnceCell::new_with(Some(without))),
+            };
+        }
+    }
+
     /// Every channel as of the last change of any, for `view` to pick from.
     pub(super) async fn places(
         &self,
@@ -123,7 +142,7 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{ChannelId, MessageId};
+    use crate::ids::MessageId;
 
     fn change() -> Event {
         Event::Message(MessageEvent::EmbedsChanged {

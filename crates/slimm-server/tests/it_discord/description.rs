@@ -27,14 +27,16 @@ pub fn description() -> &'static Description {
     ONCE.get_or_init(|| read(include_str!("../fixtures/discord-api.json")))
 }
 
-/// Two of its statements cannot be taken at their word: `oneOf` stands for unions whose
+/// Three of its statements cannot be taken at their word: `oneOf` stands for unions whose
 /// members overlap, and a field's error code is a name, though the schema says a number.
+/// It also leaves out the reference of a forward, 1, which Discord documents elsewhere.
 fn read(text: &str) -> Description {
     let mut all: Description = serde_json::from_str(text).unwrap();
     let schemas = &mut all.components["schemas"];
     let named = json!({"type": "object", "required": ["code", "message"],
         "properties": {"code": {"type": "string"}, "message": {"type": "string"}}});
     schemas["InnerErrors"]["properties"]["_errors"]["items"] = named;
+    schemas["MessageReferenceType"] = json!({"type": "integer", "enum": [0, 1]});
     overlap(&mut all.components);
     for operation in &mut all.operations {
         operation.replies.values_mut().flatten().for_each(overlap);

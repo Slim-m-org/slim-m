@@ -391,6 +391,7 @@ Whether a notification shows the message text is one choice per account, not per
 An account that never chose gets `DEFAULT_PUSH_PREVIEW` (`src/notifications.rs`), which is on.
 To flip the default for everyone who has not chosen, change that constant and nothing else; the account value is resolved when a push is sealed.
 Decision [0054](decisions/0054-push-preview-default-on.md) has the old-client caveat.
+A channel mentioned in the text shows its name only to those who may view that channel, and reads `#channel` for everybody else.
 
 ## Modules and module sources
 

@@ -173,6 +173,9 @@ async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
                         tokio::time::sleep(BREATH).await;
                     }
                 }
+                Some(Out::Reached(asked)) => {
+                    let _ = asked.send(());
+                }
                 Some(Out::Close(code)) => return Err(End::Code(code)),
                 Some(Out::Restart) => return Err(End::Restart),
                 // The session let go of this connection because it did not keep up.

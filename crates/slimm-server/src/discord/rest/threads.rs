@@ -81,6 +81,7 @@ impl Thread {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_text")]
     name: Option<String>,
     #[serde(rename = "type")]
     kind: Option<u8>,
@@ -88,6 +89,7 @@ struct Wanted {
     auto_archive_duration: Option<i64>,
     #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     rate_limit_per_user: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     invitable: Option<bool>,
     message: Option<MessageBody>,
 }
@@ -167,7 +169,9 @@ async fn from_message(
     }
     let extra = wanted.extra(caller.bot(), name, "");
     let thread = open(caller.bot(), (channel.id, message), extra).await?;
-    Ok((StatusCode::CREATED, Json(made(&caller, thread).await?)))
+    let made = made(&caller, thread).await?;
+    caller.after_its_event().await;
+    Ok((StatusCode::CREATED, Json(made)))
 }
 
 /// Only text channels and forums have threads, as there.
@@ -263,6 +267,7 @@ async fn create(
         let (sent, thread) = post_with_thread(caller.bot(), channel.id, draft, extra).await?;
         let mut shown = serde_json::to_value(made(&caller, thread).await?).unwrap_or_default();
         shown["message"] = json!(caller.view.message(sent).await?);
+        caller.after_its_event().await;
         return Ok((StatusCode::CREATED, Json(shown)));
     }
     let thread = match wanted.kind.unwrap_or(PRIVATE_THREAD) {
@@ -286,6 +291,7 @@ async fn create(
         }
     };
     let shown = serde_json::to_value(made(&caller, thread).await?).unwrap_or_default();
+    caller.after_its_event().await;
     Ok((StatusCode::CREATED, Json(shown)))
 }
 

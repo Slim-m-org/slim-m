@@ -39,8 +39,11 @@ pub(super) fn routes() -> Router<Discord> {
 #[derive(Deserialize)]
 #[serde(default)]
 struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     max_age: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     max_uses: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     unique: Option<bool>,
     role_ids: Option<Vec<Snowflake>>,
 }

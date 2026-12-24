@@ -112,6 +112,12 @@ impl Caller {
         self.native = self.native.lookup();
     }
 
+    /// Waits, for a moment at most, until the bot's own connections have the event of what it just
+    /// did. For the last step of a call that makes or deletes something.
+    pub(super) async fn after_its_event(&self) {
+        self.discord.sessions.caught_up(self.view.bot()).await;
+    }
+
     /// Refuses any other server's number.
     pub(super) async fn guild(&self, id: Snowflake) -> Answer<()> {
         match self.view.guild_id().await? == id {

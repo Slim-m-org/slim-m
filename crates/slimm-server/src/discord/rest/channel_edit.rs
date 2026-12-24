@@ -47,11 +47,13 @@ pub(super) fn routes() -> Router<Discord> {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_text")]
     name: Option<String>,
     #[serde(rename = "type")]
     kind: Option<u8>,
     #[serde(deserialize_with = "present")]
     topic: Option<Option<String>>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     nsfw: Option<bool>,
     #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     rate_limit_per_user: Option<i64>,
@@ -61,6 +63,7 @@ struct Wanted {
     position: Option<i64>,
     #[serde(deserialize_with = "present")]
     parent_id: Option<Option<Snowflake>>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     lock_permissions: Option<bool>,
     permission_overwrites: Option<Vec<overwrites::Asked>>,
     #[serde(flatten)]
@@ -162,6 +165,7 @@ async fn create(
         CATEGORY => create_category(&caller, &wanted, &name).await?,
         _ => create_channel(&caller, &wanted, kind, &name).await?,
     };
+    caller.after_its_event().await;
     Ok((StatusCode::CREATED, Json(made)))
 }
 
@@ -435,6 +439,7 @@ async fn delete(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<WireChanne
         let address = spot.address();
         let done = native.done(Method::DELETE, &address, None::<&()>).await;
         done.map_err(refused)?;
+        caller.after_its_event().await;
     }
     Ok(Json(gone))
 }

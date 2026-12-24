@@ -259,6 +259,12 @@ Every operation Discord's published description offers to a bot token, and what 
 - **Who may act on whom.** Besides Discord's rule that a bot only acts below its highest role, this server wants the bot to hold every permission that the member or the role holds. A bot without Ban Members therefore cannot time out or rename somebody who has it. The answer is 50013, as for a missing permission.
 - **The owner's roles** are changed by the owner alone. The owner stands above every role, so nobody else, bot or administrator, ranks above them and may act on what they hold; Discord lets a bot do it. A role menu therefore gives the owner nothing and answers 50013, also when the bot administers the server.
 - **Moving somebody between calls** needs Move Members and no higher rank, whoever it is. Putting them out, muting and deafening need the higher rank here.
+  Discord names two conditions, both for the bot: Move Members, and that it may connect to the target itself. So a person who sees the target and only lacks Connect there is moved, and is lent the bot's Connect for that one stay.
+  - What is lent is one person's, for one channel and one connection. Their app has 30 seconds to follow the move, and the media server as long to report that they are there. When that connection ends, for whatever reason, it is over: coming back needs Connect or another move. So does a connection that breaks and has to be made anew.
+  - It is no right that is stored or shown anywhere. It lives in memory (`voice/move_permits.rs`), and a restart of the server ends it.
+  - It replaces Connect and nothing else, and that is checked again at every step: the token, the join the media server reports, every heartbeat and every change of permissions. Who cannot see the channel, was banned or is timed out is not moved, and is put out if that happens during the stay. A timeout takes Connect from everybody, so it is asked about by itself.
+  - A full call and a locked room refuse the person as they refuse anybody. Discord documents no exception for a move.
+  - A bot that may not connect to the target itself lends nothing, and then the person needs their own Connect. The app and the native API lend nothing at all: people who move somebody there see beforehand who cannot come.
 - **Two questions over the live connection get no answer**: Request Soundboard Sounds (31) and Request Channel Info (43). The connection stays.
 - **Deleting messages with a ban** needs Ban Members, natively also for a kick that deletes.
 - **Kick Members carries Manage Nicknames, Moderate Members, Mute Members and Deafen Members.** One native permission covers them all, so a bot has either all or none of them.
@@ -325,6 +331,8 @@ Every operation Discord's published description offers to a bot token, and what 
 - **An application's emoji** are at most 300 for a bot and 1000 for all bots together, where Discord takes 2000 for each. They leave with the bot. Apps released before they were added show them to people in the picker.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
 - **Polls** have 2 to 10 answers and one vote for each person, or several with `allow_multiselect`. More answers are refused at their field, since a poll that quietly lost answers would ask something else. In `results`, `me_voted` is the bot's own vote.
+- **A forward carries text and files.** What has neither, such as a message of nothing but embeds or components without text, would be forwarded as an empty one. It is refused as Discord refuses a poll (50035, `FORWARD_CONTAINS_UNSUPPORTED_CONTENT`), and so is every poll.
+  A bot without Attach Files is refused when it forwards a message with files.
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused; it may answer a message.
 - **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
   The text of that 50001 says that votes are secret here. Discord knows the code only for a missing permission, so a bot that looks at the code alone takes it for one.

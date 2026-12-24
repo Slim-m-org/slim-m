@@ -120,7 +120,9 @@ async fn one(caller: Caller, At((guild, user)): At<(Snowflake, Snowflake)>) -> A
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Reach {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     delete_message_seconds: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     delete_message_days: Option<i64>,
 }
 

@@ -22,22 +22,22 @@ use super::world::{PLAIN, World, number};
 const KEY: &str = "key";
 const SECRET: &str = "a-secret-at-least-32-chars-long!";
 const VOICE_STATES: u64 = 1 << 7;
-const IN_CALLS: i64 = MODERATOR
+pub const IN_CALLS: i64 = MODERATOR
     | Permissions::CONNECT.bits()
     | Permissions::SPEAK.bits()
     | Permissions::MOVE_MEMBERS.bits();
 
 /// A server with two calls, whose media server only writes down what it is told.
-struct Call {
-    world: World,
-    sfu: RecordingRoomService,
+pub struct Call {
+    pub world: World,
+    pub sfu: RecordingRoomService,
     live: RoomLiveState,
-    lounge: String,
-    games: String,
+    pub lounge: String,
+    pub games: String,
 }
 
 impl Call {
-    async fn start(name: &str, permissions: i64) -> Self {
+    pub async fn start(name: &str, permissions: i64) -> Self {
         let sfu = RecordingRoomService::default();
         let voice = VoiceService::for_test(&spawn_sfu(sfu.clone()).await, KEY, SECRET);
         let live = voice.live_state();
@@ -62,19 +62,26 @@ impl Call {
 
     /// The media server says that `user` joined or left the lounge.
     async fn report(&self, event: &str, user: UserId) {
-        let room = format!("channel-{}", self.lounge);
+        let connection = format!("PA_{user}");
+        self.report_in(&self.lounge, event, (user, &connection))
+            .await;
+    }
+
+    /// The same of one connection in any channel.
+    pub async fn report_in(&self, channel: &str, event: &str, (user, sid): (UserId, &str)) {
+        let room = format!("channel-{channel}");
         self.sfu.seat_in(&room, &[user]);
         let body = json!({
             "event": event,
             "room": {"name": room},
-            "participant": {"identity": user.to_string(), "sid": format!("PA_{user}")},
+            "participant": {"identity": user.to_string(), "sid": sid},
         });
         let router = self.world.app.router.clone();
         let done = router.oneshot(webhook_request(body, KEY, SECRET)).await;
         assert_eq!(done.unwrap().status(), StatusCode::NO_CONTENT);
     }
 
-    async fn member_joins(&self) {
+    pub async fn member_joins(&self) {
         self.report("participant_joined", self.world.app.member.id)
             .await;
     }
@@ -233,24 +240,6 @@ async fn a_bot_moves_who_stands_above_it_and_does_nothing_else_to_them() {
     assert_eq!(entry["actor_id"], world.bot_uuid);
     assert_eq!(entry["subject_id"], owner.id.to_string());
     assert_eq!(entry["reason"], "lounge to games");
-}
-
-#[tokio::test]
-async fn a_bot_moves_nobody_where_they_may_not_go() {
-    let call = Call::start("voice-move-barred", IN_CALLS).await;
-    let world = &call.world;
-    call.member_joins().await;
-    let member = world.app.member.id;
-    let barred = format!("/channels/{}/overwrites/member/{member}", call.games);
-    let connect = Permissions::CONNECT.bits();
-    let body = json!({"allow": 0, "deny": connect});
-    let admin = &world.app.admin.token;
-    let done = world.app.call("PUT", &barred, admin, Some(body)).await;
-    assert!(done.0.is_success(), "{done:?}");
-    let to = json!({"channel_id": number(&call.games)});
-    let at = world.member_path();
-    world.refused(("PATCH", &at), to, 400, 50035).await;
-    assert!(call.sfu.removed.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

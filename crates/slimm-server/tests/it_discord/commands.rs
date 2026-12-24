@@ -3,8 +3,9 @@
 
 use serde_json::{Value, json};
 
-use super::world::World;
+use super::world::{PLAIN, World};
 use slimm_server::http;
+use slimm_server::permissions::Permissions;
 
 fn dice() -> Value {
     json!({"name": "roll", "description": "Rolls dice", "options": [
@@ -90,4 +91,68 @@ async fn a_wrong_command_is_refused_by_field() {
     let other = format!("/applications/{}/commands", world.guild);
     let reply = world.call("GET", &other, Value::Null).await;
     assert!(reply.status.is_client_error());
+}
+
+#[tokio::test]
+async fn values_in_another_type_are_read_as_discord_reads_them() {
+    let world = World::start("loose-commands").await;
+    let app = format!("/applications/{}", world.bot_id);
+    let named = |field: &str, value: Value| {
+        let mut command = dice();
+        command[field] = value;
+        command
+    };
+    for base in [
+        format!("{app}/commands"),
+        format!("{app}/guilds/{}/commands", world.guild),
+    ] {
+        let made = world.ok("POST", &base, named("type", json!("1"))).await;
+        assert_eq!(made["type"], 1);
+        let mut loose = named("type", json!(1.0));
+        loose["options"][0]["required"] = json!(1);
+        loose["options"][1]["max_length"] = json!("5");
+        let put = world.ok("PUT", &base, json!([loose])).await;
+        let options = &put[0]["options"];
+        assert_eq!(options[0]["required"], true);
+        assert_eq!(options[1]["max_length"], 5);
+        let one = format!("{base}/{}", put[0]["id"].as_str().unwrap());
+        let change = json!({"type": "1", "nsfw": 1});
+        assert_eq!(world.ok("PATCH", &one, change).await["nsfw"], true);
+
+        let word = named("type", json!("one"));
+        let mut strict = dice();
+        strict["options"][0]["type"] = json!("3");
+        for (method, path) in [("POST", &base), ("PATCH", &one)] {
+            let said = world
+                .refused((method, path), word.clone(), 400, 50035)
+                .await;
+            let code = &said["errors"]["type"]["_errors"][0]["code"];
+            assert_eq!(code, "NUMBER_TYPE_COERCE");
+            let said = world
+                .refused((method, path), strict.clone(), 400, 50035)
+                .await;
+            let code = &said["errors"]["options"]["0"]["type"]["_errors"][0]["code"];
+            assert_eq!(code, "UNION_TYPE_CHOICES");
+        }
+        let both = json!([word, strict]);
+        let said = world.refused(("PUT", &base), both, 400, 50035).await;
+        assert!(said["errors"]["0"]["type"]["_errors"].is_array(), "{said}");
+        let second = &said["errors"]["1"]["options"]["0"]["type"]["_errors"];
+        assert!(second.is_array(), "{said}");
+    }
+}
+
+#[tokio::test]
+async fn other_bodies_take_numbers_as_text_and_1_for_yes() {
+    let rights = Permissions::MANAGE_ROLES.union(Permissions::MANAGE_CHANNELS);
+    let world = World::with("loose-bodies", PLAIN | rights.bits()).await;
+    let roles = format!("/guilds/{}/roles", world.guild);
+    let role = json!({"name": "loud", "color": "255", "hoist": 1, "mentionable": 0});
+    let made = world.ok("POST", &roles, role).await;
+    // The nearest colour of the palette, and not none.
+    assert_ne!(made["color"], 0);
+    assert_eq!(made["hoist"], true);
+    let general = format!("/channels/{}", world.general);
+    let edited = world.ok("PATCH", &general, json!({"nsfw": 1})).await;
+    assert_eq!(edited["nsfw"], true);
 }

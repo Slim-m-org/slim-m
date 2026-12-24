@@ -112,13 +112,19 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent.
   A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
-- Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` for a boolean.
+- Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` or `1` for a boolean.
+  The type of a command follows that rule, and the type of an option or of a component does not: there text is refused, with the field named.
   JDA, for one, sends the places of a command as `["0"]`.
 - A call that is refused before its body was read is answered once up to 1 MiB of the rest has arrived (`rest/leftover.rs`).
   A connection that closes under an upload hides the reason: discord.py sees only that it could not send.
 - A link button may lead to `http`, `https` or `discord`, as there. The app opens only what a native link button may hold; any other becomes a greyed-out button, and the bot reads its address back.
 - READY carries `private_channels` and `relationships` (Discord.Net).
 - As on Discord, a bot that speaks version 10 without the message content intent gets no text of messages that neither mention it nor are its own.
+- An empty answer (204) has the type `text/html; charset=utf-8`, as there.
+- **The answer after its event.** On Discord the event of what a bot does is nearly always there before the answer, and programs that keep their lists from events count on it.
+  A call that makes or deletes a channel, thread, message or role therefore ends with `Caller::after_its_event`: every session of that bot writes what was published so far to its connection and says so.
+  The wait ends after 100 ms at the latest, and a bot without a connection has none. Nor has a call that finds a session with many orders waiting. By then everything is stored, so no lock and no database connection is held. Calls with the token of a webhook or an interaction, and those of people, never wait.
+  A deleted channel is taken out of the list the sessions share instead of having every channel read again (`gateway/shared.rs`).
 - The server sends no WebSocket pings, as Discord sends none: a library with a reader of its own may not know what one is.
   A connection from which no frame came for the liveness deadline (90 seconds) is closed with 4009, and a bot's heartbeats, asked for every 41 seconds, keep it and the proxies in between awake.
 - `encoding=etf` gives the terms of Erlang in place of JSON, which Eris, dysnomia and nyxx ask for (`slimm_discord::etf`).

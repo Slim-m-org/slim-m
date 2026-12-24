@@ -23,8 +23,11 @@ use crate::store::{Store, ThreadPatch, Turn, now_ms};
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     archived: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     locked: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     invitable: Option<bool>,
     #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     auto_archive_duration: Option<i64>,

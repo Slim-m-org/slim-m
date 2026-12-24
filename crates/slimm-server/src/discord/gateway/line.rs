@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 use slimm_discord::gateway::{Close, Frame};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use super::ledger::{Held, Kept, Share};
 
@@ -21,6 +21,8 @@ const WAITING_BYTES: usize = 2 * KEPT_BYTES;
 /// What a session tells the socket it is attached to.
 pub(super) enum Out {
     Frame(Held),
+    /// Answered once every frame before it is on the connection.
+    Reached(oneshot::Sender<()>),
     /// Ends the connection for good.
     Close(Close),
     /// The bot is to connect again and, as this session is over, to start afresh.
@@ -138,6 +140,16 @@ impl Line {
         }
         self.way = Some(way);
         true
+    }
+
+    /// Has the connection say when it wrote all that waits on it. Without one, or with one that
+    /// does not keep up, `asked` is dropped, which is an answer too.
+    pub(super) fn when_reached(&self, asked: oneshot::Sender<()>) {
+        if let Some(way) = &self.way
+            && way.out.capacity() > KEPT_FRAMES
+        {
+            let _ = way.out.try_send(Out::Reached(asked));
+        }
     }
 
     /// Says one last thing to the connection.

@@ -48,7 +48,7 @@ async fn an_invite_is_made_read_listed_and_ended() {
     let world = World::with("invite-life", HOST).await;
     let mut live = Live::start(&world, EVERYTHING).await;
     let made = world
-        .invites_somebody(json!({"max_age": 3600, "max_uses": 5}))
+        .invites_somebody(json!({"max_age": "3600", "max_uses": 5}))
         .await;
     assert_eq!(
         (

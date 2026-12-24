@@ -93,6 +93,7 @@ pub struct MessageBody {
     #[serde(deserialize_with = "crate::loose::maybe_flag")]
     pub tts: Option<bool>,
     pub nonce: Option<Value>,
+    #[serde(deserialize_with = "crate::loose::maybe_flag")]
     pub enforce_nonce: Option<bool>,
     #[serde(deserialize_with = "crate::loose::nested")]
     pub embeds: Option<Vec<Embed>>,
@@ -121,6 +122,7 @@ pub struct ReferenceBody {
     pub message_id: Option<Snowflake>,
     pub channel_id: Option<Snowflake>,
     pub guild_id: Option<Snowflake>,
+    #[serde(deserialize_with = "crate::loose::maybe_flag")]
     pub fail_if_not_exists: Option<bool>,
 }
 
