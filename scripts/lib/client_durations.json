@@ -790,6 +790,7 @@
 "test/features/channels/notifications_submenu_test.dart": 5.0,
 "test/features/channels/open_channel_read_on_arrival_test.dart": 4.3,
 "test/features/channels/order_controllers_store_failure_test.dart": 0.6,
+"test/features/channels/permission_partial_save_test.dart": 1.0,
 "test/features/channels/pins_controller_blocks_test.dart": 0.6,
 "test/features/channels/pins_controller_ordering_test.dart": 0.8,
 "test/features/channels/private_thread_badge_test.dart": 1.5,
