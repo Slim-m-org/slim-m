@@ -292,6 +292,10 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub claim_token: Option<String>,
 
+    /// Everything can be read and nothing changed; see [`crate::http::read_only`].
+    #[serde(default, deserialize_with = "off_unless")]
+    pub read_only: bool,
+
     /// Somebody else runs this machine: `/version` says so and hints only its operator can act on stay quiet.
     #[serde(default, deserialize_with = "off_unless")]
     pub managed: bool,
@@ -424,6 +428,7 @@ impl Default for Config {
             backup_status_dir: None,
             claim_token: None,
             managed: false,
+            read_only: false,
             space_name: None,
             alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
             log_dir: None,

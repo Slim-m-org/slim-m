@@ -19,6 +19,11 @@ final managedServerProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.managed ?? false,
 );
 
+/// Whether this Space takes no changes for now; false until the server has said so.
+final readOnlySpaceProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(serverInfoProvider).valueOrNull?.readOnly ?? false,
+);
+
 /// Refetches [serverInfoProvider] when the socket goes live.
 ///
 /// A reconnect always refetches, since a redeploy or a rename made while offline sends no frame to replay; the first connect only retries a failed first fetch.

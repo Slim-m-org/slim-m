@@ -186,6 +186,7 @@ mod post_commit;
 mod presence;
 mod push;
 mod reaction_emoji;
+pub(crate) mod read_only;
 pub(crate) use channels::channel_is_gone;
 pub(crate) use messages::announce_deletion;
 pub(crate) use messages::message_forwards::publish_cascaded;
@@ -496,7 +497,12 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(uploads)
         .merge(slow_bodies)
         .merge(liveness_route())
-        .merge(ws::routes());
+        .merge(ws::routes())
+        // Outermost of the matched routes, so a refused write reaches nothing behind it.
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.hub.clone(),
+            read_only::gate,
+        ));
     let native = guard_panics(app)
         // Route-template span labeling; see this function's own doc comment.
         .fallback(request_trace::unmatched)

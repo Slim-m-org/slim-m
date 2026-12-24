@@ -67,6 +67,8 @@ pub(super) struct Version {
     steam_link_enabled: bool,
     /// Whether somebody else runs this machine (`SLIMM_MANAGED`), so a client leaves out hints only an operator can act on.
     managed: bool,
+    /// Everything can be read and nothing changed; see `SLIMM_READ_ONLY`.
+    read_only: bool,
     /// The tallest resolution a screen share may publish at. Enforcement is
     /// entirely client-side (see `client/packages/rtc/lib/src/screen_share_control.dart`),
     /// so every client - not only one with MANAGE_SERVER, which is all
@@ -240,6 +242,7 @@ pub(super) async fn version(
         discord_link_enabled: discord.is_some(),
         steam_link_enabled: steam.is_some(),
         managed: managed.is_some(),
+        read_only: state.hub.is_read_only(),
         screen_share_max_height: state.store.screen_share_max_height().await?,
         video_codec_preference: video_limits.codec.as_str(),
         video_max_bitrate_kbps: video_limits.max_bitrate_kbps,

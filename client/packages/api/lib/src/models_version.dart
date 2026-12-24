@@ -39,6 +39,7 @@ class Version {
     this.discordLinkEnabled,
     this.steamLinkEnabled,
     this.managed = false,
+    this.readOnly = false,
     this.claimTokenRequired = false,
     this.screenShareMaxHeight,
     this.videoLimits = const SpaceVideoLimits(),
@@ -118,6 +119,9 @@ class Version {
 
   /// Whether somebody else runs the server's machine, so hints only an operator can act on are left out.
   final bool managed;
+
+  /// Whether everything can be read and nothing changed for now.
+  final bool readOnly;
 
   /// Whether registering needs the operator's claim token, because nobody owns the server yet.
   final bool claimTokenRequired;
@@ -276,6 +280,7 @@ class Version {
         discordLinkEnabled: json['discord_link_enabled'] as bool?,
         steamLinkEnabled: json['steam_link_enabled'] as bool?,
         managed: json['managed'] as bool? ?? false,
+        readOnly: json['read_only'] as bool? ?? false,
         claimTokenRequired: json['claim_token_required'] as bool? ?? false,
         screenShareMaxHeight: json['screen_share_max_height'] as int?,
         videoLimits: SpaceVideoLimits(

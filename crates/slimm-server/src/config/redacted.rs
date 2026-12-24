@@ -69,6 +69,7 @@ impl fmt::Debug for Config {
             backup_status_dir,
             claim_token,
             managed,
+            read_only,
             space_name,
             alert_min_disk_free_mb,
             log_dir,
@@ -124,6 +125,7 @@ impl fmt::Debug for Config {
             .field("backup_status_dir", backup_status_dir)
             .field("claim_token", &Redacted(claim_token))
             .field("managed", managed)
+            .field("read_only", read_only)
             .field("space_name", space_name)
             .field("alert_min_disk_free_mb", alert_min_disk_free_mb)
             .field("log_dir", log_dir)

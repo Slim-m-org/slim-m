@@ -53,6 +53,14 @@ info:
     exchanged at `/auth/refresh`, which rotates the refresh token. Opening a
     WebSocket uses a single-use ticket from `/auth/ws-ticket`, because an
     upgrade request cannot reliably carry an Authorization header.
+
+    A server started with `SLIMM_READ_ONLY` can be read and not changed. Any
+    request but GET, HEAD and OPTIONS then answers 403 with `code`
+    `read_only` (the bot API under `/api` adds it as `reason`), except signing
+    in and out, `/sync`, `/identity/proof`, starting an export and making a
+    download link. On the socket, a command other than `ping`, `active`,
+    `viewing` and `canvas.watch` is answered with an `error` frame whose
+    `message` is `read_only`.
   license:
     name: PolyForm Noncommercial 1.0.0
     identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
@@ -18497,6 +18505,11 @@ components:
             Whether somebody else runs this machine (`SLIMM_MANAGED`), so a
             client leaves out hints only an operator can act on. Absent on older
             servers, read as false.
+        read_only:
+          type: boolean
+          description: >
+            Whether everything can be read and nothing changed for now
+            (`SLIMM_READ_ONLY`). Absent on older servers, read as false.
         transcribe_voice_messages:
           type: boolean
           description: >

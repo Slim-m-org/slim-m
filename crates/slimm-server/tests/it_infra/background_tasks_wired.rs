@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Every background task the crate can spawn is spawned by `run` (through `serve`).
+//! Every background task the crate can spawn is spawned by `run` (through `serve` and `jobs`).
 //!
 //! A sweep nobody starts compiles clean, passes its own pass-level tests and
 //! simply never runs: the storage it reclaims grows until someone notices. The
@@ -71,7 +71,11 @@ fn run_starts_every_background_task_the_crate_defines() {
         1,
         "`run` must start the server through `serve`"
     );
-    let run = support::function_body(&lib, "async fn serve(");
+    let mut run = support::function_body(&lib, "async fn serve(");
+    // The jobs that rest while the Space is read only are started from their own module.
+    let jobs = std::fs::read_to_string(src.join("jobs.rs")).expect("read jobs.rs");
+    let resting = support::function_body(&jobs, "fn spawn_unless_read_only(");
+    run.push_str(&support::code_only(&resting));
     let missing: Vec<String> = defined
         .iter()
         .filter(|(name, files)| calls_of(&run, name) < **files)
