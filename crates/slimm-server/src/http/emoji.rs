@@ -34,6 +34,7 @@ use super::extract::enforce;
 use super::extract::require_manage_server;
 use super::extract::{ASSET, AUTHED_READ, AuthedLimited, Bytes, Json, Query, UPLOAD, WRITE};
 use super::manager_limited::ManagerLimited;
+use super::storage_room::{Incoming, reserve_room};
 use crate::emoji::bulk::{self, BulkAddError};
 use crate::emoji::{self, AddError};
 use crate::hub::Event;
@@ -146,7 +147,7 @@ async fn upload(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<(StatusCode, Json<CustomEmojiDto>), ApiError> {
-    super::storage_room::room_for(&state, body.len() as i64).await?;
+    let _room = reserve_room(&state, Incoming::unwritten(body.len() as i64), None).await?;
     let created = emoji::add_emoji(
         &state.store,
         &state.media,
@@ -159,11 +160,8 @@ async fn upload(
     state.hub.publish(Event::EmojiChanged { in_space: true });
     let same_image_as = state
         .store
-        .list_custom_emoji()
-        .await?
-        .into_iter()
-        .find(|e| e.sha256 == created.sha256 && e.id != created.id && e.bot.is_none())
-        .map(|e| e.name);
+        .other_emoji_with_image(&created.sha256, &created.id)
+        .await?;
 
     Ok((
         StatusCode::CREATED,
@@ -211,7 +209,7 @@ async fn bulk_upload(
         return Err(ApiError::BadRequest("too much image data in one request"));
     }
 
-    super::storage_room::room_for(&state, total_bytes as i64).await?;
+    let _room = reserve_room(&state, Incoming::unwritten(total_bytes as i64), None).await?;
 
     let created = bulk::add_emoji_bulk(&state.store, &state.media, items, Some(ctx.user_id))
         .await
@@ -275,7 +273,7 @@ fn refusal_code(err: &AddError) -> &'static str {
 }
 
 /// The status and sentence each refusal deserves, or `None` for a failure of this server's own.
-/// Everything up to [`AddError::Full`] is something about this request.
+/// Everything but [`AddError::Storage`] is something about this request.
 fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
     let (status, message) = match err {
         AddError::UnusableName => (
@@ -297,10 +295,7 @@ fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
             StatusCode::CONFLICT,
             "that name is a standard emoji's shortcode, pick another",
         ),
-        AddError::Full => (
-            StatusCode::CONFLICT,
-            "this deployment is at its emoji limit",
-        ),
+        AddError::Full => (StatusCode::CONFLICT, "the bot is at its emoji limit"),
         AddError::Storage(err) => {
             tracing::error!(error = %err, "failed to store an emoji");
             return None;

@@ -274,3 +274,15 @@ async fn a_malformed_id_is_bad_request_a_missing_one_is_handled() {
         "deleting an emoji that is already gone is idempotent"
     );
 }
+
+/// What bounds a Space's emoji is the room for files, not how many there are.
+#[tokio::test]
+async fn an_emoji_past_the_storage_ceiling_is_refused() {
+    let (store, _guard) = support::new_store("slimm-emoji-http").await;
+    let full = slimm_server::media::Media::for_tests().with_total_ceiling(Some(1));
+    let app = support::app::builder(store.clone()).media(full).router();
+    let admin = register(&store, "admin").await;
+
+    let refused = upload(&app, &admin, "party_parrot", png()).await;
+    assert_eq!(refused.status(), StatusCode::INSUFFICIENT_STORAGE);
+}

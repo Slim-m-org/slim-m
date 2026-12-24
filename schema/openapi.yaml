@@ -16339,7 +16339,8 @@ paths:
       summary: Every custom emoji in this deployment.
       description: >
         Unpaginated on purpose: a client needs the whole set to render any
-        message containing a `:shortcode:`, and the set is capped server-side.
+        message containing a `:shortcode:`. There is no limit to how many
+        a Space holds; storage and the upload rate are what bound it.
         Readable by every authenticated member, unlike an attachment, which is
         gated on viewing a channel that references it - an emoji renders inside
         messages a member may already read, and gating it per channel would

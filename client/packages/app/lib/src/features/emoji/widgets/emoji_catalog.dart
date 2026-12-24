@@ -283,14 +283,19 @@ bool emojiNameMatches(String name, String query) {
   return needle.isEmpty || name.contains(needle);
 }
 
-/// The picker's own search: nothing for an empty needle, since the picker
-/// shows no custom matches until something is typed.
+/// The picker's own search, exact names first and prefixes next, so the one meant is among the
+/// first few however many there are. Nothing for an empty needle.
 List<PickerEmoji> _searchCustom(String q, List<CustomEmoji> custom) {
-  if (q.replaceAll(':', '').isEmpty) return const [];
-  return [
-    for (final emoji in custom)
-      if (emojiNameMatches(emoji.name, q)) DeploymentEmoji(emoji),
-  ];
+  final needle = q.replaceAll(':', '').trim();
+  if (needle.isEmpty) return const [];
+  final ranked = <List<PickerEmoji>>[[], [], []];
+  for (final emoji in custom) {
+    final name = emoji.name;
+    if (!name.contains(needle)) continue;
+    final rank = name == needle ? 0 : (name.startsWith(needle) ? 1 : 2);
+    ranked[rank].add(DeploymentEmoji(emoji));
+  }
+  return [for (final tier in ranked) ...tier];
 }
 
 /// Resolves a recently-used shelf (the tokens persisted by

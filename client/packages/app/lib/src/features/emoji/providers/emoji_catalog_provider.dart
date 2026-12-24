@@ -171,9 +171,12 @@ final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
 /// A fetched image is held after its last cell goes away, but only the most
 /// recent [_recentEmojiImagesProvider] of them: the same emoji recurs down a
 /// transcript, so evicting it at once would refetch it on the way back, while
-/// a catalog of 500 images at up to 1 MiB each (`MAX_CUSTOM_EMOJI`,
-/// `MAX_IMAGE_BYTES`) must not sit in memory for the whole session. An
-/// evicted image comes back from [emojiImageCacheProvider], not the network.
+/// a catalog of any size, at up to 1 MiB an image, must not sit in memory for
+/// the whole session. An evicted image comes back from
+/// [emojiImageCacheProvider], not the network.
+///
+/// A fetch whose last watcher went away while it waited its turn is dropped, so
+/// scrolling past thousands does not leave the cells on screen behind them.
 ///
 /// [emojiImageCacheProvider] is checked first, so a repeat visit - including
 /// one on a later app launch, where this provider itself starts cold - can
@@ -213,7 +216,16 @@ final customEmojiImageProvider = FutureProvider.autoDispose
       }
     });
 
+/// A queued fetch nobody watches any more.
+class _Unwanted implements Exception {
+  const _Unwanted();
+}
+
 Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
+  // Only a lost watcher sets this: a plain read of the future never does.
+  var unwatched = false;
+  ref.onCancel(() => unwatched = true);
+  ref.onResume(() => unwatched = false);
   final cache = ref.watch(emojiImageCacheProvider);
   // Scoped by server so one deployment's bytes can never answer another's emoji id.
   final cacheKey = serverScopedKey(ref.watch(serverUrlProvider), emojiId);
@@ -227,6 +239,7 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
     Uint8List? bytes;
     Duration? retryAfter;
     try {
+      if (unwatched) throw const _Unwanted();
       bytes = (await api.fetchCustomEmojiImage(emojiId)).bytes;
     } on ApiException catch (e) {
       // Only a rate limit is retried in place; any other failure goes straight to the cooldown.

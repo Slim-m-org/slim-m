@@ -63,8 +63,9 @@ class HomepageFacts(unittest.TestCase):
         self.assertIn(f"The example settings stop at {example / 1024 ** 3:g} GB", TEXT)
 
     def test_custom_emoji(self) -> None:
-        most = one("crates/slimm-server/src/store/emoji.rs", r"MAX_CUSTOM_EMOJI: i64 = (\d+);")
-        self.assertIn(f"Your own emoji {most} in each Space", TEXT)
+        store = (ROOT / "crates/slimm-server/src/store/emoji.rs").read_text(encoding="utf-8")
+        self.assertNotIn("MAX_CUSTOM_EMOJI", store)
+        self.assertIn("Your own emoji As many as you like", TEXT)
 
     def test_idle_memory_is_the_measured_figure_of_the_version_it_names(self) -> None:
         # The 36 MB are from the 0.128.0 baseline of 2026-12-20, a GitHub ubuntu-24.04 runner with 4 cpus.

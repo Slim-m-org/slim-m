@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Custom emoji, and reactions, which are kept here as text.
 
+use std::collections::HashMap;
+
 use slimm_discord::emoji::{Emoji, PartialEmoji};
 use slimm_discord::ids::Snowflake;
+use slimm_discord::user::User;
 use uuid::Uuid;
 
 use super::View;
@@ -59,15 +62,18 @@ impl View {
         Ok(names)
     }
 
-    pub(crate) async fn emoji_object(&self, emoji: &CustomEmoji) -> anyhow::Result<Emoji> {
+    async fn uploader(&self, emoji: &CustomEmoji) -> anyhow::Result<Option<User>> {
         let uploader = emoji
             .uploader_id
             .as_deref()
             .and_then(|id| Uuid::parse_str(id).ok());
-        let user = match uploader {
-            Some(id) => self.user(UserId(id)).await?,
-            None => None,
-        };
+        match uploader {
+            Some(id) => self.user(UserId(id)).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn emoji_by(&self, emoji: &CustomEmoji, user: Option<User>) -> anyhow::Result<Emoji> {
         Ok(Emoji {
             id: self.emoji_id(emoji).await?,
             name: shown_name(emoji).to_owned(),
@@ -91,10 +97,21 @@ impl View {
 
     async fn emoji_of(&self, bot: Option<UserId>) -> anyhow::Result<Vec<Emoji>> {
         let mut found = Vec::new();
+        // Thousands of emoji share a few uploaders.
+        let mut uploaders = HashMap::new();
         for emoji in self.custom_emoji().await? {
-            if emoji.bot.as_ref().map(|of| of.bot_id) == bot {
-                found.push(self.emoji_object(emoji).await?);
+            if emoji.bot.as_ref().map(|of| of.bot_id) != bot {
+                continue;
             }
+            let user = match uploaders.get(&emoji.uploader_id) {
+                Some(user) => Option::clone(user),
+                None => {
+                    let user = self.uploader(emoji).await?;
+                    uploaders.insert(emoji.uploader_id.clone(), user.clone());
+                    user
+                }
+            };
+            found.push(self.emoji_by(emoji, user).await?);
         }
         Ok(found)
     }

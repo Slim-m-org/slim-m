@@ -10,9 +10,11 @@ use slimm_discord::inbound_space::{Emoji, Guild, Member};
 use slimm_discord_reader::ReadError;
 
 use super::book::KnownEmoji;
+use super::files::no_room;
 use super::job::{Job, Stop};
 use super::map::person_row;
 use crate::emoji::{AddError, MAX_IMAGE_BYTES, validate_image};
+use crate::http::storage_room::{Incoming, reserve_room};
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
 use crate::store::discord_import::{PersonRow, StoredFile};
@@ -221,6 +223,10 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
             content_type: image.content_type,
             filename: &format!("{}.img", image.name),
         };
+        let size = Incoming::unwritten(bytes.len() as i64);
+        let Ok(_room) = reserve_room(&job.state, size, None).await else {
+            return Err(no_room());
+        };
         let placing = job.state.media.blob_guard().await;
         job.state
             .media
@@ -239,9 +245,6 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
                 job.note("emoji_renamed", &emoji.name, &image.name).await?;
             }
             return Ok(None);
-        }
-        if job.state.store.custom_emoji_is_full().await? {
-            return Ok(Some("the Space has all the emoji it can hold".to_owned()));
         }
     }
     Ok(Some("every name for it is taken".to_owned()))

@@ -69,7 +69,7 @@ pub enum AddError {
     /// The name is a standard unicode emoji's shortcode, which a custom emoji
     /// would shadow.
     BuiltinName,
-    /// The deployment is at [`crate::store::MAX_CUSTOM_EMOJI`].
+    /// The bot's own emoji are at their limit. The Space's have none.
     Full,
     /// The database or the blob directory refused the write. Not a property
     /// of the input: the same call would fail for any emoji.

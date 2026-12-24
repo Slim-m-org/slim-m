@@ -33,7 +33,7 @@ pub(crate) struct Incoming {
 
 impl Incoming {
     /// `bytes` that still have to be written.
-    pub(super) fn unwritten(bytes: i64) -> Self {
+    pub(crate) fn unwritten(bytes: i64) -> Self {
         Self {
             stored: bytes,
             unwritten: bytes,

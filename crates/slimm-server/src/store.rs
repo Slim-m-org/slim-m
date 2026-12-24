@@ -273,7 +273,7 @@ pub use discord::rights::{DiscordRight, DiscordRights};
 pub use discord::webhooks::WEBHOOKS_PER_CHANNEL;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
-pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
+pub use emoji::{CreateEmojiError, CustomEmoji};
 pub use export_capacity::DEFAULT_EXPORT_CEILING_BYTES;
 pub use export_rows::RowStream;
 pub use favorites::{FavoriteError, FavoriteKind, FavoriteRow, MAX_FAVORITES, NewFavorite};

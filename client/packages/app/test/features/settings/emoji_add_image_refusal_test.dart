@@ -113,9 +113,9 @@ void main() {
     final h = EmojiHarness(
       picks: [emojiPick('aaa.png'), emojiPick('bbb.png')],
       onBulk: (r) => emojiJson({
-        'error': 'image 1 (aaa): this deployment is at its emoji limit',
+        'error': 'image 1 (aaa): this server has no room left',
         'item_index': 0,
-        'item_code': 'full',
+        'item_code': 'storage',
       }, status: 409),
     );
     await h.pump(tester);
@@ -125,7 +125,7 @@ void main() {
     await _settle(tester);
 
     expect(find.textContaining('need fixing'), findsNothing);
-    expect(find.textContaining('at its emoji limit'), findsOneWidget);
+    expect(find.textContaining('no room left'), findsOneWidget);
     expect(_disabled(tester, 'Create 2 emoji'), isFalse);
   });
 }

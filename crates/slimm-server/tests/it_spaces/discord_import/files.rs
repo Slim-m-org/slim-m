@@ -100,3 +100,20 @@ async fn a_long_wait_for_pictures_does_not_hold_the_messages_up() {
     assert!(!left_out.is_empty(), "{report:?}");
     assert!(!about(&report, "avatars").is_empty(), "{report:?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_server_takes_none_of_the_emoji() {
+    let mut side = Side::new("import-emoji-no-room", Spec::default()).await;
+    side.state.media = side.state.media.clone().with_total_ceiling(Some(1));
+    side.begin_agreed().await;
+    side.start(Options {
+        files: false,
+        avatars: false,
+        ..Options::default()
+    })
+    .await;
+    let status = side.until(|s| s.state != "running").await;
+    assert_eq!(status.state, "paused", "{status:?}");
+    assert!(status.problem.unwrap().contains("no room left"));
+    assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 0);
+}

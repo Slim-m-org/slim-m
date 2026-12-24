@@ -168,13 +168,12 @@ impl Store {
         .await?;
         let done = sqlx::query(
             "INSERT INTO custom_emoji (id, name, sha256, created_at)
-             SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL) < ? ON CONFLICT DO NOTHING",
+             VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
         )
         .bind(id)
         .bind(name)
         .bind(file.sha256)
         .bind(now_ms())
-        .bind(crate::store::MAX_CUSTOM_EMOJI)
         .execute(&mut *tx)
         .await?;
         if done.rows_affected() == 1 {
@@ -209,14 +208,6 @@ impl Store {
                 Some((from_column(snowflake), id, here.get(&id)?.clone()))
             })
             .collect())
-    }
-
-    pub(crate) async fn custom_emoji_is_full(&self) -> anyhow::Result<bool> {
-        let count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL")
-                .fetch_one(&self.pool)
-                .await?;
-        Ok(count >= crate::store::MAX_CUSTOM_EMOJI)
     }
 }
 

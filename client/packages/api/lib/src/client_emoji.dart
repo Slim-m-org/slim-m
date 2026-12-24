@@ -20,7 +20,7 @@ extension SlimmApiEmoji on SlimmApi {
   /// Every custom emoji in the deployment, oldest first.
   ///
   /// Unpaginated on purpose: rendering any message containing a
-  /// `:shortcode:` needs the whole set, and the server caps it.
+  /// `:shortcode:` needs the whole set.
   Future<List<CustomEmoji>> listCustomEmoji() async {
     final json = await send('GET', '/emoji');
     return (json as List<dynamic>)

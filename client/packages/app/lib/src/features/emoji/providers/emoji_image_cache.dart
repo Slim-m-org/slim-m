@@ -35,14 +35,9 @@ abstract interface class EmojiImageCache {
 
 /// Total bytes [DiskEmojiImageCache] keeps before it starts evicting.
 ///
-/// A deployment may hold up to 500 emoji (`MAX_CUSTOM_EMOJI`,
-/// `store/emoji.rs:15`) at up to 1 MiB each (`MAX_IMAGE_BYTES`,
-/// `emoji.rs:35`), so caching a full catalog at the ceiling would claim 500
-/// MiB of a phone's storage for pictures the server will always re-serve on
-/// a miss. Custom emoji are small stickers in practice, not full-size
-/// photos, so 32 MiB comfortably holds a realistic catalog whole while
-/// still bounding the worst case - a deployment that uploaded nothing but
-/// maximum-size images - to a few dozen entries rather than all 500.
+/// A Space may hold any number of emoji at up to 1 MiB each, and the server
+/// re-serves whatever is missing. Custom emoji are small stickers in practice,
+/// so 32 MiB holds a few thousand while bounding the worst case to a few dozen.
 @visibleForTesting
 const emojiImageCacheByteCeiling = 32 * 1024 * 1024;
 
