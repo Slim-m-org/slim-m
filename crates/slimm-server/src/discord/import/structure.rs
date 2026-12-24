@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound_space::{Channel, Guild, rights_without_a_place};
+use slimm_discord::people_out::without_people;
 use slimm_discord::permissions::to_slim;
 use slimm_discord::reach::{Reach, Readers};
 use slimm_discord_reader::ReadError;
@@ -14,6 +15,7 @@ use slimm_discord_reader::ReadError;
 use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
+use super::people;
 use super::privates;
 use super::problem::{DISCORD_AWAY, Problem};
 use crate::hub::{Event, Renumbered};
@@ -83,6 +85,7 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     };
     let left_out = privates::left_out(job, &threads).await?;
     let mut rows = Layout::new(job, &guild, &read, (&threads, &left_out));
+    people::refresh_blocked(job).await?;
     {
         let mut book = job.book.write().expect("nothing panics under this lock");
         let here = rows.known.iter().filter(|row| row.channel_id.is_some());
@@ -173,6 +176,7 @@ async fn keep(job: &Job, kind: &str, list: &Value) -> anyhow::Result<()> {
             if let Some(fields) = object.as_object_mut() {
                 fields.remove("token");
                 fields.remove("url");
+                without_people(fields);
             }
             // What has no number of its own must not meet that of another server.
             let made = Snowflake(job.guild.0 + n as u64);

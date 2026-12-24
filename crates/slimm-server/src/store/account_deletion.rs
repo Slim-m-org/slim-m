@@ -35,6 +35,9 @@ use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderati
 use super::space_owner::Handoff;
 use super::{Store, now_ms};
 
+/// What the app calls a person whose account is gone.
+pub(crate) const DELETED_PERSON: &str = "Deleted user";
+
 /// What a deletion leaves the caller to announce.
 #[derive(Debug)]
 pub struct DeletedAccount {

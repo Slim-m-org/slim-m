@@ -45,10 +45,31 @@ pub(super) async fn blocked_among(
     Ok(found.iter().filter_map(|tag| by_tag.remove(tag)).collect())
 }
 
+/// `text` with the numbers of these people made zero wherever they stand.
+pub(super) fn numbers_out(text: &str, is_them: impl Fn(Snowflake) -> bool) -> Cow<'_, str> {
+    let mut out = String::new();
+    let (mut copied, mut at) = (0, 0);
+    for run in text.split(|c: char| !c.is_ascii_digit()) {
+        // What begins with a zero is no number of a person but, say, part of an escaped character.
+        let id = Some(run).filter(|run| run.len() >= SHORTEST_ID && !run.starts_with('0'));
+        if id.and_then(Snowflake::parse).is_some_and(&is_them) {
+            out.push_str(&text[copied..at]);
+            out.push('0');
+            copied = at + run.len();
+        }
+        at += run.len();
+        at += text[at..].chars().next().map_or(0, char::len_utf8);
+    }
+    match copied {
+        0 => Cow::Borrowed(text),
+        _ => Cow::Owned(out + &text[copied..]),
+    }
+}
+
 /// Everybody who asked to be left out, known by a keyed hash alone.
 pub(super) struct LeftOut<'a> {
-    key: &'a [u8; 32],
-    tags: HashSet<Vec<u8>>,
+    pub(super) key: &'a [u8; 32],
+    pub(super) tags: HashSet<Vec<u8>>,
 }
 
 impl<'a> LeftOut<'a> {
@@ -60,28 +81,15 @@ impl<'a> LeftOut<'a> {
         Ok(Self { key, tags })
     }
 
-    /// Something Discord sent, with their numbers made zero wherever they stand.
+    pub fn has(&self, id: Snowflake) -> bool {
+        self.tags.contains(&person_tag(self.key, id))
+    }
+
+    /// Something Discord sent, without their numbers.
     pub fn out_of<'t>(&self, text: &'t str) -> Cow<'t, str> {
-        if self.tags.is_empty() {
-            return Cow::Borrowed(text);
-        }
-        let mut out = String::new();
-        let mut copied = 0;
-        let mut at = 0;
-        for run in text.split(|c: char| !c.is_ascii_digit()) {
-            let id = Some(run).filter(|run| run.len() >= SHORTEST_ID);
-            let id = id.and_then(|run| run.parse().ok()).map(Snowflake);
-            if id.is_some_and(|id| self.tags.contains(&person_tag(self.key, id))) {
-                out.push_str(&text[copied..at]);
-                out.push('0');
-                copied = at + run.len();
-            }
-            at += run.len();
-            at += text[at..].chars().next().map_or(0, char::len_utf8);
-        }
-        match copied {
-            0 => Cow::Borrowed(text),
-            _ => Cow::Owned(out + &text[copied..]),
+        match self.tags.is_empty() {
+            true => Cow::Borrowed(text),
+            false => numbers_out(text, |id| self.has(id)),
         }
     }
 }
@@ -189,44 +197,6 @@ impl Store {
         .await?)
     }
 
-    /// The number of somebody who was removed, out of the texts of others as Discord sent them.
-    pub(crate) async fn forget_discord_mentions_of(&self, user: UserId) -> anyhow::Result<()> {
-        let mut conn = self.pool.acquire().await?;
-        let ids = discord_ids_of(&mut conn, user).await?;
-        drop(conn);
-        for id in ids {
-            let id = id.to_string();
-            // Topics name people, and a channel says who opened it and who may see it.
-            sqlx::query(
-                "UPDATE discord_channels SET raw = replace(raw, ?1, '0') WHERE instr(raw, ?1) > 0",
-            )
-            .bind(&id)
-            .execute(&self.pool)
-            .await?;
-            loop {
-                let found: Vec<MessageId> = sqlx::query_scalar(
-                    "SELECT message_id FROM imported_message_extras WHERE instr(body, ?) > 0 LIMIT 200",
-                )
-                .bind(&id)
-                .fetch_all(&self.pool)
-                .await?;
-                if found.is_empty() {
-                    break;
-                }
-                let mut tx = self.begin_write().await?;
-                for message in found {
-                    sqlx::query("UPDATE imported_message_extras SET body = replace(body, ?, '0') WHERE message_id = ?")
-                        .bind(&id)
-                        .bind(message)
-                        .execute(&mut *tx)
-                        .await?;
-                }
-                tx.commit().await?;
-            }
-        }
-        Ok(())
-    }
-
     /// A deleted message keeps its text for moderators; one that was erased does not.
     pub(crate) async fn empty_deleted_messages_of(&self, user: UserId) -> anyhow::Result<()> {
         loop {
@@ -244,5 +214,26 @@ impl Store {
                 return Ok(());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_whole_numbers_go_and_json_stays_json() {
+        let out = |text: &str| {
+            let is_them = |id: Snowflake| id.0 == 123_456_789_012_345_678;
+            numbers_out(text, is_them).into_owned()
+        };
+        assert_eq!(
+            out("a <@123456789012345678>, 123456789012345678"),
+            "a <@0>, 0"
+        );
+        assert_eq!(out("1234567890123456789"), "1234567890123456789");
+        let escaped = r#""\u0000123456789012345678""#;
+        assert_eq!(out(escaped), escaped);
+        serde_json::from_str::<String>(&out(escaped)).unwrap();
     }
 }

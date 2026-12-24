@@ -8,7 +8,7 @@ use slimm_server::ids::{ChannelId, UserId};
 
 use super::world::Side;
 
-async fn copied(prefix: &str) -> Side {
+pub async fn copied(prefix: &str) -> Side {
     let spec = Spec {
         messages: 1500,
         people: 40,
@@ -29,7 +29,7 @@ async fn written_by(side: &Side, user: UserId) -> i64 {
         .unwrap()
 }
 
-async fn erased(side: &Side, user: UserId) {
+pub async fn erased(side: &Side, user: UserId) {
     assert!(import::erase(&side.state, user).await.unwrap());
     for _ in 0..1500 {
         let store = &side.state.store;

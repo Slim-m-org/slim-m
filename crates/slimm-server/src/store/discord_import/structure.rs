@@ -317,7 +317,9 @@ impl Store {
         (kind, guild): (&str, Snowflake),
         objects: &[(Snowflake, String)],
     ) -> anyhow::Result<()> {
+        let key = self.discord_key().await?;
         let mut tx = self.begin_write().await?;
+        let left_out = super::blocks::LeftOut::read(&mut tx, &key).await?;
         for (id, raw) in objects {
             sqlx::query(
                 "INSERT INTO discord_objects (kind, snowflake, guild_id, raw) VALUES (?, ?, ?, ?)
@@ -326,7 +328,7 @@ impl Store {
             .bind(kind)
             .bind(to_column(*id))
             .bind(to_column(guild))
-            .bind(raw)
+            .bind(left_out.out_of(raw))
             .execute(&mut *tx)
             .await?;
         }

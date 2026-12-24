@@ -25,6 +25,7 @@ pub mod invite;
 pub mod loose;
 pub mod member;
 pub mod message;
+pub mod people_out;
 pub mod permissions;
 pub mod poll;
 pub mod reach;

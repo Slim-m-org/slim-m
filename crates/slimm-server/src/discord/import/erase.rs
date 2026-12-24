@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! People from Discord who come here themselves, and those who want nothing of theirs here.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use slimm_discord::ids::Snowflake;
 
+use crate::forward_events::publish_detached;
 use crate::http::announce_deletion;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
@@ -65,6 +67,29 @@ pub async fn erase(state: &AppState, user: UserId) -> anyhow::Result<bool> {
     Ok(true)
 }
 
+/// Takes the number and the name of somebody who was removed out of what others wrote.
+async fn forget_mentions(state: &AppState, user: UserId) -> anyhow::Result<()> {
+    let store = &state.store;
+    let erased = store.erased_person(user).await?;
+    let mut after = None;
+    while let Some((last, edited)) = store.forget_mentions(&erased, after).await? {
+        after = Some(last);
+        state.hub.wait_for_publish_headroom().await;
+        publish_detached(store, &state.hub, &edited).await;
+        tokio::time::sleep(BETWEEN_BLOCKS).await;
+    }
+    for id in store.forget_in_channels(&erased).await? {
+        state.hub.wait_for_publish_headroom().await;
+        let _in_order = state.hub.channel_news().await;
+        if let Some(channel) = store.channel(id).await? {
+            let restricted = store.channel_restricted(id).await?;
+            let news = Event::ChannelUpdated(Arc::new(channel), restricted);
+            state.hub.publish(news);
+        }
+    }
+    Ok(())
+}
+
 /// Finishes every claim and every removal, whatever interrupted them. A running copy that had
 /// not heard of one yet may have added to it, so this runs at the end of each copy as well.
 pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
@@ -86,7 +111,7 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             }
         }
         store.empty_deleted_messages_of(user).await?;
-        store.forget_discord_mentions_of(user).await?;
+        forget_mentions(state, user).await?;
         match store.delete_account(user).await {
             Ok(_) => {
                 let _guard = state.media.profile_guard().await;

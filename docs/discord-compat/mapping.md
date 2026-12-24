@@ -22,7 +22,7 @@ A message that somebody deletes takes its side rows with it.
 | `id` | here | Kept on the import, and the number of the everyone role. |
 | `name`, `icon` | here | Name and picture of the Space, unless the administrator turns that off. An animated icon becomes a still picture. |
 | `description`, `banner`, `splash`, `discovery_splash` | aside | Only the hashes of the pictures are kept, not the pictures. |
-| `owner_id` | aside | Decides who may allow the import. It gives no rights here. |
+| `owner_id` | not kept | Decides who may allow the import, and is remembered with that import alone. It gives no rights here. |
 | `rules_channel_id`, `system_channel_id`, `afk_channel_id`, `afk_timeout`, `public_updates_channel_id` | aside | The administrator sets their own in the Space. |
 | `verification_level`, `explicit_content_filter`, `default_message_notifications`, `mfa_level`, `nsfw_level` | aside | No such setting. |
 | `features`, `premium_*`, `vanity_url_code`, `preferred_locale`, every other field | aside | |
@@ -44,7 +44,7 @@ A message that somebody deletes takes its side rows with it.
 | Private thread (12) | here | A private thread, open or archived, locked or not, with its members. See "Private threads" below. Can be turned off. |
 | Directory (14), unknown kinds | aside | Named in the report. |
 | `name` | here | Cut to 64 characters; the whole name stays aside. |
-| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it become names (`#general`, `@Ann`), because a topic is plain text here; a time in it becomes the date in UTC. A name written into a topic is text like any other: it stays when that person is renamed, hidden or erased, until somebody edits the topic. |
+| `topic` | here | Cut to 256 characters; the whole topic stays aside. A forum's guidelines are its topic. Mentions in it become names (`#general`, `@Ann`), because a topic is plain text here; a time in it becomes the date in UTC. It stays when that person is renamed or hidden, until somebody edits the topic. When they are erased, see "Somebody who is erased". |
 | `position`, `parent_id` | here | Text above voice in each category, as Discord draws it. |
 | `rate_limit_per_user` | here | Slow mode. |
 | `user_limit` | here | Up to 99. |
@@ -196,7 +196,18 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `activity`, `actor`, `application`, `interaction_metadata`, `call`, `role_subscription_data`, `resolved`, `purchase_notification` | aside | |
 | `nonce`, `tts`, `position`, `application_id`, `flags` that say how a message was sent | not kept | `nonce` belongs to the sender's client, `position` follows from the order, `application_id` is kept with the webhook. Other flags are kept aside. |
 
-The text as Discord sent it stays aside wherever it was changed.
+The text as Discord sent it stays aside wherever it was changed, and wherever it mentions somebody; so do the texts of cards and forwards.
+Who somebody is stands in many other fields as well: who made an emoji, an event or a webhook, who used a command, who is seen in a clip.
+Those fields are not kept, here or with the server.
+
+### Somebody who is erased
+
+Their messages go, with everything kept beside them.
+In what others wrote, each mention of them says "Deleted user", in messages, cards, forwards and topics, and the search follows.
+What Discord had sent says which of the names in a text were mentions, so a name that somebody typed stays.
+A message that was edited here stays as it was written, name and all, and so do its earlier versions.
+A topic changes only where it still says what the copy wrote, with a name of theirs that is known here.
+Their number is made zero in everything that is kept aside.
 
 ## Numbers and times
 
@@ -206,7 +217,6 @@ The text as Discord sent it stays aside wherever it was changed.
 - A member goes by the number they have on Discord as soon as their link is known and something of the server was copied, whichever came first.
   When somebody else links the same Discord account and claims it later, the number goes to them.
   When a member deletes their account, or a copied person is erased, the account that stood for them gets a number that says nothing, and the real one leads nowhere.
-  An erased person's number is also taken out of what is kept aside of messages and channels, such as mentions in a topic.
 - A thread and the message it hangs off share one number, as on Discord. A line that was made here for a forum post or a loose thread has a number of its own.
 - Where something made here goes by the same number already, it keeps it, and the copied object gets a new one. That takes intent or an unlikely accident.
 - Within a channel the time never falls from one message to the next.
