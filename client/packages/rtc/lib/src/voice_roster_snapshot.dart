@@ -6,6 +6,7 @@ library;
 
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import 'screen_share.dart';
 import 'voice_models.dart';
 
 /// Every participant currently in [room], local first. [speakingSensitivity]
@@ -64,6 +65,10 @@ VoiceParticipant _toParticipant(
     isMuted: muted,
     isLocal: isLocal,
     isScreenSharing: isSharingScreen(p),
+    // The sharer's own tile names the source it picked, so only others need the track's word.
+    shareSurface: ShareSurface.fromTrackName(
+      isLocal ? null : _shareTrackName(p),
+    ),
     isCameraOn: hasCameraTrack(p),
     hasShareAudio: hasShareAudioTrack(audio.map((t) => t.source)),
     audioLevel: p.audioLevel,
@@ -116,6 +121,11 @@ bool isSharingScreen(lk.Participant? p) => _publishesLiveVideo(
       p,
       lk.TrackSource.screenShareVideo,
     );
+
+String? _shareTrackName(lk.Participant p) => p.videoTrackPublications
+    .where((t) => t.source == lk.TrackSource.screenShareVideo)
+    .firstOrNull
+    ?.name;
 
 /// Whether a camera track is published AND unmuted, the same check
 /// [isSharingScreen] uses for a screen share.

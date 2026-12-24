@@ -31,6 +31,7 @@ Future<void> publishScreenShare(
   required bool includeAudio,
   required ScreenShareQuality quality,
   int? maxHeight,
+  ShareSurface surface = ShareSurface.screen,
   VideoCodecSelector? codec,
   Future<void> Function()? endSilentShare,
   bool Function()? sourceSilent,
@@ -69,8 +70,11 @@ Future<void> publishScreenShare(
         try {
           await participant.publishVideoTrack(
             track,
-            publishOptions:
-                screenSharePublishOptionsFor(fitted, codec: decision),
+            publishOptions: screenSharePublishOptionsFor(
+              fitted,
+              codec: decision,
+              surface: surface,
+            ),
           );
         } on Object catch (e) {
           logCodecPublishFailed(VideoSource.screenShare, decision, e);

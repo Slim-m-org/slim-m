@@ -16,6 +16,7 @@ import 'package:slimm_rtc/rtc.dart' show CameraFit, CameraFitScope;
 
 import '../../../desktop/desktop_window_port.dart' show ResizeEdge;
 import '../../../desktop/window_resize_frame.dart';
+import '../providers/call_share_memory.dart';
 import '../providers/call_mini_player.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -65,7 +66,10 @@ class PopOutWindowView extends ConsumerWidget {
         feed.kind == FeedKind.screenShare &&
         controller.volumes.hasScreenAudio(feed.identity);
     final label = switch (feed.kind) {
-      FeedKind.screenShare => "${feed.name}'s screen",
+      FeedKind.screenShare => remoteShareLabel(
+        feed.name,
+        ref.watch(shareSurfaceProvider(feed.identity)),
+      ),
       FeedKind.camera => feed.name,
     };
 
