@@ -15,6 +15,7 @@ import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/testing.dart';
@@ -53,6 +54,14 @@ ProviderContainer _container() {
       ),
       membersProvider.overrideWith((ref) async => [_maya]),
       rolesProvider.overrideWith((ref) async => const <api.Role>[]),
+      serverInfoProvider.overrideWith(
+        (ref) async => const api.Version(
+          name: 'slimm',
+          version: '1.0.0',
+          protocol: 1,
+          capabilities: ['member_kick'],
+        ),
+      ),
       mockApiOverride((request) async => http.Response('', 204)),
     ],
   );

@@ -124,7 +124,7 @@ void main() {
   // The same control on the member card and over a shared screen, which the shell scenes above never open.
   for (final scale in [1.0, 2.0]) {
     testWidgets('volume-elsewhere-x${scale.toInt()}', (tester) async {
-      tester.view.physicalSize = const Size(390, 420);
+      tester.view.physicalSize = const Size(390, 440);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       tester.platformDispatcher.textScaleFactorTestValue = scale;
