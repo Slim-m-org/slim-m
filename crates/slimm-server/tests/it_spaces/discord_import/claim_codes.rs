@@ -447,3 +447,29 @@ fn tag(key: &[u8; 32], id: u64) -> Vec<u8> {
     mac.update(&id.to_be_bytes());
     mac.finalize().into_bytes().to_vec()
 }
+
+/// Such a code hands an account over, so a session that ended while it waited gets none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_ends_before_the_write_issues_no_code() {
+    let desk = Desk::new("import-code-session").await;
+    // A token's first use is itself a write, which would wait before anything is judged.
+    let look = ("GET", "/discord-import");
+    assert_eq!(
+        ask(&desk.side, &desk.owner, look, json!(null)).await.0,
+        StatusCode::OK
+    );
+    let mut held = desk.side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let signed_out = async {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        sqlx::query("UPDATE sessions SET revoked_at = 1 WHERE user_id = ?")
+            .bind(desk.side.admin)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let (said, ()) = tokio::join!(desk.issue(&desk.owner, desk.person), signed_out);
+    assert_eq!(said.0, StatusCode::UNAUTHORIZED, "{}", said.1);
+    let codes = desk.side.count("SELECT COUNT(*) FROM discord_claim_codes");
+    assert_eq!(codes.await, 0);
+}
