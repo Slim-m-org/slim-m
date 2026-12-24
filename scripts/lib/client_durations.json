@@ -1478,6 +1478,7 @@
 "test/features/messages/phone_touch_targets_test.dart": 2.3,
 "test/features/messages/picked_copies_test.dart": 1.1,
 "test/features/messages/pinned_messages_sheet_test.dart": 2.7,
+"test/features/messages/poll_close_test.dart": 3.0,
 "test/features/messages/poll_vote_refused_test.dart": 2.6,
 "test/features/messages/preview_custom_emoji_test.dart": 1.0,
 "test/features/messages/proxied_image_open_test.dart": 2.0,

@@ -40,6 +40,10 @@ async fn end(
     if before.poll.is_none() {
         return Err(error::NOT_A_POLL.into());
     }
+    // Discord ends nobody else's poll, whatever the bot may manage here.
+    if before.author_id != Some(caller.view.bot().0) {
+        return Err(error::EDIT_OTHERS_MESSAGE.into());
+    }
     let path = format!("/messages/{}/polls/end", before.id);
     let done = caller.native.done(Method::POST, &path, None::<&()>).await;
     done.or_unknown(error::UNKNOWN_MESSAGE)?;

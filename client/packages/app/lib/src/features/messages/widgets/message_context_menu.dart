@@ -30,6 +30,8 @@ class MessageActions {
     required this.canManagePins,
     required this.pinned,
     required this.onTogglePin,
+    this.canClosePoll = false,
+    this.onClosePoll,
     required this.canReport,
     required this.onReport,
     required this.canBlockAuthor,
@@ -95,6 +97,10 @@ class MessageActions {
   /// [canManagePins] is false, since the item is absent either way.
   final bool pinned;
   final VoidCallback onTogglePin;
+
+  /// Ends this message's poll before its time.
+  final bool canClosePoll;
+  final VoidCallback? onClosePoll;
 
   /// False for a message you authored: reporting your own content has
   /// nothing to investigate that deleting it would not already resolve.

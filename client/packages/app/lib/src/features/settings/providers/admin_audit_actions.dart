@@ -58,6 +58,7 @@ const auditActions = <String>[
   'channel.overwrite_set',
   'channel.overwrite_clear',
   'channel.canvas_export',
+  'poll.close',
   'category.create',
   'category.update',
   'category.delete',

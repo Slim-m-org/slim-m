@@ -59,6 +59,7 @@ mod pins;
 mod poll_caption_limit;
 mod poll_close_at;
 mod poll_emoji_text;
+mod poll_end;
 mod poll_idempotency;
 mod poll_send_tail;
 mod polls;

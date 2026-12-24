@@ -9,6 +9,7 @@ pub const UNROUTED_ACTIONS: &[&str] = &[
     "space.export_download",
     "role.preview",
     "invite.revoke_members",
+    "poll.close",
 ];
 
 /// `(group name, its actions)`.
@@ -25,6 +26,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "channel.canvas_export",
             "channel.private_thread",
             "channel.thread_lock",
+            "poll.close",
             "category.create",
             "category.update",
             "category.delete",

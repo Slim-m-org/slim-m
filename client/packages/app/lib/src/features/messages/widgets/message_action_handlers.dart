@@ -117,6 +117,23 @@ Future<void> confirmAndDeleteMessage(
   );
 }
 
+/// Asks once, then ends the poll; the server tells everybody, this viewer included.
+Future<void> confirmAndClosePoll(BuildContext context, Message message) async {
+  final confirmed = await confirmDangerousAction(
+    context,
+    title: 'Close poll?',
+    message: 'Nobody can vote after this. This cannot be undone.',
+    confirmLabel: 'Close poll',
+  );
+  if (!confirmed || !context.mounted) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  await _reporting(
+    context,
+    'close the poll',
+    () => container.read(apiProvider).endPoll(message.id),
+  );
+}
+
 /// Asks, deletes the whole selection in one request, then leaves the mode.
 ///
 /// The selection is read once, before the dialog, so what is deleted is what
@@ -364,6 +381,15 @@ MessageActions messageActionsFor(
         pinned: pinned,
       ),
     ),
+    canClosePoll:
+        !inPlace &&
+        canClosePoll(
+          message,
+          ref.read(messageExtrasProvider)[message.id]?.poll,
+          myId,
+          myPermissions,
+        ),
+    onClosePoll: () => unawaited(confirmAndClosePoll(context, message)),
     canReport: canReportMessage(message, myId),
     onReport: () => unawaited(reportMessage(context, message)),
     canBlockAuthor: canBlockMessageAuthor(message, myId),

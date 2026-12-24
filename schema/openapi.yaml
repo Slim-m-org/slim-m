@@ -8094,7 +8094,9 @@ paths:
       tags: [messages]
       summary: End a poll before its time.
       description: >
-        Only the poll's author can, and only while they still see it. Nobody
+        The poll's author can, and whoever may manage messages in the channel,
+        while they see it. The audit log records it when it was not the author.
+        Nobody
         can vote afterwards, and `close_at` becomes the moment it ended. A poll
         that is over already answers 204 and is not changed. Live connections
         are told by a `poll.voted` frame that has `ended_at`, and so they are

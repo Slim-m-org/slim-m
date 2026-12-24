@@ -109,6 +109,17 @@ bool canDeleteMessage(Message message, String? myUserId, int myPermissions) =>
     (_isAuthor(message, myUserId) ||
         myPermissions.hasPermission(Perm.manageMessages));
 
+/// A poll still open, for its author or MANAGE_MESSAGES; the server applies the same rule.
+bool canClosePoll(
+  Message message,
+  api.Poll? poll,
+  String? myUserId,
+  int myPermissions,
+) =>
+    poll != null &&
+    !poll.closed &&
+    canDeleteMessage(message, myUserId, myPermissions);
+
 /// MANAGE_MESSAGES only; there is no author exception for pinning.
 bool canManageMessagePin(Message message, int myPermissions) =>
     !message.pending &&
