@@ -231,6 +231,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'show up when you type /.',
       ),
       WhatsNewPoint(
+        'Type # in a message to pick a channel, and it shows up as a link '
+        'people can tap.',
+      ),
+      WhatsNewPoint(
         'A poll can have up to ten answers, and can let each person pick '
         'several.',
       ),
