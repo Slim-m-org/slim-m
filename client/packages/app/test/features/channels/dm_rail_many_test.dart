@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -403,6 +404,27 @@ void main() {
       final height = tester.getRect(_row(_newest)).height;
       expect(tester.getRect(_row(_newest - 1)).height, height);
       expect(_builtRows(), 8);
+    });
+  });
+
+  testWidgets('large text in a wide window keeps All messages readable', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final fixture = await _pumpShell(
+      tester,
+      size: const Size(1280, 900),
+      route: '/channels/c-general',
+      textScaler: const TextScaler.linear(2),
+    );
+    await withFixtureTeardown(tester, fixture, () async {
+      final label = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(ChannelRail.surfaceKey),
+          matching: find.text('All messages'),
+        ),
+      );
+      expect(label.didExceedMaxLines, isFalse);
     });
   });
 

@@ -236,6 +236,10 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
   }
 }
 
+/// The width of the label and the longest count; large text in a narrow rail
+/// drops the count rather than cut "All messages" to two letters.
+const double _countedText = 146;
+
 /// The way to every conversation the rail leaves out.
 class _AllMessagesRow extends StatelessWidget {
   const _AllMessagesRow({required this.others, required this.unread});
@@ -249,7 +253,7 @@ class _AllMessagesRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final count = unread > 0 ? '$unread unread' : '$others more';
-    return AppListRow(
+    AppListRow row({required bool counted}) => AppListRow(
       label: 'All messages',
       unread: unread > 0,
       stateDescription: unread > 0
@@ -263,13 +267,19 @@ class _AllMessagesRow extends StatelessWidget {
           color: tokens.textSecondary,
         ),
       ),
-      trailing: ExcludeSemantics(
-        child: Text(
-          count,
-          style: AppText.caption.copyWith(color: tokens.textSecondary),
-        ),
-      ),
+      trailing: !counted
+          ? null
+          : ExcludeSemantics(
+              child: Text(
+                count,
+                style: AppText.caption.copyWith(color: tokens.textSecondary),
+              ),
+            ),
       onTap: () => context.push(Routes.directMessages),
+    );
+    final needed = 60 + MediaQuery.textScalerOf(context).scale(_countedText);
+    return LayoutBuilder(
+      builder: (context, box) => row(counted: box.maxWidth >= needed),
     );
   }
 }
