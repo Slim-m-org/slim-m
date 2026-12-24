@@ -59,9 +59,7 @@ Future<String?> confirmDangerousActionWithReason(
       field: AppInput(
         placeholder: 'Reason (optional)',
         semanticLabel: 'Reason, optional',
-        inputFormatters: const [
-          CodePointLengthLimit(api.InputLimits.reportReason),
-        ],
+        inputFormatters: [CodePointLengthLimit(api.InputLimits.reportReason)],
         onChanged: (value) => reason = value,
       ),
     ),

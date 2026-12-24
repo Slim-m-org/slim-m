@@ -137,7 +137,7 @@ extension SlimmApiAttachments on SlimmApi {
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return decodeShape(
-        decodeJsonReply(response, 'POST /attachments'),
+        decodeJsonReply(response, 'POST', '/attachments'),
         'POST /attachments',
         Attachment.fromJson,
       );

@@ -136,7 +136,7 @@ extension SlimmApiTransport on SlimmApi {
     onStatus?.call(response.statusCode);
     if (_isSuccess(response, expectNoContent)) {
       if (response.statusCode == 204 || expectNoContent) return null;
-      return _decodeBody(response, method, path);
+      return decodeJsonReply(response, method, path);
     }
     throw errorFor(response);
   }
@@ -217,18 +217,16 @@ extension SlimmApiTransport on SlimmApi {
         (status >= 200 && status < 300);
   }
 
-  Object? _decodeBody(http.Response response, String method, String path) =>
-      decodeJsonReply(response, '$method $path');
-
-  /// The JSON in a success reply to [what], or an [UnreadableReplyException] when it is not JSON.
+  /// The JSON in a success reply to [method] [path], or an [UnreadableReplyException] when it is not JSON.
   ///
   /// For the calls that read a response themselves instead of going through [send].
-  Object? decodeJsonReply(http.Response response, String what) {
+  Object? decodeJsonReply(http.Response response, String method, String path) {
     if (response.body.isEmpty) return null;
     try {
       return jsonDecode(response.body) as Object;
     } catch (e) {
-      throw UnreadableReplyException('could not decode the reply to $what: $e',
+      throw UnreadableReplyException(
+          'could not decode the reply to $method $path: $e',
           fate: fateOf(method));
     }
   }
