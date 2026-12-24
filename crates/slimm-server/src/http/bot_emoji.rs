@@ -110,7 +110,7 @@ pub(super) async fn removed(state: &AppState, gone: &[UserId]) {
 }
 
 pub(super) fn tell(state: &AppState) {
-    state.hub.bot_emoji_changed();
+    state.hub.emoji_changed(false);
 }
 
 /// Refuses a new `:shortcode:` that names neither a shipped emoji nor a live custom one, and any

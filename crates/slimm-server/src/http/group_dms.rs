@@ -7,7 +7,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{patch, post};
 use serde::Deserialize;
 
@@ -18,7 +17,6 @@ use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::require_participant;
-use super::post_commit::run_to_completion;
 use super::voice::voice_ring::finish_call;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
@@ -31,24 +29,10 @@ const BODY_LIMIT: usize = 4 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/dms/groups",
-            post(create).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/dms/groups/{channel_id}",
-            patch(rename)
-                .delete(delete)
-                .layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/dms/groups/{channel_id}/members",
-            post(add_member).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/dms/groups/{channel_id}/leave",
-            post(leave).layer(from_fn(run_to_completion)),
-        )
+        .route("/dms/groups", post(create))
+        .route("/dms/groups/{channel_id}", patch(rename).delete(delete))
+        .route("/dms/groups/{channel_id}/members", post(add_member))
+        .route("/dms/groups/{channel_id}/leave", post(leave))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

@@ -27,7 +27,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - The owner's rule of 2026-12-22: nobody but the owner of the Discord server may copy it, not even an administrator.
 - The Space shows a one-time code. The owner runs the bot's `/move start` command in their Discord server with that code, sees which Space address will receive what, and presses the button to agree.
 - The command and the button are checked against the server's current `owner_id`, read fresh from Discord, never against a role or permission. Anyone else gets a private refusal, and nothing is read before the owner agreed.
-- An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. The walk checks it before every start and on every gateway event that touches it.
+- An agreement covers one server and one Space, and the code runs out after 15 minutes. It ends when the owner runs `/move stop`, the bot is removed or the server changes hands. A stop is written down before the owner hears of it, also while the copy waits to begin, rests or cannot reach Discord, and an answer that says otherwise asks to try again. The walk checks it before every start and on every gateway event that touches it.
 - The same rule holds when somebody uses a bot of their own.
 - It governs this bot. Discord itself lets administrators read their server with other tools.
 - In the Space, all of it is for the Space's owner alone (`require_owner`): looking, beginning, starting, pausing, cancelling, answering and taking a copy out. Handing out a claim code and removing one person's words stay with every administrator.
@@ -203,7 +203,7 @@ Bots read `avatar` for the webhook's own picture only: for one from outside it i
   The number of one (`<:blob:id>`) works for its bot alone, and nobody else starts a reaction or stamps a screen with it, over either API. On a message that has such a reaction everybody may join in.
   Text is not checked: a person or another bot that writes the whole made-up name shows the picture, which does no harm.
   The list of emoji (`GET /emoji`) marks them with `bot`, for the app to draw them and to offer them to nobody; apps released before that show them in the picker.
-  One bot keeps 300 and all bots 1000 together, beside the Space's 500. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
+  One bot keeps 300 and all bots 1000 together; the Space's own emoji have no limit unless an admin sets one. Who may manage emoji may delete them too. They go when the bot leaves or is removed, pictures included; turning a bot off keeps them.
 - Who voted for what in a poll is told to nobody but the voter, and bots are no exception: no list of voters, no vote events. For the owner to decide: whether a bot may see the votes in a poll it asked itself, if the poll says so to those who vote.
 - A poll has two to ten answers and one or several votes for each person, as on Discord. More than ten answers are refused at their field rather than cut down, because people would then answer another question than the bot asked.
   Votes stay secret: a bot is told totals and its own vote, also of the poll it made, and the list of voters is refused.

@@ -5,7 +5,6 @@
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::routing::post;
 
 use super::AppState;
@@ -14,7 +13,6 @@ use super::error::ApiError;
 use super::extract::{Bytes, Json, PROFILE_EDIT, UPLOAD, require_human, require_manage_server};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::post_commit::run_to_completion;
 use super::space_owner::turn_for;
 use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::user_banners::{banner_was_cleared, fitted_banner};
@@ -27,15 +25,11 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/bots/{bot_id}/avatar",
-            post(upload_bot_avatar)
-                .delete(delete_bot_avatar)
-                .layer(from_fn(run_to_completion)),
+            post(upload_bot_avatar).delete(delete_bot_avatar),
         )
         .route(
             "/bots/{bot_id}/banner",
-            post(upload_bot_banner)
-                .delete(delete_bot_banner)
-                .layer(from_fn(run_to_completion)),
+            post(upload_bot_banner).delete(delete_bot_banner),
         )
         .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize))
 }

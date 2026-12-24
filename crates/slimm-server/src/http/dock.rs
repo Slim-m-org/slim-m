@@ -12,6 +12,7 @@
 //! fixed host this Dock is configured with; `wire.rs` holds the DTOs.
 
 mod capabilities;
+mod changes;
 mod connector_guard;
 mod dock_connector;
 mod dock_host_run;
@@ -37,7 +38,6 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use url::Url;
 
@@ -50,7 +50,6 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::require_manage_server;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
-use super::post_commit::run_to_completion;
 use crate::config::Config;
 use crate::ratelimit::Class;
 
@@ -98,7 +97,7 @@ pub struct Dock {
     /// Members' runs waiting on connectors; see `connector_runs`.
     connector_runs: Arc<super::connector_runs::ConnectorRuns>,
     /// Held across an install or an enable, so the id and keyword checks and the write cannot interleave.
-    changes: Arc<tokio::sync::Mutex<()>>,
+    changes: changes::Changes,
 }
 
 struct Enabled {
@@ -142,11 +141,6 @@ impl Dock {
     /// The cache of served web app pages.
     pub(super) fn web_pages(&self) -> &super::web_apps::PageCache {
         &self.web_pages
-    }
-
-    /// Serializes installs and enables; admin actions are rare, so one lock for all modules is enough.
-    pub(super) async fn lock_changes(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.changes.lock().await
     }
 
     /// The runs waiting on a connector's answer.
@@ -252,7 +246,7 @@ impl Dock {
             web_relay: Arc::default(),
             web_pages: Arc::default(),
             connector_runs: Arc::default(),
-            changes: Arc::default(),
+            changes: changes::Changes::default(),
             module_data: Arc::default(),
             event_queues: new_event_queues(&queue_depths),
             queue_depths,
@@ -281,7 +275,7 @@ impl Dock {
             web_relay: Arc::default(),
             web_pages: Arc::default(),
             connector_runs: Arc::default(),
-            changes: Arc::default(),
+            changes: changes::Changes::default(),
             module_data: Arc::default(),
             event_queues: new_event_queues(&queue_depths),
             queue_depths,
@@ -346,7 +340,7 @@ pub fn routes() -> Router<AppState> {
         .route("/space/dock/modules/{id}/disable", post(disable))
         .route(
             "/space/dock/modules/{id}/connector-token",
-            post(dock_connector::reissue_token).layer(from_fn(run_to_completion)),
+            post(dock_connector::reissue_token),
         )
         .route("/space/dock/installed", get(list_installed))
         .merge(dock_host_run::routes())

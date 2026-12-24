@@ -5,8 +5,7 @@
 //! whether the emoji is allowed, so a refusal used to persist an image nothing
 //! referenced: bytes on disk under a content hash no row named, and a row no
 //! emoji and no message pointed at. Both refusals a caller can actually
-//! provoke are covered here, at exactly the cap and on a name collision, and
-//! both assert the attachment row count and the blob file count rather than
+//! provoke by name is covered here, asserting the attachment row count and the blob file count rather than
 //! the emoji count, because the emoji count was always right.
 
 use sha2::{Digest, Sha256};
@@ -15,7 +14,7 @@ use slimm_server::db;
 use slimm_server::emoji::{self, AddError};
 use slimm_server::ids::EmojiId;
 use slimm_server::media::Media;
-use slimm_server::store::{MAX_CUSTOM_EMOJI, Store};
+use slimm_server::store::Store;
 use sqlx::SqlitePool;
 
 use crate::support;
@@ -69,66 +68,33 @@ fn blob_count(dir: &std::path::Path) -> usize {
 
 // --- Tests ---
 
-/// At exactly the cap, the refused image is never written at all.
-///
-/// The cap is checked before the bytes are, so the file and its row are the
-/// evidence: before the fix both existed after a `Full`, referenced by
-/// nothing, and only the emoji count looked right.
+/// How many emoji there are refuses nobody: far past the 500 there once was room for, the
+/// next one is taken. Storage and the upload rate are what bound it.
 #[tokio::test]
-async fn an_emoji_refused_at_the_cap_leaves_no_bytes_and_no_row() {
+async fn an_emoji_is_taken_however_many_there_are() {
     let (pool, _guard) = pool().await;
     let store = Store::new(pool.clone());
-    let (media, blobs, _mediadir) = media_for_test();
+    let (media, _blobs, _mediadir) = media_for_test();
 
-    // One attachment row, many names: the cap counts emoji, and the bytes are
-    // content-addressed, so this seeds the limit without 500 blobs.
     let seed = png(b"seed");
     let seed_sha = Sha256::digest(&seed).to_vec();
     store
         .store_attachment(&seed_sha, seed.len() as i64, "image/png", "seed.img", None)
         .await
         .expect("seed the attachment row");
-    for index in 0..MAX_CUSTOM_EMOJI {
+    for index in 0..600 {
+        let name = format!("seed{index}");
         store
-            .create_custom_emoji(
-                EmojiId::generate(),
-                &format!("seed{index}"),
-                &seed_sha,
-                None,
-            )
+            .create_custom_emoji(EmojiId::generate(), &name, &seed_sha, None)
             .await
             .expect("seed")
-            .expect("under the cap");
+            .expect("accepted");
     }
-    assert_eq!(attachment_count(&pool).await, 1);
-    assert_eq!(blob_count(&blobs), 0);
 
-    let refused = png(b"one too many");
-    let refused_sha = Sha256::digest(&refused).to_vec();
-    let err = emoji::add_emoji(&store, &media, "one_too_many", refused.clone(), None)
+    emoji::add_emoji(&store, &media, "one_more", png(b"more"), None)
         .await
-        .expect_err("the deployment is at the cap");
-    assert!(matches!(err, AddError::Full), "{err:?}");
-
-    assert_eq!(
-        attachment_count(&pool).await,
-        1,
-        "a refused emoji leaves no attachments row"
-    );
-    assert_eq!(
-        blob_count(&blobs),
-        0,
-        "a refused emoji leaves no bytes on disk"
-    );
-    assert!(
-        !blobs.join(hex(&refused_sha)).exists(),
-        "the refused image is not stored under its own hash"
-    );
-    assert_eq!(
-        store.list_custom_emoji().await.expect("list").len() as i64,
-        MAX_CUSTOM_EMOJI,
-        "at the cap, never over it"
-    );
+        .expect("no count refuses it");
+    assert_eq!(store.list_custom_emoji().await.expect("list").len(), 601);
 }
 
 /// A name collision keeps the emoji that already answers to that name, and

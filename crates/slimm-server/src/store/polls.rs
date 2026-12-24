@@ -24,7 +24,8 @@ use self::reads::outcome_in;
 use super::messages::message_link_previews::hide_new_previews;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, may_answer, probe_id};
 use super::poll_runoff::Runoff;
-use super::{Sent, Store, now_ms};
+use super::read_state::mark_read_by_author;
+use super::{SendRules, Sent, Store, now_ms};
 use crate::hidden_chars::draws_nothing;
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -47,8 +48,6 @@ pub struct NewPoll<'a> {
     pub ranked: bool,
     /// Everybody may pick several options. Never together with `ranked`.
     pub multiple: bool,
-    /// Whether the links beside it never get a preview.
-    pub hides_previews: bool,
     /// The message it answers, by the rule of [`Store::send_message`].
     pub reply_to_id: Option<MessageId>,
 }
@@ -197,7 +196,7 @@ impl From<anyhow::Error> for VoteError {
 impl Store {
     /// Sends a message carrying a poll. Idempotent by `id` within its
     /// `(channel, author)` scope, exactly like [`Store::send_message`].
-    /// A fresh send inside `slow_mode_window_ms` of the author's last message here is
+    /// A fresh send inside [`SendRules::slow_mode_window_ms`] of the author's last message here is
     /// refused under the write lock, as [`Store::send_message_with_slow_mode`] does.
     pub async fn send_poll_message(
         &self,
@@ -206,15 +205,20 @@ impl Store {
         id: MessageId,
         content: &str,
         poll: NewPoll<'_>,
-        slow_mode_window_ms: Option<i64>,
+        rules: impl Into<SendRules>,
     ) -> Result<Sent, CreatePollError> {
+        let SendRules {
+            slow_mode_window_ms,
+            read_by_author,
+            hides_previews,
+            wake,
+        } = rules.into();
         let NewPoll {
             question,
             options,
             close_at,
             ranked,
             multiple,
-            hides_previews,
             reply_to_id,
         } = poll;
         if ranked && multiple {
@@ -244,6 +248,7 @@ impl Store {
                 return Ok(Sent {
                     message,
                     fresh: false,
+                    author_read: None,
                 });
             }
             IdProbe::Conflict => {
@@ -278,6 +283,7 @@ impl Store {
                 content,
                 reply_to_id,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;
@@ -312,10 +318,16 @@ impl Store {
         if hides_previews {
             hide_new_previews(&mut tx, id, now).await?;
         }
+
+        let author_read = match read_by_author {
+            true => mark_read_by_author(&mut tx, author_id, &message).await,
+            false => None,
+        };
         tx.commit().await?;
         Ok(Sent {
             message,
             fresh: true,
+            author_read,
         })
     }
 

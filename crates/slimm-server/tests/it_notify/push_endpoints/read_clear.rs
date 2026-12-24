@@ -302,16 +302,17 @@ async fn a_read_push_the_relay_refused_is_sent_again_by_the_next_read() {
 }
 
 #[tokio::test]
-async fn a_message_push_resent_after_a_read_push_is_still_taken_down_by_the_next_read() {
+async fn a_message_push_that_lands_after_a_read_push_is_still_taken_down_by_the_next_read() {
     let world = world().await;
-    world.mock.refuse_next_call(503, Some(1));
+    world.mock.answer_after(Duration::from_secs(1));
     let first = world.alice_says("one").await;
     let tried = wait_until(|| world.mock.attempt_count() >= 1, WAIT_TIMEOUT).await;
     assert!(tried, "the message push was never attempted");
+    world.mock.answer_after(Duration::ZERO);
 
     world.read(&world.desktop, first).await;
     world.wait_for_reads(1).await;
-    let resent = wait_until(
+    let landed = wait_until(
         || {
             world
                 .mock
@@ -322,7 +323,7 @@ async fn a_message_push_resent_after_a_read_push_is_still_taken_down_by_the_next
         WAIT_TIMEOUT,
     )
     .await;
-    assert!(resent, "the refused message push was never resent");
+    assert!(landed, "the slow message push never landed");
 
     let nothing = NotificationPreference::Nothing;
     world

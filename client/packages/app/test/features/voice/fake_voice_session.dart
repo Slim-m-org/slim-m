@@ -238,7 +238,8 @@ class FakeSession extends DeadVoiceSession {
   @override
   bool get screenShareSourcePickerUseful => sourcePickerUseful;
 
-  final sourceLost = StreamController<String>.broadcast();
+  final sourceLost = StreamController<bool>.broadcast();
+  final sharePauses = StreamController<SharePauseState>.broadcast();
   final shareSentNothing = StreamController<void>.broadcast();
 
   /// Whether the running share captures the app's own window, as the session would say.
@@ -262,7 +263,10 @@ class FakeSession extends DeadVoiceSession {
   set windowHidden(bool hidden) => windowHiddenValues.add(hidden);
 
   @override
-  Stream<String> get screenShareSourceLost => sourceLost.stream;
+  Stream<bool> get screenShareSourceLost => sourceLost.stream;
+
+  @override
+  Stream<SharePauseState> get screenSharePause => sharePauses.stream;
 
   @override
   Stream<void> get screenShareSentNothing => shareSentNothing.stream;

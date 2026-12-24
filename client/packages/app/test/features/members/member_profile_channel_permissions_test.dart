@@ -163,7 +163,7 @@ void main() {
 
       // Base holds it, so both deployment-wide actions render.
       expect(find.text('Time out for...'), findsOneWidget);
-      expect(find.text('Remove from Space...'), findsOneWidget);
+      expect(find.text('Ban from Space...'), findsOneWidget);
       // This channel's own answer denies it, so eject alone is absent.
       expect(find.text('Eject from call...'), findsNothing);
       await wired.container.read(voiceControllerProvider.notifier).leave();

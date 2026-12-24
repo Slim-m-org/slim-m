@@ -10,6 +10,7 @@ use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 use tower_http::trace::TraceLayer;
 
 pub use crate::state::AppState;
+use finish_writes::finish_writes;
 use load_limits::{
     BODY_READ_TIMEOUT, INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, MAX_INFLIGHT_UPLOADS, REQUEST_TIMEOUT,
     SLOW_BODY_TIMEOUT, cap_inflight, liveness_route,
@@ -71,6 +72,7 @@ mod dms;
 pub mod dock;
 pub(crate) mod embeds;
 mod emoji;
+mod emoji_limit;
 mod ephemeral_anchor;
 mod ephemeral_files;
 mod ephemeral_messages;
@@ -86,6 +88,7 @@ mod screen_stamps;
 pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
+pub(crate) use version::learn_capabilities;
 mod connector_limited;
 mod form_choices;
 mod identity_proof;
@@ -111,6 +114,7 @@ use members::{
     members_bulk, members_list,
 };
 mod messages;
+pub(crate) use messages::message_mentions::reply_ping_target;
 use messages::{
     message_components, message_dto, message_enrich, message_mentions, message_validation,
     messages_bulk, messages_bulk_window,
@@ -162,6 +166,7 @@ pub use web_app_messages::{
     IDLE_MS as WEB_APP_MESSAGE_IDLE_MS, sweep_at as sweep_web_app_messages_at,
 };
 mod channel_read;
+pub mod finish_writes;
 mod link_preview_removal;
 pub mod load_limits;
 mod module_permissions;
@@ -302,6 +307,7 @@ pub fn router(state: AppState) -> Router {
 
 /// [`router`] with the timeout of the large-JSON-body routes spelled out, so a test need not wait minutes.
 pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duration) -> Router {
+    tracing::debug!("building the routes");
     // Fresh per call, like `state.limiter`; see `route_timing`'s own doc.
     let route_timings = route_timing::RouteTimings::new();
     let uploads = attachments::upload_routes()
@@ -325,6 +331,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         ))
         .route_layer(axum::middleware::from_fn(route_timing::record))
         .layer(Extension(route_timings.clone()));
+    let slow_bodies = finish_writes(slow_bodies, slow_body_timeout);
     let slow_bodies = cap_inflight(slow_bodies, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT)
         .layer(TimeoutLayer::with_status_code(
             StatusCode::GATEWAY_TIMEOUT,
@@ -339,6 +346,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(debug_logs::routes())
         .merge(analytics::routes())
         .merge(attachment_limit::routes())
+        .merge(emoji_limit::routes())
         .merge(media_compression::routes())
         .merge(module_schedule::routes())
         .merge(module_call_audio::routes())
@@ -474,6 +482,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .route_layer(axum::middleware::from_fn(route_timing::record))
         // Outer to the line above, so its `Extension` is on the request already.
         .layer(Extension(route_timings));
+    let app = finish_writes(app, REQUEST_TIMEOUT);
     // Bounded, and the socket and the liveness probe are deliberately outside this.
     let app = cap_inflight(app, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT)
         .layer(TimeoutLayer::with_status_code(

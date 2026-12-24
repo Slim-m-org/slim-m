@@ -261,6 +261,8 @@ pub(super) struct SealedMessage {
     pub(super) payload: String,
     /// The ring a `call` push announces, so a resend can tell it ended.
     pub(super) ring_id: Option<CallRingId>,
+    /// The same for every try to push one message to one device, so a relay can drop a repeat.
+    pub(super) send_id: Option<String>,
 }
 
 /// Seals a new-message notification to every target's public key.

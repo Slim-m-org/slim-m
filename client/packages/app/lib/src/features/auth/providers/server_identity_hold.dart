@@ -72,7 +72,10 @@ class ServerIdentityGate {
       const reason = 'the server is not reachable';
       throw _change.foreignForLong
           ? const api.ForeignAnswerException(reason)
-          : const api.TransportException(reason);
+          : const api.TransportException(
+              reason,
+              fate: api.RequestFate.neverSent,
+            );
     }
     markAnswered();
   }

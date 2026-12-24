@@ -145,6 +145,21 @@ class _Describer {
     return grants.isEmpty ? base : '$base, approved for ${grants.join(', ')}';
   }
 
+  String _emojiLimit() {
+    final was = change.detail['from'];
+    final now = change.detail['to'];
+    if (was is! int || now is! int) return 'changed the custom emoji limit';
+    String said(int limit) => limit == 0 ? 'none' : '$limit';
+    return 'changed the custom emoji limit from ${said(was)} to ${said(now)}';
+  }
+
+  String _closedPoll() {
+    final author = names.users[change.detail['author_id']];
+    final channel = names.channels[change.detail['channel_id']];
+    final whose = author == null ? 'a poll' : 'a poll by $author';
+    return channel == null ? 'closed $whose' : 'closed $whose in #$channel';
+  }
+
   String _botPrefix() {
     final prefix = change.detail['prefix'];
     return prefix is String
@@ -301,6 +316,8 @@ class _Describer {
     'module.settings' => 'changed the settings of ${_module()}',
     'module.hook' => 'changed the checks of ${_module()}',
     'module.auto_disable' => 'turned off ${_module()} after repeated failures',
+    'poll.close' => _closedPoll(),
+    'space.emoji_limit' => _emojiLimit(),
     'discord_import.begin' => 'connected a Discord server to copy',
     'discord_import.code' => 'made a new code for the Discord server\'s owner',
     'discord_import.token' => 'gave the Discord copy a new token',

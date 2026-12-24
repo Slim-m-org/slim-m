@@ -17,7 +17,7 @@ import 'stream_control_pill.dart';
 /// Width of the strip below which the volume slider stays in the tile menu only.
 const double kStreamStripVolumeMinWidth = 400;
 
-/// Width of the strip below which the quality chip is left out so the buttons fit.
+/// Width, at text scale 1, below which the quality chip is left out so the buttons fit.
 const double kStreamStripQualityMinWidth = 200;
 
 class StreamControlStrip extends StatelessWidget {
@@ -29,6 +29,7 @@ class StreamControlStrip extends StatelessWidget {
     this.volume,
     this.quality,
     this.onFullscreen,
+    this.hugs = false,
   }) : assert(
          (onMore == null) == (menuGroup == null),
          'onMore and menuGroup come together',
@@ -44,6 +45,9 @@ class StreamControlStrip extends StatelessWidget {
   final Widget? volume;
   final Widget? quality;
   final VoidCallback? onFullscreen;
+
+  /// Takes only its buttons' width, where something else shares the line.
+  final bool hugs;
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
@@ -63,6 +67,7 @@ class StreamControlStrip extends StatelessWidget {
     return LayoutBuilder(
       key: const ValueKey('on'),
       builder: (context, constraints) => Row(
+        mainAxisSize: hugs ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.end,
         spacing: AppSpacing.s8,
         children: [
@@ -73,7 +78,10 @@ class StreamControlStrip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (constraints.maxWidth >= kStreamStripQualityMinWidth)
+                if (constraints.maxWidth >=
+                    MediaQuery.textScalerOf(
+                      context,
+                    ).scale(kStreamStripQualityMinWidth))
                   ?quality,
                 if (onFullscreen != null)
                   AppIconButton(

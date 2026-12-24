@@ -352,10 +352,7 @@ void main() {
         ],
       );
 
-      expect(
-        find.widgetWithText(AppButton, 'Remove from Space...'),
-        findsNothing,
-      );
+      expect(find.widgetWithText(AppButton, 'Ban from Space...'), findsNothing);
     });
 
     testWidgets('confirms, then removes the member and closes the report', (
@@ -370,7 +367,7 @@ void main() {
         permissions: Perm.banMembers,
       );
 
-      await tester.tap(find.widgetWithText(AppButton, 'Remove from Space...'));
+      await tester.tap(find.widgetWithText(AppButton, 'Ban from Space...'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
       expect(
@@ -382,7 +379,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(Dialog),
-          matching: find.widgetWithText(AppButton, 'Remove'),
+          matching: find.widgetWithText(AppButton, 'Ban'),
         ),
       );
       await tester.pumpAndSettle();
@@ -403,10 +400,7 @@ void main() {
         permissions: Perm.banMembers,
       );
 
-      expect(
-        find.widgetWithText(AppButton, 'Remove from Space...'),
-        findsNothing,
-      );
+      expect(find.widgetWithText(AppButton, 'Ban from Space...'), findsNothing);
     });
   });
 }

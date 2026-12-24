@@ -27,7 +27,7 @@ use crate::components::layout::covered_files;
 use crate::hub::{CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{ForwardSource, Interaction, InteractionKind, NewMessage, SendRules};
+use crate::store::{ForwardSource, Interaction, InteractionKind, NewMessage, SendRules, Wake};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -186,6 +186,15 @@ pub(super) async fn send(
             return Ok(Json(taken));
         }
     }
+    let wake = Wake {
+        mention_reply,
+        ..Wake::by(ctx.user_id)
+    };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
         .send_message_with(
@@ -201,10 +210,14 @@ pub(super) async fn send(
             },
             SendRules {
                 slow_mode_window_ms,
+                read_by_author: true,
                 hides_previews: sent_as.hides_previews,
+                wake,
             },
         )
         .await?;
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
     if !sent.fresh && state.store.message_is_deleted(id).await? {
         return Ok(Json(MessageDto::deleted(sent.message)));
@@ -284,8 +297,6 @@ pub(super) async fn send(
 
     // An idempotent retry must not fan out or push again; see this function's note.
     if sent.fresh {
-        super::super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
-
         state.hub.publish(Event::Message(MessageEvent::Created {
             message: Arc::new(sent.message.clone()),
             attachments: Arc::new(attachments.clone()),

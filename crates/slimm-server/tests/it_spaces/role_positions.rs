@@ -233,3 +233,115 @@ async fn a_new_role_needs_a_role_of_your_own() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["code"], "role_hierarchy");
 }
+
+/// Adds a bot, which makes the Bots role, then a newer administrator role for bob.
+async fn newer_admin_after_a_bot(s: &Space) -> String {
+    let bot = json!({ "username": "first", "permissions": 0 });
+    ok(&s.app, &s.alice, "POST", "/bots", Some(bot)).await;
+    let late = create(&s.app, &s.alice, "late", Permissions::ADMINISTRATOR).await;
+    s.grant(&s.bob.1, &late).await;
+    late
+}
+
+#[tokio::test]
+async fn an_administrator_holding_a_role_newer_than_the_bots_role_adds_a_bot() {
+    let s = space("slimm-role-positions-newer-admin").await;
+    newer_admin_after_a_bot(&s).await;
+
+    let bot = json!({ "username": "second", "permissions": 0 });
+    let (status, body) = call_as(&s.app, "POST", "/bots", &s.bob.0, Some(bot)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[tokio::test]
+async fn a_bot_still_manages_through_its_own_role_a_role_made_after_it() {
+    let s = space("slimm-role-positions-bot-own").await;
+    let bot = json!({ "username": "roles", "permissions": Permissions::MANAGE_ROLES.bits() });
+    let bot = ok(&s.app, &s.alice, "POST", "/bots", Some(bot)).await;
+    let token = bot["token"].as_str().unwrap();
+    let late = create(&s.app, &s.alice, "late", Permissions::NONE).await;
+
+    let uri = format!("/members/{}/roles/{late}", s.carol.1);
+    let (status, body) = call_as(&s.app, "PUT", &uri, token, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}
+
+#[tokio::test]
+async fn a_bots_role_moved_up_by_hand_stays_there_and_the_refusal_says_what_to_do() {
+    let s = space("slimm-role-positions-bots-moved").await;
+    let late = newer_admin_after_a_bot(&s).await;
+    let roles = ok(&s.app, &s.alice, "GET", "/roles", None).await;
+    let bots = role_named(&roles, "Bots");
+    let (status, body) = s.reorder(&s.alice, &[&s.admin, &bots, &late]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let bot = json!({ "username": "second", "permissions": 0 });
+    let (status, body) = call_as(&s.app, "POST", "/bots", &s.bob.0, Some(bot)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "role_hierarchy");
+    let said = body["error"].as_str().unwrap();
+    assert!(said.contains("move the Bots role below yours"), "{said}");
+
+    let newest = create(&s.app, &s.alice, "newest", Permissions::NONE).await;
+    let ids: Vec<String> = s.order().await.into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids, [s.admin.clone(), bots, late, newest]);
+}
+
+#[tokio::test]
+async fn a_bot_with_only_the_bots_role_manages_the_role_it_makes() {
+    let s = space("slimm-role-positions-bots-only").await;
+    let bot = json!({ "username": "first", "permissions": 0 });
+    let bot = ok(&s.app, &s.alice, "POST", "/bots", Some(bot)).await;
+    let token = bot["token"].as_str().unwrap().to_owned();
+    let bots = role_named(&ok(&s.app, &s.alice, "GET", "/roles", None).await, "Bots");
+    let body = json!({ "permissions": Permissions::MANAGE_ROLES.bits() });
+    ok(
+        &s.app,
+        &s.alice,
+        "PATCH",
+        &format!("/roles/{bots}"),
+        Some(body),
+    )
+    .await;
+
+    let made = create(&s.app, &token, "ticket", Permissions::NONE).await;
+
+    let uri = format!("/members/{}/roles/{made}", s.carol.1);
+    let (status, body) = call_as(&s.app, "PUT", &uri, &token, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}
+
+#[tokio::test]
+async fn a_newer_role_stands_above_the_bots_role_and_so_may_edit_it() {
+    let s = space("slimm-role-positions-newer-manager").await;
+    let bot = json!({ "username": "first", "permissions": 0 });
+    ok(&s.app, &s.alice, "POST", "/bots", Some(bot)).await;
+    let rights = Permissions::MANAGE_ROLES.union(Permissions::KICK_MEMBERS);
+    let late = create(&s.app, &s.alice, "late", rights).await;
+    s.grant(&s.bob.1, &late).await;
+    let bots = role_named(&ok(&s.app, &s.alice, "GET", "/roles", None).await, "Bots");
+
+    let body = json!({ "permissions": Permissions::KICK_MEMBERS.bits() });
+    let uri = format!("/roles/{bots}");
+    let (status, body) = call_as(&s.app, "PATCH", &uri, &s.bob.0, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn a_role_made_by_a_bot_with_a_role_of_its_own_leaves_the_bots_role_at_the_bottom() {
+    let s = space("slimm-role-positions-own-role-maker").await;
+    let bot = json!({ "username": "roles", "permissions": Permissions::MANAGE_ROLES.bits() });
+    let bot = ok(&s.app, &s.alice, "POST", "/bots", Some(bot)).await;
+    let token = bot["token"].as_str().unwrap().to_owned();
+    let made = create(&s.app, &token, "ticket", Permissions::NONE).await;
+    let uri = format!("/members/{}/roles/{made}", s.carol.1);
+    let (status, body) = call_as(&s.app, "PUT", &uri, &token, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let late = create(&s.app, &s.alice, "late", Permissions::ADMINISTRATOR).await;
+    s.grant(&s.bob.1, &late).await;
+
+    let next = json!({ "username": "second", "permissions": 0 });
+    let (status, body) = call_as(&s.app, "POST", "/bots", &s.bob.0, Some(next)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}

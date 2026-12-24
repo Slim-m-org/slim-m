@@ -34,7 +34,10 @@ pub(super) async fn drain_unread_body(request: Request, next: Next) -> Response 
     let (parts, body) = request.into_parts();
     let declared = content_length(&parts.headers);
     let unread = Arc::new(Mutex::new(Some(body.into_data_stream())));
-    let tracked = Body::from_stream(Tracked(unread.clone()));
+    let tracked = Body::from_stream(Tracked {
+        unread: unread.clone(),
+        has_ended: false,
+    });
     let response = next.run(Request::from_parts(parts, tracked)).await;
     let rest = unread.lock().unwrap_or_else(PoisonError::into_inner).take();
     if let Some(rest) = rest
@@ -47,20 +50,31 @@ pub(super) async fn drain_unread_body(request: Request, next: Next) -> Response 
 
 /// The body as the route reads it; the slot empties once it ends or fails, so only an unread
 /// remainder is left behind in it.
-struct Tracked(Arc<Mutex<Option<BodyDataStream>>>);
+struct Tracked {
+    unread: Arc<Mutex<Option<BodyDataStream>>>,
+    has_ended: bool,
+}
 
 impl Stream for Tracked {
     type Item = Result<Bytes, axum::Error>;
 
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(stream) = slot.as_mut() else {
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        if self.has_ended {
             return Poll::Ready(None);
+        }
+        let mut slot = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(stream) = slot.as_mut() else {
+            // The drain has the rest, which must not look like the end to whoever still reads.
+            let taken = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
+            return Poll::Ready(Some(Err(axum::Error::new(taken))));
         };
         let polled = stream.poll_next_unpin(cx);
-        if matches!(polled, Poll::Ready(None | Some(Err(_)))) {
+        let has_ended = matches!(polled, Poll::Ready(None | Some(Err(_))));
+        if has_ended {
             *slot = None;
         }
+        drop(slot);
+        self.has_ended = has_ended;
         polled
     }
 }

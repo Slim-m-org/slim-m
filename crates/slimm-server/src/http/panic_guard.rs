@@ -35,12 +35,19 @@ pub(super) async fn mark_request(request: Request, next: Next) -> Response {
 
 /// Spawns part of a request onto its own task, still marked as a request, so
 /// a panic in it reaches whoever awaits the handle instead of ending the process.
-pub(super) fn spawn_request<T, F>(work: F) -> tokio::task::JoinHandle<T>
+pub(crate) fn spawn_request<T, F>(work: F) -> tokio::task::JoinHandle<T>
 where
     F: std::future::Future<Output = T> + Send + 'static,
     T: Send + 'static,
 {
-    tokio::spawn(IN_REQUEST.scope((), work))
+    tokio::spawn(as_request(work))
+}
+
+/// `work` marked as a request, for a task that somebody else spawns.
+pub(super) fn as_request<F: std::future::Future>(
+    work: F,
+) -> impl std::future::Future<Output = F::Output> {
+    IN_REQUEST.scope((), work)
 }
 
 /// Turns a caught request panic into the same 500 an [`ApiError::Internal`] sends.

@@ -29,6 +29,8 @@ mod compat_reads_gate;
 mod concurrent_writes_never_lock;
 mod connector_cap_cost;
 mod cors;
+#[cfg(target_os = "linux")]
+mod crash_dumps;
 mod data_key_check;
 mod data_key_cli;
 mod data_key_startup;
@@ -109,4 +111,6 @@ mod upload_completion;
 mod username_collision_migration;
 mod version;
 mod version_canvas_scoped_clear;
+mod version_routes_once;
 mod write_pool;
+mod writes_finish;

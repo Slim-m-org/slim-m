@@ -245,15 +245,24 @@ extension SlimmApiMemberModeration on SlimmApi {
   Future<void> clearMyNickname() =>
       send('DELETE', '/me/nickname', expectNoContent: true);
 
-  /// Removes a member from the Space. Requires BAN_MEMBERS.
+  /// Removes a member from the Space, for good (BAN_MEMBERS) or, with
+  /// [mayReturn], until they sign in again (KICK_MEMBERS).
   ///
-  /// Revokes their sessions, stops them signing in, revokes invites they
-  /// handed out, and drops them from the member list. Everything they wrote
-  /// stays, still attributed to them.
-  Future<void> removeMember({required String userId, String? reason}) => send(
+  /// For good revokes their sessions, stops them signing in, revokes invites
+  /// they handed out, and drops them from the member list. Everything they
+  /// wrote stays, still attributed to them.
+  Future<void> removeMember({
+    required String userId,
+    String? reason,
+    bool mayReturn = false,
+  }) =>
+      send(
         'PUT',
         '/members/$userId/removal',
-        body: {if (reason != null) 'reason': reason},
+        body: {
+          if (reason != null) 'reason': reason,
+          if (mayReturn) 'may_return': true,
+        },
         expectNoContent: true,
       );
 

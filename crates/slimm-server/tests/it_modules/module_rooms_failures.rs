@@ -30,13 +30,19 @@ async fn a_failing_module_keeps_the_state_until_the_breaker_turns_it_off() {
     )
     .await;
     let addr = serve(r.w.state.clone()).await;
-    let ava = r.player("ava").await;
-    r.join_call(&ava);
+    let (ava, ben, cy) = (
+        r.player("ava").await,
+        r.player("ben").await,
+        r.player("cy").await,
+    );
+    for player in [&ava, &ben, &cy] {
+        r.join_call(player);
+    }
     assert_eq!(r.input(&ava, "go").await.1["seq"], 1);
     let mut ws = connect(addr, &ava.ticket).await;
 
-    for _ in 0..4 {
-        let (status, answer) = r.input(&ava, "boom").await;
+    for player in [&ava, &ben, &cy, &ava] {
+        let (status, answer) = r.input(player, "boom").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(answer["applied"], false, "{answer}");
         assert_eq!(answer["error"], "the module tripped");
@@ -52,7 +58,7 @@ async fn a_failing_module_keeps_the_state_until_the_breaker_turns_it_off() {
             .unwrap()
             .enabled
     );
-    r.input(&ava, "boom").await;
+    r.input(&ben, "boom").await;
     assert!(
         !r.w.store
             .installed_module("flaky")
@@ -75,15 +81,21 @@ async fn a_success_between_failures_starts_the_count_over() {
         marker_fails_wasm("boom", &counter_state()),
     )
     .await;
-    let (ava, ben) = (r.player("ava").await, r.player("ben").await);
-    r.join_call(&ava);
-    r.join_call(&ben);
-    for _ in 0..4 {
-        assert_eq!(r.input(&ava, "boom").await.1["applied"], false);
+    let players = [
+        r.player("ava").await,
+        r.player("ben").await,
+        r.player("cy").await,
+        r.player("dee").await,
+    ];
+    for player in &players {
+        r.join_call(player);
     }
-    assert_eq!(r.input(&ben, "go").await.1["seq"], 1);
-    for _ in 0..4 {
-        assert_eq!(r.input(&ava, "boom").await.1["applied"], false);
+    let [ava, ben, cy, dee] = &players;
+    for _ in 0..2 {
+        for player in [ava, ava, ben, cy] {
+            assert_eq!(r.input(player, "boom").await.1["applied"], false);
+        }
+        assert_eq!(r.input(dee, "go").await.1["applied"], true);
     }
     assert!(
         r.w.store
@@ -119,10 +131,16 @@ async fn a_reply_over_the_cap_or_outside_the_contract_stores_nothing() {
 async fn answers_outside_the_contract_count_toward_the_breaker() {
     let rogue = canned_room_wasm(&json!({ "state": 1 }));
     let r = room_world("slimm-rooms-rogue-breaker", "rogue", rogue).await;
-    let ava = r.player("ava").await;
-    r.join_call(&ava);
-    for _ in 0..5 {
-        r.input(&ava, "go").await;
+    let players = [
+        r.player("ava").await,
+        r.player("ben").await,
+        r.player("cy").await,
+    ];
+    for player in &players {
+        r.join_call(player);
+    }
+    for player in players.iter().cycle().take(5) {
+        r.input(player, "go").await;
     }
     assert!(
         !r.w.store

@@ -53,6 +53,11 @@ impl HostRunner {
         self.client.create(&record.run_id, &body).await
     }
 
+    /// Whether `listed` was made from anything but what `record` asks for now.
+    pub(crate) fn is_outdated(&self, record: &HostRunRecord, listed: &Listed) -> bool {
+        listed.is_outdated(&create_body(&self.api_url, record, String::new()))
+    }
+
     /// Brings an enabled connector to running from whatever state the supervisor reports.
     pub(crate) async fn ensure_running(
         &self,
@@ -60,15 +65,32 @@ impl HostRunner {
         record: &HostRunRecord,
         listed: Option<&Listed>,
     ) -> Result<(), SupervisorError> {
-        match listed.map(|l| l.state.as_str()) {
+        let current = listed.filter(|l| !self.is_outdated(record, l));
+        match current.map(|l| l.state.as_str()) {
             Some("running") => Ok(()),
             Some("created" | "exited") => self.client.start(&record.run_id).await,
             _ => {
                 self.client.remove(&record.run_id, true).await?;
                 self.create(state, record).await?;
-                self.client.start(&record.run_id).await
+                self.client.start(&record.run_id).await?;
+                self.confirm_current(record).await
             }
         }
+    }
+
+    /// A container that differs as soon as it is made counts as a failed attempt, so that it is
+    /// made again only after the usual wait.
+    async fn confirm_current(&self, record: &HostRunRecord) -> Result<(), SupervisorError> {
+        let Ok(listed) = self.client.list().await else {
+            return Ok(());
+        };
+        let made = listed.iter().find(|c| c.id == record.run_id);
+        if made.is_some_and(|c| self.is_outdated(record, c)) {
+            return Err(SupervisorError::Unavailable(
+                "the supervisor reports the new container as other than it was asked for".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Records what happened, so the admin sees the reason on the connector.

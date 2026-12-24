@@ -37,3 +37,23 @@ fn the_gateway_is_rebuilt_from_the_connector_labels() {
     );
     assert_eq!(egress_of(&json!({})), (vec![], false, false));
 }
+
+#[test]
+fn a_container_reports_the_body_it_was_made_from_without_its_secrets() {
+    let body = br#"{"image":"ghcr.io/slim-m-org/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "env":{"SLIMM_API_URL":"http://server:8080","SLIMM_TOKEN":"a","SLIMM_BOT_TOKEN":"a","SLIMM_API_KEY":"a"},
+        "limits":{"cpus":0.25},"egress":[{"host":"api.example.com","port":443}]}"#;
+    let request: policy::CreateRequest = policy::parse_body(body).unwrap();
+    let ceilings = crate::config::Ceilings::default();
+    let spec = policy::validate(request, &["ghcr.io/slim-m-org/".to_owned()], &ceilings).unwrap();
+    let made = sandbox::connector_container(&Names::new("inst", "c1"), &spec);
+    let state = state_of("c1", &json!({"Config": {"Labels": made["Labels"]}}));
+    assert_eq!(
+        state.definition,
+        Some(
+            json!({"image": spec.image, "env": {"SLIMM_API_URL": "http://server:8080"},
+            "limits": {"cpus": 0.25}, "egress": [{"host": "api.example.com", "port": 443}],
+            "egress_private": false, "volume": false})
+        )
+    );
+}

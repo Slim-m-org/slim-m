@@ -72,8 +72,7 @@ async fn a_hooks_own_failure_text_is_never_stored_or_shown() {
         hooks: vec![interceptor(SEND, "reject", &["content"])],
     })
     .await;
-    for n in 0..5 {
-        let (status, _) = w.say(channel, &format!("message {n}")).await;
+    for (status, _) in w.several_say(channel, 5).await {
         assert_eq!(status, 200);
     }
     let (_, list) = admin_call(&w, &token, "GET", "/space/dock/hooks", None).await;
@@ -203,9 +202,7 @@ async fn the_servers_own_disable_is_audited_without_an_actor() {
         hooks: vec![interceptor(SEND, "reject", &["content"])],
     })
     .await;
-    for n in 0..5 {
-        w.say(channel, &format!("message {n}")).await;
-    }
+    w.several_say(channel, 5).await;
     let audit = w.store.admin_changes(None, 10).await.unwrap();
     let row = audit
         .iter()

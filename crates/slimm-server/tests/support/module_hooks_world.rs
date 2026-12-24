@@ -6,12 +6,14 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, MessageId};
+use slimm_server::permissions::Permissions;
 use slimm_server::store::{
-    DockProvenance, HookDecl, HookKind, InstallModuleRequest, ModulePlatform, ModuleRuntimeLimits,
+    DockProvenance, HookDecl, HookKind, InstallModuleRequest, ModuleExtensionPointSpec,
+    ModulePermissionSpec, ModulePlatform, ModuleRuntimeLimits,
 };
 
 use super::module_world::World;
-use super::wasm_fixtures::{canned_raw_wasm, sha256_hex};
+use super::wasm_fixtures::{canned_ok_wasm, canned_raw_wasm, sha256_hex};
 
 /// A module whose every hook answers with `reply`, as the module's `output` text.
 pub fn answering(reply: &Value) -> Vec<u8> {
@@ -253,6 +255,28 @@ impl World {
         self.store.set_module_enabled(id, true).await.unwrap();
     }
 
+    /// Sends `count` messages in turn from `nia` and two more members, so a hook that fails here
+    /// fails for several senders.
+    pub async fn several_say(&self, channel: ChannelId, count: usize) -> Vec<(u16, Value)> {
+        let mut tokens = vec![self.token.clone()];
+        for name in ["omar", "pia"] {
+            let member = self.store.create_user(name, name).await.unwrap();
+            let session = self.store.open_session(member.id, "cli").await.unwrap();
+            tokens.push(session.access_token);
+        }
+        let uri = format!("/channels/{channel}/messages");
+        let mut answers = Vec::new();
+        for n in 0..count {
+            let body = json!({
+                "id": MessageId::generate().to_string(),
+                "content": format!("message {n}"),
+            });
+            let token = &tokens[n % tokens.len()];
+            answers.push(self.call_json_as(token, ("POST", &uri), body).await);
+        }
+        answers
+    }
+
     /// Posts `content` to `channel` as `nia`; the status and the JSON body.
     pub async fn say(&self, channel: ChannelId, content: &str) -> (u16, Value) {
         let body = json!({ "id": MessageId::generate().to_string(), "content": content });
@@ -320,4 +344,49 @@ impl World {
                 .sum()
         })
     }
+}
+
+/// Installs `widget`, an app nia may launch.
+pub async fn install_surface_app(w: &World) {
+    let wasm = canned_ok_wasm("done");
+    let sha256 = sha256_hex(&wasm);
+    let point = |kind, command| ModuleExtensionPointSpec {
+        kind,
+        name: "surf",
+        description: None,
+        permission: Some("play"),
+        command,
+        language: None,
+    };
+    w.store
+        .install_module_with_artifact(
+            InstallModuleRequest {
+                id: "widget",
+                name: "Widget",
+                version: "0.1.0",
+                artifact_sha256: &sha256,
+                approved_capabilities: &[],
+                runtime_limits: &ModuleRuntimeLimits::default(),
+                permissions: &[ModulePermissionSpec {
+                    key: "play",
+                    name: "Play",
+                    description: "launch it",
+                }],
+                extension_points: &[point("command", None), point("app", Some("surf"))],
+            },
+            &wasm,
+        )
+        .await
+        .unwrap();
+    w.store.set_module_enabled("widget", true).await.unwrap();
+    let role = w
+        .store
+        .create_role("players", Permissions::NONE, false)
+        .await
+        .unwrap();
+    w.store.assign_role(w.user.id, role).await.unwrap();
+    w.store
+        .grant_module_permission(role, "widget", "play")
+        .await
+        .unwrap();
 }

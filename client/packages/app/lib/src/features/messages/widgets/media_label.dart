@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/name_label.dart';
+
 /// Reports whether a pointer is over this region, so a caller can reveal
 /// chrome only while it is.
 ///
@@ -135,10 +137,8 @@ class MediaLabelChip extends StatelessWidget {
           Icon(icon, size: 12, color: iconColor ?? tokens.accent),
           const SizedBox(width: 4),
           Flexible(
-            child: Text(
+            child: NameLabel(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(color: tokens.textPrimary),
             ),
           ),

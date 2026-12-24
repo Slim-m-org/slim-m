@@ -17,6 +17,10 @@ pub(crate) const LADDER_CODE: &str = "role_hierarchy";
 /// The refusal for a role at or above the caller's highest role.
 const ROLE_NOT_BELOW_YOU: &str = "you can only manage roles below your highest role";
 
+/// The refusal for adding a principal while the shared Bots role is not below the caller's.
+const BOTS_ROLE_NOT_BELOW_YOU: &str = "ask the Space owner to move the Bots role below yours in Settings, Roles; \
+     you cannot add a bot while it is at or above your highest role";
+
 /// The refusal for a member whose highest role is above the caller's, or the Space owner.
 const MEMBER_NOT_BELOW_YOU: &str = "you can only act on members below your highest role";
 
@@ -63,6 +67,19 @@ impl Ladder {
         } else {
             Err(refusal(ROLE_NOT_BELOW_YOU))
         }
+    }
+
+    /// Refuses unless `caller` may hand a new principal the shared Bots role, `None` until the
+    /// first bot makes it, and says how to get there.
+    pub(in crate::http) fn reach_bots_role(&self, bots: Option<&Role>) -> Result<(), ApiError> {
+        let position = bots.map_or(0, |role| role.position.max(0));
+        self.reach_role(position).map_err(|refused| {
+            if bots.is_some() && self.top.is_some() {
+                refusal(BOTS_ROLE_NOT_BELOW_YOU)
+            } else {
+                refused
+            }
+        })
     }
 
     /// [`Self::reach_role`] for an existing role; `@everyone` sits below every real role, so always.

@@ -95,12 +95,10 @@ void main() {
     await tester.tap(find.text('Kess'));
     await _settle(tester);
 
-    await tester.tap(
-      find.widgetWithText(AppButton, ActionLabels.removeFromSpace),
-    );
+    await tester.tap(find.widgetWithText(AppButton, ActionLabels.banFromSpace));
     await _settle(tester);
     await tester.tap(
-      find.widgetWithText(AppButton, ActionLabels.confirmRemoveFromSpace).last,
+      find.widgetWithText(AppButton, ActionLabels.confirmBanFromSpace).last,
     );
     await _settle(tester);
 

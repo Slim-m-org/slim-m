@@ -11,7 +11,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +20,6 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::post_commit::run_to_completion;
 use super::private_threads::too_many;
 use super::space_owner::{turn_for, turn_to_judge};
 use crate::hub::Event;
@@ -37,12 +35,12 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/channels/{channel_id}/thread-lock",
-            get(standing).merge(put(lock).layer(from_fn(run_to_completion))),
+            get(standing).merge(put(lock)),
         )
         .route("/channels/{channel_id}/thread-members", get(list))
         .route(
             "/channels/{channel_id}/thread-members/{user_id}",
-            put(add).delete(remove).layer(from_fn(run_to_completion)),
+            put(add).delete(remove),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }

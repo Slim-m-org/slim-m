@@ -38,7 +38,7 @@ pub(super) async fn guard_new_principal(state: &AppState, caller: UserId) -> Res
         .find(|role| role.is_bots_role);
     Ladder::of(state, caller)
         .await?
-        .reach_role(shared.as_ref().map_or(0, |role| role.position.max(0)))?;
+        .reach_bots_role(shared.as_ref())?;
     escalation_guard(
         state.store.base_permissions(caller).await?,
         shared.map_or(Permissions::NONE, |role| role.permissions),

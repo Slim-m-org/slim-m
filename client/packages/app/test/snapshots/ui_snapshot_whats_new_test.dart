@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/whats_new/whats_new_content.dart';
 import 'package:slimm_app/src/widgets/whats_new_sheet.dart';
@@ -25,7 +26,7 @@ void main() {
   final openers = <String, Future<void> Function(BuildContext)>{
     'whats-new': (context) => showWhatsNewSheet(
       context,
-      whatsNewEntries.sublist(whatsNewEntries.length - 3),
+      recentWhatsNewEntries.sublist(recentWhatsNewEntries.length - 3),
     ),
     'release-notes': showReleaseNotesSheet,
   };
@@ -42,15 +43,17 @@ void main() {
           await tester.pumpWidget(
             RepaintBoundary(
               key: snapshotBoundary,
-              child: MaterialApp(
-                debugShowCheckedModeBanner: false,
-                theme: buildTheme(t.value.$1, t.value.$2),
-                home: Builder(
-                  builder: (context) => Scaffold(
-                    body: Center(
-                      child: TextButton(
-                        onPressed: () => o.value(context),
-                        child: const Text('open'),
+              child: ProviderScope(
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  theme: buildTheme(t.value.$1, t.value.$2),
+                  home: Builder(
+                    builder: (context) => Scaffold(
+                      body: Center(
+                        child: TextButton(
+                          onPressed: () => o.value(context),
+                          child: const Text('open'),
+                        ),
                       ),
                     ),
                   ),

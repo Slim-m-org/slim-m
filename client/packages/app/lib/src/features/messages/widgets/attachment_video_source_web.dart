@@ -74,20 +74,29 @@ class _WebAttachmentVideoSource implements AttachmentVideoSource {
         completer.complete(buffer.asUint8List());
       } else {
         completer.completeError(
-          api.TransportException('attachment fetch failed: HTTP ${xhr.status}'),
+          api.TransportException(
+            'attachment fetch failed: HTTP ${xhr.status}',
+            fate: api.RequestFate.readOnly,
+          ),
         );
       }
     }).toJS;
     xhr.onabort = ((web.Event event) {
       if (!completer.isCompleted) {
         completer.completeError(
-          const api.TransportException('attachment fetch cancelled'),
+          const api.TransportException(
+            'attachment fetch cancelled',
+            fate: api.RequestFate.readOnly,
+          ),
         );
       }
     }).toJS;
     xhr.onerror = ((web.Event event) {
       completer.completeError(
-        const api.TransportException('attachment fetch failed: network error'),
+        const api.TransportException(
+          'attachment fetch failed: network error',
+          fate: api.RequestFate.readOnly,
+        ),
       );
     }).toJS;
     xhr.send();

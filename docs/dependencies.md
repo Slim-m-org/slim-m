@@ -212,9 +212,10 @@ Measured 2026-12-23 with the official word filter on one thread, amd64, best of 
 Going back needs a check of the built image on both processors that no instruction leaves a frame behind.
 
 Dev and test builds stay at `opt-level = 0`, except `[profile.dev.package.argon2]` at `opt-level = 3`.
-Every test that builds an `Auth` hashes its decoy password, and each account a test registers hashes again.
+Each account a test registers hashes a password, and each sign-in checks one.
 At `opt-level = 0` one hash of the production parameters took about 200 ms; at 3 it takes about 9 ms.
 Measured 2026-11-17 with `cargo nextest run --workspace --test-threads 4` on a shared 32-core box: 355 s to 189 s of wall time, 1,420 to 755 test-seconds, and `it_accounts` alone 320 to 57 test-seconds.
+At that time every `Auth` a test built hashed a decoy password as well.
 Building `blake2` at 3 as well measured no further gain.
 
 ## Dev dependencies
@@ -398,9 +399,10 @@ Two make the video renderer cheaper: it creates its pixel buffer once, and conve
 The latest runs `getStats` off the platform thread too, since a stats poll during a camera open waited behind it for 1.5 to 1.9 s, and guards upstream's map of Unified Plan remote tracks with a lock, since it is written on the signaling thread and read on the platform thread.
 It adds a microphone noise gate and level meter on the capture path, described in `docs/voice-input-gate.md`.
 It also makes `getDisplayMedia` honour the width and height it is asked for: the desktop capturer has no size hook, so the published track reads the capture through a limiter that scales each frame down to fit, as described in `docs/research/screen-share-camera-real-encode-2026-11-02.md`.
-The branch carrying it is `slimm/v128-audit` (Slim-m-org/flutter-webrtc), pinned at c0ac474; the pin before it was 86f68db.
+The branch carrying it is `fix/hdr-share` (Slim-m-org/flutter-webrtc), pinned at cf0773f; the pin before it was 9141368.
 The Linux and Windows plugin also builds DeepFilterNet 3 (`third_party/dfn`, Rust through tract, MIT or Apache-2.0) with cargo for the Strongest noise suppression choice, so a desktop build needs a Rust toolchain or falls back to Strong; Cargo.lock pins it and about 28 MB (15 MB gzipped) is added to the plugin.
 On Windows the share's source list is built on a worker thread, so a share can name one of the app's own windows, and the capturer's error is forwarded to Dart, so a closed shared window ends the share.
+It also tells Dart when a shared screen pauses and resumes, such as when its monitor is unplugged, so the sharer can be told that viewers see a still picture.
 The video renderer clears a stale track instead of keeping it, and follows tracks added to or removed from its stream.
 On Windows an unpicked microphone opens the communications default device, and playback stays on the console default.
 The audio session's ducking opt-out is what stops Windows turning every other app down during a call.

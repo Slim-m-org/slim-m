@@ -32,6 +32,7 @@ impl From<sqlx::Error> for PushError {
 
 /// One device worth pushing to: its relay identity plus the key push content
 /// is sealed to. Not `Debug`, so a token cannot be logged by accident.
+#[derive(Clone)]
 pub struct PushTarget {
     pub user_id: UserId,
     pub device_id: DeviceId,

@@ -41,13 +41,13 @@ const _allowedMinorLead = 1;
 void main() {
   test('the newest entry keeps pace with the version this app reports', () {
     final shipped = _shippedVersion();
-    final newest = _parse(whatsNewEntries.last.version);
+    final newest = _parse(recentWhatsNewEntries.last.version);
 
     expect(
       newest.major,
       shipped.major,
       reason:
-          'the newest entry is ${whatsNewEntries.last.version} against a '
+          'the newest entry is ${recentWhatsNewEntries.last.version} against a '
           'shipped ${_render(shipped)}; a major bump means every comparison '
           'below is meaningless, so revisit this gate rather than widening it',
     );
@@ -55,7 +55,7 @@ void main() {
       shipped.minor - newest.minor,
       lessThanOrEqualTo(_allowedMinorLag),
       reason:
-          'the newest what\'s-new entry is ${whatsNewEntries.last.version} '
+          'the newest what\'s-new entry is ${recentWhatsNewEntries.last.version} '
           'and this app now reports ${_render(shipped)}, so everything since '
           'has shipped with nothing to show for it. Add an entry to '
           'whats_new_content.dart for what a person would actually notice in '
@@ -66,7 +66,7 @@ void main() {
 
   test('the newest entry is not dated past anything that will ship', () {
     final shipped = _shippedVersion();
-    final newest = _parse(whatsNewEntries.last.version);
+    final newest = _parse(recentWhatsNewEntries.last.version);
 
     expect(
       newest.major,
@@ -80,7 +80,7 @@ void main() {
       newest.minor - shipped.minor,
       lessThanOrEqualTo(_allowedMinorLead),
       reason:
-          'the newest entry is ${whatsNewEntries.last.version} against a '
+          'the newest entry is ${recentWhatsNewEntries.last.version} against a '
           'shipped ${_render(shipped)}; pendingWhatsNewEntries never returns '
           'an entry newer than the running version, so this one would sit '
           'unseen while this file reported the list as healthy',

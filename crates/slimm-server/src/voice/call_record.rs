@@ -7,7 +7,7 @@ use super::{CallRingOutcome, OpenCall, VoiceService};
 use crate::hub::{Event, Hub, MessageEvent};
 use crate::ids::{CallRingId, ChannelId, UserId};
 use crate::push::{PushSender, SentMessage};
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Wake, now_ms};
 
 /// The sender for a finished ring's pushes: none when nobody was told about it, so they are not disturbed after all.
 pub(crate) fn push_if_heard(push: &PushSender, heard: bool) -> PushSender {
@@ -44,8 +44,23 @@ pub(crate) async fn record_finished_call(
     outcome: CallRingOutcome,
 ) -> Option<OpenCall> {
     push.notify_call_end(store.clone(), channel_id, ring_id, caller_id);
+    let is_missed = matches!(
+        outcome,
+        CallRingOutcome::Canceled | CallRingOutcome::TimedOut
+    );
+    let wake = match is_missed {
+        true => {
+            push.owed(
+                Wake::by(caller_id),
+                (channel_id, ""),
+                (store, &hub.presence()),
+            )
+            .await
+        }
+        false => None,
+    };
     let (sent, record) = match store
-        .record_call(channel_id, caller_id, outcome.as_str(), None)
+        .record_call(channel_id, caller_id, outcome.as_str(), None, wake)
         .await
     {
         Ok(sent) => sent,
@@ -54,10 +69,7 @@ pub(crate) async fn record_finished_call(
             return None;
         }
     };
-    if matches!(
-        outcome,
-        CallRingOutcome::Canceled | CallRingOutcome::TimedOut
-    ) {
+    if is_missed {
         push.notify_message(
             store.clone(),
             SentMessage {
@@ -73,7 +85,7 @@ pub(crate) async fn record_finished_call(
             },
         );
     }
-    let seq = sent.message.seq.0;
+    crate::read_announce::announce_author_read(hub, caller_id, &sent);
     let open = OpenCall {
         message_id: sent.message.id,
         answered_at_ms: record.created_at,
@@ -90,11 +102,6 @@ pub(crate) async fn record_finished_call(
         components: Arc::new(Vec::new()),
         lookups: Default::default(),
     }));
-    let marked =
-        crate::read_announce::advance_and_announce(store, hub, caller_id, channel_id, seq).await;
-    if let Err(err) = marked {
-        tracing::warn!(error = %err, %channel_id, "failed to advance the caller's read marker");
-    }
     (outcome == CallRingOutcome::Answered).then_some(open)
 }
 

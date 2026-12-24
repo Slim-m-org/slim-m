@@ -77,6 +77,7 @@ class VoiceSessionCore {
     JoinTimings? joinTimings,
     ShareAudioIsolation? shareAudioIsolation,
     Duration cameraJoinTimeout = kJoinCameraTimeout,
+    Duration sharePauseGrace = const Duration(seconds: 1),
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
@@ -181,6 +182,7 @@ class VoiceSessionCore {
       desktopSources: desktopSources ?? const WebrtcDesktopSources(),
       codec: codec,
       isolation: shareAudioIsolation ?? ShareAudioIsolation(),
+      pauseGrace: sharePauseGrace,
     );
     stats = VoiceStatsWiring(
       VoiceStatsWiringHost(

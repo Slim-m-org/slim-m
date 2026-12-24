@@ -21,7 +21,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +30,6 @@ use super::discord_rights::require_webhook_manager;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce};
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::space_owner::turn_for;
 use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::users::AVATAR_MAX_BYTES;
@@ -56,9 +54,7 @@ pub fn routes() -> Router<AppState> {
             Router::new()
                 .route(
                     "/webhooks/{webhook_id}/avatar",
-                    post(set_picture)
-                        .delete(remove_picture)
-                        .layer(from_fn(run_to_completion)),
+                    post(set_picture).delete(remove_picture),
                 )
                 .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize)),
         )

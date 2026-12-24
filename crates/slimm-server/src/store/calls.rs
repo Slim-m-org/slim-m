@@ -26,7 +26,8 @@ use sqlx::QueryBuilder;
 use super::messages::message_ops::insert_message_op;
 use super::messages::message_reads::fetch_message;
 use super::messages::row::{NewRow, insert_message_row};
-use super::{Message, Sent, Store, now_ms};
+use super::read_state::mark_read_by_author;
+use super::{Message, Sent, Store, Wake, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// How a DM call ended, and how long it lasted if it happened at all.
@@ -110,6 +111,7 @@ impl Store {
         caller_id: UserId,
         outcome: &str,
         duration_ms: Option<i64>,
+        wake: Option<Wake>,
     ) -> anyhow::Result<(Sent, CallRecord)> {
         let now = now_ms();
         let id = MessageId::generate();
@@ -124,6 +126,7 @@ impl Store {
                 content: "",
                 reply_to_id: None,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;
@@ -142,6 +145,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
 
+        let author_read = mark_read_by_author(&mut tx, caller_id, &message).await;
         tx.commit().await?;
         let record = CallRecord {
             caller_id: Some(caller_id),
@@ -152,6 +156,7 @@ impl Store {
         let sent = Sent {
             message,
             fresh: true,
+            author_read,
         };
         Ok((sent, record))
     }

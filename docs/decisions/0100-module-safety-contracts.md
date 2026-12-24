@@ -110,7 +110,14 @@ A reject stops the chain and the sender gets a `403` with the module's name and 
 - A trap, a timeout, exhausted fuel, `ok:false`, a malformed reply or an unavailable slot is a failure of that hook.
 - Fail open is the default: a failed hook is skipped, the message goes through as it was, and the failure is counted. An admin can set a hook to fail closed, and then a failure refuses the message with a plain "could not be checked" error.
   The owner confirmed this default on 2026-10-31: a broken or slow module must not be able to stop a space from talking, and an admin who wants a filter to be strict sets that one hook to fail closed.
-- A failure counts toward the same circuit breaker as background runs. Five in a row turn the module off with the reason and an audit row, and any success resets the count. A busy lane, a run that got no thread and a run stopped by its wall clock are the host's load and are not counted; the log and the admin screen name the limit that was hit.
+- A failure counts toward the same circuit breaker as background runs. Five in a row turn the module off with the reason and an audit row, and any success resets the count.
+  A hook's failures also have to come from three or more members: one member adds at most two to the count, and five of their own in a row raise an admin alert (`module_failing`) that leaves the module on (amended 2026-12-23).
+  A member's webhooks count as that member; webhooks nobody holds count together as one sender.
+  Room inputs and event runs count the same way, for the member whose input or action caused the run; schedules and timers, which name no member, count in full (amended 2026-12-24).
+  With fewer than three active members, a module broken for everybody therefore stays on, and each member's run of failures alerts the admins.
+  A failure with no member in it counts in full and switches the module off when it brings the count to five, whoever the earlier failures came from, while a member's failure does so only with three members among them.
+  This keeps one member's own actions, webhooks included, from turning a module off. It does not tell one person with several accounts, bots included, from several people, and members who act together count as several.
+  This is held in memory, so a restart starts it again. A run is forgotten a day after its latest failure, when its sender leaves, and when the module is turned on or off, replaced or removed. A busy lane, a run that got no thread and a run stopped by its wall clock are the host's load and are not counted; the log and the admin screen name the limit that was hit.
   Five wall clock stops in a row, with no run finishing in between, raise an admin alert and leave the module on.
 - How runs went is written down after the verdict, many runs in one write. A slow write never costs a message its verdict.
 - With no interceptor installed the chain is one atomic load and a return; it reads no table and takes no lock. The registry is rebuilt in memory when a module is installed, removed, enabled, disabled or reconfigured.

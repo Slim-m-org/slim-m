@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use sqlx::QueryBuilder;
+use sqlx::{QueryBuilder, SqliteConnection, SqliteExecutor};
 
 use super::{Message, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, Seq, UserId};
@@ -23,6 +23,46 @@ pub struct SeqHeads {
 
 /// Most unread messages one count reports; the client shows anything past 99 as "99+".
 pub const UNREAD_COUNT_CAP: i64 = 1000;
+
+async fn advance_marker(
+    db: impl SqliteExecutor<'_>,
+    user_id: UserId,
+    channel_id: ChannelId,
+    seq: i64,
+) -> Result<Option<i64>, sqlx::Error> {
+    let now = now_ms();
+    sqlx::query_scalar!(
+        r#"INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(user_id, channel_id) DO UPDATE SET
+                 last_read_seq = MAX(last_read_seq, excluded.last_read_seq),
+                 manually_unread = 0,
+                 updated_at = excluded.updated_at
+             WHERE excluded.last_read_seq > last_read_seq OR manually_unread != 0
+             RETURNING last_read_seq AS "last_read_seq!: i64""#,
+        user_id,
+        channel_id,
+        seq,
+        now
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// Moves the author's own marker past `message`, in the transaction that stores it: a send is one
+/// commit. Returns the marker if it moved. A failure only leaves a badge, so it never fails the send.
+pub(super) async fn mark_read_by_author(
+    tx: &mut SqliteConnection,
+    author_id: UserId,
+    message: &Message,
+) -> Option<i64> {
+    let moved = advance_marker(tx, author_id, message.channel_id, message.seq.0).await;
+    moved.unwrap_or_else(|error| {
+        let channel_id = message.channel_id;
+        tracing::warn!(%error, %channel_id, "failed to advance the author's read marker");
+        None
+    })
+}
 
 impl Store {
     /// Advances a user's last-read marker in a channel. Monotonic: a lower seq
@@ -52,24 +92,7 @@ impl Store {
         let seq = seq.min(self.latest_message_seq(channel_id).await?);
         // The first mark must not fall behind what counted as read without one.
         let seq = seq.max(self.copied_history_end(channel_id).await?);
-        let now = now_ms();
-        let stored = sqlx::query_scalar!(
-            r#"INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT(user_id, channel_id) DO UPDATE SET
-                 last_read_seq = MAX(last_read_seq, excluded.last_read_seq),
-                 manually_unread = 0,
-                 updated_at = excluded.updated_at
-             WHERE excluded.last_read_seq > last_read_seq OR manually_unread != 0
-             RETURNING last_read_seq AS "last_read_seq!: i64""#,
-            user_id,
-            channel_id,
-            seq,
-            now
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(stored)
+        Ok(advance_marker(&self.pool, user_id, channel_id, seq).await?)
     }
 
     /// Marks a channel unread without moving the read marker backwards.

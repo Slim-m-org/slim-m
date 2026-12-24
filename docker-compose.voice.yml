@@ -34,6 +34,9 @@ x-hardened: &hardened
     - ALL
   security_opt:
     - no-new-privileges:true
+  # No copy of a crashed process's memory on the host; docs/OPERATING.md, Crash dumps.
+  ulimits:
+    core: ${SLIMM_CORE_LIMIT:-1}
 
 services:
   server:

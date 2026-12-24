@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The two ceilings: one megabyte per image, and five hundred emoji per
-//! deployment.
+//! The one ceiling, a megabyte per image, and no number of emoji.
 
 use sha2::{Digest, Sha256};
 use slimm_server::emoji;
 use slimm_server::emoji::MAX_IMAGE_BYTES;
 use slimm_server::emoji::import::{Outcome, Refusal, import_directory};
 use slimm_server::ids::EmojiId;
-use slimm_server::store::MAX_CUSTOM_EMOJI;
 
 use crate::emoji_import::fixtures::*;
 
@@ -103,89 +101,68 @@ async fn add_emoji_refuses_bytes_over_the_ceiling_on_its_own() {
     );
     assert_eq!(stored(&store, &blob_dir, &oversized).await, (false, false));
 }
-/// Hitting the cap mid-import reports exactly what did not fit, keeps what
-/// did, and leaves the deployment at the cap rather than over it.
-///
-/// Once the cap is reached the import stops looking at files, so everything
-/// after it is reported as not fitting rather than for some property of its
-/// own: `notes.txt` is here to be a file the import would otherwise have had
-/// an opinion about, and `d.png` to be one more after that. Without the latch
-/// each of them is attempted again, which is both a directory's worth of
-/// wasted reads and a report that blames the wrong thing.
-#[tokio::test]
-async fn hitting_the_cap_reports_what_was_left_out_and_keeps_the_rest() {
-    let (store, _guard) = new_store().await;
-    let (media, blob_dir, _mediadir) = media_with_blobs();
 
-    // One attachment row, many names: the cap counts emoji, and the bytes
-    // are content-addressed, so this seeds the limit without 499 blobs.
+/// A pack that takes a Space past 500 emoji comes in whole.
+#[tokio::test]
+async fn an_import_is_not_stopped_by_how_many_emoji_there_are() {
+    let (store, _guard) = new_store().await;
+    let (media, _blob_dir, _mediadir) = media_with_blobs();
+
     let seed = png(b"seed");
     let sha = Sha256::digest(&seed).to_vec();
     store
         .store_attachment(&sha, seed.len() as i64, "image/png", "seed.img", None)
         .await
         .expect("seed the attachment row");
-    for index in 0..MAX_CUSTOM_EMOJI - 1 {
+    for index in 0..500 {
+        let name = format!("seed{index}");
         store
-            .create_custom_emoji(EmojiId::generate(), &format!("seed{index}"), &sha, None)
+            .create_custom_emoji(EmojiId::generate(), &name, &sha, None)
             .await
             .expect("seed")
-            .expect("under the cap");
+            .expect("accepted");
     }
 
     let (dir, _packdir) = pack_dir();
     write(&dir, "aa.png", &png(b"a"));
     write(&dir, "bb.png", &png(b"b"));
-    write(&dir, "dd.png", &png(b"d"));
-    write(&dir, "notes.txt", b"read me first");
 
     let report = import_directory(&store, &media, &dir)
         .await
         .expect("import");
 
+    assert!(report.is_clean(), "{report}");
+    assert_eq!(store.list_custom_emoji().await.expect("list").len(), 502);
+}
+
+/// The admin's limit stops the additions, not the run, and each file left out is named.
+#[tokio::test]
+async fn an_import_adds_what_fits_under_the_limit_and_goes_on() {
+    let (store, _guard) = new_store().await;
+    let (media, _blob_dir, _mediadir) = media_with_blobs();
+    let (dir, _packdir) = pack_dir();
+    write(&dir, "aa.png", &png(b"a"));
+    write(&dir, "bb.png", &png(b"b"));
+    write(&dir, "cc.png", &png(b"c"));
+    store
+        .set_custom_emoji_limit(1)
+        .await
+        .expect("set the limit");
+
+    let report = import_directory(&store, &media, &dir)
+        .await
+        .expect("import");
+
+    let kinds: Vec<_> = outcomes(&report).into_iter().map(|(_, o)| o).collect();
     assert_eq!(
-        outcomes(&report),
+        kinds,
         vec![
-            (
-                "aa.png".to_owned(),
-                Outcome::Imported {
-                    name: "aa".to_owned()
-                }
-            ),
-            ("bb.png".to_owned(), Outcome::AtCapacity),
-            ("dd.png".to_owned(), Outcome::AtCapacity),
-            ("notes.txt".to_owned(), Outcome::AtCapacity),
+            Outcome::Imported {
+                name: "aa".to_owned()
+            },
+            Outcome::AtCapacity,
+            Outcome::AtCapacity,
         ]
     );
-    assert_eq!(report.unimported(), 3);
-    assert!(!report.is_clean());
-
-    let catalog = store.list_custom_emoji().await.expect("list");
-    assert_eq!(
-        catalog.len() as i64,
-        MAX_CUSTOM_EMOJI,
-        "at the cap, never over it"
-    );
-    assert!(
-        catalog.iter().any(|e| e.name == "aa"),
-        "what fit before the cap stays imported"
-    );
-
-    // Nothing past the cap writes bytes or a row: a full deployment is not a
-    // way to fill the blob directory one orphan per file.
-    assert_eq!(
-        blobs(&blob_dir),
-        vec![slimm_server::media::to_hex(&Sha256::digest(png(b"a")))],
-        "only the file that fit left a blob"
-    );
-    for refused in [png(b"b"), png(b"d")] {
-        assert_eq!(stored(&store, &blob_dir, &refused).await, (false, false));
-    }
-
-    // The report says so in words, not only in variants.
-    let rendered = report.to_string();
-    assert!(
-        rendered.contains("1 imported") && rendered.contains("3 over the limit"),
-        "the summary names what was left out: {rendered}"
-    );
+    assert!(report.to_string().contains("2 over the limit"), "{report}");
 }

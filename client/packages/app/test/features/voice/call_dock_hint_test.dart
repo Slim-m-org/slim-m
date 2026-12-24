@@ -128,7 +128,78 @@ Future<void> _resize(WidgetTester tester, double width) async {
   }
 }
 
+/// The two-row card under a layout that wraps it anew when the window narrows, moving the anchor during layout.
+Future<void> _pumpRewrappingCard(WidgetTester tester) async {
+  final container = ProviderContainer(
+    overrides: [
+      keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      voiceControllerProvider.overrideWith(
+        (ref) => VoiceController(ref, session: _withInputs()),
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  final moved = GlobalKey();
+  final card = FloatingDockCard(
+    key: moved,
+    rows: const [
+      SizedBox(width: 200, height: 40),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DockHintAnchor(
+            target: DockHintTarget.mic,
+            child: SizedBox(width: 48, height: 48),
+          ),
+        ],
+      ),
+    ],
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: LayoutBuilder(
+              builder: (_, box) => box.maxWidth > 500
+                  ? card
+                  : Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Transform.scale(scale: 1, child: card),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  for (var i = 0; i < 4; i++) {
+    await tester.pump();
+  }
+}
+
 void main() {
+  testWidgets('a bubble survives its control being moved by a new width', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({shareHintSeenKey: true});
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpRewrappingCard(tester);
+    final bubble = find.byKey(DockHintAnchor.bubbleKey);
+    final clearance = tester.getRect(bubble).bottom;
+
+    await _resize(tester, 400);
+
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(bubble).bottom, closeTo(clearance - 8, 0.5));
+    await _elapse(tester);
+  });
+
   group('resolving', () {
     testWidgets('does not list devices again while the window resizes', (
       tester,

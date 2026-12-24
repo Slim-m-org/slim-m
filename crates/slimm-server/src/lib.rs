@@ -25,6 +25,7 @@ mod command_suggestions;
 pub mod components;
 pub mod config;
 pub mod cors;
+pub mod crash_dumps;
 mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
@@ -67,7 +68,7 @@ pub mod push;
 pub mod ratelimit;
 mod read_announce;
 pub mod room_cleanup;
-mod serve;
+pub mod serve;
 mod sidecar_url;
 pub mod state;
 pub mod store;
@@ -158,6 +159,11 @@ pub async fn run() -> anyhow::Result<()> {
 async fn serve(config: config::Config, logging: &'static logging::Logging) -> anyhow::Result<()> {
     logging.spawn_drop_report();
     http::panic_guard::install_hook();
+    if crash_dumps::allowed() {
+        tracing::warn!(
+            "SLIMM_CRASH_DUMPS is on: a crash can leave the server's memory on this host"
+        );
+    }
     // Before the database is touched, so a misconfigured origin list is a
     // startup error and not a half-initialized deployment.
     let cors = cors::CorsPolicy::new(&config)?;
@@ -304,6 +310,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     http::web_app_messages::spawn_sweep(state.clone());
     http::trial_accounts::spawn_sweep(state.clone());
     private_files::spawn_release(state.clone());
+    push::outbox::spawn_waiting_pushes(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client
@@ -319,7 +326,10 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     if let Some(steam) = &steam {
         http::steam_presence::spawn(state.clone(), steam.clone());
     }
-    let mut router = http::router(state)
+    let push = state.push.clone();
+    let router = http::router(state.clone());
+    http::learn_capabilities(&state, &router).await;
+    let mut router = router
         .layer(axum::Extension(http::BackupStatusDir(
             config.backup_status_dir.clone(),
         )))
@@ -342,7 +352,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let max_connections = fd_limit.map_or(serve::MAX_CONNECTIONS, |limit| {
         limit.connection_cap(serve::MAX_CONNECTIONS)
     });
-    serve::serve(listener, app, shutdown_signal(), max_connections).await?;
+    let stop = (shutdown_signal(), push.finish_up());
+    serve::serve(listener, app, stop, max_connections).await?;
     Ok(())
 }
 

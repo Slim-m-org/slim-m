@@ -4,6 +4,7 @@
 
 use slimm_discord_reader::{End, ReadError};
 
+pub(super) const OWNER_STOPPED: &str = "owner_stopped";
 pub(super) const TOKEN_REFUSED: &str = "token_refused";
 pub(super) const SERVER_PROBLEM: &str = "server_problem";
 pub(super) const DISK_FULL: &str = "disk_full";
@@ -32,7 +33,7 @@ impl Problem {
 impl From<End> for Problem {
     fn from(end: End) -> Self {
         let code = match end {
-            End::Stopped => "owner_stopped",
+            End::Stopped => OWNER_STOPPED,
             End::BotRemoved => "bot_removed",
             End::OwnerChanged => "owner_changed",
         };

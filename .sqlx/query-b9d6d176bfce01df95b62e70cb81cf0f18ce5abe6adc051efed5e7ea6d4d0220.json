@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: RoleId\" FROM roles b WHERE is_bots_role = 1 AND NOT EXISTS\n             (SELECT 1 FROM roles r WHERE r.position < b.position AND r.is_everyone = 0\n                                      AND r.managed_bot_id IS NULL)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: RoleId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b9d6d176bfce01df95b62e70cb81cf0f18ce5abe6adc051efed5e7ea6d4d0220"
+}

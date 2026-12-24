@@ -138,6 +138,23 @@ async fn a_message_whose_mentions_cannot_be_stored_is_still_announced() {
     assert_eq!(created_events(&mut rx), 1);
 }
 
+/// The marker is written in the message's own transaction, so its failure must not take the message along.
+#[tokio::test]
+async fn a_message_whose_read_marker_cannot_be_stored_is_kept_and_announced() {
+    let (store, router, hub, token, _guard) = world(
+        "slimm-postcommit-marker",
+        "CREATE TRIGGER boom BEFORE INSERT ON read_states \
+         BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    )
+    .await;
+    let channel = store.list_channels().await.unwrap()[0].id;
+    let id = uuid::Uuid::now_v7();
+    let send = json!({"id": id.to_string(), "content": "hello"});
+    send_is_announced(&router, &hub, &token, &channel.to_string(), send).await;
+    let id = slimm_server::ids::MessageId(id);
+    assert!(store.message_including_deleted(id).await.unwrap().is_some());
+}
+
 const FAIL_MENTIONS: &str = "CREATE TRIGGER boom BEFORE INSERT ON message_mentions \
      BEGIN SELECT RAISE(ABORT, 'boom'); END";
 

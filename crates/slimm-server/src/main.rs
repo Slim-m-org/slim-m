@@ -18,6 +18,10 @@ const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <director
      open-damaged <file> [--key-file <path>]]";
 
 fn main() -> anyhow::Result<()> {
+    // First, so no secret is in memory yet; the PDF worker takes this path too.
+    if let Err(error) = slimm_server::crash_dumps::refuse_unless_asked() {
+        eprintln!("could not turn crash dumps off: {error}");
+    }
     // Before any runtime exists: the PDF worker lives under a tight address-space limit.
     if std::env::args().nth(1).as_deref() == Some(slimm_server::PDF_WORKER_ARG) {
         return slimm_server::run_pdf_worker();

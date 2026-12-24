@@ -69,8 +69,11 @@ class MemberActions {
 
   Future<void> deleteSpaceBanner() => _api.deleteSpaceBanner();
 
-  Future<void> removeMember({required String userId, String? reason}) =>
-      _api.removeMember(userId: userId, reason: reason);
+  Future<void> removeMember({
+    required String userId,
+    String? reason,
+    bool mayReturn = false,
+  }) => _api.removeMember(userId: userId, reason: reason, mayReturn: mayReturn);
 
   Future<void> bulkRemoveMembers({
     required List<String> userIds,

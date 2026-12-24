@@ -48,6 +48,8 @@ class MessageApiActions {
     forwardedFromId: forwardedFromId,
   );
 
+  Future<void> endPoll(String messageId) => _api.endPoll(messageId);
+
   Future<ReadState> markUnread(String channelId) => _api.markUnread(channelId);
 
   Future<void> saveMessage(String messageId) => _api.saveMessage(messageId);

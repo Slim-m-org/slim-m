@@ -49,13 +49,15 @@ pub mod purpose {
     pub const LINK_PREVIEW_IMAGE: &[u8] = b"slim-link-preview-image-v1";
     pub const DOWNLOAD_LINK: &[u8] = b"slim-download-link-v1";
     pub const DISCORD: &[u8] = b"slim-discord-v1";
+    pub const PUSH_SEND_ID: &[u8] = b"slim-push-send-id-v1";
 
-    pub const ALL: [&[u8]; 5] = [
+    pub const ALL: [&[u8]; 6] = [
         CONNECTOR_DEPLOYMENT,
         MODULE_CALLER,
         LINK_PREVIEW_IMAGE,
         DOWNLOAD_LINK,
         DISCORD,
+        PUSH_SEND_ID,
     ];
 }
 

@@ -330,11 +330,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
 
-    final message = find.textContaining('Could not attach the file');
+    final message = find.textContaining('try to attach the file again');
     expect(message, findsOneWidget);
     final paragraph = tester.renderObject<RenderParagraph>(message);
     expect(paragraph.didExceedMaxLines, isFalse);
-    expect(paragraph.text.toPlainText(), contains('Nothing was changed.'));
+    expect(paragraph.text.toPlainText(), contains('It may still have worked'));
 
     final uploadEvents = log.state.where((e) => e.source == 'media');
     expect(uploadEvents.single.source, 'media');

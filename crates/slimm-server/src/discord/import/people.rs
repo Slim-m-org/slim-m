@@ -10,9 +10,11 @@ use slimm_discord::inbound_space::{Emoji, Guild, Member};
 use slimm_discord_reader::ReadError;
 
 use super::book::KnownEmoji;
+use super::files::no_room;
 use super::job::{Job, Stop};
 use super::map::person_row;
 use crate::emoji::{AddError, MAX_IMAGE_BYTES, validate_image};
+use crate::http::storage_room::{Incoming, reserve_room};
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
 use crate::store::discord_import::{PersonRow, StoredFile};
@@ -187,21 +189,31 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
             (picture(job, &path, MAX_IMAGE_BYTES).await, emoji)
         })
         .buffered(AT_ONCE);
+    let mut added = false;
     while let Some((fetched, emoji)) = pictures.next().await {
         let left_out = match fetched? {
             Ok(bytes) => place_emoji(job, &emoji, bytes).await?,
             Err(why) => Some(why),
         };
-        if let Some(why) = left_out {
-            job.note("emoji_left_out", &emoji.name, &why).await?;
+        match left_out {
+            Some(why) => job.note("emoji_left_out", &emoji.name, &why).await?,
+            None => added = true,
         }
+    }
+    if added {
+        job.state.hub.emoji_changed(true);
     }
     refresh_book(job).await?;
     Ok(())
 }
 
+const AT_LIMIT: &str = "the Space is at its custom emoji limit";
+
 /// `None` when it is here now, else why it is not.
 async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<String>, Stop> {
+    if job.state.store.custom_emoji_room().await? == Some(0) {
+        return Ok(Some(AT_LIMIT.to_owned()));
+    }
     let sha256 = Sha256::digest(&bytes).to_vec();
     // Two names that differ in case alone, or one the Space has already, get a number.
     for n in 1..100 {
@@ -220,6 +232,10 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
             size: bytes.len() as i64,
             content_type: image.content_type,
             filename: &format!("{}.img", image.name),
+        };
+        let size = Incoming::unwritten(bytes.len() as i64);
+        let Ok(_room) = reserve_room(&job.state, size, None).await else {
+            return Err(no_room());
         };
         let placing = job.state.media.blob_guard().await;
         job.state
@@ -240,8 +256,9 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
             }
             return Ok(None);
         }
-        if job.state.store.custom_emoji_is_full().await? {
-            return Ok(Some("the Space has all the emoji it can hold".to_owned()));
+        // The last place may have gone while this one was being written.
+        if job.state.store.custom_emoji_room().await? == Some(0) {
+            return Ok(Some(AT_LIMIT.to_owned()));
         }
     }
     Ok(Some("every name for it is taken".to_owned()))

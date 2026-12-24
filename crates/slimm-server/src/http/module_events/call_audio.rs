@@ -25,7 +25,13 @@ pub(super) fn is_call_audio(kind: &str) -> bool {
     matches!(kind, STARTED | PARTICIPANT | SEGMENT | STOPPED)
 }
 
-fn push(state: &AppState, module_id: &str, kind: &'static str, id: String, data: EventData) {
+fn push(
+    state: &AppState,
+    module_id: &str,
+    (kind, member): (&'static str, Option<crate::ids::UserId>),
+    id: String,
+    data: EventData,
+) {
     let body = serde_json::to_string(&ModuleEvent {
         contract: format!("event/{}", crate::module_runtime::EVENT_CONTRACT),
         event: kind,
@@ -36,10 +42,14 @@ fn push(state: &AppState, module_id: &str, kind: &'static str, id: String, data:
     match body {
         Ok(body) => {
             let body: Arc<str> = body.into();
+            let origin = Origin {
+                member,
+                ..Origin::default()
+            };
             state
                 .dock
                 .event_queues()
-                .push(module_id, (kind, Origin::default()), body);
+                .push(module_id, (kind, origin), body);
         }
         Err(err) => tracing::warn!(%err, "could not render a call-audio event"),
     }
@@ -64,7 +74,7 @@ pub(crate) fn started(state: &AppState, outcome: &Outcome, names: Names) {
         included: outcome.include.iter().map(ToString::to_string).collect(),
         names,
     };
-    push(state, module_id, STARTED, outcome.ids.mint(), data);
+    push(state, module_id, (STARTED, None), outcome.ids.mint(), data);
 }
 
 pub(crate) fn participant(
@@ -84,7 +94,13 @@ pub(crate) fn participant(
         included,
         name,
     };
-    push(state, module_id, PARTICIPANT, outcome.ids.mint(), data);
+    push(
+        state,
+        module_id,
+        (PARTICIPANT, Some(user_id)),
+        outcome.ids.mint(),
+        data,
+    );
 }
 
 pub(crate) fn segment(state: &AppState, accepted: &AcceptedSegment) {
@@ -101,7 +117,14 @@ pub(crate) fn segment(state: &AppState, accepted: &AcceptedSegment) {
         text: accepted.text.clone(),
         language: accepted.language.clone(),
     };
-    push(state, module_id, SEGMENT, accepted.segment_id.clone(), data);
+    let speaker = Some(accepted.user_id);
+    push(
+        state,
+        module_id,
+        (SEGMENT, speaker),
+        accepted.segment_id.clone(),
+        data,
+    );
 }
 
 pub(crate) fn stopped(state: &AppState, outcome: &Outcome, reason: &'static str) {
@@ -115,5 +138,5 @@ pub(crate) fn stopped(state: &AppState, outcome: &Outcome, reason: &'static str)
         reason,
         segments_sent: outcome.ids.segments_sent(),
     };
-    push(state, module_id, STOPPED, outcome.ids.mint(), data);
+    push(state, module_id, (STOPPED, None), outcome.ids.mint(), data);
 }

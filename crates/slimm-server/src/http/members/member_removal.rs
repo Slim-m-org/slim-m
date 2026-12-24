@@ -4,7 +4,6 @@
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, put};
 use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
@@ -13,7 +12,6 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Bytes, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
-use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
 use super::super::space_owner::turn_for;
@@ -32,9 +30,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/members/{user_id}/removal",
-            put(remove_member)
-                .layer(from_fn(run_to_completion))
-                .delete(restore_member),
+            put(remove_member).delete(restore_member),
         )
         .route("/members/removed", get(list_removed))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))

@@ -3,6 +3,8 @@
 
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::Options;
+use slimm_server::hub::Event;
+use std::time::Duration;
 
 use super::world::{Side, about};
 
@@ -99,4 +101,50 @@ async fn a_long_wait_for_pictures_does_not_hold_the_messages_up() {
     let left_out = about(&report, "emoji_left_out");
     assert!(!left_out.is_empty(), "{report:?}");
     assert!(!about(&report, "avatars").is_empty(), "{report:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_server_takes_none_of_the_emoji() {
+    let mut side = Side::new("import-emoji-no-room", Spec::default()).await;
+    side.state.media = side.state.media.clone().with_total_ceiling(Some(1));
+    side.begin_agreed().await;
+    side.start(Options {
+        files: false,
+        avatars: false,
+        ..Options::default()
+    })
+    .await;
+    let status = side.until(|s| s.state != "running").await;
+    assert_eq!(status.state, "paused", "{status:?}");
+    assert!(status.problem.unwrap().contains("no room left"));
+    assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_emoji_limit_leaves_some_out_and_the_copy_goes_on() {
+    let side = Side::new("import-emoji-limit", Spec::default()).await;
+    side.state.store.set_custom_emoji_limit(1).await.unwrap();
+    let report = side.copy(Options::default()).await;
+    assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 1);
+    let left = about(&report, "emoji_left_out");
+    assert!(!left.is_empty(), "{report:?}");
+    assert_eq!(side.status().await.state, "done");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_tells_everybody_of_its_emoji_once() {
+    let side = Side::new("import-emoji-told", Spec::default()).await;
+    let mut heard = side.state.hub.subscribe();
+    let (tells, mut told) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(event) = heard.recv().await {
+            if let Event::EmojiChanged { in_space } = event {
+                tells.send(in_space).ok();
+            }
+        }
+    });
+    side.copy(Options::default()).await;
+    let first = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
+    assert_eq!(first.ok().flatten(), Some(true));
+    assert!(told.try_recv().is_err());
 }

@@ -129,13 +129,21 @@ pub(super) struct Version {
     identity: ServerIdentityDto,
 }
 
-/// The capability list for this build, computed on first ask and kept.
+/// The capability list for this build, learnt at the start or on first ask, and kept.
 ///
 /// Which routes are mounted is a property of the binary and of whether the operator closed the
 /// Discord-compatible API, never of the request, so asking once for each is the whole answer; the
 /// alternative is rebuilding the router on every unauthenticated `/version`.
 static CAPABILITIES: [std::sync::OnceLock<Vec<&str>>; 2] =
     [const { std::sync::OnceLock::new() }; 2];
+
+/// [`capabilities`] read off the `router` a server has at hand. A router of its own for the list
+/// costs the first asker 15 ms and the process 5 MB for good.
+pub(crate) async fn learn_capabilities(state: &AppState, router: &Router) {
+    let known = &CAPABILITIES[usize::from(state.hub.listening_bots().is_closed())];
+    let names = capability_names(router.clone()).await;
+    known.get_or_init(|| names);
+}
 
 async fn capabilities(state: AppState) -> Vec<&'static str> {
     let known = &CAPABILITIES[usize::from(state.hub.listening_bots().is_closed())];

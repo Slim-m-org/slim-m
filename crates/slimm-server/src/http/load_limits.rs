@@ -12,7 +12,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tower_http::timeout::TimeoutLayer;
 
 use super::{AppState, error};
@@ -65,6 +65,13 @@ pub(crate) const INFLIGHT_WAIT: Duration = Duration::from_secs(2);
 /// [`MAX_INFLIGHT_REQUESTS`] would let a few slow uploads queue every ordinary request.
 pub(super) const MAX_INFLIGHT_UPLOADS: usize = 1024;
 
+/// A request's place under the cap, free again when the last copy is dropped. What goes on after
+/// the request is gone keeps one.
+#[derive(Clone)]
+pub(super) struct InflightSlot(
+    #[expect(dead_code, reason = "held for its drop")] Arc<OwnedSemaphorePermit>,
+);
+
 /// Caps `router` at `max` requests in flight across all its routes together.
 ///
 /// A request that finds no slot free within `wait` is answered 503 with
@@ -79,12 +86,14 @@ pub fn cap_inflight<S: Clone + Send + Sync + 'static>(
 ) -> Router<S> {
     let slots = Arc::new(Semaphore::new(max));
     router.layer(axum::middleware::from_fn(
-        move |request: Request, next: Next| {
+        move |mut request: Request, next: Next| {
             let slots = slots.clone();
             async move {
                 let Ok(Ok(slot)) = tokio::time::timeout(wait, slots.acquire_owned()).await else {
                     return shed_response();
                 };
+                let slot = InflightSlot(Arc::new(slot));
+                request.extensions_mut().insert(slot.clone());
                 let response = next.run(request).await;
                 drop(slot);
                 response

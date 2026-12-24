@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'exceptions.dart';
 import 'models.dart';
+import 'request_fate.dart';
 import 'client.dart';
 import 'client_transport.dart';
 import 'web_session_flow.dart';
@@ -136,7 +137,7 @@ extension SlimmApiAttachments on SlimmApi {
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return decodeShape(
-        decodeJsonReply(response, 'POST /attachments'),
+        decodeJsonReply(response, 'POST', '/attachments'),
         'POST /attachments',
         Attachment.fromJson,
       );
@@ -207,9 +208,11 @@ extension SlimmApiAttachments on SlimmApi {
     } on UnreadableFileException {
       rethrow;
     } on TimeoutException {
-      throw TransportException('$method $path got no answer');
+      throw TransportException('$method $path got no answer',
+          fate: fateOf(method));
     } catch (e) {
-      throw TransportException('$method $path failed: $e');
+      throw TransportException('$method $path failed: $e',
+          fate: fateOf(method, e));
     } finally {
       guard.dispose();
     }
@@ -287,11 +290,14 @@ extension SlimmApiAttachments on SlimmApi {
       try {
         return await link.client.send(request).timeout(requestDeadline);
       } on TimeoutException {
-        throw TransportException('GET $path got no answer');
+        throw TransportException('GET $path got no answer',
+            fate: RequestFate.readOnly);
       } on http.ClientException catch (e) {
-        throw ConnectionDroppedException('GET $path failed: $e');
+        throw ConnectionDroppedException('GET $path failed: $e',
+            fate: RequestFate.readOnly);
       } catch (e) {
-        throw TransportException('GET $path failed: $e');
+        throw TransportException('GET $path failed: $e',
+            fate: RequestFate.readOnly);
       }
     }
 

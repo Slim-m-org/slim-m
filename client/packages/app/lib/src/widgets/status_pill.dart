@@ -101,7 +101,8 @@ class StatusPill extends StatelessWidget {
   /// The width a longer message needs to stay readable, in multiples of its text size.
   static const double _readableEms = 8;
 
-  /// Whether [action]'s words would leave the message less than it needs of [width].
+  /// Whether [action]'s words would leave the message less than it needs of
+  /// [width], or push the end of it past a slot's line limit.
   bool _crowded(BuildContext context, StatusAction action, double width) {
     final close = onDismiss == null
         ? 0
@@ -115,21 +116,24 @@ class StatusPill extends StatelessWidget {
         AppSpacing.s8 -
         action._width(context) -
         close;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: message,
-        style: DefaultTextStyle.of(context).style.merge(AppText.caption),
-      ),
-      maxLines: 1,
+    final slot = DefaultTextStyle.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    TextPainter paint(int? maxLines, double maxWidth) => TextPainter(
+      text: TextSpan(text: message, style: slot.style.merge(AppText.caption)),
+      maxLines: maxLines,
       textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final whole = painter.width;
-    painter.dispose();
-    final em = MediaQuery.textScalerOf(
-      context,
-    ).scale(AppText.caption.fontSize!);
-    return room < math.min(whole, em * _readableEms);
+      textScaler: scaler,
+    )..layout(maxWidth: maxWidth);
+    final line = paint(1, double.infinity);
+    final whole = line.width;
+    line.dispose();
+    final em = scaler.scale(AppText.caption.fontSize!);
+    if (room < math.min(whole, em * _readableEms)) return true;
+    if (slot.maxLines == null) return false;
+    final wrapped = paint(slot.maxLines, math.max(0, room));
+    final cut = wrapped.didExceedMaxLines;
+    wrapped.dispose();
+    return cut;
   }
 
   @override

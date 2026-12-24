@@ -129,6 +129,8 @@ export SLIMM_DATABASE_PATH="$WORK/data/slimm.db"
 export SLIMM_ATTACHMENTS_DIR="$WORK/data/media"
 export SLIMM_TRUST_PROXY_HOPS=1
 export SLIMM_LOG="${SLIMM_LOG:-warn}"
+# The sampler and samply read the server from outside, which its crash dump refusal stops.
+export SLIMM_CRASH_DUMPS=on
 FAKE_LIVEKIT_PID=""
 if [[ "${LOAD_FAKE_LIVEKIT:-0}" = 1 ]]; then
   FAKE_LIVEKIT_PORT=$((PORT + 1))

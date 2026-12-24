@@ -7,7 +7,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::post;
 use serde::Deserialize;
 
@@ -19,7 +18,6 @@ use super::error::ApiError;
 use super::extract::{Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::post_commit::run_to_completion;
 use super::space_owner::turn_for;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
@@ -44,10 +42,7 @@ const fn needed(by_a_bot: bool) -> Permissions {
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/channels/{channel_id}/private-threads",
-            post(start).layer(from_fn(run_to_completion)),
-        )
+        .route("/channels/{channel_id}/private-threads", post(start))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

@@ -90,8 +90,7 @@ async fn a_module_that_never_stops_runs_out_of_fuel_and_is_switched_off() {
         hooks: vec![interceptor(SEND, "rewrite", &["content"])],
     })
     .await;
-    for n in 0..5 {
-        let (status, body) = w.say(channel, &format!("message {n}")).await;
+    for (status, body) in w.several_say(channel, 5).await {
         assert_eq!(status, 200, "{body}");
     }
     let stats = w.store.module_run_stats().await.unwrap();

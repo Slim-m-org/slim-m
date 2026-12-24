@@ -319,8 +319,7 @@ void main() {
 
     expect(
       container.read(reportsControllerProvider).error,
-      'Could not load the reports: the server could not be reached. '
-      'Nothing was changed.',
+      'Could not load the reports: the server could not be reached.',
     );
   });
 

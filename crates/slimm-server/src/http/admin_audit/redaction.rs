@@ -24,7 +24,15 @@ pub(super) struct Sight {
 }
 
 fn guarded(action: &str) -> bool {
-    action.starts_with("channel.") || action.starts_with("category.")
+    action.starts_with("channel.") || action.starts_with("category.") || action == "poll.close"
+}
+
+/// The channel or category a row is about; a poll's row targets its message.
+fn place(entry: &AdminChangeDto) -> Option<&str> {
+    match entry.action.as_str() {
+        "poll.close" => entry.detail["channel_id"].as_str(),
+        _ => entry.target_id.as_deref(),
+    }
 }
 
 impl Sight {
@@ -64,8 +72,9 @@ impl Sight {
 
     /// Takes out of `entry`'s detail what this reader may not be told.
     pub(super) fn apply(&self, entry: &mut AdminChangeDto) {
+        let hidden = self.hides(&entry.action, place(entry));
         let target = entry.target_id.as_deref();
-        if self.hides(&entry.action, target) {
+        if hidden {
             let mut detail = Map::new();
             detail.insert("redacted".into(), Value::Bool(true));
             entry.detail = Value::Object(detail);

@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::routing::{post, put};
 use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
@@ -31,7 +30,7 @@ use super::message_mentions::reply_ping_target;
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
-use super::post_commit::{after_commit, run_to_completion};
+use super::post_commit::after_commit;
 use super::viewable_message::viewable_message;
 use super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use crate::hub::{CastBallot, CreatedLookups, Event, MessageEvent};
@@ -39,7 +38,7 @@ use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
     Ballot, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll, PollKind, Runoff,
-    Store, VoteError, now_ms,
+    SendRules, Store, VoteError, Wake, now_ms,
 };
 
 mod poll_end;
@@ -52,18 +51,9 @@ const POLL_BODY_LIMIT: usize = 32 * 1024;
 /// The poll routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/channels/{channel_id}/messages/polls",
-            post(create).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/messages/{message_id}/polls/vote",
-            put(vote).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/messages/{message_id}/polls/end",
-            post(end).layer(from_fn(run_to_completion)),
-        )
+        .route("/channels/{channel_id}/messages/polls", post(create))
+        .route("/messages/{message_id}/polls/vote", put(vote))
+        .route("/messages/{message_id}/polls/end", post(end))
         .layer(DefaultBodyLimit::max(POLL_BODY_LIMIT))
 }
 
@@ -336,6 +326,15 @@ async fn create(
     )
     .await?;
     let content = intercepted.text(content);
+    let wake = Wake {
+        mention_reply: req.mention_reply,
+        ..Wake::by(ctx.user_id)
+    };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
         .send_poll_message(
@@ -349,12 +348,19 @@ async fn create(
                 close_at: req.close_at,
                 ranked: req.ranked,
                 multiple: req.multiple,
-                hides_previews: sent_as.hides_previews,
                 reply_to_id,
             },
-            slow_mode_window_ms,
+            SendRules {
+                slow_mode_window_ms,
+                read_by_author: true,
+                hides_previews: sent_as.hides_previews,
+                wake,
+            },
         )
         .await?;
+
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
     let poll = after_commit(
         "its poll",
@@ -398,7 +404,6 @@ async fn create(
             )
             .await,
         );
-        super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
 
         // Nobody can have voted before this, the poll's own creation.
         let poll_for_event = poll.map(|mut poll| {
@@ -429,7 +434,7 @@ async fn create(
                 seq: sent.message.seq,
                 content: sent.message.content.clone(),
                 presence: state.hub.presence(),
-                reply_ping: None,
+                reply_ping,
                 mass_authority: Some(ctx.user_id),
                 mention_only: None,
             },

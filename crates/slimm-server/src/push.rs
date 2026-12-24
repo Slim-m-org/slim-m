@@ -37,6 +37,9 @@
 //! committed and its response already on the way back to the caller, so
 //! nothing here can turn a successful send into an error, and nothing here can
 //! make it slower.
+//!
+//! What outlives the process is a small row, stored with the message itself and removed once
+//! the relay has answered; [`outbox`] sends from it what a stop or an unreachable relay left.
 
 mod admin_alert;
 mod attention;
@@ -44,18 +47,22 @@ mod call_end;
 mod call_ring;
 mod channel_label;
 mod channel_names;
+mod compose;
 mod debounce;
 mod deliver;
 mod dispatch;
 mod envelope;
 mod mention_grammar;
-// pub(crate): crate::mentions reuses resolved_mentions directly rather than reimplementing it.
+pub mod outbox;
 mod preview_text;
 mod read_clear;
+// pub(crate): crate::mentions reuses resolved_mentions directly rather than reimplementing it.
 pub(crate) mod recipients;
 mod relay;
+mod resend;
 mod sealing;
 mod security;
+mod send_id;
 mod spoiler_mask;
 mod voice_notice;
 
@@ -67,7 +74,7 @@ use std::time::{Duration, Instant};
 use crate::config::Config;
 use crate::ids::{CallRingId, ChannelId, DeviceId, MessageId, Seq, UserId};
 use crate::presence::PresenceTracker;
-use crate::store::Store;
+use crate::store::{Store, Wake};
 
 use debounce::Debounce;
 
@@ -91,6 +98,7 @@ pub struct PushSender {
     inner: Option<Arc<Enabled>>,
     debounce: Arc<Debounce>,
     read_clear: Arc<read_clear::ReadClearGate>,
+    outbox: Arc<outbox::Outbox>,
 }
 
 struct Enabled {
@@ -159,6 +167,7 @@ impl PushSender {
                 // function.
                 let http = reqwest::Client::builder()
                     .timeout(relay::RELAY_TIMEOUT)
+                    .connect_timeout(relay::CONNECT_TIMEOUT)
                     .redirect(reqwest::redirect::Policy::none())
                     .build()
                     .expect("building the push relay HTTP client");
@@ -183,6 +192,7 @@ impl PushSender {
             inner,
             debounce: Arc::new(Debounce::new(window_ms)),
             read_clear: Arc::new(read_clear::ReadClearGate::new(read_clear::DEFAULT_WINDOW)),
+            outbox: Arc::default(),
         })
     }
 
@@ -200,6 +210,7 @@ impl PushSender {
             inner: None,
             debounce: Arc::new(Debounce::new(DEFAULT_DEBOUNCE_WINDOW_MS)),
             read_clear: Arc::new(read_clear::ReadClearGate::new(read_clear::DEFAULT_WINDOW)),
+            outbox: Arc::default(),
         }
     }
 
@@ -223,6 +234,34 @@ impl PushSender {
         self.inner.is_some()
     }
 
+    /// `wake` for a message saying `content` that will be pushed, to go into the message's own
+    /// transaction; nothing while push is switched off.
+    pub async fn owed(
+        &self,
+        wake: Wake,
+        (channel_id, content): (ChannelId, &str),
+        (store, presence): (&Store, &PresenceTracker),
+    ) -> Option<Wake> {
+        if !self.is_enabled() {
+            return None;
+        }
+        if !recipients::says_here(content) {
+            return Some(wake);
+        }
+        let connected = presence.connected_ids();
+        let here = match store.viewers_among(channel_id, &connected).await {
+            Ok(here) => here,
+            Err(err) => {
+                tracing::warn!(error = %err, "push: could not tell who @here is");
+                Vec::new()
+            }
+        };
+        Some(Wake {
+            here: Some(here),
+            ..wake
+        })
+    }
+
     /// Considers pushing a wake for a message that was just committed.
     ///
     /// Synchronous and cheap: a disabled sender returns immediately without
@@ -232,16 +271,34 @@ impl PushSender {
     /// the caller. The debounce is not decided here: it needs to know who the
     /// recipients are first, so it is evaluated inside that task instead (see
     /// [`Debounce`]).
+    ///
+    /// A message stored with a [`Wake`] is pushed even when this process ends in between; see
+    /// [`outbox`].
     pub fn notify_message(&self, store: Store, sent: SentMessage) {
         let Some(enabled) = self.inner.clone() else {
             return;
         };
-        tokio::spawn(deliver::deliver(
-            enabled,
-            (self.debounce.clone(), self.read_clear.clone()),
-            store,
-            sent,
-        ));
+        let id = sent.message_id;
+        if !self.outbox.begin(id) {
+            return;
+        }
+        let outbox = self.outbox.clone();
+        let gates = (
+            self.debounce.clone(),
+            self.read_clear.clone(),
+            outbox.clone(),
+        );
+        tokio::spawn(async move {
+            let first = deliver::Again::default();
+            let delivery = deliver::deliver(enabled, gates, store.clone(), sent, first);
+            let outcome = outbox::contained(delivery).await;
+            outbox.finish(store, id, outcome).await;
+        });
+    }
+
+    /// For the end of a stop; see [`outbox`]. The caller limits how long.
+    pub async fn finish_up(&self) {
+        self.outbox.finish_up().await;
     }
 
     /// Considers pushing a wake for a DM call ring that was just started.
@@ -353,6 +410,7 @@ impl PushSender {
 /// form the relay can read: a preview only ever exists inside the sealed box,
 /// which is why this is a per-device choice at all rather than a deployment
 /// one. See [`envelope`]'s module docs.
+#[derive(Clone)]
 pub struct SentMessage {
     pub channel_id: ChannelId,
     pub author_id: UserId,

@@ -8,6 +8,7 @@ use super::row::{IdProbe, NewRow, insert_message_row, may_answer, probe_id};
 use super::{ModuleStamp, NewMessage, SendError, SendRules, Sent};
 use crate::ids::MessageId;
 use crate::store::attachments::link_attachments;
+use crate::store::read_state::mark_read_by_author;
 use crate::store::{Store, now_ms};
 
 impl Store {
@@ -33,7 +34,7 @@ impl Store {
     /// `busy_timeout`, because waiting could deadlock. Taking the write lock
     /// up front makes concurrent sends queue instead.
     pub async fn send_message(&self, msg: NewMessage<'_>) -> Result<Sent, SendError> {
-        self.send_message_with(msg, SendRules::default()).await
+        self.send_message_with(msg, SendRules::from(None)).await
     }
 
     /// [`Store::send_message`] that also refuses a fresh send inside `slow_mode_window_ms`
@@ -44,11 +45,8 @@ impl Store {
         msg: NewMessage<'_>,
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, SendError> {
-        let rules = SendRules {
-            slow_mode_window_ms,
-            ..SendRules::default()
-        };
-        self.send_message_with(msg, rules).await
+        self.send_message_with(msg, SendRules::from(slow_mode_window_ms))
+            .await
     }
 
     /// [`Store::send_message`] under these rules.
@@ -69,23 +67,20 @@ impl Store {
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), SendRules::default())
+        self.send_message_stamped(msg, Some(stamp), SendRules::from(None))
             .await
     }
 
     /// [`Store::send_module_message`] with the in-transaction slow-mode check of
-    /// [`Store::send_message_with_slow_mode`].
+    /// [`Store::send_message_with_slow_mode`], or under other rules.
     pub async fn send_module_message_with_slow_mode(
         &self,
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
-        slow_mode_window_ms: Option<i64>,
+        rules: impl Into<SendRules>,
     ) -> Result<Sent, SendError> {
-        let rules = SendRules {
-            slow_mode_window_ms,
-            ..SendRules::default()
-        };
-        self.send_message_stamped(msg, Some(stamp), rules).await
+        self.send_message_stamped(msg, Some(stamp), rules.into())
+            .await
     }
 
     async fn send_message_stamped(
@@ -94,6 +89,12 @@ impl Store {
         stamp: Option<&ModuleStamp<'_>>,
         rules: SendRules,
     ) -> Result<Sent, SendError> {
+        let SendRules {
+            slow_mode_window_ms,
+            read_by_author,
+            hides_previews,
+            wake,
+        } = rules;
         let NewMessage {
             channel_id,
             author_id,
@@ -122,6 +123,7 @@ impl Store {
                 return Ok(Sent {
                     message,
                     fresh: false,
+                    author_read: None,
                 });
             }
             IdProbe::Conflict => {
@@ -131,7 +133,7 @@ impl Store {
         }
 
         let now = now_ms();
-        if let Some(window_ms) = rules.slow_mode_window_ms
+        if let Some(window_ms) = slow_mode_window_ms
             && let Some(retry_after_seconds) = crate::store::channel_slow_mode::retry_after_in_tx(
                 &mut tx, channel_id, author_id, window_ms, now,
             )
@@ -165,6 +167,7 @@ impl Store {
                 content,
                 reply_to_id,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;
@@ -199,9 +202,14 @@ impl Store {
             .await?;
         }
 
-        if rules.hides_previews {
+        if hides_previews {
             hide_new_previews(&mut tx, id, now).await?;
         }
+
+        let author_read = match read_by_author {
+            true => mark_read_by_author(&mut tx, author_id, &message).await,
+            false => None,
+        };
 
         tx.commit().await?;
         if !attachment_ids.is_empty() {
@@ -210,6 +218,7 @@ impl Store {
         Ok(Sent {
             message,
             fresh: true,
+            author_read,
         })
     }
 }

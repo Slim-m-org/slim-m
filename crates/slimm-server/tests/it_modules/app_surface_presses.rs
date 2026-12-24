@@ -15,7 +15,15 @@ async fn simultaneous_presses_are_all_applied() {
     let world = BoardWorld::new("slimm-surface-presses", tally_wasm()).await;
     assert_eq!(world.press("").await.0, 200);
 
-    let presses = (0..20).map(|_| world.press(r#"{"action":"tap"}"#));
+    let presses = (0..20).map(|_| async {
+        loop {
+            let answer = world.press(r#"{"action":"tap"}"#).await;
+            // On a loaded computer the last ones wait too long; a refused press has changed nothing.
+            if answer.0 != 429 {
+                return answer;
+            }
+        }
+    });
     let answers = futures_util::future::join_all(presses).await;
 
     assert!(

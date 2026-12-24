@@ -119,6 +119,8 @@ pub(crate) struct MentionReach {
     pub mass_authority: Option<UserId>,
     /// When set, only these members can end up mentioned; it narrows and never adds.
     pub only: Option<Vec<UserId>>,
+    /// Who `@here` means, for a message that was written a while ago; otherwise whoever is connected.
+    pub here: Option<HashSet<UserId>>,
 }
 
 /// [`message_recipients`] plus who among everyone the message mentions, so a mention can be
@@ -153,7 +155,10 @@ pub(crate) async fn message_audience(
         reach.mass_authority,
         content,
         &viewers,
-        presence,
+        &|user_id| match &reach.here {
+            Some(here) => here.contains(&user_id),
+            None => presence.is_connected(user_id),
+        },
     )
     .await?;
     // A reply's ping was already checked against the channel at send; it still needs a device and no block.
@@ -201,8 +206,7 @@ pub(crate) async fn message_audience(
 /// actual wake, rather than by refusing the send: a caller without the bit
 /// can still type the word, it just pings nobody extra, the same forgiving
 /// shape an ordinary `@nobody` already has. `@everyone` expands to every
-/// viewer; `@here` narrows that to whoever `presence` reports connected right
-/// now, which is what distinguishes the two words at all.
+/// viewer; `@here` narrows that to whoever `is_here` reports connected, which is what distinguishes the two words at all.
 ///
 /// `@[Role Name]` mentions (recognised by [`mentioned_role_names`], a
 /// separate bracketed grammar from the plain `@name` one above - see that
@@ -233,6 +237,12 @@ pub(crate) fn directly_named(content: &str) -> Vec<String> {
     names.into_iter().collect()
 }
 
+/// Whether `content` says `@here`, whoever wrote it.
+pub(super) fn says_here(content: &str) -> bool {
+    content.contains(HERE_MENTION)
+        && mentioned_usernames(&prose_outside_code(content)).contains(HERE_MENTION)
+}
+
 pub(crate) fn mention_kinds(content: &str) -> MentionKinds {
     let prose = prose_outside_code(content);
     let mut names = mentioned_usernames(&prose);
@@ -249,7 +259,7 @@ pub(crate) async fn resolved_mentions(
     mass_authority: Option<UserId>,
     content: &str,
     viewers: &[UserId],
-    presence: &PresenceTracker,
+    is_here: &(dyn Fn(UserId) -> bool + Sync),
 ) -> anyhow::Result<HashSet<UserId>> {
     let prose = prose_outside_code(content);
     let content = prose.as_str();
@@ -283,12 +293,7 @@ pub(crate) async fn resolved_mentions(
         if mentions_everyone {
             resolved.extend(viewers.iter().copied());
         } else {
-            resolved.extend(
-                viewers
-                    .iter()
-                    .copied()
-                    .filter(|user_id| presence.is_connected(*user_id)),
-            );
+            resolved.extend(viewers.iter().copied().filter(|user_id| is_here(*user_id)));
         }
     }
 

@@ -93,6 +93,13 @@ measure_glibc() {
   wait_for_health "http://localhost:${port_glibc}/healthz" || return 1
   idle_rss_glibc="$(read_stable_rss "${pid}")"
   peak_rss_glibc="$(read_hwm "${pid}")"
+  # Something else holding the port answers healthy while the server started here is gone.
+  if [[ -z "${idle_rss_glibc}" || -z "${peak_rss_glibc}" ]]; then
+    idle_rss_glibc=""
+    peak_rss_glibc=""
+    echo "the server exited, so ${port_glibc} was answered by something else" >&2
+    return 1
+  fi
   echo "  idle_rss_glibc = ${idle_rss_glibc} kB"
   echo "  peak_rss_glibc = ${peak_rss_glibc} kB"
 }

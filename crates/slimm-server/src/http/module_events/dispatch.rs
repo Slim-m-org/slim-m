@@ -129,6 +129,7 @@ async fn deliver(state: &AppState, module: &InstalledModule, job: &Job) {
         input: &job.body,
         kind: RunKind::Background,
         context: RunContext::default(),
+        member: job.origin.member,
     };
     let surface = background_surface(state, module, bot);
     match run_installed(state, module, &request, surface).await {

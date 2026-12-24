@@ -318,10 +318,7 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<Fetched, Failure> {
         media::attachment_content_type(crate::http::sniffable(pending.sniff_prefix()));
     let Ok(room) = reserve_room(&job.state, Incoming::on_volume(size), None).await else {
         pending.abandon().await.ok();
-        return Err(Failure::Stop(Stop::Later(Problem::new(
-            DISK_FULL,
-            "this server has no room left for files",
-        ))));
+        return Err(Failure::Stop(no_room()));
     };
     let hex = pending.hex_id().to_owned();
     let sha256 = media::from_hex(&hex).expect("a hex id from sha256 is well-formed hex");
@@ -371,4 +368,12 @@ async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
         .renew_discord_files(file.message_id, &fresh)
         .await?;
     Ok(())
+}
+
+/// The stop for a server whose storage limit is reached: the copy waits and can be started again.
+pub(super) fn no_room() -> Stop {
+    Stop::Later(Problem::new(
+        DISK_FULL,
+        "this server has no room left for files",
+    ))
 }

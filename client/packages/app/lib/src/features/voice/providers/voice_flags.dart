@@ -40,6 +40,8 @@ class VoiceFlags {
     this.cameraEnabled = false,
     this.cameraPending = false,
     this.screenSharing = false,
+    this.sharePause = SharePauseState.none,
+    this.nothingWasShared = false,
     this.awaitingBroadcast = false,
     this.shareAudio = ShareAudio.none,
     this.canPublish = true,
@@ -63,6 +65,8 @@ class VoiceFlags {
     cameraEnabled: state.cameraEnabled,
     cameraPending: state.cameraPending,
     screenSharing: state.screenSharing,
+    sharePause: state.sharePause,
+    nothingWasShared: state.nothingWasShared,
     awaitingBroadcast: state.awaitingBroadcast,
     shareAudio: state.shareAudio,
     canPublish: state.canPublish,
@@ -103,6 +107,24 @@ class VoiceFlags {
   /// See [VoiceState.cameraPending].
   final bool cameraPending;
   final bool screenSharing;
+
+  /// See [VoiceState.sharePause].
+  final SharePauseState sharePause;
+
+  /// See [VoiceState.nothingWasShared].
+  final bool nothingWasShared;
+
+  /// A running share that has no picture for now.
+  bool get showsSharePaused =>
+      screenSharing && sharePause == SharePauseState.paused;
+
+  /// A running share the system's chooser has yet to give a source.
+  bool get showsNothingShared =>
+      screenSharing && sharePause == SharePauseState.nothingChosen;
+
+  /// A running share whose screen has given no picture yet.
+  bool get showsNoPictureYet =>
+      screenSharing && sharePause == SharePauseState.noPicture;
   final bool awaitingBroadcast;
   final ShareAudio shareAudio;
   final bool canPublish;
@@ -129,6 +151,8 @@ class VoiceFlags {
       other.cameraEnabled == cameraEnabled &&
       other.cameraPending == cameraPending &&
       other.screenSharing == screenSharing &&
+      other.sharePause == sharePause &&
+      other.nothingWasShared == nothingWasShared &&
       other.awaitingBroadcast == awaitingBroadcast &&
       other.shareAudio == shareAudio &&
       other.canPublish == canPublish &&
@@ -152,6 +176,7 @@ class VoiceFlags {
     cameraEnabled,
     cameraPending,
     screenSharing,
+    (sharePause, nothingWasShared),
     awaitingBroadcast,
     shareAudio,
     canPublish,

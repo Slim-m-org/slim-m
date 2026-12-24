@@ -83,8 +83,9 @@ The failure counts toward the module's existing circuit breaker (decision 0091),
 A full run lane is the host's load and does not count, as everywhere else.
 A refusal (`reject`) is a success.
 
-A member can therefore trip the breaker of a buggy module by sending it inputs that make it fail.
-That is accepted: the input rate caps how fast, a module that traps on input is broken for everyone anyway, and the alternative of never counting room runs would let a broken module fail forever unseen.
+Amended 2026-12-24: a failed input counts for the member who sent it, by the rule hooks follow (decision 0100).
+One member adds at most two to the count and the module is turned off only with three or more members among the failures, so a module that fails on one member's inputs stays on and raises `module_failing`.
+A module that fails for everybody is still turned off.
 
 ## Memory only
 

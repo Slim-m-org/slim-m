@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::config::Ceilings;
@@ -19,8 +20,10 @@ pub const DEFAULT_VOLUME_MIB: u64 = 256;
 pub const MAX_EGRESS: usize = 32;
 pub const MAX_ENV_VALUE: usize = 4 * 1024;
 pub const MAX_ENV_TOTAL: usize = 16 * 1024;
+/// The `env` keys whose values may be read back; any other may hold a secret.
+pub const REPORTED_ENV: [&str; 3] = ["SLIMM_API_URL", "SLIMM_URL", "SLIMM_CONNECTOR"];
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateRequest {
     pub image: String,
@@ -36,13 +39,29 @@ pub struct CreateRequest {
     pub volume: bool,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LimitsRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_mib: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cpus: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pids: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub volume_mib: Option<u64>,
+}
+
+impl CreateRequest {
+    /// The body as it was sent, with only the [`REPORTED_ENV`] values: what `list` reports a
+    /// container was made with.
+    pub fn definition(&self) -> Value {
+        let mut definition = serde_json::to_value(self).unwrap_or_default();
+        if let Some(env) = definition.get_mut("env").and_then(Value::as_object_mut) {
+            env.retain(|key, _| REPORTED_ENV.contains(&key.as_str()));
+        }
+        definition
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -75,6 +94,9 @@ pub struct Spec {
     pub volume: bool,
     /// The data volume's byte ceiling in MiB, which the supervisor's volume watch enforces.
     pub volume_mib: u64,
+    /// [`CreateRequest::definition`] of the body this came from.
+    #[serde(skip)]
+    pub definition: Value,
 }
 
 impl std::fmt::Debug for Spec {
@@ -128,6 +150,7 @@ pub fn validate(
     registries: &[String],
     ceilings: &Ceilings,
 ) -> Result<Spec, ApiError> {
+    let definition = req.definition();
     check_image(&req.image, registries)?;
     check_env(&req.env)?;
     let (memory_mib, cpus, pids) = check_limits(&req.limits, ceilings)?;
@@ -143,6 +166,7 @@ pub fn validate(
         egress_private: req.egress_private,
         volume: req.volume,
         volume_mib,
+        definition,
     })
 }
 

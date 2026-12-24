@@ -38,6 +38,11 @@ const ARGON_LANES: u32 = 1;
 /// the queue so a hashing backlog fails fast instead of piling up unboundedly.
 const HASH_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// A hash with the parameters above that belongs to no password. A login for a username that does
+/// not exist is checked against it, so the response time does not reveal whether the account is
+/// real. Written down because making one costs every start a whole password check.
+const DECOY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2xpbS1tIGRlY295IHNhbHQ$bm8gcGFzc3dvcmQgaGFzaGVzIHRvIHRoZXNlIGJ5dGU";
+
 /// Why a password hash or verify could not complete.
 #[derive(Debug)]
 pub enum HashError {
@@ -53,32 +58,19 @@ pub struct Auth {
     argon: Argon2<'static>,
     permits: Arc<Semaphore>,
     acquire_timeout: Duration,
-    /// A precomputed valid hash. Verifying a login for a username that does not
-    /// exist runs against this so the response time does not reveal whether the
-    /// account is real.
-    dummy_hash: Arc<str>,
 }
 
 impl Auth {
-    /// Builds the service, precomputing the decoy hash once at startup.
-    /// `concurrency` is clamped to at least one.
+    /// Builds the service. `concurrency` is clamped to at least one.
     pub fn new(concurrency: usize) -> anyhow::Result<Self> {
         let params = Params::new(ARGON_MEMORY_KIB, ARGON_ITERATIONS, ARGON_LANES, None)
             .map_err(|e| anyhow!("invalid Argon2 parameters: {e}"))?;
         let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
 
-        let salt = SaltString::generate(&mut OsRng);
-        let dummy_hash: Arc<str> = argon
-            .hash_password(b"slim-m-decoy-password", &salt)
-            .map_err(|e| anyhow!("precomputing decoy hash: {e}"))?
-            .to_string()
-            .into();
-
         Ok(Self {
             argon,
             permits: Arc::new(Semaphore::new(concurrency.max(1))),
             acquire_timeout: HASH_ACQUIRE_TIMEOUT,
-            dummy_hash,
         })
     }
 
@@ -142,12 +134,9 @@ impl Auth {
     /// answered an instant 401 instead, the load itself would become the
     /// oracle this decoy exists to close.
     pub async fn verify_decoy(&self) -> Result<(), HashError> {
-        self.verify_password(
-            "slim-m-decoy-password".to_owned(),
-            self.dummy_hash.to_string(),
-        )
-        .await
-        .map(|_| ())
+        self.verify_password(String::new(), DECOY_HASH.to_owned())
+            .await
+            .map(|_| ())
     }
 }
 
@@ -171,7 +160,9 @@ mod tests {
 
     use argon2::{Algorithm, Argon2, Params, Version};
 
-    use super::{ARGON_LANES, ARGON_MEMORY_KIB, Auth, HashError, hash_secret};
+    use super::{
+        ARGON_LANES, ARGON_MEMORY_KIB, Auth, DECOY_HASH, HashError, PasswordHash, hash_secret,
+    };
 
     /// Enough passes that a hash stays observable for about 200 ms however argon2 was optimised.
     const SLOW_HASH_ITERATIONS: u32 = 48;
@@ -203,6 +194,22 @@ mod tests {
             tokio::task::yield_now().await;
         }
         task
+    }
+
+    /// Or the time of an answer would tell whether the account exists.
+    #[tokio::test]
+    async fn the_decoy_costs_what_a_real_hash_does() {
+        let auth = Auth::new(1).unwrap();
+        let real = auth.hash_password("one".to_owned()).await.unwrap();
+        let cost = |phc: &str| {
+            let hash = PasswordHash::new(phc).unwrap();
+            let length = hash.hash.unwrap().len();
+            format!(
+                "{} {:?} {} {length}",
+                hash.algorithm, hash.version, hash.params
+            )
+        };
+        assert_eq!(cost(DECOY_HASH), cost(&real));
     }
 
     #[tokio::test]

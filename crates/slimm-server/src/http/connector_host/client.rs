@@ -78,11 +78,61 @@ pub struct Listed {
     pub finished_at: Option<String>,
     #[serde(default)]
     pub image: Option<String>,
+    /// The create body the container was made from, without its tokens.
+    #[serde(default)]
+    pub definition: Option<Value>,
     #[serde(default)]
     pub volume_bytes: Option<u64>,
     /// The supervisor stopped it because its data volume is over the approved ceiling.
     #[serde(default)]
     pub volume_over_limit: bool,
+}
+
+impl Listed {
+    /// Made from something else than `approved`, the body the server would send now. A supervisor
+    /// that reports no definition leaves only the image digest to go by.
+    pub(crate) fn is_outdated(&self, approved: &CreateBody<'_>) -> bool {
+        match &self.definition {
+            Some(made) => {
+                let approved = serde_json::to_value(approved).unwrap_or_default();
+                compared(made) != compared(&approved)
+            }
+            None => {
+                let digest = |image: &str| image.split_once("@sha256:").map(|(_, d)| d.to_owned());
+                let running = self.image.as_deref().and_then(digest);
+                running.is_some() && running != digest(approved.image)
+            }
+        }
+    }
+}
+
+/// The `env` keys of a create body that are the same from one create to the next.
+const COMPARED_ENV: [&str; 3] = ["SLIMM_API_URL", "SLIMM_URL", "SLIMM_CONNECTOR"];
+
+/// What this server itself puts in a create body; anything more a supervisor reports is its own.
+fn compared(definition: &Value) -> Value {
+    let limits = &definition["limits"];
+    // A decimal need not survive two rounds of JSON to the last bit.
+    let cpus = limits["cpus"]
+        .as_f64()
+        .map(|share| (share * 1000.0).round());
+    let egress: Vec<_> = definition["egress"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|pair| (&pair["host"], &pair["port"]))
+        .collect();
+    serde_json::json!([
+        definition["image"],
+        egress,
+        definition["egress_private"],
+        definition["volume"],
+        limits["memory_mib"],
+        cpus,
+        limits["pids"],
+        limits["volume_mib"],
+        COMPARED_ENV.map(|key| &definition["env"][key]),
+    ])
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

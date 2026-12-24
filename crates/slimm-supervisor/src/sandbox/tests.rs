@@ -19,6 +19,7 @@ fn spec(volume: bool) -> Spec {
         egress_private: false,
         volume,
         volume_mib: 256,
+        definition: json!({"image": "x"}),
     }
 }
 
@@ -38,6 +39,10 @@ fn assert_hardened(body: &Value) {
     assert_eq!(host["PidMode"], json!(""));
     assert_eq!(host["UTSMode"], json!(""));
     assert_eq!(host["Init"], json!(true));
+    assert_eq!(
+        host["Ulimits"],
+        json!([{"Name": "core", "Soft": 1, "Hard": 1}])
+    );
     assert_eq!(host["RestartPolicy"], json!({"Name": "no"}));
     assert_eq!(
         host["LogConfig"]["Config"],

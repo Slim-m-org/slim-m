@@ -19,7 +19,6 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
@@ -31,11 +30,13 @@ use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_commands::{ModuleInfoDto, reachable_extension_points};
 use super::module_hooks::{Draft, HookPoint, guard_write};
-use super::post_commit::{after_commit, run_to_completion};
+use super::post_commit::after_commit;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{AppLaunch, AppSurface as StoreAppSurface, CreateAppSurfaceError, Store};
+use crate::store::{
+    AppLaunch, AppSurface as StoreAppSurface, CreateAppSurfaceError, SendRules, Store, Wake,
+};
 
 /// An app-launch body is tiny: which module and command, plus an optional
 /// caption and the client-generated id.
@@ -44,10 +45,7 @@ const APP_BODY_LIMIT: usize = 8 * 1024;
 /// The app routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/channels/{channel_id}/messages/apps",
-            post(create).layer(from_fn(run_to_completion)),
-        )
+        .route("/channels/{channel_id}/messages/apps", post(create))
         .route("/modules/apps", get(list_apps))
         .layer(DefaultBodyLimit::max(APP_BODY_LIMIT))
 }
@@ -176,6 +174,15 @@ async fn create(
     )
     .await?;
     let content = intercepted.text(content);
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(
+            Wake::by(ctx.user_id),
+            (channel_id, content),
+            (&state.store, &presence),
+        )
+        .await;
     let sent = match state
         .store
         .send_app_message(
@@ -187,7 +194,12 @@ async fn create(
                 module_id: &req.module_id,
                 command: &req.command,
             },
-            slow_mode_window_ms,
+            SendRules {
+                slow_mode_window_ms,
+                read_by_author: true,
+                hides_previews: false,
+                wake,
+            },
         )
         .await
     {
@@ -204,6 +216,9 @@ async fn create(
         }
         Err(CreateAppSurfaceError::Internal(e)) => return Err(e.into()),
     };
+
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
     let surface = after_commit(
         "its app surface",
@@ -229,7 +244,6 @@ async fn create(
             )
             .await,
         );
-        super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
 
         // A run can race this send, so block 0 may already exist by now.
         let block_zero = after_commit(

@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use super::harness::ID;
-use super::host_run_world::host_world;
+use super::host_run_world::{IMAGE, host_world};
 
 fn approval() -> Value {
     json!({"egress": [{"host": "api.example.com", "port": 443}, {"host": "jellyfin.lan", "port": 8096}], "egress_private": true})
@@ -181,4 +181,61 @@ async fn a_disable_does_not_wait_behind_an_enable_stuck_on_a_pass() {
         w.fake.calls("start").is_empty(),
         "a late enable must not start a connector disabled since"
     );
+}
+
+/// The monitor saw a running container and kept the version before the update.
+#[tokio::test]
+async fn an_update_whose_old_container_would_not_go_is_finished_by_the_monitor() {
+    let w = host_world("slimm-hostrun-update-stuck", true, true).await;
+    let run_id = w.running().await;
+    let image = IMAGE.replace("0123456789abcdef", "fedcba9876543210");
+    {
+        let mut served = w.served.lock().unwrap();
+        served["version"] = json!("0.2.0");
+        served["connector"]["host_run"]["image"] = json!(image);
+    }
+    w.fake.with(|f| f.fail_remove = true);
+    let (status, body) = w.install(approval()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let runs = |image: &str| {
+        w.fake.state(&run_id).as_deref() == Some("running")
+            && w.fake
+                .with(|f| f.containers[&run_id]["definition"]["image"] == json!(image))
+    };
+    assert!(runs(IMAGE), "the old one is still there");
+
+    w.fake.with(|f| f.fail_remove = false);
+    w.advance(600_000);
+    w.tick().await;
+    assert!(runs(&image));
+    let creates = w.fake.calls("create").len();
+    w.advance(600_000);
+    w.tick().await;
+    assert_eq!(w.fake.calls("create").len(), creates, "made once");
+}
+
+#[tokio::test]
+async fn a_connector_takes_three_changes_at_a_time_but_can_always_be_turned_off() {
+    let w = host_world("slimm-hostrun-busy", true, true).await;
+    assert_eq!(w.install(approval()).await.0, StatusCode::OK);
+    let runner = w.state.dock.host_run().unwrap();
+    let pass = runner.pause_monitor().await;
+    let enable = format!("/space/dock/modules/{ID}/enable");
+    let disable = format!("/space/dock/modules/{ID}/disable");
+    let (one, two, three, ()) = tokio::join!(
+        w.as_owner("POST", &enable, None),
+        w.as_owner("POST", &enable, None),
+        w.as_owner("POST", &enable, None),
+        async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let (refused, body) = w.as_owner("POST", &enable, None).await;
+            assert_eq!(refused, StatusCode::CONFLICT, "{body}");
+            assert_eq!(w.as_owner("POST", &disable, None).await.0, StatusCode::OK);
+            drop(pass);
+        }
+    );
+    for (status, body) in [one, two, three] {
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    assert_eq!(w.as_owner("POST", &enable, None).await.0, StatusCode::OK);
 }

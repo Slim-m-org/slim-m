@@ -58,6 +58,9 @@ mod tests;
 mod tests_fixtures;
 
 #[cfg(test)]
+mod tests_host_answer;
+
+#[cfg(test)]
 mod tests_limits;
 
 #[cfg(test)]

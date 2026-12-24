@@ -4,8 +4,6 @@
 /// (`escalation_guard`), so the card says so up front instead of after a press.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/features/members/widgets/member_moderation_gates.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -54,6 +53,7 @@ Future<MemberModerationGates> _gates(
   required api.UserProfile profile,
   int mine = _mine,
   List<api.Role> roles = const [_everyone, _moderator, _admin],
+  String self = 'me',
 }) async {
   late MemberModerationGates gates;
   await tester.pumpWidget(
@@ -61,13 +61,31 @@ Future<MemberModerationGates> _gates(
       overrides: [
         myPermissionsProvider.overrideWithValue(mine),
         rolesProvider.overrideWith((ref) async => roles),
-        meProvider.overrideWith((ref) => Completer<api.Me>().future),
+        meProvider.overrideWith(
+          (ref) => api.Me(
+            id: self,
+            username: self,
+            displayName: self,
+            permissions: 0,
+            createdAt: 0,
+          ),
+        ),
+        serverInfoProvider.overrideWith(
+          (ref) => const api.Version(
+            name: 'slimm',
+            version: '1.0.0',
+            protocol: 1,
+            capabilities: ['member_kick'],
+          ),
+        ),
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Consumer(
           builder: (context, ref, _) {
-            ref.watch(rolesProvider);
+            ref
+              ..watch(rolesProvider)
+              ..watch(meProvider);
             gates = memberModerationGates(ref, profile: profile);
             return const SizedBox();
           },
@@ -118,5 +136,35 @@ void main() {
     );
     expect(gates.outranked, isFalse);
     expect(gates.canTimeOut, isTrue);
+  });
+
+  testWidgets('a removal with a way back is for a kicker, over others only', (
+    tester,
+  ) async {
+    const kicker = Perm.sendMessages | Perm.kickMembers | Perm.manageRoles;
+    final plain = await _gates(tester, profile: _member([]), mine: kicker);
+    expect(plain.canKick, isTrue);
+    expect(plain.canRemove, isFalse, reason: 'banning takes its own right');
+
+    final banner = await _gates(
+      tester,
+      profile: _member([]),
+      mine: Perm.sendMessages | Perm.banMembers,
+    );
+    expect(banner.canKick, isFalse);
+
+    final above = await _gates(
+      tester,
+      profile: _member(['admin']),
+      mine: kicker,
+    );
+    expect(above.canKick, isFalse);
+  });
+
+  testWidgets('nobody is offered their own removal', (tester) async {
+    final gates = await _gates(tester, profile: _member([]), self: 'm');
+    expect(gates.isSelf, isTrue);
+    expect(gates.canKick, isFalse);
+    expect(gates.canRemove, isFalse);
   });
 }

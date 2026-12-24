@@ -29,7 +29,7 @@ Future<void> _open(
       home: Builder(
         builder: (context) => TextButton(
           onPressed: () =>
-              showWhatsNewSheet(context, entries ?? whatsNewEntries),
+              showWhatsNewSheet(context, entries ?? recentWhatsNewEntries),
           child: const Text('open'),
         ),
       ),

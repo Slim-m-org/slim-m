@@ -41,6 +41,7 @@ import 'pulse_audio.dart';
 import 'screen_share.dart';
 import 'screen_share_audio.dart' as rtc_share_audio;
 import 'screen_share_local.dart';
+import 'screen_share_pause.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
 import 'video_codec_policy.dart'
@@ -85,6 +86,7 @@ class VoiceSession {
     JoinTimings? joinTimings,
     ShareAudioIsolation? shareAudioIsolation,
     Duration cameraJoinTimeout = kJoinCameraTimeout,
+    Duration sharePauseGrace = const Duration(seconds: 1),
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
@@ -108,6 +110,7 @@ class VoiceSession {
           joinTimings: joinTimings,
           shareAudioIsolation: shareAudioIsolation,
           cameraJoinTimeout: cameraJoinTimeout,
+          sharePauseGrace: sharePauseGrace,
           signalOpen: signalOpen,
           audioSession: audioSession,
           mayConfigureInputGate: mayConfigureInputGate,
@@ -393,8 +396,11 @@ class VoiceSession {
         ShareRequest(quality, sourceId, includeAudio, maxHeight),
       );
 
-  /// The source id of a share that stopped because its window or screen went away.
-  Stream<String> get screenShareSourceLost => _core.share.sourceWatch.lost;
+  /// A share ended because its source failed; false when it never showed a picture.
+  Stream<bool> get screenShareSourceLost => _core.share.sourceWatch.lost;
+
+  /// Whether the shared screen has no picture for now, each time that changes.
+  Stream<SharePauseState> get screenSharePause => _core.share.pause.changes;
 
   /// Fires when a share stopped because its encoder sent no picture; starting it again uses another.
   Stream<void> get screenShareSentNothing => _core.share.sentNothing;

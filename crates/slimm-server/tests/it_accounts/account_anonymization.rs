@@ -206,7 +206,6 @@ async fn delete_account_anonymizes_moderation_and_poll_authorship() {
                 close_at: None,
                 ranked: false,
                 multiple: false,
-                hides_previews: false,
                 reply_to_id: None,
             },
             None,

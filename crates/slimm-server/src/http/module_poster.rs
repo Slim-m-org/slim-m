@@ -21,7 +21,7 @@ use crate::ids::{ChannelId, MessageId, UserId};
 use crate::module_runtime::{HOOK_QUEUE_WAIT, MessagePoster, PostRefused};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{InstalledModule, ModuleStamp, NewMessage};
+use crate::store::{InstalledModule, ModuleStamp, NewMessage, SendRules, Wake};
 
 /// Charged against the module as a whole for every post; see [`Class::ModulePost`].
 const MODULE_WIDE_POST_COST: f64 = 0.25;
@@ -118,12 +118,22 @@ impl ChannelPoster {
                 .map_err(|_| OUT_OF_TIME)??,
             None => checks.await?,
         };
+        let intercepted = &checked.intercepted;
+        let text = intercepted.text(&checked.text);
+        let mass_authority = self.mass_authority_in(self.channel).await;
+        let wake = Wake {
+            mass_authority,
+            ..Wake::default()
+        };
+        let presence = state.hub.presence();
+        let wake = state
+            .push
+            .owed(wake, (self.channel, text), (&state.store, &presence))
+            .await;
         if deadline.is_some_and(|at| Instant::now() >= at) {
             return Err(OUT_OF_TIME);
         }
         let id = MessageId::generate();
-        let intercepted = &checked.intercepted;
-        let text = intercepted.text(&checked.text);
         let mut message = NewMessage::plain(self.channel, self.user_id, id, text);
         message.reply_to_id = self.reply_to;
         let stamp = ModuleStamp {
@@ -131,17 +141,23 @@ impl ChannelPoster {
             module_name: &self.module_name,
             background: self.background,
         };
+        let rules = SendRules {
+            slow_mode_window_ms: checked.slow_mode_window_ms,
+            read_by_author: true,
+            hides_previews: false,
+            wake,
+        };
         let sent = state
             .store
-            .send_module_message_with_slow_mode(message, &stamp, checked.slow_mode_window_ms)
+            .send_module_message_with_slow_mode(message, &stamp, rules)
             .await
             .map_err(|_| PostRefused("message.post is unavailable"))?;
+        // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+        crate::read_announce::announce_author_read(&state.hub, self.user_id, &sent);
 
         intercepted.save_annotations(state, id).await;
         // Committed with its attribution; nothing below may fail the call, or a retry duplicates it.
-        let mass_authority = self.mass_authority_in(self.channel).await;
-        self.fan_out(&sent.message, &checked.tokened, mass_authority)
-            .await;
+        self.fan_out(&sent, &checked.tokened, mass_authority).await;
         Ok(id)
     }
 
@@ -242,11 +258,12 @@ impl ChannelPoster {
     /// Best-effort delivery of a message that is already stored and attributed.
     async fn fan_out(
         &self,
-        message: &crate::store::Message,
+        sent: &crate::store::Sent,
         tokened: &[UserId],
         mass_authority: Option<UserId>,
     ) {
         let state = &self.state;
+        let message = &sent.message;
         let id = message.id;
         let embeds = match super::embeds::stored_embeds_of(state, &[id]).await {
             Ok(rows) => rows.into_iter().next().map(|(_, e)| e).unwrap_or_default(),
@@ -268,7 +285,6 @@ impl ChannelPoster {
         {
             tracing::warn!(%err, "module post: mention resolution failed");
         }
-        super::read_sync::advance_for_author(state, self.user_id, message).await;
         state.hub.publish(Event::Message(MessageEvent::Created {
             message: Arc::new(message.clone()),
             attachments: Arc::new(Vec::new()),
