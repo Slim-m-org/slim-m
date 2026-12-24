@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The name of somebody who was removed, where others had mentioned them.
 
+use std::time::Duration;
+
 use serde_json::json;
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
@@ -108,7 +110,14 @@ async fn mentions_lose_the_name_and_typed_names_keep_it() {
     assert_eq!(is_found(&side, forward).await, 0);
     assert_eq!(is_found(&side, card).await, 2);
     let owner = "SELECT COUNT(*) FROM discord_imports WHERE owner_id IS NOT NULL";
-    assert_eq!(side.count(owner).await, 0);
+    // The last step of the removal, after the account itself is gone.
+    let forgotten = async {
+        while side.count(owner).await > 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let forgotten = tokio::time::timeout(Duration::from_secs(10), forgotten).await;
+    forgotten.expect("who allowed the copy is still known");
     // Whoever has it in memory hears of every change.
     assert!(side.count(ops).await >= before + 4);
 
