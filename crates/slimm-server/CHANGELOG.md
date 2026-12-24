@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.129.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.128.0...server-v0.129.0) (2026-12-24)
+
+
+### Features
+
+* ask for a kick or a timeout by voice, and confirm it on a card ([#2662](https://github.com/Slim-m-org/slim-m/issues/2662)) ([cc77eba](https://github.com/Slim-m-org/slim-m/commit/cc77eba15549f31c139a2e583b8a798ddf3cef7a))
+* calls in a narrow window, eject from call, bot pictures, audit log search and a homepage ([#2674](https://github.com/Slim-m-org/slim-m/issues/2674)) ([5553ae2](https://github.com/Slim-m-org/slim-m/commit/5553ae2d97ffc9c047556cec617a3a75e97f7205))
+* discord-compatible bot api for moving a community over ([#2675](https://github.com/Slim-m-org/slim-m/issues/2675)) ([70b44eb](https://github.com/Slim-m-org/slim-m/commit/70b44eb77dd88dd4380b45e80df44b9da1c64378))
+* **server:** pause and play the call's stream by voice ([#2658](https://github.com/Slim-m-org/slim-m/issues/2658)) ([0778ac1](https://github.com/Slim-m-org/slim-m/commit/0778ac117df7777219dee7408b49a8571c86d081))
+
+
+### Bug Fixes
+
+* quieter restarts, permission changes judged when they are saved, and follow-ups ([#2678](https://github.com/Slim-m-org/slim-m/issues/2678)) ([9310dfb](https://github.com/Slim-m-org/slim-m/commit/9310dfb2f9aa2f174ab8314bcacd978425db9372))
+* **server:** a deleted account's name also leaves the admin log and its welcome post ([#2671](https://github.com/Slim-m-org/slim-m/issues/2671)) ([76ecca2](https://github.com/Slim-m-org/slim-m/commit/76ecca218cb4257c05658ec72b3e16ca3ba40927))
+* **server:** call lengths stay right and long command answers get posted ([#2660](https://github.com/Slim-m-org/slim-m/issues/2660)) ([b048c99](https://github.com/Slim-m-org/slim-m/commit/b048c99e6dc8f7cc01cd590d6bc036cb4539a551))
+* **server:** canvas pictures, notifications, backups and joins hold up in the corners ([#2663](https://github.com/Slim-m-org/slim-m/issues/2663)) ([2484db6](https://github.com/Slim-m-org/slim-m/commit/2484db61ca8d2bde140e8ec581042d6d05dedaa2))
+* **server:** channel changes are told in the order they were made ([#2672](https://github.com/Slim-m-org/slim-m/issues/2672)) ([7755e59](https://github.com/Slim-m-org/slim-m/commit/7755e59bc320ffcd5d0c3f795c09c1b8b514c864))
+* **server:** cut-off requests, afk calls, resumed downloads and clock steps hold up in the corners ([#2665](https://github.com/Slim-m-org/slim-m/issues/2665)) ([4c83463](https://github.com/Slim-m-org/slim-m/commit/4c83463ca3f8954bdb196fda3410d71ab1d72d06))
+* **server:** keep credentials only for members ([#2673](https://github.com/Slim-m-org/slim-m/issues/2673)) ([6cb2efd](https://github.com/Slim-m-org/slim-m/commit/6cb2efd702e3e4af464675ae0d2105918e93929d))
+
 ## [0.128.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.127.0...server-v0.128.0) (2026-12-20)
 
 
