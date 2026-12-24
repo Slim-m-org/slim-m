@@ -53,16 +53,11 @@ Finder get _rule {
   return find.byWidgetPredicate((w) => w is ColoredBox && w.color == colour);
 }
 
-/// The day divider's right-hand rule, the last one in its row.
+/// The day divider's right-hand rule, the last of its two.
 Finder get _dayRules {
   final colour = AppTokens.light.borderSubtle;
   return find
-      .descendant(
-        of: find.byWidgetPredicate((w) => w is DayDivider),
-        matching: find.byWidgetPredicate(
-          (w) => w is ColoredBox && w.color == colour,
-        ),
-      )
+      .byWidgetPredicate((w) => w is ColoredBox && w.color == colour)
       .last;
 }
 
