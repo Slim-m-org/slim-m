@@ -126,8 +126,7 @@ const double _catchPercent = 5;
 /// A menu row's own inner padding, so a stacked control's words and track start where the rows' icons do.
 const double _menuRowInset = 10;
 
-/// How far the stacked slider's track sits below the middle of its press area, so the space under it matches the space above.
-const double _touchDrop = AppSpacing.s12;
+/// How far a pointer's stacked slider puts its track below the middle of its box, under the title laid over it.
 const double _pointerDrop = 6;
 
 /// Half the slider thumb's height.
@@ -253,7 +252,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     final muted = _screen
         ? widget.controller.volumes.isScreenAudioMuted(widget.identity)
         : widget.controller.isLocallyMuted(widget.identity);
-    final drop = AppTouchTargets.of(context) ? _touchDrop : _pointerDrop;
+    final touch = AppTouchTargets.of(context);
     Widget slider({double trackDrop = 0}) => AppSlider(
       value: _volume * 100,
       min: 0,
@@ -291,21 +290,29 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
       overflow: TextOverflow.ellipsis,
       style: AppText.caption.copyWith(color: tokens.textSecondary),
     );
-    Widget stacked() => TitleOverSlider(
-      clearance: AppSpacing.s4 + _thumbRadius,
-      trackDrop: drop,
-      title: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
-        child: Row(
-          children: [
-            Expanded(child: title(lines: 2)),
-            const SizedBox(width: AppSpacing.s8),
-            value,
-          ],
-        ),
+    Widget heading() => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
+      child: Row(
+        children: [
+          Expanded(child: title(lines: 2)),
+          const SizedBox(width: AppSpacing.s8),
+          value,
+        ],
       ),
-      slider: slider(trackDrop: drop),
     );
+    // A finger's press area stays clear of the words, which would otherwise set the volume.
+    Widget stacked() => touch
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [heading(), slider()],
+          )
+        : TitleOverSlider(
+            clearance: AppSpacing.s4 + _thumbRadius,
+            trackDrop: _pointerDrop,
+            title: heading(),
+            slider: slider(trackDrop: _pointerDrop),
+          );
     final Widget row;
     if (widget.labelWidth case final labelWidth?) {
       final valueWidth = MediaQuery.textScalerOf(context).scale(_valueWidth);

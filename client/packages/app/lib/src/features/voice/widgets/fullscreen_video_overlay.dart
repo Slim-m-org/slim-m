@@ -41,6 +41,7 @@ import 'stream_volume_pill.dart';
 import 'stream_controls_reveal.dart';
 import 'watch_player_body.dart' show playerMaxWidth;
 import '../../../widgets/covers_page.dart';
+import '../../../widgets/name_label.dart';
 
 /// How far above the foot the share's own controls sit: the call dock and its margin, plus a gap.
 const double _aboveDock = defaultDockClearance + AppSpacing.s20;
@@ -394,10 +395,8 @@ class _VideoHeader extends StatelessWidget {
           children: [
             Expanded(
               child: FullscreenHeaderTitle(
-                title: Text(
+                title: NameLabel(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: AppText.ui.copyWith(color: tokens.textSecondary),
                 ),
               ),

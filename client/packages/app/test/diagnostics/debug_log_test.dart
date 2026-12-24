@@ -256,7 +256,10 @@ void main() {
     final sentence = reportFailureSentence(
       LogTag.ui,
       'rename the channel',
-      const TransportException('GET /x SocketException'),
+      const TransportException(
+        'GET /x SocketException',
+        fate: RequestFate.readOnly,
+      ),
     );
     expect(sentence, contains('Could not rename the channel'));
     expect(sentence, isNot(contains('SocketException')));

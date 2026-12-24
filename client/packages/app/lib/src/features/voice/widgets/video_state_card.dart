@@ -8,6 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart' show ScreenShareStatus;
 
 import '../../members/widgets/user_avatar.dart';
+import '../../../widgets/name_label.dart';
 
 class VideoStateCard extends StatelessWidget {
   const VideoStateCard({
@@ -74,15 +75,7 @@ class VideoStateCard extends StatelessWidget {
                               Icon(icon, size: 14, color: tokens.textSecondary),
                               const SizedBox(width: AppSpacing.s4),
                             ],
-                            Flexible(
-                              child: Text(
-                                title,
-                                textAlign: TextAlign.center,
-                                style: AppText.label.copyWith(
-                                  color: tokens.textPrimary,
-                                ),
-                              ),
-                            ),
+                            Flexible(child: _heading(tokens)),
                           ],
                         ),
                       ),
@@ -115,6 +108,13 @@ class VideoStateCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _heading(AppTokens tokens) {
+    final style = AppText.label.copyWith(color: tokens.textPrimary);
+    return NameLabel.namesPossession(title)
+        ? NameLabel(title, style: style)
+        : Text(title, textAlign: TextAlign.center, style: style);
   }
 
   Widget _fill(AppTokens tokens, Widget child) => transparent

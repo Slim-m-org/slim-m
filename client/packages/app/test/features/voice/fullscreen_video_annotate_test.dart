@@ -2,6 +2,9 @@
 /// A remote share opened full screen offers the same draw tools as the stage, and its marks reach the sharer.
 library;
 
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +27,8 @@ import 'voice_controller_harness.dart';
 class _Sync extends NoopSyncController {
   _Sync(super.ref);
 
-  final frames = <({String kind, String target, List<double> points})>[];
+  final frames =
+      <({String kind, String target, List<double> points, bool ended})>[];
 
   @override
   void notifyCanvasScreenAnnotation(
@@ -39,7 +43,12 @@ class _Sync extends NoopSyncController {
     bool allowed = false,
     double? aspect,
     bool stamps = false,
-  }) => frames.add((kind: kind, target: targetUserId, points: points));
+  }) => frames.add((
+    kind: kind,
+    target: targetUserId,
+    points: points,
+    ended: ended,
+  ));
 }
 
 const _pen = "Draw on Ada's screen";
@@ -201,6 +210,77 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+    testWidgets('a stroke across the bar goes on and is ended (${kind.name})', (
+      tester,
+    ) async {
+      final sync = await _open(tester);
+      await tester.tap(find.bySemanticsLabel(_pen));
+      await tester.pump();
+      final bar = tester.getRect(find.byKey(FullscreenVideoDock.dockKey));
+      final gesture = await tester.startGesture(
+        Offset(bar.left - 200, bar.center.dy),
+        kind: kind,
+      );
+      await tester.pump();
+      for (final x in [bar.left - 100, bar.center.dx, bar.right + 100]) {
+        await gesture.moveTo(Offset(x, bar.center.dy));
+        await tester.pump(annotationFlushInterval);
+      }
+      await gesture.up();
+      await tester.pump(annotationFlushInterval);
+      final strokes = sync.frames.where((f) => f.kind == 'stroke').toList();
+      expect(strokes.last.ended, isTrue);
+      // Past the bar, as far right as the pen went, in the sharer's own 0 to 1.
+      expect(
+        strokes.expand((f) => f.points).reduce(math.max),
+        greaterThan(bar.right / 1400),
+      );
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
+
+  for (final (name, takeAway) in [
+    ('the view goes', (WidgetTester t) => t.pumpWidget(const SizedBox())),
+    (
+      'drawing is no longer allowed',
+      (WidgetTester t) async {
+        ProviderScope.containerOf(t.element(find.byKey(_layer)))
+            .read(screenAnnotationFeedProvider)
+            .handle(
+              const api.CanvasScreenAnnotation(
+                channelId: 'call',
+                userId: 'u-ada',
+                targetUserId: 'u-ada',
+                kind: 'consent',
+                points: [],
+                ended: false,
+                allowed: false,
+              ),
+            );
+        await t.pump();
+      },
+    ),
+  ]) {
+    testWidgets('a stroke still down when $name is ended', (tester) async {
+      final sync = await _open(tester);
+      await tester.tap(find.bySemanticsLabel(_pen));
+      await tester.pump();
+      final gesture = await tester.startGesture(const Offset(700, 440));
+      await tester.pump();
+      await gesture.moveTo(const Offset(780, 485));
+      await tester.pump(annotationFlushInterval);
+
+      await takeAway(tester);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(sync.frames.where((f) => f.kind == 'stroke').last.ended, isTrue);
+      await gesture.up();
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
+
   for (final (name, size) in [
     ('desktop', const Size(1280, 800)),
     ('phone', const Size(390, 844)),
@@ -242,6 +322,28 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
     });
   }
+
+  testWidgets('turning a phone keeps the tools on the lower edge', (
+    tester,
+  ) async {
+    await _open(tester, size: const Size(390, 844));
+    await tester.tap(find.bySemanticsLabel(_pen));
+    await tester.pump();
+    final upright = tester.getRect(find.bySemanticsLabel(_penOn));
+
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final turned = tester.getRect(find.bySemanticsLabel(_penOn));
+    expect(390 - turned.bottom, 844 - upright.bottom);
+    expect(390 - turned.bottom, lessThan(AppSizes.rowTouch * 2));
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.getRect(find.bySemanticsLabel(_penOn)), upright);
+    await tester.pump(const Duration(seconds: 6));
+  });
 
   testWidgets('using a tool does not unfold the bar under the finger', (
     tester,

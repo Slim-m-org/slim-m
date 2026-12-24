@@ -86,4 +86,45 @@ void main() {
       RequestFate.maybeApplied,
     );
   });
+
+  test('a replay told to sign in again does not clear the first attempt',
+      () async {
+    for (final refresh in [true, false]) {
+      var deletes = 0;
+      final api = SlimmApi(
+        baseUrl: Uri.parse('https://slim.test'),
+        session: SessionStore(
+          tokens: const TokenPair(
+            userId: 'user-1',
+            accessToken: 'access',
+            refreshToken: 'refresh',
+            accessExpiresAt: 4102444800000,
+          ),
+        ),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/auth/refresh') {
+            // Either the rotation never connects, or it works and the next send does not.
+            if (!refresh) throw refused;
+            return http.Response(
+              '{"user_id":"user-1","access_token":"new",'
+              '"refresh_token":"new","access_expires_at":4102444800000}',
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          deletes++;
+          if (deletes == 1) {
+            throw http.ClientException('Connection closed');
+          }
+          if (deletes == 2) return http.Response('', 401);
+          throw refused;
+        }),
+      );
+      expect(
+        await _fate(() => api.deleteChannel('c')),
+        RequestFate.maybeApplied,
+        reason: 'rotation succeeds: $refresh',
+      );
+    }
+  });
 }

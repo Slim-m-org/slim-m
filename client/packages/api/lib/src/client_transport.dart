@@ -98,8 +98,13 @@ extension SlimmApiTransport on SlimmApi {
           maxBytes: unvouched ? unvouchedReplyBytes : null,
         );
 
-    final response =
-        once ? await attempt() : await replayingDroppedSocket(method, attempt);
+    // Set when an attempt that got no answer may have been carried out all the same.
+    TransportException? applied;
+    final response = once
+        ? await attempt()
+        : await replayingDroppedSocket(method, attempt, onDropped: (dropped) {
+            if (dropped.fate == RequestFate.maybeApplied) applied = dropped;
+          });
     onHeaders?.call(response.headers);
 
     // One automatic rotation, then replay. Only for authenticated calls, and
@@ -109,27 +114,34 @@ extension SlimmApiTransport on SlimmApi {
         !isRetry &&
         !once &&
         session.tokens != null) {
-      await _rotatingBefore(
-          method, refreshUnlessRotated(sentWith, sentBy: sentBy));
-      // The same person signing in again keeps the id but is not who sent this.
-      if (session.signIns != signIn) {
-        throw const UnauthorizedException('signed in again since');
+      try {
+        await _rotatingBefore(
+            method, refreshUnlessRotated(sentWith, sentBy: sentBy));
+        // The same person signing in again keeps the id but is not who sent this.
+        if (session.signIns != signIn) {
+          throw const UnauthorizedException('signed in again since');
+        }
+        return await send(
+          method,
+          path,
+          body: body,
+          bytes: bytes,
+          query: query,
+          authenticated: authenticated,
+          expectNoContent: expectNoContent,
+          onStatus: onStatus,
+          over: over,
+          onHeaders: onHeaders,
+          deadline: deadline,
+          abort: abort,
+          isRetry: true,
+        );
+      } on TransportException catch (e) {
+        // What the replay could not send says nothing about the attempt before it.
+        final earlier = applied;
+        if (earlier != null && e.fate == RequestFate.neverSent) throw earlier;
+        rethrow;
       }
-      return send(
-        method,
-        path,
-        body: body,
-        bytes: bytes,
-        query: query,
-        authenticated: authenticated,
-        expectNoContent: expectNoContent,
-        onStatus: onStatus,
-        over: over,
-        onHeaders: onHeaders,
-        deadline: deadline,
-        abort: abort,
-        isRetry: true,
-      );
     }
 
     // Sign-in is the one call with two *successful* outcomes; see `SlimmApiAuth.login`.
@@ -146,12 +158,14 @@ extension SlimmApiTransport on SlimmApi {
   /// A phone back from the background finds its pooled sockets dead; a fresh one answers.
   Future<T> replayingDroppedSocket<T>(
     String method,
-    Future<T> Function() attempt,
-  ) async {
+    Future<T> Function() attempt, {
+    void Function(TransportException dropped)? onDropped,
+  }) async {
     try {
       return await attempt();
     } on ConnectionDroppedException catch (first) {
       if (!_replayable.contains(method)) rethrow;
+      onDropped?.call(first);
       try {
         return await attempt();
       } on TransportException catch (second) {

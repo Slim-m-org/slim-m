@@ -20,6 +20,7 @@ import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../channels/providers/channel_permissions.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/server_info.dart';
 import '../../voice/providers/voice_flags.dart';
 
 /// Whether a timeout ending at [until] (Unix milliseconds) still holds.
@@ -126,7 +127,14 @@ MemberModerationGates memberModerationGates(
       !isSelf && !outranked && mine.hasPermission(Perm.kickMembers);
   final canRemove =
       !isSelf && !outranked && mine.hasPermission(Perm.banMembers);
-  final canKick = !isSelf && !outranked && mine.hasPermission(Perm.kickMembers);
+  // A server without it reads the request as a ban, so nothing that sends one may be offered.
+  final serverKicks =
+      get(serverInfoProvider).valueOrNull?.supportsMemberKick ?? false;
+  final canKick =
+      serverKicks &&
+      !isSelf &&
+      !outranked &&
+      mine.hasPermission(Perm.kickMembers);
   final canManageRoles = mine.hasPermission(Perm.manageRoles);
   // A reset code or a cleared second factor takes the account over, so it follows the ladder.
   final canIssueReset =

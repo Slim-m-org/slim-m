@@ -32,6 +32,7 @@ import '../providers/armed_stamp.dart';
 import '../providers/screen_annotate_tool.dart';
 import 'armed_pen.dart';
 import 'screen_annotate_painter.dart';
+import 'screen_annotate_surface.dart';
 import 'screen_annotate_toolbar.dart';
 import 'screen_stamp_marks.dart';
 import 'screen_stamp_placer.dart';
@@ -52,6 +53,7 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
     this.canvasTool,
     this.shareToolState = false,
     this.toolbar = true,
+    this.toolbarBottom = AppSpacing.s8,
   });
 
   final String sharerId;
@@ -78,6 +80,9 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
   /// Off where a dock over the tile holds the tools in its own card.
   final bool toolbar;
 
+  /// Raised over whatever the tile writes along its lower edge.
+  final double toolbarBottom;
+
   @override
   ConsumerState<ScreenAnnotateLayer> createState() =>
       _ScreenAnnotateLayerState();
@@ -94,6 +99,8 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
   ScreenAnnotateTool? _localTool;
   ScreenAnnotationSender? _sender;
   Offset? _shapeStart;
+  bool _drawing = false;
+  bool _leftWhileDrawing = false;
   Offset? _pendingNote;
   double? _aspect;
 
@@ -115,6 +122,11 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
 
   void _release() {
     if (!widget.shareToolState) return;
+    // A stroke keeps the screen it started on, though the mouse crosses the bar over it.
+    if (_drawing) {
+      _leftWhileDrawing = true;
+      return;
+    }
     final engaged = ref.read(screenAnnotateEngagedProvider.notifier);
     if (engaged.state == widget.sharerId) engaged.state = null;
   }
@@ -151,9 +163,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
   void didUpdateWidget(ScreenAnnotateLayer old) {
     super.didUpdateWidget(old);
     if (old.canvasTool != widget.canvasTool) {
-      _sender?.dispose();
-      _sender = null;
-      _shapeStart = null;
+      _endOpenStroke();
       _dropPendingNote();
     }
     if (old.zoom == widget.zoom) return;
@@ -168,7 +178,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     _ticker.dispose();
     _frame.dispose();
     _noteText.dispose();
-    _sender?.dispose();
+    _endOpenStroke();
     super.dispose();
   }
 
@@ -248,7 +258,19 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     _noteText.clear();
   }
 
+  /// Sent a turn later: this runs while the tree is being taken down, where nothing may rebuild.
+  void _endOpenStroke() {
+    final sender = _sender;
+    _sender = null;
+    _shapeStart = null;
+    _drawing = false;
+    _leftWhileDrawing = false;
+    if (sender != null) scheduleMicrotask(sender.dispose);
+  }
+
   ScreenAnnotationSender _newSender() {
+    // Read now, since the frame that ends a stroke can be sent after this state is gone.
+    final sync = ref.read(syncControllerProvider.notifier);
     final self = ref
         .read(voiceParticipantsProvider)
         .firstWhere((p) => p.isLocal)
@@ -258,29 +280,28 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
       sharerId: widget.sharerId,
       selfId: self,
       colorKey: armedPen(ref).colorKey,
-      emit: _emit,
+      emit: (frame) => _emit(sync, frame),
     );
   }
 
-  void _emit(api.CanvasScreenAnnotation frame) {
+  void _emit(SyncController sync, api.CanvasScreenAnnotation frame) {
     _feed.applyLocal(frame);
-    ref
-        .read(syncControllerProvider.notifier)
-        .notifyCanvasScreenAnnotation(
-          frame.channelId,
-          frame.targetUserId,
-          frame.kind,
-          annotationId: frame.annotationId,
-          points: frame.points,
-          color: frame.color,
-          text: frame.text,
-          ended: frame.ended,
-        );
+    sync.notifyCanvasScreenAnnotation(
+      frame.channelId,
+      frame.targetUserId,
+      frame.kind,
+      annotationId: frame.annotationId,
+      points: frame.points,
+      color: frame.color,
+      text: frame.text,
+      ended: frame.ended,
+    );
   }
 
   Offset _norm(Offset local) => toNormalised(local, _content());
 
   void _panStart(DragStartDetails d) {
+    _drawing = true;
     final sender = _sender = _newSender();
     if (_active == ScreenAnnotateTool.pen) {
       sender.beginStroke(_norm(d.localPosition));
@@ -302,6 +323,11 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     if (_active == ScreenAnnotateTool.pen) _sender?.endStroke();
     if (_active == ScreenAnnotateTool.ellipse) _sender?.endShape();
     _shapeStart = null;
+    _drawing = false;
+    if (_leftWhileDrawing) {
+      _leftWhileDrawing = false;
+      _release();
+    }
   }
 
   void _submitNote() {
@@ -348,7 +374,10 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
               unawaited(_stamps.drop(items, toNormalised(at, _content()))),
           child: MouseRegion(
             opaque: false,
-            onEnter: (_) => _engageWithTool(),
+            onEnter: (_) {
+              _leftWhileDrawing = false;
+              _engageWithTool();
+            },
             onExit: (_) => _release(),
             child: Listener(
               behavior: HitTestBehavior.translucent,
@@ -405,7 +434,20 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
                       _active != null &&
                       !stamping &&
                       consent != null)
-                    Positioned.fill(child: _catcher()),
+                    Positioned.fill(
+                      child: ScreenAnnotateSurface(
+                        onStart: _panStart,
+                        onUpdate: _panUpdate,
+                        onEnd: _panEnd,
+                        onGone: _endOpenStroke,
+                        // A wheel still zooms while a pen is picked, since this sits above the video.
+                        onSignal: _wheel,
+                        onTapUp: _active == ScreenAnnotateTool.note
+                            ? (d) =>
+                                  setState(() => _pendingNote = d.localPosition)
+                            : null,
+                      ),
+                    ),
                   if (_refusal case final refusal?)
                     ScreenStampRefusal(
                       message: refusal,
@@ -414,7 +456,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
                   if (_pendingNote != null) _noteField(),
                   if (showToolbar)
                     Positioned(
-                      bottom: AppSpacing.s8,
+                      bottom: widget.toolbarBottom,
                       left: 0,
                       right: 0,
                       child: Center(
@@ -440,24 +482,6 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     if (_tool != null) _engage();
   }
 
-  Widget _catcher() => MouseRegion(
-    cursor: SystemMouseCursors.precise,
-    child: Listener(
-      onPointerSignal: _wheel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: _panStart,
-        onPanUpdate: _panUpdate,
-        onPanEnd: (_) => _panEnd(),
-        onPanCancel: _panEnd,
-        onTapUp: _active == ScreenAnnotateTool.note
-            ? (d) => setState(() => _pendingNote = d.localPosition)
-            : null,
-      ),
-    ),
-  );
-
-  // A wheel still zooms while a pen is picked, since the catcher sits above the video.
   void _wheel(PointerSignalEvent event) {
     final zoom = widget.zoom;
     if (zoom == null) return;

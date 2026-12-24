@@ -40,15 +40,20 @@ class SliderDetent {
 }
 
 /// Reports a double tap or double click without joining the gesture arena, so a drag underneath is never delayed.
+/// Both presses must be on the thumb: two quick presses along a track set two values, and are no request for the default.
 class DoubleTapWatch extends StatefulWidget {
   const DoubleTapWatch({
     super.key,
     required this.onDoubleTap,
+    required this.onThumb,
     required this.child,
   });
 
   /// Null switches the watch off.
   final VoidCallback? onDoubleTap;
+
+  /// Whether a press there is on the thumb as it is drawn then.
+  final bool Function(Offset local) onThumb;
   final Widget child;
 
   @override
@@ -60,10 +65,12 @@ class _DoubleTapWatchState extends State<DoubleTapWatch> {
   Offset? _firstTap;
   Offset? _down;
   bool _moved = false;
+  bool _grabbed = false;
 
   void _onDown(PointerDownEvent event) {
     _down = event.position;
     _moved = false;
+    _grabbed = widget.onThumb(event.localPosition);
   }
 
   void _onMove(PointerMoveEvent event) {
@@ -76,9 +83,9 @@ class _DoubleTapWatchState extends State<DoubleTapWatch> {
   void _onUp(PointerUpEvent event) {
     final down = _down;
     _down = null;
-    if (down == null || _moved) return _forget();
+    if (down == null || _moved || !_grabbed) return _forget();
     final first = _firstTap;
-    if (first != null && (down - first).distance <= kDoubleTapSlop) {
+    if (first != null && (down - first).distance <= kTouchSlop) {
       _forget();
       // After the slider's own tap, which is resolved once this event is done.
       scheduleMicrotask(() {

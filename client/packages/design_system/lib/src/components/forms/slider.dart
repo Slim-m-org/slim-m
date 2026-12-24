@@ -19,6 +19,7 @@
 /// tick nearest the thumb picked out in accent.
 library;
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -137,6 +138,7 @@ const double _pointerHeight = 24;
 
 class _AppSliderState extends State<AppSlider> {
   final FocusNode _focusNode = FocusNode();
+  final _watchKey = GlobalKey();
   bool _focused = false;
   bool _dragging = false;
   bool _focusFromPress = false;
@@ -217,6 +219,22 @@ class _AppSliderState extends State<AppSlider> {
 
   double _positionOf(double value) =>
       widget.detent?.positionOf(value, widget.min, widget.max) ?? value;
+
+  /// Whether [local], in the slider's own box, is within a finger's slop of the thumb.
+  bool _onThumb(Offset local) {
+    final box = _watchKey.currentContext?.size;
+    final span = widget.max - widget.min;
+    if (box == null || span <= 0) return false;
+    const ring = focusRingGap + focusRingWidth;
+    final inset =
+        (widget.sideInset ?? (widget.tall ? ring + 14 : AppSlider.trackInset)) -
+            ring;
+    final value = widget.value.clamp(widget.min, widget.max).toDouble();
+    var at = (_positionOf(value) - widget.min) / span;
+    if (Directionality.of(context) == TextDirection.rtl) at = 1 - at;
+    return (local.dx - inset - at * (box.width - inset * 2)).abs() <=
+        kTouchSlop;
+  }
 
   void _returnToDetent() {
     final at = widget.detent!.at;
@@ -426,6 +444,8 @@ class _AppSliderState extends State<AppSlider> {
       sized = SizedBox(height: _pointerHeight, child: slider);
     }
     final watched = DoubleTapWatch(
+      key: _watchKey,
+      onThumb: _onThumb,
       onDoubleTap:
           detent == null || widget.onChanged == null ? null : _returnToDetent,
       child: sized,
