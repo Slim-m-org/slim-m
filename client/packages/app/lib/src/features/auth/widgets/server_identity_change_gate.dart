@@ -27,6 +27,8 @@ class ServerIdentityChangeGate extends ConsumerWidget {
     final changed = ref.watch(serverIdentityChangeProvider).valueOrNull;
     if (changed == null) return child;
     final server = ref.watch(serverUrlProvider);
+    // The last address's answer is still here while the new one is being read.
+    if (!changed.concerns(server)) return child;
     final presented = changed.presented;
     return ServerIdentityChangedStep(
       address: server,

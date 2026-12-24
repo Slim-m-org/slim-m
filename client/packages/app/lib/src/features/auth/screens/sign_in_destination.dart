@@ -22,6 +22,7 @@ class SignInDestination extends StatelessWidget {
     required this.version,
     required this.status,
     this.error,
+    this.errorAction,
   });
 
   final String title;
@@ -33,6 +34,9 @@ class SignInDestination extends StatelessWidget {
 
   /// Why the server cannot be used, when no address field shows it.
   final String? error;
+
+  /// What can be done about [error]; nothing comes between the two.
+  final Widget? errorAction;
 
   @override
   Widget build(BuildContext context) {
@@ -70,17 +74,17 @@ class SignInDestination extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.s16),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: AppText.caption.copyWith(color: tokens.dangerText),
-              ),
+        if (error != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: AppText.caption.copyWith(color: tokens.dangerText),
             ),
           ),
+          ?errorAction,
+          const SizedBox(height: AppSpacing.s16),
+        ],
       ],
     );
   }

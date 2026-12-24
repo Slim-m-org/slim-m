@@ -16,13 +16,13 @@ import '../../support/async_wait.dart';
 import '../../support/fake_sync.dart';
 
 class _CountingChange extends ServerIdentityChange {
-  var accepted = 0;
+  final accepted = <Uri>[];
 
   @override
   Future<IdentityMismatch?> build() async => null;
 
   @override
-  void useAnyway() => accepted++;
+  void useAnyway(Uri shown) => accepted.add(shown);
 }
 
 class _CountingSync extends NoopSyncController {
@@ -38,11 +38,14 @@ void main() {
   testWidgets('it shows only for a foreign answer and looks again when asked', (
     tester,
   ) async {
+    final shown = Uri.parse('https://chat.example');
     final container = ProviderContainer(
       overrides: [
         syncControllerProvider.overrideWith(_CountingSync.new),
         serverIdentityChangeProvider.overrideWith(_CountingChange.new),
-        serverUrlProvider.overrideWithValue(Uri.parse('https://chat.example')),
+        serverUrlProvider.overrideWith(
+          (ref) => ref.watch(chosenServerProvider) ?? shown,
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -80,10 +83,16 @@ void main() {
     ]) {
       await tester.tap(find.text('Continue anyway'));
       await pumpFrames(tester, frames: 30);
-      expect(change.accepted, 0);
+      expect(change.accepted, isEmpty);
+      // The Space is switched while the warning is open.
+      if (accepted > 0) {
+        container
+            .read(chosenServerProvider.notifier)
+            .choose(Uri.parse('https://other.example'));
+      }
       await tester.tap(find.text(choice));
       await pumpFrames(tester, frames: 30);
-      expect(change.accepted, accepted);
+      expect(change.accepted, [if (accepted > 0) shown]);
     }
   });
 }

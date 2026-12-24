@@ -10,7 +10,7 @@ commit="${2:?usage: drop-stale-latest-tags.sh <image> <commit>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tags="$(cat)"
 
-if grep -qxE 'main|latest' <<<"$tags" && [ "$(bash "$here/main-latest-allowed.sh" "$image" "$commit")" != "true" ]; then
+if grep -qxE 'main|latest' <<<"$tags" && [[ "$(bash "$here/main-latest-allowed.sh" "$image" "$commit")" != "true" ]]; then
   tags="$(grep -vxE 'main|latest' <<<"$tags" || true)"
 fi
 printf '%s\n' "$tags"

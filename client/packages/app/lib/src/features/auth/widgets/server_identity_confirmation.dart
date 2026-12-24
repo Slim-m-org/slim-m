@@ -85,69 +85,109 @@ Future<ServerIdentityProbe> probeServerIdentity(
     try {
       version = await client.version();
     } catch (error, stack) {
-      final notSlim = error is api.NotASlimServerException;
-      if (!notSlim) {
-        api.reportFailure(
-          api.LogTag.auth,
-          'confirm the server identity',
-          error,
-          stack,
-        );
-      }
-      if (serverBusy(error)) {
-        return (answer: IdentityAnswer.busy, identity: null);
-      }
-      final answered = serverAnswered(error);
-      final pinned = await pinnedIdentityCheck(keyStore)(server);
-      if (requireSlimServer) {
-        if (pinned && answered) {
-          if (!answers.accepted(server)) {
-            answers.seen(server);
-            throw const api.ServerNotAnsweringException(_away);
-          }
-        } else if (pinned || notSlim) {
-          rethrow;
-        }
-      }
-      return (
-        answer: answered && !pinned
-            ? IdentityAnswer.notSlim
-            : IdentityAnswer.unanswered,
-        identity: null,
+      final unread = await _unreadVersion(
+        keyStore,
+        answers,
+        server,
+        error,
+        stack,
+        requireSlimServer: requireSlimServer,
       );
+      if (unread == null) rethrow;
+      return unread;
     }
     final identity = version.identity;
     if (identity == null) {
       return (answer: IdentityAnswer.unproven, identity: null);
     }
-    final held = await _pinnedKey(keyStore, server);
-    var answer = await weighAnswer(
+    return await _proven(
       keyStore,
+      answers,
+      client,
       server,
-      identity.publicKey,
-      await challengeIdentity(client, identity),
-    );
-    // Only the pinned key can wait for its proof: another key is judged now, and a first one is pinned.
-    if (answer == IdentityAnswer.foreign && held != identity.publicKey) {
-      answer = IdentityAnswer.unproven;
-    }
-    final silent =
-        answer == IdentityAnswer.unanswered || answer == IdentityAnswer.foreign;
-    final waved = answer == IdentityAnswer.foreign && answers.accepted(server);
-    if (requireSlimServer && silent && !waved && held != null) {
-      if (answer == IdentityAnswer.foreign) answers.seen(server);
-      throw const api.ServerNotAnsweringException(_away);
-    }
-    if (!silent) answers.gone(server);
-    return (
-      answer: answer == IdentityAnswer.foreign
-          ? IdentityAnswer.unanswered
-          : answer,
-      identity: identity,
+      identity,
+      requireSlimServer: requireSlimServer,
     );
   } finally {
     client.close();
   }
+}
+
+/// What a failed `/version` leaves known; null when the caller should see the failure itself.
+Future<ServerIdentityProbe?> _unreadVersion(
+  KeyStore keyStore,
+  ForeignAnswers answers,
+  Uri server,
+  Object error,
+  StackTrace stack, {
+  required bool requireSlimServer,
+}) async {
+  final notSlim = error is api.NotASlimServerException;
+  if (!notSlim) {
+    api.reportFailure(
+      api.LogTag.auth,
+      'confirm the server identity',
+      error,
+      stack,
+    );
+  }
+  if (serverBusy(error)) {
+    return (answer: IdentityAnswer.busy, identity: null);
+  }
+  final answered = serverAnswered(error);
+  final pinned = await pinnedIdentityCheck(keyStore)(server);
+  if (requireSlimServer) {
+    if (pinned && answered) {
+      if (!answers.accepted(server)) {
+        answers.seen(server);
+        throw const api.ServerNotAnsweringException(_away);
+      }
+    } else if (pinned || notSlim) {
+      return null;
+    }
+  }
+  return (
+    answer: answered && !pinned
+        ? IdentityAnswer.notSlim
+        : IdentityAnswer.unanswered,
+    identity: null,
+  );
+}
+
+/// What the identity challenge says about the key `/version` presented.
+Future<ServerIdentityProbe> _proven(
+  KeyStore keyStore,
+  ForeignAnswers answers,
+  api.SlimmApi client,
+  Uri server,
+  api.ServerIdentity identity, {
+  required bool requireSlimServer,
+}) async {
+  final held = await _pinnedKey(keyStore, server);
+  var answer = await weighAnswer(
+    keyStore,
+    server,
+    identity.publicKey,
+    await challengeIdentity(client, identity),
+  );
+  // Only the pinned key can wait for its proof: another key is judged now, and a first one is pinned.
+  if (answer == IdentityAnswer.foreign && held != identity.publicKey) {
+    answer = IdentityAnswer.unproven;
+  }
+  final silent =
+      answer == IdentityAnswer.unanswered || answer == IdentityAnswer.foreign;
+  final waved = answer == IdentityAnswer.foreign && answers.accepted(server);
+  if (requireSlimServer && silent && !waved && held != null) {
+    if (answer == IdentityAnswer.foreign) answers.seen(server);
+    throw const api.ServerNotAnsweringException(_away);
+  }
+  if (!silent) answers.gone(server);
+  return (
+    answer: answer == IdentityAnswer.foreign
+        ? IdentityAnswer.unanswered
+        : answer,
+    identity: identity,
+  );
 }
 
 /// Probes the chosen address's identity and pins it, trust-on-first-use

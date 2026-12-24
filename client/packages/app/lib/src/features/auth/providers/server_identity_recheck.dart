@@ -20,7 +20,12 @@ import 'server_version_probe.dart';
 
 /// What a pinned server presents instead of its pinned key.
 class IdentityMismatch {
-  const IdentityMismatch(this.presented);
+  const IdentityMismatch(this.presented, {this.about});
+
+  /// The address it was found at; a mismatch says nothing about another one.
+  final Uri? about;
+
+  bool concerns(Uri server) => (about ?? server) == server;
 
   /// The key now presented; null when the server reports no identity at all.
   final api.ServerIdentity? presented;
@@ -74,11 +79,12 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
     if (_server case final server?) _answers.gone(server);
   }
 
-  /// Carries on with this address for the rest of this run, whatever else answers
-  /// there; the pin stays, and another key is still warned about.
-  void useAnyway() {
-    final server = ref.read(serverUrlProvider);
-    _answers.accept(server);
+  /// Carries on with [shown] for the rest of this run, whatever else answers
+  /// there; the pin stays, and another key is still warned about. Does nothing
+  /// once [shown] is no longer the address in use.
+  void useAnyway(Uri shown) {
+    if (shown != ref.read(serverUrlProvider)) return;
+    _answers.accept(shown);
     ref.invalidate(serverVersionReadProvider);
     ref.invalidateSelf();
   }
@@ -129,46 +135,16 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
     });
   }
 
-  IdentityMismatch? get _missing =>
-      _missingAccepted ? null : const IdentityMismatch(null);
-
   @override
   Future<IdentityMismatch?> build() async {
-    var current = true;
-    ref.onDispose(() => current = false);
-    final proven = state.valueOrNull;
-    // A build that was overtaken must not lift or set what the newer one found.
-    IdentityMismatch? verdict(IdentityMismatch? mismatch) {
-      if (current) _confirmed();
-      return mismatch;
-    }
-
-    IdentityMismatch? unanswered(String pinned) {
-      if (current) _foreignLast = false;
-      // An accepted missing identity is no longer a warning to carry over.
-      if (_missingAccepted && proven?.presented == null) return null;
-      return proven?.presented?.publicKey == pinned ? null : proven;
-    }
-
-    IdentityMismatch? answeredFor(Uri server, String pinned) {
-      final kept = unanswered(pinned);
-      if (!current) return kept;
-      if (!_answers.accepted(server)) {
-        _foreign(server);
-      } else if (kept == null) {
-        _confirmed();
-      }
-      return kept;
-    }
-
     final server = ref.watch(serverUrlProvider);
-    // Nothing decided about one address carries to another.
-    if (_server != server) {
-      _server = server;
-      _missingAccepted = false;
-      _unconfirmed = false;
-      _foreignLast = false;
-    }
+    final last = state.valueOrNull;
+    final pass = _Pass(server, last?.about == server ? last : null);
+    ref.onDispose(() => pass.current = false);
+    _moveTo(server);
+    final missing = _missingAccepted
+        ? null
+        : IdentityMismatch(null, about: server);
     if (!ref.watch(sessionProvider).isSignedIn) {
       _unconfirmed = false;
       return null;
@@ -176,18 +152,20 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
 
     final keyStore = ref.watch(keyStoreProvider);
     final pinned = await keyStore.read(identityHandleFor(server));
-    if (pinned == null) return verdict(null);
+    if (pinned == null) return _verdict(pass, null);
 
     _recheckOnReconnect(server);
     final read = await ref.watch(serverVersionReadProvider.future);
     final version = read.version;
     if (version == null) {
-      return read.answered ? answeredFor(server, pinned) : unanswered(pinned);
+      return read.answered
+          ? _answeredFor(pass, pinned)
+          : _unanswered(pass, pinned);
     }
     final identity = version.identity;
-    if (identity == null) return verdict(_missing);
+    if (identity == null) return _verdict(pass, missing);
     if (identity.publicKey != pinned) {
-      return verdict(IdentityMismatch(identity));
+      return _verdict(pass, IdentityMismatch(identity, about: server));
     }
 
     final answer = await weighAnswer(
@@ -196,13 +174,56 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
       pinned,
       await challengeIdentity(ref.read(apiProvider), identity),
     );
-    if (answer == IdentityAnswer.foreign) return answeredFor(server, pinned);
+    if (answer == IdentityAnswer.foreign) return _answeredFor(pass, pinned);
     if (answer == IdentityAnswer.unanswered || answer == IdentityAnswer.busy) {
-      return unanswered(pinned);
+      return _unanswered(pass, pinned);
     }
     final reading = (answer: answer, identity: identity);
     return await holdsPinnedKey(keyStore, server, pinned, reading)
-        ? verdict(null)
-        : verdict(_missing);
+        ? _verdict(pass, null)
+        : _verdict(pass, missing);
   }
+
+  /// Nothing decided about one address carries to another.
+  void _moveTo(Uri server) {
+    if (_server == server) return;
+    _server = server;
+    _missingAccepted = false;
+    _unconfirmed = false;
+    _foreignLast = false;
+  }
+
+  IdentityMismatch? _verdict(_Pass pass, IdentityMismatch? mismatch) {
+    if (pass.current) _confirmed();
+    return mismatch;
+  }
+
+  IdentityMismatch? _unanswered(_Pass pass, String pinned) {
+    if (pass.current) _foreignLast = false;
+    final proven = pass.proven;
+    // An accepted missing identity is no longer a warning to carry over.
+    if (_missingAccepted && proven?.presented == null) return null;
+    return proven?.presented?.publicKey == pinned ? null : proven;
+  }
+
+  IdentityMismatch? _answeredFor(_Pass pass, String pinned) {
+    final kept = _unanswered(pass, pinned);
+    if (!pass.current) return kept;
+    if (!_answers.accepted(pass.server)) {
+      _foreign(pass.server);
+    } else if (kept == null) {
+      _confirmed();
+    }
+    return kept;
+  }
+}
+
+/// One run of the check: what it started from, and whether a newer run has
+/// overtaken it, in which case it must not lift or set what that one found.
+class _Pass {
+  _Pass(this.server, this.proven);
+
+  final Uri server;
+  final IdentityMismatch? proven;
+  bool current = true;
 }

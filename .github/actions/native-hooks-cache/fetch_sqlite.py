@@ -47,9 +47,10 @@ class DownloadUnavailable(DownloadFailed):
 
 
 def asset_name(target: str) -> str:
-    return f"sqlite3mc.{target}.dll" if target.endswith(".windows") else (
-        f"libsqlite3mc.{target}.{'so' if target.endswith(('.linux', '.android')) else 'dylib'}"
-    )
+    if target.endswith(".windows"):
+        return f"sqlite3mc.{target}.dll"
+    extension = "so" if target.endswith((".linux", ".android")) else "dylib"
+    return f"libsqlite3mc.{target}.{extension}"
 
 
 def library_name(asset: str) -> str:

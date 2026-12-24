@@ -1,78 +1,5 @@
 /* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
-/* The homepage from 1024px up: two columns, and the mark on the board. */
-
-.pitch h1,
-.pitch .lead,
-.actions,
-.systems {
-  max-width: 35rem;
-}
-
-.pitch {
-  min-height: calc(var(--cell) * 7);
-}
-
-/* One lattice step is three cells here; the mark's own ratios give every other size. */
-.mark {
-  --step: calc(var(--cell) * 3);
-  --unit: calc(var(--step) / 12);
-
-  position: absolute;
-  top: calc(var(--cell) * 2);
-  left: calc(50% + var(--cell) * 3);
-  display: block;
-}
-
-.person,
-.thing {
-  position: absolute;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.person {
-  display: grid;
-  place-items: center;
-  width: calc(var(--unit) * 6.4);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  font-size: calc(var(--unit) * 2.4);
-  font-weight: 600;
-  translate: -50% -50%;
-}
-
-.person:nth-child(2) { left: var(--step); }
-.person:nth-child(3) { top: var(--step); }
-
-.thing {
-  top: calc(var(--unit) * 6);
-  left: calc(var(--unit) * 6);
-  width: calc(var(--unit) * 11);
-  aspect-ratio: 1;
-  border-radius: calc(var(--unit) * 3.5);
-}
-
-.thing svg {
-  display: block;
-  width: 100%;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 12;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.thing path:nth-child(2) { --n: 1; }
-.thing path:nth-child(3) { --n: 2; }
-.thing path:nth-child(4) { --n: 3; }
-.thing path:nth-child(5) { --n: 4; }
-
-/* The mark is drawn with backgrounds, which forced colours take away. */
-@media (forced-colors: active) {
-  .mark {
-    display: none;
-  }
-}
+/* The homepage from 1024px up: two columns. */
 
 .split {
   display: grid;
@@ -81,6 +8,9 @@
 }
 
 .parts,
+.closer,
+.calls,
+.mods,
 .getting,
 .host {
   padding-block: 5rem;
@@ -92,6 +22,23 @@
 }
 
 .parts .shot {
+  margin: 0;
+}
+
+.calls .split > div p:first-child {
+  margin-top: 0;
+}
+
+.shot.wide {
+  margin-top: 3rem;
+}
+
+.mods .split {
+  grid-template-columns: 5fr 7fr;
+}
+
+.pair {
+  align-self: start;
   margin: 0;
 }
 
@@ -109,7 +56,6 @@
 }
 
 .host .commands {
-  align-self: start;
   font-size: 0.875rem;
 }
 
@@ -117,18 +63,52 @@
   padding-block: 5rem 6rem;
 }
 
-@media (min-width: 80rem) {
-  .mark {
-    --step: calc(var(--cell) * 4);
-
-    top: calc(var(--cell) * 2);
-    left: calc(50% + var(--cell) * 3);
+/* The words beside the picture. */
+@media (min-width: 72rem) {
+  .hero > .wrap {
+    display: grid;
+    grid-template-columns: 28rem 1fr;
+    gap: 3rem;
+    align-items: center;
+    padding-top: 3.5rem;
   }
 
   .pitch {
-    min-height: calc(var(--cell) * 8);
+    padding: 0 0 3.5rem;
   }
 
+  .pitch h1 {
+    font-size: 3.125rem;
+  }
+
+  .pitch .lead {
+    font-size: 1.125rem;
+  }
+
+  .pitch .btn {
+    padding-inline: 0.8125rem;
+  }
+
+  .shot.main {
+    --seen: calc(100vw - max(var(--gutter), 50vw - 36rem) - 31rem);
+
+    width: calc(var(--seen) / var(--cut));
+  }
+}
+
+@media (min-width: 90rem) {
+  .shot.main {
+    --cut: 0.7507;
+  }
+}
+
+@media (min-width: 110rem) {
+  .shot.main {
+    width: calc(var(--seen) - 2rem);
+  }
+}
+
+@media (min-width: 80rem) {
   .host .split {
     gap: 0 4rem;
   }
@@ -136,28 +116,4 @@
   .host .commands {
     font-size: 0.9375rem;
   }
-}
-
-/* The one moment of motion: the fourth dot leaves the lattice, and somebody draws on it. */
-@media (prefers-reduced-motion: no-preference) {
-  .thing {
-    animation: leave 700ms 350ms cubic-bezier(0.2, 0, 0, 1) backwards;
-  }
-
-  .thing path {
-    stroke-dasharray: 1;
-    animation: draw 450ms calc(950ms + var(--n, 0) * 220ms) linear backwards;
-  }
-}
-
-@keyframes leave {
-  from {
-    border-radius: 50%;
-    scale: 0.582;
-    translate: 4.5% 4.5%;
-  }
-}
-
-@keyframes draw {
-  from { stroke-dashoffset: 1; }
 }

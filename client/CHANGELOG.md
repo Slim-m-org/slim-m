@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.159.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.159.0...client-v0.159.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **client:** clearer sign-in screen when a space cannot be reached ([#2680](https://github.com/Slim-m-org/slim-m/issues/2680)) ([f7cbba3](https://github.com/Slim-m-org/slim-m/commit/f7cbba35b345d306cc23056130ad195a6eea2290))
+* quieter restarts, permission changes judged when they are saved, and follow-ups ([#2678](https://github.com/Slim-m-org/slim-m/issues/2678)) ([9310dfb](https://github.com/Slim-m-org/slim-m/commit/9310dfb2f9aa2f174ab8314bcacd978425db9372))
+
 ## [0.159.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.158.1...client-v0.159.0) (2026-12-23)
 
 

@@ -105,7 +105,8 @@
   --off: 9rem;
 
   position: relative;
-  padding-bottom: 3rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
 }
 
 .hero::before {
@@ -121,7 +122,7 @@
 }
 
 .pitch {
-  padding-block: 2.5rem 2.5rem;
+  padding-block: 2.5rem;
 }
 
 .pitch h1 {
@@ -227,11 +228,6 @@
   display: none;
 }
 
-/* The mark, built from three people and the thing they put on the board. */
-.mark {
-  display: none;
-}
-
 .shot img {
   display: block;
   width: 100%;
@@ -242,9 +238,25 @@
   box-shadow: var(--shadow);
 }
 
+/* The first picture leaves the page to the right and at the bottom. `--cut` is the share of its width that is seen,
+   and each value falls into a gap between two columns of the board. */
 .shot.main {
-  max-width: 26rem;
-  margin: 0 auto;
+  --seen: calc(100vw - var(--gutter));
+  --cut: 0.885;
+
+  width: calc(var(--seen) / var(--cut));
+  aspect-ratio: 390 / 463;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  box-shadow: var(--shadow);
+}
+
+.shot.main img {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* Sections */
@@ -267,6 +279,9 @@ section p {
 }
 
 .parts,
+.closer,
+.calls,
+.mods,
 .getting,
 .host {
   padding-block: 3rem;
@@ -303,6 +318,8 @@ section p {
   margin: 2rem auto 0;
 }
 
+.calls,
+.mods,
 .getting,
 .host {
   border-top: 1px solid var(--line);
@@ -351,6 +368,10 @@ section p {
 
 .commands .say {
   color: var(--soft);
+}
+
+.host h3 {
+  margin-top: 2rem;
 }
 
 /* Notes, in the colours the canvas offers. */
@@ -407,13 +428,17 @@ footer li a {
   min-height: 44px;
 }
 
+@media (min-width: 34rem) {
+  .shot.main {
+    --cut: 0.668;
+
+    aspect-ratio: 1440 / 786;
+  }
+}
+
 @media (min-width: 40rem) {
   :root {
     --gutter: 1.5rem;
-  }
-
-  .shot.main {
-    max-width: none;
   }
 
   .btn {
@@ -425,7 +450,7 @@ footer li a {
   }
 
   .pitch {
-    padding-block: 4rem 3.5rem;
+    padding-block: 3.5rem 3rem;
   }
 
   .top nav {
@@ -447,4 +472,11 @@ footer li a {
   .note:nth-child(2) { grid-column: 8 / 13; margin-top: 2rem; }
   .note:nth-child(3) { grid-column: 2 / 7; }
   .note:nth-child(4) { grid-column: 7 / 12; margin-top: 1.5rem; }
+}
+
+/* Here the whole width of the board fits. */
+@media (min-width: 52rem) {
+  .shot.main {
+    width: 100%;
+  }
 }
