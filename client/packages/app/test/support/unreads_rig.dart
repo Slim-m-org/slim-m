@@ -146,7 +146,11 @@ class UnreadsRig {
   }
 
   /// The screen pushed as its route, so a stray tap can reach the real barrier.
-  Future<GoRouter> openRouted(WidgetTester tester, Size window) async {
+  Future<GoRouter> openRouted(
+    WidgetTester tester,
+    Size window, {
+    bool? touch,
+  }) async {
     tester.view.physicalSize = window;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -185,6 +189,10 @@ class UnreadsRig {
         child: MaterialApp.router(
           theme: buildTheme(Brightness.light, AppTokens.light),
           routerConfig: router,
+          builder: touch == null
+              ? null
+              : (context, child) =>
+                    AppTouchTargets(enabled: touch, child: child!),
         ),
       ),
     );

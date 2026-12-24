@@ -307,6 +307,7 @@ class VoiceScreenShare {
         room.localParticipant,
         enabled: enabled,
         options: options,
+        surface: watch.surfaceOf(sourceId),
         includeAudio: audio,
         quality: quality,
         maxHeight: maxHeight,

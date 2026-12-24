@@ -129,4 +129,42 @@ void main() {
     expect(commits, [105, changes.last],
         reason: 'no stray commit on a later key-up');
   });
+
+  for (final step in const [5.0, null]) {
+    testWidgets('a slider with key step $step names itself, not its card', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: Semantics(
+              container: true,
+              label: 'Card',
+              child: Column(
+                children: [
+                  const Text('Extra'),
+                  AppSlider(
+                    semanticLabel: 'Volume',
+                    value: 100,
+                    max: 200,
+                    keyStep: step,
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSemantics(find.text('Extra')).label,
+        'Card\nExtra',
+      );
+      expect(find.semantics.byLabel('Volume'), findsOne);
+      handle.dispose();
+    });
+  }
 }

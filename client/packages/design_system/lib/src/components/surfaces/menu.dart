@@ -81,6 +81,10 @@ class AppMenu extends StatelessWidget {
         ? room
         : (room == null ? maxHeight : (room < maxHeight! ? room : maxHeight));
 
+    return AppDensityAtOpen(child: _card(tokens, cap));
+  }
+
+  Widget _card(AppTokens tokens, double? cap) {
     return Semantics(
       container: true,
       child: Container(
@@ -144,16 +148,18 @@ class AppSheetMenu extends StatelessWidget {
     if (MediaQuery.sizeOf(context).width >= kCompactWidth) {
       return AppMenu(width: width, children: children);
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s8,
-        0,
-        AppSpacing.s8,
-        AppSpacing.s8,
-      ),
-      child: AppMenuCascade(
-        swap: true,
-        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    return AppDensityAtOpen(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s8,
+          0,
+          AppSpacing.s8,
+          AppSpacing.s8,
+        ),
+        child: AppMenuCascade(
+          swap: true,
+          child: Column(mainAxisSize: MainAxisSize.min, children: children),
+        ),
       ),
     );
   }

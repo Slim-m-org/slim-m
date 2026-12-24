@@ -45,6 +45,7 @@ Widget voiceVideoView({
     health: health,
     tileKey: tileKey,
     sharerName: screenShare ? name : null,
+    noun: who?.shareSurface.noun ?? ShareSurface.screen.noun,
     sharerIdentity: identity,
     child: view,
   );
@@ -69,7 +70,11 @@ class VideoHealthOverlay extends StatelessWidget {
     required this.child,
     this.sharerName,
     this.sharerIdentity,
+    this.noun = 'screen',
   });
+
+  /// What the share captures, for the stalled card's words.
+  final String noun;
 
   /// Set for a screen share: a stalled one then gets a card over its dimmed last frame.
   final String? sharerName;
@@ -116,8 +121,8 @@ class VideoHealthOverlay extends StatelessWidget {
       icon: stalled ? AppIcons.screenShare : AppIcons.screenShareStop,
       title: stalled ? 'Reconnecting screen share' : 'Not being captured',
       subtitle: stalled
-          ? "Waiting for frames from $name's screen"
-          : "$name's screen is not producing frames",
+          ? "Waiting for frames from $name's $noun"
+          : "$name's $noun is not producing frames",
       identity: sharerIdentity ?? '',
       name: name,
       dimsVideoBehind: true,

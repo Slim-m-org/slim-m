@@ -99,7 +99,7 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final touch = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final touch = AppTouchTargets.of(context);
     final targets = ref.watch(forwardTargetsProvider(widget.query));
     return CallbackShortcuts(
       bindings: {

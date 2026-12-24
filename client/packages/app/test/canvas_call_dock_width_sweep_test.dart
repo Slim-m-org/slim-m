@@ -47,6 +47,7 @@ Future<int> _pumpAt(
   CanvasTool tool, {
   bool mustFit = true,
   bool stamps = false,
+  bool? touch,
 }) async {
   tester.view.physicalSize = const Size(1280, 900);
   tester.view.devicePixelRatio = 1;
@@ -56,6 +57,7 @@ Future<int> _pumpAt(
     withCall: true,
     canvas: buildCanvasDockData(canUndo: true, tool: tool),
     width: pane,
+    touch: touch,
     overrides: [canvasStampsSupportedProvider.overrideWithValue(stamps)],
   );
   await tester.pumpAndSettle();
@@ -118,6 +120,23 @@ void main() {
     }
     await _flushDisposals(tester);
   });
+
+  for (final stamps in [false, true]) {
+    testWidgets('a finger\'s wide dock never overlaps, stamps $stamps', (
+      tester,
+    ) async {
+      for (var pane = 1300.0; pane >= 370; pane -= 7) {
+        await _pumpAt(
+          tester,
+          pane,
+          CanvasTool.pen,
+          stamps: stamps,
+          touch: true,
+        );
+      }
+      await _flushDisposals(tester);
+    });
+  }
 
   testWidgets('the 795dp pane a 1280 window gets is one row', (tester) async {
     expect(await _pumpAt(tester, 795, CanvasTool.pen), 1);

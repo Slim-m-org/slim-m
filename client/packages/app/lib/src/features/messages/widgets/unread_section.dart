@@ -119,6 +119,7 @@ class _Header extends StatelessWidget {
     final channel = entry.channel;
     final label = channelDisplayLabel(channel) ?? '';
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final touch = AppTouchTargets.of(context);
     final isDm = channel.kind == dmChannelKind && !channel.isPersonalSpace;
     final showGlyph = isDm || entry.mentioned || !label.startsWith('#');
     final count = entry.unread > 99 ? '99+' : '${entry.unread}';
@@ -148,7 +149,7 @@ class _Header extends StatelessWidget {
                   context.go(Routes.channel(channel.id, openChat: true)),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: compact ? AppSizes.rowTouch : 0,
+                  minHeight: touch ? AppSizes.rowTouch : 0,
                 ),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,

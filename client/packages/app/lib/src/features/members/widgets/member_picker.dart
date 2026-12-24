@@ -137,7 +137,7 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
     final members = ref.watch(_people);
     final people = members.valueOrNull ?? _answered;
     _answered = people;
-    final touch = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final touch = AppTouchTargets.of(context);
     return SafeArea(
       child: CallbackShortcuts(
         bindings: {

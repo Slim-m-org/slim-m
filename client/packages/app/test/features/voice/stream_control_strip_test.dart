@@ -156,6 +156,18 @@ void main() {
     expect(_expand, findsNothing);
   });
 
+  testWidgets('the volume slider does not give the stage its name', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester);
+    await _hover(tester);
+
+    expect(find.semantics.byLabel('Stream volume'), findsOne);
+    expect(find.semantics.byLabel(RegExp('Stream volume\\n')), findsNothing);
+    handle.dispose();
+  });
+
   testWidgets('keyboard focus on the stage brings the strip up', (
     tester,
   ) async {

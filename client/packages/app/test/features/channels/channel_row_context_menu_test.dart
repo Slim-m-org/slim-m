@@ -478,4 +478,47 @@ void main() {
       expect(find.text('Notifications'), findsOneWidget);
     },
   );
+
+  testWidgets('rows behind an open menu keep their size until it closes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      AppPointerInput(
+        initial: AppPointerKind.touch,
+        child: _reorderableHarness(canManage: true),
+      ),
+    );
+    await tester.pump();
+    double row() => tester
+        .getSize(
+          find.byWidgetPredicate((w) => w is AppListRow && w.label == 'design'),
+        )
+        .height;
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('design')),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Notifications').hitTestable(), findsOneWidget);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Notifications')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Notifications').hitTestable(), findsOneWidget);
+    expect(row(), AppSizes.rowTouch);
+
+    await mouse.moveTo(const Offset(700, 500));
+    await mouse.down(const Offset(700, 500));
+    await mouse.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(find.text('Notifications'), findsNothing);
+    expect(row(), AppSizes.rowPointer);
+  });
 }

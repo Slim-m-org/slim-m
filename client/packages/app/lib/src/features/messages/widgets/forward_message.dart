@@ -137,7 +137,7 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet>
 
   @override
   Widget build(BuildContext context) {
-    final touch = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final touch = AppTouchTargets.of(context);
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
