@@ -11,7 +11,7 @@ use sqlx::{Sqlite, SqliteConnection, Transaction};
 use uuid::Uuid;
 
 use super::blocks::{LeftOut, discord_ids_of, numbers_out};
-use super::mentions::{Who, Words, without};
+use super::mentions::{Who, Words, is_mentioned, without};
 use super::pages::PlacedMessage;
 use super::parts::insert_cards;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -44,13 +44,17 @@ struct Changed {
     content: bool,
     cards: bool,
     forwarded: bool,
+    /// They are mentioned in a text that is not what was made of it, so where is not known.
+    is_lost: bool,
 }
 
 impl Texts {
     fn take_out(&mut self, kept: &Map<String, Value>, who: &Who<'_>) -> Changed {
-        let change = |sent: &Value, shown: &mut String| -> bool {
-            let sent = sent.as_str();
-            let new = sent.and_then(|sent| without(sent, shown, who, Words::Message));
+        let mut is_lost = false;
+        let mut change = |sent: &Value, shown: &mut String| -> bool {
+            let sent = sent.as_str().unwrap_or("");
+            let new = without(sent, shown, who, Words::Message);
+            is_lost |= new.is_none() && !shown.is_empty() && is_mentioned(sent, who);
             new.map(|new| *shown = new).is_some()
         };
         let of = |key: &str| kept.get(key).unwrap_or(&Value::Null);
@@ -70,6 +74,7 @@ impl Texts {
         if let Some(text) = &mut self.forwarded {
             changed.forwarded = change(of(FORWARDED_TEXT), text);
         }
+        changed.is_lost = is_lost;
         changed
     }
 }
@@ -143,12 +148,18 @@ impl Store {
         let Some(last) = found.last().copied() else {
             return Ok(None);
         };
-        let mut edited = Vec::new();
+        let (mut edited, mut lost) = (Vec::new(), 0);
         let mut tx = self.begin_write().await?;
         for id in found {
-            forget_in_message(&mut tx, id, erased, &mut edited).await?;
+            lost += u32::from(forget_in_message(&mut tx, id, erased, &mut edited).await?);
         }
         tx.commit().await?;
+        if lost > 0 {
+            tracing::warn!(
+                messages = lost,
+                "somebody was removed whose name may still stand in copied messages: their text is not what was made of Discord's"
+            );
+        }
         Ok(Some((last, edited)))
     }
 
@@ -213,12 +224,13 @@ impl Store {
     }
 }
 
+/// True when they are mentioned in it and it cannot be told where.
 async fn forget_in_message(
     tx: &mut Transaction<'_, Sqlite>,
     id: MessageId,
     erased: &Erased,
     edited: &mut Vec<DetachedForward>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     let row: Option<(ChannelId, String, String, bool)> = sqlx::query_as(
         "SELECT m.channel_id, m.content, e.body,
                 EXISTS (SELECT 1 FROM message_edits WHERE message_id = m.id)
@@ -228,8 +240,15 @@ async fn forget_in_message(
     .fetch_optional(&mut **tx)
     .await?;
     let Some((channel, content, body, is_edited_here)) = row else {
-        return Ok(());
+        return Ok(false);
     };
+    let forward: Option<Origin> = sqlx::query_as(
+        "SELECT origin_message_id, origin_channel_id, origin_created_at, origin_content
+           FROM message_forwards WHERE message_id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
     let is_them = |id| erased.ids.contains(&id);
     let who = Who {
         is: &is_them,
@@ -243,12 +262,7 @@ async fn forget_in_message(
             content.clone()
         },
         cards: cards_of(tx, id).await?,
-        forwarded: sqlx::query_scalar(
-            "SELECT origin_content FROM message_forwards WHERE message_id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?,
+        forwarded: forward.as_ref().map(|origin| origin.3.clone()),
     };
     let changed = texts.take_out(&serde_json::from_str(&body)?, &who);
     sqlx::query("UPDATE imported_message_extras SET body = ? WHERE message_id = ?")
@@ -299,8 +313,23 @@ async fn forget_in_message(
         };
         insert_cards(tx, &[&cards]).await?;
     }
-    if let Some(text) = texts.forwarded.filter(|_| changed.forwarded) {
-        edited.push(change_forward(tx, (id, channel), &text, now).await?);
+    let forwarded = texts.forwarded.filter(|_| changed.forwarded);
+    if let (Some(text), Some(origin)) = (forwarded, forward) {
+        // Itself, and what somebody passed on here. Originals that are not here share one id.
+        let copies: Vec<(MessageId, ChannelId)> = sqlx::query_as(
+            "SELECT f.message_id, m.channel_id FROM message_forwards f JOIN messages m ON m.id = f.message_id
+              WHERE f.origin_message_id = ? AND f.origin_channel_id = ? AND f.origin_created_at = ?
+                AND f.origin_content = ? AND m.deleted_at IS NULL",
+        )
+        .bind(origin.0)
+        .bind(origin.1)
+        .bind(origin.2)
+        .bind(origin.3)
+        .fetch_all(&mut **tx)
+        .await?;
+        for (copy, at) in copies {
+            edited.push(change_forward(tx, (copy, at), &text, now).await?);
+        }
     } else if changed.content || changed.cards {
         edited.push(DetachedForward {
             channel_id: channel,
@@ -308,8 +337,11 @@ async fn forget_in_message(
             op_seq: insert_message_op(tx, channel, id, "edit", None, now).await?,
         });
     }
-    Ok(())
+    Ok(changed.is_lost)
 }
+
+/// What a forward came from: message, channel, time and text.
+type Origin = (MessageId, ChannelId, i64, String);
 
 async fn change_forward(
     tx: &mut Transaction<'_, Sqlite>,

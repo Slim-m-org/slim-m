@@ -7,7 +7,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Check, Options};
 use slimm_server::http::link_preview::LinkPreviews;
-use slimm_server::ids::MessageId;
+use slimm_server::ids::{MessageId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::NewMessage;
 use uuid::Uuid;
@@ -150,4 +150,98 @@ async fn a_forward_outlives_an_original_that_was_gone_before_it_came() {
         .await
         .unwrap();
     assert!(!before && !after, "Discord still shows it");
+}
+
+/// The Space's last channel stays and is only emptied, so each of its messages leaves a blank row.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removed_forward_keeps_neither_words_nor_a_name() {
+    let spec = Spec {
+        messages: 600,
+        people: 20,
+        ..Spec::default()
+    };
+    let side = Side::new("import-forward-removed", spec).await;
+    side.with_keeper().await;
+    let world = side.fake.world();
+    let last = world.channels.iter().find(|c| c.name == "archive-2019");
+    let last = last.unwrap().id;
+    let original = side.fake.say(last, 3, "first");
+    side.fake
+        .forward((last, 4), (last, original), "words of person 3");
+    side.copy(Options::default()).await;
+    let named = "SELECT COUNT(*) FROM message_forwards WHERE origin_content = 'words of person 3'
+                    AND origin_author_id IS NOT NULL";
+    assert_eq!(side.count(named).await, 1);
+
+    let name = side.status().await.guild.unwrap().1;
+    let imports = side.imports();
+    imports
+        .remove(&side.state, side.admin, &name)
+        .await
+        .unwrap();
+    super::removal::removed(&side).await;
+    let rows = "SELECT COUNT(*) FROM message_forwards";
+    assert!(side.count(rows).await > 0, "no blank row to look at");
+    for sql in [
+        "SELECT COUNT(*) FROM message_forwards WHERE origin_content <> '' OR origin_author_id IS NOT NULL",
+        "SELECT COUNT(*) FROM messages WHERE content <> '' OR author_id IS NOT NULL OR deleted_at IS NULL",
+        "SELECT COUNT(*) FROM discord_forward_origins",
+        "SELECT COUNT(*) FROM imported_message_extras",
+        "SELECT COUNT(*) FROM webhook_message_usernames",
+        "SELECT COUNT(*) FROM webhook_message_pictures",
+        "SELECT COUNT(*) FROM message_extra_text",
+    ] {
+        assert_eq!(side.count(sql).await, 0, "{sql}");
+    }
+}
+
+/// Its original was edited here since, so only the copied forward says who is mentioned in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forward_passed_on_here_loses_the_name_of_an_erased_person_too() {
+    let spec = Spec {
+        messages: 600,
+        people: 20,
+        ..Spec::default()
+    };
+    let side = Side::new("import-forward-passed-on", spec).await;
+    side.with_keeper().await;
+    let world = side.fake.world();
+    let (from, to) = (world.channels[7].id, world.channels[6].id);
+    let person = world.people.id(3);
+    let said = format!("so <@{person}>");
+    let original = side.fake.say(from, 4, &said);
+    let forward = side.fake.forward((to, 4), (from, original), &said);
+    side.copy(Options::default()).await;
+
+    let store = &side.state.store;
+    let token = store.open_session(side.admin, "cli").await.unwrap();
+    let copied = side.id(Kind::Message, forward).await;
+    let channel = side.id(Kind::Channel, to).await;
+    let body =
+        serde_json::json!({ "id": Uuid::now_v7(), "content": "", "forwarded_from_id": copied });
+    let path = format!("/channels/{channel}/messages");
+    let (status, sent) = ask(&side, &token.access_token, ("POST", &path), body).await;
+    assert!(status.is_success(), "{status} {sent}");
+    let first = MessageId(side.id(Kind::Message, original).await);
+    let edited = store.edit_message(first, "something else", side.admin);
+    edited.await.unwrap();
+    // One of the same original from another time was not passed on from this one.
+    let other = "INSERT INTO message_forwards
+                 SELECT m.id, f.origin_message_id, f.origin_channel_id, NULL, 5, f.origin_content, NULL
+                   FROM messages m, message_forwards f WHERE f.message_id = ? AND m.deleted_at IS NULL
+                    AND m.id NOT IN (SELECT message_id FROM message_forwards) LIMIT 1";
+    let other = sqlx::query(other).bind(copied);
+    other.execute(&side.pool).await.unwrap();
+    let named = "SELECT COUNT(*) FROM message_forwards WHERE origin_content = 'so \\@Person 3'";
+    assert_eq!(side.count(named).await, 3);
+
+    let who = UserId(side.id(Kind::User, person).await);
+    super::erase::erased(&side, who).await;
+    assert_eq!(side.count(named).await, 1, "only the one nobody passed on");
+    let changed =
+        "SELECT COUNT(*) FROM message_forwards WHERE origin_content = 'so \\@Deleted user'";
+    assert_eq!(side.count(changed).await, 2);
+    let told = "SELECT COUNT(DISTINCT o.message_id) FROM message_ops o JOIN message_forwards f USING (message_id)
+                 WHERE o.kind = 'edit' AND f.origin_content = 'so \\@Deleted user'";
+    assert_eq!(side.count(told).await, 2);
 }

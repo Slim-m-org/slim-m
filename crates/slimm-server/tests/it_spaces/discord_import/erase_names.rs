@@ -82,6 +82,8 @@ async fn mentions_lose_the_name_and_typed_names_keep_it() {
     changed.execute(&side.pool).await.unwrap();
     assert_eq!(is_found(&side, plain).await, 1);
 
+    let owned = sqlx::query("UPDATE discord_imports SET owner_id = ?").bind(id as i64);
+    owned.execute(&side.pool).await.unwrap();
     let who = UserId(side.id(Kind::User, id).await);
     let ops = "SELECT COUNT(*) FROM message_ops WHERE kind = 'edit'";
     let before = side.count(ops).await;
@@ -105,6 +107,8 @@ async fn mentions_lose_the_name_and_typed_names_keep_it() {
     assert_eq!(is_found(&side, plain).await, 0);
     assert_eq!(is_found(&side, forward).await, 0);
     assert_eq!(is_found(&side, card).await, 2);
+    let owner = "SELECT COUNT(*) FROM discord_imports WHERE owner_id IS NOT NULL";
+    assert_eq!(side.count(owner).await, 0);
     // Whoever has it in memory hears of every change.
     assert!(side.count(ops).await >= before + 4);
 

@@ -185,6 +185,32 @@ impl Store {
             .collect())
     }
 
+    /// A copy that is over needs to know no more who allowed it, when they asked to be left out.
+    pub(crate) async fn forget_blocked_owners(&self) -> anyhow::Result<()> {
+        let blocked = self.blocked_people().await?;
+        if blocked.is_empty() {
+            return Ok(());
+        }
+        let key = self.discord_key().await?;
+        let owners: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT owner_id FROM discord_imports WHERE owner_id IS NOT NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for owner in owners {
+            if blocked.contains(&person_tag(&key, from_column(owner))) {
+                sqlx::query(
+                    "UPDATE discord_imports SET owner_id = NULL
+                      WHERE owner_id = ? AND state IN ('done', 'failed', 'cancelled')",
+                )
+                .bind(owner)
+                .execute(&self.pool)
+                .await?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn some_messages_of(
         &self,
         user: UserId,
@@ -197,7 +223,7 @@ impl Store {
         .await?)
     }
 
-    /// A deleted message keeps its text for moderators; one that was erased does not.
+    /// Whatever a message deleted before still says.
     pub(crate) async fn empty_deleted_messages_of(&self, user: UserId) -> anyhow::Result<()> {
         loop {
             let mut tx = self.begin_write().await?;

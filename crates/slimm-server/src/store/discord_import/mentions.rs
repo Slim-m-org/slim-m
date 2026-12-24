@@ -80,6 +80,12 @@ pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> O
     (out != shown).then_some(out)
 }
 
+pub(super) fn is_mentioned(sent: &str, who: &Who<'_>) -> bool {
+    scan_discord(sent)
+        .iter()
+        .any(|(_, token)| matches!(token, DiscordToken::User(id) if (who.is)(*id)))
+}
+
 impl Words {
     fn sign(self) -> &'static str {
         match self {

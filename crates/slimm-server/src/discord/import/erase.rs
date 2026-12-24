@@ -123,5 +123,5 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             }
         }
     }
-    Ok(())
+    store.forget_blocked_owners().await
 }

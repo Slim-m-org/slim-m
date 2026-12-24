@@ -204,10 +204,14 @@ Those fields are not kept, here or with the server.
 
 Their messages go, with everything kept beside them.
 In what others wrote, each mention of them says "Deleted user", in messages, cards, forwards and topics, and the search follows.
+That holds for a forward that somebody passed on here as well, as long as the copied one it came from is still there.
 What Discord had sent says which of the names in a text were mentions, so a name that somebody typed stays.
 A message that was edited here stays as it was written, name and all, and so do its earlier versions.
+Numbers and links to a profile that somebody typed stay as sent, and so do titles, author names and footers of cards.
+A deleted message has no text left, but a report of one keeps what it said for the moderators, name and all.
+Where a text does not fit what Discord had sent, the name stays as well, and the server's log says in how many messages.
 A topic changes only where it still says what the copy wrote, with a name of theirs that is known here.
-Their number is made zero in everything that is kept aside.
+Their number is made zero in everything that is kept aside, and a copy that is over forgets it when they were the one who allowed it.
 
 ## Numbers and times
 
