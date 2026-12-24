@@ -23,7 +23,7 @@ class MoveServerOutcome extends StatelessWidget {
 
   final api.DiscordImport import;
 
-  /// One that ended since and brought nothing.
+  /// One that was cancelled or failed since.
   final api.DiscordImport? newer;
 
   @override
@@ -37,7 +37,8 @@ class MoveServerOutcome extends StatelessWidget {
           title: import.guildName ?? 'The last copy',
           children: [
             _summary(report),
-            if (newer case final newer?) MoveServerNothingCame(newer),
+            if (newer case final newer?)
+              MoveServerNewerEnded(newer, since: import),
             if (import.problem case final problem?
                 when import.state == api.DiscordImportState.failed)
               SettingsCardBlock(
@@ -75,7 +76,8 @@ class MoveServerOutcome extends StatelessWidget {
       title: title,
       detail: [
         countOf(messages, 'message', 'messages'),
-        countOf(channels, 'channel or thread', 'channels and threads'),
+        if (channels > 0)
+          countOf(channels, 'channel or thread', 'channels and threads'),
         if (report != null) ...[
           countOf(report.people, 'person', 'people'),
           'took ${roughTime(report.seconds)}',
@@ -85,26 +87,34 @@ class MoveServerOutcome extends StatelessWidget {
   }
 }
 
-/// The one line a copy is worth that ended before any messages came.
-class MoveServerNothingCame extends StatelessWidget {
-  const MoveServerNothingCame(this.import, {super.key});
+/// The one line a copy is worth that was cancelled or failed after the one
+/// whose report is shown, [since], or before any messages came at all.
+class MoveServerNewerEnded extends StatelessWidget {
+  const MoveServerNewerEnded(this.import, {super.key, this.since});
 
   final api.DiscordImport import;
+  final api.DiscordImport? since;
 
   @override
-  Widget build(BuildContext context) =>
-      switch ((import.state, import.problem)) {
-        (api.DiscordImportState.failed, final problem?) => SettingsCardBlock(
-          children: [AppErrorState(message: sentenceCase(problem))],
-        ),
-        (api.DiscordImportState.failed, null) => const SettingsInfoLine(
-          'The newest copy failed before any messages came.',
-          warn: true,
-        ),
-        _ => const SettingsInfoLine(
-          'The newest copy was cancelled before any messages came.',
-        ),
-      };
+  Widget build(BuildContext context) {
+    final name = import.guildName;
+    final which = since == null
+        ? 'The last copy'
+        : name == null || import.guildId == since!.guildId
+        ? 'A newer copy'
+        : 'A newer copy of $name';
+    final when = since == null ? 'before any messages came' : 'before its end';
+    return switch ((import.state, import.problem)) {
+      (api.DiscordImportState.failed, final problem?) => SettingsCardBlock(
+        children: [AppErrorState(message: sentenceCase(problem))],
+      ),
+      (api.DiscordImportState.failed, null) => SettingsInfoLine(
+        '$which failed $when.',
+        warn: true,
+      ),
+      _ => SettingsInfoLine('$which was cancelled $when.'),
+    };
+  }
 }
 
 class _Group extends StatelessWidget {

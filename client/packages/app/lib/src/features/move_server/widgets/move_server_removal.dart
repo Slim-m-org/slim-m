@@ -245,22 +245,34 @@ class MoveServerRemoved extends StatelessWidget {
       if (removal.rolesKept case final n when n > 0)
         countOf(n, 'role', 'roles'),
     ].join(' and ');
+    final went = [
+      for (final (n, one, many) in [
+        (removal.messages, 'message', 'messages'),
+        (removal.channels, 'channel or thread', 'channels and threads'),
+        (removal.roles, 'role', 'roles'),
+        (removal.emoji, 'emoji', 'emoji'),
+        (removal.people, 'person', 'people'),
+      ])
+        if (n > 0) countOf(n, one, many),
+    ];
     return SettingsSectionCard(
       title: 'Removed ${removal.guildName}',
       children: [
-        SettingsDetailRow(
-          icon: AppIcons.allPassed,
-          title: 'The copy is gone',
-          detail:
-              '${countOf(removal.messages, 'message', 'messages')}, '
-              '${countOf(removal.channels, 'channel or thread', 'channels and threads')}, '
-              '${countOf(removal.people, 'person', 'people')}',
-        ),
+        if (went.isNotEmpty || kept == 0)
+          SettingsDetailRow(
+            icon: AppIcons.allPassed,
+            title: 'The copy is gone',
+            detail: went.isEmpty ? null : went.join(', '),
+          ),
         if (kept > 0)
           SettingsDetailRow(
             icon: AppIcons.members,
-            title: '$stayed stayed, because members use them',
-            detail: _someOf(removal.kept, kept),
+            title: went.isEmpty
+                ? 'All that was left stayed'
+                : 'Some of it stayed',
+            detail:
+                '$stayed, because members use them: '
+                '${_someOf(removal.kept, kept)}',
           ),
       ],
     );

@@ -26049,9 +26049,9 @@ components:
             - type: "null"
         last_copy:
           description: >
-            The last ended copy that brought people or messages and whose server is
-            still here, with its report. The same as `import` unless a newer one
-            ended before it began. Null while a copy goes on.
+            The last copy with a report whose server is still here, whatever became
+            of a newer `import`; without any report the last that brought messages.
+            Null while a copy goes on.
           oneOf:
             - $ref: "#/components/schemas/DiscordImport"
             - type: "null"

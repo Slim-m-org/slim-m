@@ -104,4 +104,43 @@ void main() {
     expect(find.text('2 roles given back.'), findsOneWidget);
     expect(find.text('Ana'), findsNothing);
   });
+
+  testWidgets('two roles of one name are added up in the question', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) {
+      world
+        ..import = importJson('done')
+        ..heldBack = [
+          {
+            'user_id': 'u1',
+            'role_ids': ['r1', 'r2'],
+          },
+          {
+            'user_id': 'u2',
+            'role_ids': ['r2'],
+          },
+        ];
+    });
+    await tester.tap(find.text('Give back to all'));
+    await settle(tester);
+    expect(find.textContaining('Helpers to 2 members. They'), findsOneWidget);
+  });
+
+  testWidgets('a removal that found only used channels says they stayed', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world.removal = {
+        ...removalJson(finishedAt: 9),
+        for (final what in ['messages', 'channels', 'roles', 'emoji', 'people'])
+          what: 0,
+      },
+    );
+    expect(find.text('All that was left stayed'), findsOneWidget);
+    expect(find.textContaining('because members use them'), findsOneWidget);
+    expect(find.text('The copy is gone'), findsNothing);
+    expect(find.textContaining('0 messages'), findsNothing);
+  });
 }

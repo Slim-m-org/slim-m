@@ -180,13 +180,15 @@ impl Store {
         row.as_ref().map(import_of).transpose()
     }
 
-    /// The last ended copy that got as far as people and messages, of a server that is still here.
+    /// The last copy with a report, of a server that is still here; without any report the last
+    /// that got as far as messages.
     pub(crate) async fn last_copy_from_discord(&self) -> anyhow::Result<Option<Import>> {
         let sql = format!(
             "SELECT {COLUMNS} FROM discord_imports i
-              WHERE state IN ('done', 'cancelled', 'failed') AND phase NOT IN ('agreement', 'structure')
+              WHERE state IN ('done', 'cancelled', 'failed')
+                AND (report IS NOT NULL OR phase NOT IN ('agreement', 'structure', 'people'))
                 AND EXISTS (SELECT 1 FROM discord_channels d WHERE d.guild_id = i.guild_id)
-              ORDER BY created_at DESC, id DESC LIMIT 1"
+              ORDER BY report IS NULL, created_at DESC, id DESC LIMIT 1"
         );
         let row = sqlx::query(sqlx::AssertSqlSafe(sql))
             .fetch_optional(&self.pool)

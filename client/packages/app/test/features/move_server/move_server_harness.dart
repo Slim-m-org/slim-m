@@ -218,6 +218,16 @@ final helpers = api.Role.fromJson(const {
   'created_at': 1,
 });
 
+/// A second role of the same name, which Discord allows.
+final otherHelpers = api.Role.fromJson(const {
+  'id': 'r2',
+  'name': 'Helpers',
+  'permissions': 0,
+  'is_everyone': false,
+  'position': 2,
+  'created_at': 1,
+});
+
 /// The pane for the Space owner, or for somebody else when [owner] is false.
 Future<MoveWorld> pumpMoveServer(
   WidgetTester tester,
@@ -240,7 +250,7 @@ Future<MoveWorld> pumpMoveServer(
           RoleLadder(permissions: 0, isOwner: owner),
         ),
         membersProvider.overrideWith((ref) async => members),
-        rolesProvider.overrideWith((ref) async => [helpers]),
+        rolesProvider.overrideWith((ref) async => [helpers, otherHelpers]),
         apiProvider.overrideWith((ref) {
           final client = testApi((request) async => world.answer(request));
           ref.onDispose(client.close);

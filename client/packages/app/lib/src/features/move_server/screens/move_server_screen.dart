@@ -143,12 +143,12 @@ class _States extends StatelessWidget {
     final import = overview.import;
     final last = overview.lastCopy;
     final removal = overview.removal;
-    final cameToNothing =
+    final isNewerEnded =
         import != null &&
         import.id != last?.id &&
         import.state != api.DiscordImportState.done &&
         !(removal != null && _isNews(removal, import));
-    final newer = cameToNothing ? import : null;
+    final newer = isNewerEnded ? import : null;
     return [
       if (last != null)
         MoveServerOutcome(last, newer: newer)
@@ -157,7 +157,7 @@ class _States extends StatelessWidget {
           SettingsSectionCard(
             title: newer.guildName ?? 'The last copy',
             children: [
-              MoveServerNothingCame(newer),
+              MoveServerNewerEnded(newer),
               const SettingsInfoLine(botAfterwards),
             ],
           ),

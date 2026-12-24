@@ -106,8 +106,9 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 
 ## The report
 
-Show the one of `last_copy`, the last ended copy that brought something and whose server is still here; it is null while a copy goes on.
-`import` can be a newer one that was cancelled before it began; say that in one line.
+Show the one of `last_copy`, the last copy with a report whose server is still here; it is null while a copy goes on.
+Without any report it is the last copy that brought messages.
+`import` can be a newer one that was cancelled or failed; say that in one line.
 `people` counts those of this server only.
 
 `differences` is a list of kind, subject, detail and count. Group it by `kind`:

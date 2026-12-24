@@ -219,6 +219,18 @@ async fn the_overview_names_the_copy_that_is_here_and_not_the_newest_try() {
     let shown = show().await;
     assert_eq!(shown["import"]["state"], json!("cancelled"));
     assert_eq!(shown["last_copy"], finished);
+    // Nor does one that ended while it still looked for people hide the report.
+    for state in ["cancelled", "failed"] {
+        side.begin_agreed().await;
+        sqlx::query("UPDATE discord_imports SET state = ?, phase = 'people' WHERE state = 'ready'")
+            .bind(state)
+            .execute(&side.pool)
+            .await
+            .unwrap();
+        let shown = show().await;
+        assert_eq!(shown["import"]["state"], json!(state));
+        assert_eq!(shown["last_copy"], finished, "{state}");
+    }
     let name = json!({ "guild_name": first["guild_name"] });
     let removal = ("POST", "/discord-import/removal");
     let (status, answer) = ask(&side, &owner, removal, name).await;

@@ -82,7 +82,10 @@ void main() {
         'kept': [for (var i = 1; i <= 200; i++) '#c$i'],
       },
     );
-    expect(find.text('#c1, #c2, #c3, #c4, #c5 and 261 more'), findsOneWidget);
+    expect(
+      find.textContaining('use them: #c1, #c2, #c3, #c4, #c5 and 261 more'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('one of two copies removed is confirmed until the next copy', (
@@ -192,7 +195,10 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
     expect(find.text('Removed Harbour'), findsOneWidget);
-    expect(find.text('#general, @Helpers and 1 more'), findsOneWidget);
+    expect(
+      find.textContaining('#general, @Helpers and 1 more'),
+      findsOneWidget,
+    );
     expect(find.text('Check the bot'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

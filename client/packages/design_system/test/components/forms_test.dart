@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -296,6 +297,32 @@ void main() {
       await tester.pump();
 
       expect(reported, isTrue);
+    });
+
+    testWidgets('keeps the focus while it is off to save', (tester) async {
+      final before = FocusNode();
+      addTearDown(before.dispose);
+      var saving = false;
+      await tester.pumpWidget(_wrap(StatefulBuilder(
+        builder: (context, setState) => Column(children: [
+          Focus(focusNode: before, child: const SizedBox(height: 10)),
+          AppToggle(
+            value: false,
+            onChanged: saving ? null : (_) => setState(() => saving = true),
+          ),
+        ]),
+      )));
+      before.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final toggle = FocusManager.instance.primaryFocus;
+      expect(toggle, isNot(before));
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      await tester.pump();
+      expect(saving, isTrue);
+      expect(FocusManager.instance.primaryFocus, toggle);
     });
 
     testWidgets('wires no tap handler when disabled', (tester) async {
