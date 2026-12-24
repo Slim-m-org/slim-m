@@ -14,6 +14,8 @@ const LANGUAGE: &str = "en";
 /// Memory grows with the length decoded at once, so a longer clip is split.
 const LONGEST_PIECE: usize = 20 * SAMPLE_RATE;
 const SHORTEST_PIECE: usize = 10 * SAMPLE_RATE;
+/// Makes "nothing said" a little less likely; without it four times as many short phrases came back empty.
+const BLANK_PENALTY: f32 = 1.0;
 const QUIET_WINDOW: usize = SAMPLE_RATE / 10;
 
 pub struct ParakeetTranscriber {
@@ -49,6 +51,7 @@ impl ParakeetTranscriber {
         config.model_config.tokens = file("tokens.txt")?;
         config.model_config.model_type = Some("nemo_transducer".into());
         config.model_config.num_threads = 1;
+        config.blank_penalty = BLANK_PENALTY;
         let recognizer = OfflineRecognizer::create(&config)
             .ok_or_else(|| anyhow::anyhow!("loading the model in {}", self.folder.display()))?;
         let recognizer = Arc::new(recognizer);
@@ -65,14 +68,11 @@ impl Transcriber for ParakeetTranscriber {
         let recognizer = self.recognizer()?;
         let mut texts = Vec::new();
         for piece in pieces(pcm) {
-            let samples: Vec<f32> = piece.iter().map(|s| f32::from(*s) / 32768.0).collect();
-            let stream = recognizer.create_stream();
-            stream.accept_waveform(SAMPLE_RATE as i32, &samples);
-            recognizer.decode(&stream);
-            let result = stream
-                .get_result()
-                .ok_or_else(|| anyhow::anyhow!("the engine gave no result"))?;
-            texts.push(result.text.trim().to_owned());
+            let mut text = decode(&recognizer, piece)?;
+            if text.is_empty() {
+                text = decode(&recognizer, &padded(piece))?;
+            }
+            texts.push(text);
         }
         texts.retain(|text| !text.is_empty());
         Ok(Transcript {
@@ -97,6 +97,23 @@ impl Transcriber for ParakeetTranscriber {
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
         loaded.take().is_some()
     }
+}
+
+fn decode(recognizer: &OfflineRecognizer, pcm: &[i16]) -> anyhow::Result<String> {
+    let samples: Vec<f32> = pcm.iter().map(|s| f32::from(*s) / 32768.0).collect();
+    let stream = recognizer.create_stream();
+    stream.accept_waveform(SAMPLE_RATE as i32, &samples);
+    recognizer.decode(&stream);
+    let result = stream
+        .get_result()
+        .ok_or_else(|| anyhow::anyhow!("the engine gave no result"))?;
+    Ok(result.text.trim().to_owned())
+}
+
+/// `pcm` with silence around it: the model now and then writes nothing for speech, and hears it this way.
+fn padded(pcm: &[i16]) -> Vec<i16> {
+    let silence = [0; SAMPLE_RATE / 2];
+    [&silence, pcm, &silence].concat()
 }
 
 /// `pcm` in pieces of at most 20 s, each cut at the quietest moment after its tenth second.
