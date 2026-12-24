@@ -159,7 +159,7 @@ async fn a_synced_source_stays_synced_in_its_own_category_and_not_in_another() {
         deny: Permissions::NONE,
     };
     rig.store
-        .set_category_overwrites(kept, &[entry])
+        .set_category_overwrites(rig.store.turn().await.unwrap(), kept, &[entry])
         .await
         .unwrap();
     let source = rig

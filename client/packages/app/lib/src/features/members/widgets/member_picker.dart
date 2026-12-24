@@ -3,14 +3,19 @@
 /// searchable, keyboard-driven sheet, so every member choice looks the same.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../move_server/providers/move_server_words.dart'
+    show usernameAtDiscord;
 import '../../palette/widgets/command_palette_items.dart'
-    show PaletteReason, memberMatchReason, memberMatchesQuery;
+    show memberMatchReason, memberMatchesQuery;
 import '../../palette/widgets/command_palette_rows.dart' show PaletteRowShell;
 import '../../palette/widgets/palette_person_body.dart';
 import '../../../widgets/picker_key_hints.dart';
@@ -19,15 +24,49 @@ import '../providers/member_presence.dart' show membersProvider;
 const _listMaxHeightFraction = 0.6;
 
 /// Opens the picker and resolves to the chosen member, or null if dismissed.
-Future<api.UserProfile?> pickMember(BuildContext context) =>
-    showAppSheet<api.UserProfile>(
-      context,
-      builder: (context) => const MemberPicker(),
-    );
+///
+/// Whoever is in [without] is not offered. [source] is asked for people by a
+/// part of their name; without one the members of the Space are offered.
+Future<api.UserProfile?> pickMember(
+  BuildContext context, {
+  Set<String> without = const {},
+  String title = 'Choose a member',
+  String placeholder = 'Search members',
+  String emptyMessage = 'No members yet.',
+  PeopleSource? source,
+}) => showAppSheet<api.UserProfile>(
+  context,
+  builder: (context) => MemberPicker(
+    without: without,
+    title: title,
+    placeholder: placeholder,
+    emptyMessage: emptyMessage,
+    source: source,
+  ),
+);
+
+typedef PeopleSource =
+    ProviderBase<AsyncValue<List<api.UserProfile>>> Function(String query);
+
+/// How long typing rests before a [MemberPicker.source] is asked.
+const _askAfter = Duration(milliseconds: 250);
 
 /// Watches [membersProvider] itself so the list stays alive while open.
 class MemberPicker extends ConsumerStatefulWidget {
-  const MemberPicker({super.key});
+  const MemberPicker({
+    super.key,
+    this.without = const {},
+    this.title = 'Choose a member',
+    this.placeholder = 'Search members',
+    this.emptyMessage = 'No members yet.',
+    this.source,
+  });
+
+  final Set<String> without;
+  final String title;
+  final String placeholder;
+  final String emptyMessage;
+  final PeopleSource? source;
 
   @override
   ConsumerState<MemberPicker> createState() => _MemberPickerState();
@@ -40,8 +79,25 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
   List<api.UserProfile> _shown = const [];
   double _rowExtent = AppSizes.controlLg;
 
+  /// What [MemberPicker.source] is asked for, and its last answer, which stays
+  /// while the next one is on its way.
+  String _asked = '';
+  List<api.UserProfile>? _answered;
+  Timer? _ask;
+
+  ProviderBase<AsyncValue<List<api.UserProfile>>> get _people =>
+      widget.source?.call(_asked) ?? membersProvider;
+
+  void _typed() {
+    setState(() => _highlighted = 0);
+    if (widget.source == null) return;
+    _ask?.cancel();
+    _ask = Timer(_askAfter, () => setState(() => _asked = _query));
+  }
+
   @override
   void dispose() {
+    _ask?.cancel();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -78,9 +134,10 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final members = ref.watch(membersProvider);
+    final members = ref.watch(_people);
+    final people = members.valueOrNull ?? _answered;
+    _answered = people;
     final touch = MediaQuery.sizeOf(context).width < kCompactWidth;
-    _rowExtent = touch ? AppSizes.rowTouch : AppSizes.controlLg;
     return SafeArea(
       child: CallbackShortcuts(
         bindings: {
@@ -91,9 +148,9 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppSheetHeader(
-              'Choose a member',
-              padding: EdgeInsets.fromLTRB(
+            AppSheetHeader(
+              widget.title,
+              padding: const EdgeInsets.fromLTRB(
                 AppSpacing.s16,
                 0,
                 AppSpacing.s16,
@@ -106,29 +163,48 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
                 key: const Key('member-picker-input'),
                 controller: _search,
                 autofocus: !touch,
-                placeholder: 'Search members',
+                placeholder: widget.placeholder,
                 icon: const Icon(AppIcons.search),
-                semanticLabel: 'Search members',
-                onChanged: (_) => setState(() => _highlighted = 0),
+                semanticLabel: widget.placeholder,
+                onChanged: (_) => _typed(),
                 onSubmitted: (_) => _chooseHighlighted(),
               ),
             ),
             const SizedBox(height: AppSpacing.s8),
             AppAsyncView(
-              value: AppAsyncState(
-                data: members.valueOrNull,
-                error: members.error,
-              ),
+              value: AppAsyncState(data: people, error: members.error),
               errorMessage: 'Could not load members.',
-              onRetry: () => ref.invalidate(membersProvider),
-              emptyMessage: 'No members yet.',
-              isEmpty: (list) => list.isEmpty,
+              onRetry: () => ref.invalidate(_people),
+              emptyMessage: widget.emptyMessage,
+              isEmpty: (list) => list.isEmpty && _query.isEmpty,
               data: (context, list) => _results(context, list, touch),
             ),
             if (!touch) const PickerKeyHints(enterLabel: 'Choose'),
           ],
         ),
       ),
+    );
+  }
+
+  /// Copied people often share a shown name, and a code for one is for good.
+  static String? _atDiscord(api.UserProfile member) =>
+      switch (usernameAtDiscord(member)) {
+        null => null,
+        final name => '$name on Discord',
+      };
+
+  /// One height for every row, with room for a second line when any has one.
+  double _extentFor(BuildContext context, bool touch) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle style) =>
+        scaler.scale(style.fontSize!) * style.height!;
+    final second = _shown.any((member) => _atDiscord(member) != null);
+    return math.max(
+      touch ? AppSizes.rowTouch : AppSizes.controlLg,
+      (AppSpacing.s4 * 2 +
+              line(AppText.ui) +
+              (second ? line(AppText.caption) : 0))
+          .ceilToDouble(),
     );
   }
 
@@ -139,15 +215,18 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
   ) {
     _shown = [
       for (final member in list)
-        if (memberMatchesQuery(member, _query)) member,
+        if (!widget.without.contains(member.id) &&
+            memberMatchesQuery(member, _query))
+          member,
     ];
     if (_shown.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.s16),
-        child: Text('No members match.'),
+        child: Text('Nobody matches.'),
       );
     }
     _highlighted = _highlighted.clamp(0, _shown.length - 1);
+    _rowExtent = _extentFor(context, touch);
     final maxHeight =
         MediaQuery.sizeOf(context).height * _listMaxHeightFraction;
     final height = (_shown.length * _rowExtent).clamp(0.0, maxHeight);
@@ -161,18 +240,21 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
         itemCount: _shown.length,
         itemBuilder: (context, index) {
           final member = _shown[index];
-          final PaletteReason? reason = memberMatchReason(member, _query);
+          final atDiscord = _atDiscord(member);
           return PaletteRowShell(
             key: Key('member-picker-row-${member.id}'),
             highlighted: index == _highlighted,
             touch: touch,
-            semanticLabel: member.displayName,
+            semanticLabel: [member.displayName, ?atDiscord].join(', '),
             onTap: () => _choose(member),
             child: PalettePersonBody(
               member: member,
               label: member.displayName,
               query: _query,
-              reason: reason,
+              reason: atDiscord == null
+                  ? memberMatchReason(member, _query)
+                  : null,
+              detail: atDiscord,
             ),
           );
         },

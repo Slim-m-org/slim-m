@@ -497,8 +497,10 @@ void main() {
       final message = await api.sendPollMessage(
         channelId: 'c',
         id: 'm',
-        question: 'lunch?',
-        options: ['pizza', 'salad'],
+        poll: const NewPoll(
+          question: 'lunch?',
+          options: ['pizza', 'salad'],
+        ),
       );
       expect(sentBody!['options'], ['pizza', 'salad']);
       expect(sentBody!.containsKey('content'), isFalse);

@@ -32,6 +32,9 @@ const settingsFocusAbout = 'about';
 /// The id of the personal settings pane that lists signed-in devices.
 const accountDevicesPane = 'account-devices';
 
+/// The id of the personal settings pane where accounts elsewhere are linked and claimed.
+const connectionsPane = 'connections';
+
 /// The id of the personal settings pane for desktop-app behaviour.
 const desktopPane = 'desktop';
 
@@ -84,6 +87,7 @@ abstract final class Routes {
   static const adminSpaceVoice = '/settings/space-voice';
   static const adminStorage = '/settings/storage';
   static const adminExport = '/settings/export';
+  static const adminMoveServer = '/settings/move-server';
   static const adminAuditLog = '/settings/audit-log';
   static const auditTargetQuery = 'target';
 

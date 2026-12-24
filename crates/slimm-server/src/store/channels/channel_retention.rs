@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A channel's own retention window, overriding the Space's
 //! (`message_retention.rs`). No row follows the Space; `0` keeps the channel
-//! forever. A thread follows its parent channel, so the sweep resolves every
+//! forever. A thread of either kind follows its parent channel, so the sweep resolves every
 //! message to the channel that owns its window before comparing ages.
 use super::super::{Store, now_ms};
 use crate::ids::ChannelId;
@@ -74,7 +74,7 @@ impl Store {
                JOIN channels c ON c.id = m.channel_id
                LEFT JOIN messages pm ON pm.id = c.parent_message_id
                WHERE m.deleted_at IS NULL AND m.created_at < ?
-                 AND COALESCE(pm.channel_id, c.id) = ?"#,
+                 AND COALESCE(pm.channel_id, c.private_under, c.id) = ?"#,
             cutoff,
             channel_id
         )

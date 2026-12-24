@@ -20,12 +20,16 @@ class PalettePersonBody extends StatelessWidget {
     required this.label,
     required this.query,
     this.reason,
+    this.detail,
   });
 
   final api.UserProfile member;
   final String label;
   final String query;
   final PaletteReason? reason;
+
+  /// A second line under the name, for what tells people of one name apart.
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -43,18 +47,30 @@ class PalettePersonBody extends StatelessWidget {
         ),
         // The name and badge take the slack, so the reason sits at the right edge.
         Expanded(
-          child: Row(
-            spacing: AppSpacing.s12,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
-                child: paletteHighlighted(
-                  label,
-                  query,
-                  AppText.ui.copyWith(color: tokens.textPrimary),
-                ),
+              Row(
+                spacing: AppSpacing.s12,
+                children: [
+                  Flexible(
+                    child: paletteHighlighted(
+                      label,
+                      query,
+                      AppText.ui.copyWith(color: tokens.textPrimary),
+                    ),
+                  ),
+                  if (member.isBot)
+                    const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+                ],
               ),
-              if (member.isBot)
-                const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+              if (detail case final detail?)
+                paletteHighlighted(
+                  detail,
+                  query,
+                  AppText.caption.copyWith(color: tokens.textSecondary),
+                ),
             ],
           ),
         ),

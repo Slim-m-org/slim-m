@@ -74,6 +74,8 @@ Set<String> _roleMentionsIn(String content) {
         case InlineEmoji():
         case InlineMention():
         case InlineLink():
+        case InlineMaskedLink():
+        case InlineTime():
         case InlineMessageLink():
         case InlineChannelMention():
           break;

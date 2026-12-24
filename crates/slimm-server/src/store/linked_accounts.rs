@@ -22,7 +22,7 @@ pub fn normalize_handoff(raw: &str) -> String {
 }
 
 /// A fresh 125-bit handoff code.
-fn generate_handoff() -> String {
+pub(super) fn generate_handoff() -> String {
     let mut bytes = [0u8; HANDOFF_LEN];
     OsRng.fill_bytes(&mut bytes);
     bytes

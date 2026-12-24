@@ -19,12 +19,13 @@ pub struct AdminAuditFilter {
     pub actions: Option<Vec<String>>,
 }
 
-/// What a search text named: actors, target ids, and recorded names.
+/// What a search text named: actors, target ids, recorded names, and what was done.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct AdminAuditMatch {
     pub actors: HashSet<String>,
     pub targets: HashSet<String>,
     pub names: HashSet<String>,
+    pub actions: Vec<String>,
 }
 
 /// A thing's id and one name it currently goes by.
@@ -146,6 +147,10 @@ impl Store {
                     separated.push_bind(actor);
                 }
                 builder.push(")");
+            }
+            if !text.actions.is_empty() {
+                builder.push(" OR ");
+                push_among(&mut builder, "action", &json_list(text.actions.iter()));
             }
             builder.push(" OR (");
             push_row_visible(&mut builder, sight);

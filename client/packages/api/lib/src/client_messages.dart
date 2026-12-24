@@ -7,8 +7,8 @@ import 'models.dart';
 import 'client.dart';
 import 'client_transport.dart';
 
-/// The whole `messages` tag: sending, reading, editing, deleting,
-/// full-text search and reactions.
+/// The whole `messages` tag: sending, reading, editing, deleting
+/// and full-text search. Reactions are in `client_reactions.dart`.
 ///
 /// The first three used to sit in `client.dart` and the rest here, which
 /// was a line-count boundary rather than a real one.
@@ -276,58 +276,6 @@ extension SlimmApiMessages on SlimmApi {
     return parseMessagePage(json as List<dynamic>).messages;
   }
 
-  /// Reacts to a message with one [emoji]. Idempotent: reacting twice with
-  /// the same emoji leaves one reaction. [emoji] is user content, never
-  /// chrome, so it is a plain runtime string rather than a literal in source.
-  ///
-  /// The server keys the reaction on the string, not on a codepoint: it takes
-  /// any non-empty run under 64 bytes (`MAX_EMOJI_BYTES`, `store/reactions.rs`)
-  /// and hands it back verbatim in every summary. So one of the deployment's
-  /// own emoji rides here as its `:shortcode:`, at most 34 bytes, and the
-  /// colons stay unescaped in the path because they are legal there.
-  Future<void> addReaction({
-    required String messageId,
-    required String emoji,
-  }) =>
-      send(
-        'PUT',
-        '/messages/$messageId/reactions/${Uri.encodeComponent(emoji)}',
-        expectNoContent: true,
-      );
-
-  /// Removes the caller's own reaction of one [emoji] from a message.
-  /// Idempotent: removing a reaction that is not there succeeds, since the
-  /// caller's intent already holds.
-  Future<void> removeReaction({
-    required String messageId,
-    required String emoji,
-  }) =>
-      send(
-        'DELETE',
-        '/messages/$messageId/reactions/${Uri.encodeComponent(emoji)}',
-        expectNoContent: true,
-      );
-
-  /// Who left [emoji] on a message, oldest first, as the caller may see them:
-  /// a reactor the caller has blocked is left out, exactly as the tally leaves
-  /// them out of the count. [after] is a previous page's `nextCursor`.
-  Future<ReactionUsersPage> listReactionUsers({
-    required String messageId,
-    required String emoji,
-    int? limit,
-    String? after,
-  }) async {
-    final json = await send(
-      'GET',
-      '/messages/$messageId/reactions/${Uri.encodeComponent(emoji)}',
-      query: {
-        if (limit != null) 'limit': '$limit',
-        if (after != null) 'after': after,
-      },
-    );
-    return ReactionUsersPage.fromJson(json as Map<String, dynamic>);
-  }
-
   /// Runs the fenced code block at [blockIndex] in a message and shares the
   /// result: unlike [runModuleCommand], the output is stored against the block
   /// and broadcast, so everyone viewing the message sees it inline without
@@ -443,27 +391,24 @@ extension SlimmApiMessages on SlimmApi {
 
   /// Sends a message that carries a poll. Idempotent by [id] exactly like
   /// [SlimmApi.sendMessage], and gated the same way (view plus send in this
-  /// channel). [options] needs between 2 and 4 entries. [closeAt] (unix
-  /// milliseconds), if given, is when the server starts refusing votes.
+  /// channel).
   Future<Message> sendPollMessage({
     required String channelId,
     required String id,
-    required String question,
-    required List<String> options,
+    required NewPoll poll,
     String? content,
-    int? closeAt,
-    bool ranked = false,
   }) async {
     final json = await send(
       'POST',
       '/channels/$channelId/messages/polls',
       body: {
         'id': id,
-        'question': question,
-        'options': options,
+        'question': poll.question,
+        'options': poll.options,
         if (content != null) 'content': content,
-        if (closeAt != null) 'close_at': closeAt,
-        if (ranked) 'ranked': true,
+        if (poll.closeAt case final closeAt?) 'close_at': closeAt,
+        if (poll.ranked) 'ranked': true,
+        if (poll.multiple) 'multiple': true,
       },
     );
     return Message.fromJson(json as Map<String, dynamic>);
@@ -494,15 +439,21 @@ extension SlimmApiMessages on SlimmApi {
     return Message.fromJson(json as Map<String, dynamic>);
   }
 
-  /// Casts or changes the caller's vote on a message's poll: one vote per
+  /// Ends the caller's own poll now. One that is over already stays as it is.
+  Future<void> endPoll(String messageId) =>
+      send('POST', '/messages/$messageId/polls/end', expectNoContent: true);
+
+  /// Casts or changes the caller's vote on a message's poll: one ballot per
   /// user, so a second call replaces the first rather than adding to it.
   /// Requires viewing the channel plus SEND_MESSAGES there, and is refused
   /// once the poll's close time has passed. Pass [option] on an ordinary
-  /// poll and [ranking] (positions best first) on a ranked one.
+  /// poll, [ranking] (positions best first) on a ranked one, and every pick as
+  /// [options] where several are allowed; none takes the vote back.
   Future<void> votePoll({
     required String messageId,
     int? option,
     List<int>? ranking,
+    List<int>? options,
   }) =>
       send(
         'PUT',
@@ -510,6 +461,7 @@ extension SlimmApiMessages on SlimmApi {
         body: {
           if (option != null) 'option': option,
           if (ranking != null) 'ranking': ranking,
+          if (options != null) 'options': options,
         },
         expectNoContent: true,
       );

@@ -230,7 +230,6 @@ abstract final class AppIcons {
 
   /// A module hearing the call as text (decision 0105).
   static const IconData callAudio = LucideIcons.audioLines300;
-  static const IconData screenShareSwitch = LucideIcons.monitorCog300;
   static const IconData leaveCall = LucideIcons.phoneOff300;
 
   /// Expanding a call tile's video to fill the screen.
@@ -275,8 +274,6 @@ abstract final class AppIcons {
   /// The Connect tool (decision 0137): a curve drawn between two objects.
   static const IconData connect = LucideIcons.spline300;
 
-  /// The share option that keeps your mouse pointer in (or out of) a screen share.
-  static const IconData sharedCursor = LucideIcons.mousePointer2300;
   static const IconData undo = LucideIcons.undo2300;
   static const IconData redo = LucideIcons.redo2300;
 
@@ -557,4 +554,7 @@ abstract final class AppIcons {
 
   /// The fallback for a call control whose icon this client does not know.
   static const IconData callControl = LucideIcons.circleDot300;
+
+  static const radioMark = (off: shapeEllipse, on: LucideIcons.circleDot300);
+  static const boxMark = (off: shapeRectangle, on: LucideIcons.squareCheck300);
 }

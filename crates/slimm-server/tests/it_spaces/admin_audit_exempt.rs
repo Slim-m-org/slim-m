@@ -17,8 +17,11 @@ const MOD_VOICE_KICK: &str = "moderation_audit_log row (voice_kick)";
 const MOD_OWN_TX: &str = "moderation_audit_log row in the act's own transaction";
 const MOD_PER_MEMBER: &str = "moderation_audit_log row per member";
 const MOD_NOT_AUTHOR: &str = "moderation_audit_log row when the actor is not the author";
+const REACTIONS: &str =
+    "takes away reactions only: no setting, member or message changes, and no list keeps it";
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
+const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
@@ -43,6 +46,13 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("PATCH", "/bots/{bot_id}/permissions", MOD_LOG),
     ("PATCH", "/webhooks/{webhook_id}", MOD_LOG),
     ("POST", "/admin/users/{user_id}/reset-code", MOD_LOG),
+    (
+        "POST",
+        "/discord-import/people/{user_id}/claim-code",
+        MOD_LOG,
+    ),
+    ("POST", "/me/discord-claim", MOD_LOG),
+    ("POST", "/me/discord-claim/preview", OWN_ACCOUNT),
     ("POST", "/bots", MOD_LOG),
     ("POST", "/bots/{bot_id}/revoke", MOD_LOG),
     ("POST", "/bots/{bot_id}/token", MOD_LOG),
@@ -76,6 +86,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/members/{user_id}/nickname", MOD_OWN_TX),
     ("PUT", "/members/{user_id}/removal", MOD_OWN_TX),
     ("PUT", "/members/{user_id}/timeout", MOD_OWN_TX),
+    ("PUT", "/members/{user_id}/voice-silence", MOD_OWN_TX),
     ("POST", "/members/bulk-removal", MOD_PER_MEMBER),
     ("POST", "/members/bulk-timeout", MOD_PER_MEMBER),
     (
@@ -93,6 +104,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}/pin",
         MOD_NOT_AUTHOR,
     ),
+    ("DELETE", "/messages/{message_id}/reactions", REACTIONS),
     ("PATCH", "/reports/{report_id}", REPORT_FEED),
     ("DELETE", "/account", OWN_ACCOUNT),
     ("DELETE", "/devices/{device_id}", OWN_ACCOUNT),
@@ -237,6 +249,16 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/blocks/{user_id}", OWN_DATA),
     (
         "POST",
+        "/channels/{channelId}/app-commands/{commandId}/run",
+        OWN_DATA,
+    ),
+    (
+        "POST",
+        "/channels/{channelId}/app-commands/{commandId}/suggestions",
+        OWN_DATA,
+    ),
+    (
+        "POST",
         "/channels/{channelId}/bot-ui/{botId}/interactions",
         OWN_DATA,
     ),
@@ -261,6 +283,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/channels/{channel_id}/canvas/cursor", OWN_DATA),
     ("DELETE", "/channels/{channel_id}/canvas/cursor", OWN_DATA),
     ("POST", "/channels/{channelId}/ephemeral-messages", OWN_DATA),
+    (
+        "PUT",
+        "/channels/{channelId}/ephemeral-messages/{messageId}",
+        OWN_DATA,
+    ),
     (
         "POST",
         "/channels/{channelId}/interactions/{interactionId}/ack",
@@ -288,7 +315,18 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/messages/{message_id}/thread",
         OWN_DATA,
     ),
+    (
+        "PUT",
+        "/channels/{channel_id}/thread-members/{user_id}",
+        THREAD_PEOPLE,
+    ),
+    (
+        "DELETE",
+        "/channels/{channel_id}/thread-members/{user_id}",
+        THREAD_PEOPLE,
+    ),
     ("POST", "/channels/{channel_id}/messages/polls", OWN_DATA),
+    ("POST", "/messages/{message_id}/polls/end", OWN_DATA),
     (
         "POST",
         "/channels/{channel_id}/module-rooms/{module_id}/inputs",

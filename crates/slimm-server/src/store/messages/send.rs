@@ -3,9 +3,10 @@
 //! in-transaction slow-mode check. Edit and delete live in [`super`].
 
 use super::message_forwards::ForwardSource;
-use super::row::{IdProbe, NewRow, insert_message_row, probe_id};
-use super::{ModuleStamp, NewMessage, SendError, Sent};
-use crate::ids::{ChannelId, MessageId};
+use super::message_link_previews::hide_new_previews;
+use super::row::{IdProbe, NewRow, insert_message_row, may_answer, probe_id};
+use super::{ModuleStamp, NewMessage, SendError, SendRules, Sent};
+use crate::ids::MessageId;
 use crate::store::attachments::link_attachments;
 use crate::store::{Store, now_ms};
 
@@ -32,7 +33,7 @@ impl Store {
     /// `busy_timeout`, because waiting could deadlock. Taking the write lock
     /// up front makes concurrent sends queue instead.
     pub async fn send_message(&self, msg: NewMessage<'_>) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, None, None).await
+        self.send_message_with(msg, SendRules::default()).await
     }
 
     /// [`Store::send_message`] that also refuses a fresh send inside `slow_mode_window_ms`
@@ -43,8 +44,20 @@ impl Store {
         msg: NewMessage<'_>,
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, None, slow_mode_window_ms)
-            .await
+        let rules = SendRules {
+            slow_mode_window_ms,
+            ..SendRules::default()
+        };
+        self.send_message_with(msg, rules).await
+    }
+
+    /// [`Store::send_message`] under these rules.
+    pub async fn send_message_with(
+        &self,
+        msg: NewMessage<'_>,
+        rules: SendRules,
+    ) -> Result<Sent, SendError> {
+        self.send_message_stamped(msg, None, rules).await
     }
 
     /// [`Store::send_message`] for a message a module posted: the origin row
@@ -56,7 +69,8 @@ impl Store {
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), None).await
+        self.send_message_stamped(msg, Some(stamp), SendRules::default())
+            .await
     }
 
     /// [`Store::send_module_message`] with the in-transaction slow-mode check of
@@ -67,15 +81,18 @@ impl Store {
         stamp: &ModuleStamp<'_>,
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), slow_mode_window_ms)
-            .await
+        let rules = SendRules {
+            slow_mode_window_ms,
+            ..SendRules::default()
+        };
+        self.send_message_stamped(msg, Some(stamp), rules).await
     }
 
     async fn send_message_stamped(
         &self,
         msg: NewMessage<'_>,
         stamp: Option<&ModuleStamp<'_>>,
-        slow_mode_window_ms: Option<i64>,
+        rules: SendRules,
     ) -> Result<Sent, SendError> {
         let NewMessage {
             channel_id,
@@ -114,7 +131,7 @@ impl Store {
         }
 
         let now = now_ms();
-        if let Some(window_ms) = slow_mode_window_ms
+        if let Some(window_ms) = rules.slow_mode_window_ms
             && let Some(retry_after_seconds) = crate::store::channel_slow_mode::retry_after_in_tx(
                 &mut tx, channel_id, author_id, window_ms, now,
             )
@@ -126,18 +143,9 @@ impl Store {
             });
         }
 
-        // The FK only proves the parent exists somewhere, so its channel is checked by hand; a soft-deleted parent still passes.
-        if let Some(parent_id) = reply_to_id {
-            let parent_channel = sqlx::query_scalar!(
-                r#"SELECT channel_id AS "channel_id!: ChannelId" FROM messages WHERE id = ?"#,
-                parent_id
-            )
-            .fetch_optional(&mut *tx)
-            .await?;
-            if parent_channel != Some(channel_id) {
-                tx.commit().await?;
-                return Err(SendError::InvalidReplyTarget);
-            }
+        if !may_answer(&mut tx, channel_id, reply_to_id).await? {
+            tx.commit().await?;
+            return Err(SendError::InvalidReplyTarget);
         }
 
         // The handler resolved the source before this lock; a delete that landed in between must not leave a copy.
@@ -189,6 +197,10 @@ impl Store {
             )
             .execute(&mut *tx)
             .await?;
+        }
+
+        if rules.hides_previews {
+            hide_new_previews(&mut tx, id, now).await?;
         }
 
         tx.commit().await?;

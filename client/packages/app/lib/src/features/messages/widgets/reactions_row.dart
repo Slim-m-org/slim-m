@@ -8,9 +8,12 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import 'reaction_chip_who.dart';
 import '../../emoji/providers/standard_emoji.dart';
@@ -140,25 +143,42 @@ class _ReactionsRowState extends State<ReactionsRow> {
 
   Widget _chip(api.ReactionSummary reaction, {required bool exiting}) {
     final customId = customEmojiIdFor(reaction.emoji, widget.customEmoji);
-    final chip = AppChip.reaction(
-      // The deployment's own emoji wins a name clash; the key stays the tap target.
+    // The deployment's own emoji wins a name clash; the key stays the tap target.
+    Widget chipOf({Widget? glyph, String? spoken}) => AppChip.reaction(
       emoji: customId == null
           ? standardEmojiFor(reaction.emoji) ?? reaction.emoji
           : reaction.emoji,
       count: reaction.count,
       active: reaction.reacted,
       scale: widget.scale,
-      glyph: switch (customId) {
-        final String id => CustomEmojiImage(
-          emojiId: id,
-          size: MediaQuery.textScalerOf(
-            context,
-          ).scale(_reactionEmojiSize * widget.scale),
-        ),
-        null => null,
-      },
+      glyph: glyph,
+      spoken: spoken,
       onTap: exiting ? null : () => widget.onReactionTap(reaction),
     );
+    Widget pictured(Widget Function(WidgetRef ref, double size) build) =>
+        Consumer(
+          builder: (context, ref, _) => build(
+            ref,
+            MediaQuery.textScalerOf(
+              context,
+            ).scale(_reactionEmojiSize * widget.scale),
+          ),
+        );
+    final chip = switch (customId) {
+      final id? => pictured(
+        (ref, size) => chipOf(
+          spoken: ref.watch(botEmojiNamesProvider.select((names) => names[id])),
+          glyph: CustomEmojiImage(emojiId: id, size: size),
+        ),
+      ),
+      null when isBotEmojiToken(reaction.emoji) => pictured(
+        (ref, size) => chipOf(
+          spoken: ref.watch(unknownBotEmojiProvider),
+          glyph: BotEmoji(reaction.emoji, named: false, size: size),
+        ),
+      ),
+      null => chipOf(),
+    };
     final messageId = widget.messageId;
     if (exiting || messageId == null) return chip;
     return ReactionChipWho(

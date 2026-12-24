@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM polls\n                 WHERE end_told = 0 AND close_at IS NOT NULL AND close_at <= ?) AS \"waiting!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "waiting!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82b087b8ad98ac14ebbf7ebf0fe7111e3df25a375157f6fb7b9529fb7d27dc9e"
+}

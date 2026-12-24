@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"picks!: i64\" FROM poll_rankings WHERE message_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "picks!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cea644502d8e54a97ba69470d9e21bd230680fa508ffccb238cf76fee9785ea8"
+}

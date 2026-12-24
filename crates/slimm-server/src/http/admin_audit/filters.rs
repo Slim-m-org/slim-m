@@ -18,6 +18,8 @@ pub(super) struct LogQuery {
     pub(super) filter: AdminAuditFilter,
     pub(super) target: Option<String>,
     pub(super) text: Option<String>,
+    /// Actions `text` finds as well, because the reader's app puts them into words with it.
+    pub(super) text_actions: Vec<String>,
 }
 
 fn number(value: &str) -> Result<i64, ApiError> {
@@ -32,6 +34,7 @@ pub(super) fn parse(pairs: &[(String, String)]) -> Result<LogQuery, ApiError> {
         filter: AdminAuditFilter::default(),
         target: None,
         text: None,
+        text_actions: Vec::new(),
     };
     let mut actions: Vec<String> = Vec::new();
     let mut narrowed = false;
@@ -51,6 +54,7 @@ pub(super) fn parse(pairs: &[(String, String)]) -> Result<LogQuery, ApiError> {
                 narrowed = true;
                 actions.push(value.clone());
             }
+            "text_actions" => query.text_actions = value.split(',').map(str::to_owned).collect(),
             "group" => {
                 narrowed = true;
                 let (_, members) = GROUPS
@@ -76,7 +80,7 @@ pub(super) fn parse(pairs: &[(String, String)]) -> Result<LogQuery, ApiError> {
     }
     actions.sort_unstable();
     actions.dedup();
-    if actions.len() > MAX_ACTIONS {
+    if actions.len().max(query.text_actions.len()) > MAX_ACTIONS {
         return Err(ApiError::BadRequest("too many actions"));
     }
     query.filter.actions = narrowed.then_some(actions);

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/composer/widgets/poll_option_row.dart';
 import 'package:slimm_app/src/features/composer/widgets/poll_view.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -63,18 +64,20 @@ List<Container> _fillLayers(WidgetTester tester, String label) => tester
 double _luma(Color c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 void main() {
-  testWidgets('the voted option carries a check, not colour alone', (
+  testWidgets('the voted option carries a mark, not colour alone', (
     tester,
   ) async {
     await tester.pumpWidget(_app(_poll(votedOption: 1)));
 
-    expect(find.byIcon(AppIcons.check), findsOneWidget);
+    expect(find.byIcon(AppIcons.radioMark.on), findsOneWidget);
   });
 
-  testWidgets('an option nobody has voted for shows no check', (tester) async {
+  testWidgets('an option nobody has voted for shows an empty mark', (
+    tester,
+  ) async {
     await tester.pumpWidget(_app(_poll()));
 
-    expect(find.byIcon(AppIcons.check), findsNothing);
+    expect(find.byIcon(AppIcons.radioMark.on), findsNothing);
   });
 
   testWidgets('a closed poll carries a glanceable tag beside the question', (
@@ -98,20 +101,13 @@ void main() {
       // 1 of 100 votes (1%) beside 99 of 100 (99%): one digit against two.
       await tester.pumpWidget(_app(_poll(votes: const [1, 99])));
 
-      final oneDigit = find.ancestor(
-        of: find.text('1%'),
-        matching: find.byType(SizedBox),
-      );
-      final twoDigit = find.ancestor(
-        of: find.text('99%'),
-        matching: find.byType(SizedBox),
-      );
+      final one = tester.getRect(find.text('1%'));
+      final two = tester.getRect(find.text('99%'));
+      expect(one.right, two.right);
       expect(
-        tester.getSize(oneDigit.first).width,
-        tester.getSize(twoDigit.first).width,
-        reason:
-            'a fixed-width percentage column is what keeps every option\'s '
-            'bar and label the same shape regardless of the number inside it',
+        tester.getRect(find.text('Option 0')).right,
+        tester.getRect(find.text('Option 1')).right,
+        reason: 'the number beside a label never changes the room it has',
       );
     },
   );
@@ -203,8 +199,8 @@ void main() {
         AppTokens.trueBlack,
         AppTokens.mocha,
       ]) {
-        final delta = (_luma(tokens.borderStrong) - _luma(tokens.borderSubtle))
-            .abs();
+        final bar = pollBarColors(tokens);
+        final delta = (_luma(bar.fill) - _luma(bar.track)).abs();
         expect(
           delta,
           greaterThan(0.03),

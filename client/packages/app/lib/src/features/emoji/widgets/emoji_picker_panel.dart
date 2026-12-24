@@ -9,12 +9,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show CustomEmoji;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
-import '../../../providers/admin_providers.dart';
 import '../providers/recent_emoji.dart';
+import '../providers/space_emoji_provider.dart';
 import 'emoji_catalog.dart';
 import 'emoji_grid_navigator.dart';
 import 'emoji_picker_grid.dart';
@@ -161,8 +160,7 @@ class _EmojiPickerPanelState extends ConsumerState<EmojiPickerPanel> {
     final recent = ref.watch(recentEmojiProvider);
 
     // No custom emoji, still loading and a failed fetch all show the same picker.
-    final custom =
-        ref.watch(customEmojiProvider).valueOrNull ?? const <CustomEmoji>[];
+    final custom = ref.watch(spaceEmojiProvider);
     final searching = _query.trim().isNotEmpty;
     final category = effectiveCategory(_category, hasCustom: custom.isNotEmpty);
 

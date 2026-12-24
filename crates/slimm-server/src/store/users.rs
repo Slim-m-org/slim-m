@@ -9,7 +9,8 @@
 use sqlx::QueryBuilder;
 use uuid::Uuid;
 
-use super::{Store, User};
+use super::models::Imported;
+use super::{Store, Turn, User};
 use crate::ids::{ChannelId, UserId};
 
 /// The fields [`Store::update_profile`] may change, one entry per column. A
@@ -51,6 +52,7 @@ struct UserRow {
     profile_color_rgb: Option<i64>,
     is_bot: i64,
     is_webhook: i64,
+    imported: Option<i64>,
 }
 
 impl From<UserRow> for User {
@@ -69,6 +71,7 @@ impl From<UserRow> for User {
             profile_color_rgb: r.profile_color_rgb,
             is_bot: r.is_bot != 0,
             is_webhook: r.is_webhook != 0,
+            imported: Imported::from_column(r.imported.filter(|_| r.is_webhook != 0)),
         }
     }
 }
@@ -88,7 +91,9 @@ impl Store {
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
                       profile_color, profile_color_rgb, is_bot AS "is_bot!",
-                      is_webhook AS "is_webhook!"
+                      is_webhook AS "is_webhook!",
+                      (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p
+                        WHERE p.user_id = users.id) AS "imported: i64"
                FROM users WHERE id = ? AND deleted_at IS NULL"#,
             id
         )
@@ -110,7 +115,8 @@ impl Store {
             // length and SQLite has no array binding.
             let mut builder = QueryBuilder::new(
                 "SELECT id, username, display_name, created_at, avatar_updated_at, banner_updated_at, \
-                 status_text, pronouns, about, profile_color, profile_color_rgb, is_bot, is_webhook \
+                 status_text, pronouns, about, profile_color, profile_color_rgb, is_bot, is_webhook, \
+                 (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p WHERE p.user_id = users.id) AS imported \
                  FROM users \
                  WHERE deleted_at IS NULL AND id IN (",
             );
@@ -298,7 +304,7 @@ impl Store {
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
                       profile_color, profile_color_rgb, is_bot AS "is_bot!",
-                      is_webhook AS "is_webhook!"
+                      is_webhook AS "is_webhook!", NULL AS "imported: i64"
                FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
                ORDER BY id ASC LIMIT ?"#,
@@ -365,47 +371,75 @@ impl Store {
     /// Returns `None` if the account is gone, the same tiny race documented
     /// on [`Store::update_profile`].
     pub async fn set_avatar_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let mut turn = self.turn().await?;
+        if !self.stamp_avatar(&mut turn, user_id).await? {
+            return Ok(None);
+        }
+        turn.commit().await?;
+        self.user_profile(user_id).await
+    }
+
+    /// Gives the avatar a new version, which counts once `turn` is committed; false for an
+    /// account that is gone. Have the picture in place by then, or readers keep the old one as
+    /// the new version.
+    pub async fn stamp_avatar(&self, turn: &mut Turn, user_id: UserId) -> anyhow::Result<bool> {
         let now = super::now_ms();
         let affected = sqlx::query!(
             "UPDATE users SET avatar_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
             now,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *turn.tx)
         .await?
         .rows_affected();
-        if affected == 0 {
-            return Ok(None);
-        }
-        self.user_profile(user_id).await
+        Ok(affected == 1)
     }
 
     /// Stamps `banner_updated_at` after the banner bytes are written, the same file-then-row order as an avatar.
     pub async fn set_banner_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let mut turn = self.turn().await?;
+        if !self.stamp_banner(&mut turn, user_id).await? {
+            return Ok(None);
+        }
+        turn.commit().await?;
+        self.user_profile(user_id).await
+    }
+
+    /// Gives the banner a new version, which counts once `turn` is committed; false for an
+    /// account that is gone. Have the picture in place by then, or readers keep the old one as
+    /// the new version.
+    pub async fn stamp_banner(&self, turn: &mut Turn, user_id: UserId) -> anyhow::Result<bool> {
         let now = super::now_ms();
         let affected = sqlx::query!(
             "UPDATE users SET banner_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
             now,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *turn.tx)
         .await?
         .rows_affected();
-        if affected == 0 {
-            return Ok(None);
-        }
-        self.user_profile(user_id).await
+        Ok(affected == 1)
     }
 
     /// Clears the caller's banner so the profile colour shows again; the file is removed by the caller.
     pub async fn clear_banner(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let turn = self.turn().await?;
+        self.clear_banner_in(turn, user_id).await
+    }
+
+    pub async fn clear_banner_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
         let affected = sqlx::query!(
             "UPDATE users SET banner_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         if affected == 0 {
             return Ok(None);
         }
@@ -415,13 +449,23 @@ impl Store {
     /// Clears the caller's avatar. The file itself is removed by the caller
     /// (`Media::delete_avatar`) after this succeeds.
     pub async fn clear_avatar(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let turn = self.turn().await?;
+        self.clear_avatar_in(turn, user_id).await
+    }
+
+    pub async fn clear_avatar_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
         let affected = sqlx::query!(
             "UPDATE users SET avatar_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         if affected == 0 {
             return Ok(None);
         }

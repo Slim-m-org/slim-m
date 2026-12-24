@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_claim_codes WHERE issued_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "efb210d4ccb57cf630e6e11bc07de3c3e053404d65efc1078ff34bf1bfed7947"
+}

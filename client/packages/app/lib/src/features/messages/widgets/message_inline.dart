@@ -14,9 +14,13 @@
 /// nesting at all, which is why this is a parser rather than a bigger regex.
 library;
 
+import 'dart:math' as math;
+
 import '../../../invite_link.dart';
 import 'message_fences.dart';
 import 'message_inline_nodes.dart';
+import 'message_masked_link.dart';
+import 'message_time_text.dart';
 
 export 'message_inline_nodes.dart';
 
@@ -239,7 +243,11 @@ int _findItalicUnderscoreCloser(String s, int from) {
 /// parse as a bold run containing an italic run: something no flat regex can
 /// express. An opener with no matching closer anywhere after it is not a
 /// delimiter at all and is left as the literal character it was typed as.
-List<InlineNode> parseInline(String content) {
+///
+/// With [maskedLinks], `[words](address)` is a link too.
+List<InlineNode> parseInline(String content, {bool maskedLinks = false}) {
+  List<InlineNode> inner(String text) =>
+      parseInline(text, maskedLinks: maskedLinks);
   final nodes = <InlineNode>[];
   final buffer = StringBuffer();
   var i = 0;
@@ -257,7 +265,9 @@ List<InlineNode> parseInline(String content) {
       i += 2;
       continue;
     }
-    final token = _tokenAt(content, i);
+    final token = maskedLinks && content[i] == '['
+        ? maskedLinkAt(content, i, parseInline)
+        : _tokenAt(content, i, inner);
     if (token == null) {
       buffer.write(content[i]);
       i++;
@@ -273,15 +283,16 @@ List<InlineNode> parseInline(String content) {
 }
 
 typedef _Token = ({InlineNode node, int end});
+typedef _Parse = List<InlineNode> Function(String);
 
 /// The inline token opening at [i], or null when [i] starts no token and is
 /// literal text.
-_Token? _tokenAt(String s, int i) => switch (s[i]) {
+_Token? _tokenAt(String s, int i, _Parse parse) => switch (s[i]) {
   '`' => _codeSpanToken(s, i),
-  '*' => _starToken(s, i),
-  '~' => _doubledToken(s, i, '~~', InlineStrikethrough.new),
-  '|' => _doubledToken(s, i, '||', InlineSpoiler.new),
-  '_' => _underscoreToken(s, i),
+  '*' => _starToken(s, i, parse),
+  '~' => _doubledToken(s, i, '~~', InlineStrikethrough.new, parse),
+  '|' => _doubledToken(s, i, '||', InlineSpoiler.new, parse),
+  '_' => _underscoreToken(s, i, parse),
   '@' => _atToken(s, i),
   '<' => _channelToken(s, i),
   ':' => _emojiToken(s, i),
@@ -303,33 +314,28 @@ _Token? _doubledToken(
   int i,
   String delimiter,
   InlineNode Function(List<InlineNode>) make,
+  _Parse parse,
 ) {
   if (!_doubledAt(s, i)) return null;
   final close = _findCloser(s, i + 2, delimiter);
   if (close == -1) return null;
-  return (node: make(parseInline(s.substring(i + 2, close))), end: close + 2);
+  return (node: make(parse(s.substring(i + 2, close))), end: close + 2);
 }
 
 // A `**` that finds no closer stays literal, it never falls back to italic.
-_Token? _starToken(String s, int i) {
-  if (_doubledAt(s, i)) return _doubledToken(s, i, '**', InlineBold.new);
+_Token? _starToken(String s, int i, _Parse parse) {
+  if (_doubledAt(s, i)) return _doubledToken(s, i, '**', InlineBold.new, parse);
   if (_isBoundary(s, i + 1)) return null;
   final close = _findItalicStarCloser(s, i + 1);
   if (close == -1) return null;
-  return (
-    node: InlineItalic(parseInline(s.substring(i + 1, close))),
-    end: close + 1,
-  );
+  return (node: InlineItalic(parse(s.substring(i + 1, close))), end: close + 1);
 }
 
-_Token? _underscoreToken(String s, int i) {
+_Token? _underscoreToken(String s, int i, _Parse parse) {
   if (_isWordAt(s, i - 1) || _isBoundary(s, i + 1)) return null;
   final close = _findItalicUnderscoreCloser(s, i + 1);
   if (close == -1) return null;
-  return (
-    node: InlineItalic(parseInline(s.substring(i + 1, close))),
-    end: close + 1,
-  );
+  return (node: InlineItalic(parse(s.substring(i + 1, close))), end: close + 1);
 }
 
 _Token? _atToken(String s, int i) {
@@ -352,7 +358,7 @@ _Token? _roleMentionToken(String s, int i) {
 
 _Token? _channelToken(String s, int i) {
   final m = _channelMentionPattern.matchAsPrefix(s, i);
-  if (m == null) return _bracketedLinkToken(s, i);
+  if (m == null) return timeTokenAt(s, i) ?? _bracketedLinkToken(s, i);
   return (node: InlineChannelMention(m.group(1)!.toLowerCase()), end: m.end);
 }
 
@@ -441,38 +447,62 @@ List<String> extractLinkPreviewUrls(
 /// Fenced blocks and inline code are left as typed, and a mention is cut the
 /// same way [parseInline] cuts it.
 String rewriteMentions(String content, Map<String, String> names) {
-  if (names.isEmpty || !content.contains('@')) return content;
+  if (names.isEmpty) return content;
+  return _rewriteProse(content, '@', (i) {
+    final m = _mentionPattern.matchAsPrefix(content, i);
+    if (m == null) return null;
+    final end = _trimMentionEnd(content, i, m.end);
+    final shown = names[content.substring(i + 1, end).toLowerCase()];
+    return (end: end, text: shown == null ? null : '@$shown');
+  });
+}
+
+/// [content] with each time in it written out, for text that leaves the app
+/// or stands where only plain words can.
+String rewriteTimes(String content, {bool? use24Hour}) => _rewriteProse(
+  content,
+  '<',
+  (i) {
+    final time = timeTokenAt(content, i);
+    if (time == null) return null;
+    return (end: time.end, text: describeTime(time.node, use24Hour: use24Hour));
+  },
+);
+
+int _pastCodeSpan(String content, int at) {
+  final close = _codeSpanEnd(content, at);
+  return close == -1 ? at + 1 : close + 1;
+}
+
+/// [content] with what [edit] finds at a [mark] replaced by its text, none of
+/// it in code. An edit without a text only moves on to its end.
+String _rewriteProse(
+  String content,
+  String mark,
+  ({int end, String? text})? Function(int at) edit,
+) {
+  if (!content.contains(mark)) return content;
   final out = StringBuffer();
+  final fences = fenceSpans(content);
+  var fence = 0;
   var copied = 0;
-  var fenced = false;
   var i = 0;
   while (i < content.length) {
-    final lineStart = i == 0 || content[i - 1] == '\n';
-    if (lineStart && content.startsWith('```', i)) {
-      fenced = !fenced;
-      i += 3;
-    } else if (fenced || _isEscapeAt(content, i)) {
-      i += fenced ? 1 : 2;
+    if (fence < fences.length && fences[fence].start <= i) {
+      i = math.max(i, fences[fence++].end);
+    } else if (_isEscapeAt(content, i)) {
+      i += 2;
     } else if (content[i] == '`') {
-      final close = _codeSpanEnd(content, i);
-      i = close == -1 ? i + 1 : close + 1;
-    } else if (content[i] == '@') {
-      final m = _mentionPattern.matchAsPrefix(content, i);
-      if (m == null) {
-        i++;
-        continue;
-      }
-      final end = _trimMentionEnd(content, i, m.end);
-      final shown = names[content.substring(i + 1, end).toLowerCase()];
-      if (shown != null) {
+      i = _pastCodeSpan(content, i);
+    } else {
+      final found = content[i] == mark ? edit(i) : null;
+      if (found?.text case final text?) {
         out
           ..write(content.substring(copied, i))
-          ..write('@$shown');
-        copied = end;
+          ..write(text);
+        copied = found!.end;
       }
-      i = end;
-    } else {
-      i++;
+      i = found?.end ?? i + 1;
     }
   }
   out.write(content.substring(copied));

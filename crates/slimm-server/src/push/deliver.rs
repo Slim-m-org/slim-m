@@ -10,10 +10,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::ids::{ChannelId, UserId};
-use crate::store::{Store, now_ms};
+use crate::ids::{ChannelId, MessageId, UserId};
+use crate::store::{PushTarget, Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
+use super::channel_names::ChannelNames;
 use super::debounce::Debounce;
 use super::read_clear::ReadClearGate;
 use super::recipients::{MentionReach, message_audience};
@@ -233,22 +234,27 @@ async fn deliver_inner(
     let preview = if targets.iter().any(|target| target.include_content) {
         let text =
             super::preview_text::preview_with_names(&store, message_id, author_id, &content).await;
-        message_preview(&store, channel_id, author_id, &text).await
+        let preview = message_preview(&store, channel_id, (message_id, author_id), &text).await;
+        let names = ChannelNames::for_push(&store, text, &targets).await;
+        preview.map(|preview| (preview, names))
     } else {
         None
     };
 
     // Read fresh here, not reused from the `now` above: sealing is what this timestamp defends.
     let sent_at = now_ms();
-    let messages = envelope::seal_for_message(
-        channel_id,
-        message_id,
-        seq,
-        sent_at,
-        preview.as_ref(),
-        &targets,
-        &mentioned,
-    );
+    let seal = |preview: Option<&envelope::MessagePreview>, targets: &[PushTarget]| {
+        let at = (channel_id, message_id, seq);
+        envelope::seal_for_message(at, sent_at, preview, targets, &mentioned)
+    };
+    let messages = match &preview {
+        Some((preview, names)) => names
+            .sorted(targets)
+            .iter()
+            .flat_map(|(text, targets)| seal(Some(&preview.saying(text)), targets))
+            .collect(),
+        None => seal(None, &targets),
+    };
 
     // Nothing sealed means nothing was attempted, so release; see this function's own doc.
     for (&user_id, &fired_at) in &opened {
@@ -285,8 +291,8 @@ async fn hide_blocked_forward(
     store: &Store,
     message_id: crate::ids::MessageId,
     content: &str,
-    mut targets: Vec<crate::store::PushTarget>,
-) -> Vec<crate::store::PushTarget> {
+    mut targets: Vec<PushTarget>,
+) -> Vec<PushTarget> {
     if !content.trim().is_empty() || !targets.iter().any(|t| t.include_content) {
         return targets;
     }
@@ -321,11 +327,12 @@ async fn hide_blocked_forward(
 /// The sender and channel names a content-carrying envelope needs, resolved
 /// once for the whole batch.
 ///
-/// One preview serves every recipient because none of it is per-viewer:
-/// blocking is already settled further up ([`super::message_recipients`] drops a
-/// blocked author's recipients outright rather than filtering their
-/// notification afterwards), and a display name and channel name are the same
-/// for everybody who can see the message at all.
+/// They serve every recipient because none of them is per-viewer: blocking is
+/// already settled further up ([`super::message_recipients`] drops a blocked
+/// author's recipients outright rather than filtering their notification
+/// afterwards), and a display name and channel name are the same for everybody
+/// who can see the message at all. The channels its text mentions are not the
+/// same, and [`ChannelNames`] sees to those.
 ///
 /// `None` on any failure, and on an author or channel that no longer resolves:
 /// the envelope simply goes out content-free, which is exactly what every
@@ -334,7 +341,7 @@ async fn hide_blocked_forward(
 async fn message_preview(
     store: &Store,
     channel_id: ChannelId,
-    author_id: UserId,
+    (message_id, author_id): (MessageId, UserId),
     content: &str,
 ) -> Option<envelope::MessagePreview> {
     let author = match store.user_profile(author_id).await {
@@ -358,11 +365,27 @@ async fn message_preview(
         .await
         .ok()
         .and_then(|mut found| found.remove(&author_id));
+    let posted = match store.webhook_message_username(message_id).await {
+        Ok(posted) => posted.map(|name| posted_as(&name, author.is_webhook)),
+        Err(err) => {
+            tracing::warn!(error = %err, "push: failed to resolve the posted name for a preview");
+            return None;
+        }
+    };
+    let sender = posted.or(nickname);
     Some(envelope::MessagePreview::new(
-        nickname.as_deref().unwrap_or(&author.display_name),
+        sender.as_deref().unwrap_or(&author.display_name),
         &channel_name,
         content,
     ))
+}
+
+/// The name a post was made under with the label the app has beside it, which a long name never
+/// pushes out: it may be a member's name.
+fn posted_as(name: &str, is_webhook: bool) -> String {
+    let label = if is_webhook { " (Webhook)" } else { " (Bot)" };
+    let room = envelope::MAX_PREVIEW_NAME_CHARS - label.len();
+    envelope::truncate(name, room, false) + label
 }
 
 /// True if a device's most recent lifecycle report says foreground and that
@@ -385,9 +408,16 @@ pub(super) fn is_foreground_and_recent(target: &crate::store::PushTarget, now: i
 
 #[cfg(test)]
 mod tests {
-    use super::{FOREGROUND_FRESHNESS_MS, is_foreground_and_recent};
+    use super::{FOREGROUND_FRESHNESS_MS, is_foreground_and_recent, posted_as};
     use crate::ids::{DeviceId, UserId};
     use crate::store::PushTarget;
+
+    #[test]
+    fn a_posted_name_never_pushes_its_label_out() {
+        assert_eq!(posted_as("Mia", true), "Mia (Webhook)");
+        let long = posted_as(&"x".repeat(80), false);
+        assert!(long.ends_with("x (Bot)") && long.len() == 48, "{long}");
+    }
 
     fn target(state: Option<&str>, reported_at: Option<i64>) -> PushTarget {
         PushTarget {

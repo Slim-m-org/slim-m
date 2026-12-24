@@ -10,21 +10,16 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show LogTag, reportFailure;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/run_guarded.dart';
-import '../../messages/widgets/attachment_picker.dart';
-import '../../messages/widgets/image_downscale.dart'
-    show canDecodeImage, unreadableImageMessage;
 import '../../messages/widgets/image_drop_zone.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/member_actions.dart';
 import '../providers/picture_owner.dart';
-import 'avatar_crop_sheet.dart';
+import 'avatar_pick.dart';
 import 'avatar_photo_menu.dart';
 import 'identity_row.dart';
 import 'user_avatar.dart';
@@ -64,68 +59,31 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
     if (action == null || !mounted) return;
     // Cleared up front, same precedent as composer.dart's own _pickAttachment: a retry must not keep showing an earlier failure.
     clearActionError();
-    switch (action) {
-      case AvatarPhotoAction.remove:
-        await _remove();
-      case AvatarPhotoAction.take:
-        await _take();
-      case AvatarPhotoAction.choose:
-        await _pickFile(AttachmentSource.photoLibrary);
-      case AvatarPhotoAction.browse:
-        await _pickFile(AttachmentSource.stillImageFiles);
-    }
+    if (action == AvatarPhotoAction.remove) return _remove();
+    await _upload(
+      await pickAvatar(
+        context,
+        action,
+        onError: setActionError,
+        title: _cropTitle,
+      ),
+    );
   }
 
-  Future<void> _take() async {
-    final Uint8List? shot;
-    try {
-      shot = await ref.read(avatarCameraCaptureProvider)!();
-    } catch (e, stack) {
-      reportFailure(LogTag.media, 'take an avatar photo', e, stack);
-      setActionError('Could not open the camera.');
-      return;
-    }
-    await _crop(shot);
-  }
+  String get _cropTitle =>
+      widget.botId == null ? 'Crop your picture' : 'Crop the picture';
 
-  Future<void> _pickFile(AttachmentSource source) async {
-    final PlatformFile? file;
-    try {
-      file = await ref.read(attachmentPickerProvider(source))();
-    } catch (e, stack) {
-      reportFailure(LogTag.media, 'pick an avatar file', e, stack);
-      setActionError('Could not open the file picker.');
-      return;
-    }
-    if (file == null) return;
-    final Uint8List bytes;
-    try {
-      // readAsBytes streams from disk, since eager loading OOMs on a large pick.
-      bytes = await file.readAsBytes();
-    } catch (e, stack) {
-      reportFailure(LogTag.media, 'read an avatar file', e, stack);
-      setActionError('Could not open that photo.');
-      return;
-    }
-    await _crop(bytes);
-  }
-
-  Future<void> _crop(Uint8List? picked) async {
-    if (picked == null || !mounted) return;
-    if (!await canDecodeImage(picked)) {
-      setActionError(unreadableImageMessage);
-      return;
-    }
-    if (!mounted) return;
-
-    // Cropped before upload: a phone photo is routinely past the server's 2 MB cap.
-    final bytes = await showAvatarCropSheet(
+  Future<void> _dropped(Uint8List picked) async => _upload(
+    await croppedAvatar(
       context,
       picked,
-      title: widget.botId == null ? 'Crop your picture' : 'Crop the picture',
-    );
-    if (bytes == null || !mounted) return;
+      onError: setActionError,
+      title: _cropTitle,
+    ),
+  );
 
+  Future<void> _upload(Uint8List? bytes) async {
+    if (bytes == null || !mounted) return;
     final actions = ref.read(memberActionsProvider);
     await _run(
       'upload the picture',
@@ -174,7 +132,7 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
       label: widget.botId == null
           ? 'Drop to set your picture'
           : 'Drop to set its picture',
-      onImage: (bytes, _) => unawaited(_crop(bytes)),
+      onImage: (bytes, _) => unawaited(_dropped(bytes)),
       onRejected: setActionError,
       child: widget.around(
         Column(

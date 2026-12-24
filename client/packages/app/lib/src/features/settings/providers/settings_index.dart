@@ -7,7 +7,7 @@ library;
 
 import 'package:slimm_platform/platform.dart';
 
-import '../../../routing/routes.dart' show desktopPane;
+import '../../../routing/routes.dart' show connectionsPane, desktopPane;
 import 'settings_index_appearance.dart';
 import 'settings_index_call_stats.dart';
 import 'settings_index_gates.dart';
@@ -103,22 +103,22 @@ const personalSettingsIndex = <SettingsEntry>[
     keywords: ['music', 'now playing', 'song', 'media player'],
   ),
   SettingsEntry(
-    'profile',
-    'Connections',
-    description: 'Accounts shown on your profile.',
-    keywords: ['discord', 'steam', 'link', 'linked accounts'],
+    connectionsPane,
+    'Linked accounts',
+    description: 'Shown on your profile.',
+    keywords: ['connections', 'discord', 'steam', 'link'],
     gatedKeywords: ['spotify'],
     keywordGate: SettingsGate.spotifyConfigured,
     conditional: true,
   ),
   SettingsEntry(
-    'profile',
+    connectionsPane,
     'Discord',
     keywords: ['connections', 'link', 'unlink'],
     conditional: true,
   ),
   SettingsEntry(
-    'profile',
+    connectionsPane,
     'Steam',
     keywords: ['connections', 'link', 'unlink', 'game'],
     conditional: true,
@@ -132,14 +132,28 @@ const personalSettingsIndex = <SettingsEntry>[
     conditional: true,
   ),
   SettingsEntry(
-    'profile',
+    connectionsPane,
     'Link code',
     description: 'Paste the code from the browser page.',
     keywords: ['discord', 'connections', 'link', 'finish', 'paste'],
     conditional: true,
   ),
   SettingsEntry(
-    'profile',
+    connectionsPane,
+    'Claim an old account',
+    description: 'With a code from an administrator of this Space.',
+    keywords: ['discord', 'connections', 'claim code', 'imported'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
+    'Old messages from Discord',
+    description: 'If this Space was copied from a Discord server.',
+    keywords: ['connections', 'claim', 'history', 'imported'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
     'Spotify',
     keywords: ['connections', 'link', 'unlink', 'music'],
     gate: SettingsGate.spotifyConfigured,

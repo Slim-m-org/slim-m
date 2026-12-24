@@ -18,6 +18,7 @@ use load_limits::{
 mod admin_alerts;
 pub mod admin_audit;
 mod analytics;
+mod app_commands;
 mod apps;
 mod asset_response;
 mod attachment_compress;
@@ -29,8 +30,11 @@ mod attachment_range;
 mod attachment_uploads;
 mod attachment_voice;
 mod attachments;
+pub(crate) use attachments::sniffable;
 mod auth;
+mod bot_announce;
 mod bot_commands;
+pub(crate) mod bot_emoji;
 mod bot_look;
 mod bot_ui;
 mod bots;
@@ -38,8 +42,9 @@ pub mod build_id;
 mod canvas;
 mod data_key;
 mod download_slots;
+mod own_pictures;
 mod proxy_hint;
-mod storage_room;
+pub(crate) mod storage_room;
 pub mod uplink_test;
 mod upload_drain;
 mod upload_errors;
@@ -67,20 +72,24 @@ pub mod dock;
 pub(crate) mod embeds;
 mod emoji;
 mod ephemeral_anchor;
+mod ephemeral_files;
 mod ephemeral_messages;
 mod ephemeral_report;
 mod error;
 mod escalation;
 mod extract;
+mod first_overwrites;
 pub mod get_app;
 pub mod gifs;
 mod group_dms;
 mod screen_stamps;
-mod soundboard;
+pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
 mod connector_limited;
+mod form_choices;
 mod identity_proof;
+pub(crate) mod in_process;
 mod interaction_forms;
 mod interactions;
 mod invite_page;
@@ -97,7 +106,10 @@ mod participant;
 pub mod steam_api;
 pub mod steam_link;
 pub mod steam_presence;
-use members::{member_activity, member_last_online, member_nicknames, members_bulk, members_list};
+use members::{
+    member_activity, member_last_online, member_nicknames, member_removal, member_voice,
+    members_bulk, members_list,
+};
 mod messages;
 use messages::{
     message_components, message_dto, message_enrich, message_mentions, message_validation,
@@ -105,6 +117,7 @@ use messages::{
 };
 mod diagnostics;
 mod direct_route;
+mod discord_rights;
 mod metrics;
 mod module_breaker;
 pub(crate) mod module_call_audio;
@@ -131,6 +144,9 @@ pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
     hold_render_slots, set_picture_budget, set_render_deadline, try_hold_render_slots,
 };
+pub use members::hold_removal_places;
+pub(crate) use members::{AtOnce, log_what_is_left};
+pub(crate) use messages::message_layouts::PieceDto;
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
 pub use module_schedule::run_due as run_scheduled_modules;
@@ -139,7 +155,9 @@ pub use reactions::rekey_stored_reactions;
 pub use scene_refresh::run_due as run_scene_refreshes;
 pub use server_logs::ServerLogsDir;
 pub use storage::BackupStatusDir;
+pub use thread_care::bring_in;
 pub use voice::voice_access::{evict_who_lost_access, spawn_voice_access_watch};
+pub(crate) use voice::voice_grants::standing as call_standing;
 pub use web_app_messages::{
     IDLE_MS as WEB_APP_MESSAGE_IDLE_MS, sweep_at as sweep_web_app_messages_at,
 };
@@ -153,12 +171,18 @@ mod overwrite_changes;
 mod overwrites;
 mod page_shell;
 pub mod panic_guard;
+mod picked;
 mod pins;
 mod polls;
 mod post_commit;
 mod presence;
 mod push;
 mod reaction_emoji;
+pub(crate) use channels::channel_is_gone;
+pub(crate) use messages::announce_deletion;
+pub(crate) use messages::message_forwards::publish_cascaded;
+pub(crate) use reaction_emoji::reaction_key;
+pub(crate) use threads::notify_reply;
 mod reactions;
 mod read_states;
 mod read_sync;
@@ -170,10 +194,15 @@ mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
 mod data_exports;
+mod discord_claims;
+mod discord_imports;
 mod download_links;
 mod favorites;
+mod history_copy;
 mod hold_music;
+mod imported_people;
 mod media_compression;
+pub(crate) mod private_threads;
 mod request_trace;
 mod route_timing;
 mod safety;
@@ -190,6 +219,7 @@ mod space_banner;
 mod space_icon;
 mod space_link_previews;
 mod space_owner;
+pub(crate) use space_owner::turn_of_owner;
 mod space_setup;
 mod space_themes;
 mod space_video_limits;
@@ -200,6 +230,7 @@ mod surface_lock;
 mod surface_state;
 mod sync;
 mod sync_ops;
+mod thread_care;
 mod threads;
 mod totp;
 mod transport_check;
@@ -212,6 +243,7 @@ mod version;
 mod viewable_message;
 mod voice;
 pub(crate) use bot_ui::use_call_control;
+pub(crate) use invites::{invite_code_key, may_see_invite, sees_every_invite};
 pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
     voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
@@ -223,11 +255,21 @@ mod watch_session;
 pub(crate) mod web_app_messages;
 mod web_apps;
 pub mod web_relay;
+pub(crate) mod webhook_pictures;
 mod webhooks;
 mod webhooks_admin;
 mod welcome;
 mod write_refusal;
-mod ws;
+pub(crate) mod ws;
+
+pub(crate) use asset_response::{PictureAddress, only_as_download};
+pub(crate) use emoji::image_of as emoji_image;
+pub(crate) use extract::user_limit_key;
+pub(crate) use own_pictures::OwnPicture;
+pub(crate) use space_banner::banner_response as space_banner_image;
+pub(crate) use space_icon::icon_response as space_icon_image;
+pub(crate) use user_avatars::avatar_of;
+pub(crate) use user_banners::banner_of;
 
 /// The wire-protocol envelope version a client negotiates on connect. Bumped
 /// only for a breaking change to the envelope; additive changes keep it.
@@ -340,6 +382,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(member_activity::routes())
         .merge(member_last_online::routes())
         .merge(member_nicknames::routes())
+        .merge(member_removal::routes())
+        .merge(member_voice::routes())
         .merge(members_bulk::routes())
         .merge(messages::routes())
         .merge(messages_bulk::router())
@@ -366,6 +410,10 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(role_preview::routes())
         .merge(safety::routes())
         .merge(data_exports::routes())
+        .merge(discord_claims::routes())
+        .merge(discord_imports::routes())
+        .merge(imported_people::routes())
+        .merge(history_copy::routes())
         .merge(download_links::routes())
         .merge(dms::routes())
         .merge(group_dms::routes())
@@ -383,8 +431,12 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(uplink_test::routes())
         .merge(sync::routes())
         .merge(read_states::routes())
+        .merge(private_threads::routes())
+        .merge(thread_care::routes())
         .merge(threads::routes())
         .merge(bots::routes())
+        .merge(bot_announce::routes())
+        .merge(app_commands::routes())
         .merge(bot_look::routes())
         .merge(bot_commands::routes())
         .merge(bot_ui::routes())
@@ -433,7 +485,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(slow_bodies)
         .merge(liveness_route())
         .merge(ws::routes());
-    guard_panics(app)
+    let native = guard_panics(app)
         // Route-template span labeling; see this function's own doc comment.
         .fallback(request_trace::unmatched)
         .layer(
@@ -446,5 +498,6 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
             state.clone(),
             transport_check::observe,
         ))
-        .with_state(state)
+        .with_state(state.clone());
+    crate::discord::mount(native, state)
 }

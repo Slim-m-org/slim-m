@@ -12,13 +12,15 @@ use super::super::apps::AppSurfaceDto;
 use super::super::embeds;
 use super::super::link_preview::LinkPreviews;
 use super::super::message_dto::{CallDto, CodeRunDto, ViaModuleDto};
+use super::super::messages::message_forwards::ForwardedDto;
+use super::super::messages::message_layouts;
 use super::super::polls::PollDto;
 use super::{AttachmentDto, MessageDto, frames::ServerFrame};
-use crate::hub::{CreatedLookups, Event, MessageEvent};
+use crate::hub::{CreatedFacts, CreatedLookups, Event, MessageEvent};
 use crate::ids::UserId;
 use crate::store::{
-    AppSurface, AttachmentSummary, CallRecord, CodeRunSummary, Embed, ForwardSummary, Message,
-    ModuleOrigin, Poll, Store,
+    AppSurface, AttachmentSummary, CallRecord, CodeRunSummary, CommandCause, Embed, ForwardSummary,
+    Message, Poll, Store,
 };
 
 /// Everything about a freshly created message that the bare row cannot
@@ -37,6 +39,7 @@ pub(super) struct MessageExtras {
     pub embeds: Vec<Embed>,
     pub call: Option<CallRecord>,
     pub components: Vec<crate::components::ComponentRow>,
+    pub without_previews: bool,
 }
 
 /// [`created`] for a [`MessageEvent::Created`], cloning its shared payload only
@@ -72,21 +75,21 @@ pub(super) async fn created_from_event(
         embeds: (*embeds).clone(),
         call: call.map(|c| (*c).clone()),
         components: (*components).clone(),
+        without_previews: lookups.sent_without_previews(),
     };
     let repost_author = store
         .repost_author_for_viewer(viewer, facts.repost_author)
         .await
         .map_err(|_| ())?;
+    let mentions_me = facts.mentioned.contains(&viewer);
+    let command = command_for(store, viewer, facts).await?;
+    let of_viewer = (mentions_me, repost_author, command);
     Ok(created(
         link_previews,
         (*message).clone(),
         extras,
-        facts.mentioned.contains(&viewer),
-        (
-            facts.webhook_username.clone(),
-            facts.module_origin.clone(),
-            repost_author,
-        ),
+        facts,
+        of_viewer,
     ))
 }
 
@@ -97,12 +100,8 @@ fn created(
     link_previews: &LinkPreviews,
     message: Message,
     extras: MessageExtras,
-    mentions_me: bool,
-    (webhook_username, module_origin, repost_author): (
-        Option<String>,
-        Option<ModuleOrigin>,
-        Option<UserId>,
-    ),
+    facts: &CreatedFacts,
+    (mentions_me, repost_author, command): (bool, Option<UserId>, Option<CommandCause>),
 ) -> ServerFrame {
     let channel_id = message.channel_id.to_string();
     let seq = message.seq.0;
@@ -112,12 +111,14 @@ fn created(
         .into_iter()
         .map(AttachmentDto::from)
         .collect();
-    dto.forwarded = extras.forwarded.map(Into::into);
+    let forwarded = extras.forwarded;
+    dto.forwarded = forwarded.map(|summary| ForwardedDto::new(link_previews, summary));
     // Without these an app or a poll arrives blank until the next cold read.
     dto.app_surface = extras.app_surface.map(AppSurfaceDto::from);
     dto.poll = extras.poll.map(PollDto::from);
     dto.embeds = embeds::dtos_from_stored(link_previews, extras.embeds);
     dto.components = extras.components;
+    dto.link_previews_removed = extras.without_previews;
     if let Some(run) = extras.code_run {
         dto.code_runs = vec![CodeRunDto {
             block_index: run.block_index,
@@ -130,8 +131,8 @@ fn created(
         }];
     }
     dto.mentions_me = mentions_me;
-    dto.webhook_username = webhook_username;
-    dto.via_module = module_origin.map(ViaModuleDto::from);
+    with_facts(&mut dto, link_previews, facts);
+    dto.via_command = command.map(Into::into);
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     // Without this a call arrives blank until the next cold read.
     dto.call = extras.call.map(CallDto::from);
@@ -142,10 +143,33 @@ fn created(
     }
 }
 
+/// What a fresh and an edited message are told alike, whoever reads them.
+fn with_facts(dto: &mut MessageDto, link_previews: &LinkPreviews, facts: &CreatedFacts) {
+    dto.webhook_username = facts.webhook_username.clone();
+    let picture = facts.webhook_picture.as_deref();
+    dto.webhook_avatar_token = picture.and_then(|url| link_previews.embed_image_token(url));
+    dto.via_module = facts.module_origin.clone().map(ViaModuleDto::from);
+    let layout = facts.layout.clone();
+    dto.layout = layout.map(|layout| message_layouts::dtos(link_previews, layout));
+}
+
+/// Which command the message answers and who ran it, for a person; a bot is not told.
+async fn command_for(
+    store: &Store,
+    viewer: UserId,
+    facts: &CreatedFacts,
+) -> Result<Option<CommandCause>, ()> {
+    let Some(command) = &facts.command else {
+        return Ok(None);
+    };
+    let is_bot = store.is_bot(viewer).await.map_err(|_| ())?;
+    Ok((!is_bot).then(|| command.clone()))
+}
+
 /// [`created`]'s own sibling for an edit, sharing its lookups, which carries the message-op
 /// stream's own `op_seq` rather than nothing extra.
 pub(super) async fn edited(
-    store: &Store,
+    (store, link_previews): (&Store, &LinkPreviews),
     viewer: UserId,
     message: Message,
     (op_seq, forwarded, call): (i64, Option<ForwardSummary>, Option<CallRecord>),
@@ -155,11 +179,12 @@ pub(super) async fn edited(
     let seq = message.seq.0;
     let message_id = message.id;
     let mut dto = MessageDto::from(message);
-    dto.forwarded = forwarded.map(Into::into);
+    dto.forwarded = forwarded.map(|summary| ForwardedDto::new(link_previews, summary));
     dto.call = call.map(CallDto::from);
     let facts = lookups.get(store, message_id).await.map_err(|_| ())?;
-    dto.webhook_username = facts.webhook_username.clone();
-    dto.via_module = facts.module_origin.clone().map(ViaModuleDto::from);
+    with_facts(&mut dto, link_previews, facts);
+    let command = command_for(store, viewer, facts).await?;
+    dto.via_command = command.map(Into::into);
     dto.repost_of_author_id = store
         .repost_author_for_viewer(viewer, facts.repost_author)
         .await

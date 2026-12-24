@@ -34,6 +34,7 @@ class ChannelGeneralSection extends ConsumerStatefulWidget {
     super.key,
     required this.channel,
     this.rows = const [],
+    this.hasTopic = true,
   });
 
   final Channel channel;
@@ -41,6 +42,8 @@ class ChannelGeneralSection extends ConsumerStatefulWidget {
   /// Settings that apply on their own (slow mode, join muted), under the save
   /// button in the same card, so one channel's general settings read as one list.
   final List<Widget> rows;
+
+  final bool hasTopic;
 
   @override
   ConsumerState<ChannelGeneralSection> createState() =>
@@ -142,18 +145,19 @@ class _ChannelGeneralSectionState extends ConsumerState<ChannelGeneralSection> {
                 semanticLabel: 'Channel name',
               ),
             ),
-            SettingsField(
-              label: 'Description',
-              child: AppInput(
-                counterMax: channelTopicMaxChars,
-                controller: _topic,
-                placeholder: 'What this channel is for',
-                onChanged: (_) => setState(() {}),
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _canSave ? unawaited(_save()) : null,
-                semanticLabel: 'Channel description',
+            if (widget.hasTopic)
+              SettingsField(
+                label: 'Description',
+                child: AppInput(
+                  counterMax: channelTopicMaxChars,
+                  controller: _topic,
+                  placeholder: 'What this channel is for',
+                  onChanged: (_) => setState(() {}),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _canSave ? unawaited(_save()) : null,
+                  semanticLabel: 'Channel description',
+                ),
               ),
-            ),
             if (_error != null) AppErrorState(message: _error!),
             Align(
               alignment: Alignment.centerRight,

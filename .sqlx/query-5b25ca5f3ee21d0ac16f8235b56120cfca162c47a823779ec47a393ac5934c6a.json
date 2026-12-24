@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: ChannelId\" FROM channels\n           WHERE category_id = ? AND deleted_at IS NULL\n             AND room_owner_id IS NULL AND room_lobby_id IS NULL AND private_under IS NULL\n           ORDER BY position, created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5b25ca5f3ee21d0ac16f8235b56120cfca162c47a823779ec47a393ac5934c6a"
+}

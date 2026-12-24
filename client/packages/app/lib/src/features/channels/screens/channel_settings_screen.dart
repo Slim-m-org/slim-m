@@ -37,6 +37,8 @@ import '../widgets/channel_settings_private_row.dart';
 import '../widgets/channel_settings_retention_row.dart';
 import '../widgets/channel_settings_rooms_section.dart';
 import '../widgets/channel_settings_slow_mode_section.dart';
+import '../widgets/channel_settings_thread_section.dart';
+import '../widgets/thread_people_section.dart';
 import '../../settings/screens/settings_screen_scaffold.dart';
 
 /// What the row's kebab hands the route: the channel, and whether it was the
@@ -76,7 +78,9 @@ class ChannelSettingsScreen extends StatelessWidget {
       );
     }
     return SettingsScreenScaffold(
-      title: 'Channel settings',
+      title: args.channel.privateUnder == null
+          ? 'Channel settings'
+          : 'Thread settings',
       backTooltip: 'Back to ${args.channel.name}',
       backFallback: Routes.channel(args.channel.id),
       child: ChannelSettingsPane(channel: args.channel, wasOpen: args.wasOpen),
@@ -107,6 +111,16 @@ class ChannelSettingsPane extends ConsumerWidget {
 
   bool get _isRoom => channel.roomOwnerId != null;
 
+  /// Has no overwrites, retention or notification default: its people and the channel it belongs to decide.
+  bool get _isPrivateThread => channel.privateUnder != null;
+
+  /// All that whoever only is in a private thread has here.
+  Widget _people({required bool canManage}) => ThreadPeopleSection(
+    thread: channel,
+    canManage: canManage,
+    wasOpen: wasOpen,
+  );
+
   List<Widget> _generalRows({
     required bool canManageRoles,
     required bool canManageServer,
@@ -115,6 +129,12 @@ class ChannelSettingsPane extends ConsumerWidget {
   }) {
     final isDm = channel.kind == 'dm';
     final isVoice = channel.kind == 'voice';
+    if (_isPrivateThread) {
+      return [
+        ChannelSlowModeSection(channel: channel),
+        ChannelThreadSection(threadId: channel.id),
+      ];
+    }
     return [
       if (canManageRoles && !_isRoom) ChannelPrivateRow(channel: channel),
       ChannelSlowModeSection(channel: channel),
@@ -129,6 +149,19 @@ class ChannelSettingsPane extends ConsumerWidget {
     ];
   }
 
+  /// Who gets in and what they may do.
+  List<Widget> _access({required bool canManageRoles}) => [
+    if (canManageRoles && _isRoom)
+      const SettingsNotice(
+        message: "This room uses its lobby's permissions.",
+        detail: 'Change them on the lobby.',
+      ),
+    if (_isPrivateThread)
+      _people(canManage: true)
+    else if (canManageRoles && !_isRoom)
+      ChannelPermissionsPane(initialChannel: channel, lockChannel: true),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final permissions = ref.watch(myPermissionsProvider);
@@ -142,6 +175,9 @@ class ChannelSettingsPane extends ConsumerWidget {
         (ref.watch(serverInfoProvider).valueOrNull?.supportsAuditLogFilters ??
             false);
 
+    if (_isPrivateThread && !canManageChannels) {
+      return _people(canManage: false);
+    }
     if (!canManageChannels && !canManageRoles) {
       return const SettingsNotice(
         message: "None of your roles grant access to this channel's settings.",
@@ -155,6 +191,7 @@ class ChannelSettingsPane extends ConsumerWidget {
         if (canManageChannels)
           ChannelGeneralSection(
             channel: channel,
+            hasTopic: !_isPrivateThread,
             rows: _generalRows(
               canManageRoles: canManageRoles,
               canManageServer: canManageServer,
@@ -167,13 +204,7 @@ class ChannelSettingsPane extends ConsumerWidget {
           SettingsSectionCard(
             children: [ChannelAuditRow(channelId: channel.id)],
           ),
-        if (canManageRoles && _isRoom)
-          const SettingsNotice(
-            message: "This room uses its lobby's permissions.",
-            detail: 'Change them on the lobby.',
-          ),
-        if (canManageRoles && !_isRoom)
-          ChannelPermissionsPane(initialChannel: channel, lockChannel: true),
+        ..._access(canManageRoles: canManageRoles),
         if (canManageChannels)
           ChannelDangerZoneSection(
             channel: channel,

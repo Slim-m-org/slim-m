@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.id AS \"id!: MessageId\", m.created_at AS \"created_at!: i64\"\n           FROM channels c\n           LEFT JOIN messages pm ON pm.id = c.parent_message_id\n           LEFT JOIN channels p ON p.id = pm.channel_id\n           CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL\n           WHERE (c.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL)\n             AND NOT (c.parent_message_id IS NULL\n                      AND EXISTS (SELECT 1 FROM discord_channels d WHERE d.channel_id = c.id AND d.kind IN (10, 11)))\n           LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: MessageId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "created_at!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4d8b9bf734ab321ed503a9f333280854e06972f1cf093507369fcdce8fcd15bd"
+}

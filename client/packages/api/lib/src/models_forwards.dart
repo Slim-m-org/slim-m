@@ -24,6 +24,8 @@ class ForwardedMessage {
     required this.authorId,
     required this.authorDisplayName,
     required this.authorAvatarUpdatedAt,
+    this.webhookUsername,
+    this.webhookAvatarToken,
     required this.createdAt,
     required this.content,
     this.removed = false,
@@ -40,6 +42,11 @@ class ForwardedMessage {
   /// Builds the author's avatar URL without a second lookup, and busts its
   /// cache when they change it.
   final int? authorAvatarUpdatedAt;
+
+  /// The original's own [Message.webhookUsername] and
+  /// [Message.webhookAvatarToken].
+  final String? webhookUsername;
+  final String? webhookAvatarToken;
 
   /// When the original was sent - not when it was forwarded, which is the
   /// carrying message's own [Message.createdAt].
@@ -60,6 +67,8 @@ class ForwardedMessage {
         authorDisplayName:
             capOptionalMarks(json['author_display_name'] as String?),
         authorAvatarUpdatedAt: json['author_avatar_updated_at'] as int?,
+        webhookUsername: capOptionalMarks(json['webhook_username'] as String?),
+        webhookAvatarToken: json['webhook_avatar_token'] as String?,
         createdAt: json['created_at'] as int,
         content: json['content'] as String,
         removed: json['removed'] as bool? ?? false,

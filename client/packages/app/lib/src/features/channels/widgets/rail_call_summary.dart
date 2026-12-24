@@ -21,7 +21,7 @@ import '../../voice/providers/dm_call.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/widgets/call_dock_button.dart';
-import '../../voice/widgets/call_participant_tiles.dart';
+import '../../voice/widgets/call_duration.dart';
 import 'rail_call_share_button.dart';
 import 'rail_footer_controls.dart';
 import 'rail_footer_press_target.dart';

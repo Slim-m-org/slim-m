@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT message_id AS \"message_id!: MessageId\", channel_id AS \"channel_id: ChannelId\",\n                      close_at AS \"close_at!: i64\", ranked AS \"ranked: bool\", multiple AS \"multiple: bool\"\n               FROM polls WHERE end_told = 0 AND close_at IS NOT NULL AND close_at <= ?\n               ORDER BY close_at LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "message_id!: MessageId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "polls",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "name": "channel_id: ChannelId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "polls",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "close_at!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "polls",
+            "name": "close_at"
+          }
+        }
+      },
+      {
+        "name": "ranked: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "polls",
+            "name": "ranked"
+          }
+        }
+      },
+      {
+        "name": "multiple: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "polls",
+            "name": "multiple"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "2076d6ef3db91c11c213ac8625946cf55534f0ef63060b2479c97f345503a0ab"
+}

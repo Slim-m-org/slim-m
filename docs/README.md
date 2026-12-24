@@ -22,6 +22,8 @@ Tasks and the backlog live on the Planka board, not here; these files hold the r
 - [capacity-guidance.md](capacity-guidance.md): how the setup screen turns cores, memory and disk into a range of people.
 - [PRODUCT.md](PRODUCT.md): what the app does today.
 - [data-export-format.md](data-export-format.md): what a data export or space export archive holds, for anyone reading or importing one.
+- [discord-compat/guide.md](discord-compat/guide.md): for the owner of a discord server, from nothing to a copied community.
+- [discord-compat/mapping.md](discord-compat/mapping.md): what a copied Discord server becomes here, field by field; [design.md](discord-compat/design.md) says how it works, [speed.md](discord-compat/speed.md) how long it takes and [import-screens.md](discord-compat/import-screens.md) what its screens need.
 - [bots/building-bots.md](bots/building-bots.md), [modules/](modules/README.md) and [webhooks/pointing-tools-at-slim-m.md](webhooks/pointing-tools-at-slim-m.md): extending a deployment.
 
 ## Working on the code
@@ -49,6 +51,7 @@ Tasks and the backlog live on the Planka board, not here; these files hold the r
 ## Reference and history
 
 - [decisions/](decisions/README.md): architecture and product decision records.
+- [discord-compat/design.md](discord-compat/design.md): moving a server from Discord and running its bots here, with the [operations served](discord-compat/operations.md), [what clients send for commands](discord-compat/client-commands.md) and [the screens for moving a server](discord-compat/move-screens.md).
 - [design/](design/): the design language, layout rules, wording and earlier explorations.
 - [design/sounds.md](design/sounds.md): the interface sounds, what each is for and how to regenerate them.
 - [design/errors-and-status.md](design/errors-and-status.md): where a field error, a form failure, transient status and a banner each go.

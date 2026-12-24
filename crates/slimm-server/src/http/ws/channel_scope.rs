@@ -23,6 +23,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         Event::Message(MessageEvent::PollVoted { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::ComponentsChanged { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::EmbedsChanged { channel_id, .. }) => *channel_id,
+        Event::Message(MessageEvent::AttachmentsChanged { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::VoiceTranscript { channel_id, .. }) => *channel_id,
         Event::Message(MessageEvent::LinkPreviewsRemoved { channel_id, .. }) => *channel_id,
         Event::TypingStarted { channel_id, .. } | Event::TypingStopped { channel_id, .. } => {
@@ -30,6 +31,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         }
         Event::ChannelCreated(channel, _) | Event::ChannelUpdated(channel, _) => channel.id,
         Event::OverwriteChanged { channel_id, .. } => *channel_id,
+        Event::ThreadChanged { channel_id } => *channel_id,
         Event::VoiceActivityChanged { channel_id } => *channel_id,
         Event::VoiceParticipantJoined { channel_id, .. } => *channel_id,
         Event::VoiceParticipantLeft { channel_id, .. } => *channel_id,
@@ -43,6 +45,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         Event::CallRinging { channel_id, .. } => *channel_id,
         Event::CallRingEnded { channel_id, .. } => *channel_id,
         Event::DmChanged { channel_id } => *channel_id,
+        Event::WebhooksChanged { channel_id } => *channel_id,
         // canvas_frames::channel_id already answered Some for any of these.
         Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
@@ -69,6 +72,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountSessionsRevoked { .. }
         | Event::PresenceChanged(_)
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -82,6 +86,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged { .. }
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
@@ -91,6 +96,10 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
+        | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         | Event::InteractionForm { .. }

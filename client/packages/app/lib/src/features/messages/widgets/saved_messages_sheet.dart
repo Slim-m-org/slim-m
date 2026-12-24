@@ -21,10 +21,12 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/widgets/settings_empty.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../providers/posted_as.dart';
 import '../providers/saved_messages_controller.dart';
 import '../../settings/providers/display_density.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import '../../channels/widgets/channel_label.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
@@ -32,7 +34,6 @@ import 'message_jump.dart';
 import 'message_preview_text.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../../widgets/sheet_item_list.dart';
-import '../../members/widgets/user_avatar.dart';
 import '../providers/message_api_actions.dart';
 
 /// Marks the sizing box around the sheet's body, so a test can measure it
@@ -176,10 +177,11 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
         (m) => authorResolution(m, message.authorId ?? ''),
       ),
     );
-    final name = authorLabelResolved(
+    final author = shownAuthor(
       authorId: message.authorId,
       cachedDisplayName: message.authorDisplayName,
       resolution: resolution,
+      posted: postedAsOf(message),
     );
     // The channel it came from; always held locally, since the server only lists what the reader can see.
     final channel = ref
@@ -213,14 +215,10 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
               messageId: message.id,
             );
           },
-          leading: UserAvatar(
-            userId: message.authorId,
-            name: name,
-            size: density.listAvatarSize,
-          ),
+          leading: AuthorAvatar(author: author, size: density.listAvatarSize),
           title: AuthorNameLine(
-            name: name,
-            profile: resolution.profile,
+            name: author.name,
+            profile: author.profile,
             secondary: where == null ? null : '·  $where',
           ),
           subtitle: MessagePreviewText(

@@ -19,11 +19,13 @@ class MessageApiActions {
     required String interactionId,
     required String id,
     required Map<String, String> fields,
+    Map<String, List<String>> choices = const {},
   }) => _api.submitInteractionForm(
     channelId: channelId,
     interactionId: interactionId,
     id: id,
     fields: fields,
+    choices: choices,
   );
 
   Future<Message> sendMessage({

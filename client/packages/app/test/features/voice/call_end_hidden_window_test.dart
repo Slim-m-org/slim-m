@@ -16,6 +16,7 @@ import 'package:slimm_app/src/features/screen_overlay/providers/stamp_images.dar
 import 'package:slimm_app/src/features/voice/providers/call_mini_player.dart';
 import 'package:slimm_app/src/features/voice/providers/share_watch.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -56,6 +57,7 @@ void main() {
     session = FakeSession();
     final container = ProviderContainer(
       overrides: [
+        liveEventsProvider.overrideWithValue(const Stream.empty()),
         voiceControllerProvider.overrideWith(
           (ref) => FakeVoiceController(ref, session: session, initial: _inCall),
         ),

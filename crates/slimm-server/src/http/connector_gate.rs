@@ -103,8 +103,8 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
         (
             "GET",
             [
-                "members" | "users" | "categories" | "emoji" | "soundboard" | "modules"
-                | "direct-route" | "space",
+                "members" | "imported-people" | "users" | "categories" | "emoji" | "soundboard"
+                | "modules" | "direct-route" | "space",
                 ..,
             ],
         )
@@ -114,7 +114,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
             [
                 "channels",
                 "{}",
-                "permissions" | "thread-parent" | "bot-commands" | "bot-ui",
+                "permissions" | "thread-parent" | "app-commands" | "bot-commands" | "bot-ui",
             ],
         )
         | ("GET", ["bots", "{}", "commands"])
@@ -147,10 +147,9 @@ mod tests {
         }
         assert_eq!(rule("GET", &seg("/me")), Rule::Handler);
         assert_eq!(rule("POST", &seg("/auth/ws-ticket")), Rule::Handler);
-        assert_eq!(
-            rule("GET", &seg("/members")),
-            Rule::Needs(Permissions::VIEW_CHANNEL)
-        );
+        for p in ["/members", "/imported-people"] {
+            assert_eq!(rule("GET", &seg(p)), Rule::Needs(Permissions::VIEW_CHANNEL));
+        }
         assert_eq!(rule("POST", &seg("/channels/{}/messages")), Rule::Handler);
         assert_eq!(
             rule("POST", &seg("/channels/{}/canvas/export")),

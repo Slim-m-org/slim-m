@@ -41,7 +41,19 @@ class ComposerKeyHandler {
       return KeyEventResult.handled;
     }
     if (!autocomplete.isOpen) return _listKeys.handle(event, text);
-    return autocomplete.handleKey(event, onAccept: onAccept);
+    final composing = text.value.composing.isValid;
+    final result = autocomplete.handleKey(
+      event,
+      onAccept: onAccept,
+      composing: composing,
+    );
+    // An Enter the list leaves alone still continues a list, as with it closed.
+    if (result == KeyEventResult.ignored &&
+        !composing &&
+        event.logicalKey == LogicalKeyboardKey.enter) {
+      return _listKeys.handle(event, text);
+    }
+    return result;
   }
 
   static bool _modified() {

@@ -11,13 +11,19 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../../hidden_characters.dart';
 import '../../../routing/routes.dart';
+import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../emoji/widgets/bot_emoji.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../emoji/widgets/emoji_name_tip.dart';
 import '../../emoji/widgets/emoji_names.dart';
 import '../../members/providers/mention_names.dart';
 import '../../members/widgets/member_profile.dart';
+import '../../../widgets/link_destination.dart';
+import '../../../widgets/text_link.dart';
 import 'message_inline.dart';
 import 'message_spoiler.dart';
+import 'message_time.dart';
+import 'message_time_text.dart';
 
 /// Turning parsed inline nodes into the spans a `Text.rich` draws, plus the
 /// mention chip one of them renders as.
@@ -66,7 +72,20 @@ class InlineContext {
     required this.makeLinkRecognizer,
     required this.makeMessageLinkRecognizer,
     this.makeEmojiNameSpan,
+    this.leadsTo,
   });
+
+  /// The same, for the words of a link to [url].
+  InlineContext leadingTo(String url) => InlineContext(
+    knownUsernames: knownUsernames,
+    knownRoleNames: knownRoleNames,
+    customEmoji: customEmoji,
+    ambientStyle: ambientStyle,
+    linkColor: linkColor,
+    makeLinkRecognizer: makeLinkRecognizer,
+    makeMessageLinkRecognizer: makeMessageLinkRecognizer,
+    leadsTo: url,
+  );
 
   final Set<String> knownUsernames;
   final Set<String> knownRoleNames;
@@ -85,6 +104,9 @@ class InlineContext {
   /// Wraps a standard emoji in a span that can name it; null leaves emoji as
   /// plain text (a poll's one-line text, which owns no tip).
   final TextSpan Function(String glyph, String name)? makeEmojiNameSpan;
+
+  /// Where a press on the text leads, inside a masked link.
+  final String? leadsTo;
 }
 
 /// A `WidgetSpan` for a chip or image set in running text. The paragraph
@@ -103,6 +125,11 @@ WidgetSpan inlineWidgetSpan(
 List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
   for (final node in nodes)
     switch (node) {
+      InlineText(:final text) when ctx.leadsTo != null => _linkSpan(
+        text,
+        ctx,
+        ctx.leadsTo!,
+      ),
       InlineText(:final text) => _textWithEmojiNames(text, ctx),
       InlineCode(:final text) => inlineWidgetSpan(AppInlineCode(text)),
       InlineMention(:final raw) =>
@@ -116,16 +143,31 @@ List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
       InlineChannelMention(:final channelId) => inlineWidgetSpan(
         ChannelMentionChip(channelId: channelId),
       ),
-      InlineEmoji(:final raw) => _emojiSpan(raw, ctx.customEmoji),
-      InlineLink(:final url) => TextSpan(
-        text: url,
-        style: TextStyle(
-          color: ctx.linkColor,
-          decoration: TextDecoration.underline,
-          decorationColor: ctx.linkColor,
-        ),
-        recognizer: ctx.makeLinkRecognizer(url),
-        mouseCursor: SystemMouseCursors.click,
+      InlineEmoji(:final raw) => _emojiSpan(raw, ctx),
+      InlineTime() when ctx.leadsTo != null => _linkSpan(
+        describeTime(node),
+        ctx,
+        ctx.leadsTo!,
+      ),
+      InlineTime() => inlineWidgetSpan(
+        MessageTime(node, style: ctx.ambientStyle),
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
+      ),
+      InlineLink(:final url) => _linkSpan(url, ctx, url),
+      InlineMaskedLink(:final children, :final url, isApart: true) => TextSpan(
+        children: [
+          ...buildSpans(children, ctx),
+          const TextSpan(text: ' '),
+          _linkSpan(url, ctx, url),
+        ],
+      ),
+      InlineMaskedLink(:final children, :final url) => TextSpan(
+        children: [
+          ...buildSpans(children, ctx.leadingTo(url)),
+          const TextSpan(text: ' '),
+          inlineWidgetSpan(LinkDestination(url: url)),
+        ],
       ),
       InlineMessageLink(:final raw) => TextSpan(
         text: 'message link',
@@ -157,6 +199,18 @@ List<InlineSpan> buildSpans(List<InlineNode> nodes, InlineContext ctx) => [
       ),
     },
 ];
+
+/// [text] as a link to [url].
+TextSpan _linkSpan(String text, InlineContext ctx, String url) => TextSpan(
+  text: text,
+  style: TextStyle(
+    color: ctx.linkColor,
+    decoration: TextDecoration.underline,
+    decorationColor: ctx.linkColor,
+  ),
+  recognizer: ctx.makeLinkRecognizer(url),
+  mouseCursor: SystemMouseCursors.click,
+);
 
 /// The chip for `@username`, reading the member's name in this space when one
 /// is known and naming the username on hover so equal names stay tellable.
@@ -199,18 +253,44 @@ class _UserMentionChip extends ConsumerWidget {
   }
 }
 
-InlineSpan _emojiSpan(String raw, Map<String, String> customEmoji) {
-  final id = customEmojiIdFor(raw, customEmoji);
-  return id == null
-      ? TextSpan(text: raw)
-      : inlineWidgetSpan(
-          Tooltip(
-            message: raw,
-            waitDuration: emojiNameHoverRest,
-            excludeFromSemantics: true,
-            child: CustomEmojiImage(emojiId: id, label: raw, size: _emojiSize),
-          ),
-        );
+/// Smaller in text smaller than a message's, such as an embed's fields.
+double _emojiSizeIn(TextStyle style) {
+  final body = AppText.body.fontSize!;
+  final size = style.fontSize ?? body;
+  return size < body ? _emojiSize * size / body : _emojiSize;
+}
+
+InlineSpan _emojiSpan(String raw, InlineContext ctx) {
+  final id = customEmojiIdFor(raw, ctx.customEmoji);
+  final leadsTo = ctx.leadsTo;
+  final size = _emojiSizeIn(ctx.ambientStyle);
+  if (id == null && isBotEmojiToken(raw)) {
+    return _pictureSpan(BotEmoji(raw, size: size), ctx);
+  }
+  if (id == null) {
+    return leadsTo == null ? TextSpan(text: raw) : _linkSpan(raw, ctx, leadsTo);
+  }
+  final image = Consumer(
+    builder: (context, ref, child) {
+      final own = ref.watch(botEmojiNamesProvider.select((m) => m[id]));
+      return Tooltip(
+        message: own == null ? raw : ':$own:',
+        waitDuration: emojiNameHoverRest,
+        excludeFromSemantics: true,
+        child: child,
+      );
+    },
+    child: CustomEmojiImage(emojiId: id, label: raw, size: size),
+  );
+  return _pictureSpan(image, ctx);
+}
+
+InlineSpan _pictureSpan(Widget image, InlineContext ctx) {
+  final leadsTo = ctx.leadsTo;
+  if (leadsTo == null) return inlineWidgetSpan(image);
+  return inlineWidgetSpan(
+    TextLink(onOpen: ctx.makeLinkRecognizer(leadsTo).onTap!, child: image),
+  );
 }
 
 /// The first codepoint a catalog emoji can start with; below it is plain text
@@ -319,7 +399,11 @@ class ChannelMentionChip extends ConsumerWidget {
           onTap: () => GoRouter.of(
             context,
           ).go(Routes.channel(channelId, openChat: true)),
-          child: SelectionContainer.disabled(child: chip),
+          // Still selectable, as a person's chip is, so a copy keeps the name.
+          child: DefaultSelectionStyle.merge(
+            mouseCursor: SystemMouseCursors.click,
+            child: chip,
+          ),
         ),
       ),
     );

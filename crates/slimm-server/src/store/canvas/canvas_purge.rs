@@ -208,7 +208,7 @@ impl Store {
                    FROM canvas_objects obj
                    JOIN channels c ON c.id = obj.channel_id
                    LEFT JOIN messages pm ON pm.id = c.parent_message_id
-                   LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+                   LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
                    WHERE obj.deleted_at IS NOT NULL
                      AND COALESCE(cr.retention_days, ?1) > 0
                      AND obj.deleted_at < ?2 - COALESCE(cr.retention_days, ?1) * ?3

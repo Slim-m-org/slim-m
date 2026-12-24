@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/admin_providers.dart';
+import '../../emoji/providers/space_emoji_provider.dart';
 import '../../composer/widgets/composer_autocomplete.dart';
 import '../../composer/widgets/composer_autocomplete_items.dart';
 import '../../composer/widgets/composer_autocomplete_query.dart';
@@ -128,6 +128,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
     if (query == null) return null;
     return switch (query.kind) {
       AutocompleteKind.mention || AutocompleteKind.emoji => query,
+      AutocompleteKind.channel ||
       AutocompleteKind.command ||
       AutocompleteKind.botCommand ||
       AutocompleteKind.botOption => null,
@@ -139,7 +140,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
     if (query == null) return const [];
     return autocompleteSuggestions(
       query: query,
-      custom: ref.watch(customEmojiProvider).valueOrNull ?? const [],
+      custom: ref.watch(spaceEmojiProvider),
       members: ref.watch(membersProvider).valueOrNull ?? const [],
     );
   }

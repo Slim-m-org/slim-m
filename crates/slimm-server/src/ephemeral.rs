@@ -7,6 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
+use crate::components::ComponentRow;
+use crate::components::layout::Piece;
+use crate::http::PieceDto;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{AttachmentSummary, Embed};
 
@@ -27,6 +30,30 @@ pub struct EphemeralMessage {
     /// Files the recipient could already fetch; the message owns no bytes.
     pub attachments: Vec<AttachmentSummary>,
     pub(crate) embeds: Vec<EphemeralEmbed>,
+    pub components: Vec<ComponentRow>,
+    pub(crate) layout: Option<EphemeralLayout>,
+}
+
+impl EphemeralMessage {
+    /// Roughly what it takes in memory.
+    pub(crate) fn size(&self) -> usize {
+        let written = |part: &dyn std::fmt::Debug| format!("{part:?}").len();
+        let embeds: usize = self.embeds.iter().map(|one| written(&one.embed)).sum();
+        let files = std::mem::size_of_val(self.attachments.as_slice());
+        std::mem::size_of::<Self>()
+            + self.content.len()
+            + files
+            + embeds
+            + written(&self.components)
+            + self.layout.as_ref().map_or(0, |layout| written(layout))
+    }
+}
+
+/// A layout, and the wire form of it with the picture tokens resolved when it was sent.
+#[derive(Debug, Clone)]
+pub(crate) struct EphemeralLayout {
+    pub(crate) pieces: Vec<Piece>,
+    pub(crate) shown: Vec<PieceDto>,
 }
 
 /// A stored-shape embed plus the image tokens resolved when it was sent.

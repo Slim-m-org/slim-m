@@ -104,6 +104,14 @@ pub(crate) async fn farewell_calls(
     )
     .await;
     c.json(
+        "setMemberVoiceSilence",
+        "PUT",
+        &format!("/members/{erin_id}/voice-silence"),
+        root,
+        json!({ "muted": true, "deafened": false, "reason": "contract" }),
+    )
+    .await;
+    c.json(
         "removeMember",
         "PUT",
         &format!("/members/{erin_id}/removal"),

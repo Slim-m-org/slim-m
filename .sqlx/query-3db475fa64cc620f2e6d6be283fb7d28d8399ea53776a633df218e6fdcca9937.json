@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_id_overrides WHERE kind = 4 AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "3db475fa64cc620f2e6d6be283fb7d28d8399ea53776a633df218e6fdcca9937"
+}

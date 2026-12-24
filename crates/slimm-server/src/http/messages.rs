@@ -26,6 +26,7 @@ use super::AppState;
 use super::embeds;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, WRITE, enforce};
+use super::in_process::FromInside;
 use super::module_hooks::{Draft, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
@@ -37,13 +38,16 @@ use crate::store::Edited;
 pub(crate) use self::message_dto::{AttachmentDto, CallDto, MessageDto, ReactionDto};
 pub(crate) use self::message_validation::parse_uuid;
 
+mod message_commands;
 pub(super) mod message_components;
 pub(super) mod message_dto;
 pub(super) mod message_enrich;
+mod message_files;
 pub(super) mod message_forwards;
 pub(super) mod message_get;
 pub(super) mod message_history;
 mod message_kind;
+pub(super) mod message_layouts;
 pub(super) mod message_mentions;
 mod message_reposts;
 pub(super) mod message_requests;
@@ -168,30 +172,39 @@ async fn delete(
 
     let outcome = state.store.delete_message(message_id, ctx.user_id).await?;
     if outcome.deleted {
-        self::message_forwards::publish_cascaded(&state, outcome.cascade).await;
-        state.hub.publish(Event::Message(MessageEvent::Deleted {
-            op_seq: outcome.op_seq,
-            channel_id,
-            message_id,
-        }));
-        // The DB trigger already dropped the pin row; tell live clients too.
-        if outcome.was_pinned {
-            state.hub.publish(Event::Message(MessageEvent::Unpinned {
-                channel_id,
-                message_id,
-            }));
-        }
-        super::threads::notify_reply(&state, channel_id).await;
-        // File reclamation only, best-effort; see the note on this function.
-        for hex in outcome.freed_attachments {
-            crate::blobs::release(&state.store, &state.media, &hex).await;
-        }
+        announce_deletion(&state, (channel_id, message_id), outcome).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Tells live clients about a deleted message and reclaims its files, best-effort.
+pub(crate) async fn announce_deletion(
+    state: &AppState,
+    (channel_id, message_id): (ChannelId, MessageId),
+    outcome: crate::store::MessageDeletion,
+) {
+    self::message_forwards::publish_cascaded(state, outcome.cascade).await;
+    state.hub.publish(Event::Message(MessageEvent::Deleted {
+        op_seq: outcome.op_seq,
+        channel_id,
+        message_id,
+        batch: None,
+    }));
+    // The DB trigger already dropped the pin row; tell live clients too.
+    if outcome.was_pinned {
+        state.hub.publish(Event::Message(MessageEvent::Unpinned {
+            channel_id,
+            message_id,
+        }));
+    }
+    super::threads::notify_reply(state, channel_id).await;
+    for hex in outcome.freed_attachments {
+        crate::blobs::release(&state.store, &state.media, &hex).await;
+    }
+}
+
 /// Mirrors `ForbiddenException.notAuthorCode` in the client.
-const NOT_AUTHOR_CODE: &str = "not_author";
+pub(super) const NOT_AUTHOR_CODE: &str = "not_author";
 
 /// Edits a message. Rate-limited like the other writes in this module: an edit
 /// re-runs the FTS5 re-index trigger, so leaving it uncapped let one account
@@ -210,6 +223,7 @@ async fn edit(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path((channel_id, message_id)): Path<(String, String)>,
     State(state): State<AppState>,
+    inside: FromInside,
     Json(req): Json<EditRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -243,38 +257,81 @@ async fn edit(
     self::message_kind::refuse_card_edit(&state, message_id, ctx.user_id).await?;
 
     // Read once and used three times: whether the note may be emptied, the live frame, and this response.
-    let forwarded = state
-        .store
-        .forwards_for_messages(&[message_id])
+    let forwarded = message_forwards::summaries(&state.store, &[message_id])
         .await?
         .into_iter()
         .next()
         .map(|(_, summary)| summary);
 
-    // An edit carries no attachment list, so nothing stands in for cleared text - unless the message forwards something.
-    let content = &*validate_content(&req.content, forwarded.is_some())?;
     // Built before the text changes, so a refused embed leaves the edit undone rather than half done.
-    let mut replacement = embeds::honored_for_edit(&state, ctx.user_id, req.embeds).await?;
+    let mut replacement =
+        embeds::honored_for_edit(&state, (ctx.user_id, &inside), req.embeds).await?;
+    let mut files = self::message_files::honored_for_edit(
+        &state,
+        ctx.user_id,
+        (channel_id, message_id),
+        req.attachment_ids,
+        &req.spoiler_attachment_ids,
+    )
+    .await?;
+    let is_alone = req.content.is_empty() && replacement.is_none();
+    let mut layout = message_layouts::honored_for_edit(
+        &state,
+        (&message, &inside),
+        req.layout,
+        (files.as_ref(), is_alone),
+    )
+    .await?;
+    if let (Some(files), Some(layout)) = (&mut files, &layout) {
+        files.follow(layout);
+    }
+    let carries_more = layout.is_some()
+        || forwarded.is_some()
+        || self::message_kind::stands_without_text(
+            &state,
+            ctx.user_id,
+            message_id,
+            replacement.as_deref(),
+            files.as_ref(),
+        )
+        .await?;
+    let content = &*validate_content(&req.content, carries_more)?;
     let draft = Draft {
         point: HookPoint::PreEdit,
         channel_id,
         actor: ctx.user_id,
         reply_to: message.reply_to_id,
         content: Some(content),
-        carries_more: forwarded.is_some(),
+        carries_more,
         own_module: None,
     };
     let mut fields = replacement
         .as_mut()
         .map(|list| embeds::text_fields(list))
         .unwrap_or_default();
+    if let Some(layout) = &mut layout {
+        fields.extend(message_layouts::text_fields(layout));
+    }
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     let still_may = super::write_refusal::require(&state, ctx.user_id, channel_id, needed);
     let intercepted = guard_write(&state, &draft, &mut fields, still_may).await?;
-    let content = intercepted.text(content);
+    // Before the text, so a file that may not be sent leaves the message as it was.
+    let attachments = match &files {
+        Some(files) => {
+            let place = (channel_id, message_id);
+            self::message_files::replace(&state, ctx.user_id, place, files).await?
+        }
+        None => Vec::new(),
+    };
+    let relaid = message_layouts::replace(&state, message_id, layout).await?;
+    let mut content = std::borrow::Cow::Borrowed(intercepted.text(content));
+    if let Some(spread) = relaid.as_ref().and_then(|new| new.spread.as_ref()) {
+        content = spread.content.as_str().into();
+        replacement = Some(spread.embeds.clone());
+    }
     let updated = match state
         .store
-        .edit_message(message_id, content, ctx.user_id)
+        .edit_message(message_id, &content, ctx.user_id)
         .await?
     {
         Edited::Gone => return Err(ApiError::NotFound("message not found")),
@@ -318,9 +375,14 @@ async fn edit(
         }
     };
     let mut dto: MessageDto = updated.into();
-    dto.forwarded = forwarded.map(Into::into);
+    dto.forwarded =
+        forwarded.map(|summary| message_forwards::ForwardedDto::new(&state.link_previews, summary));
+    dto.attachments = attachments.into_iter().map(Into::into).collect();
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
     dto.embeds =
         embeds::after_edit(&state, channel_id, message_id, ctx.user_id, replacement).await?;
+    if let Some(new) = relaid {
+        message_layouts::announce(&state, (channel_id, message_id), &mut dto, new).await?;
+    }
     Ok(Json(dto))
 }

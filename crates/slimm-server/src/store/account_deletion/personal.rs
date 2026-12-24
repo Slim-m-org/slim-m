@@ -6,6 +6,7 @@ use sqlx::{Sqlite, Transaction};
 
 use crate::ids::UserId;
 use crate::store::Store;
+use crate::store::discord_import::{accounts_that_tell, hide_numbers};
 use crate::store::dropped_refresh::{DropCause, keep_dropped_refresh_tokens};
 use crate::store::removals::held::Issued;
 
@@ -20,6 +21,11 @@ pub(super) async fn purge_credentials(
     exec!(tx, "DELETE FROM devices WHERE user_id = ?", user_id);
     // A deleted bot's credential goes with it, or its hash outlives the account.
     exec!(tx, "DELETE FROM bot_tokens WHERE bot_user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM discord_bot_rights WHERE user_id = ?",
+        user_id
+    );
     // Same shape as bot_tokens.bot_user_id above: its own data, purged with it.
     exec!(tx, "DELETE FROM webhooks WHERE user_id = ?", user_id);
     exec!(
@@ -108,6 +114,34 @@ pub(super) async fn purge_personal_data(
     // No group should keep naming a tombstone; the rest of each group keeps its history.
     Store::leave_all_group_dms(tx, user_id).await?;
     exec!(tx, "DELETE FROM linked_accounts WHERE user_id = ?", user_id);
+    let copied = accounts_that_tell(tx, user_id).await?;
+    exec!(tx, "DELETE FROM imported_people WHERE user_id = ?", user_id);
+    // The account that stood for them before they linked theirs still carries their name.
+    exec!(
+        tx,
+        "UPDATE users SET deleted_at = COALESCE(deleted_at, created_at), is_anonymized = 1,
+                username = 'deleted-' || lower(hex(id)), display_name = 'Deleted User', avatar_updated_at = NULL
+          WHERE id IN (SELECT imported_id FROM imported_people_claims WHERE user_id = ?)",
+        user_id
+    );
+    exec!(
+        tx,
+        "DELETE FROM imported_people_claims WHERE user_id = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "DELETE FROM discord_id_overrides WHERE kind = 4 AND id = ?",
+        user_id
+    );
+    hide_numbers(tx, &copied).await?;
+    exec!(tx, "DELETE FROM discord_members WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM discord_vouched WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM discord_claim_codes WHERE issued_by = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);
@@ -145,6 +179,17 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     exec!(tx, "DELETE FROM category_mutes WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM thread_members WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM discord_thread_members WHERE user_id = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "UPDATE private_threads SET made_by = NULL WHERE made_by = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM web_app_saves WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM web_app_store WHERE user_id = ?", user_id);
     exec!(

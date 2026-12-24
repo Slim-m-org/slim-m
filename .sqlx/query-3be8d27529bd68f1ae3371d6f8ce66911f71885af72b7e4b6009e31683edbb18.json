@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.id AS \"id!: MessageId\", m.created_at AS \"created_at!: i64\"\n           FROM channels c\n           LEFT JOIN messages pm ON pm.id = c.parent_message_id\n           JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)\n           CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL\n           WHERE cr.retention_days > 0\n             AND m.created_at < ?1 - cr.retention_days * ?2\n           LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: MessageId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "created_at!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "3be8d27529bd68f1ae3371d6f8ce66911f71885af72b7e4b6009e31683edbb18"
+}

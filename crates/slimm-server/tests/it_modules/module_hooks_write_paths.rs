@@ -4,10 +4,12 @@
 //! 0100): polls, app launches, edits, webhook embeds and labels, bot buttons.
 
 use serde_json::{Value, json};
+use slimm_server::hub::Event;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::{
     InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec, ModuleRuntimeLimits,
+    NewCommand,
 };
 
 use crate::support;
@@ -357,6 +359,38 @@ async fn a_word_filter_masks_a_bots_embeds_and_buttons_on_send_edit_and_change()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_word_filter_reads_every_text_of_a_layout() {
+    let w = world("slimm-paths-mask-layout").await;
+    let channel = general(&w).await;
+    let (_, token) = bot(&w).await;
+    install_masker(&w).await;
+    let uri = format!("/channels/{channel}/messages");
+    let layout = json!([
+        { "type": "text", "content": BANNED },
+        { "type": "container", "pieces": [
+            { "type": "section", "texts": [BANNED], "button":
+                { "label": BANNED, "style": "primary", "custom_id": "a" } },
+            { "type": "gallery", "items": [
+                { "url": "https://example.com/a.png", "description": BANNED }] },
+            { "type": "row", "buttons": [
+                { "label": BANNED, "style": "primary", "custom_id": "b" }] }] },
+    ]);
+    let id = MessageId::generate().to_string();
+    let send = json!({ "id": id, "content": "", "layout": layout });
+    let (status, sent) = w.call_json_as(&token, ("POST", &uri), send).await;
+    assert_eq!(status, 200, "{sent}");
+    let edit = json!({ "content": "", "layout": layout });
+    let one = format!("{uri}/{id}");
+    let (status, edited) = w.call_json_as(&token, ("PATCH", &one), edit).await;
+    assert_eq!(status, 200, "{edited}");
+    for shown in [sent, edited, only_message(&w, channel).await] {
+        assert!(!shown.to_string().contains(BANNED), "{shown}");
+        let masked = shown["layout"].to_string().matches("masked").count();
+        assert_eq!(masked, 5, "{shown}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_retried_send_cannot_add_embeds_the_filter_never_read() {
     let w = world("slimm-paths-retry-embeds").await;
     let channel = general(&w).await;
@@ -435,4 +469,41 @@ async fn a_call_record_poll_or_app_launch_cannot_be_edited() {
         .edit(channel, plain["id"].as_str().unwrap(), "fixed")
         .await;
     assert_eq!(status, 200, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_is_handed_the_command_as_the_filter_left_it() {
+    let w = world("slimm-paths-typed-command").await;
+    let channel = general(&w).await;
+    let (bot, _) = bot(&w).await;
+    let _listening = w.hub.listening_bots().listen(bot, true, false);
+    let option = json!({ "type": 3, "name": "what", "description": "x" });
+    let body = json!({ "name": "say", "description": "x", "options": [option] });
+    let command = NewCommand {
+        kind: 1,
+        name: "say".to_owned(),
+        body: body.to_string(),
+    };
+    w.store
+        .put_discord_command(bot, true, &command)
+        .await
+        .unwrap();
+    w.install_hook_module(HookModule {
+        id: "masker",
+        wasm: when_sent(BANNED, &json!({ "content": "/say masked" }), &json!({})),
+        hooks: vec![interceptor(SEND, "rewrite", &["content"])],
+    })
+    .await;
+    let mut events = w.hub.subscribe();
+    let (status, sent) = w.say(channel, &format!("/say {BANNED}")).await;
+    assert_eq!(status, 200, "{sent}");
+    let input = loop {
+        if let Event::InteractionCreated { input, .. } = events.recv().await.unwrap().into_inner() {
+            break format!("{input:?}");
+        }
+    };
+    assert!(
+        input.contains("masked") && !input.contains(BANNED),
+        "{input}"
+    );
 }

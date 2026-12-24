@@ -276,7 +276,7 @@ async fn list(
 /// channel, so a bystander watching the parent sees the reply count move
 /// live. Called from the message send path; best-effort, since the send it
 /// rides on has already succeeded and must not be failed by this lookup.
-pub(super) async fn notify_reply(state: &AppState, channel_id: ChannelId) {
+pub(crate) async fn notify_reply(state: &AppState, channel_id: ChannelId) {
     let parent = match state.store.thread_parent(channel_id).await {
         Ok(parent) => parent,
         Err(err) => {

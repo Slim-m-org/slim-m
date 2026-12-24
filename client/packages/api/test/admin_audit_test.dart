@@ -107,6 +107,7 @@ void main() {
         group: 'modules',
         target: 't1',
         q: 'word guess',
+        textActions: ['bot.add', 'bot.leave'],
         afterTime: 1,
         beforeTime: 2,
       ),
@@ -117,6 +118,7 @@ void main() {
       'group': 'modules',
       'target': 't1',
       'q': 'word guess',
+      'text_actions': 'bot.add,bot.leave',
       'after_time': '1',
       'before_time': '2',
     });

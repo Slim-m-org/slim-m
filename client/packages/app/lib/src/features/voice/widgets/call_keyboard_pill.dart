@@ -21,7 +21,7 @@ import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/call_elsewhere_view.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
-import 'call_participant_tiles.dart';
+import 'call_duration.dart';
 import 'call_strip_press_area.dart';
 import 'voice_strip_indicator.dart';
 

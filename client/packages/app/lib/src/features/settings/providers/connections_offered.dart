@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// What there is to link on this server, so that the Connections page is only
+/// listed where it has something on it.
+library;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../providers/server_info.dart';
+import '../../../spotify/spotify_config.dart';
+import '../../move_server/providers/move_server.dart';
+import 'linked_accounts.dart';
+
+class ConnectionsOffered {
+  const ConnectionsOffered({
+    required this.discord,
+    required this.steam,
+    required this.spotify,
+    required this.claim,
+  });
+
+  final bool discord;
+  final bool steam;
+  final bool spotify;
+
+  /// Taking over an account copied from Discord with a code.
+  final bool claim;
+
+  bool get accounts => discord || steam || spotify;
+  bool get any => accounts || claim;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ConnectionsOffered &&
+      other.discord == discord &&
+      other.steam == steam &&
+      other.spotify == spotify &&
+      other.claim == claim;
+
+  @override
+  int get hashCode => Object.hash(discord, steam, spotify, claim);
+}
+
+/// An account that is linked already stays listed, to be unlinked.
+final connectionsOfferedProvider = Provider.autoDispose<ConnectionsOffered>((
+  ref,
+) {
+  final server = ref.watch(serverInfoProvider).valueOrNull;
+  final links = ref.watch(myLinkedAccountsProvider).valueOrNull ?? const [];
+  final hasNoDiscord =
+      server?.discordLinkEnabled == false ||
+      ref.watch(discordLinkUnavailableProvider);
+  return ConnectionsOffered(
+    discord: !hasNoDiscord || links.any((link) => link.isDiscord),
+    steam:
+        links.any((link) => link.isSteam) ||
+        server?.steamLinkEnabled == true &&
+            !ref.watch(steamLinkUnavailableProvider),
+    spotify: ref.watch(spotifyClientIdProvider).isNotEmpty,
+    claim: ref.watch(claimCodesOfferedProvider),
+  );
+});

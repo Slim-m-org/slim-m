@@ -139,3 +139,72 @@ async fn judged_routes_answer_beside_plain_writes_and_with_one_connection() {
     }
     change_things(&app, "second").await;
 }
+
+/// Every route that changes overwrites, each of which has to answer soon.
+async fn change_overwrites(app: &TestApp, (channel, above, below): (&str, &str, &str)) {
+    let admin = &app.admin.token;
+    let person = app.member.id;
+    let view = Permissions::VIEW_CHANNEL.bits();
+    let row = json!({"allow": view, "deny": 0});
+    let mut entry = row.clone();
+    entry["kind"] = json!("member");
+    entry["id"] = json!(person.to_string());
+    let rows = json!({"overwrites": [entry]});
+    let one = format!("/channels/{channel}/overwrites/member/{person}");
+    let whole = |place: &str| format!("/{place}/overwrites");
+    let sync = |place: &str| format!("/{place}/overwrites/sync");
+    let (channel, above) = (format!("channels/{channel}"), format!("categories/{above}"));
+    let below = format!("categories/{below}");
+    for (method, path, body) in [
+        ("PUT", one.clone(), Some(row)),
+        ("DELETE", one, None),
+        ("PUT", whole(&channel), Some(rows.clone())),
+        ("PUT", whole(&above), Some(rows.clone())),
+        ("POST", sync(&channel), None),
+        ("PUT", whole(&below), Some(rows)),
+        ("POST", sync(&below), None),
+    ] {
+        let from = Instant::now();
+        let (status, said) = app.call(method, &path, admin, body).await;
+        assert!(status.is_success(), "{method} {path} {status} {said}");
+        assert!(
+            from.elapsed() < SOON,
+            "{method} {path} {:?}",
+            from.elapsed()
+        );
+    }
+}
+
+#[tokio::test]
+async fn overwrites_change_beside_plain_writes_and_with_one_connection() {
+    let app = TestApp::start("judging-overwrites").await;
+    let admin = &app.admin.token;
+    let make = async |path: &str, body: Value| -> String {
+        let (status, made) = app.call("POST", path, admin, Some(body)).await;
+        assert!(status.is_success(), "{path} {made}");
+        made["id"].as_str().unwrap().to_owned()
+    };
+    let above = make("/categories", json!({"name": "above"})).await;
+    let below = make("/categories", json!({"name": "below", "parent_id": above})).await;
+    let inside = json!({"name": "desk", "kind": "text", "category_id": above});
+    let channel = make("/channels", inside).await;
+    let places = (channel.as_str(), above.as_str(), below.as_str());
+    let is_over = AtomicBool::new(false);
+    let writes = futures_util::future::join_all((0..24).map(|_| async {
+        while !is_over.load(Ordering::Relaxed) {
+            write_plainly(&app).await;
+        }
+    }));
+    let changes = async {
+        change_overwrites(&app, places).await;
+        is_over.store(true, Ordering::Relaxed);
+    };
+    tokio::join!(writes, changes);
+
+    // The turn takes the last one, so a judge who asks for another of them has none.
+    let mut taken = Vec::new();
+    for _ in 1..app.store.pool_stats().max {
+        taken.push(app.pool.acquire().await.unwrap());
+    }
+    change_overwrites(&app, places).await;
+}

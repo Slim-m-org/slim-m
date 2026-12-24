@@ -50,6 +50,11 @@ async fn complete_discord(
     let account = account_from(DISCORD, pending, avatar.is_some());
     save(&state, ctx.user_id, &account).await?;
     store_avatar(&state, ctx.user_id, avatar).await;
+    let held_back =
+        crate::discord::import::claimed(&state, ctx.user_id, &account.external_id).await?;
+    if !held_back.is_empty() {
+        tracing::info!(user = %ctx.user_id, roles = ?held_back, "an admin has to give these roles of a copied Discord server");
+    }
     Ok(Json(account.into()))
 }
 

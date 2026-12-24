@@ -38,18 +38,25 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             version: 41,
             cast: Some(Arc::new(CastBallot {
                 user_id: alice,
-                ranking: vec![1],
+                ballot: slimm_server::store::Ballot::Single(1),
             })),
+            ended_at: None,
         }),
         Event::Message(MessageEvent::ComponentsChanged {
             channel_id: channel,
             message_id: message,
             components: Default::default(),
+            layout: None,
         }),
         Event::Message(MessageEvent::EmbedsChanged {
             channel_id: channel,
             message_id: message,
             embeds: Default::default(),
+        }),
+        Event::Message(MessageEvent::AttachmentsChanged {
+            channel_id: channel,
+            message_id: message,
+            attachments: Default::default(),
         }),
         Event::Message(MessageEvent::LinkPreviewsRemoved {
             channel_id: channel,
@@ -60,11 +67,13 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             channel_id: channel,
             message_id: message,
             op_seq: Some(8),
+            batch: None,
         }),
         Event::Message(MessageEvent::ReactionsChanged {
             channel_id: channel,
             message_id: message,
             reactors: Default::default(),
+            imported: std::sync::Arc::default(),
             moved: None,
             version: 42,
         }),
@@ -105,6 +114,11 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
         Event::MemberTimeoutChanged {
             user_id: bob,
             until: Some(1_700_000_000_003),
+        },
+        Event::VoiceSilenceChanged {
+            user_id: bob,
+            muted: true,
+            deafened: false,
         },
         Event::JoinGateChanged { user_id: Some(bob) },
         Event::MemberRemoved {
@@ -157,6 +171,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
         Event::CategoryChanged,
         Event::SpaceSettingsChanged,
         Event::SpaceThemesChanged,
+        Event::EmojiChanged { in_space: true },
         Event::OverwriteChanged {
             channel_id: channel,
             previously_visible_to: Default::default(),

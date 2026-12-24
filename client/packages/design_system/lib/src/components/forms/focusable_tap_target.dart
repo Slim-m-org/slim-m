@@ -134,6 +134,8 @@ class _FocusableTapTargetState extends State<FocusableTapTarget> {
     final hitExtent = minHitExtent(context);
 
     return Semantics(
+      // Merged into the page around it, a switch would read out all of that text.
+      container: widget.toggled != null,
       button: widget.isButton,
       enabled: widget.enabled,
       label: widget.semanticLabel,
@@ -142,7 +144,8 @@ class _FocusableTapTargetState extends State<FocusableTapTarget> {
       onTap: widget.enabled ? _activate : null,
       child: Focus(
         focusNode: _focusNode,
-        canRequestFocus: widget.enabled,
+        // A switch that is saving is off for a moment; the focus would jump to whatever had it before.
+        canRequestFocus: widget.enabled || _focused,
         onFocusChange: (focused) => setState(() => _focused = focused),
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;

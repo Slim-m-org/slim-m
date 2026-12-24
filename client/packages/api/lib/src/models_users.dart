@@ -28,7 +28,10 @@ class UserProfile {
     this.topRolePosition,
     this.isOwner = false,
     this.trial = false,
+    this.isImported = false,
     this.timedOutUntil,
+    this.voiceMuted = false,
+    this.voiceDeafened = false,
     this.statusText,
     this.pronouns,
     this.about,
@@ -102,10 +105,20 @@ class UserProfile {
   /// Whether this is a passwordless trial account.
   final bool trial;
 
+  /// Whether this account stands for somebody from a copied Discord server:
+  /// nobody signs in to it. [isBot] and [isWebhook] say what they were there.
+  final bool isImported;
+
   /// When this member's timeout lifts, in Unix milliseconds, or null if they
   /// are not timed out. Already resolved against the clock server-side, so an
   /// elapsed timeout arrives as null rather than as a past deadline.
   final int? timedOutUntil;
+
+  /// Whether a moderator muted them in every call.
+  final bool voiceMuted;
+
+  /// Whether a moderator took away their hearing in every call.
+  final bool voiceDeafened;
 
   /// A short free-text status line this member set for themselves, or null
   /// for none - shown in the member pane under the name. Absent (not just
@@ -178,7 +191,10 @@ class UserProfile {
         topRolePosition: json['top_role_position'] as int?,
         isOwner: json['is_owner'] as bool? ?? false,
         trial: json['trial'] as bool? ?? false,
+        isImported: json['is_imported'] as bool? ?? false,
         timedOutUntil: json['timed_out_until'] as int?,
+        voiceMuted: json['voice_muted'] as bool? ?? false,
+        voiceDeafened: json['voice_deafened'] as bool? ?? false,
         statusText: _capped(json['status_text']),
         pronouns: json['pronouns'] as String?,
         about: _capped(json['about']),
@@ -212,7 +228,10 @@ class UserProfile {
           topRolePosition == other.topRolePosition &&
           isOwner == other.isOwner &&
           trial == other.trial &&
+          isImported == other.isImported &&
           timedOutUntil == other.timedOutUntil &&
+          voiceMuted == other.voiceMuted &&
+          voiceDeafened == other.voiceDeafened &&
           statusText == other.statusText &&
           pronouns == other.pronouns &&
           about == other.about &&
@@ -248,6 +267,9 @@ class UserProfile {
           topRolePosition,
           isOwner,
           trial,
+          isImported,
+          voiceMuted,
+          voiceDeafened,
           accountDisplayName,
           isBot,
           isWebhook,

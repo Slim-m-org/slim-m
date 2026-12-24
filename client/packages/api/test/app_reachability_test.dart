@@ -39,6 +39,8 @@ import 'package:slimm_test_support/source_gates.dart';
 /// Each of these is a real gap rather than a decision, except the first. They
 /// are listed so the gap is visible and counted, not so it is forgiven.
 const Map<String, String> _allowlist = {
+  'clearReactions': 'moderation bots take reactions off a message; the app has '
+      'no control for it yet (2026-12-22)',
   'getUser': 'one profile for bots and API clients; the app asks for profiles '
       'in batches through listUsers (2026-12-23)',
   'canvasObjectsById': 'reads by id for HTTP-only agents; the app holds the '
@@ -58,6 +60,10 @@ const Map<String, String> _allowlist = {
   'placeCanvasObjects': 'the batch place for bots that draw hundreds of marks; '
       'the app commits one gesture at a time through placeCanvasObject '
       '(2026-11-03)',
+  'renameCustomEmoji': 'bots rename emoji through the Discord-shaped API; the '
+      'emoji settings offer add and remove only so far (2026-12-22)',
+  'endPoll': 'bots end their own polls through the Discord-shaped API; the '
+      'app only shows that a poll ended so far (2026-12-22)',
   'heartbeatPresence': 'REST-only presence for bots and agents: the app holds '
       'a WebSocket, which is its presence (2026-11-27)',
   'endPresenceHeartbeat': 'the other half of heartbeatPresence, with the same '
@@ -90,6 +96,9 @@ const Map<String, String> _allowlist = {
       '"delete this author\'s recent messages" as a single action yet. Same '
       'shape bulkDeleteMessages itself carried in this allowlist until MOD13 '
       'built the multi-select that finally called it',
+  'createPrivateThread':
+      'bots run the thread through the Discord-shaped API; the app has '
+          'no way to start one yet (2026-12-22)',
   'uploadAttachmentStream': 'the single-request half of '
       'uploadAttachmentAuto, which is what the composer calls: it picks this '
       'for small files and for servers without upload sessions, so the app '

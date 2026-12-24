@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM space_removals WHERE user_id = ? RETURNING may_return AS \"kick!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "kick!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "may_return"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "046aab1e42b1398c9cfa8015c148bc93fb318f5178220874f85b362ff4a68df5"
+}

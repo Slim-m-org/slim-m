@@ -45,6 +45,8 @@ JOBS=(
   "settings-space-ops|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_settings_ops_test.dart"
   "bot-buttons|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_bot_buttons_test.dart"
   "bot-ui|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_bot_ui_test.dart"
+  "call-bot-tile|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_call_bot_tile_test.dart"
+  "bot-in-call|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_bot_in_call_test.dart"
   "call-dock|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_call_dock_test.dart"
   "share-strip|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_share_strip_test.dart"
   "local-share|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_local_share_size_test.dart"

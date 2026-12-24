@@ -65,7 +65,7 @@ void main() {
       expect(find.bySemanticsLabel('Browse'), findsOneWidget);
     });
 
-    testWidgets('the five variants render with distinguishable fills and ink',
+    testWidgets('the six variants render with distinguishable fills and ink',
         (tester) async {
       const tokens = AppTokens.light;
 
@@ -105,9 +105,43 @@ void main() {
       expect(danger.$1, Colors.transparent);
       expect(danger.$2, tokens.dangerText);
 
-      // Inks must differ between variants: four of five fills are transparent, so ink is what tells them apart.
+      // Told from the primary tier by hue, and from danger by its fill as well.
+      final success = await paint(AppButtonVariant.success);
+      expect(success.$1!.a, inExclusiveRange(0, 0.5));
+      expect(success.$1, isNot(soft.$1));
+      expect(success.$2, tokens.textPrimary);
+
+      // Inks must differ between the variants without a fill of their own, since ink is all that tells them apart.
       final inks = {primary.$2, secondary.$2, ghost.$2, soft.$2, danger.$2};
       expect(inks.length, 5);
+    });
+
+    testWidgets('a picture alone stands in the middle and is named', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        AppButton(
+          key: const Key('button'),
+          label: '',
+          semanticLabel: 'party',
+          leading: const SizedBox.square(key: Key('picture'), dimension: 16),
+          onPressed: () {},
+        ),
+      );
+      expect(
+        tester.getCenter(find.byKey(const Key('picture'))),
+        tester.getCenter(find.byKey(const Key('button'))),
+      );
+      expect(find.bySemanticsLabel('party'), findsOneWidget);
+      expect(
+        AppButton.widthOf(
+          tester.element(find.byKey(const Key('button'))),
+          '',
+          leading: true,
+        ),
+        tester.getSize(find.byKey(const Key('button'))).width,
+      );
     });
 
     testWidgets('disabled is independent of onPressed and blocks the tap',

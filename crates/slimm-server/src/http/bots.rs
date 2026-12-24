@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::AppState;
 use super::auth::{validate_label, validate_username};
@@ -27,13 +27,14 @@ use super::post_commit::run_to_completion;
 use super::reauth::{password_in_body, require_password_for_admin_token};
 use super::role_ladder::Ladder;
 use super::roles::grantable;
+use crate::discord::sign_in::discord_shape;
 use crate::hub::Event;
-use crate::ids::UserId;
+use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
-    Bot, CreateBotError, ReissueError, Role, SetBotPrefixError, UpdateBotPermissionsError,
-    validate_bot_prefix,
+    Bot, CreateBotError, DiscordRight, DiscordRights, ReissueError, Role, SetBotPrefixError,
+    UpdateBotPermissionsError, validate_bot_prefix,
 };
 
 const BODY_LIMIT: usize = 1024;
@@ -65,6 +66,9 @@ struct CreateBotDto {
     /// The bot's managed-role grant. Defaults to none.
     #[serde(default)]
     permissions: i64,
+    /// Rights Discord has and this server has not, which its Discord-compatible API honours.
+    #[serde(default)]
+    discord_rights: Vec<DiscordRight>,
     /// The prefix this bot answers to; a free one is picked when absent.
     prefix: Option<String>,
     /// The caller's own password, needed only for a bot that will hold ADMINISTRATOR.
@@ -80,9 +84,17 @@ struct SuggestedPrefixDto {
 #[derive(Deserialize)]
 struct SetBotPermissionsRequest {
     permissions: i64,
+    /// As on [`CreateBotDto`]; absent leaves them as they are.
+    #[serde(default, deserialize_with = "a_list")]
+    discord_rights: Option<Vec<DiscordRight>>,
     /// As on [`CreateBotDto`]: needed only when the bot will hold ADMINISTRATOR.
     #[serde(default)]
     password: Option<String>,
+}
+
+/// Refuses null, which could mean either nothing or no change.
+fn a_list<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Vec<DiscordRight>>, D::Error> {
+    Vec::deserialize(from).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -113,6 +125,8 @@ struct BotDto {
     /// The prefix assigned to this bot; absent until one is assigned or adopted.
     #[serde(skip_serializing_if = "Option::is_none")]
     prefix: Option<String>,
+    /// What it may do through the Discord-compatible API beside its role.
+    discord_rights: Vec<DiscordRight>,
     /// The bot has a live WebSocket right now; a hidden bot still counts.
     online: bool,
 }
@@ -130,6 +144,7 @@ impl BotDto {
             role_id: bot.role_id.map(|id| id.to_string()),
             permissions: bot.permissions.bits(),
             prefix: bot.prefix,
+            discord_rights: bot.discord_rights.list(),
         }
     }
 }
@@ -144,6 +159,27 @@ fn bot_dto(state: &AppState, bot: Bot) -> BotDto {
 struct NewBotDto {
     bot: BotDto,
     token: String,
+    /// The same token in the shape of a Discord one, for a bot written for Discord; `None` where
+    /// those cannot connect.
+    discord_token: Option<String>,
+}
+
+impl NewBotDto {
+    /// Cannot fail: the token exists by now and is shown this once.
+    async fn new(state: &AppState, bot: Bot, token: String) -> Self {
+        let shaped = match state.hub.listening_bots().is_closed() {
+            true => Ok(None),
+            false => discord_shape(&state.store, bot.user_id, &token).await,
+        };
+        Self {
+            discord_token: shaped.unwrap_or_else(|error| {
+                tracing::warn!(%error, "no Discord shape for a new bot token");
+                None
+            }),
+            bot: bot_dto(state, bot),
+            token,
+        }
+    }
 }
 
 async fn caller_granted(state: &AppState, user_id: UserId) -> Result<Permissions, ApiError> {
@@ -225,6 +261,10 @@ async fn create(
     // Effective, like `http::roles::create`'s identical read; see this file's own doc.
     let caller_effective = state.store.base_permissions(ctx.user_id).await?;
     let permissions = grantable(caller_effective, body.permissions)?;
+    let rights = DiscordRights::from_iter(body.discord_rights);
+    if !rights.may_be_given(DiscordRights::default(), caller_effective) {
+        return Err(ApiError::Forbidden);
+    }
     let shared_grant = reach_new_bot(&state, ctx.user_id).await?;
     require_password_for_admin_token(
         &state,
@@ -247,6 +287,9 @@ async fn create(
     require_not_timed_out(&judging, ctx.user_id).await?;
     let now_held = judging.store.base_permissions(ctx.user_id).await?;
     grantable(now_held, body.permissions)?;
+    if !rights.may_be_given(DiscordRights::default(), now_held) {
+        return Err(ApiError::Forbidden);
+    }
     if reach_new_bot(&judging, ctx.user_id).await? != shared_grant {
         return Err(ApiError::Conflict("the Bots role just changed"));
     }
@@ -256,7 +299,7 @@ async fn create(
             turn,
             username,
             display_name,
-            permissions,
+            (permissions, rights),
             ctx.user_id,
             Some(&prefix),
         )
@@ -264,10 +307,7 @@ async fn create(
     {
         Ok(new_bot) => Ok((
             StatusCode::CREATED,
-            Json(NewBotDto {
-                bot: bot_dto(&state, new_bot.bot),
-                token: new_bot.token,
-            }),
+            Json(NewBotDto::new(&state, new_bot.bot, new_bot.token).await),
         )),
         Err(CreateBotError::UsernameTaken) => Err(ApiError::Conflict("that username is taken")),
         Err(CreateBotError::Internal(err)) => Err(err.into()),
@@ -299,11 +339,17 @@ async fn revoke(
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    require_manage_server(&state, ctx.user_id).await?;
     let bot_id = UserId(parse_uuid(&bot_id)?);
+    // A bot may always turn itself off, which is how one leaves; a connector is its module's.
+    let is_own = ctx.user_id == bot_id && ctx.connector.is_none();
+    if !is_own {
+        require_manage_server(&state, ctx.user_id).await?;
+    }
     let (judging, turn) = turn_for(&state, &ctx).await?;
-    require_manage_server(&judging, ctx.user_id).await?;
-    guard_over_bot(&judging, ctx.user_id, bot_id).await?;
+    if !is_own {
+        require_manage_server(&judging, ctx.user_id).await?;
+        guard_over_bot(&judging, ctx.user_id, bot_id).await?;
+    }
     let Some(revoked) = state.store.revoke_bot_in(turn, bot_id, ctx.user_id).await? else {
         return Err(ApiError::NotFound("no such bot"));
     };
@@ -334,18 +380,17 @@ async fn reissue_token(
     if judging.store.granted_base_permissions(bot_id).await? != held {
         return Err(ApiError::Conflict("that bot's permissions just changed"));
     }
-    match state
-        .store
-        .reissue_bot_token_in(turn, bot_id, ctx.user_id)
-        .await
-    {
+    let caller = (
+        ctx.user_id,
+        judging.store.base_permissions(ctx.user_id).await?,
+    );
+    match state.store.reissue_bot_token_in(turn, bot_id, caller).await {
         Ok(reissued) => {
             super::session_revocation::sessions_revoked(&state, bot_id, &reissued.revoked);
-            Ok(Json(NewBotDto {
-                bot: bot_dto(&state, reissued.bot),
-                token: reissued.token,
-            }))
+            let shown = NewBotDto::new(&state, reissued.bot, reissued.token).await;
+            Ok(Json(shown))
         }
+        Err(ReissueError::NotCovered) => Err(ApiError::Forbidden),
         Err(ReissueError::NoSuchBot) => Err(ApiError::NotFound("no such bot")),
         Err(ReissueError::Removed) => Err(ApiError::Conflict(
             "restore the bot before issuing it a token",
@@ -358,7 +403,12 @@ async fn reissue_token(
     }
 }
 
-/// Changes what a bot's managed role grants; see
+async fn bots_role(state: &AppState) -> Option<RoleId> {
+    let roles = state.store.list_roles().await.unwrap_or_default();
+    roles.iter().find(|role| role.is_bots_role).map(|r| r.id)
+}
+
+/// Changes what a bot's managed role grants, and its rights beside it; see
 /// `docs/decisions/0028-bot-accounts.md`.
 async fn set_permissions(
     State(state): State<AppState>,
@@ -383,17 +433,22 @@ async fn set_permissions(
     require_manage_server(&judging, ctx.user_id).await?;
     let (ladder, current) = guard_over_bot(&judging, ctx.user_id, bot_id).await?;
     ladder.reach_role(current.as_ref().map_or(0, |role| role.position))?;
-    grantable(
-        judging.store.base_permissions(ctx.user_id).await?,
-        req.permissions,
-    )?;
+    let now_held = judging.store.base_permissions(ctx.user_id).await?;
+    grantable(now_held, req.permissions)?;
+    let rights = req.discord_rights.map(DiscordRights::from_iter);
+    let caller = (ctx.user_id, now_held);
     match state
         .store
-        .update_bot_permissions_in(turn, bot_id, ctx.user_id, permissions)
+        .update_bot_permissions_in(turn, bot_id, caller, permissions, rights)
         .await
     {
         Ok(bot) => {
-            for role_id in current.iter().map(|r| r.id).chain(bot.role_id) {
+            let shown_on = match bot.role_id {
+                Some(own) => Some(own),
+                // Without a role of its own, what it may do shows on the one all bots share.
+                None => bots_role(&state).await,
+            };
+            for role_id in current.iter().map(|r| r.id).chain(shown_on) {
                 state.hub.publish(Event::RoleChanged {
                     role_id,
                     change: None,
@@ -401,6 +456,7 @@ async fn set_permissions(
             }
             Ok(Json(bot_dto(&state, bot)))
         }
+        Err(UpdateBotPermissionsError::NotCovered) => Err(ApiError::Forbidden),
         Err(UpdateBotPermissionsError::NoSuchBot) => Err(ApiError::NotFound("no such bot")),
         Err(UpdateBotPermissionsError::Internal(err)) => Err(err.into()),
     }

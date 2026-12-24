@@ -72,6 +72,7 @@ The count includes every reactor, blocked or not.
 `voice.participant.*` and `voice.screen_share.changed` come from the voice server while the call is live, so they are best-effort; `voice.session.closed` is the record to count on.
 They are not sent for a member who chose to appear hidden.
 `poll.voted` is the whole tally after a vote and never says who voted; polls have no public-voter option.
+It is also sent once when a poll ends, early or by running out.
 `member.roles.changed` is one event per role granted or taken, for the whole community rather than a channel.
 `message.edited` is not sent for an edit made by the module's own principal.
 `id` is minted once per delivered event and the host never redelivers, so it names that delivery.

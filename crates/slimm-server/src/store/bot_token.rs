@@ -4,9 +4,11 @@
 
 use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{DeviceId, SessionId, UserId};
+use crate::permissions::Permissions;
 use crate::store::Turn;
 
 use super::bots::{BOT_TOKEN_PREFIX, Bot};
+use super::discord::rights::{DiscordRights, kept_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::removals::must_be_here;
 use super::sessions::revoke_session_rows;
@@ -24,6 +26,8 @@ pub enum ReissueError {
     NoSuchBot,
     /// A removed bot gets its token back with the member, not before.
     Removed,
+    /// It has a right beside its role that the caller does not hold: its token would hand it over.
+    NotCovered,
     /// The swap committed but reading the bot back failed; the sessions it revoked still need announcing.
     ReadBack {
         revoked: Vec<SessionId>,
@@ -51,10 +55,11 @@ impl Store {
     pub async fn reissue_bot_token(
         &self,
         bot_id: UserId,
-        reissued_by: UserId,
+        (reissued_by, held): (UserId, Permissions),
     ) -> Result<ReissuedToken, ReissueError> {
         let turn = self.turn().await?;
-        self.reissue_bot_token_in(turn, bot_id, reissued_by).await
+        self.reissue_bot_token_in(turn, bot_id, (reissued_by, held))
+            .await
     }
 
     /// [`Self::reissue_bot_token`] in a turn the caller judged under.
@@ -62,7 +67,7 @@ impl Store {
         &self,
         Turn { mut tx, .. }: Turn,
         bot_id: UserId,
-        reissued_by: UserId,
+        (reissued_by, held): (UserId, Permissions),
     ) -> Result<ReissuedToken, ReissueError> {
         let now = now_ms();
         let account = sqlx::query!(
@@ -77,6 +82,10 @@ impl Store {
         .ok_or(ReissueError::NoSuchBot)?;
         if account.removed {
             return Err(ReissueError::Removed);
+        }
+        let kept = kept_discord_rights(&mut tx, bot_id).await?;
+        if !kept.may_be_given(DiscordRights::default(), held) {
+            return Err(ReissueError::NotCovered);
         }
 
         let revoked = revoke_bot_tokens(&mut tx, bot_id, now).await?;

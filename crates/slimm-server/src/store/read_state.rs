@@ -50,6 +50,8 @@ impl Store {
         seq: i64,
     ) -> anyhow::Result<Option<i64>> {
         let seq = seq.min(self.latest_message_seq(channel_id).await?);
+        // The first mark must not fall behind what counted as read without one.
+        let seq = seq.max(self.copied_history_end(channel_id).await?);
         let now = now_ms();
         let stored = sqlx::query_scalar!(
             r#"INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
@@ -89,9 +91,10 @@ impl Store {
         channel_id: ChannelId,
     ) -> anyhow::Result<Option<i64>> {
         let now = now_ms();
+        let read_to = self.copied_history_end(channel_id).await?;
         let stored = sqlx::query_scalar!(
             r#"INSERT INTO read_states (user_id, channel_id, last_read_seq, manually_unread, updated_at)
-             VALUES (?, ?, 0, 1, ?)
+             VALUES (?, ?, ?, 1, ?)
              ON CONFLICT(user_id, channel_id) DO UPDATE SET
                  manually_unread = 1,
                  updated_at = excluded.updated_at
@@ -99,6 +102,7 @@ impl Store {
              RETURNING last_read_seq AS "last_read_seq!: i64""#,
             user_id,
             channel_id,
+            read_to,
             now
         )
         .fetch_optional(&self.pool)
@@ -123,7 +127,19 @@ impl Store {
         Ok(flag.unwrap_or(0) != 0)
     }
 
-    /// A user's last-read seq in a channel, or 0 if they have never read it.
+    /// Up to where a channel copied from Discord counts as read by whoever never opened it,
+    /// 0 for any other channel.
+    async fn copied_history_end(&self, channel_id: ChannelId) -> anyhow::Result<i64> {
+        let end = sqlx::query_scalar!(
+            r#"SELECT read_to AS "read_to!: i64" FROM copied_history WHERE channel_id = ?"#,
+            channel_id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(end.unwrap_or(0))
+    }
+
+    /// A user's last-read seq in a channel, or where its copied history ends if they never read it.
     pub async fn last_read_seq(
         &self,
         user_id: UserId,
@@ -137,11 +153,14 @@ impl Store {
         )
         .fetch_optional(&self.pool)
         .await?;
-        Ok(seq.unwrap_or(0))
+        match seq {
+            Some(seq) => Ok(seq),
+            None => self.copied_history_end(channel_id).await,
+        }
     }
 
     /// Each listed user's last-read seq in one channel; a user with no row is
-    /// absent, which callers read as 0, matching [`Store::last_read_seq`].
+    /// absent, which callers read as nothing read; copied history is never pushed.
     pub async fn last_read_seqs(
         &self,
         channel_id: ChannelId,
@@ -182,10 +201,12 @@ impl Store {
                    AND seq > COALESCE(
                        (SELECT last_read_seq FROM read_states
                         WHERE user_id = ? AND channel_id = ?),
+                       (SELECT read_to FROM copied_history WHERE channel_id = ?),
                        0)
                  LIMIT ?)"#,
             channel_id,
             user_id,
+            channel_id,
             channel_id,
             UNREAD_COUNT_CAP
         )
@@ -220,7 +241,9 @@ impl Store {
                                            WHERE r.channel_id = ch.id AND r.user_id = ",
             );
             builder.push_bind(user_id);
-            builder.push("), 0) LIMIT ");
+            builder.push(
+                "), (SELECT h.read_to FROM copied_history h WHERE h.channel_id = ch.id), 0) LIMIT ",
+            );
             builder.push_bind(UNREAD_COUNT_CAP);
             builder.push(")) AS count FROM channels ch WHERE ch.id IN (");
             let mut separated = builder.separated(", ");
@@ -349,6 +372,8 @@ pub(crate) async fn start_caught_up(
           WHERE c.stream = 'message' AND c.next_seq > 1
             AND c.channel_id NOT IN (SELECT channel_id FROM dm_channels)
             AND c.channel_id NOT IN (SELECT channel_id FROM group_dm_members)
+            AND NOT EXISTS (SELECT 1 FROM copied_history h
+                             WHERE h.channel_id = c.channel_id AND h.read_to >= c.next_seq - 1)
          ON CONFLICT (user_id, channel_id) DO NOTHING",
     )
     .bind(user_id)

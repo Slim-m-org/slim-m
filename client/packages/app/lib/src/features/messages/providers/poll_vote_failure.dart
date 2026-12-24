@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'message_notes.dart';
 
-/// What a viewer voted: one [option], or on a ranked poll a [ranking] best first.
+/// What a viewer voted: one [option], on a ranked poll a [ranking] best first,
+/// or every one of the [picks] where several are allowed.
 class PollBallot {
-  const PollBallot({this.option, this.ranking});
+  const PollBallot({this.option, this.ranking, this.picks});
 
   final int? option;
   final List<int>? ranking;
+  final List<int>? picks;
 }
 
 class PollVoteFailure {

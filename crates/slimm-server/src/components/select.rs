@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::form::{ChannelKind, FieldKind, MAX_CHOSEN};
+
 pub const MAX_OPTIONS: usize = 25;
 pub const MAX_PLACEHOLDER_CHARS: usize = 100;
 pub const MAX_DESCRIPTION_CHARS: usize = 100;
@@ -21,11 +23,37 @@ pub struct SelectOption {
     pub description: Option<String>,
 }
 
+/// Checks a list of 1 to 25 options, no value twice, and trims its texts.
+pub(super) fn validate_options(
+    options: &mut [SelectOption],
+    hidden: fn(char) -> bool,
+) -> Result<(), &'static str> {
+    if options.is_empty() || options.len() > MAX_OPTIONS {
+        return Err("a select needs 1 to 25 options");
+    }
+    let mut values = std::collections::HashSet::new();
+    for option in options {
+        validate_option(option, hidden)?;
+        if !values.insert(option.value.clone()) {
+            return Err("select option values must be unique");
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Select {
     pub custom_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
+    /// People, roles or channels are picked, each from the list the member's own app has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picks: Option<FieldKind>,
+    /// Which kinds of channel can be picked; empty for all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channel_kinds: Vec<ChannelKind>,
+    /// Where `picks` is set the server's own choice, for apps that know no such menu.
+    #[serde(default)]
     pub options: Vec<SelectOption>,
     /// How few options a choice may hold. Zero lets a member clear the menu.
     #[serde(default = "one")]
@@ -49,17 +77,17 @@ pub(super) fn validate(select: &mut Select, hidden: fn(char) -> bool) -> Result<
             return Err("a select placeholder cannot hold control or invisible characters");
         }
     }
-    if select.options.is_empty() || select.options.len() > MAX_OPTIONS {
-        return Err("a select needs 1 to 25 options");
-    }
-    let mut values = std::collections::HashSet::new();
-    for option in &mut select.options {
-        validate_option(option, hidden)?;
-        if !values.insert(option.value.clone()) {
-            return Err("select option values must be unique");
+    let choices = match select.picks {
+        None => {
+            validate_options(&mut select.options, hidden)?;
+            select.options.len()
         }
-    }
-    let choices = select.options.len();
+        Some(kind) if kind.is_of_ids() => {
+            select.options.clear();
+            usize::from(MAX_CHOSEN)
+        }
+        Some(_) => return Err("a menu picks people, roles, people_and_roles or channels"),
+    };
     if select.max_values == 0 || usize::from(select.max_values) > choices {
         return Err("max_values must be between 1 and the number of options");
     }
@@ -95,8 +123,13 @@ fn validate_option(
 }
 
 impl Select {
+    /// Whether so many can be chosen.
+    pub fn takes(&self, count: usize) -> bool {
+        (usize::from(self.min_values)..=usize::from(self.max_values)).contains(&count)
+    }
+
     /// Whether `chosen` is a legal answer: each value offered, none twice, and
-    /// a count inside the menu's bounds.
+    /// a count inside the menu's bounds. Not for a menu with `picks`.
     pub fn accepts(&self, chosen: &[String]) -> bool {
         let count = chosen.len();
         let distinct = chosen
@@ -105,7 +138,7 @@ impl Select {
             .len()
             == count;
         distinct
-            && (usize::from(self.min_values)..=usize::from(self.max_values)).contains(&count)
+            && self.takes(count)
             && chosen
                 .iter()
                 .all(|v| self.options.iter().any(|o| &o.value == v))

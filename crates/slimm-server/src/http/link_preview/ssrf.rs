@@ -50,8 +50,19 @@ pub(super) fn validate(raw: &str, allow_private: bool) -> Result<Url, UrlError> 
         Some(url::Host::Ipv6(v6)) if !allow_private && is_blocked(IpAddr::V6(v6)) => {
             Err(UrlError::Blocked)
         }
+        // A person gave it to one bot. A picture made of it would show it to everybody.
+        Some(_) if is_from_form(&url) => Err(UrlError::Blocked),
         Some(_) => Ok(url),
     }
+}
+
+/// Whether the address is one a bot loads a file from a form at. Any server's, since this one
+/// does not know every name it is reached by.
+fn is_from_form(url: &Url) -> bool {
+    url.path().contains("/cdn/attachments/")
+        && url
+            .query_pairs()
+            .any(|(name, value)| name == "p" && value == crate::discord::cdn::FROM_FORM)
 }
 
 #[cfg(test)]
@@ -69,6 +80,16 @@ mod tests {
             "http://[::1]/",
         ] {
             assert_eq!(validate(raw, false), Err(UrlError::Blocked), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_file_from_a_form_becomes_no_picture() {
+        let at = |more: &str| format!("https://example.org/cdn/attachments/1/2/a.png?ex=1{more}");
+        assert!(validate(&at(""), false).is_ok());
+        assert!(validate(&at("&p=1"), false).is_ok());
+        for more in ["&p=2", "&%70=%32", "&p=2&p=1"] {
+            assert_eq!(validate(&at(more), false), Err(UrlError::Blocked), "{more}");
         }
     }
 

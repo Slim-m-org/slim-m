@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE discord_imports SET started_by = NULL WHERE started_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1c4b0cb32b1897c8b11959446090f31b1f9652560d2a711e99f047161056ff7a"
+}

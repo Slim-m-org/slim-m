@@ -118,10 +118,7 @@ pub(super) async fn may_report(
     ctx: &SessionContext,
     channel_id: ChannelId,
 ) -> Result<(), ApiError> {
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
+    let permissions = super::voice_held::to_stay(state, ctx.user_id, channel_id).await?;
     if !permissions.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
         return Err(ApiError::Forbidden);
     }

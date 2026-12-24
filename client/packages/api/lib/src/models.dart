@@ -15,6 +15,7 @@ export 'models_admin.dart';
 export 'models_space_afk.dart';
 export 'models_space_video_limits.dart';
 export 'models_app_surface.dart';
+export 'models_app_commands.dart';
 export 'models_bot_commands.dart';
 export 'models_bot_ui.dart';
 export 'models_watch_session.dart';
@@ -38,11 +39,14 @@ export 'models_dock_platform.dart';
 export 'models_module_hooks.dart';
 export 'models_bot_form.dart';
 export 'models_components.dart';
+export 'models_layout.dart';
 export 'models_embeds.dart';
 export 'models_emoji.dart';
 export 'models_soundboard.dart';
 export 'models_screen_stamps.dart';
 export 'models_space_theme.dart';
+export 'models_discord_claim.dart';
+export 'models_discord_import.dart';
 export 'models_exports.dart';
 export 'models_forwards.dart';
 export 'models_favorites.dart';
@@ -92,11 +96,13 @@ export 'models_version.dart';
 
 // Message needs these in scope here, which only `import` grants; the exports
 // above are what re-surface them to callers of this file.
+import 'models_app_commands.dart';
 import 'models_app_surface.dart';
 import 'models_call_record.dart';
 import 'models_attachments.dart';
 import 'models_code_runs.dart';
 import 'models_components.dart';
+import 'models_layout.dart';
 import 'models_embeds.dart';
 import 'models_forwards.dart';
 import 'models_polls.dart';
@@ -247,9 +253,13 @@ class Message {
     this.threadParentChannelId,
     this.embeds = const [],
     this.webhookUsername,
+    this.webhookAvatarToken,
     this.viaModule,
+    this.viaCommand,
     this.repostOfAuthorId,
+    this.deleted = false,
     this.components = const [],
+    this.layout = const [],
   });
 
   final String id;
@@ -366,17 +376,32 @@ class Message {
   /// beside the webhook badge, never in place of it.
   final String? webhookUsername;
 
+  /// The picture a webhook post has of its own, redeemed like an embed's.
+  /// Shown beside the webhook badge, never in place of it.
+  final String? webhookAvatarToken;
+
   /// The module that posted this message, null on every other one.
   final ViaModule? viaModule;
+
+  /// The command this bot message answers, null on every other one.
+  final ViaCommand? viaCommand;
 
   /// The member whose words a bot re-posted here, null on every other message. A
   /// viewer who blocked that member hides the message as they hide the member's own.
   final String? repostOfAuthorId;
 
+  /// On the answer to a send: nobody can read the message, because it was deleted since or
+  /// because its text was a command and went to a bot.
+  final bool deleted;
+
   /// Buttons a bot attached, in rows. A bot can replace them later, so a live
   /// `message.components` frame, not this field on an edit, is what changes
   /// them; `message.embeds` does the same for embeds.
   final List<ComponentRow> components;
+
+  /// The message as its bot laid it out, drawn instead of [content], [embeds]
+  /// and [components]. Empty when it did not.
+  final List<LayoutPiece> layout;
 
   factory Message.fromJson(Map<String, dynamic> json) => Message(
         id: json['id'] as String,
@@ -433,11 +458,18 @@ class Message {
                 .toList(growable: false) ??
             const [],
         webhookUsername: json['webhook_username'] as String?,
+        webhookAvatarToken: json['webhook_avatar_token'] as String?,
         viaModule: json['via_module'] == null
             ? null
             : ViaModule.fromJson(json['via_module'] as Map<String, dynamic>),
+        viaCommand: switch (json['via_command']) {
+          final Map<String, dynamic> used => ViaCommand.fromJson(used),
+          _ => null,
+        },
         repostOfAuthorId: json['repost_of_author_id'] as String?,
+        deleted: json['deleted'] == true,
         components: ComponentRow.listFromJson(json['components']),
+        layout: LayoutPiece.listFromJson(json['layout']),
       );
 }
 

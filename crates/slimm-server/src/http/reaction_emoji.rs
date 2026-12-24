@@ -40,6 +40,11 @@ pub(crate) fn canonical(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// The key of a reaction that came from elsewhere, or `None` when it is no emoji.
+pub(crate) fn reaction_key(text: &str) -> Option<String> {
+    matches!(parse(text), Some(ReactionEmoji::Single(_))).then(|| canonical(text).into_owned())
+}
+
 /// The picker's shortcodes, sorted; generated from `tests/fixtures/picker_emoji.json`.
 static PICKER_SHORTCODES: LazyLock<std::collections::HashSet<&str>> =
     LazyLock::new(|| include_str!("picker_shortcodes.txt").lines().collect());
@@ -50,30 +55,6 @@ const SHORTCODE_ALIASES: [&str; 3] = ["+1", "-1", "t-rex"];
 /// Whether `name` is a shortcode the app ships, as opposed to one a server's custom emoji may own.
 pub(super) fn is_standard_shortcode(name: &str) -> bool {
     PICKER_SHORTCODES.contains(name) || SHORTCODE_ALIASES.contains(&name)
-}
-
-/// Refuses a new `:shortcode:` that names neither a shipped emoji nor a live custom one.
-///
-/// Checked on add only, so a reaction on an emoji deleted since keeps drawing.
-pub(super) async fn require_known_shortcode(
-    state: &super::AppState,
-    text: &str,
-) -> Result<(), super::error::ApiError> {
-    let Some(ReactionEmoji::Shortcode(name)) = parse(text) else {
-        return Ok(());
-    };
-    if is_standard_shortcode(name)
-        || state
-            .store
-            .custom_emoji_sha256_by_name(name)
-            .await?
-            .is_some()
-    {
-        return Ok(());
-    }
-    Err(super::error::ApiError::BadRequest(
-        "that is not a usable emoji",
-    ))
 }
 
 /// Longer than a custom emoji's name may be: the standard set runs to 67.

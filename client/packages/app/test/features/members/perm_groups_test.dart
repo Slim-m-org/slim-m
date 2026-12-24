@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/settings/providers/settings_index_space.dart';
 import 'package:slimm_app/src/permissions.dart';
 
 void main() {
@@ -55,6 +56,16 @@ void main() {
       elevated,
       containsAll([Perm.manageRoles, Perm.kickMembers, Perm.banMembers]),
     );
+  });
+
+  test('Remove members says that it puts people out, briefly', () {
+    final spec = Perm.gridRows.singleWhere((s) => s.bit == Perm.kickMembers);
+    expect(spec.description, startsWith('Remove'));
+    expect(spec.description.split(' ').length, lessThanOrEqualTo(12));
+    final indexed = spaceSettingsIndex.singleWhere(
+      (entry) => entry.label == spec.label,
+    );
+    expect(indexed.description, spec.description);
   });
 
   test('Change nickname is a named, listed bit the server also knows', () {

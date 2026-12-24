@@ -117,6 +117,7 @@ mod web_apps_sources;
 mod webhook_delivery_contract;
 mod webhook_embeds;
 mod webhook_never_authenticates;
+mod webhook_pictures;
 mod webhook_username_label;
 mod webhooks;
 mod webhooks_admin;

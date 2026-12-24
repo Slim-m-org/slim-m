@@ -164,6 +164,16 @@ void main() {
       }
     });
 
+    test('$name success button stays legible on its own tint', () {
+      for (final page in [t.surfaceBase, t.surfaceRaised, t.surfaceSunken]) {
+        final fill = Color.alphaBlend(
+          t.status.online.withValues(alpha: AppButton.successFill),
+          page,
+        );
+        _expectAA(t.textPrimary, fill, '$name text on the success tint');
+      }
+    });
+
     test('$name status colours are not relied on to be legible as text', () {
       // Deliberately NOT an AA assertion, and deliberately no ratio between two
       // status hues. See "Status colours" in the library doc above.

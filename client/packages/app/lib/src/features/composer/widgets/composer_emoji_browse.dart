@@ -20,8 +20,8 @@ import 'package:slimm_api/api.dart' show CustomEmoji;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
-import '../../../providers/admin_providers.dart';
 import '../../emoji/providers/recent_emoji.dart';
+import '../../emoji/providers/space_emoji_provider.dart';
 import '../../emoji/widgets/emoji_catalog.dart';
 import '../../emoji/widgets/emoji_grid_navigator.dart';
 import '../../emoji/widgets/emoji_picker_grid.dart';
@@ -240,8 +240,7 @@ class _ComposerEmojiPickerState extends ConsumerState<ComposerEmojiPicker> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final recent = ref.watch(recentEmojiProvider);
-    final custom =
-        ref.watch(customEmojiProvider).valueOrNull ?? const <CustomEmoji>[];
+    final custom = ref.watch(spaceEmojiProvider);
     final searching = _query.trim().isNotEmpty;
     _derive(recent, custom);
     final sections = _sections;

@@ -46,6 +46,25 @@ class InlineEmoji extends InlineNode {
   final String raw;
 }
 
+/// A moment written as `<t:seconds:style>`; [style] is one of `tTdDfFsSR`.
+class InlineTime extends InlineNode {
+  const InlineTime(this.seconds, this.style);
+
+  /// Since 1970, in UTC; negative before it.
+  final int seconds;
+  final String style;
+}
+
+/// `[words](address)`: [children] lead to [url] and hold no link of their own.
+class InlineMaskedLink extends InlineNode {
+  const InlineMaskedLink(this.children, this.url, {this.isApart = false});
+  final List<InlineNode> children;
+  final String url;
+
+  /// The words lead nowhere, and the whole address is the link behind them.
+  final bool isApart;
+}
+
 /// A bare http/https URL typed into a message, to render as a tappable link.
 /// [url] is exactly the matched text with trailing sentence punctuation
 /// trimmed off (see [_trimUrlEnd]); the scheme is guaranteed http or https by

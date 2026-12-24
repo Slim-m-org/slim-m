@@ -102,6 +102,9 @@ class MemberActions {
   Future<void> liftMemberTimeout(String userId) =>
       _api.liftMemberTimeout(userId);
 
+  Future<void> liftVoiceSilence(String userId) =>
+      _api.setMemberVoiceSilence(userId: userId, muted: false, deafened: false);
+
   Future<void> removeChannelAccess(ChannelMember key) =>
       denyMemberChannel(_api, key);
 

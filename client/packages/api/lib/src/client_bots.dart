@@ -18,6 +18,7 @@ class Bot {
     this.tokenLastUsedAt,
     this.roleId,
     this.prefix,
+    this.discordRights = const [],
     this.online = false,
   });
 
@@ -31,6 +32,10 @@ class Bot {
         roleId: json['role_id'] as String?,
         permissions: json['permissions'] as int,
         prefix: json['prefix'] as String?,
+        discordRights: (json['discord_rights'] as List<dynamic>?)
+                ?.map((right) => right as String)
+                .toList(growable: false) ??
+            const [],
         online: json['online'] as bool? ?? false,
       );
 
@@ -56,6 +61,13 @@ class Bot {
   /// The command prefix assigned to this bot; null until one is assigned.
   final String? prefix;
 
+  /// What the bot may do through the Discord-compatible API beside its role: [manageWebhooks],
+  /// [manageThreads], or a name a newer server added.
+  final List<String> discordRights;
+
+  static const manageWebhooks = 'manage_webhooks';
+  static const manageThreads = 'manage_threads';
+
   /// The bot holds a live socket right now, hidden or not.
   final bool online;
 
@@ -64,18 +76,25 @@ class Bot {
 
 /// A freshly created bot, and the only time its token is ever legible.
 class NewBot {
-  const NewBot({required this.bot, required this.token});
+  const NewBot({required this.bot, required this.token, this.discordToken});
 
   factory NewBot.fromJson(Map<String, dynamic> json) => NewBot(
         bot: Bot.fromJson(json['bot'] as Map<String, dynamic>),
         token: json['token'] as String,
+        discordToken: json['discord_token'] as String?,
       );
 
   final Bot bot;
 
   /// Shown once and unrecoverable afterwards: the server stores only a hash.
   final String token;
+
+  /// The same token in Discord's shape, for a bot written for Discord. Null from an older server.
+  final String? discordToken;
 }
+
+/// The `code` of a 409 from [SlimmApiBots.announceToBot].
+const String botNotConnectedCode = 'bot_not_connected';
 
 /// Bots: provisioning, listing and revoking, the `bots` tag.
 ///
@@ -104,6 +123,7 @@ extension SlimmApiBots on SlimmApi {
     String username, {
     String? displayName,
     int permissions = 0,
+    List<String> discordRights = const [],
     String? prefix,
     String? password,
   }) async {
@@ -114,6 +134,7 @@ extension SlimmApiBots on SlimmApi {
         'username': username,
         if (displayName != null) 'display_name': displayName,
         'permissions': permissions,
+        if (discordRights.isNotEmpty) 'discord_rights': discordRights,
         if (prefix != null) 'prefix': prefix,
         if (password != null) 'password': password,
       },
@@ -138,6 +159,12 @@ extension SlimmApiBots on SlimmApi {
   Future<void> revokeBot(String botUserId) =>
       send('POST', '/bots/$botUserId/revoke', expectNoContent: true);
 
+  /// Tells a connected Discord-style bot that it was removed and added again; nothing in the Space changes.
+  ///
+  /// A 409 with [botNotConnectedCode] when it has no such connection, a 429 with a wait when asked too often.
+  Future<void> announceToBot(String botUserId) =>
+      send('POST', '/bots/$botUserId/announce', expectNoContent: true);
+
   /// Replaces a bot's token and returns the new one, shown only this once.
   ///
   /// [password] is the caller's own, required when the bot holds ADMINISTRATOR.
@@ -150,12 +177,13 @@ extension SlimmApiBots on SlimmApi {
     return NewBot.fromJson(json as Map<String, dynamic>);
   }
 
-  /// Replaces what a bot's managed role grants.
+  /// Replaces what a bot's managed role grants, and [Bot.discordRights] unless null.
   ///
   /// [password] is the caller's own, required when the result holds ADMINISTRATOR.
   Future<Bot> setBotPermissions(
     String botUserId,
     int permissions, {
+    List<String>? discordRights,
     String? password,
   }) async {
     final json = await send(
@@ -163,6 +191,7 @@ extension SlimmApiBots on SlimmApi {
       '/bots/$botUserId/permissions',
       body: {
         'permissions': permissions,
+        if (discordRights != null) 'discord_rights': discordRights,
         if (password != null) 'password': password,
       },
     );

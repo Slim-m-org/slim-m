@@ -13,7 +13,7 @@
 //! merged with resolved reports into one feed.
 
 use super::{Store, now_ms};
-use crate::ids::UserId;
+use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Every act the audit log records. The table's own CHECK no longer lists
 /// them (migration 0118), so this enum is the one place a new act is added:
@@ -21,6 +21,7 @@ use crate::ids::UserId;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ModerationAction {
     Remove,
+    Kick,
     Restore,
     Timeout,
     TimeoutCleared,
@@ -39,18 +40,22 @@ pub(crate) enum ModerationAction {
     NicknameClear,
     VoiceMove,
     VoiceKick,
+    VoiceSilence,
     OwnerHandoff,
     OwnerTimeoutEnded,
     MessagePinChanged,
     MessagePreviewRemoved,
     WebhookRename,
+    DiscordClaimCodeIssue,
+    DiscordClaim,
     BotItemsRevoked,
 }
 
 impl ModerationAction {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 25] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Remove,
+        Self::Kick,
         Self::Restore,
         Self::Timeout,
         Self::TimeoutCleared,
@@ -69,17 +74,21 @@ impl ModerationAction {
         Self::NicknameClear,
         Self::VoiceMove,
         Self::VoiceKick,
+        Self::VoiceSilence,
         Self::OwnerHandoff,
         Self::OwnerTimeoutEnded,
         Self::MessagePinChanged,
         Self::MessagePreviewRemoved,
         Self::WebhookRename,
+        Self::DiscordClaimCodeIssue,
+        Self::DiscordClaim,
         Self::BotItemsRevoked,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Remove => "remove",
+            Self::Kick => "kick",
             Self::Restore => "restore",
             Self::Timeout => "timeout",
             Self::TimeoutCleared => "timeout_cleared",
@@ -98,11 +107,14 @@ impl ModerationAction {
             Self::NicknameClear => "nickname_clear",
             Self::VoiceMove => "voice_move",
             Self::VoiceKick => "voice_kick",
+            Self::VoiceSilence => "voice_silence",
             Self::OwnerHandoff => "owner_handoff",
             Self::OwnerTimeoutEnded => "owner_timeout_ended",
             Self::MessagePinChanged => "message_pin_changed",
             Self::MessagePreviewRemoved => "message_preview_removed",
             Self::WebhookRename => "webhook_rename",
+            Self::DiscordClaimCodeIssue => "discord_claim_code_issue",
+            Self::DiscordClaim => "discord_claim",
             Self::BotItemsRevoked => "bot_items_revoked",
         }
     }
@@ -121,6 +133,15 @@ pub(super) struct ModerationAudit<'a> {
     pub(super) created_at: i64,
 }
 
+/// Where an act on messages happened. Only the Discord-shaped log shows it, to who sees the channel.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Whereabouts {
+    pub(super) channel_id: Option<ChannelId>,
+    pub(super) message_id: Option<MessageId>,
+    /// How many messages of the subject it was about.
+    pub(super) amount: Option<i64>,
+}
+
 /// Appends one audit row.
 ///
 /// Takes a connection rather than the transaction itself so a caller can pass
@@ -131,17 +152,30 @@ pub(super) async fn record_moderation_audit(
     conn: &mut sqlx::SqliteConnection,
     entry: ModerationAudit<'_>,
 ) -> Result<(), sqlx::Error> {
+    record_moderation_audit_at(conn, entry, Whereabouts::default()).await
+}
+
+/// [`record_moderation_audit`] for an act on somebody's messages.
+pub(super) async fn record_moderation_audit_at(
+    conn: &mut sqlx::SqliteConnection,
+    entry: ModerationAudit<'_>,
+    at: Whereabouts,
+) -> Result<(), sqlx::Error> {
     let action = entry.action.as_str();
     sqlx::query!(
         r#"INSERT INTO moderation_audit_log
-               (actor_id, subject_id, action, reason, until, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)"#,
+               (actor_id, subject_id, action, reason, until, created_at,
+                channel_id, message_id, amount)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
         entry.actor_id,
         entry.subject_id,
         action,
         entry.reason,
         entry.until,
-        entry.created_at
+        entry.created_at,
+        at.channel_id,
+        at.message_id,
+        at.amount
     )
     .execute(&mut *conn)
     .await?;
@@ -255,7 +289,11 @@ mod tests {
                 ModerationAction::MessagePreviewRemoved => 21,
                 ModerationAction::WebhookRename => 22,
                 ModerationAction::VoiceKick => 23,
-                ModerationAction::BotItemsRevoked => 24,
+                ModerationAction::Kick => 24,
+                ModerationAction::VoiceSilence => 25,
+                ModerationAction::DiscordClaimCodeIssue => 26,
+                ModerationAction::DiscordClaim => 27,
+                ModerationAction::BotItemsRevoked => 28,
             }
         }
         let mut seen = vec![false; ModerationAction::ALL.len()];

@@ -11,7 +11,7 @@ import '../../composer/widgets/composer_autocomplete.dart';
 import '../../composer/widgets/composer_autocomplete_controller.dart';
 import '../../composer/widgets/composer_autocomplete_items.dart';
 import '../../composer/widgets/composer_autocomplete_query.dart';
-import '../../composer/widgets/composer_autocomplete_watch.dart';
+import '../../composer/widgets/composer_offers.dart';
 import '../../composer/widgets/composer_send_focus.dart';
 
 class CanvasCommentField extends ConsumerStatefulWidget {
@@ -101,15 +101,9 @@ class _CanvasCommentFieldState extends ConsumerState<CanvasCommentField> {
 
   @override
   Widget build(BuildContext context) {
-    final suggestions = watchAutocompleteSuggestions(
-      ref,
-      query: _autocomplete.query,
-      channelId: widget.channelId,
-      slashCommands: const [],
-      apps: const [],
-      botCommands: const [],
-      gifSearch: false,
-    );
+    final suggestions = ComposerOffers.namesOnly(
+      widget.channelId,
+    ).watchSuggestions(ref, query: _autocomplete.query, gifSearch: false);
     _autocomplete.setSuggestions(suggestions);
     return Column(
       mainAxisSize: MainAxisSize.min,

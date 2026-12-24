@@ -86,6 +86,8 @@ const _beyondModeration = [
   'nickname_clear',
   'voice_move',
   'voice_kick',
+  'voice_silence',
+  'kick',
   'owner_handoff',
   'owner_timeout_ended',
   'message_pin_changed',

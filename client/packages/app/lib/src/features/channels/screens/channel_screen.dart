@@ -22,6 +22,7 @@ import '../../members/providers/blocks_controller.dart';
 import '../providers/arrival_readers.dart';
 import '../providers/channel_drafts.dart';
 import '../providers/dm_departure.dart';
+import '../providers/channel_by_id_provider.dart';
 import '../widgets/dm_departure_notice.dart';
 import '../providers/channel_history.dart';
 import '../../messages/providers/message_actions.dart';
@@ -36,6 +37,8 @@ import '../../members/widgets/blocked_dm_notice.dart';
 import '../../messages/widgets/message_transcript_widgets.dart' show DmAudience;
 import '../widgets/channel_attachment_drop_zone.dart';
 import '../widgets/channel_header.dart';
+import '../../composer/providers/command_refused.dart';
+import '../../composer/widgets/composer_channel_text.dart';
 import '../../composer/widgets/composer_attachments.dart' show StagedSend;
 import '../../composer/widgets/composer_text_controller.dart';
 import '../../composer/widgets/composer_shortcode_convert.dart'
@@ -280,8 +283,10 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     // A line given by the caller (a spoken /tts) is not the field's text, so the field and draft stay.
     final fromField = line == null;
     final text = (line ?? _composer.text).trim();
+    // Before the trim, so a picked link's offset still holds.
+    final linked = composerWireText(ref, _composer, line: line);
     final sent = canonicalCustomEmojiText(
-      text,
+      linked.trim(),
       ref.read(customEmojiIndexProvider),
     );
     // A staged file is a message on its own, so only a send carrying neither
@@ -310,6 +315,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
         : null;
     if (deferred) _scrollToLatest();
     return (attachments) async {
+      String? refusal;
       // An upload or a spoken line can outlast the sign-in it was sent under.
       if (container.read(sessionProvider).tokens?.userId != sender) return;
       if (attachments.dropped) {
@@ -337,7 +343,19 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
             _scrollToLatest();
           }
         },
+        onCommandRefused: (reason) {
+          // Whatever was typed meanwhile stays; the command is then a failed row to retry.
+          final stillHere = mounted && widget.channelId == channelId;
+          if (!stillHere || _composer.text.isNotEmpty) return false;
+          _composer.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          refusal = reason;
+          return true;
+        },
       );
+      if (refusal case final reason?) throw CommandRefused(reason);
     };
   }
 
@@ -446,6 +464,9 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     final departure = channel != null && channel.kind == 'dm'
         ? ref.watch(dmDepartureProvider(dmPeersOf(channel)))
         : null;
+    final topic =
+        channel?.topic ??
+        ref.watch(privateThreadOriginProvider(widget.channelId));
     // Ored with the store's own answer; see isThread's doc comment.
     final isThread = widget.isThread || channel?.parentMessageId != null;
     final isVoice = channel?.kind == 'voice';
@@ -467,7 +488,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
             ChannelHeader(
               channelId: widget.channelId,
               name: channelName,
-              topic: departure?.label ?? channel?.topic,
+              topic: departure?.label ?? topic,
               isVoice: isVoice,
               isDm: channel?.kind == 'dm',
               dmParticipantId: dmPartnerId,
@@ -488,7 +509,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
                 : channel?.isGroupDm ?? false
                 ? DmAudience.group
                 : DmAudience.pair,
-            channelTopic: channel?.topic,
+            channelTopic: topic,
             isThread: isThread,
             lastReadSeq: channel?.lastReadSeq ?? 0,
             syncedSeq: channel?.cursor ?? 0,

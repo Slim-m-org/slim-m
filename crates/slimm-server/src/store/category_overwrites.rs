@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::Store;
 use super::overwrites_batch::OverwriteBatchEntry;
 use super::permissions::{ChannelOverwrite, OverwritePair};
+use super::pool_access::Turn;
 use super::sub_category_overwrites::{copy_into_synced_sub_categories, synced_channels_beneath};
 use super::voice_rooms::copy_lobby_overwrites_into_rooms;
 use crate::ids::{ChannelCategoryId, ChannelId};
@@ -56,6 +57,43 @@ where
     .execute(executor)
     .await
     .context("mark channel unsynced")?;
+    Ok(())
+}
+
+/// Sets each row on a category; an empty one removes that target.
+pub(super) async fn write_category_rows(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    category: ChannelCategoryId,
+    entries: &[OverwriteBatchEntry],
+) -> Result<(), sqlx::Error> {
+    for entry in entries {
+        if entry.allow == Permissions::NONE && entry.deny == Permissions::NONE {
+            sqlx::query!(
+                "DELETE FROM category_overwrites
+                     WHERE category_id = ? AND target_type = ? AND target_id = ?",
+                category,
+                entry.target_type,
+                entry.target_id
+            )
+            .execute(&mut **tx)
+            .await?;
+            continue;
+        }
+        let (allow, deny) = (entry.allow.bits(), entry.deny.bits());
+        sqlx::query!(
+            "INSERT INTO category_overwrites (category_id, target_type, target_id, allow, deny)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON CONFLICT(category_id, target_type, target_id)
+                 DO UPDATE SET allow = excluded.allow, deny = excluded.deny",
+            category,
+            entry.target_type,
+            entry.target_id,
+            allow,
+            deny
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
     Ok(())
 }
 
@@ -150,10 +188,10 @@ impl Store {
     /// down through everything synced beneath it; a sub-category's own save un-syncs it.
     pub async fn set_category_overwrites(
         &self,
+        Turn { mut tx, .. }: Turn,
         category: ChannelCategoryId,
         entries: &[OverwriteBatchEntry],
     ) -> anyhow::Result<Vec<OverwritePair>> {
-        let mut tx = self.begin_write().await?;
         let held = category_rows(&mut tx, category).await?;
         let was = entries
             .iter()
@@ -181,34 +219,7 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
-        for entry in entries {
-            if entry.allow == Permissions::NONE && entry.deny == Permissions::NONE {
-                sqlx::query!(
-                    "DELETE FROM category_overwrites
-                     WHERE category_id = ? AND target_type = ? AND target_id = ?",
-                    category,
-                    entry.target_type,
-                    entry.target_id
-                )
-                .execute(&mut *tx)
-                .await?;
-                continue;
-            }
-            let (allow, deny) = (entry.allow.bits(), entry.deny.bits());
-            sqlx::query!(
-                "INSERT INTO category_overwrites (category_id, target_type, target_id, allow, deny)
-                 VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT(category_id, target_type, target_id)
-                 DO UPDATE SET allow = excluded.allow, deny = excluded.deny",
-                category,
-                entry.target_type,
-                entry.target_id,
-                allow,
-                deny
-            )
-            .execute(&mut *tx)
-            .await?;
-        }
+        write_category_rows(&mut tx, category, entries).await?;
         if !nested {
             copy_into_synced_sub_categories(&mut tx, category).await?;
         }
@@ -235,9 +246,9 @@ impl Store {
     /// Syncs `channel` to its category, returning its rows before and after; None when it has none.
     pub async fn sync_channel_permissions(
         &self,
+        Turn { mut tx, .. }: Turn,
         channel: ChannelId,
     ) -> anyhow::Result<Option<(Vec<ChannelOverwrite>, Vec<ChannelOverwrite>)>> {
-        let mut tx = self.begin_write().await?;
         let category = sqlx::query_scalar!(
             r#"SELECT category_id AS "category_id: ChannelCategoryId"
                FROM channels WHERE id = ? AND deleted_at IS NULL"#,

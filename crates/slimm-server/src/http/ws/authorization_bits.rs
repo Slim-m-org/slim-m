@@ -33,6 +33,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::Canvas(CanvasEvent::TileSceneChanged { .. })
         | Event::Canvas(CanvasEvent::ViewerChanged { .. }) => None,
         // The bit the transcript read route needs, so a live line reaches no one it would 404.
+        Event::WebhooksChanged { .. } => Some(Permissions::MANAGE_SERVER),
         Event::CallTranscriptLine { .. } | Event::CallTranscriptMarkChanged { .. } => {
             Some(Permissions::VIEW_TRANSCRIPTS)
         }
@@ -48,6 +49,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::VoiceTranscript { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
         | Event::TypingStarted { .. }
@@ -55,6 +57,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::ChannelCreated(..)
         | Event::ChannelUpdated(..)
         | Event::OverwriteChanged { .. }
+        | Event::ThreadChanged { .. }
         // The same VIEW_CHANNEL gate the roster read route itself uses.
         | Event::VoiceActivityChanged { .. }
         | Event::VoiceParticipantJoined { .. }
@@ -73,6 +76,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::AccountSessionsRevoked { .. }
         | Event::PresenceChanged(_)
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -86,6 +90,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged { .. }
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
@@ -95,6 +100,10 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
+        | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         | Event::InteractionForm { .. }

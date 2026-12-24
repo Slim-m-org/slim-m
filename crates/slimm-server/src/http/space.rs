@@ -273,7 +273,7 @@ async fn merged_welcome(
 async fn welcome_channel(state: &AppState, caller: UserId, id: ChannelId) -> Result<(), ApiError> {
     let held = state.store.permissions_in_channel(caller, id).await?;
     let channel = state.store.channel(id).await?;
-    let is_text = channel.is_some_and(|c| c.kind == "text" && c.parent_message_id.is_none());
+    let is_text = channel.is_some_and(|c| c.kind == "text" && !c.is_thread());
     if !is_text || !held.contains(Permissions::VIEW_CHANNEL) {
         return Err(ApiError::BadRequest(
             "welcome_channel_id must be a text channel",

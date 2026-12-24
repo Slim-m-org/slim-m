@@ -34,6 +34,8 @@ bool _mentions(String content, {required String username}) {
     InlineEmoji() ||
     InlineRoleMention() ||
     InlineLink() ||
+    InlineMaskedLink() ||
+    InlineTime() ||
     InlineMessageLink() ||
     InlineChannelMention() => false,
   };

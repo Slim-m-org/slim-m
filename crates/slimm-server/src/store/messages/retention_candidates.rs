@@ -43,6 +43,7 @@ pub(super) async fn expired_candidates(
 }
 
 /// Whatever is left in a deleted channel or in a thread of one, whatever the window.
+/// A thread copied from Discord is only out of sight until its first message arrives.
 async fn in_gone_channels(
     conn: &mut SqliteConnection,
     limit: i64,
@@ -53,7 +54,9 @@ async fn in_gone_channels(
            LEFT JOIN messages pm ON pm.id = c.parent_message_id
            LEFT JOIN channels p ON p.id = pm.channel_id
            CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
-           WHERE c.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL
+           WHERE (c.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL)
+             AND NOT (c.parent_message_id IS NULL
+                      AND EXISTS (SELECT 1 FROM discord_channels d WHERE d.channel_id = c.id AND d.kind IN (10, 11)))
            LIMIT ?"#,
         limit
     )
@@ -72,7 +75,7 @@ async fn past_channel_window(
         r#"SELECT m.id AS "id!: MessageId", m.created_at AS "created_at!: i64"
            FROM channels c
            LEFT JOIN messages pm ON pm.id = c.parent_message_id
-           JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+           JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
            CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
            WHERE cr.retention_days > 0
              AND m.created_at < ?1 - cr.retention_days * ?2
@@ -96,7 +99,7 @@ async fn past_space_window(
         r#"SELECT m.id AS "id!: MessageId", m.created_at AS "created_at!: i64"
            FROM channels c
            LEFT JOIN messages pm ON pm.id = c.parent_message_id
-           LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.id)
+           LEFT JOIN channel_retention cr ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
            CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
            WHERE cr.channel_id IS NULL AND m.created_at < ?1
            LIMIT ?2"#,

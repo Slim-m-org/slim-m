@@ -15,8 +15,10 @@ use super::AppState;
 use super::category_sight::CategorySight;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
+use super::first_overwrites;
 use super::hidden_chars::{draws_nothing, is_hidden_char};
 use super::messages::parse_uuid;
+use super::overwrites::BatchOverwriteEntry;
 use super::post_commit::run_to_completion;
 use crate::hub::Event;
 use crate::ids::ChannelCategoryId;
@@ -24,7 +26,7 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{CategoryUpdate, CategoryWriteError, ChannelCategory};
 
-const CATEGORY_BODY_LIMIT: usize = 4 * 1024;
+const CATEGORY_BODY_LIMIT: usize = 16 * 1024;
 /// The highest position a client may set; sibling positions only order a short list.
 const CATEGORY_POSITION_MAX: i64 = 100_000;
 const CATEGORY_NAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
@@ -114,6 +116,9 @@ struct CreateCategoryRequest {
     /// The top-level category to create this under; absent or null for a top-level one.
     #[serde(default)]
     parent_id: Option<String>,
+    /// Its rows from the first moment, in place of its parent's. Needs MANAGE_ROLES as well.
+    #[serde(default)]
+    overwrites: Option<Vec<BatchOverwriteEntry>>,
 }
 
 #[derive(Deserialize)]
@@ -168,9 +173,16 @@ async fn create(
     }
     let parent = unless_unfileable(&sight, parent, UNKNOWN_PARENT)?;
 
+    let rows = match &req.overwrites {
+        Some(asked) => {
+            let held = state.store.base_permissions(ctx.user_id).await?;
+            Some(first_overwrites::judge(&state, ctx.user_id, held, asked).await?)
+        }
+        None => None,
+    };
     let created = state
         .store
-        .create_category_with_id(id, name, parent)
+        .create_category_begun(id, name, parent, rows.as_deref())
         .await?;
     // An idempotent retry must not fan out again; see the note on `CreatedCategory::fresh`.
     if created.fresh {

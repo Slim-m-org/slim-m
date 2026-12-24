@@ -22,6 +22,7 @@ use super::extract::{AuthedLimited, Bytes, Json, PASSWORD, RateLimited, TOTP, WR
 use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::reauth::require_password;
+use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::push::AdminAlertPush;
@@ -253,6 +254,9 @@ async fn verify(
     let signed_in = completed.map_err(challenge_error)?;
     let tokens = &signed_in.tokens;
     super::session_revocation::sessions_revoked(&state, tokens.user_id, &tokens.replaced);
+    if tokens.returned {
+        state.hub.publish(Event::MemberJoined(tokens.user_id));
+    }
 
     super::sign_in_alert::announce(
         &state,

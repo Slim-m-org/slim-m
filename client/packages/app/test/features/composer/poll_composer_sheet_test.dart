@@ -187,10 +187,7 @@ void main() {
   ) async {
     await _openSheet(tester);
     expect(find.textContaining('Votes are anonymous.'), findsOneWidget);
-    expect(
-      _previewText('No votes yet. Tap an option to vote.'),
-      findsOneWidget,
-    );
+    expect(_previewText('No votes yet.'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Closes'));
     await tester.tap(find.text('Closes'));
@@ -198,10 +195,7 @@ void main() {
     await tester.tap(find.text('In 1 day'));
     await tester.pumpAndSettle();
 
-    expect(
-      _previewText('No votes yet. Tap an option to vote. Closes in 1 day.'),
-      findsOneWidget,
-    );
+    expect(_previewText('Select one answer. Closes in 1 day.'), findsOneWidget);
   });
 
   testWidgets('ranked choice switches the preview to a ranked ballot', (

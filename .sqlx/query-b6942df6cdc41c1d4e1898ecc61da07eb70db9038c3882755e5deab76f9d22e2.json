@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO webhooks (id, user_id, channel_id, token_hash, label, created_at,\n                               created_by, token_issued_by, token_issued_at, is_for_bot)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "b6942df6cdc41c1d4e1898ecc61da07eb70db9038c3882755e5deab76f9d22e2"
+}

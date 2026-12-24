@@ -1,12 +1,12 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { Icon, type IconName } from './Icon';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'soft' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'soft' | 'success' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   label: string;
-  /** primary is the one accent action on a surface; secondary is the default; soft is an accent-tinted toggle-like action; danger is destructive. */
+  /** primary is the one accent action on a surface; secondary is the default; soft is an accent-tinted toggle-like action; success is the same tier in green; danger is destructive. */
   variant?: ButtonVariant;
   /** sm 28px, md 34px, lg 40px tall. */
   size?: ButtonSize;

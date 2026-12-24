@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/posted_as.dart';
 import '../providers/message_editing.dart';
 import '../providers/message_extras.dart';
 import '../../../providers/sync_controller.dart';
@@ -285,8 +286,8 @@ class MessageRowExtras extends ConsumerWidget {
   final Widget Function(
     MessageExtras extras,
     bool editing,
-    String? previousWebhookUsername,
-    String? nextWebhookUsername,
+    PostedAs previousPosted,
+    PostedAs nextPosted,
   )
   builder;
 
@@ -302,12 +303,12 @@ class MessageRowExtras extends ConsumerWidget {
     ),
     ref.watch(
       messageExtrasProvider.select(
-        (extras) => extras[previousMessageId]?.webhookUsername,
+        (extras) => extras[previousMessageId]?.posted ?? postedAsNobody,
       ),
     ),
     ref.watch(
       messageExtrasProvider.select(
-        (extras) => extras[nextMessageId]?.webhookUsername,
+        (extras) => extras[nextMessageId]?.posted ?? postedAsNobody,
       ),
     ),
   );

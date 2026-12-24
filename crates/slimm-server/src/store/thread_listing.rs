@@ -39,7 +39,9 @@ impl Store {
                                         WHERE rs.channel_id = ch.id AND rs.user_id = ",
         );
         builder.push_bind(viewer);
-        builder.push("), 0) LIMIT ");
+        builder.push(
+            "), (SELECT h.read_to FROM copied_history h WHERE h.channel_id = ch.id), 0) LIMIT ",
+        );
         builder.push_bind(super::read_state::UNREAD_COUNT_CAP);
         builder.push(")) AS unread_count FROM channels ch WHERE ch.id IN (");
         let mut separated = builder.separated(", ");

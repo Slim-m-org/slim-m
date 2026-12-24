@@ -21,6 +21,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_PORT` | `8080` | TCP port for HTTP and WebSocket. | no, the image sets 8080 |
 | `SLIMM_BIND_ADDRESS` | `0.0.0.0` | Address HTTP and WebSocket bind to. Narrow it to `127.0.0.1` for a server only a local process should reach. | no |
 | `SLIMM_DATABASE_PATH` | `data/slimm.db` | The SQLite file. | no, the image sets `/data/slimm.db` |
+| `SQLITE_TMPDIR` | unset, `sqlite-tmp` beside the database | Where SQLite sorts what does not fit in memory, above all when an update builds an index. Emptied at start unless you set a folder of your own. Its files are parts of the database, unencrypted like the database, and are removed as soon as they are opened. | no |
 | `SLIMM_DATA_KEY_ALLOW_NEW` | unset | Set to `1` to let a server with sealed secrets and a key that cannot open them start with a fresh key and a new identity. Only after every factor was cleared; see [The data key](#the-data-key). | yes |
 | `SLIMM_DATA_KEY` | unset | Base64 of 32 random bytes: the data key. Unset, the server reads `SLIMM_DATA_KEY_FILE`, then `slimm-data.key` beside the database, created on first start with mode 0600. See [The data key](#the-data-key). | yes |
 | `SLIMM_DATA_KEY_FILE` | unset | Path of a file holding that key, for Docker secrets under `/run/secrets`. A path that cannot be read stops the start. See [The data key](#the-data-key). | yes |
@@ -50,6 +51,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_DISCORD_CLIENT_ID` | unset | The Discord application members link their accounts through. Set all three Discord variables or none; with none, there is no Discord link. | yes |
 | `SLIMM_DISCORD_CLIENT_SECRET` | unset | That application's client secret. | yes |
 | `SLIMM_DISCORD_REDIRECT_URI` | unset | The redirect registered with Discord: this server's public `/links/discord/callback`. | yes |
+| `SLIMM_DISCORD_API` | `on` | Whether bots written for Discord can connect: the addresses `/api`, `/gateway` and `/cdn`. `off` closes them all and the app hides what is for such bots; pictures those bots linked under `/cdn` stop showing. Copying a Discord server and linking accounts do not depend on it. Any other word stops startup. | yes |
 | `SLIMM_STEAM_API_KEY` | unset | Your Steam Web API key, from steamcommunity.com/dev/apikey. Set it with the redirect URI or neither; with neither, members cannot link Steam or show what they play (decision 0115). | yes |
 | `SLIMM_STEAM_REDIRECT_URI` | unset | This server's public Steam callback, for example `https://chat.example.com/links/steam/callback`. | yes |
 | `SLIMM_LIVEKIT_URL` | unset | The address clients can reach LiveKit on, for example `wss://livekit.example.com`. | voice overlay only |
@@ -389,6 +391,7 @@ Whether a notification shows the message text is one choice per account, not per
 An account that never chose gets `DEFAULT_PUSH_PREVIEW` (`src/notifications.rs`), which is on.
 To flip the default for everyone who has not chosen, change that constant and nothing else; the account value is resolved when a push is sealed.
 Decision [0054](decisions/0054-push-preview-default-on.md) has the old-client caveat.
+A channel mentioned in the text shows its name only to those who may view that channel, and reads `#channel` for everybody else.
 
 ## Modules and module sources
 
@@ -432,7 +435,7 @@ A webhook can post text and bounded embeds, and cannot read, edit, delete, uploa
 ## Bots
 
 A bot is an account with a token, made in Space settings under Bots; it needs MANAGE_SERVER.
-The token (`slimbot_...`) is shown once.
+The token (`slimbot_...`) is shown once, together with the same token in the shape a bot written for Discord expects.
 A new bot holds what `@everyone` holds and nothing more, and you grant the rest through roles like any member, including administrator.
 So treat a bot token like an admin password if the bot holds a powerful role.
 If one leaks, revoke the bot: its WebSocket closes and its next request returns 401 immediately.
@@ -492,4 +495,35 @@ A deployment that relied on the old `latest` default must now set it once; `late
 Caddy, LiveKit and Litestream are pinned in `docker-compose.yml` and you bump those there.
 Rolling the image back is not enough on its own, because migrations are forward-only; you restore a database from before the upgrade and put `SLIMM_VERSION` back to match.
 [deploy/README.md](../deploy/README.md#upgrading) has the steps.
+An update may need free space on the data disk of up to twice the size of the database; with less it stops, says so, and goes on at the next start once there is room.
 If you want to hold clients to a minimum version after an upgrade, set `SLIMM_MIN_CLIENT_VERSION`, and only when an old client genuinely cannot work against the new server.
+
+### Before the version that can copy a discord server
+
+For its release notes, and to know before updating:
+
+- Take a backup first, by hand, and keep it somewhere the nightly pruning does not reach.
+  An older server cannot read the changed database, so going back means restoring that backup, and what was written after it is lost.
+  [Backups and restore](#backups-and-restore) has the commands.
+- The first start takes some seconds longer.
+  It was 2 to 4 s at a million messages, where it had been about 0.3 s, measured on test data.
+- Kick Members now also removes people from the server until they sign in again, where it only covered timeouts, nicknames and taking somebody out of a call before.
+  Roles that already hold it get this with the update, so look at who holds it.
+  The app calls this permission "Remove members" and has no button for this kind of removal yet: bots and the API use it.
+  Its "Remove from Space" still takes Ban members.
+- The picture of a custom emoji can be loaded by its number without signing in, as on discord.
+- A module in wasm's text format is no longer accepted, only compiled modules.
+- A bot that opens many new private conversations is slowed down: twenty at once, then one every five seconds.
+- Bots written for discord can connect from this version on.
+  `SLIMM_DISCORD_API=off` closes that part (`/api`, `/gateway` and `/cdn`), including the emoji pictures above.
+  The log says so at the start.
+  Copying a discord server still works with it off.
+  It does not switch off the bots themselves: their accounts and their slim-m tokens go on working on slim-m's own API.
+  So it is no answer to a leaked token; revoke that one or give the bot a new one.
+- When somebody is removed together with what they wrote, the first 1,000 messages are gone with the answer and the rest goes shortly after it.
+  Letting them back in ends that, and so does a restart; the log says at the stop how many messages were left.
+- After copying a server from discord, reset the token of the bot you copied it with in discord's developer portal.
+  Until then, whoever got hold of that token can use the bot on discord.
+- Discord voice bots need one more service, the voice bridge (`ghcr.io/slim-m-org/slim-m-voice-bridge`).
+  It is off by default, and [deploy/README.md](../deploy/README.md#discord-voice-bots-optional-off-by-default) has the steps to turn it on.
+- Moving a community here is in [discord-compat/guide.md](discord-compat/guide.md).

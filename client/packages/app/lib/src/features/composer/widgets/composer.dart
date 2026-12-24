@@ -11,14 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../members/providers/bot_commands.dart';
+import '../../app_commands/widgets/app_command_run_line.dart';
+import '../../app_commands/widgets/app_command_sheet.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
-import '../../modules/providers/module_panels.dart';
-import '../../modules/providers/app_launch.dart';
-import '../providers/slash_command.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 import '../../messages/providers/typing_controller.dart';
+import '../providers/command_refused.dart';
 import '../../messages/widgets/attachment_picker.dart';
 import '../../../providers/server_info.dart';
 import 'composer_action_bar.dart';
@@ -26,11 +25,11 @@ import 'composer_attachment_actions.dart';
 import 'composer_attachment_tray.dart' show attachmentSendBlockReason;
 import 'composer_attachments.dart';
 import 'composer_autocomplete_controller.dart';
-import 'composer_autocomplete_watch.dart';
 import 'composer_autocomplete_strip.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_bot_mention_help.dart';
 import 'composer_bot_mentions.dart';
+import 'composer_channel_text.dart';
 import 'composer_clipboard_image.dart';
 import 'composer_clipboard_paste.dart';
 import 'composer_code_blocks.dart';
@@ -45,6 +44,7 @@ import 'composer_edit_last.dart';
 import 'composer_key_handler.dart';
 import 'composer_focus_registration.dart';
 import 'composer_mention_help_state.dart';
+import 'composer_offers.dart';
 import 'composer_text_stats.dart';
 import '../../emoji/widgets/emoji_picker.dart';
 import 'composer_gif_command.dart';
@@ -164,10 +164,9 @@ class _ComposerState extends ConsumerState<Composer> {
   final _drop = ComposerDropRegistration();
 
   final _autocomplete = ComposerAutocompleteController();
-  List<SlashCommand> _slashCommands = const [];
-  List<App> _apps = const [];
-  bool _hasPanels = false;
-  List<ChannelBotCommand> _botCommands = const [];
+
+  /// Refreshed in [build].
+  ComposerOffers _offers = const ComposerOffers.none();
 
   final _mentionHelp = ComposerMentionHelp();
   String? _commandError;
@@ -304,17 +303,23 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   void _handleChange() {
-    final stats = ComposerTextStats.of(widget.controller.text);
+    final stats = ComposerTextStats.of(
+      composerWireText(ref, widget.controller),
+    );
     final TextSelection(:isCollapsed, :extentOffset) =
         widget.controller.selection;
     // A range is no caret: its far end may already sit outside the trigger.
     final caret = isCollapsed ? extentOffset : -1;
-    final query = composerQueryAt(widget.controller.text, caret, _botCommands);
+    final query = composerQueryAt(
+      widget.controller.text,
+      caret,
+      _offers.botCommands,
+    );
     final changed = stats.changedFrom(_stats) || query != _autocomplete.query;
     final newlyMentioned = _mentionHelp.unseen(
       mentionedBotUsernames(
         widget.controller.text,
-        _botCommands.map((c) => c.botUsername),
+        _offers.botCommands.map((c) => c.botUsername),
       ),
     );
     if (!changed && newlyMentioned.isEmpty) return;
@@ -325,19 +330,22 @@ class _ComposerState extends ConsumerState<Composer> {
     });
   }
 
-  void _accept(AutocompleteSuggestion suggestion) => _autocomplete.accept(
-    suggestion,
-    widget.controller,
-    onGif: () => _openGifSearch(''),
-    onInserted: _focus.requestFocus,
-  );
-
   // Only a tap moves browser focus onto the row; a key accept keeps the live input.
-  void _acceptTap(AutocompleteSuggestion suggestion) => _autocomplete.accept(
-    suggestion,
-    widget.controller,
-    onGif: () => _openGifSearch(''),
-    onInserted: () => reattachFieldAfterButtonSend(context, _focus),
+  void _accept(AutocompleteSuggestion suggestion, {bool tap = false}) {
+    rememberChannelPick(ref, suggestion);
+    _autocomplete.accept(
+      suggestion,
+      widget.controller,
+      onGif: () => _openGifSearch(''),
+      onAppCommand: _openAppCommand,
+      onInserted: tap
+          ? () => reattachFieldAfterButtonSend(context, _focus)
+          : _focus.requestFocus,
+    );
+  }
+
+  void _openAppCommand(AppCommand command) => unawaited(
+    showAppCommandSheet(context, channelId: widget.channelId, command: command),
   );
 
   /// Replaces the current selection (or inserts at the caret) and leaves the
@@ -373,7 +381,7 @@ class _ComposerState extends ConsumerState<Composer> {
 
   void _openActions() => _actions.openActions(
     channelId: widget.channelId,
-    canLaunch: _apps.isNotEmpty || _hasPanels,
+    canLaunch: _offers.canLaunch,
     onInsertCode: _insertCodeFence,
     onCommandError: _reportCommandError,
   );
@@ -422,8 +430,8 @@ class _ComposerState extends ConsumerState<Composer> {
       ref: ref,
       channelId: channelId,
       controller: widget.controller,
-      apps: _apps,
-      commands: _slashCommands,
+      apps: _offers.apps,
+      commands: _offers.slashCommands,
       hasStagedFile: !_attachments.isEmpty,
       gifSearchEnabled: _gifSearchEnabled,
       isMounted: () => mounted && widget.channelId == channelId,
@@ -432,13 +440,19 @@ class _ComposerState extends ConsumerState<Composer> {
       clearError: () => setState(() => _commandError = null),
       onPosted: () => widget.onCommandPosted?.call(),
       replyToId: widget.replyToId,
+      appCommand: _offers.appCommandIn(widget.controller.text),
+      openAppCommand: _openAppCommand,
       fail: _reportCommandError,
     );
     setState(() {});
     final handled = await done;
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _commandError = handled ? _commandError : null);
     if (handled) return;
-    await staging.sendReady(_commands.takeLineSend() ?? widget.onSend);
+    try {
+      await staging.sendReady(_commands.takeLineSend() ?? widget.onSend);
+    } on CommandRefused catch (refused) {
+      return _reportCommandError(refused.reason);
+    }
     if (mounted) {
       ref.read(messageSentSignalProvider.notifier).state++;
       setState(_mentionHelp.clear);
@@ -451,22 +465,12 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   Widget build(BuildContext context) {
     final touch = AppTouchTargets.of(context);
-    // In build because both sources are watched and can arrive late.
-    _slashCommands = ref.watch(slashCommandProvider).valueOrNull ?? const [];
-    _apps = ref.watch(appLaunchProvider).valueOrNull ?? const [];
-    _hasPanels =
-        ref.watch(modulePanelsProvider).valueOrNull?.isNotEmpty ?? false;
-    _botCommands =
-        ref.watch(channelBotCommandsProvider(widget.channelId)).valueOrNull ??
-        const [];
+    final linking = _stats.namesChannel;
+    _offers = ComposerOffers.watch(ref, widget.channelId, linking: linking);
     _autocomplete.setSuggestions(
-      watchAutocompleteSuggestions(
+      _offers.watchSuggestions(
         ref,
         query: _autocomplete.query,
-        channelId: widget.channelId,
-        slashCommands: _slashCommands,
-        apps: _apps,
-        botCommands: _botCommands,
         gifSearch: _gifSearchEnabled,
       ),
     );
@@ -498,7 +502,7 @@ class _ComposerState extends ConsumerState<Composer> {
     children: [
       ComposerBotMentionHelpList(
         visibleUsernames: _mentionHelp.visible,
-        allBotCommands: _botCommands,
+        allBotCommands: _offers.botCommands,
         onDismiss: _dismissMentionHelp,
       ),
       ComposerBanners(
@@ -516,9 +520,10 @@ class _ComposerState extends ConsumerState<Composer> {
         kind: _autocomplete.query?.kind,
         suggestions: _autocomplete.suggestions,
         selected: _autocomplete.selected,
-        onPick: _acceptTap,
+        onPick: (suggestion) => _accept(suggestion, tap: true),
         onHover: _autocomplete.select,
       ),
+      AppCommandRunLine(channelId: widget.channelId),
       Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 2),
         child: TypingIndicator(channelId: widget.channelId),
@@ -538,9 +543,9 @@ class _ComposerState extends ConsumerState<Composer> {
         onSend: _send,
         onTyping: _onTyping,
         onOpenActions: _openActions,
-        onLaunchApps: _apps.isEmpty && !_hasPanels
-            ? null
-            : () => _actions.launchApps(widget.channelId, _reportCommandError),
+        onLaunchApps: _offers.canLaunch
+            ? () => _actions.launchApps(widget.channelId, _reportCommandError)
+            : null,
         onPickFile: _actions.pickFileFromButton,
         onSendPressed: _sendFromButton,
         onInsertCode: _insertCodeFence,

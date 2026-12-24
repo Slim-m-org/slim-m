@@ -3,6 +3,8 @@
 //! permissions, and which of the two channels it fans out on.
 
 use super::{CanvasEvent, Event, MessageEvent};
+use crate::ids::{ChannelId, UserId};
+use crate::store::InteractionKind;
 
 /// Whether this event means somebody's permissions may have moved.
 ///
@@ -15,6 +17,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         Event::RoleChanged { .. }
         | Event::MemberRoleChanged { .. }
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -25,7 +28,9 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::ChannelDeleted { .. }
         // A roster change is a permission change for the person added or removed.
         | Event::DmChanged { .. }
-        | Event::DmLeft { .. } => true,
+        | Event::DmLeft { .. }
+        // A lock takes the right to write in the thread.
+        | Event::ThreadChanged { .. } => true,
         Event::Message(MessageEvent::Created { .. })
         | Event::Message(MessageEvent::Edited { .. })
         | Event::Message(MessageEvent::Deleted { .. })
@@ -38,6 +43,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::VoiceTranscript { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
         | Event::TypingStarted { .. }
@@ -45,6 +51,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::PresenceChanged(_)
         | Event::ProfileChanged(_)
         | Event::BotUiChanged(_)
+        | Event::WebhooksChanged { .. }
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })
@@ -86,6 +93,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged { .. }
         // A report being filed or resolved changes no permission's answer either.
         | Event::ReportsChanged
         | Event::AdminAlertsChanged
@@ -97,6 +105,10 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::AccountNotificationsChanged { .. }
         | Event::EphemeralMessage { .. }
         | Event::InteractionCreated { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
+        | Event::CommandTaken { .. }
         | Event::InteractionAnswered { .. }
         | Event::InteractionForm { .. }
         | Event::NewDeviceSignIn { .. }
@@ -110,6 +122,23 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         // Internal to the module event consumer; it moves no permission.
         | Event::VoiceSessionClosed { .. } => false,
         Event::Stamped { event, .. } => moves_permissions(event),
+    }
+}
+
+/// Whether a channel, a category or somebody's sight of one may have changed.
+pub(crate) fn moves_places(event: &Event) -> bool {
+    match event {
+        Event::RoleChanged { .. }
+        | Event::MemberRoleChanged { .. }
+        | Event::OwnerChanged(_)
+        | Event::OverwriteChanged { .. }
+        | Event::ChannelCreated(..)
+        | Event::ChannelUpdated(..)
+        | Event::ChannelDeleted { .. }
+        | Event::ThreadChanged { .. }
+        | Event::CategoryChanged => true,
+        Event::Stamped { event, .. } => moves_places(event),
+        _ => false,
     }
 }
 
@@ -152,7 +181,6 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
-        | Event::InteractionCreated { .. }
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         // Lossy on purpose: reading the message is the catch-up.
@@ -170,15 +198,19 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Message(MessageEvent::PollVoted { .. })
         | Event::Message(MessageEvent::ComponentsChanged { .. })
         | Event::Message(MessageEvent::EmbedsChanged { .. })
+        | Event::Message(MessageEvent::AttachmentsChanged { .. })
         | Event::Message(MessageEvent::LinkPreviewsRemoved { .. })
+        | Event::CommandTaken { .. }
         | Event::TypingStarted { .. }
         | Event::TypingStopped { .. }
         | Event::PresenceChanged(_)
         | Event::ProfileChanged(_)
         | Event::BotUiChanged(_)
+        | Event::WebhooksChanged { .. }
         | Event::RoleChanged { .. }
         | Event::MemberRoleChanged { .. }
         | Event::MemberTimeoutChanged { .. }
+        | Event::VoiceSilenceChanged { .. }
         | Event::JoinGateChanged { .. }
         | Event::MemberRemoved { .. }
         | Event::MemberRestored(_)
@@ -191,6 +223,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::CategoryChanged
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
+        | Event::EmojiChanged { .. }
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })
@@ -228,10 +261,28 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::BlocksChanged { .. }
         | Event::AccountNotificationsChanged { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::ThreadChanged { .. }
+        | Event::InviteCreated { .. }
+        | Event::InviteEnded { .. }
+        | Event::ThreadMembersChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
         | Event::VoiceNotice { .. }
         | Event::VoiceSessionClosed { .. } => false,
+        // A press or a command has to arrive; a question while typing is asked again.
+        Event::InteractionCreated { interaction, .. } => {
+            interaction.kind == InteractionKind::Autocomplete
+        }
         Event::Stamped { event, .. } => is_ephemeral(event),
+    }
+}
+
+/// Whose new message this is and where: they are done typing it.
+pub(super) fn sender_of(event: &Event) -> Option<(ChannelId, UserId)> {
+    match event {
+        Event::Message(MessageEvent::Created { message, .. }) => {
+            Some((message.channel_id, message.author_id?))
+        }
+        _ => None,
     }
 }

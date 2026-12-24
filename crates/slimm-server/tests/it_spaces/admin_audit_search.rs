@@ -193,6 +193,12 @@ async fn actor_action_group_target_time_and_text_each_narrow_and_combine() {
     assert_eq!(get(&router, t, "q=old%20loun").await.len(), 1);
     assert_eq!(get(&router, t, "q=%25").await.len(), 0);
     assert_eq!(get(&router, t, "q=_").await.len(), 0);
+    // An app that puts an action into words with the text in them names it; alone it finds nothing.
+    let said = "q=WORD-gu&text_actions=role.assign,role.create";
+    let by_sentence = get(&router, t, said).await;
+    assert_eq!(actions(&by_sentence), ["role.assign", "module.install"]);
+    let narrowed = get(&router, t, &format!("{said}&group=modules")).await;
+    assert_eq!(actions(&narrowed), ["module.install"]);
 
     let all = get(&router, t, "").await;
     let middle = all[2]["created_at"].as_i64().unwrap();
@@ -322,6 +328,7 @@ async fn a_hidden_row_is_not_findable_by_anything_it_hides() {
     let category = d.store.create_category("Quiet wing").await.unwrap().id;
     d.store
         .set_category_overwrites(
+            d.store.turn().await.unwrap(),
             category,
             &[slimm_server::store::OverwriteBatchEntry {
                 target_type: "role",
@@ -415,4 +422,36 @@ async fn an_old_override_row_is_found_by_whose_it_was() {
         let found = get(&router, &d.admin_token, &query).await;
         assert_eq!(actions(&found), ["channel.overwrite_clear"], "{query}");
     }
+}
+
+#[tokio::test]
+async fn a_private_thread_is_named_only_to_who_sees_it() {
+    let d = deployment("slimm-audit-private-thread").await;
+    let (_, outside) = member_with(&d.store, "outside", Permissions::MANAGE_SERVER).await;
+    let (inside_id, inside) = member_with(&d.store, "inside", Permissions::MANAGE_SERVER).await;
+    let thread = slimm_server::store::NewPrivateThread {
+        id: ChannelId(uuid::Uuid::now_v7()),
+        under: channel(&d, "lobby").await,
+        name: "vault-plans",
+        slow_mode_seconds: 0,
+        by: inside_id,
+        invitable: false,
+    };
+    let id = thread.id.to_string();
+    let turn = d.store.turn().await.unwrap();
+    assert!(d.store.start_private_thread(turn, thread).await.is_ok());
+    let made = json!({ "name": "vault-plans" });
+    seed(&d, inside_id, "channel.private_thread", Some(&id), made).await;
+    let router = app(d.store.clone());
+
+    assert!(get(&router, &outside, "q=vault").await.is_empty());
+    assert!(
+        get(&router, &outside, &format!("target={id}"))
+            .await
+            .is_empty()
+    );
+    let shown = get(&router, &outside, "").await;
+    assert_eq!(shown[0]["detail"], json!({ "redacted": true }));
+    let theirs = get(&router, &inside, "q=vault").await;
+    assert_eq!(theirs[0]["detail"]["name"], "vault-plans");
 }

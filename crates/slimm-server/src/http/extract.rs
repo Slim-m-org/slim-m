@@ -16,6 +16,7 @@ use serde::de::DeserializeOwned;
 
 use super::AppState;
 use super::error::ApiError;
+use super::in_process;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::ratelimit::{Class, RateLimiter};
@@ -38,6 +39,13 @@ impl FromRequestParts<AppState> for Authed {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        if let Some(inside) = in_process::acting_as(parts) {
+            let ctx = inside.ctx.clone();
+            if let Some(grant) = ctx.connector {
+                super::connector_gate::check(parts, grant)?;
+            }
+            return Ok(Authed(ctx));
+        }
         let token = parts
             .headers
             .get(AUTHORIZATION)
@@ -161,6 +169,9 @@ pub(crate) fn enforce(
     ctx: Option<&SessionContext>,
     class: Class,
 ) -> Result<(), ApiError> {
+    if let Some(paid) = in_process::pay(parts, &state.limiter, class, 1.0) {
+        return paid.map_err(ApiError::from);
+    }
     let key = limit_key(parts, ctx, &state.limiter);
     state.limiter.admit(class, &key).map_err(ApiError::from)
 }
@@ -173,6 +184,9 @@ pub(crate) fn enforce_weighted(
     class: Class,
     cost: f64,
 ) -> Result<(), ApiError> {
+    if let Some(paid) = in_process::pay(parts, &state.limiter, class, cost) {
+        return paid.map_err(ApiError::from);
+    }
     let key = limit_key(parts, Some(ctx), &state.limiter);
     state
         .limiter
@@ -253,6 +267,9 @@ pub(crate) const TTS: u8 = 24;
 /// Drawing a picture of a canvas board; see [`Class::CanvasRender`].
 pub(crate) const CANVAS_RENDER: u8 = 25;
 
+/// Trying a claim code; see [`Class::ClaimCode`].
+pub(crate) const CLAIM_CODE: u8 = 26;
+
 /// Panics on an unknown code rather than falling back.
 ///
 /// It used to end `_ => Class::Refresh`, which meant a new code compiled clean
@@ -288,6 +305,7 @@ fn class_of(code: u8) -> Class {
         PROFILE_EDIT => Class::ProfileEdit,
         TTS => Class::Tts,
         CANVAS_RENDER => Class::CanvasRender,
+        CLAIM_CODE => Class::ClaimCode,
         other => unreachable!("no rate-limit class for code {other}"),
     }
 }

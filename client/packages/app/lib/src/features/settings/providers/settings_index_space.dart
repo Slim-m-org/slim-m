@@ -8,6 +8,8 @@ const _metricsPage = 'server-metrics';
 
 const _voicePage = 'space-voice';
 
+const _moveServerPage = 'move-server';
+
 const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry('reports', 'Reported user', keywords: ['moderation']),
   SettingsEntry('reports', 'Reported message', keywords: ['moderation']),
@@ -75,6 +77,34 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry('customize', 'Banner', keywords: ['space banner']),
   SettingsEntry('customize', 'Icon', keywords: ['space icon']),
+  SettingsEntry(
+    _moveServerPage,
+    'What is copied',
+    description: 'Your server on Discord stays as it is.',
+    conditional: true,
+    keywords: ['discord', 'import', 'move server', 'migrate', 'copy'],
+  ),
+  SettingsEntry(
+    _moveServerPage,
+    'Your Discord bot',
+    description: 'A bot of your own reads the server for the copy.',
+    conditional: true,
+    keywords: ['discord', 'import', 'bot token', 'migrate'],
+  ),
+  SettingsEntry(
+    _moveServerPage,
+    'Copy again',
+    description: 'Brings what is new and fills what is missing.',
+    conditional: true,
+    keywords: ['discord', 'import'],
+  ),
+  SettingsEntry(
+    _moveServerPage,
+    'Show their names',
+    description: 'Off shows them as Discord member, without a picture.',
+    conditional: true,
+    keywords: ['discord', 'privacy', 'imported people'],
+  ),
   SettingsEntry(
     'export',
     'Export this Space',
@@ -145,8 +175,9 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'roles',
     'Remove members',
-    description: 'Remove someone; they can rejoin with an invite.',
-    keywords: ['kick'],
+    description:
+        'Remove, time out, mute and rename people; those removed can return.',
+    keywords: ['kick', 'timeout', 'nickname'],
   ),
   SettingsEntry(
     'roles',

@@ -18,6 +18,7 @@ import '../../features/members/providers/member_presence.dart';
 import '../../features/members/providers/presence_activity.dart';
 import '../../features/members/providers/presence_controller.dart';
 import '../../features/members/providers/presence_devices.dart';
+import '../../features/app_commands/providers/app_command_runs.dart';
 import '../../features/messages/providers/ephemeral_messages.dart';
 import '../../features/messages/providers/message_extras.dart';
 import '../../features/voice/providers/dm_call_activity.dart';
@@ -66,6 +67,8 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.invalidate(hasFailedSinceLiveProvider);
   ref.invalidate(syncFailureProvider);
   ref.invalidate(ephemeralMessagesProvider);
+  ref.invalidate(appCommandRunsProvider);
+  ref.invalidate(usedCommandNamesProvider);
   ref.invalidate(lastTextChannelProvider);
   ref.invalidate(previousTextChannelProvider);
   ref.invalidate(deletedChannelsProvider);

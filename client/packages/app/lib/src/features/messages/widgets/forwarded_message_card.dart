@@ -29,12 +29,13 @@ import '../../channels/providers/channel_by_id_provider.dart';
 import '../../settings/providers/display_preferences.dart' show watchUse24Hour;
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
+import '../providers/posted_as.dart';
 import 'attachment_gallery.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import '../../channels/widgets/channel_label.dart';
 import 'message_jump.dart';
 import 'message_row_identity.dart' show formatMessageTime;
-import '../../members/widgets/user_avatar.dart';
 
 /// The avatar beside a forwarded original, deliberately smaller than a
 /// message row's own: this is a quoted author, not the one speaking.
@@ -44,12 +45,16 @@ class ForwardedMessageCard extends ConsumerWidget {
   const ForwardedMessageCard({
     super.key,
     required this.forwarded,
+    this.posted = postedAsNobody,
     required this.body,
     required this.attachments,
     required this.currentChannelId,
   });
 
   final ForwardedMessage forwarded;
+
+  /// What the original was posted under, when a webhook posted it.
+  final PostedAs posted;
 
   /// The original's own text, already rendered by the caller so markdown,
   /// mentions and custom emoji follow exactly the rules an ordinary message
@@ -67,13 +72,26 @@ class ForwardedMessageCard extends ConsumerWidget {
   /// happens to live here does not needlessly re-navigate.
   final String currentChannelId;
 
+  /// Copied from Discord, which does not say who wrote what was forwarded; the
+  /// server names no message then, unlike for an author who left.
+  bool get _isOriginalUnknown =>
+      forwarded.authorId == null && !forwarded.hasOriginal;
+
+  static const ShownAuthor _unknownAuthor = (
+    name: 'Unknown author',
+    spoken: 'an unknown author',
+    picture: null,
+    userId: null,
+    profile: null,
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (forwarded.removed) {
       return const _RemovedCard('Original message was deleted');
     }
-    final author = forwarded.authorId;
-    if (ref.watch(blocksProvider.select((s) => s.contains(author)))) {
+    final authorId = forwarded.authorId;
+    if (ref.watch(blocksProvider.select((s) => s.contains(authorId)))) {
       return const _RemovedCard('Message from someone you blocked');
     }
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -86,16 +104,18 @@ class ForwardedMessageCard extends ConsumerWidget {
         (m) => authorResolution(m, forwarded.authorId ?? ''),
       ),
     );
-    final authorProfile = resolution.profile;
-    final name = authorLabelResolved(
-      authorId: forwarded.authorId,
-      cachedDisplayName: forwarded.authorDisplayName,
-      resolution: resolution,
-    );
+    final author = _isOriginalUnknown
+        ? _unknownAuthor
+        : shownAuthor(
+            authorId: authorId,
+            cachedDisplayName: forwarded.authorDisplayName,
+            resolution: resolution,
+            posted: posted,
+          );
     final origin = ref.watch(channelByIdProvider(forwarded.channelId));
     final originLabel = channelDisplayLabel(origin.valueOrNull);
     // On tap, not on build: eager lookup would demand a router from every surface a message renders on.
-    final onJump = originLabel == null
+    final onJump = originLabel == null || !forwarded.hasOriginal
         ? null
         : () => jumpToMessage(
             GoRouter.of(context),
@@ -119,12 +139,16 @@ class ForwardedMessageCard extends ConsumerWidget {
           // One sentence over the header's own spans, which read as a pile of fragments; the body below keeps its natural semantics and stays readable.
           Semantics(
             button: onJump != null,
-            label: _describe(name, time, originLabel, jumpable: onJump != null),
+            label: _describe(
+              author.spoken,
+              time,
+              originLabel,
+              jumpable: onJump != null,
+            ),
             child: ExcludeSemantics(
               child: _Header(
                 forwarded: forwarded,
-                name: name,
-                authorProfile: authorProfile,
+                author: author,
                 time: time,
                 originLabel: originLabel,
                 jumpable: onJump != null,
@@ -215,16 +239,14 @@ String _describe(
 class _Header extends StatelessWidget {
   const _Header({
     required this.forwarded,
-    required this.name,
-    required this.authorProfile,
+    required this.author,
     required this.time,
     required this.originLabel,
     required this.jumpable,
   });
 
   final ForwardedMessage forwarded;
-  final String name;
-  final api.UserProfile? authorProfile;
+  final ShownAuthor author;
   final String time;
   final String? originLabel;
   final bool jumpable;
@@ -269,17 +291,12 @@ class _Header extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            UserAvatar.known(
-              name: name,
-              userId: forwarded.authorId,
-              avatarUpdatedAt: forwarded.authorAvatarUpdatedAt,
-              size: _avatarSize,
-            ),
+            AuthorAvatar(author: author, size: _avatarSize),
             const SizedBox(width: AppSpacing.s8),
             Flexible(
               child: AuthorNameLine(
-                name: name,
-                profile: authorProfile,
+                name: author.name,
+                profile: author.profile,
                 style: AppText.caption.copyWith(
                   color: tokens.textPrimary,
                   fontWeight: AppWeights.semi,

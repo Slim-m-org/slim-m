@@ -2,8 +2,12 @@
 //! Channel category persistence (decisions 0006 and 0120): categories nest two levels at most,
 //! refused here inside the write transaction, with migration 0193's triggers as the backstop.
 
+use slimm_discord::ids::Kind;
 use sqlx::SqliteExecutor;
 
+use super::category_overwrites::write_category_rows;
+use super::discord::ids::settle_number;
+use super::overwrites_batch::OverwriteBatchEntry;
 use super::sub_category_overwrites::copy_parent_overwrites;
 use super::{ChannelCategory, Store, now_ms};
 use crate::ids::ChannelCategoryId;
@@ -80,6 +84,17 @@ impl Store {
         name: &str,
         parent: Option<ChannelCategoryId>,
     ) -> Result<CreatedCategory, CategoryWriteError> {
+        self.create_category_begun(id, name, parent, None).await
+    }
+
+    /// [`Self::create_category_with_id`] with `rows` of its own in place of its parent's.
+    pub async fn create_category_begun(
+        &self,
+        id: ChannelCategoryId,
+        name: &str,
+        parent: Option<ChannelCategoryId>,
+        rows: Option<&[OverwriteBatchEntry]>,
+    ) -> Result<CreatedCategory, CategoryWriteError> {
         let now = now_ms();
         let mut tx = self.begin_write().await?;
 
@@ -99,7 +114,7 @@ impl Store {
         }
 
         let position = next_sibling_position(&mut tx, parent, None).await?;
-        let synced = parent.is_some();
+        let synced = parent.is_some() && rows.is_none();
         sqlx::query!(
             "INSERT INTO channel_categories
                  (id, name, position, created_at, parent_id, permissions_synced)
@@ -113,8 +128,11 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
-        if let Some(parent) = parent {
-            copy_parent_overwrites(&mut tx, id, parent).await?;
+        settle_number(&mut tx, Kind::Channel, id.0, now).await?;
+        match (rows, parent) {
+            (Some(rows), _) => write_category_rows(&mut tx, id, rows).await?,
+            (None, Some(parent)) => copy_parent_overwrites(&mut tx, id, parent).await?,
+            (None, None) => {}
         }
         tx.commit().await?;
         Ok(CreatedCategory {

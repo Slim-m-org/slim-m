@@ -55,9 +55,15 @@ impl fmt::Debug for Config {
             listener_url,
             listener_secret,
             listener_livekit_url,
+            voice_bridge_url,
+            voice_bridge_secret,
+            voice_bridge_livekit_url,
             discord_client_id,
             discord_client_secret,
             discord_redirect_uri,
+            discord_api,
+            discord_api_url,
+            discord_cdn_url,
             steam_api_key,
             steam_redirect_uri,
             backup_status_dir,
@@ -101,9 +107,15 @@ impl fmt::Debug for Config {
             .field("listener_url", listener_url)
             .field("listener_secret", &Redacted(listener_secret))
             .field("listener_livekit_url", listener_livekit_url)
+            .field("voice_bridge_url", voice_bridge_url)
+            .field("voice_bridge_secret", &Redacted(voice_bridge_secret))
+            .field("voice_bridge_livekit_url", voice_bridge_livekit_url)
             .field("discord_client_id", discord_client_id)
             .field("discord_client_secret", &Redacted(discord_client_secret))
             .field("discord_redirect_uri", discord_redirect_uri)
+            .field("discord_api", discord_api)
+            .field("discord_api_url", discord_api_url)
+            .field("discord_cdn_url", discord_cdn_url)
             .field("steam_api_key", &Redacted(steam_api_key))
             .field("steam_redirect_uri", steam_redirect_uri)
             .field("backup_status_dir", backup_status_dir)

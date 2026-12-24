@@ -67,6 +67,7 @@ impl VoiceService {
         channel_id: ChannelId,
         user_id: UserId,
     ) -> Result<(), VoiceError> {
+        self.move_permits.end(user_id, channel_id);
         self.roster_cache.invalidate(channel_id);
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
@@ -134,7 +135,7 @@ impl VoiceService {
                     "room": room,
                     "identity": user_id.to_string(),
                     "permission": {
-                        "canSubscribe": true,
+                        "canSubscribe": grants.subscribe,
                         "canPublish": grants.publish,
                         "canPublishData": grants.publish_data,
                     },

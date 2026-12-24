@@ -14,8 +14,10 @@
 //! with zero administrators.
 
 use crate::store::Turn;
+use slimm_discord::ids::Kind;
 use sqlx::{QueryBuilder, SqliteConnection};
 
+use super::discord::ids::settle_number;
 use super::{Store, now_ms};
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
@@ -269,6 +271,7 @@ impl Store {
 
         match result {
             Ok(_) => {
+                settle_number(&mut tx, Kind::Role, id.0, now).await?;
                 tx.commit().await?;
                 Ok(CreatedRole { id, fresh: true })
             }

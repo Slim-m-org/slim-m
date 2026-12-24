@@ -4,6 +4,7 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../features/emoji/providers/emoji_keys.dart';
 import '../../features/messages/widgets/reply_target_summary.dart'
     show previewLine;
 
@@ -18,6 +19,7 @@ const desktopNotificationMaxRunes = 200;
   required bool isDm,
   String? channelName,
   Map<String, String> mentionNames = const {},
+  Map<String, String> channelNames = const {},
   String? authorName,
 }) {
   final author = authorName ?? message.authorDisplayName;
@@ -34,10 +36,13 @@ const desktopNotificationMaxRunes = 200;
   return (
     title: '$author$where',
     body: _cut(
-      previewLine(
-        message.content,
-        message.attachments,
-        mentionNames: mentionNames,
+      withPlainEmojiNames(
+        previewLine(
+          message.content,
+          message.attachments,
+          mentionNames: mentionNames,
+          channelNames: channelNames,
+        ),
       ),
     ),
   );

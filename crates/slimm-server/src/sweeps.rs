@@ -10,6 +10,7 @@
 //! operator when each last ran and roughly what it reclaimed.
 
 mod canvas_viewers;
+mod poll_ends;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -17,6 +18,8 @@ mod voice_afk;
 pub use canvas_viewers::{
     flush_canvas_viewers, flush_canvas_viewers_at, spawn_canvas_viewer_flush,
 };
+pub use poll_ends::run_poll_end_sweep_pass;
+pub(crate) use poll_ends::{spawn_poll_end_sweep, tell_poll_end};
 pub(crate) use voice::{
     spawn_call_history_sweep, spawn_call_sweep, spawn_ring_sweep, spawn_room_sweep,
 };
@@ -88,7 +91,7 @@ async fn record_sweep_run(store: &store::Store, name: &str, reclaimed: i64) {
 pub(crate) fn spawn_sweep<F, Fut>(interval: std::time::Duration, pass: F)
 where
     F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     spawn_sweep_after(std::future::ready(interval), interval, pass);
 }
@@ -110,7 +113,7 @@ pub(crate) fn spawn_recorded_sweep<F, Fut>(
     pass: F,
 ) where
     F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let attempts = store.clone();
     let first = async move {
@@ -162,16 +165,31 @@ fn spawn_sweep_after<F, Fut>(
     pass: F,
 ) where
     F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
 {
-    tokio::spawn(async move {
-        let start = tokio::time::Instant::now() + first_delay.await;
-        let mut ticker = tokio::time::interval_at(start, interval);
-        loop {
-            ticker.tick().await;
-            pass().await;
-        }
-    });
+    let pass = move || -> Boxed<()> { Box::pin(pass()) };
+    tokio::spawn(sweep_forever(
+        Box::pin(first_delay),
+        interval,
+        Box::new(pass),
+    ));
+}
+
+type Boxed<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
+
+/// Boxed, so that the binary holds this loop once and not once for every sweep.
+async fn sweep_forever(
+    first_delay: Boxed<std::time::Duration>,
+    interval: std::time::Duration,
+    pass: Box<dyn Fn() -> Boxed<()> + Send>,
+) {
+    let start = tokio::time::Instant::now() + first_delay.await;
+    let mut ticker = tokio::time::interval_at(start, interval);
+    loop {
+        ticker.tick().await;
+        let running = pass();
+        running.await;
+    }
 }
 
 /// Folds the write-ahead log back into the database file so it can shrink to its size limit.
@@ -210,6 +228,8 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
         Ok(finished) => tracing::info!(finished, "finished interrupted account deletions"),
         Err(err) => tracing::warn!(error = %err, "finishing interrupted account deletions failed"),
     }
+    // A deleted account's Discord number is gone from the tables, and so from memory by now.
+    store.forget_discord_numbers();
     // Same schedule and reasoning as the token sweep: a spent challenge grants nothing.
     match store.sweep_expired_totp_challenges().await {
         Ok(0) => {}
@@ -248,6 +268,12 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     }
     if let Err(err) = store.sweep_interactions().await {
         tracing::warn!(error = %err, "interaction sweep failed");
+    }
+    if let Err(err) = store.sweep_discord_extras().await {
+        tracing::warn!(error = %err, "sweep of unsent Discord extras failed");
+    }
+    if let Err(err) = store.sweep_discord_channel_extras().await {
+        tracing::warn!(error = %err, "sweep of extras without a channel failed");
     }
     checkpoint_wal(store).await;
 }
@@ -474,6 +500,7 @@ pub async fn run_message_retention_sweep_pass(
                     channel_id: message.channel_id,
                     message_id: message.message_id,
                     op_seq: message.op_seq,
+                    batch: None,
                 }));
                 for hex in message.freed_attachments {
                     crate::blobs::release(store, media, &hex).await;

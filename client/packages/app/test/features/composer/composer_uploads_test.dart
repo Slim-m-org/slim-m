@@ -299,9 +299,9 @@ void main() {
     );
     expect(find.textContaining('1 KB per file'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
-    final events = log.state;
-    expect(events.single.source, 'media');
-    expect(events.single.detail, contains('1 KB'));
+    final uploadEvents = log.state.where((e) => e.source == 'media');
+    expect(uploadEvents.single.source, 'media');
+    expect(uploadEvents.single.detail, contains('1 KB'));
   });
 
   testWidgets('a file under the limit uploads normally', (tester) async {
@@ -336,10 +336,10 @@ void main() {
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(paragraph.text.toPlainText(), contains('Nothing was changed.'));
 
-    final events = log.state;
-    expect(events.single.source, 'media');
-    expect(events.single.message, contains(_iso));
-    expect(events.single.detail, contains('connection reset'));
+    final uploadEvents = log.state.where((e) => e.source == 'media');
+    expect(uploadEvents.single.source, 'media');
+    expect(uploadEvents.single.message, contains(_iso));
+    expect(uploadEvents.single.detail, contains('connection reset'));
     await writeSnapshot(tester, 'composer-upload-failed-desktop-light');
   });
 

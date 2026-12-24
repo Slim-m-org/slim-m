@@ -96,13 +96,14 @@ void main() {
     );
     expect(stripeBox.width, greaterThan(0));
 
-    final titleText = tester.widget<Text>(find.text('Build failed'));
+    final title = tester.widget<Text>(find.text('Build failed'));
+    final titleColor = title.textSpan!.style!.color;
     const tokens = AppTokens.light;
     expect(
-      titleText.style!.color,
+      titleColor,
       isNot(AppEmbedAccents.red),
       reason: 'the accent must never become the title colour',
     );
-    expect(titleText.style!.color, tokens.textPrimary);
+    expect(titleColor, tokens.textPrimary);
   });
 }

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Fetching files from a store that does not say how many it hands out at once.
+
+use slimm_fake_discord::Spec;
+use slimm_server::discord::import::Options;
+
+use super::world::{Side, about};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_store_that_refuses_is_asked_more_slowly_and_every_file_comes() {
+    let spec = Spec {
+        messages: 3000,
+        ..Spec::default()
+    };
+    let side = Side::new("import-files-refused", spec).await;
+    side.fake.faults().change(|plan| plan.files_at_once = 3);
+    let report = side.copy(Options::default()).await;
+    assert!(about(&report, "file_missing").is_empty(), "{report:?}");
+    let progress = side.status().await.progress;
+    assert_eq!((progress.files_waiting, progress.files_failed), (0, 0));
+    let store = side.fake.faults().file_store();
+    let fetched = side.fake.files_served();
+    assert_eq!(store.most_at_once, 3, "{store:?}");
+    assert!(store.refused > 0, "{store:?}");
+    assert!(store.refused * 10 < fetched, "{store:?} of {fetched}");
+    assert_eq!(store.too_early, 0, "{store:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refused_files_never_keep_messages_from_coming() {
+    let spec = Spec {
+        messages: 2500,
+        people: 80,
+        ..Spec::default()
+    };
+    let side = Side::new("import-files-shut", spec).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| {
+        plan.no_files = true;
+        plan.latency_ms = 10;
+    });
+    side.start(Options::default()).await;
+    let status = side.until(|s| s.state != "running").await;
+    assert_eq!(status.state, "paused", "{status:?}");
+    assert!(status.problem.unwrap().contains("refuses to hand out"));
+    assert!(status.progress.files_waiting > 0);
+    side.assert_same().await;
+    side.fake.faults().change(|plan| plan.no_files = false);
+    side.imports().start(&side.state, None).await.unwrap();
+    let report = side.done().await.report.unwrap();
+    assert!(
+        about(&report.differences, "file_missing").is_empty(),
+        "{report:?}"
+    );
+    assert_eq!(side.status().await.progress.files_waiting, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_for_files_is_a_pause_and_not_a_copy_that_runs() {
+    let spec = Spec {
+        messages: 1000,
+        people: 40,
+        ..Spec::default()
+    };
+    let side = Side::new("import-files-long", spec).await;
+    side.fake.faults().change(|plan| {
+        plan.no_files = true;
+        plan.no_files_for = 3600;
+    });
+    let options = Options {
+        avatars: false,
+        ..Options::default()
+    };
+    side.begin_agreed().await;
+    side.start(options).await;
+    let status = side.until(|s| s.state != "running").await;
+    assert_eq!(status.state, "paused", "{status:?}");
+    assert!(status.problem.unwrap().contains("refuses to hand out"));
+    side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_for_pictures_does_not_hold_the_messages_up() {
+    let spec = Spec {
+        messages: 1000,
+        people: 40,
+        ..Spec::default()
+    };
+    let side = Side::new("import-pictures-long", spec).await;
+    side.fake
+        .faults()
+        .change(|plan| plan.no_pictures_for = 3600);
+    let options = Options {
+        files: false,
+        ..Options::default()
+    };
+    let report = side.copy(options).await;
+    side.assert_same().await;
+    let left_out = about(&report, "emoji_left_out");
+    assert!(!left_out.is_empty(), "{report:?}");
+    assert!(!about(&report, "avatars").is_empty(), "{report:?}");
+}

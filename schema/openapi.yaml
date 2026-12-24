@@ -101,6 +101,8 @@ tags:
       searched, and synced through the ordinary channel and message routes.
   - name: messages
     description: Sending, reading, editing, and reacting to messages.
+  - name: imports
+    description: An administrator copying a Discord server into the space.
   - name: exports
     description: Downloading your own data, and an administrator exporting the space.
   - name: attachments
@@ -992,6 +994,57 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /imported-people:
+    get:
+      operationId: listImportedPeople
+      tags: [users]
+      summary: Find somebody copied from Discord by name.
+      description: >
+        People without an account here, whom the member list leaves out, and only those with a
+        message here. As with the member list it does not matter who can read that message, but
+        somebody who can view no channel gets an empty list. Names that begin with `q` come first.
+        It can take half a minute until a new name is found. Empty for everybody while an
+        administrator hides their names. 403 for a connector that was not approved VIEW_CHANNEL.
+      parameters:
+        - name: q
+          in: query
+          description: A part of the display name or username. Empty for the first names.
+          schema:
+            type: string
+            maxLength: 100
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: people_only
+          in: query
+          description: >
+            Leaves out bots and people banned on Discord, whom no claim code can be
+            made for.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Their profiles, each with `is_imported`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /users/{userId}:
     parameters:
       - name: userId
@@ -1761,6 +1814,8 @@ paths:
         Answers Discord's authorize URL for the client to open in a browser.
         It carries a one-time state, valid for ten minutes, that ties the
         callback to the caller. Only the `identify` scope is requested.
+        At most six begin in a row, then one in ten minutes, because a finished link can
+        change the number bots know a member by.
         501 when the server has no Discord application configured.
       responses:
         "200":
@@ -3188,7 +3243,8 @@ paths:
         the deployment's last live channel, since a deployment with zero
         channels has nowhere for anyone to land. Deleting an
         already-deleted channel is not an error; a channel id that was
-        never real is a 404.
+        never real is a 404. Whoever started a private thread may delete it
+        for as long as they can write in it.
       responses:
         "204":
           description: The channel was deleted (or was already gone).
@@ -3309,6 +3365,220 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/private-threads:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    post:
+      operationId: createPrivateThread
+      tags: [channels]
+      summary: Start a private thread under a text channel.
+      description: >
+        A channel that only its members see, and whoever holds
+        MANAGE_CHANNELS in the channel it is under. Nobody may do more in it
+        than in that channel, it takes no overwrites, whoever loses sight of
+        that channel loses the thread, and it is deleted together with it. The
+        caller is its first member. Requires VIEW_CHANNEL, SEND_MESSAGES,
+        MANAGE_CHANNELS and MANAGE_ROLES in the channel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                  description: >
+                    A UUIDv7 of the caller's. Asking again with the same one
+                    answers the same thread.
+                name:
+                  type: string
+                  maxLength: 64
+                slow_mode_seconds:
+                  type: integer
+                  format: int64
+                  default: 0
+                invitable:
+                  type: boolean
+                  default: true
+                  description: Whether everybody in it may bring in others.
+      responses:
+        "200":
+          description: The thread, a channel with `private_under`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-lock:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: getThreadLock
+      tags: [channels]
+      summary: Whether a thread is locked.
+      description: >
+        Requires VIEW_CHANNEL, and answers 400 for a channel that is no thread.
+      responses:
+        "200":
+          description: How the thread stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadLock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    put:
+      operationId: setThreadLock
+      tags: [channels]
+      summary: Lock or unlock a thread.
+      description: >
+        A locked thread takes no message and no file but from those who hold
+        MANAGE_CHANNELS in the channel it hangs in, and the bits it takes are
+        gone from every permission answer about the thread. In a public thread
+        a bot whose `discord_rights` hold `manage_threads` writes as well.
+        Requires MANAGE_CHANNELS, which that right does not replace here. Setting what is already set changes nothing. A private thread
+        also takes `invitable` here, and unlocking one needs a place among
+        the open private threads. Whoever sees the thread is sent an
+        overwrite.changed frame when something changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked]
+              properties:
+                locked:
+                  type: boolean
+                invitable:
+                  type: [boolean, "null"]
+                  description: >
+                    Of a private thread only: whether everybody in it may
+                    bring in others. Left out or null, it stays as it is.
+      responses:
+        "204":
+          description: The thread is as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listThreadMembers
+      tags: [channels]
+      summary: Who is in a thread.
+      description: >
+        The author of the message it hangs off, everybody who wrote in it and
+        whoever was asked in, less those who left and did not write since.
+        They are told of its replies. Being in a thread shows nobody what they
+        could not see already. The people in a private thread are those it was
+        opened to, and who else writes in it is not. Requires VIEW_CHANNEL.
+      responses:
+        "200":
+          description: The people in the thread, by when they joined it.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ThreadMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/thread-members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: addThreadMember
+      tags: [channels]
+      summary: Join a thread, or bring somebody into it.
+      description: >
+        Joining needs VIEW_CHANNEL, bringing in somebody else SEND_MESSAGES as
+        well. They have to see the thread already; one who does not answers
+        404 like one who is no member. For a private thread they have to see
+        the channel it is under, and one that is not `invitable` takes the
+        account that started it or MANAGE_CHANNELS.
+      responses:
+        "204":
+          description: They are in the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: removeThreadMember
+      tags: [channels]
+      summary: Leave a thread, or take somebody out of it.
+      description: >
+        Taking out somebody else needs MANAGE_CHANNELS. Whoever is out is not
+        told of replies until they write in the thread or are brought back.
+        Asked again it answers the same; for somebody who never was in the
+        thread it answers 404.
+      responses:
+        "204":
+          description: They are out of the thread.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -4448,7 +4718,7 @@ paths:
       tags: [members]
       summary: Remove several members in one act.
       description: >
-        Requires BAN_MEMBERS, and refuses any target whose granted permissions
+        Requires BAN_MEMBERS, or KICK_MEMBERS for a kick, and refuses any target whose granted permissions
         the caller's do not contain - the same containment `removeMember`
         applies, checked once per target before anything is written. Nothing is
         removed unless every target passes, so a refused batch leaves the
@@ -4483,6 +4753,32 @@ paths:
                     Recorded against every member in the batch. Control and
                     invisible characters are refused, as for every reason;
                     line breaks and tabs are ordinary text.
+                may_return:
+                  type: boolean
+                  default: false
+                  description: >
+                    A kick, which needs KICK_MEMBERS instead: it signs them
+                    out everywhere and takes their roles away, and the next
+                    time they sign in they are a member again. Their invites,
+                    bots and webhooks stay. While new members are being kept
+                    out, so are those who were kicked. A kicked bot stays out
+                    until somebody restores it. Kicking somebody who is
+                    already out answers 404.
+                delete_messages_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 604800
+                  default: 0
+                  description: >
+                    Also deletes what they wrote in the last so many seconds,
+                    in every channel but private conversations, up to 10000
+                    messages of each. The first 1000 of all together are gone
+                    with the answer and the rest shortly after it, unless one
+                    of them is let back in before. While too many others still
+                    wait for that it is refused as a 429 with `code`
+                    `message_deletion_busy`, and nobody is removed. Anything
+                    above 0 needs BAN_MEMBERS, also for a kick.
       responses:
         "204":
           description: Every named member has been removed.
@@ -4892,6 +5188,56 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{userId}/voice-silence:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: The member's UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setMemberVoiceSilence
+      tags: [moderation]
+      summary: Mute or deafen a member in every call. Requires KICK_MEMBERS.
+      description: >
+        Holds until it is lifted, which is both fields false. A call in
+        progress changes at once: a muted member can no longer publish sound,
+        a deafened one receives none. Neither takes anything away outside of
+        calls. Refused on yourself and on the same targets a timeout is.
+        Setting what is already in force changes nothing and still answers
+        204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted, deafened]
+              properties:
+                muted:
+                  type: boolean
+                deafened:
+                  type: boolean
+                reason:
+                  type: [string, "null"]
+      responses:
+        "204":
+          description: The mute and the deafening are as asked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /members/{userId}/account:
     parameters:
       - name: userId
@@ -4951,7 +5297,7 @@ paths:
     put:
       operationId: removeMember
       tags: [moderation]
-      summary: Remove a member from the Space. Requires BAN_MEMBERS.
+      summary: Remove a member from the Space, for good or as a kick. Requires BAN_MEMBERS, or KICK_MEMBERS for a kick.
       description: >
         Revokes every live session, refuses future sign-in, revokes invites
         they created, the bot tokens they were last shown and the webhooks
@@ -4980,6 +5326,32 @@ paths:
                 reason:
                   type: string
                   nullable: true
+                may_return:
+                  type: boolean
+                  default: false
+                  description: >
+                    A kick, which needs KICK_MEMBERS instead: it signs them
+                    out everywhere and takes their roles away, and the next
+                    time they sign in they are a member again. Their invites,
+                    bots and webhooks stay. While new members are being kept
+                    out, so are those who were kicked. A kicked bot stays out
+                    until somebody restores it. Kicking somebody who is
+                    already out answers 404.
+                delete_messages_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 604800
+                  default: 0
+                  description: >
+                    Also deletes what they wrote in the last so many seconds,
+                    in every channel but private conversations, up to 10000
+                    messages. The first 1000 are gone with the answer and the
+                    rest shortly after it, unless they are let back in before.
+                    While too many others still wait for that it is refused as a
+                    429 with `code` `message_deletion_busy`, and nobody is
+                    removed. Anything above 0 needs BAN_MEMBERS,
+                    also for a kick.
       responses:
         "204":
           description: The member is removed.
@@ -5263,6 +5635,12 @@ paths:
         the message first stored under that id verbatim, whatever body the
         retry carried, so never vary the body between attempts. Reusing an id
         from a different channel or author is a conflict.
+
+
+        Text that spells a command a bot registered, `/name` or `/name@bot`,
+        goes to that bot instead of the channel, and the answer has `deleted`
+        set. Nobody else learns of it. When the command cannot run, the answer
+        is a 400 or 409 with the code `command_refused` and nothing is stored.
       requestBody:
         required: true
         content:
@@ -5869,7 +6247,10 @@ paths:
         (`placeScreenStamp`) is also readable for 24 hours by its sharer and
         by anyone in that call who can view the channel, and by a moderator
         of a report it is part of; that grant is fetch-only and never lets
-        anyone attach the picture to a message. An id nothing attaches (or already
+        anyone attach the picture to a message. A file a bot uploaded for a
+        private message (`sendEphemeralMessage`) is readable in the same
+        fetch-only way by its recipient alone, for as long as the message can
+        still be changed. An id nothing attaches (or already
         reclaimed) answers 404 for everyone but its uploader. The response always carries
         `X-Content-Type-Options: nosniff` and a Content-Disposition that
         forces a download for every content type except the handful of
@@ -6330,7 +6711,9 @@ paths:
       description: >
         Streams the image a token stands for, so a card never loads an image
         straight from the third-party host. The token gates it: only an image
-        a real preview surfaced can be proxied, never an arbitrary URL.
+        a real preview surfaced can be proxied, never an arbitrary URL. A
+        token may also stand for a picture this server holds itself (see
+        `image_token` of `Embed`), which works with previews off too.
       responses:
         "200":
           description: The image's raw bytes, sniffed rather than trusting the upstream content type.
@@ -6462,7 +6845,7 @@ paths:
         idempotent by the client-supplied `id` exactly like `sendMessage`,
         and gated on the same VIEW_CHANNEL plus SEND_MESSAGES permissions,
         evaluated in this channel. Options are ordered and fixed at
-        creation; a poll needs between 2 and 4 of them. `close_at`, if given,
+        creation; a poll needs between 2 and 10 of them. `close_at`, if given,
         is a unix-millisecond deadline after which the server refuses votes;
         it must be in the future and at most 31 days out, or the poll is
         refused with 400. A fresh poll inside the channel's slow-mode window
@@ -7089,6 +7472,34 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /channels/{channelId}/history-copy:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: getChannelHistoryCopy
+      tags: [messages]
+      summary: Whether a channel's older messages are still being copied in.
+      description: >
+        For whoever sees the channel or thread. A copy fills a channel from its newest message
+        to its oldest, so while this is true the oldest message here is not the first one.
+        False once the channel is filled, and in every channel that is not copied. Ask it when
+        a reader reaches the oldest message. Served when `history_copy` is in `capabilities`.
+      responses:
+        "200":
+          description: Whether older messages are still to come.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelHistoryCopy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels/{channelId}/messages/search:
     parameters:
       - $ref: "#/components/parameters/ChannelId"
@@ -7417,6 +7828,50 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/reactions:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: clearReactions
+      tags: [messages]
+      summary: Take other people's reactions off a message.
+      description: >
+        Without a query every reaction goes; `emoji` limits it to one reaction
+        and `user_id` to what one person left, and both together to that one.
+        Needs MANAGE_MESSAGES in the channel. A message the caller cannot see
+        answers as a missing one. Idempotent: clearing what is not there
+        succeeds. Subscribers get the usual `message.reactions` tally.
+      parameters:
+        - name: emoji
+          in: query
+          description: The reaction, in any form that adding one takes.
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          description: The person whose reactions go.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: They are gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /messages/{messageId}/reactions/{emoji}:
     parameters:
       - name: messageId
@@ -7621,6 +8076,39 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /messages/{messageId}/polls/end:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        description: The message's UUID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: endPoll
+      tags: [messages]
+      summary: End a poll before its time.
+      description: >
+        Only the poll's author can, and only while they still see it. Nobody
+        can vote afterwards, and `close_at` becomes the moment it ended. A poll
+        that is over already answers 204 and is not changed. Live connections
+        are told by a `poll.voted` frame that has `ended_at`, and so they are
+        when a poll runs out by itself.
+      responses:
+        "204":
+          description: The poll is over.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /messages/{messageId}/polls/vote:
     parameters:
       - name: messageId
@@ -7635,8 +8123,8 @@ paths:
       tags: [messages]
       summary: Cast or change the caller's vote on a message's poll.
       description: >
-        One vote per user per poll: a second call replaces the first rather
-        than adding to it. Requires being able to view the message's channel
+        One ballot per user per poll: a second call replaces the first rather
+        than adding to it, also where a ballot may hold several options. Requires being able to view the message's channel
         as well as SEND_MESSAGES there - the same permission sending a
         message needs, evaluated in this channel specifically. Refused once
         the poll's `close_at` has passed, checked against the server's own
@@ -11515,6 +12003,7 @@ paths:
         what it wrote stays attributed to it, exactly as revoking a person's
         session does.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        A bot may always revoke itself, which is how one leaves.
       responses:
         "204":
           description: Revoked.
@@ -11550,6 +12039,7 @@ paths:
         bot, and for a bot that has been removed from the Space (restore it
         first). Recorded in the moderation history as `bot_token_reissue`.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder, since its token acts with all of it; refused as a 403, with `code` `role_hierarchy` for the ladder.
+        The same goes for the permission that covers each of the bot's `discord_rights`.
         For a bot that holds ADMINISTRATOR the caller must also send their own password.
         A 409 also answers a bot whose permissions changed while the request ran; send it again.
       requestBody:
@@ -11669,11 +12159,15 @@ paths:
         and the call still succeeds. Bots and the caller's own messages are
         not valid anchors. The 403 is the same whatever the reason. Content
         follows the same length rules as `sendMessage`, except that it may be
-        empty when `embeds` or `attachment_ids` is given. Embeds follow
-        `sendMessage`'s caps. An attachment must already be fetchable by both
-        the bot and the recipient, since nothing here can make a file
-        fetchable; anything else is one 400. Also metered as an ordinary
-        write.
+        empty when `embeds`, `components` or `attachment_ids` is given. Buttons
+        and menus in `components` work for the recipient alone, for the 15
+        minutes a press may be answered. Embeds follow
+        `sendMessage`'s caps. An attachment is either the bot's own upload,
+        which the recipient alone may then fetch beside the bot until the
+        message is gone, or one that both can fetch already; anything else is
+        one 400. The bot's upload is deleted with the message unless something
+        else has it, so upload it again for the next one. Also metered as an
+        ordinary write.
       requestBody:
         required: true
         content:
@@ -11687,6 +12181,162 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EphemeralMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/ephemeral-messages/{messageId}:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: replaceEphemeralMessage
+      tags: [bots]
+      summary: Change a private message its recipient still has on screen.
+      description: >-
+        Replaces the text, embeds and controls of a message the caller sent
+        with `sendEphemeralMessage` within the last 15 minutes. Its files stay
+        unless `attachment_ids` names the ones it is to have.
+        The recipient gets it as another `message.ephemeral` with the same id.
+        With `interaction_id` the change is also the answer to that press.
+        Anything the caller did not send, or that is gone, is the same 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceEphemeralMessageRequest"
+      responses:
+        "200":
+          description: Changed, and sent to the recipient's connected devices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EphemeralMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+    get:
+      operationId: listAppCommands
+      tags: [bots]
+      summary: The commands bots registered through the Discord-compatible API.
+      description: >-
+        Every such command the caller may use in this channel, of all three
+        kinds. A bot that cannot see the channel, was removed or is timed out
+        offers nothing, and a command that asks for permissions the caller
+        lacks is left out. Empty for a caller who cannot write here, so the
+        list says nothing about whether the channel exists.
+      responses:
+        "200":
+          description: The commands on offer, possibly none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AppCommand"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands/{commandId}/run:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - $ref: "#/components/parameters/AppCommandId"
+    post:
+      operationId: runAppCommand
+      tags: [bots]
+      summary: Run a command with its options filled in.
+      description: >-
+        Hands the command to its bot, which answers as it would a button press:
+        with a message, a private message, a form, or `interaction.answered`.
+        The options are checked against what the bot registered, and the first
+        problem is named in a 400. The `id` is chosen by the caller, so a retry
+        is the same run. A command that is not on offer to the caller is a 404,
+        and one whose bot is not connected is a 409 with `command_refused`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunAppCommandRequest"
+      responses:
+        "200":
+          description: Recorded and delivered to the bot, if it is connected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/app-commands/{commandId}/suggestions:
+    parameters:
+      - $ref: "#/components/parameters/ChannelId"
+      - $ref: "#/components/parameters/AppCommandId"
+    post:
+      operationId: suggestAppCommandOption
+      tags: [bots]
+      summary: Ask the bot what could stand in the option being typed.
+      description: >-
+        For an option registered with `autocomplete`. Send the options so far,
+        with `focused` on the one being typed. Waits up to 3 seconds for the
+        bot; no answer in time is an empty list. Nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuggestAppCommandRequest"
+      responses:
+        "200":
+          description: Up to 25 suggestions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppCommandSuggestions"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -12312,6 +12962,46 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /bots/{botId}/announce:
+    parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The bot's user id.
+    post:
+      operationId: announceSpaceToBot
+      tags: [bots]
+      summary: Tell a bot once more that it was added to the Space.
+      description: >-
+        For a bot written for Discord that sets a server up only when it is added while it runs.
+        Its open connections to the Discord-compatible API are told that it left the server and
+        then that it joined it. Nothing changes in the Space.
+        Needs MANAGE_SERVER and a person, and works three times in a row for one bot, then once
+        every 20 minutes. Recorded in the admin audit log as `bot.announce`.
+      responses:
+        "204":
+          description: The bot was told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            `code` `bot_not_connected`: the bot has no connection to the Discord-compatible API.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /bots/{botId}/prefix:
     parameters:
       - name: botId
@@ -12610,7 +13300,11 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
-          description: The account the webhook posts as is timed out (code `timed_out`).
+          description: >-
+            The account the webhook posts as is timed out (code `timed_out`),
+            or a bot made the webhook through the Discord-compatible API and
+            may not see the channel or post in it. Such a webhook answers 404
+            while its bot has no token.
           content:
             application/json:
               schema:
@@ -12768,6 +13462,70 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /webhooks/{webhookId}/avatar:
+    parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The webhook's own id.
+    post:
+      operationId: setWebhookAvatar
+      tags: [webhooks]
+      summary: Upload (or replace) a webhook's picture.
+      description: >-
+        Shown on every post that brings none of its own (`avatar_url`). Held
+        to the rules of uploadAvatar, and to the same reach as renaming.
+        Recorded in the admin audit log as `webhook.avatar`.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The webhook with its new picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteWebhookAvatar
+      tags: [webhooks]
+      summary: Remove a webhook's picture.
+      description: Recorded in the admin audit log as `webhook.avatar_remove`.
+      responses:
+        "204":
+          description: The picture was removed (or there was none).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /webhooks/{webhookId}/revoke:
     parameters:
       - name: webhookId
@@ -12880,7 +13638,7 @@ paths:
         `limit` rows unless the log ends. A row about a channel or category
         the caller cannot see keeps its action, actor and target id only
         (`detail` is `{"redacted": true}`); it never matches `target`, and
-        matches `q` only by its actor's name. Who was changed by a permission
+        matches `q` only by its actor's name or its action. Who was changed by a permission
         write, and which rights, is told only to a caller who could read those
         overrides on their own route; for anybody else the row says
         `overwrites_withheld` and neither `target` nor `q` matches on them.
@@ -12930,6 +13688,15 @@ paths:
             Text found in the actor's name, a target's current or recorded
             name, or a module id. Case and accents are ignored. At most 100
             characters.
+          schema:
+            type: string
+        - name: text_actions
+          in: query
+          required: false
+          description: >
+            Action names `q` finds as well, whatever the row names, separated
+            by commas: those whose sentence in the client holds the text. At
+            most 100. Ignored without `q`.
           schema:
             type: string
         - name: after_time
@@ -15626,6 +16393,58 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
   /emoji/{emoji_id}:
+    patch:
+      operationId: renameCustomEmoji
+      tags: [emoji]
+      summary: Give a custom emoji another name.
+      description: >
+        Requires MANAGE_SERVER. The name is held to the rules of a new emoji's.
+        The reactions made with it are moved to the new name, which is what a
+        reaction is stored under: the newest at once, and the rest of very
+        many shortly after. Until then a reaction reads as the old name, and
+        the old name counts as taken. Text written with the old name is not
+        changed and stops showing the image.
+      parameters:
+        - name: emoji_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The emoji under its new name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomEmoji"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The name is taken, or a standard emoji's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: deleteCustomEmoji
       tags: [emoji]
@@ -16172,6 +16991,482 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
 
+  /discord-import:
+    get:
+      operationId: getDiscordImport
+      tags: [imports]
+      summary: The copy of a Discord server that is going on, or the last one.
+      description: >
+        The owner of this Space only. `import` is null when nobody ever started one. The bot
+        token is in no answer. Ask every few seconds while `state` is `running`.
+      responses:
+        "200":
+          description: What a screen shows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImportOverview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: beginDiscordImport
+      tags: [imports]
+      summary: Take in the bot of a Discord server and get a code for its owner.
+      description: >
+        The owner of this Space only. The token is checked with Discord, stored sealed and
+        deleted when the copy ends. Nothing is read from the server's channels until
+        its current owner gave the returned `code` to the bot's `/move start` command and
+        pressed the button there. A bot without the Message Content intent is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeginDiscordImportRequest"
+      responses:
+        "201":
+          description: The copy waits for the owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Another copy is not finished, or Discord refused the token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: cancelDiscordImport
+      tags: [imports]
+      summary: Stop a copy for good.
+      description: >
+        The owner of this Space only. The token is deleted. What is copied stays, and a
+        later copy of the same server goes on from it.
+      responses:
+        "200":
+          description: The copy is over.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/code:
+    post:
+      operationId: renewDiscordImportCode
+      tags: [imports]
+      summary: A new code for the owner; the old one stops working.
+      description: >
+        The owner of this Space only, and only while `state` is `waiting`.
+      responses:
+        "200":
+          description: With the new code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/token:
+    post:
+      operationId: giveDiscordImportToken
+      tags: [imports]
+      summary: Another token of the same bot, once Discord refused the last one.
+      description: >
+        The owner of this Space only, and only while `problem_code` is `token_refused`. A paused
+        copy runs on where it was; one that waited for the owner of the Discord server gets a new
+        code. A token that does not work or belongs to another bot changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportTokenRequest"
+      responses:
+        "200":
+          description: The token is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/channels:
+    get:
+      operationId: listDiscordImportChannels
+      tags: [imports]
+      summary: The channels of the Discord server, to choose from.
+      description: >
+        The owner of this Space only, and only after the owner agreed. In the order Discord
+        shows them. Counting takes up to ten seconds; what is not counted by then
+        has no `messages`.
+      responses:
+        "200":
+          description: Its channels, without categories and threads.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiscordImportChannel"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/start:
+    post:
+      operationId: startDiscordImport
+      tags: [imports]
+      summary: Begin to copy, or go on with a paused copy.
+      description: >
+        The owner of this Space only. Leave `options` out to go on where it stopped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartDiscordImportRequest"
+      responses:
+        "200":
+          description: The copy runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/pause:
+    post:
+      operationId: pauseDiscordImport
+      tags: [imports]
+      summary: Pause the copy.
+      description: >
+        The owner of this Space only. Start it again to go on.
+      responses:
+        "200":
+          description: The copy rests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/removal:
+    post:
+      operationId: removeDiscordImport
+      tags: [imports]
+      summary: Take the last copied server out again.
+      description: >
+        The owner of this Space only, with the server's name as confirmation. Goes on in
+        the background, also after a restart; the overview says how far it is.
+        What members wrote or claimed stays, with the channel it is in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportRemovalRequest"
+      responses:
+        "202":
+          description: It has begun.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/gone/{channel_id}:
+    post:
+      operationId: answerDiscordImportGone
+      tags: [imports]
+      summary: Decide about a channel that Discord has nothing of any more.
+      description: >
+        The owner of this Space only, for a channel in `gone` of the overview. With `delete`
+        its copied messages go in the background, also after a restart, and the
+        channel with them when it is deleted on Discord and nobody here added
+        anything. Without it they stay, and no later copy asks again about them.
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportGoneRequest"
+      responses:
+        "202":
+          description: It is decided.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/names:
+    put:
+      operationId: setDiscordImportNames
+      tags: [imports]
+      summary: Show or hide who the people from Discord are.
+      description: >
+        The owner of this Space only. Hidden, everybody who has no account here appears as
+        "Discord member" without a picture. Names inside the text of messages stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordImportNamesRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/people/{user_id}:
+    delete:
+      operationId: eraseDiscordImportPerson
+      tags: [imports]
+      summary: Remove somebody from Discord and everything copied from them.
+      description: >
+        Administrators only, for a person's request. Takes the id of an account with
+        `is_imported`. Their messages are deleted in the background and a later copy
+        does not bring them back; of their Discord id only a keyed hash is kept.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Their messages are being deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /discord-import/people/{user_id}/claim-code:
+    post:
+      operationId: issueDiscordClaimCode
+      tags: [imports]
+      summary: Issue a one-time code that makes a member somebody copied from Discord.
+      description: >
+        For a person who cannot link their Discord account: an administrator vouches for
+        them. Requires ADMINISTRATOR, a person's own password in the body as for a reset
+        code, and a rank above every role the copied person would get. The code works once
+        and for an hour, an earlier one for the same person stops working, and only its
+        hash is stored. It dies when that Discord account is linked, when the person is
+        erased and when a copy is taken out. Written to the moderation audit log as
+        `discord_claim_code_issue`. Refused with 409 for a bot or webhook, a banned
+        person, an account that is claimed already, and while a copy is being taken out.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordProofRequest"
+      responses:
+        "200":
+          description: The issued code and its expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResetCodeIssued"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/discord-claim/preview:
+    post:
+      operationId: lookUpDiscordClaim
+      tags: [imports]
+      summary: Whom a claim code is for, without using it.
+      description: >
+        Claiming cannot be undone, so an app shows this first. Refused for the same reasons
+        as claiming; both share one small budget of tries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordClaimRequest"
+      responses:
+        "200":
+          description: The copied person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordClaimPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/discord-claim:
+    post:
+      operationId: claimDiscordPerson
+      tags: [imports]
+      summary: Become the person a claim code is for.
+      description: >
+        Does what linking that Discord account does: their messages, nickname and roles
+        become the caller's, except roles with power over others, which are named in
+        `held_back` for an administrator to give. A wrong, used or old code is a 404. A bot
+        and a trial account get a 403; somebody who linked another Discord account, or
+        claimed another person with a code, a 409. Written to the moderation audit log as
+        `discord_claim`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscordClaimRequest"
+      responses:
+        "200":
+          description: What the caller has now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordClaim"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /exports:
     get:
       operationId: listExports
@@ -16483,6 +17778,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    AppCommandId:
+      name: commandId
+      in: path
+      required: true
+      description: The `id` from `listAppCommands`.
+      schema:
+        type: string
+        format: uuid
     WebSession:
       name: x-slimm-web-session
       in: header
@@ -16817,6 +18120,22 @@ components:
         created_at:
           type: integer
           format: int64
+        bot:
+          type: object
+          description: >-
+            Set on an emoji that only one bot writes with. Draw it where text or
+            a reaction names it, and offer it to nobody. `DELETE /emoji/{id}`
+            removes it like any other; only the bot renames it.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              description: The bot's user id.
+            name:
+              type: string
+              description: >-
+                What the bot calls it. The emoji's own `name` is made by the
+                server, and is what text and reactions hold.
         same_image_as:
           type: string
           description: >-
@@ -16906,8 +18225,16 @@ components:
             and `left_group` for a group the caller posted in and is no longer
             on. `dm_pins_unavailable` on a 403 from pinning or unpinning in a
             direct message. `not_author` on a 403 from editing a message the
-            caller did not write. `on_call_elsewhere` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`. `connector_runtime_unavailable`
+            caller did not write. `voice_muted` on a 403 from `speakTts` and
+            `playSoundboardClip`: a moderator muted the caller in calls.
+            `on_call_elsewhere` on a 409 from
+            `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
+            400 and `name_taken` on a 409 from adding or renaming a soundboard
+            clip.
+            `command_refused` on a 400 or 409 from sending text that spells a
+            command, or running one: its bot is offline, or the options do not
+            fit; `error` says which, and the text belongs back in the composer.
+            `connector_runtime_unavailable`
             on a 503 from the Dock's host-run routes: the connector runtime
             is down or could not act, so retry once it is back. `canvas_off` on a
             403 from any board route of a channel whose board is off: a voice
@@ -17136,6 +18463,14 @@ components:
             some kinds or one author's objects. A client hides the scoped
             clear choices when it is false. Absent on servers older than this
             field, which a client reads from the server version instead.
+        poll_max_options:
+          type: integer
+          format: int32
+          description: >
+            The most options a poll may have. A client that finds it may also
+            offer several votes for each person (`multiple`). Absent on
+            servers older than this field, where a poll has at most four
+            options and one vote each.
         max_attachment_bytes:
           type: integer
           format: int64
@@ -17154,7 +18489,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, audit_log_filters]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, history_copy, audit_log_filters]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -17169,8 +18504,15 @@ components:
             is viewing each open board, and the one that copies a canvas into
             a new canvas channel, are served; each appears only once its route
             exists. `canvas_comments` means canvas objects take comment
-            threads (`listCanvasComments`). `audit_log_filters` means `listAdminAuditLog`
-            takes its filters.
+            threads (`listCanvasComments`). `discord_api` means bots written
+            for Discord can connect, under `/api/v10`; a client shows what
+            counts for such bots only when it is there.
+            `discord_claim_codes` means a
+            member can become somebody copied from Discord with a code from an
+            administrator (`claimDiscordPerson`). `history_copy` means a channel
+            says whether its older messages are still being copied in
+            (`getChannelHistoryCopy`).
+            `audit_log_filters` means `listAdminAuditLog` takes its filters.
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -17536,6 +18878,16 @@ components:
             if they are not timed out. An elapsed timeout reads as null
             rather than as a past deadline, so a client never has to do the
             comparison to know whether the badge belongs on screen.
+        voice_muted:
+          type: boolean
+          description: >
+            Whether a moderator muted this member in every call. Absent when
+            not.
+        voice_deafened:
+          type: boolean
+          description: >
+            Whether a moderator took away this member's hearing in every
+            call. Absent when not.
         status_text:
           type: [string, "null"]
           maxLength: 80
@@ -17618,6 +18970,14 @@ components:
           description: >
             Present and true only for a passwordless trial account, which
             `POST /account/keep` turns into a normal one. Absent otherwise.
+        is_imported:
+          type: boolean
+          description: >
+            Present and true only for an account that stands for somebody from
+            a copied Discord server. Nobody can sign in to it, and it is in no
+            member list, mention or count. The interface draws a "from
+            Discord" badge from this; `is_bot` and `is_webhook` say what they
+            were on Discord. Absent otherwise.
         invite_code:
           type: [string, "null"]
           description: >
@@ -17676,6 +19036,9 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds.
+        may_return:
+          type: boolean
+          description: A kick, which ends by itself when they sign in again.
         invite_code:
           type: [string, "null"]
           description: >
@@ -20774,6 +22137,7 @@ components:
           type: string
           enum:
             - remove
+            - kick
             - restore
             - timeout
             - timeout_cleared
@@ -20792,11 +22156,14 @@ components:
             - nickname_clear
             - voice_move
             - voice_kick
+            - voice_silence
             - owner_handoff
             - owner_timeout_ended
             - message_pin_changed
             - message_preview_removed
             - webhook_rename
+            - discord_claim_code_issue
+            - discord_claim
             - bot_items_revoked
           description: >
             `owner_handoff` means ownership passed to the subject, and
@@ -20808,10 +22175,13 @@ components:
             revoked what the subject, a bot, made while the removed member
             held a token of it; no token was revoked by this, and the
             reason has the counts. `nickname_set`'s reason is the new name,
-            and is null once the subject's account is deleted. `voice_kick`'s reason is the name of the
+            and is null once the subject's account is deleted. `voice_silence`'s reason starts with the
+            state it set. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or
             `Voice room` when the lobby is gone.
+            `discord_claim_code_issue` is a code for the subject, an account
+            copied from Discord, and `discord_claim` that the actor used it.
         reason:
           type: [string, "null"]
         until:
@@ -20854,9 +22224,19 @@ components:
         usable:
           type: boolean
           description: Whether the invite can be redeemed right now.
+        created_by:
+          type: [string, "null"]
+          format: uuid
+          description: The account that issued it, or null when it is gone.
         created_by_name:
           type: [string, "null"]
           description: Who issued it; null when they are gone, and on a just-created invite.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it was made for, which bots show with it. Null for
+            none, and for one the caller does not see.
         allow_trial:
           type: boolean
           description: >
@@ -20887,6 +22267,13 @@ components:
             and the role's permissions must already be held by the caller:
             an invite that grants a role is role assignment with a delay, so
             it is gated exactly as assigning one directly is.
+        channel_id:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The channel it is made for, which bots show with it; one the
+            caller sees, or the answer is 404. The invite still lets people
+            into the whole server.
         reuse:
           type: boolean
           description: >
@@ -21048,12 +22435,30 @@ components:
           description: >-
             The prefix assigned to the bot. Absent for a bot that never
             registered one.
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            What the bot may do through the Discord-compatible API beside its
+            role. Emptied when the bot is revoked or removed; a new token
+            keeps it. An unknown value is a right added later.
         online:
           type: boolean
           description: >-
             The bot has a live WebSocket right now. Follows the connection,
             not the bot's visibility choice, and flips with the same
             `presence.changed` event a member's status does.
+    DiscordRight:
+      type: string
+      enum: [manage_webhooks, manage_threads]
+      description: >-
+        A right Discord has and this server has no permission of its own for.
+        `manage_webhooks` is to make, list, rename and delete webhooks in the
+        channels the bot sees; `manage_threads` is to rename, lock, archive and
+        delete threads there. Only the Discord-compatible API honours them,
+        but for one thing: a bot with `manage_threads` writes in a locked
+        public thread over this API as well.
     SuggestedBotPrefix:
       type: object
       required: [prefix]
@@ -21100,6 +22505,14 @@ components:
       type: object
       required: [username]
       properties:
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            Absent grants none, and null is refused with 400. The caller needs
+            the permission that covers each, as for
+            `SetBotPermissionsRequest`.
         prefix:
           type: [string, "null"]
           description: >-
@@ -21141,6 +22554,15 @@ components:
       type: object
       required: [permissions]
       properties:
+        discord_rights:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordRight"
+          description: >-
+            Absent leaves them as they are; an empty list takes them away and
+            null is refused with 400. To give one the caller needs the permission that covers it:
+            MANAGE_SERVER for `manage_webhooks`, MANAGE_CHANNELS for
+            `manage_threads`.
         permissions:
           type: integer
           format: int64
@@ -21309,6 +22731,16 @@ components:
           description: >-
             Shown once and never again. Prefixed so a presented credential can
             be routed without a second lookup.
+        discord_token:
+          type: [string, "null"]
+          description: >-
+            The same token in the shape of a Discord bot token, for a bot
+            written for Discord: some of them read the bot's number out of
+            their token or check its length. It works at the
+            Discord-compatible addresses only, `token` works at all of them.
+            Shown once, like `token`.
+            Null where the operator does not let such bots connect
+            (`SLIMM_DISCORD_API=off`).
     BotCommandInput:
       type: object
       required: [name, description]
@@ -21405,12 +22837,75 @@ components:
           items:
             type: string
           description: >-
-            Hex sha256 ids of files already on a message both sides can see.
-            Needs `ATTACH_FILES`.
+            Hex sha256 ids of the bot's own uploads, or of files both sides
+            can fetch already. Needs `ATTACH_FILES`.
+        spoiler_attachment_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+          description: Which of `attachment_ids` are behind a spoiler.
         embeds:
           type: array
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        components:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+          description: Buttons and menus only the recipient can use.
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. Its files are named in `attachment_ids`.
+    ReplaceEphemeralMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+        attachment_ids:
+          type: [array, "null"]
+          maxItems: 10
+          items:
+            type: string
+          description: >-
+            The files it has from now on: those it had, and new ones under the
+            rules of `sendEphemeralMessage`. Left out, they stay.
+        spoiler_attachment_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+          description: Which of the new files are behind a spoiler.
+        embeds:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestEmbed"
+        components:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+        interaction_id:
+          type: string
+          format: uuid
+          description: The press on this message that the change answers.
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. Leaving it out makes it an ordinary message.
     EphemeralMessage:
       type: object
       required:
@@ -21424,6 +22919,7 @@ components:
           created_at,
           attachments,
           embeds,
+          components,
         ]
       description: >-
         A message only its recipient sees. Not a `Message`: it has no `seq`,
@@ -21460,6 +22956,180 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Embed"
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComponentRow"
+          description: Pressed like a message's own, with this message's id.
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: >-
+            Present when the bot laid the message out. A client that draws it
+            shows none of `content`, `embeds` and `components`, which the server
+            made from the layout for clients that do not.
+    AppCommand:
+      type: object
+      required:
+        [
+          id,
+          bot_user_id,
+          bot_display_name,
+          kind,
+          name,
+          description,
+          options,
+          offline,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        bot_user_id:
+          type: string
+          format: uuid
+        bot_display_name:
+          type: string
+        kind:
+          type: string
+          enum: [chat, user, message]
+          description: >-
+            Typed, or picked from the menu of a person or a message.
+        name:
+          type: string
+        description:
+          type: string
+          description: Empty for a menu command.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOption"
+        offline:
+          type: boolean
+          description: The bot has no live connection, so nothing would answer.
+    AppCommandOption:
+      type: object
+      required: [type, name, description]
+      description: >-
+        One option as Discord's API describes it. `type` is 1 subcommand, 2
+        subcommand group, 3 text, 4 whole number, 5 yes or no, 6 person, 7
+        channel, 8 role, 9 person or role, 10 number, 11 file.
+      properties:
+        type:
+          type: integer
+          format: int32
+        name:
+          type: string
+        description:
+          type: string
+        required:
+          type: boolean
+          description: Absent means false.
+        autocomplete:
+          type: boolean
+          description: Ask `suggestAppCommandOption` while this is typed.
+        choices:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandChoice"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOption"
+        channel_types:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Discord's channel types a channel option accepts.
+        min_value:
+          type: number
+        max_value:
+          type: number
+        min_length:
+          type: integer
+          format: int32
+        max_length:
+          type: integer
+          format: int32
+        name_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+        description_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+    AppCommandChoice:
+      type: object
+      required: [name, value]
+      properties:
+        name:
+          type: string
+        value:
+          description: Text or a number, sent back as it is.
+        name_localizations:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+    AppCommandOptionValue:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: integer
+          format: int32
+        value:
+          description: >-
+            Text, a number or a boolean; a person, role or channel by its id.
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+          description: What was filled in under a subcommand.
+        focused:
+          type: boolean
+          description: This is the option being typed.
+    RunAppCommandRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+        target_id:
+          type: string
+          format: uuid
+          description: >-
+            The person or message a menu command was used on; not for a typed
+            command.
+    SuggestAppCommandRequest:
+      type: object
+      required: [options]
+      properties:
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppCommandOptionValue"
+    AppCommandSuggestions:
+      type: object
+      required: [choices]
+      properties:
+        choices:
+          type: array
+          maxItems: 25
+          items:
+            $ref: "#/components/schemas/AppCommandChoice"
     MessageEphemeral:
       type: object
       required: [type, channel_id, message]
@@ -21491,20 +23161,174 @@ components:
             $ref: "#/components/schemas/Button"
         select:
           $ref: "#/components/schemas/SelectMenu"
+    RequestLayoutPiece:
+      type: object
+      required: [type]
+      description: >-
+        One piece of a bot's laid-out message, by `type`: `text` (`content`),
+        `section` (`texts` with a `thumbnail` or a `button` beside them),
+        `gallery` (`items`), `file` (`attachment_id`), `divider`, `container`
+        (`pieces`, never another container) and `row` (`buttons` or `select`).
+        At most 40 pieces with everything inside them, 4000 characters in all
+        texts and 40 pictures; every `custom_id` is unique within the message.
+        Any overrun is a 400 naming the rule.
+      properties:
+        type:
+          type: string
+          enum: [text, section, gallery, file, divider, container, row]
+        content:
+          type: string
+        texts:
+          type: array
+          items:
+            type: string
+          description: 1 to 3.
+        thumbnail:
+          $ref: "#/components/schemas/RequestLayoutPicture"
+        button:
+          $ref: "#/components/schemas/Button"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLayoutPicture"
+          description: 1 to 10.
+        attachment_id:
+          type: string
+          description: >-
+            One of the message's own files, shown here instead of below the
+            message.
+        spoiler:
+          type: boolean
+        line:
+          type: boolean
+          description: Whether a divider draws a line. Absent means true.
+        large:
+          type: boolean
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+        accent_color:
+          type: integer
+          format: int64
+          description: A 24-bit RGB integer; see `accent` on `LayoutPiece`.
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Button"
+        select:
+          $ref: "#/components/schemas/SelectMenu"
+    RequestLayoutPicture:
+      type: object
+      description: One of the message's own files, or a picture elsewhere, never both.
+      properties:
+        attachment_id:
+          type: string
+        url:
+          type: string
+          description: http or https, at most 2048 characters.
+        description:
+          type: string
+          description: Read out by a screen reader. At most 1024 characters.
+        spoiler:
+          type: boolean
+    LayoutPiece:
+      type: object
+      required: [type]
+      description: >-
+        `RequestLayoutPiece` as a client gets it. A client that does not know a
+        `type` in a layout draws `content`, `embeds` and `components` instead.
+      properties:
+        type:
+          type: string
+          enum: [text, section, gallery, file, divider, container, row]
+        content:
+          type: string
+        texts:
+          type: array
+          items:
+            type: string
+        thumbnail:
+          $ref: "#/components/schemas/LayoutPicture"
+        button:
+          $ref: "#/components/schemas/Button"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPicture"
+        attachment_id:
+          type: string
+        spoiler:
+          type: boolean
+        line:
+          type: boolean
+        large:
+          type: boolean
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+        accent:
+          type: [string, "null"]
+          enum: [red, orange, yellow, green, blue, purple, null]
+          description: The same few colours as `Embed.accent`.
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Button"
+        select:
+          $ref: "#/components/schemas/SelectMenu"
+    LayoutPicture:
+      type: object
+      required: [spoiler]
+      description: >-
+        With neither `attachment_id` nor `image_token` the server does not load
+        the picture, and only its `description` is left to show.
+      properties:
+        attachment_id:
+          type: string
+        image_token:
+          type: string
+          description: >-
+            Loaded like `Embed.image_token`. The address itself is never given,
+            so that a bot cannot learn who looks at its message.
+        description:
+          type: string
+        spoiler:
+          type: boolean
     SelectMenu:
       type: object
       required: [custom_id, options]
       description: >-
-        A menu of 1 to 25 options. Choosing delivers an `interaction.created`
-        of kind `select` carrying the chosen `values`. Its `custom_id` is
-        unique among the message's buttons and menus.
+        A menu of 1 to 25 options, or with `picks` one of people, roles or
+        channels. Choosing delivers an `interaction.created` of kind `select`
+        carrying the chosen `values`, ids where there is `picks`. Its
+        `custom_id` is unique among the message's buttons and menus.
       properties:
         custom_id:
           type: string
         placeholder:
           type: string
           description: Shown while nothing is chosen. At most 100 characters.
+        picks:
+          type: string
+          enum: [people, roles, people_and_roles, channels]
+          description: >-
+            What is picked, by id, from the list the member's own app has. A
+            member can pick any person, a role they can know of, and any
+            channel that they and the bot can see.
+        channel_kinds:
+          type: array
+          items:
+            type: string
+            enum: [text, voice, canvas, category, thread, private_thread]
+          description: >-
+            With `picks: channels`, which kinds can be picked. Absent means all.
         options:
+          description: >-
+            Ignored when a bot sends it beside `picks`. The server then puts in
+            up to 25 for apps that do not know `picks`, and none that the
+            message's readers could not see; there may be more to pick, or none.
           type: array
           items:
             $ref: "#/components/schemas/SelectOption"
@@ -21518,8 +23342,8 @@ components:
           type: integer
           format: int32
           description: >-
-            How many options a choice may hold, 1 up to the number of options.
-            Absent means 1.
+            How many options a choice may hold, 1 up to the number of options,
+            or up to 25 with `picks`. Absent means 1.
         disabled:
           type: boolean
           description: A disabled menu cannot be used. Absent means false.
@@ -21547,7 +23371,8 @@ components:
           type: string
         style:
           type: string
-          enum: [primary, secondary, danger, link]
+          enum: [primary, secondary, danger, link, success]
+          description: Read a style this client does not know as `secondary`.
         custom_id:
           type: string
           description: Absent on a link button.
@@ -21557,6 +23382,11 @@ components:
         disabled:
           type: boolean
           description: A disabled button cannot be pressed. Absent means false.
+        emoji:
+          type: string
+          description: >-
+            The name of one of this deployment's custom emoji, drawn before the
+            label. A client that has no such emoji shows the label alone.
     PressButtonRequest:
       type: object
       required: [id, custom_id]
@@ -21593,9 +23423,32 @@ components:
           description: The submit button's text. Absent means the client's own.
         fields:
           type: array
-          description: One to five fields, each `custom_id` unique within the form.
+          description: >-
+            At least one field, each `custom_id` unique within the form, and at
+            most 40 fields and `texts` together. All `value`s together have at
+            most 40000 characters, and all `default_values` at most 250 ids.
           items:
             $ref: "#/components/schemas/BotFormField"
+        texts:
+          type: array
+          description: >-
+            Texts between the fields, written like a message. An app that does
+            not know them leaves them out.
+          items:
+            $ref: "#/components/schemas/BotFormText"
+    BotFormText:
+      type: object
+      required: [at, text]
+      properties:
+        at:
+          type: integer
+          format: int64
+          description: >-
+            How many of the form's fields stand before it, 0 for the top.
+            Several with the same number keep their order.
+        text:
+          type: string
+          description: At most 4000 characters.
     BotFormField:
       type: object
       required: [custom_id, label]
@@ -21618,7 +23471,94 @@ components:
         max_length:
           type: integer
           format: int64
-          description: 1 to 1000. Absent means 200.
+          description: 1 to 4000. Absent means 200.
+        min_length:
+          type: integer
+          format: int64
+          description: >-
+            Fewest characters of an answer that is not empty. Absent means 0.
+        kind:
+          type: string
+          description: >-
+            What the field asks for. Absent or `text` is a text field, which
+            alone uses `value`, `multiline`, `max_length` and `min_length`.
+            `select` is a menu of its `options`, `radio` one of up to 10
+            options that are all in sight, `checkboxes` any of up to 10, and
+            `checkbox` one box. `people`, `roles`, `people_and_roles` and
+            `channels` choose among those the member can see, and `files` takes
+            the member's own uploads. An app shows a text field for a kind it
+            does not know, so the server gives every such field a `placeholder`
+            that says to update the app, and refuses a text typed there.
+        description:
+          type: string
+          description: Small text below the label, at most 100 characters.
+        prompt:
+          type: string
+          description: >-
+            What a menu shows while nothing is chosen. The server fills it in
+            from the `placeholder` a bot sent; a bot does not send it.
+        options:
+          type: array
+          description: >-
+            For `select` 1 to 25, for `radio` 2 to 10, for `checkboxes` 1 to 10.
+          items:
+            $ref: "#/components/schemas/BotFormOption"
+        min_values:
+          type: integer
+          format: int64
+          description: >-
+            Fewest choices, 0 to `max_values`. Absent means 1. A field that is
+            not `required` may be left without any all the same. Always there
+            in `interaction.form` for a field that is not a text.
+        max_values:
+          type: integer
+          format: int64
+          description: >-
+            Most choices, up to the number of options, 25 people, roles or
+            channels, or 10 files. Absent means 1, and for `checkboxes` all.
+            Always there in `interaction.form` for a field that is not a text.
+        checked:
+          type: boolean
+          description: Whether a `checkbox` is ticked from the start.
+        default_values:
+          type: array
+          description: >-
+            Ids of the people, roles or channels chosen from the start. In
+            `interaction.form` those the member cannot see are left out.
+          items:
+            type: string
+        channel_kinds:
+          type: array
+          description: Which channels `channels` offers. Absent means every kind.
+          items:
+            type: string
+            enum: [text, voice, canvas, category, thread, private_thread]
+        file_types:
+          type: array
+          description: >-
+            What `files` takes, at most 10 of up to 16 characters: endings
+            (`.png`), types (`image/png`) or kinds (`image/*`). Absent means
+            any file.
+          items:
+            type: string
+    BotFormOption:
+      type: object
+      required: [label, value]
+      properties:
+        label:
+          type: string
+          description: At most 100 characters.
+        value:
+          type: string
+          description: >-
+            What the bot receives, at most 100 characters and unique within
+            the field.
+        description:
+          type: string
+          description: At most 100 characters.
+        default:
+          type: boolean
+          description: Whether it is chosen from the start. Absent means false.
     SubmitBotFormRequest:
       type: object
       required: [id, fields]
@@ -21632,9 +23572,26 @@ components:
           type: object
           description: >-
             Answers by field `custom_id`. A required field must be non-empty
-            and no key may be a field the form lacks.
+            and no key may be a field the form lacks. At most 40000 characters
+            in all fields together.
           additionalProperties:
             type: string
+        choices:
+          type: object
+          description: >-
+            What was chosen in each field that is not a text, by its
+            `custom_id`: option values, ids of people, roles, channels or
+            categories, ids of the member's own uploads, or `["true"]` for a
+            ticked `checkbox` and `[]` for one that is not. A field that is
+            missing here keeps what the bot chose from the start. Something
+            the member cannot see is refused like something that does not
+            exist. The bot may fetch the files for 15 minutes. At most 250
+            people, roles, channels and files in all fields together, and 50
+            files among them.
+          additionalProperties:
+            type: array
+            items:
+              type: string
     Interaction:
       type: object
       required: [id, created_at]
@@ -21678,6 +23635,31 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: The message's whole layout now. Absent when it has none.
+    MessageAttachments:
+      type: object
+      required: [type, channel_id, message_id, attachments]
+      description: >
+        A bot changed the files of its message by editing it. The whole current
+        list, like `message.embeds`.
+      properties:
+        type:
+          type: string
+          enum: [message.attachments]
+        channel_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
     MessageEmbeds:
       type: object
       required: [type, channel_id, message_id, embeds]
@@ -21926,7 +23908,27 @@ components:
           type: object
           additionalProperties:
             type: string
-          description: The form's answers by field `custom_id`, on kind `form_submit`.
+          description: >-
+            The form's answers by field `custom_id`, on kind `form_submit`.
+            Texts only; the other fields are in `choices`.
+        choices:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: >-
+            What was chosen in the form's fields that are not texts, by field
+            `custom_id`, on kind `form_submit`: as in `SubmitBotFormRequest`,
+            with every such field present.
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
+          description: >-
+            The files among `choices`. The bot may fetch each at
+            `/attachments/{id}` with its token for 15 minutes after
+            `created_at`, while it sees the channel.
         origin_interaction_id:
           type: string
           format: uuid
@@ -22055,7 +24057,8 @@ components:
         caller here is somebody else's program and a loud refusal would hide
         their bug rather than ours. Only `content`, `username`, `embeds` and `allowed_mentions`
         are honoured; every other property below is accepted and silently
-        discarded, field by field, rather than refused.
+        discarded, field by field, rather than refused. The one exception is
+        a message made only of components, which would lose all it says.
       properties:
         content:
           type: string
@@ -22109,16 +24112,18 @@ components:
             integer timestamp outside 1970 through 9999 is dropped.
         avatar_url:
           description: >-
-            Accepted and discarded, permanently. Honouring it would mean
-            either this server fetching an arbitrary caller-supplied URL per
-            post, reopening the SSRF surface link-preview fetching already
-            guards against for a cosmetic field, or every viewer's own
-            client fetching it and leaking their address to whatever host
-            the caller named.
+            Honoured as the picture beside `username`, by the rules of an
+            embed's image: this server fetches it through the guarded proxy
+            when somebody looks, and no reader's address reaches the host.
+            An address that no embed could show, and every one where the
+            server loads no outside pictures, is left out and the post still
+            lands. The `Webhook` badge stays beside it.
         tts:
           description: Accepted and discarded.
         flags:
-          description: Accepted and discarded.
+          description: >-
+            Accepted and discarded, except that Discord's flag for a message
+            made of components (32768) is a 400.
         components:
           description: Accepted and discarded.
         thread_name:
@@ -22167,6 +24172,16 @@ components:
         id:
           type: string
           format: uuid
+        user_id:
+          type: string
+          format: uuid
+          description: >-
+            The account its posts are by. Its picture is the webhook's, at
+            `GET /users/{userId}/avatar`.
+        avatar_updated_at:
+          type: [integer, "null"]
+          format: int64
+          description: When its picture was last set, or null for none.
         channel_id:
           type: string
           format: uuid
@@ -22262,6 +24277,13 @@ components:
             message's own channel, resolved live rather than copied. A
             thread never appears in `listChannels`; reach one through
             `openThread`.
+        private_under:
+          type: string
+          format: uuid
+          description: >
+            Set only on a private thread: the channel it belongs to, which
+            whoever sees the thread sees too. Unlike a thread of a message it
+            is listed in `listChannels`.
         category_id:
           type: [string, "null"]
           format: uuid
@@ -22493,6 +24515,14 @@ components:
             The top-level category to create this under. Absent or null
             creates a top-level category. A retry with an id already used
             returns the stored category whatever this says.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            The category's overwrites from the start, in place of a copy of its
+            parent's, with the rules `CreateChannelRequest.overwrites` has.
 
     UpdateCategoryRequest:
       type: object
@@ -22617,6 +24647,33 @@ components:
           description: >
             The notification level members get here until they choose their
             own. Absent means `everything`.
+        topic:
+          type: string
+          description: >
+            The channel's header from the start, with the rules
+            `UpdateChannelRequest.topic` has. Blank is the same as absent.
+        slow_mode_seconds:
+          type: integer
+          minimum: 0
+          maximum: 21600
+        user_limit:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: >
+            Voice channels only: the most people in the call, 0 for no limit.
+        overwrites:
+          type: array
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/BatchOverwriteEntry"
+          description: >
+            Who may do what here, written with the channel itself, in place of
+            the category's overwrites it would otherwise start with. Requires
+            MANAGE_ROLES as well, and nothing may be allowed that the caller
+            does not hold. The role ladder is not run on the targets: a channel
+            that is new takes nothing from anybody. Cannot be sent together
+            with `restricted`.
 
     UpdateChannelRequest:
       type: object
@@ -22972,6 +25029,12 @@ components:
           format: int64
           default: 0
           description: Same as `SetOverwriteRequest.deny`.
+        remove:
+          type: boolean
+          default: false
+          description: >
+            Takes the overwrite away instead of leaving an empty one; `allow`
+            and `deny` are then not read. Checked as clearing it is.
 
     BatchSetOverwritesRequest:
       type: object
@@ -23762,14 +25825,25 @@ components:
           description: >-
             Whether the author or a moderator removed this message's
             link-preview cards. Set on reads, on an edit response and on a
-            `message.edited` frame; a `message.created` frame says false, and
-            `message.link_previews_removed` carries the change.
+            `message.edited` frame. A `message.created` frame says true only
+            for a message whose bot sent it without cards, and
+            `message.link_previews_removed` carries a later change.
         webhook_username:
           type: [string, "null"]
           description: >-
             A webhook post's own `username` label, or null on every other
             message. A label only: `author_display_name` stays the webhook's
-            name and clients keep the Webhook badge beside it.
+            name and clients keep the Webhook badge beside it. A bot posting
+            through a webhook of its own is the author itself, and clients
+            keep the Bot badge beside the label.
+        webhook_avatar_token:
+          type: [string, "null"]
+          description: >-
+            The picture a post through a webhook has of its own, redeemed at
+            `GET /link-preview/image/{token}` like an embed's; null on every
+            other message and where the server loads no outside pictures. A
+            label like `webhook_username`: clients keep the badge, and show
+            the initials of the shown name when the picture does not load.
         repost_of_author_id:
           type: [string, "null"]
           format: uuid
@@ -23779,6 +25853,13 @@ components:
             that member's own, in the transcript and in push. Null once that
             member's account has been deleted, except to a viewer who had
             blocked it, exactly as `author_id` is.
+        deleted:
+          type: boolean
+          description: >-
+            Only on the answer to `sendMessage`, and left out when false: nobody
+            can read this message, because it was deleted since it was first
+            sent, or because its text was a command and went to a bot. A client
+            drops its own copy.
         via_module:
           type: [object, "null"]
           description: >-
@@ -23818,6 +25899,34 @@ components:
             them.
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayoutPiece"
+          description: >-
+            Present when the bot laid the message out. A client that draws it
+            shows none of `content`, `embeds` and `components`, which the server
+            made from the layout for clients that do not. A live
+            `message.components` frame carries the new one after an edit.
+        via_command:
+          type: object
+          required: [name, kind, user_id, display_name]
+          description: >-
+            The command this message of a bot answers, as the server recorded
+            it when it was run; a bot cannot name a person or a command here
+            itself. Absent when there is none or its person is gone, when the
+            bot answered in private first, and always for a bot that reads it.
+          properties:
+            name:
+              type: string
+            kind:
+              type: string
+              enum: [chat, user, message]
+            user_id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
 
     Embed:
       type: object
@@ -23835,11 +25944,8 @@ components:
 
         Two fields Discord's own embed has are deliberately absent:
         `author.icon_url` and `footer.icon_url`. Each is a small
-        avatar-shaped image beside a name, which is exactly the
-        identity-spoofing objection this project already gives for
-        dropping `avatar_url` outright (see IncomingWebhookPayload), so
-        they get the same answer rather than reopening it for two more
-        image fields.
+        avatar-shaped image beside a name, with no badge beside it as there
+        is beside a webhook's `avatar_url`.
       properties:
         title:
           type: [string, "null"]
@@ -23885,7 +25991,9 @@ components:
             guard decision 0019 already runs for link previews, or this
             deployment has not opted into outbound image fetching at all
             (`SLIMM_LINK_PREVIEWS`). Every one of those degrades identically:
-            the embed still posts, with no image.
+            the embed still posts, with no image. A picture of this server
+            itself, which a bot of the Discord-compatible API names by its
+            address there, needs no outbound fetch and is there in any case.
         thumbnail_token:
           type: [string, "null"]
           description: Same treatment as image_token, for the smaller slot.
@@ -23928,6 +26036,485 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds after which the link answers 404.
+    DiscordImportOverview:
+      type: object
+      required: [names_shown, import, last_copy, held_back, removal, gone]
+      properties:
+        names_shown:
+          type: boolean
+          description: Whether people from Discord appear under their own names and pictures.
+        import:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImport"
+            - type: "null"
+        last_copy:
+          description: >
+            The last copy with a report whose server is still here, whatever became
+            of a newer `import`; without any report the last that brought messages.
+            Null while a copy goes on.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImport"
+            - type: "null"
+        held_back:
+          type: array
+          description: >
+            Members who had roles on Discord with power over others, and which
+            of those they do not have here. An administrator gives them by hand.
+          items:
+            $ref: "#/components/schemas/DiscordImportHeldBack"
+        removal:
+          description: The removal of a copy that goes on, or the last one.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportRemoval"
+            - type: "null"
+        gone:
+          type: array
+          description: >
+            Channels and threads that Discord has nothing of any more and that are
+            still here. An administrator decides whether the copy goes too.
+          items:
+            $ref: "#/components/schemas/DiscordImportGone"
+        copied:
+          description: >
+            The server that removing a copy and showing names are about: the last
+            one of which something is here, whatever became of a newer import.
+            Null when nothing from Discord is here. A removal is still refused
+            while an import is not over.
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportCopied"
+            - type: "null"
+
+    DiscordImportCopied:
+      type: object
+      required: [guild_id, guild_name, has_people]
+      properties:
+        guild_id:
+          type: string
+          description: Discord's id of the server.
+        guild_name:
+          type: string
+          description: What `guild_name` of a removal has to say.
+        has_people:
+          type: boolean
+          description: >
+            Whether there are people from Discord without an account here, so
+            that showing or hiding their names makes a difference.
+
+    DiscordImportRemoval:
+      type: object
+      required:
+        [guild_name, started_at, messages, channels, roles, emoji, people, channels_kept, roles_kept, kept]
+      properties:
+        guild_name:
+          type: string
+        started_at:
+          type: integer
+          format: int64
+        finished_at:
+          type: [integer, "null"]
+          format: int64
+          description: Absent while it goes on.
+        messages:
+          type: integer
+          format: int64
+          description: Removed so far, like the next four.
+        channels:
+          type: integer
+          format: int64
+        roles:
+          type: integer
+          format: int64
+        emoji:
+          type: integer
+          format: int64
+        people:
+          type: integer
+          format: int64
+        channels_kept:
+          type: integer
+          format: int64
+          description: Channels and threads that stay because members use them.
+        roles_kept:
+          type: integer
+          format: int64
+          description: Roles that stay because a member has them.
+        kept:
+          type: array
+          description: The first 200 names of what stays, with `#` or `@` before each.
+          items:
+            type: string
+
+    DiscordImportGone:
+      type: object
+      required: [channel_id, question, name, is_deleted, messages, is_deleting]
+      properties:
+        channel_id:
+          type: string
+          format: uuid
+          description: The copy here, a channel or a thread.
+        question:
+          type: integer
+          format: int64
+          description: Which question about it this is. It goes back with the answer.
+        name:
+          type: string
+        is_deleted:
+          type: boolean
+          description: Deleted on Discord with its threads, and not only empty there.
+        messages:
+          type: integer
+          format: int64
+          description: How many of its messages were here when it was noticed.
+        is_deleting:
+          type: boolean
+          description: It was decided that they go, and that is going on.
+
+    DiscordImportGoneRequest:
+      type: object
+      required: [question, delete]
+      properties:
+        question:
+          type: integer
+          format: int64
+          description: >
+            `question` of the entry in `gone` that was answered. When another question about
+            this channel is open by now, or none, the answer is refused with 409.
+        delete:
+          type: boolean
+
+    DiscordImportRemovalRequest:
+      type: object
+      required: [guild_name]
+      properties:
+        guild_name:
+          type: string
+          description: The name of the copied server, as a confirmation.
+
+    DiscordImportHeldBack:
+      type: object
+      required: [user_id, role_ids]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    DiscordImport:
+      type: object
+      required:
+        [id, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [waiting, ready, running, paused, done, cancelled, failed]
+          description: >
+            `waiting` for the owner of the Discord server, `ready` once they
+            agreed. `failed` when the agreement ended or nothing happened for
+            14 days, with the reason in `problem` and `problem_code`.
+        phase:
+          type: string
+          enum: [agreement, structure, people, history, finishing]
+        bot_name:
+          type: string
+        guild_id:
+          type: [string, "null"]
+          description: Discord's id of the server, once its owner agreed.
+        guild_name:
+          type: [string, "null"]
+        space:
+          type: string
+          description: The address the owner sees as the one that receives everything.
+        space_confirmed:
+          type: boolean
+          description: >
+            Whether whoever runs this server has set that address. Otherwise it
+            comes from the request that began the copy, and the owner is warned.
+        code:
+          type: [string, "null"]
+          description: What the owner gives the bot's `/move start` command as `code`, while `state` is `waiting`.
+        code_seconds_left:
+          type: [integer, "null"]
+          format: int64
+        options:
+          $ref: "#/components/schemas/DiscordImportOptions"
+        problem:
+          type: [string, "null"]
+          description: Why the copy paused by itself or failed, in English.
+        problem_code:
+          type: [string, "null"]
+          description: >
+            The same as one word: `token_refused` (give another with POST /discord-import/token;
+            also while `waiting` or `ready`), `no_message_content`, `discord_away`,
+            `server_problem`, `disk_full`, `emptied`, or for a failed copy `bot_removed`,
+            `owner_stopped`, `owner_changed` and `expired`. Later versions may add words.
+        invite_url:
+          type: [string, "null"]
+          description: >
+            Where the owner of the Discord server lets the bot in, with the rights it needs.
+            Absent once the token is gone.
+        progress:
+          $ref: "#/components/schemas/DiscordImportProgress"
+        private_threads_fit:
+          type: integer
+          format: int64
+          description: >
+            How many private threads of the server fit into this Space, those copied before
+            included: 4000 less the others it has. It holds 5000, and the rest stays free for new
+            ones.
+        report:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportReport"
+            - type: "null"
+        created_at:
+          type: integer
+          format: int64
+        finished_at:
+          type: [integer, "null"]
+          format: int64
+
+    DiscordImportOptions:
+      type: object
+      properties:
+        channels:
+          type: [array, "null"]
+          items:
+            type: string
+          description: >
+            Discord ids of the channels to copy, everything when absent.
+            Threads go with their channel.
+        identity:
+          type: boolean
+          description: Take over the server's name and picture. Default true.
+        private_threads:
+          type: boolean
+          description: >
+            Copy private threads, each into a channel only administrators see.
+            Default true.
+        files:
+          type: boolean
+          description: Copy the files of messages. Default true.
+        avatars:
+          type: boolean
+          description: Copy the pictures of people. Default true.
+        everyone_rights:
+          type: boolean
+          description: >
+            Give everyone the rights they have on Discord although people use
+            this Space already. Rights with power over others are never among
+            them. Default false; a Space nobody uses yet takes them anyway.
+        check:
+          type: string
+          enum: [counts, quick, full, "off"]
+          description: >
+            How messages that were missed, or deleted or edited since an earlier
+            copy, are looked for. `counts` reads a channel again where Discord
+            counts differently, and what an earlier copy finished it reads again
+            whole, so that nothing changed since is missed. `quick` reads only the
+            last 1000 messages of what is finished, and may miss older edits;
+            `full` reads everything a second time, new channels as well.
+            Default `counts`.
+
+    DiscordImportProgress:
+      type: object
+      required:
+        [channels, channels_done, messages, messages_expected, messages_checked, messages_to_check, files_waiting, files_failed]
+      properties:
+        channels:
+          type: integer
+          format: int64
+          description: Channels and threads to copy.
+        channels_done:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        messages_expected:
+          type: integer
+          format: int64
+          description: What Discord counts, which is not always exact.
+        messages_checked:
+          type: integer
+          format: int64
+          description: >
+            Messages of an earlier copy that were compared with Discord so far.
+            Such a copy brings little that is new, so this is how far it is.
+        messages_to_check:
+          type: integer
+          format: int64
+        files_waiting:
+          type: integer
+          format: int64
+        files_failed:
+          type: integer
+          format: int64
+        seconds_left:
+          type: [integer, "null"]
+          format: int64
+          description: An estimate, absent until there is a speed.
+
+    DiscordImportReport:
+      type: object
+      required: [channels, messages, people, seconds, differences]
+      properties:
+        channels:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        people:
+          type: integer
+          format: int64
+        seconds:
+          type: integer
+          format: int64
+          description: How long it read, without the pauses.
+        differences:
+          type: array
+          description: Everything that is not as it was on Discord.
+          items:
+            $ref: "#/components/schemas/DiscordImportDifference"
+
+    DiscordImportDifference:
+      type: object
+      required: [kind, subject, detail, count]
+      properties:
+        kind:
+          type: string
+          description: >
+            What kind of difference, such as `channel_left_out`, `file_missing`
+            or `role_rights`; docs/discord-compat/import-screens.md lists them.
+            Later versions may add kinds.
+        subject:
+          type: string
+        detail:
+          type: string
+        count:
+          type: integer
+          format: int64
+
+    DiscordImportChannel:
+      type: object
+      required: [id, name, kind, history_hidden]
+      properties:
+        id:
+          type: string
+          description: Discord's id.
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [text, voice, forum]
+        category:
+          type: [string, "null"]
+        messages:
+          type: [integer, "null"]
+          format: int64
+        private_threads:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            How many private threads the channel has, open and archived. Absent while they are
+            counted, when Discord did not say, and for channels that cannot have any. When there are more than
+            `private_threads_fit` in all, those that rested longest stay on Discord.
+        history_hidden:
+          type: boolean
+          description: >
+            Somebody sees it on Discord but not what was said before. They do not
+            see the copy, because here whoever sees a channel reads all of it.
+        counting:
+          type: boolean
+          description: >
+            `messages` or `private_threads` is still being counted, so asking again after a few
+            seconds gives more. When it is false, a missing number is one Discord did not say.
+        is_new:
+          type: boolean
+          description: >
+            Something was copied from this server before, and the channel was not there then.
+
+    DiscordImportTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: Kept sealed, never returned, and deleted when the copy ends.
+
+    BeginDiscordImportRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+          description: The token of a bot that is in the Discord server.
+        guild_id:
+          type: [string, "null"]
+          description: Discord's id of the only server to look at, for a bot that is in several.
+
+    StartDiscordImportRequest:
+      type: object
+      properties:
+        options:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImportOptions"
+            - type: "null"
+
+    DiscordImportNamesRequest:
+      type: object
+      required: [shown]
+      properties:
+        shown:
+          type: boolean
+
+    DiscordClaimRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: Dashes, spaces and lower case do not matter.
+
+    DiscordClaimPreview:
+      type: object
+      required: [user_id, display_name, messages, avatar_updated_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        messages:
+          type: integer
+          format: int64
+        avatar_updated_at:
+          type: [integer, "null"]
+          format: int64
+
+    DiscordClaim:
+      type: object
+      required: [display_name, messages, held_back]
+      properties:
+        display_name:
+          type: string
+          description: The name that account had here.
+        messages:
+          type: integer
+          format: int64
+        held_back:
+          type: array
+          items:
+            type: string
+          description: Names of roles an administrator has to give.
+
     DataExport:
       type: object
       required: [id, kind, status, processed, total, created_at]
@@ -24046,7 +26633,9 @@ components:
             The original, for jumping to it in place. Resolve `channel_id`
             against your own channel list first: an origin you have no
             access to names a channel you do not hold, so offer no jump
-            rather than a request that would be refused.
+            rather than a request that would be refused. All zeros for a
+            forward copied from Discord whose original is not here, which
+            is nothing to jump to either.
         channel_id:
           type: string
           format: uuid
@@ -24070,6 +26659,12 @@ components:
           description: >
             Builds the author's avatar URL without a second lookup, and
             busts the cache when they change it.
+        webhook_username:
+          type: [string, "null"]
+          description: The original's own, as on a message.
+        webhook_avatar_token:
+          type: [string, "null"]
+          description: The original's own, as on a message.
         created_at:
           type: integer
           format: int64
@@ -24288,6 +26883,13 @@ components:
                 Who pinned it. Null once that account has been anonymized,
                 exactly as author_id is.
 
+    ChannelHistoryCopy:
+      type: object
+      required: [is_copying]
+      properties:
+        is_copying:
+          type: boolean
+
     PinCount:
       type: object
       required: [count]
@@ -24503,7 +27105,7 @@ components:
         options:
           type: array
           minItems: 2
-          maxItems: 4
+          maxItems: 10
           description: Ordered and fixed at creation; never reordered or edited.
           items:
             $ref: "#/components/schemas/PollOption"
@@ -24540,6 +27142,20 @@ components:
             format: int64
           description: >-
             The calling user's own ranking, best first, on a ranked poll.
+            Per-viewer, like voted_option.
+        multiple:
+          type: boolean
+          description: >-
+            Everybody may pick several options. total_votes then counts picks,
+            not people, and voted_option is the first of voted_options.
+        voted_options:
+          type: [array, "null"]
+          items:
+            type: integer
+            format: int64
+          description: >-
+            Every option the calling user picked, in option order, where
+            several are allowed. Null without a vote and on any other poll.
             Per-viewer, like voted_option.
         runoff:
           oneOf:
@@ -24607,7 +27223,7 @@ components:
         options:
           type: array
           minItems: 2
-          maxItems: 4
+          maxItems: 10
           items:
             type: string
             minLength: 1
@@ -24621,6 +27237,22 @@ components:
         ranked:
           type: boolean
           description: Voters rank the options instead of picking one. Defaults to false.
+        multiple:
+          type: boolean
+          description: >-
+            Everybody may pick several options. Defaults to false; a poll
+            that is also ranked is refused with 400.
+        reply_to_id:
+          type: [string, "null"]
+          format: uuid
+          description: >-
+            The message this one replies to, by the rule of `sendMessage`:
+            live or soft-deleted, in this same channel, or 400.
+        mention_reply:
+          type: boolean
+          description: >-
+            On a reply, ping the replied-to author, as `sendMessage` does.
+            Ignored without reply_to_id. Defaults to false.
 
     LaunchAppRequest:
       type: object
@@ -24649,12 +27281,17 @@ components:
     VotePollRequest:
       type: object
       description: >-
-        Exactly one of option (an ordinary poll) or ranking (a ranked poll).
+        Exactly one of option (an ordinary poll), ranking (a ranked poll) or
+        options (a poll that takes several votes).
       properties:
         option:
           type: integer
           format: int64
-          description: The 0-based position of the option being voted for.
+          description: >-
+            The 0-based position of the option being voted for. A poll that
+            takes several votes takes this too, from a client that knows no
+            other, while the caller has one pick at most; with more it is
+            refused with 409 and nothing changes.
         ranking:
           type: array
           items:
@@ -24663,6 +27300,15 @@ components:
           description: >-
             Positions best first, each at most once; need not rank every
             option. Replaces any earlier ranking whole.
+        options:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            format: int64
+          description: >-
+            Every position the caller picks, each at most once. Replaces the
+            earlier picks whole; an empty list takes the vote back.
 
     SendMessageRequest:
       type: object
@@ -24786,6 +27432,23 @@ components:
             is a 400 naming the rule.
           items:
             $ref: "#/components/schemas/ComponentRow"
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. What clients without layouts, search and
+            notifications see is made from it by the server.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this message of a bot answers. Its person stops
+            waiting, and for a command the message carries `via_command`. One
+            that is not this bot's, or is in another channel, is a 404.
 
     RequestEmbed:
       type: object
@@ -24857,7 +27520,7 @@ components:
       properties:
         content:
           type: string
-          minLength: 1
+          minLength: 0
           maxLength: 4000
           description: >
             Held to `SendMessageRequest.content`'s rules: blank text is a 400,
@@ -24872,6 +27535,33 @@ components:
             `message.embeds` frame.
           items:
             $ref: "#/components/schemas/RequestEmbed"
+        layout:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/RequestLayoutPiece"
+          description: >-
+            Bot accounts only (anyone else gets a 403). The whole message as a
+            layout; `content` is then empty and `embeds` and `components` are
+            absent, or it is a 400. An edit without one makes a laid-out message an ordinary one.
+        attachment_ids:
+          type: array
+          maxItems: 10
+          description: >-
+            Every file the message is to have, in order, those it keeps among
+            them. Honoured only from the bot that wrote the message, like
+            `embeds`; absent leaves the files as they are. A file the message
+            does not have yet needs ATTACH_FILES and has to be one the bot
+            could send. Announced as a `message.attachments` frame.
+          items:
+            type: string
+        spoiler_attachment_ids:
+          type: array
+          description: >-
+            Which of the new files are behind a spoiler. One the message
+            already has keeps its own mark.
+          items:
+            type: string
 
     RegisterPushRequest:
       type: object
@@ -25408,6 +28098,34 @@ components:
           description: >-
             When the server stored the parent message, in epoch milliseconds
             like `Message.created_at`. Null for a deleted parent or no parent.
+
+    ThreadLock:
+      type: object
+      required: [locked, invitable, may_invite]
+      properties:
+        locked:
+          type: boolean
+          description: Whether only holders of MANAGE_CHANNELS write in it.
+        invitable:
+          type: [boolean, "null"]
+          description: >
+            Whether everybody in it may bring in others. Null for a thread
+            that is not private.
+        may_invite:
+          type: boolean
+          description: Whether you may bring in others.
+
+    ThreadMember:
+      type: object
+      required: [user_id, joined_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        joined_at:
+          type: integer
+          format: int64
+          description: When they came in or first wrote, in epoch milliseconds.
 
     ThreadListItem:
       description: >-
@@ -26082,6 +28800,7 @@ components:
         - $ref: "#/components/schemas/PollVoted"
         - $ref: "#/components/schemas/PresenceChanged"
         - $ref: "#/components/schemas/MemberTimeout"
+        - $ref: "#/components/schemas/VoiceSilence"
         - $ref: "#/components/schemas/JoinGateChanged"
         - $ref: "#/components/schemas/MemberRemoved"
         - $ref: "#/components/schemas/MemberRestored"
@@ -26101,6 +28820,7 @@ components:
         - $ref: "#/components/schemas/CategoryChanged"
         - $ref: "#/components/schemas/SpaceSettingsChanged"
         - $ref: "#/components/schemas/SpaceThemesChanged"
+        - $ref: "#/components/schemas/EmojiChanged"
         - $ref: "#/components/schemas/VoiceActivityChanged"
         - $ref: "#/components/schemas/VoiceParticipantJoined"
         - $ref: "#/components/schemas/VoiceParticipantLeft"
@@ -26114,6 +28834,7 @@ components:
         - $ref: "#/components/schemas/CallRinging"
         - $ref: "#/components/schemas/CallRingEnded"
         - $ref: "#/components/schemas/DmChanged"
+        - $ref: "#/components/schemas/WebhooksChanged"
         - $ref: "#/components/schemas/CanvasObjectPlaced"
         - $ref: "#/components/schemas/CanvasObjectsRemoved"
         - $ref: "#/components/schemas/CanvasCleared"
@@ -26143,6 +28864,7 @@ components:
         - $ref: "#/components/schemas/MessageEphemeral"
         - $ref: "#/components/schemas/MessageComponents"
         - $ref: "#/components/schemas/MessageEmbeds"
+        - $ref: "#/components/schemas/MessageAttachments"
         - $ref: "#/components/schemas/InteractionCreated"
         - $ref: "#/components/schemas/InteractionAnswered"
         - $ref: "#/components/schemas/InteractionForm"
@@ -27434,6 +30156,12 @@ components:
           description: >
             Rises with every vote on this poll. A client keeps the frame with
             the larger version and ignores an older one that arrives late.
+        ended_at:
+          type: integer
+          format: int64
+          description: >
+            Unix milliseconds. Present when the poll was ended early, which is
+            then what this frame tells; no vote changed the count.
         voted_option:
           type: integer
           format: int64
@@ -27446,6 +30174,15 @@ components:
             type: integer
             format: int64
           description: The receiving user's own ranking, best first, alongside voted_option on a ranked poll.
+        voted_options:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: >
+            The receiving user's own picks on a poll that takes several,
+            present only when their own vote caused this frame. Empty, and
+            voted_option absent, when they took the vote back.
 
     PollOptionCount:
       type: object
@@ -27525,6 +30262,24 @@ components:
         until:
           type: [integer, "null"]
           format: int64
+
+    VoiceSilence:
+      type: object
+      required: [type, user_id, muted, deafened]
+      description: >
+        A moderator muted or deafened a member in every call, or lifted it.
+        Broadcast to every connection, because a member's profile says it.
+      properties:
+        type:
+          type: string
+          enum: [voice.silence]
+        user_id:
+          type: string
+          format: uuid
+        muted:
+          type: boolean
+        deafened:
+          type: boolean
 
     JoinGateChanged:
       type: object
@@ -27849,7 +30604,8 @@ components:
       required: [type, channel_id]
       description: >
         A permission overwrite was set or cleared for one role or one member
-        in this channel. Carries only the channel id, never the allow/deny
+        in this channel, or the channel is a thread that was locked, unlocked
+        or put away. Carries only the channel id, never the allow/deny
         mask, which is exactly the kind of privileged detail RoleChanged
         withholds too. Reached under the ordinary current-permission check:
         a viewer who gains access is told immediately, while a viewer this
@@ -27905,6 +30661,18 @@ components:
         type:
           type: string
           enum: [space.themes_changed]
+
+    EmojiChanged:
+      type: object
+      required: [type]
+      description: >
+        A custom emoji was added, renamed or removed. Sent to every connection,
+        as every member sees the emoji. Carries no fields; a client re-reads
+        `GET /emoji`.
+      properties:
+        type:
+          type: string
+          enum: [emoji.changed]
 
     ReportsChanged:
       type: object
@@ -28925,6 +31693,20 @@ components:
         type:
           type: string
           enum: [dm.changed]
+        channel_id:
+          type: string
+          format: uuid
+    WebhooksChanged:
+      type: object
+      required: [type, channel_id]
+      description: >
+        A webhook of the channel was made, renamed, given a new address or
+        revoked: re-read `GET /webhooks`. Delivered only to a connection whose
+        user holds MANAGE_SERVER and sees the channel.
+      properties:
+        type:
+          type: string
+          enum: [webhooks.changed]
         channel_id:
           type: string
           format: uuid

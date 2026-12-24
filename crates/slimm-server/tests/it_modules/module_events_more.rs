@@ -8,7 +8,7 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::http::spawn_module_events;
-use slimm_server::hub::{Event, MessageEvent, ReactionMoved};
+use slimm_server::hub::{Event, MessageEvent, ReactionChange, ReactionMoved};
 use slimm_server::ids::{ChannelId, MessageId, RoleId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::presence::Visibility;
@@ -93,11 +93,12 @@ fn reacted(
         channel_id: channel,
         message_id: message,
         reactors: Arc::new(reactors),
-        moved: Some(Arc::new(ReactionMoved {
+        imported: std::sync::Arc::default(),
+        moved: Some(Arc::new(ReactionChange::One(ReactionMoved {
             emoji: "a".to_owned(),
             user_id: moved.0,
             added: moved.1,
-        })),
+        }))),
         version: 1,
     })
 }
@@ -261,6 +262,7 @@ async fn a_poll_vote_carries_the_tally_and_no_voter() {
             runoff,
             version: 1,
             cast: None,
+            ended_at: None,
         })
     };
     w.hub.publish(vote(None));

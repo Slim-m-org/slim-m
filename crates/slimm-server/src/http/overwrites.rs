@@ -37,11 +37,13 @@ use serde::{Deserialize, Serialize};
 
 use super::AppState;
 use super::admin_audit::PermissionChanges;
+use super::discord_rights::{Rows, gives_without_rank};
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::overwrite_changes::{publish_changed, visible_before};
 use super::role_ladder::{LADDER_CODE, Ladder};
+use super::space_owner::turn_for;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -132,7 +134,7 @@ struct SetOverwriteRequest {
 }
 
 /// What `{kind}/{id}` resolved to.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Target {
     Role(RoleId),
     Member(UserId),
@@ -221,8 +223,11 @@ pub(super) async fn require_writable_here(
 ) -> Result<Permissions, ApiError> {
     let permissions = require_manage_roles_here(state, user_id, channel_id).await?;
     let channel = state.store.channel(channel_id).await?;
-    if channel.is_some_and(|c| c.room.is_room()) {
+    if channel.as_ref().is_some_and(|c| c.room.is_room()) {
         return Err(ApiError::Conflict("a temporary room follows its lobby"));
+    }
+    if channel.is_some_and(|c| c.private_under.is_some()) {
+        return Err(ApiError::Conflict("a private thread follows its channel"));
     }
     Ok(permissions)
 }
@@ -275,6 +280,7 @@ async fn set(
     Json(req): Json<SetOverwriteRequest>,
 ) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
 
@@ -298,27 +304,26 @@ async fn set(
     reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
 
     let before = visible_before(&state, &[channel_id], &[target]).await?;
-    let was = match target {
-        Target::Role(role_id) => {
-            if state.store.role(role_id).await?.is_none() {
-                return Err(ApiError::NotFound("role not found"));
-            }
-            state
-                .store
-                .set_role_overwrite(channel_id, role_id, allow, deny)
-                .await?
+    match target {
+        Target::Role(role_id) if state.store.role(role_id).await?.is_none() => {
+            return Err(ApiError::NotFound("role not found"));
         }
-        Target::Member(user_id) => {
-            require_member_target(&state, user_id).await?;
-            state
-                .store
-                .set_member_overwrite(channel_id, user_id, allow, deny)
-                .await?
-        }
+        Target::Member(user_id) => require_member_target(&state, user_id).await?,
+        Target::Role(_) => {}
+    }
+    let entry = OverwriteBatchEntry {
+        target_type,
+        target_id,
+        allow,
+        deny,
     };
+    let was = state
+        .store
+        .change_channel_overwrites(turn, channel_id, &[entry], &[])
+        .await?;
     publish_changed(&state, before);
     let mut changes = PermissionChanges::default();
-    changes.add(target_type, target_id, was, (allow, deny));
+    changes.add(target_type, target_id, was.first().copied(), (allow, deny));
     Ok((changes.recorded(), StatusCode::NO_CONTENT))
 }
 
@@ -332,6 +337,21 @@ pub(super) struct BatchOverwriteEntry {
     pub(super) allow: i64,
     #[serde(default)]
     pub(super) deny: i64,
+    /// Takes the row away instead of leaving an empty one; `allow` and `deny` are then not read.
+    #[serde(default)]
+    pub(super) remove: bool,
+}
+
+impl BatchOverwriteEntry {
+    pub(super) fn bits(&self) -> (Permissions, Permissions) {
+        match self.remove {
+            true => (Permissions::NONE, Permissions::NONE),
+            false => (
+                Permissions::from_bits(self.allow),
+                Permissions::from_bits(self.deny),
+            ),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -352,11 +372,13 @@ pub(super) const MAX_BATCH_ENTRIES: usize = 64;
 /// them writes, so a batch either lands in full or is refused in full.
 async fn batch_set(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
+    parts: Parts,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<BatchSetRequest>,
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
 
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -365,12 +387,12 @@ async fn batch_set(
 
     let ladder = Ladder::of(&state, ctx.user_id).await?;
     let mut named = std::collections::HashSet::new();
+    let mut removed = Vec::new();
     let mut entries = Vec::with_capacity(req.overwrites.len());
     let mut targets = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
-        let allow = Permissions::from_bits(item.allow);
-        let deny = Permissions::from_bits(item.deny);
+        let (allow, deny) = item.bits();
         check_bits(allow, deny)?;
 
         let (target_type, target_id): (&'static str, uuid::Uuid) = match target {
@@ -398,7 +420,14 @@ async fn batch_set(
             .unwrap_or((Permissions::NONE, Permissions::NONE));
         let granted = allow.remove(old_allow).union(old_deny.remove(deny));
         refuse_ungrantable(caller_permissions, granted)?;
-        reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
+        let rows = Rows {
+            before: (old_allow, old_deny),
+            after: (allow, deny),
+        };
+        let is_other = matches!(target, Target::Member(user) if user != ctx.user_id);
+        if !is_other || item.remove || !gives_without_rank(&parts, rows) {
+            reach_target(&state, &ladder, ctx.user_id, target, granted).await?;
+        }
 
         targets.push(target);
         entries.push(OverwriteBatchEntry {
@@ -407,12 +436,15 @@ async fn batch_set(
             allow,
             deny,
         });
+        if item.remove {
+            removed.push((target_type, target_id));
+        }
     }
 
     let before = visible_before(&state, &[channel_id], &targets).await?;
     let was = state
         .store
-        .set_channel_overwrites_batch(channel_id, &entries)
+        .change_channel_overwrites(turn, channel_id, &entries, &removed)
         .await?;
     publish_changed(&state, before);
 
@@ -452,6 +484,7 @@ async fn clear(
 ) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
 
@@ -471,26 +504,16 @@ async fn clear(
     reach_target(&state, &ladder, ctx.user_id, target, old_deny).await?;
 
     let before = visible_before(&state, &[channel_id], &[target]).await?;
-    let was = match target {
-        Target::Role(role_id) => {
-            state
-                .store
-                .delete_role_overwrite(channel_id, role_id)
-                .await?
-        }
-        Target::Member(user_id) => {
-            state
-                .store
-                .delete_member_overwrite(channel_id, user_id)
-                .await?
-        }
-    };
+    state
+        .store
+        .change_channel_overwrites(turn, channel_id, &[], &[(target_type, target_id)])
+        .await?;
     publish_changed(&state, before);
     let mut changes = PermissionChanges::default();
     changes.add(
         target_type,
         target_id,
-        was,
+        old,
         (Permissions::NONE, Permissions::NONE),
     );
     Ok((changes.recorded(), StatusCode::NO_CONTENT))

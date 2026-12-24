@@ -7,20 +7,27 @@
 use uuid::Uuid;
 
 use super::Store;
+use super::private_threads::narrowed;
+use super::thread_care::lock_deny;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::{Overwrite, Permissions, evaluate};
 use crate::store::Turn;
 
 pub(super) mod channel_overwrites;
 pub(super) mod connector_cap;
+pub(super) mod crowd;
 pub(super) mod permissions_batch;
 pub(super) mod permissions_preview;
 pub(super) mod permissions_resolve;
+mod permissions_shared;
 
 pub use channel_overwrites::{ChannelOverwrite, OverwritePair};
 pub(super) use channel_overwrites::{everyone_role_id, overwrite_pair, set_overwrite};
+pub use crowd::Crowd;
+pub use permissions_shared::SharedOverwrites;
 
 /// A user's roles, resolved once and reused by every permission read path.
+#[derive(Clone)]
 pub(super) struct RoleContext {
     pub(super) everyone_id: Option<Uuid>,
     pub(super) everyone_perms: Permissions,
@@ -32,6 +39,9 @@ pub(super) struct RoleContext {
     pub(super) cap: Permissions,
     /// A webhook's principal holds nothing, whatever an overwrite names it in (decision 0030).
     pub(super) webhook: bool,
+    /// A bot approved for Discord's Manage Threads. Read only where it matters, by
+    /// [`Store::approve_for_threads`].
+    pub(super) approved_for_threads: bool,
 }
 
 impl RoleContext {
@@ -45,6 +55,7 @@ impl RoleContext {
             owner: false,
             cap: Permissions::ALL,
             webhook: false,
+            approved_for_threads: false,
         }
     }
 
@@ -99,6 +110,7 @@ impl RoleContext {
         let mut everyone = None;
         let mut roles = Vec::new();
         let mut member = None;
+        let mut is_denied = false;
         for row in overwrites {
             let overwrite = Overwrite {
                 allow: row.allow,
@@ -108,16 +120,20 @@ impl RoleContext {
                 "role" if Some(row.target_id) == self.everyone_id => everyone = Some(overwrite),
                 "role" if self.role_ids.contains(&row.target_id) => roles.push(overwrite),
                 "member" if Some(UserId(row.target_id)) == member_id => member = Some(overwrite),
-                _ => {}
+                _ => continue,
             }
+            is_denied |= row.deny.contains(Permissions::MANAGE_CHANNELS);
         }
         let permissions = match (self.owner, self.webhook) {
             (true, _) => Permissions::ALL,
             (false, true) => Permissions::NONE,
             (false, false) => evaluate(self.granted(), &[], everyone, &roles, member),
         };
+        let permissions = permissions.intersect(self.cap);
         Evaluated {
-            permissions: permissions.intersect(self.cap),
+            permissions,
+            manages_threads: permissions.contains(Permissions::MANAGE_CHANNELS)
+                || self.approved_for_threads && !is_denied,
             everyone_overwrite: everyone,
         }
     }
@@ -127,6 +143,9 @@ impl RoleContext {
 /// isolated on the way, which `restricted` is answered from.
 pub(super) struct Evaluated {
     pub(super) permissions: Permissions,
+    /// Whether they manage the public threads there: with Manage Channels, or as a bot approved
+    /// for it whom no overwrite denies Manage Channels.
+    pub(super) manages_threads: bool,
     pub(super) everyone_overwrite: Option<Overwrite>,
 }
 
@@ -305,10 +324,17 @@ impl Store {
     /// docs/decisions/0005-threads.md. `None` means that parent no longer
     /// resolves to a live channel, so the caller should deny rather than fall
     /// back to the thread's own (nonexistent) overwrite bucket.
+    ///
+    /// A private thread is judged by the channel it is under, then [`narrowed`] to its members.
+    /// That channel is taken deleted or not: a trigger deletes the two together, and who saw a
+    /// thread just deleted has to be told.
     pub(super) async fn permission_channel(
         &self,
         channel: super::Channel,
     ) -> anyhow::Result<Option<super::Channel>> {
+        if let Some(under) = channel.private_under {
+            return self.channel_including_deleted(under).await;
+        }
         let Some(parent_message_id) = channel.parent_message_id else {
             return Ok(Some(channel));
         };
@@ -319,7 +345,11 @@ impl Store {
         .fetch_optional(&self.pool)
         .await?;
         match parent_channel_id {
-            Some(parent_channel_id) => self.channel(parent_channel_id).await,
+            // No thread is ever opened in a private one; if there were, its rows would let all in.
+            Some(parent_channel_id) => Ok(self
+                .channel(parent_channel_id)
+                .await?
+                .filter(|parent| parent.private_under.is_none())),
             None => Ok(None),
         }
     }
@@ -334,6 +364,11 @@ impl Store {
         user_id: UserId,
         channel: super::Channel,
     ) -> anyhow::Result<Permissions> {
+        let (thread, is_private) = (channel.id, channel.private_under.is_some());
+        let locked = match is_private || channel.parent_message_id.is_some() {
+            true => self.thread_is_locked(thread).await?,
+            false => false,
+        };
         // A thread never has overwrites of its own; see `permission_channel`.
         let Some(channel) = self.permission_channel(channel).await? else {
             return Ok(Permissions::NONE);
@@ -344,9 +379,19 @@ impl Store {
             return self.dm_permissions(user_id, channel_id).await;
         }
 
-        let roles = self.load_roles(user_id).await?;
+        let mut roles = self.load_roles(user_id).await?;
+        if locked && !is_private {
+            self.approve_for_threads(&mut roles, user_id).await?;
+        }
         let overwrites = self.channel_overwrites(channel_id).await?;
-        Ok(roles.evaluate_for(user_id, &overwrites).permissions)
+        let evaluated = roles.evaluate_for(user_id, &overwrites);
+        let locked = locked && (is_private || !evaluated.manages_threads);
+        let mut held = evaluated.permissions;
+        if is_private {
+            let is_member = self.threads_of_member(&[thread], user_id).await?;
+            held = narrowed(held, is_member.contains(&thread));
+        }
+        Ok(held.remove(lock_deny(held, locked)))
     }
 
     /// What `user_id` would hold in a channel synced with `category`: its
@@ -434,6 +479,7 @@ impl Store {
             owner,
             cap: connector_cap::effective_for(cap, trial),
             webhook: false,
+            approved_for_threads: false,
         })
     }
 }

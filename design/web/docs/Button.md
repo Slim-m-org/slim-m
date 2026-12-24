@@ -11,6 +11,7 @@ A labelled action. Hairline border, 6px radius, no shadow, no hover lift; a pres
 - `primary`: the one accent action on a surface (Join call, Save, Create account). At most one per view.
 - `secondary` (default): every ordinary action.
 - `soft`: an accent-tinted action that reflects a state you are in (Following, Joined).
+- `success`: the green one a bot marks its yes with, beside other buttons.
 - `ghost`: the low-emphasis companion, usually Cancel next to a primary.
 - `danger`: destructive actions (Leave server, Delete channel). Always pair with a confirm step.
 

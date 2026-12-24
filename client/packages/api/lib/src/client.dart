@@ -18,6 +18,7 @@ import 'client_transport.dart';
 export 'client_admin.dart' show SlimmApiAdmin;
 export 'client_attachments.dart' show AttachmentMeta, SlimmApiAttachments;
 export 'client_auth.dart' show SlimmApiAuth;
+export 'client_app_commands.dart' show SlimmApiAppCommands;
 export 'client_bot_commands.dart' show SlimmApiBotCommands;
 export 'client_bot_ui.dart' show SlimmApiBotUi;
 export 'client_watch_session.dart' show SlimmApiWatchSession;
@@ -38,6 +39,9 @@ export 'client_tts.dart' show SlimmApiTts;
 export 'client_screen_stamps.dart' show SlimmApiScreenStamps;
 export 'client_space_themes.dart' show SlimmApiSpaceThemes;
 export 'client_download_links.dart' show DownloadLink, SlimmApiDownloadLinks;
+export 'client_discord_claims.dart' show SlimmApiDiscordClaims;
+export 'client_history_copy.dart' show SlimmApiHistoryCopy, historyCopy;
+export 'client_discord_import.dart' show SlimmApiDiscordImport;
 export 'client_exports.dart' show SlimmApiExports;
 export 'client_favorites.dart' show SlimmApiFavorites;
 export 'client_gifs.dart' show SlimmApiGifs;
@@ -47,6 +51,7 @@ export 'client_identity_proof.dart'
     show IdentityProof, SlimmApiIdentityProof, identityProofContext;
 export 'client_link_preview.dart' show SlimmApiLinkPreview;
 export 'client_messages.dart' show SlimmApiMessages;
+export 'client_reactions.dart' show SlimmApiReactions;
 export 'message_page.dart' show MessagePage, parseMessagePage;
 export 'client_metrics.dart'
     show
@@ -64,7 +69,7 @@ export 'client_module_rooms.dart' show SlimmApiModuleRooms;
 export 'client_web_apps.dart' show SlimmApiWebApps;
 export 'client_module_settings.dart' show SlimmApiModuleSettings;
 export 'client_module_slots.dart' show SlimmApiModuleSlots;
-export 'client_bots.dart' show Bot, NewBot, SlimmApiBots;
+export 'client_bots.dart' show Bot, NewBot, SlimmApiBots, botNotConnectedCode;
 export 'client_category_permissions.dart'
     show CategoryOverwriteSet, ChannelOverwriteSet, SlimmApiCategoryPermissions;
 export 'client_linked_accounts.dart' show SlimmApiLinkedAccounts;

@@ -41,6 +41,8 @@ use super::super::post_commit::run_to_completion;
 use super::super::role_ladder::Ladder;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
+use super::member_removal::RemovalRequest;
+use super::removed_messages::AtOnce;
 use super::{evict_from_rooms, require, voice_room_ids};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -67,7 +69,8 @@ const EVICT_CONCURRENCY: usize = 8;
 #[derive(Deserialize)]
 struct BulkRemovalRequest {
     user_ids: Vec<String>,
-    reason: Option<String>,
+    #[serde(flatten)]
+    how: RemovalRequest,
 }
 
 #[derive(Deserialize)]
@@ -90,22 +93,24 @@ pub fn routes() -> Router<AppState> {
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
-/// Removes several members at once. Requires BAN_MEMBERS, plus containment
-/// against each target, matching `PUT /members/{id}/removal`.
+/// Removes several members at once, with the permission and the containment
+/// against each target that `PUT /members/{id}/removal` asks for.
 async fn bulk_remove(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
     Json(req): Json<BulkRemovalRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
-    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
+    require(&state, ctx.user_id, req.how.needed()).await?;
     let (judging, turn) = turn_for(&state, &ctx).await?;
-    authorize_all(&judging, ctx.user_id, &targets, Permissions::BAN_MEMBERS).await?;
+    authorize_all(&judging, ctx.user_id, &targets, req.how.needed()).await?;
 
-    let reason = validate_reason(req.reason.as_deref(), false)?;
+    let how = req.how.checked()?;
+    let places = how.places(ctx.user_id, &targets)?;
+    let invites = how.invites_lost(&judging, &targets).await?;
     match state
         .store
-        .bulk_remove_members_in(turn, &targets, ctx.user_id, reason.as_deref())
+        .bulk_remove_members_in(turn, &targets, how.by(ctx.user_id))
         .await
     {
         Ok(revoked) => session_revocation::sessions_revoked_by_id(&state, revoked),
@@ -117,6 +122,7 @@ async fn bulk_remove(
         }
         Err(RemoveMemberError::Internal(err)) => return Err(err.into()),
     }
+    let removed = now_ms();
 
     for target in &targets {
         session_revocation::account_sessions_revoked(&state, *target, None);
@@ -125,7 +131,18 @@ async fn bulk_remove(
             deleted: false,
         });
     }
+    crate::http::bot_emoji::removed(&state, &targets).await;
+    for ended in invites {
+        state.hub.publish(ended);
+    }
     evict_all_from_voice(&state, &targets).await;
+    how.clear_messages(
+        &state,
+        (ctx.user_id, removed),
+        &targets,
+        (places, AtOnce::default()),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

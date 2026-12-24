@@ -17,6 +17,7 @@ pub(in crate::store) struct DerivedKeys {
     module_caller: OnceCell<[u8; 32]>,
     link_preview_image: OnceCell<[u8; 32]>,
     download_link: OnceCell<[u8; 32]>,
+    discord: OnceCell<[u8; 32]>,
 }
 
 impl Store {
@@ -71,6 +72,16 @@ impl Store {
         self.derived_keys
             .download_link
             .get_or_try_init(|| self.derive(purpose::DOWNLOAD_LINK))
+            .await
+            .copied()
+    }
+
+    /// The secret behind everything Discord-shaped: imported ids, interaction tokens, file links.
+    /// Each use mixes its own word into the message it signs.
+    pub async fn discord_key(&self) -> anyhow::Result<[u8; 32]> {
+        self.derived_keys
+            .discord
+            .get_or_try_init(|| self.derive(purpose::DISCORD))
             .await
             .copied()
     }

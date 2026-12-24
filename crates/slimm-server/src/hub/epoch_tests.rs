@@ -15,6 +15,7 @@ fn subscribers_share_a_large_payload_rather_than_copying_it() {
         channel_id: ChannelId::generate(),
         message_id: crate::ids::MessageId::generate(),
         reactors: Arc::new(vec![("+1".to_owned(), vec![(UserId::generate(), 1)])]),
+        imported: Arc::default(),
         moved: None,
         version: 1,
     }));
@@ -84,6 +85,7 @@ fn channel_traffic_leaves_it_alone() {
         op_seq: None,
         channel_id: ChannelId::generate(),
         message_id: crate::ids::MessageId::generate(),
+        batch: None,
     }));
     hub.publish(Event::VoiceActivityChanged {
         channel_id: ChannelId::generate(),

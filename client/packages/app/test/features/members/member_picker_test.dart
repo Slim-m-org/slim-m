@@ -106,7 +106,7 @@ void main() {
     );
     await _settle(tester);
 
-    expect(find.text('No members match.'), findsOneWidget);
+    expect(find.text('Nobody matches.'), findsOneWidget);
   });
 
   testWidgets('bots carry the Bot chip and people do not', (tester) async {

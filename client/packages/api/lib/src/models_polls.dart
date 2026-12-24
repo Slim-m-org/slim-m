@@ -17,6 +17,8 @@ class Poll {
     required this.closed,
     this.ranked = false,
     this.votedRanking,
+    this.multiple = false,
+    this.votedOptions = const [],
     this.runoff,
   });
 
@@ -46,24 +48,39 @@ class Poll {
   /// The calling user's own ranking, best first, on a ranked poll.
   final List<int>? votedRanking;
 
+  /// Everybody may pick several options; [totalVotes] then counts picks, not people.
+  final bool multiple;
+
+  /// The calling user's own picks where several are allowed, and empty on any other poll.
+  final List<int> votedOptions;
+
   final PollRunoff? runoff;
+
+  /// Whether the option at [position] is the caller's own vote, or one of them.
+  bool isOwnVote(int position) =>
+      multiple ? votedOptions.contains(position) : votedOption == position;
 
   Poll copyWith({
     List<PollOption>? options,
     int? totalVotes,
     int? votedOption,
     List<int>? votedRanking,
+    List<int>? votedOptions,
     PollRunoff? runoff,
+    int? closeAt,
+    bool? closed,
   }) =>
       Poll(
         question: question,
         options: options ?? this.options,
         totalVotes: totalVotes ?? this.totalVotes,
         votedOption: votedOption ?? this.votedOption,
-        closeAt: closeAt,
-        closed: closed,
+        closeAt: closeAt ?? this.closeAt,
+        closed: closed ?? this.closed,
         ranked: ranked,
         votedRanking: votedRanking ?? this.votedRanking,
+        multiple: multiple,
+        votedOptions: votedOptions ?? this.votedOptions,
         runoff: runoff ?? this.runoff,
       );
 
@@ -80,6 +97,8 @@ class Poll {
         votedRanking: (json['voted_ranking'] as List<dynamic>?)
             ?.map((p) => p as int)
             .toList(growable: false),
+        multiple: json['multiple'] as bool? ?? false,
+        votedOptions: [...?(json['voted_options'] as List<dynamic>?)?.cast()],
         runoff: json['runoff'] is Map<String, dynamic>
             ? PollRunoff.fromJson(json['runoff'] as Map<String, dynamic>)
             : null,
@@ -130,4 +149,28 @@ class PollOption {
         label: json['label'] as String,
         votes: json['votes'] as int,
       );
+}
+
+/// A poll to send. A server without [Version.pollMaxOptions] takes four options
+/// and one vote each.
+class NewPoll {
+  const NewPoll({
+    required this.question,
+    required this.options,
+    this.closeAt,
+    this.ranked = false,
+    this.multiple = false,
+  });
+
+  final String question;
+
+  /// Between 2 and 10.
+  final List<String> options;
+
+  /// When the server starts refusing votes, in unix milliseconds.
+  final int? closeAt;
+  final bool ranked;
+
+  /// Lets everybody pick several.
+  final bool multiple;
 }

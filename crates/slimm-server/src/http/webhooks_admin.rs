@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Minting, listing, renaming, rotating and revoking webhooks. See
+//! Minting, listing, renaming, picturing, rotating and revoking webhooks. See
 //! `docs/decisions/0030-incoming-webhooks.md`, and its "admin surface"
 //! addendum for what this file's routes had to decide beyond delivery.
 //!
 //! `MANAGE_SERVER` is the gate, and every route also follows the webhook's
 //! channel ([`Reach`]): one the caller cannot see is as good as missing, and a
 //! credential that posts is only handed to someone who may post there. An
-//! administrator lists and revokes every webhook, so none outlives its off switch.
+//! administrator lists and revokes every webhook, so none outlives its off switch. A bot that asks
+//! through the Discord-compatible API may also hold a right it was approved for.
 //!
 //! Gated on `MANAGE_SERVER` exactly like `bots.rs`, and deliberately not
 //! reusing any of its handlers: a webhook has no permissions to grant and no
@@ -20,16 +21,21 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
 use super::auth::validate_label;
+use super::discord_rights::require_webhook_manager;
 use super::error::ApiError;
-use super::extract::{
-    Authed, AuthedLimited, Json, WRITE, enforce, require_base_permission, require_manage_server,
-};
+use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::post_commit::run_to_completion;
+use super::space_owner::turn_for;
+use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
+use super::users::AVATAR_MAX_BYTES;
+use crate::hub::Event;
 use crate::ids::{ChannelId, UserId, WebhookId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -46,6 +52,16 @@ pub fn routes() -> Router<AppState> {
         .route("/webhooks/{webhook_id}/rotate", post(rotate))
         .route("/webhooks/{webhook_id}/revoke", post(revoke))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .merge(
+            Router::new()
+                .route(
+                    "/webhooks/{webhook_id}/avatar",
+                    post(set_picture)
+                        .delete(remove_picture)
+                        .layer(from_fn(run_to_completion)),
+                )
+                .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize)),
+        )
 }
 
 #[derive(Deserialize)]
@@ -63,6 +79,9 @@ struct RenameWebhookDto {
 #[derive(Serialize)]
 struct WebhookDto {
     id: String,
+    /// The account its posts are by, whose picture is the webhook's: `GET /users/{id}/avatar`.
+    user_id: String,
+    avatar_updated_at: Option<i64>,
     channel_id: String,
     label: String,
     created_at: i64,
@@ -76,6 +95,8 @@ impl From<Webhook> for WebhookDto {
     fn from(webhook: Webhook) -> Self {
         Self {
             id: webhook.id.to_string(),
+            user_id: webhook.principal_id.to_string(),
+            avatar_updated_at: webhook.avatar_updated_at,
             channel_id: webhook.channel_id.to_string(),
             label: webhook.label,
             created_at: webhook.created_at,
@@ -99,6 +120,12 @@ struct NewWebhookDto {
     delivery_path: String,
 }
 
+/// Tells whoever manages webhooks and sees the channel that its list is another now.
+fn changed(state: &AppState, webhook: &Webhook) {
+    let channel_id = webhook.channel_id;
+    state.hub.publish(Event::WebhooksChanged { channel_id });
+}
+
 async fn list(
     State(state): State<AppState>,
     parts: Parts,
@@ -106,7 +133,7 @@ async fn list(
 ) -> Result<Json<Vec<WebhookDto>>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
     let webhooks = state.store.list_webhooks().await?;
-    if is_administrator(&state, ctx.user_id).await? {
+    if is_administrator(&state, &parts, ctx.user_id).await? {
         return Ok(Json(webhooks.into_iter().map(WebhookDto::from).collect()));
     }
     let channels: Vec<ChannelId> = webhooks.iter().map(|w| w.channel_id).collect();
@@ -121,10 +148,10 @@ async fn list(
     Ok(Json(visible.map(WebhookDto::from).collect()))
 }
 
-/// Refuses a caller without `MANAGE_SERVER`, and says whether they are an administrator:
+/// Refuses a caller who may not manage webhooks, and says whether they are an administrator:
 /// the one caller a webhook in a direct message or a deleted channel is still listed for.
-async fn is_administrator(state: &AppState, user: UserId) -> Result<bool, ApiError> {
-    let held = require_base_permission(state, user, Permissions::MANAGE_SERVER).await?;
+async fn is_administrator(state: &AppState, parts: &Parts, user: UserId) -> Result<bool, ApiError> {
+    let held = require_webhook_manager(state, parts, user).await?;
     Ok(held.contains(Permissions::ADMINISTRATOR))
 }
 
@@ -167,22 +194,38 @@ async fn reachable(
     }
 }
 
+/// Only a bot is told this, through the Discord-compatible API.
+const CHANNEL_IS_FULL: ApiError = ApiError::Coded {
+    status: StatusCode::CONFLICT,
+    message: "this channel has as many webhooks as it can hold",
+    code: "too_many_webhooks",
+};
+
 /// Labels follow the same rule a display name does: `validate_label`, not a
 /// bespoke check, so a webhook's name is held to the same bar a person's is.
+///
+/// A bot that asks through the Discord-compatible API is given a token that API can show it again.
 async fn create(
     State(state): State<AppState>,
+    parts: Parts,
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Json(body): Json<CreateWebhookDto>,
 ) -> Result<(StatusCode, Json<NewWebhookDto>), ApiError> {
-    require_manage_server(&state, ctx.user_id).await?;
+    require_webhook_manager(&state, &parts, ctx.user_id).await?;
 
     let label = body.label.trim();
     validate_label(label, "label must be 1 to 64 characters")?;
     let channel_id = ChannelId(parse_uuid(&body.channel_id)?);
     // A direct message is its parties' alone: no webhook posts into one, whoever asks.
     let channel = state.store.channel(channel_id).await?;
-    if !channel.is_some_and(|channel| channel.kind != DM_CHANNEL_KIND) {
+    let Some(channel) = channel.filter(|channel| channel.kind != DM_CHANNEL_KIND) else {
         return Err(ApiError::NotFound("no such channel"));
+    };
+    // Whoever holds the address would write in a thread nobody let them into.
+    if channel.private_under.is_some() {
+        return Err(ApiError::BadRequest(
+            "a private thread cannot have a webhook",
+        ));
     }
     match Reach::of(&state, ctx.user_id, channel_id).await? {
         Reach::Hidden => return Err(ApiError::NotFound("no such channel")),
@@ -190,10 +233,15 @@ async fn create(
         Reach::Posting => {}
     }
 
-    let minted = state
-        .store
-        .create_webhook(channel_id, label, ctx.user_id)
-        .await?;
+    let (store, by) = (&state.store, ctx.user_id);
+    let minted = match super::in_process::is_inside(&parts) {
+        true => {
+            let made = store.create_bot_webhook(channel_id, label, by).await?;
+            made.ok_or(CHANNEL_IS_FULL)?
+        }
+        false => store.create_webhook(channel_id, label, by).await?,
+    };
+    state.hub.publish(Event::WebhooksChanged { channel_id });
     let delivery_path = format!("/webhooks/{}/{}", minted.webhook.id, minted.token);
     Ok((
         StatusCode::CREATED,
@@ -209,11 +257,12 @@ async fn create(
 /// answer delivery gives an unknown id.
 async fn rename(
     State(state): State<AppState>,
+    parts: Parts,
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(webhook_id): Path<String>,
     Json(body): Json<RenameWebhookDto>,
 ) -> Result<Json<WebhookDto>, ApiError> {
-    require_manage_server(&state, ctx.user_id).await?;
+    require_webhook_manager(&state, &parts, ctx.user_id).await?;
     let webhook_id = WebhookId(parse_uuid(&webhook_id)?);
 
     let label = body.label.trim();
@@ -225,9 +274,72 @@ async fn rename(
         .rename_webhook(webhook_id, label, ctx.user_id)
         .await?
     {
-        Some(webhook) => Ok(Json(webhook.into())),
+        Some(webhook) => {
+            changed(&state, &webhook);
+            Ok(Json(webhook.into()))
+        }
         None => Err(ApiError::NotFound("no such webhook")),
     }
+}
+
+/// The webhook a caller may give another picture, by the rule of [`rename`].
+async fn to_picture(
+    state: &AppState,
+    parts: &Parts,
+    user: UserId,
+    webhook_id: &str,
+) -> Result<Webhook, ApiError> {
+    require_webhook_manager(state, parts, user).await?;
+    let webhook_id = WebhookId(parse_uuid(webhook_id)?);
+    Ok(reachable(state, user, webhook_id).await?.0)
+}
+
+/// The picture its posts show unless one brings its own, held to what a person's has to be.
+async fn set_picture(
+    State(state): State<AppState>,
+    parts: Parts,
+    AuthedLimited(ctx): AuthedLimited<UPLOAD>,
+    Path(webhook_id): Path<String>,
+    Bytes(body): Bytes,
+) -> Result<Json<WebhookDto>, ApiError> {
+    let account = to_picture(&state, &parts, ctx.user_id, &webhook_id)
+        .await?
+        .principal_id;
+    let picture = fitted_avatar(&body).await?;
+    let _guard = state.media.profile_guard().await;
+    let shown_as = account.to_string();
+    let picture = state.media.hold_avatar(&shown_as, picture).await;
+    let picture = picture.map_err(not_kept)?;
+    // Judged once more, for reading and fitting the picture took a while.
+    let (judge, mut turn) = turn_for(&state, &ctx).await?;
+    let webhook = to_picture(&judge, &parts, ctx.user_id, &webhook_id).await?;
+    if !judge.store.stamp_avatar(&mut turn, account).await? {
+        return Err(ApiError::NotFound("no such webhook"));
+    }
+    show(&state, turn, picture).await?;
+    state.hub.publish(Event::ProfileChanged(account));
+    changed(&state, &webhook);
+    let webhook = state.store.webhook_by_id(webhook.id).await?;
+    let webhook = webhook.ok_or(ApiError::NotFound("no such webhook"))?;
+    Ok(Json(webhook.into()))
+}
+
+async fn remove_picture(
+    State(state): State<AppState>,
+    parts: Parts,
+    Authed(ctx): Authed,
+    Path(webhook_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    to_picture(&state, &parts, ctx.user_id, &webhook_id).await?;
+    let _guard = state.media.profile_guard().await;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
+    let webhook = to_picture(&judge, &parts, ctx.user_id, &webhook_id).await?;
+    let account = webhook.principal_id;
+    judge.store.clear_avatar_in(turn, account).await?;
+    avatar_was_cleared(&state, account, webhook.avatar_updated_at.is_some()).await;
+    changed(&state, &webhook);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Issues a new token for a webhook, keeping its principal. The old URL 404s
@@ -239,7 +351,7 @@ async fn rotate(
     Path(webhook_id): Path<String>,
 ) -> Result<Json<NewWebhookDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    require_manage_server(&state, ctx.user_id).await?;
+    require_webhook_manager(&state, &parts, ctx.user_id).await?;
     let webhook_id = WebhookId(parse_uuid(&webhook_id)?);
     if !matches!(
         reachable(&state, ctx.user_id, webhook_id).await?,
@@ -250,6 +362,7 @@ async fn rotate(
     let Some((webhook, token)) = state.store.rotate_webhook(webhook_id, ctx.user_id).await? else {
         return Err(ApiError::NotFound("no such webhook"));
     };
+    changed(&state, &webhook);
     let delivery_path = format!("/webhooks/{}/{}", webhook.id, token);
     Ok(Json(NewWebhookDto {
         webhook: webhook.into(),
@@ -268,11 +381,15 @@ async fn revoke(
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let webhook_id = WebhookId(parse_uuid(&webhook_id)?);
     // Revoking hands out nothing, so an administrator may do it wherever the webhook points.
-    if !is_administrator(&state, ctx.user_id).await? {
+    if !is_administrator(&state, &parts, ctx.user_id).await? {
         reachable(&state, ctx.user_id, webhook_id).await?;
     }
+    let webhook = state.store.webhook_by_id(webhook_id).await?;
     if !state.store.revoke_webhook(webhook_id, ctx.user_id).await? {
         return Err(ApiError::NotFound("no such webhook"));
+    }
+    if let Some(webhook) = webhook {
+        changed(&state, &webhook);
     }
     Ok(StatusCode::NO_CONTENT)
 }

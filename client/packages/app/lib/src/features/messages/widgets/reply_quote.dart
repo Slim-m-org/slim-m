@@ -16,15 +16,18 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/linkable_channels.dart';
+import '../../emoji/providers/emoji_keys.dart' show withPlainEmojiNames;
 import '../../../message_preview.dart';
 import '../../members/providers/mention_names.dart';
 import '../providers/message_extras.dart';
+import '../providers/posted_as.dart';
 import '../providers/reply_parent.dart';
 import '../providers/repost_blocks.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/role_color.dart';
-import '../../members/widgets/user_avatar.dart';
+import 'author_avatar.dart';
 import 'author_label.dart';
 import 'message_inline.dart' show rewriteMentions;
 import 'reply_target_summary.dart';
@@ -107,55 +110,28 @@ class ReplyQuote extends ConsumerWidget {
     final fetched = _fetched(ref);
     final resolved = this.resolved ?? fetched?.valueOrNull;
     final loading = resolved == null && (fetched?.isLoading ?? false);
-    final resolution = resolved == null
-        ? null
-        : ref.watch(
-            batchProfilesControllerProvider.select(
-              (m) => authorResolution(m, resolved.authorId ?? ''),
-            ),
-          );
-    final name = _nameFor(resolved, resolution);
-    final label = name == null || !pinged ? name : '@$name';
-    final mentionNames = ref.watch(mentionNamesProvider);
-    final attachments = resolved == null
-        ? const <api.Attachment>[]
-        : ref.watch(
-            messageExtrasProvider.select(
-              (extras) => extras[resolved.id]?.attachments ?? const [],
-            ),
-          );
+    final author = resolved == null ? null : _author(ref, resolved);
+    final at = pinged ? '@' : '';
+    final attachments =
+        _extra(ref, resolved, (extras) => extras?.attachments) ??
+        const <api.Attachment>[];
     final hasText =
         resolved != null && plainPreview(resolved.content).isNotEmpty;
-    final pollQuestion = resolved == null
-        ? null
-        : ref.watch(
-            messageExtrasProvider.select(
-              (extras) => extras[resolved.id]?.poll?.question,
-            ),
-          );
     final showThumb = resolved != null && !hasText && attachments.length == 1;
     final snippet = switch (resolved) {
       null when loading => 'Loading...',
       null => 'Message unavailable',
-      _ when !hasText && attachments.isNotEmpty => attachmentKindLabel(
-        attachments,
-      ),
-      _ => previewSnippet(
-        hasText
-            ? rewriteMentions(resolved.content, mentionNames)
-            : pollQuestion ?? '',
-        maxRunes: _quoteMaxRunes,
-      ),
+      _ => _snippet(ref, resolved, attachments, hasText: hasText),
     };
     return AppTouchHitArea(
       key: quoteKey,
       alignment: Alignment.topLeft,
       child: Semantics(
         button: true,
-        label: switch (label) {
+        label: switch (author) {
           null when loading => 'Reply to a message that is loading',
           null => 'Reply to a message that is not available',
-          _ => 'Reply to $label: $snippet',
+          _ => 'Reply to $at${author.spoken}: ${withPlainEmojiNames(snippet)}',
         },
         child: AppFocusRing(
           radius: AppRadii.control,
@@ -170,16 +146,56 @@ class ReplyQuote extends ConsumerWidget {
               child: _quoteRow(
                 tokens,
                 resolved: resolved,
-                label: label,
-                name: name,
+                label: author == null ? null : '$at${author.name}',
+                author: author,
                 snippet: snippet,
-                profile: resolution?.profile,
                 thumb: showThumb ? attachments : null,
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// What [read] takes from what goes with [message], watched alone.
+  T? _extra<T>(
+    WidgetRef ref,
+    Message? message,
+    T? Function(MessageExtras? extras) read,
+  ) => message == null
+      ? null
+      : ref.watch(
+          messageExtrasProvider.select((extras) => read(extras[message.id])),
+        );
+
+  ShownAuthor _author(WidgetRef ref, Message message) => shownAuthor(
+    authorId: message.authorId,
+    cachedDisplayName: message.authorDisplayName,
+    resolution: ref.watch(
+      batchProfilesControllerProvider.select(
+        (m) => authorResolution(m, message.authorId ?? ''),
+      ),
+    ),
+    posted: _extra(ref, message, (extras) => extras?.posted) ?? postedAsNobody,
+  );
+
+  String _snippet(
+    WidgetRef ref,
+    Message message,
+    List<api.Attachment> attachments, {
+    required bool hasText,
+  }) {
+    if (!hasText && attachments.isNotEmpty) {
+      return attachmentKindLabel(attachments);
+    }
+    final question = _extra(ref, message, (extras) => extras?.poll?.question);
+    return previewSnippet(
+      hasText
+          ? rewriteMentions(message.content, ref.watch(mentionNamesProvider))
+          : question ?? '',
+      maxRunes: _quoteMaxRunes,
+      channelNames: watchChannelNames(ref, message.content),
     );
   }
 
@@ -203,22 +219,12 @@ class ReplyQuote extends ConsumerWidget {
     return blocked ? const AsyncData(null) : fetched;
   }
 
-  String? _nameFor(Message? resolved, AuthorResolution? resolution) {
-    if (resolved == null) return null;
-    return authorLabelResolved(
-      authorId: resolved.authorId,
-      cachedDisplayName: resolved.authorDisplayName,
-      resolution: resolution!,
-    );
-  }
-
   Widget _quoteRow(
     AppTokens tokens, {
     required Message? resolved,
     required String? label,
-    required String? name,
+    required ShownAuthor? author,
     required String snippet,
-    required api.UserProfile? profile,
     required List<api.Attachment>? thumb,
   }) {
     final snippetStyle = AppText.caption.copyWith(
@@ -228,17 +234,13 @@ class ReplyQuote extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (resolved == null)
+        if (author == null)
           const _UnavailableMark()
         else
           // The label above already names this author.
           ExcludeSemantics(
             key: avatarKey,
-            child: UserAvatar(
-              userId: resolved.authorId,
-              name: name!,
-              size: AppAvatarSize.s16,
-            ),
+            child: AuthorAvatar(author: author, size: AppAvatarSize.s16),
           ),
         const SizedBox(width: AppSpacing.s4),
         if (label == null)
@@ -255,11 +257,11 @@ class ReplyQuote extends ConsumerWidget {
           Flexible(
             child: AuthorNameLine(
               name: label,
-              profile: profile,
+              profile: author?.profile,
               style: snippetStyle.copyWith(
                 color: pinged
                     ? tokens.accent
-                    : memberNameColor(profile, tokens.surfaceBase) ??
+                    : memberNameColor(author?.profile, tokens.surfaceBase) ??
                           tokens.textPrimary,
                 fontWeight: AppWeights.semi,
               ),

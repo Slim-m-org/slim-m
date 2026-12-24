@@ -96,6 +96,7 @@ async fn announce_cleared_account(state: &AppState, cleared: Cleared) {
                 runoff: outcome.runoff,
                 version: outcome.version,
                 cast: None,
+                ended_at: None,
             })),
             Ok(None) => {}
             Err(err) => tracing::warn!(?err, "could not announce a deleted account's poll vote"),

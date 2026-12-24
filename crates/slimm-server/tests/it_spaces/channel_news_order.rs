@@ -124,6 +124,11 @@ async fn a_change_is_stored_only_once_the_one_before_was_told() {
             format!("/channels/{board}/canvas/export"),
             Some(json!({"id": mine.to_string(), "name": "copy"})),
         ),
+        (
+            "POST",
+            format!("/channels/{first}/private-threads"),
+            Some(json!({"id": Uuid::now_v7(), "name": "ticket"})),
+        ),
         ("DELETE", format!("/categories/{category}"), None),
     ];
     let waits = async |method: &str, path: &str, body: Option<Value>| {

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../providers/bot_in_call.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -46,6 +47,7 @@ Widget participantTile(
             participantSpeakingProvider(participant.identity),
           ),
         ),
+        isBot: watchIsBot(ref, participant),
         width: width,
         height: height,
         poorConnection: ref.watch(

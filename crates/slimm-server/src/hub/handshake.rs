@@ -13,6 +13,11 @@ use crate::ids::UserId;
 /// briefly, so this only ever refuses a flood.
 const MAX_PENDING_PER_ADDRESS: usize = 8;
 
+/// The same for the bot gateway. A library opens a connection for every part of a bot at once
+/// and lets them wait for their turn to sign in, and one host may run several bots or restart
+/// one while the old copy still runs.
+const MAX_PENDING_BOTS_PER_ADDRESS: usize = 48;
+
 /// How many unauthenticated sockets one IPv6 /48 may hold, as a multiple of the per-address share.
 const PREFIX_SHARE: usize = 4;
 
@@ -27,6 +32,9 @@ const MAX_SOCKETS_PER_BOT: usize = 64;
 
 /// How long a freshly connected socket has to send its `hello` before it is dropped.
 const AUTH_DEADLINE: Duration = Duration::from_secs(10);
+
+/// How many times as long a bot may take, whose library waits for its turn on the open socket.
+const BOT_PATIENCE: u32 = 3;
 
 /// How long an authenticated socket may send nothing at all before it is treated as dead.
 /// The client pings every 20 s, so this tolerates a throttled background tab with room to spare.
@@ -73,6 +81,7 @@ fn prefix_of(key: &str) -> String {
 #[derive(Clone)]
 pub(super) struct Handshake {
     pending: Arc<Mutex<Pending>>,
+    pending_bots: Arc<Mutex<Pending>>,
     sockets: Arc<Mutex<HashMap<UserId, usize>>>,
     per_address: usize,
     deadline: Duration,
@@ -83,6 +92,7 @@ impl Handshake {
     pub(super) fn new() -> Self {
         Self {
             pending: Arc::default(),
+            pending_bots: Arc::default(),
             sockets: Arc::default(),
             per_address: MAX_PENDING_PER_ADDRESS,
             deadline: AUTH_DEADLINE,
@@ -163,16 +173,29 @@ impl Hub {
     /// Claims one of `key`'s pre-auth socket slots, or `None` if it, its network prefix or the
     /// shared pre-auth pool is holding its share.
     pub fn try_hold_pending(&self, key: &str) -> Option<PendingGuard> {
+        self.hold(&self.handshake.pending, key, self.handshake.per_address)
+    }
+
+    /// The same on the bot gateway, which has a count and a pool of its own.
+    pub fn try_hold_pending_bot(&self, key: &str) -> Option<PendingGuard> {
+        let places = &self.handshake.pending_bots;
+        self.hold(places, key, MAX_PENDING_BOTS_PER_ADDRESS)
+    }
+
+    fn hold(
+        &self,
+        places: &Arc<Mutex<Pending>>,
+        key: &str,
+        per_address: usize,
+    ) -> Option<PendingGuard> {
         let prefix = prefix_of(key);
         let pool = (self.max_connections / PENDING_POOL_DIVISOR).max(1);
-        let mut pending = self
-            .handshake
-            .pending
+        let mut pending = places
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let over_key = pending.by_key.get(key).copied().unwrap_or(0) >= self.handshake.per_address;
-        let over_prefix = pending.by_prefix.get(&prefix).copied().unwrap_or(0)
-            >= self.handshake.per_address * PREFIX_SHARE;
+        let over_key = pending.by_key.get(key).copied().unwrap_or(0) >= per_address;
+        let over_prefix =
+            pending.by_prefix.get(&prefix).copied().unwrap_or(0) >= per_address * PREFIX_SHARE;
         if over_key || over_prefix || pending.total >= pool {
             return None;
         }
@@ -180,7 +203,7 @@ impl Hub {
         *pending.by_prefix.entry(prefix).or_insert(0) += 1;
         pending.total += 1;
         Some(PendingGuard {
-            pending: self.handshake.pending.clone(),
+            pending: places.clone(),
             key: key.to_owned(),
         })
     }
@@ -213,8 +236,38 @@ impl Hub {
         self.handshake.deadline
     }
 
+    /// How long a bot's new socket has to sign in or resume.
+    pub fn bot_auth_deadline(&self) -> Duration {
+        self.handshake.deadline * BOT_PATIENCE
+    }
+
     /// How long an authenticated socket may send nothing before it is closed.
     pub fn liveness_deadline(&self) -> Duration {
         self.handshake.liveness
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bots_wait_in_a_place_of_their_own() {
+        let hub = Hub::new();
+        let mut waiting: Vec<_> = (0..2 * 16)
+            .map(|_| hub.try_hold_pending_bot("ip:192.0.2.1"))
+            .collect();
+        assert!(
+            waiting.iter().all(Option::is_some),
+            "two copies of a large bot"
+        );
+        assert!(hub.try_hold_pending("ip:192.0.2.1").is_some());
+        while waiting.len() < MAX_PENDING_BOTS_PER_ADDRESS {
+            waiting.push(hub.try_hold_pending_bot("ip:192.0.2.1"));
+        }
+        assert!(hub.try_hold_pending_bot("ip:192.0.2.1").is_none());
+        assert!(hub.try_hold_pending_bot("ip:192.0.2.2").is_some());
+        waiting.pop();
+        assert!(hub.try_hold_pending_bot("ip:192.0.2.1").is_some());
     }
 }

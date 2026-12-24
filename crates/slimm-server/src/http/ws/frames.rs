@@ -96,6 +96,8 @@ pub(super) enum ServerFrame {
         #[serde(skip_serializing_if = "Option::is_none")]
         runoff: Option<super::super::polls::RunoffDto>,
         version: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ended_at: Option<i64>,
         #[serde(flatten)]
         own_vote: Option<OwnVoteDto>,
     },
@@ -104,6 +106,9 @@ pub(super) enum ServerFrame {
         channel_id: String,
         message_id: String,
         components: Vec<crate::components::ComponentRow>,
+        /// The layout they stand in now; absent when the message has none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layout: Option<Vec<crate::http::messages::message_layouts::PieceDto>>,
     },
     #[serde(rename = "message.link_previews_removed")]
     MessageLinkPreviewsRemoved {
@@ -124,6 +129,12 @@ pub(super) enum ServerFrame {
         channel_id: String,
         message_id: String,
         embeds: Vec<crate::http::embeds::EmbedDto>,
+    },
+    #[serde(rename = "message.attachments")]
+    MessageAttachmentsChanged {
+        channel_id: String,
+        message_id: String,
+        attachments: Vec<crate::http::messages::AttachmentDto>,
     },
     /// A member used one of this bot's controls; bot connections only.
     #[serde(rename = "interaction.created")]
@@ -165,6 +176,12 @@ pub(super) enum ServerFrame {
         until: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
+    },
+    #[serde(rename = "voice.silence")]
+    VoiceSilenceChanged {
+        user_id: String,
+        muted: bool,
+        deafened: bool,
     },
     #[serde(rename = "join_gate.changed")]
     JoinGateChanged { user_id: Option<String> },
@@ -237,12 +254,17 @@ pub(super) enum ServerFrame {
     ChannelDeleted { channel_id: String },
     #[serde(rename = "overwrite.changed")]
     OverwriteChanged { channel_id: String },
+    /// See [`crate::hub::Event::WebhooksChanged`].
+    #[serde(rename = "webhooks.changed")]
+    WebhooksChanged { channel_id: String },
     #[serde(rename = "category.changed")]
     CategoryChanged,
     #[serde(rename = "space.settings_changed")]
     SpaceSettingsChanged,
     #[serde(rename = "space.themes_changed")]
     SpaceThemesChanged,
+    #[serde(rename = "emoji.changed")]
+    EmojiChanged,
     #[serde(rename = "voice.activity")]
     VoiceActivityChanged { channel_id: String },
     /// See `docs/decisions/0032-voice-participant-webhooks.md`.

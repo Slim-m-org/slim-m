@@ -32,6 +32,7 @@ import '../../../providers/providers.dart' show sessionProvider;
 import '../../../routing/breakpoints.dart';
 
 import 'continuation_marker.dart';
+import 'message_inline.dart' show rewriteTimes;
 import 'message_hover_toolbar.dart';
 import '../../../widgets/hover_reveal.dart';
 import 'message_context_menu.dart';
@@ -238,7 +239,7 @@ class MessageRow extends ConsumerWidget {
 
   /// The message's text, or for a voice message the words it was heard saying.
   String _copyText(WidgetRef ref) {
-    if (message.content.isNotEmpty) return message.content;
+    if (message.content.isNotEmpty) return rewriteTimes(message.content);
     final voice = extras.attachments.where((a) => a.voice != null).firstOrNull;
     if (voice == null) return '';
     return voiceTranscriptWords(
@@ -366,6 +367,7 @@ class MessageRow extends ConsumerWidget {
           key: MessageRowLeading.leadingKey,
           grouped: grouped,
           message: message,
+          posted: extras.posted,
           hovered: v.hovered && !v.inlineTime,
           railBacking: _railBacking(v),
         ),

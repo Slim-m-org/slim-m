@@ -62,7 +62,7 @@ The work is now four jobs that start together, plus the aggregate:
 - `lint`: fmt, clippy, rustdoc links, cargo machete and the sqlx cache check.
 - `test (1/3)`, `test (2/3)` and `test (3/3)`: each compiles the test binaries and runs `cargo nextest run --partition hash:k/3`, a third of the tests chosen by a hash of their names.
   The doctests run in leg 1 only.
-- `release build and size budget`: the release binary and its 30 MiB budget.
+- `release build and size budget`: the release binary and its 36 MiB budget.
 - `check`: needs the other three and does nothing else, so `verify-server-ci` keeps the name it waits on.
 
 Hash partitioning keeps a test in the same leg when other tests are added, and it splits this suite evenly.
@@ -93,7 +93,7 @@ main was 2,992,143 at 71a652d62, and audit round 4 (#2491) reached 3,007,656 wit
 The budget moved to 3,200,000 in that pull request.
 main was 3,199,513 at 2484db61c, and #2666 reached 3,206,997 with no new dependency: about 7.5 KB of its own code across the call notices, phone back handling and settings wording.
 The budget moved to 3,400,000 in that pull request, with the client half of the December audit right behind it.
-Raising it is a decision, made in the same pull request as the growth with the reason in its body, like the server's binary budget (30 MiB since 2026-11-16, see docs/dependencies.md).
+Raising it is a decision, made in the same pull request as the growth with the reason in its body, like the server's binary budget (36 MiB since 2026-12-23, see docs/dependencies.md).
 Run it locally after `flutter build web --release` in `client/packages/app`.
 
 ### Android builds download from Google's Maven Central mirror first
@@ -1268,7 +1268,7 @@ That is the old behaviour, and it is the safe direction: an extra image costs mi
 
 The web image closed the same hole later, because Watchtower follows it and a cancelled build left the live web client stale for a median of about 1.7 hours and once for 23.
 The `web_undeployed` step runs `scripts/web-image-needed.sh`, which asks the same question of the published `slim-m-web` package (a client release publishes it from `release`, which `main-builds`' history does not show) and reports `web: true` when `client/**`, the web Dockerfiles or `web-image.yml` moved since; the web image calls no local action.
-The listener and backup images ask the same of `scripts/listener-image-needed.sh` and `scripts/backup-image-needed.sh`, and `server-image-needed.sh` also watches the supervisor image's Dockerfile and action, which the release guard's shared path list leaves out.
+The listener, backup and voice bridge images ask the same of `scripts/listener-image-needed.sh`, `scripts/backup-image-needed.sh` and `scripts/voice-bridge-image-needed.sh`, and `server-image-needed.sh` also watches the supervisor image's Dockerfile and action, which the release guard's shared path list leaves out.
 Those two are built rarely enough that 25 runs of history can hold no success, as the listener showed (its `latest` was 93 runs old), so they read the base commit from the `sha-<commit>` tag on the GHCR version that holds `latest`, which is why `changes` has `packages: read`.
 When neither GHCR nor the history names a base they count as needed rather than leaving the push diff alone.
 All of them share `scripts/image-needed.sh`, and `scripts/lib/test_main_builds_web_image_decides_from_what_is_deployed.py` pins which jobs read the new outputs.

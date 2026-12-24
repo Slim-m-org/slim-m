@@ -3,7 +3,10 @@
 /// instead of hanging past the field's right edge, and custom emoji draw in place.
 library;
 
+import 'package:flutter/widgets.dart';
+
 import '../../emoji/widgets/inline_emoji_controller.dart';
+import 'channel_links.dart';
 
 const _space = 0x20;
 const _noBreakSpace = 0xA0;
@@ -33,6 +36,35 @@ class ComposerTextController extends InlineEmojiController {
     : super(index: index ?? _noEmoji);
 
   static Map<String, String> _noEmoji() => const {};
+
+  /// Where picked channels sit in [text]; they move with it as it is edited.
+  List<ChannelLink> get channelLinks => _channelLinks;
+  List<ChannelLink> _channelLinks = const [];
+
+  void addChannelLink(ChannelLink link) =>
+      _channelLinks = [..._channelLinks, link];
+
+  /// Shows [content] with its channels named, keeping what each one meant.
+  void setFieldText(({String text, List<ChannelLink> links}) content) {
+    value = TextEditingValue(
+      text: content.text,
+      selection: TextSelection.collapsed(offset: content.text.length),
+    );
+    _channelLinks = content.links;
+  }
+
+  @override
+  set value(TextEditingValue next) {
+    final before = text;
+    super.value = next;
+    if (_channelLinks.isEmpty || before == text) return;
+    _channelLinks = shiftedChannelLinks(
+      _channelLinks,
+      before: before,
+      after: text,
+      caret: selection.baseOffset,
+    );
+  }
 
   @override
   String displayText(String typed) => wrappingSpaces(typed);

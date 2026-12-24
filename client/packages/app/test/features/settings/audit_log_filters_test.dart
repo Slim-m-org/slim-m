@@ -193,6 +193,11 @@ void main() {
       await tester.pump();
       expect(auditSaid('#fresh'), findsOneWidget);
       expect(auditSaid('#stale'), findsNothing);
+      expect(
+        rig.seen.last.queryParameters['text_actions'],
+        'discord_import.code,discord_import.token',
+        reason: 'the sentences of a new code and a new token hold it',
+      );
     });
 
     testWidgets('a group chosen from What is sent and shown as a chip', (

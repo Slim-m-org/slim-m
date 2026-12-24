@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO space_removals (user_id, reason, removed_by, removed_at, may_return)\n         VALUES (?, ?, ?, ?, ?)\n         ON CONFLICT(user_id) DO UPDATE SET\n             reason = excluded.reason,\n             removed_by = excluded.removed_by,\n             removed_at = excluded.removed_at,\n             may_return = excluded.may_return",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "e7602d2c347dee890d8ccaabc2ecc756b95106ff8b490999915dd9ccad4c2f43"
+}

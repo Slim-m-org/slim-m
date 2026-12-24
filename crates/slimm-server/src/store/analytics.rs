@@ -167,7 +167,8 @@ impl Store {
 
         let channel_count = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "c!: i64" FROM channels
-               WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL"#
+               WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL
+                 AND private_under IS NULL"#
         )
         .fetch_one(&self.pool)
         .await

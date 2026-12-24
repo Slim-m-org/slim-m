@@ -153,6 +153,11 @@ fn cases(space: &Space, order: &[String]) -> Vec<Case> {
         ("PUT", format!("/members/{member}/timeout"), Some(minute)),
         ("DELETE", format!("/members/{member}/timeout"), None),
         ("PUT", format!("/members/{member}/removal"), None),
+        (
+            "PUT",
+            format!("/members/{member}/removal"),
+            Some(json!({ "may_return": true })),
+        ),
         ("DELETE", format!("/members/{member}/removal"), None),
         ("DELETE", format!("/members/{member}/account"), None),
         (
@@ -302,4 +307,76 @@ async fn a_caller_without_the_right_is_refused_without_waiting_for_the_write() {
         let (status, _) = answered.unwrap_or_else(|_| panic!("{method} {uri} waits for the write"));
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
     }
+}
+
+/// One route of each file whose change the manager may make in a channel, category or webhook.
+async fn cases_in_a_channel(space: &Space) -> Vec<Case> {
+    let make = async |uri: &str, body: Value| {
+        let (status, made) =
+            call_as(&space.app, "POST", uri, &space.manager.token, Some(body)).await;
+        assert!(status.is_success(), "{uri}: {status} {made}");
+        let id = made["id"].as_str().or(made["webhook"]["id"].as_str());
+        id.expect("an id").to_owned()
+    };
+    let new_id = || uuid::Uuid::now_v7().to_string();
+    let category = make("/categories", json!({ "name": "group" })).await;
+    let channel = make("/channels", json!({ "name": "general" })).await;
+    let private = format!("/channels/{channel}/private-threads");
+    let thread = make(&private, json!({ "id": new_id(), "name": "aside" })).await;
+    let message = new_id();
+    let post = json!({ "id": message, "content": "hello" });
+    make(&format!("/channels/{channel}/messages"), post).await;
+    let hook = json!({ "channel_id": channel, "label": "news" });
+    let hook = make("/webhooks", hook).await;
+    let (member, low, bot) = (space.member, space.low, space.bot);
+    let one = json!({ "allow": 0, "deny": 0 });
+    let none = json!({ "overwrites": [] });
+    let silence = json!({ "muted": true, "deafened": false });
+    vec![
+        (
+            "PUT",
+            format!("/channels/{channel}/overwrites/role/{low}"),
+            Some(one),
+        ),
+        (
+            "PUT",
+            format!("/categories/{category}/overwrites"),
+            Some(none),
+        ),
+        ("DELETE", format!("/messages/{message}/reactions"), None),
+        (
+            "POST",
+            private,
+            Some(json!({ "id": new_id(), "name": "second" })),
+        ),
+        (
+            "PUT",
+            format!("/channels/{thread}/thread-members/{member}"),
+            None,
+        ),
+        ("DELETE", format!("/webhooks/{hook}/avatar"), None),
+        ("DELETE", format!("/bots/{bot}/avatar"), None),
+        (
+            "PUT",
+            format!("/members/{member}/voice-silence"),
+            Some(silence),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn a_session_ended_before_the_write_refuses_a_change_in_a_channel_too() {
+    let space = space().await;
+    let mut wrong = Vec::new();
+    for (method, uri, body) in cases_in_a_channel(&space).await {
+        let end = "UPDATE sessions SET revoked_at = 1 WHERE user_id = ?";
+        let status = while_changed(&space, end, method, uri.clone(), body).await;
+        if status != StatusCode::UNAUTHORIZED {
+            wrong.push(format!("{method} {uri}: {status}"));
+        }
+        let again = "UPDATE sessions SET revoked_at = NULL WHERE user_id = ?";
+        let again = sqlx::query(again).bind(space.manager.id);
+        again.execute(&space.pool).await.unwrap();
+    }
+    assert!(wrong.is_empty(), "session not asked again: {wrong:#?}");
 }

@@ -47,7 +47,7 @@ async fn a_visible_channel_does_not_open_its_categorys_overrides() {
         deny: Permissions::VIEW_CHANNEL,
     };
     d.store
-        .set_category_overwrites(category, &[deny])
+        .set_category_overwrites(d.store.turn().await.unwrap(), category, &[deny])
         .await
         .unwrap();
     let router = app(d.store.clone());
@@ -275,7 +275,7 @@ async fn a_category_sync_records_the_change_and_counts_what_it_leaves_out() {
     let uri = format!("/categories/{child}/overwrites");
     write(&router, &d, "PUT", &uri, Some(own)).await;
     d.store
-        .set_category_overwrites(parent, &entries)
+        .set_category_overwrites(d.store.turn().await.unwrap(), parent, &entries)
         .await
         .unwrap();
     write(

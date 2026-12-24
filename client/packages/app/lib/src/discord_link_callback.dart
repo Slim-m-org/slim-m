@@ -92,5 +92,5 @@ String? claimLinkHandBack(Ref ref, Uri uri, {required bool signedIn}) {
   final handBack = arrived ?? pending.take();
   if (handBack == null) return null;
   Future.microtask(() => finishLinkHandBack(ref.read, handBack));
-  return Routes.personalSettingsPane('profile');
+  return Routes.personalSettingsPane(connectionsPane);
 }

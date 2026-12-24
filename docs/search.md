@@ -37,6 +37,8 @@ A name that matches nobody, or a channel the searcher cannot see, gives no resul
 ## In the palette
 
 Typing a key offers its values: people for `from:` and `mentions:`, channels for `in:`, the kinds for `has:`, and quick dates (today, yesterday, this month, the last 7 days) for the date keys.
+People copied from Discord whom nobody has claimed are offered too, once the server has answered for the name typed so far.
+A display name with spaces needs no quotes: `from: Person 21` stays one filter while somebody's name goes on that way, and the chip holds their username.
 Picking one, or finishing a filter with a space, turns it into a chip under the field; a chip is its own remove button.
 With any chip the palette searches messages only, 25 at a time with a row that loads more.
 While it does, the keys themselves are offered when the field is empty or the word being typed could become one; after a finished word the hits come first, so Enter opens one.

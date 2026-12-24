@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'composer_attachments.dart';
+import '../../../format.dart';
 import '../../../widgets/image_decode.dart';
 import '../../../widgets/transfer_meter.dart';
 import '../../../widgets/short_file_name.dart';
@@ -35,6 +36,8 @@ class StagedAttachmentTile extends StatelessWidget {
     required this.onRetry,
     this.spoiler = false,
     this.onToggleSpoiler,
+    this.showSize = false,
+    this.enabled = true,
   });
 
   final StagedAttachment attachment;
@@ -47,20 +50,18 @@ class StagedAttachmentTile extends StatelessWidget {
   /// Null for a file that cannot be a spoiler, which hides the control.
   final VoidCallback? onToggleSpoiler;
 
+  /// Whether a file that is there says how big it is.
+  final bool showSize;
+
+  /// False while the file is being sent, when nothing about it can change.
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final a = attachment;
     final failed = a is FailedAttachment;
-    Widget? statusLine;
-    if (a is UploadingAttachment) {
-      statusLine = _UploadProgress(upload: a);
-    } else if (a is FailedAttachment) {
-      statusLine = Text(
-        a.message,
-        style: AppText.caption.copyWith(color: tokens.dangerText),
-      );
-    }
+    final statusLine = _statusLine(tokens);
     return Container(
       padding: const EdgeInsets.only(
         left: 4,
@@ -102,30 +103,50 @@ class StagedAttachmentTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.s8),
-          if (onToggleSpoiler case final toggle?)
-            _TileButton(
-              icon: AppIcons.spoiler,
-              semanticLabel: spoiler
-                  ? 'Show ${a.filename} without a spoiler'
-                  : 'Mark ${a.filename} as a spoiler',
-              tooltip: spoiler ? 'Remove spoiler' : 'Mark as spoiler',
-              active: spoiler,
-              onTap: toggle,
-            ),
-          if (failed)
-            _TileButton(
-              icon: AppIcons.retry,
-              semanticLabel: 'Retry attaching ${a.filename}',
-              onTap: onRetry,
-            ),
-          _TileButton(
-            icon: AppIcons.dismiss,
-            semanticLabel: 'Remove attachment ${a.filename}',
-            onTap: onRemove,
-          ),
+          ..._buttons(),
         ],
       ),
     );
+  }
+
+  Widget? _statusLine(AppTokens tokens) => switch (attachment) {
+    final UploadingAttachment upload => _UploadProgress(upload: upload),
+    FailedAttachment(:final message) => Text(
+      message,
+      style: AppText.caption.copyWith(color: tokens.dangerText),
+    ),
+    final file when showSize => Text(
+      formatByteSize(file.body.length),
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+    ),
+    _ => null,
+  };
+
+  List<Widget> _buttons() {
+    final name = attachment.filename;
+    return [
+      if (onToggleSpoiler case final toggle?)
+        _TileButton(
+          icon: AppIcons.spoiler,
+          semanticLabel: spoiler
+              ? 'Show $name without a spoiler'
+              : 'Mark $name as a spoiler',
+          tooltip: spoiler ? 'Remove spoiler' : 'Mark as spoiler',
+          active: spoiler,
+          onTap: enabled ? toggle : null,
+        ),
+      if (attachment is FailedAttachment)
+        _TileButton(
+          icon: AppIcons.retry,
+          semanticLabel: 'Retry attaching $name',
+          onTap: enabled ? onRetry : null,
+        ),
+      _TileButton(
+        icon: AppIcons.dismiss,
+        semanticLabel: 'Remove attachment $name',
+        onTap: enabled ? onRemove : null,
+      ),
+    ];
   }
 }
 
@@ -332,7 +353,9 @@ class _TileButton extends StatefulWidget {
 
   final IconData icon;
   final String semanticLabel;
-  final VoidCallback onTap;
+
+  /// Null draws it off, and says so to a screen reader.
+  final VoidCallback? onTap;
   final String? tooltip;
 
   /// On, for a toggle: drawn in the accent, the viewer's own choice.
@@ -347,36 +370,42 @@ class _TileButtonState extends State<_TileButton> {
 
   void _handleTap() {
     AppHaptics.selection();
-    widget.onTap();
+    widget.onTap?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final slot = AppTouchTargets.of(context) ? AppSizes.rowTouch : 20.0;
+    final enabled = widget.onTap != null;
     final button = Semantics(
       button: true,
+      enabled: enabled,
       toggled: widget.tooltip == null ? null : widget.active,
       label: widget.semanticLabel,
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hovered = enabled),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
-          onTap: _handleTap,
+          onTap: enabled ? _handleTap : null,
           behavior: HitTestBehavior.opaque,
           child: Container(
             // A fixed slot that never shrinks: 44 at touch density, the drawn 20 otherwise.
             constraints: BoxConstraints.tightFor(width: slot, height: slot),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _hovered ? tokens.surfaceSunken : Colors.transparent,
+              color: _hovered && enabled
+                  ? tokens.surfaceSunken
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.control),
             ),
             child: Icon(
               widget.icon,
               size: AppSizes.icon16,
-              color: widget.active
+              color: !enabled
+                  ? tokens.textSecondary.withValues(alpha: 0.45)
+                  : widget.active
                   ? tokens.accent
                   : _hovered
                   ? tokens.textPrimary

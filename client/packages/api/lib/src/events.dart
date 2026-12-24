@@ -78,6 +78,7 @@ sealed class ServerEvent {
     'message.pinned',
     'message.unpinned',
     'message.embeds',
+    'message.attachments',
     'message.components',
     'message.link_previews_removed',
     'reactions.changed',

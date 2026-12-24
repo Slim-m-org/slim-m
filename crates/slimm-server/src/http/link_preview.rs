@@ -59,6 +59,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited, LINK_PREVIEW, Query, enforce};
+use super::own_pictures::{self, OwnPicture};
 use crate::config::Config;
 use crate::media;
 use crate::ratelimit::Class;
@@ -166,17 +167,25 @@ impl LinkPreviews {
 
     /// Resolves an embed image URL to a redeemable token, reusing the
     /// existing preview guard and cache - see decision 0030.
+    /// One of our own needs nobody outside, so it is shown with previews off as well.
     pub(crate) fn embed_image_token(&self, url: &str) -> Option<String> {
+        if OwnPicture::read(url).is_some() {
+            return Some(self.inner.as_deref()?.cache.image_token_for(url));
+        }
         let service = self.live()?;
         validate(url, service.allow_private).ok()?;
         Some(service.cache.image_token_for(url))
     }
 
     /// The write-time check for [`Self::embed_image_token`], with no cache
-    /// side effect.
+    /// side effect. One of our own is not for a request to name, see [`super::embeds::build_embeds_from`].
     pub(crate) fn allows_embed_image(&self, url: &str) -> bool {
-        self.live()
-            .is_some_and(|service| validate(url, service.allow_private).is_ok())
+        let live = self.live();
+        live.is_some_and(|service| validate(url, service.allow_private).is_ok())
+    }
+
+    fn own_picture(&self, token: &str) -> Option<OwnPicture> {
+        OwnPicture::read(&self.inner.as_deref()?.cache.image_url(token)?)
     }
 }
 
@@ -299,7 +308,7 @@ async fn preview(
 }
 
 /// How long a reader may keep a served preview or image before asking again.
-const READER_KEEP: HeaderValue = HeaderValue::from_static("private, max-age=1800");
+pub(super) const READER_KEEP: HeaderValue = HeaderValue::from_static("private, max-age=1800");
 
 /// A preview as JSON that the reader's own HTTP cache may keep, as the image route does.
 fn keepable(dto: LinkPreviewDto) -> Response {
@@ -316,6 +325,9 @@ async fn image(
     State(state): State<AppState>,
     Path(token): Path<String>,
 ) -> Result<Response, ApiError> {
+    if let Some(picture) = state.link_previews.own_picture(&token) {
+        return own_pictures::serve(&state, picture).await;
+    }
     let service = state.link_previews.enabled()?;
     let charge = || enforce(&state, &parts, Some(&ctx), Class::LinkPreview);
     serve_image(load_image(service, &token, charge).await?)

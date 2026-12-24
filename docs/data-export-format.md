@@ -67,7 +67,7 @@ Deleted messages are never exported.
 | `favorites.jsonl` | `id`, `kind` (`gif` or `attachment`), `title`, `created_at`, in the member's order; `gif_url` for a GIF, `attachment_id` and `message_id` for media kept from a message. |
 | `notes.jsonl` | The member's private notes: `subject_id`, `subject_username`, `body`, times. |
 | `blocks.jsonl` | `blocked_id`, `blocked_username`, `created_at`. |
-| `poll_votes.jsonl` | `message_id`, `channel_id`, `position`, `voted_at`, and for a ranked poll `ranking`, the option positions in the order the member ranked them. |
+| `poll_votes.jsonl` | `message_id`, `channel_id`, `position`, `voted_at`, and for a ranked poll `ranking`, the option positions in the order the member ranked them; where a poll takes several votes `ranking` holds every option the member picked. |
 | `call_events.jsonl` | `channel_id`, `at`, `kind` (`joined`, `left`, `share_started`, `share_stopped`). |
 | `transcript_lines.jsonl` | What the member said on transcribed calls: `transcript_id`, `channel_id`, `seq`, `at`, `end_at`, `language`, `text`. `end_at` and `language` are null on lines from before they were recorded. |
 | `profile/avatar`, `profile/banner` | The member's own images, when set. |
@@ -82,7 +82,7 @@ Never in a member export: other people's messages (including the other side of a
 | `roles.jsonl` | `id`, `name`, `permissions` (bitmask), `position`, `is_everyone`, `mentionable`, `hoist`, `color`, `created_at`. |
 | `categories.jsonl` | `id`, `name`, `position`, `created_at`, `parent_id` (null for a top-level category). Rows are in tree order, so a parent comes before its children. |
 | `channels.jsonl` | `id`, `name`, `kind`, `topic`, `position`, `category_id`, `thread_of_message_id`, `slow_mode_seconds`, `default_notification`, `overwrites` (`target_type` `role` or `member`, `target_id`, `allow`, `deny`). |
-| `members.jsonl` | `id`, `username`, `display_name`, `is_bot`, `is_webhook`, `created_at`, `nickname`, `role_ids`. |
+| `members.jsonl` | `id`, `username`, `display_name`, `is_bot`, `is_webhook`, `is_imported` (stands for somebody from a copied Discord server), `created_at`, `nickname`, `role_ids`. |
 | `channels/<channel id>/messages.jsonl` | The channel's or thread's messages, oldest first, with `author_id` (null once the author deleted their account), `reactions` (`emoji`, `count`) and `forwarded_from`. Channels with no messages have no file. |
 | `pins.jsonl` | `channel_id`, `message_id`, `pinned_by`, `pinned_at`. |
 | `emoji.jsonl` | `id`, `name`, `sha256`, `uploader_id`, `created_at`. |

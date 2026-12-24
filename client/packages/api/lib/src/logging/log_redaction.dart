@@ -30,6 +30,11 @@ final _keyedSecret = RegExp(
 );
 final _bearer = RegExp(r'Bearer\s+[A-Za-z0-9._~+/=-]+', caseSensitive: false);
 final _jwt = RegExp(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*');
+
+/// A bot token in Discord's shape: its dots cut it into parts that look harmless.
+final _discordToken = RegExp(
+  r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}',
+);
 final _opaque =
     RegExp(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_+=-]{40,}(?![A-Za-z0-9_-])');
 
@@ -39,6 +44,7 @@ String redactText(String text) {
       .replaceAllMapped(_bearer, (_) => 'Bearer $redactedMark')
       .replaceAllMapped(_jwt, (_) => redactedMark)
       .replaceAllMapped(_keyedSecret, (m) => '${m[1]}${m[2]}$redactedMark')
+      .replaceAll(_discordToken, redactedMark)
       .replaceAll(_opaque, redactedMark);
 }
 

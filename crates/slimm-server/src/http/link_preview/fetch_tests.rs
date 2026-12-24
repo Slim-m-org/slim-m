@@ -50,6 +50,10 @@ async fn upstream() -> String {
                 )
             }),
         )
+        .route(
+            "/drawing.svg",
+            get(|| async { ([(header::CONTENT_TYPE, "image/svg+xml")], "<svg/>") }),
+        )
         .route("/fake.png", get(|| async { Html("<p>not an image</p>") }))
         .route("/big-head", get(|| async { Html(big_page()) }))
         .route("/stalls-after-head", get(|| async { stalls_after(HEAD) }))
@@ -193,6 +197,28 @@ async fn the_image_proxy_refuses_oversized_or_mislabelled_images() {
     assert_eq!(huge.err(), Some(FetchError::Unavailable));
     let html = fetch_image(&client, &format!("{base}/fake.png"), true).await;
     assert_eq!(html.err(), Some(FetchError::Unavailable));
+}
+
+#[tokio::test]
+async fn a_picture_no_app_can_draw_is_a_miss_and_fetched_once() {
+    let service = super::Enabled {
+        client: build_client(true),
+        cache: super::Cache::new([7; 32]),
+        allow_private: true,
+    };
+    let url = format!("{}/drawing.svg", upstream().await);
+    let token = service.cache.image_token_for(&url);
+    let fetches = std::cell::Cell::new(0);
+    for _ in 0..2 {
+        let charge = || {
+            fetches.set(fetches.get() + 1);
+            Ok(())
+        };
+        let refused = super::load_image(&service, &token, charge).await;
+        // Any other answer is one the app asks for again.
+        assert!(matches!(refused, Err(super::ApiError::NotFound(_))));
+    }
+    assert_eq!(fetches.get(), 1);
 }
 
 #[test]

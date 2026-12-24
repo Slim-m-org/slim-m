@@ -12,7 +12,11 @@
 //! demonstrated. See [`crate::store::InviteCheck`] for where that boundary is
 //! enforced.
 
-use super::space_owner::turn_for;
+mod invite_creation;
+mod invite_sight;
+
+pub(crate) use invite_sight::{may_see_invite, sees_every_invite};
+
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -27,9 +31,8 @@ use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, INVITE_CHECK, Json, Query, RateLimited, WRITE, enforce,
     require_manage_roles,
 };
-use super::participant::{Participant, require_not_timed_out};
 use super::post_commit::run_to_completion;
-use super::role_ladder::{Ladder, hand_assignable};
+use super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
@@ -41,7 +44,7 @@ const BODY_LIMIT: usize = 4 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/invites", get(list).post(create))
+        .route("/invites", get(list).post(invite_creation::create))
         .route("/invites/{code}", axum::routing::delete(revoke))
         .route("/invites/{code}/check", get(check))
         .route(
@@ -62,8 +65,12 @@ struct InviteDto {
     usable: bool,
     /// The role this code grants, or null.
     role_grant: Option<String>,
+    /// The account that issued it, or null when it is gone.
+    created_by: Option<String>,
     /// Who issued it; null when they are gone, and on a just-created invite.
     created_by_name: Option<String>,
+    /// The channel it was made for; null for none and for one the caller does not see.
+    channel_id: Option<String>,
     /// Whether this code may also create a passwordless trial account.
     allow_trial: bool,
 }
@@ -78,27 +85,11 @@ fn dto(invite: Invite, now: i64) -> InviteDto {
         expires_at: invite.expires_at,
         created_at: invite.created_at,
         revoked: invite.revoked,
+        created_by: invite.created_by.map(|id| id.to_string()),
         created_by_name: invite.created_by_name,
+        channel_id: invite.channel_id.map(|id| id.to_string()),
         allow_trial: invite.allow_trial,
     }
-}
-
-#[derive(Deserialize)]
-struct CreateRequest {
-    /// Null means unlimited.
-    max_uses: Option<i64>,
-    /// Unix milliseconds; null means it never expires.
-    expires_at: Option<i64>,
-    /// A role every account redeeming this code receives. Null grants none.
-    #[serde(default)]
-    role_grant: Option<String>,
-    /// Return the caller's live invite with these limits instead of minting
-    /// another; the "invite a friend" button sets it so a repeated click shares one code.
-    #[serde(default)]
-    reuse: bool,
-    /// Let this code also create a passwordless trial account, when the space allows them.
-    #[serde(default)]
-    allow_trial: bool,
 }
 
 #[derive(Serialize)]
@@ -139,34 +130,6 @@ struct InviteCommunity {
     icon_updated_at: Option<i64>,
     /// Whether this code may create a trial account; it also needs the space's trial setting.
     allow_trial: bool,
-}
-
-/// Resolves a requested role grant, refusing every way it could be an
-/// escalation.
-///
-/// An invite that grants a role assigns that role to whoever redeems it, so it
-/// is role assignment with a delay and must be gated exactly as `PUT
-/// /members/{id}/roles/{id}` is: MANAGE_ROLES on top of CREATE_INVITE, the
-/// role below the caller's own on the role ladder, and its permissions already
-/// held by the caller. Without the bit check, CREATE_INVITE plus MANAGE_ROLES
-/// would mint an administrator account for somebody holding neither bit.
-async fn resolve_grant(state: &AppState, caller: UserId, raw: &str) -> Result<RoleId, ApiError> {
-    let permissions = require_manage_roles(state, caller).await?;
-    let role_id = RoleId(
-        raw.parse::<uuid::Uuid>()
-            .map_err(|_| ApiError::BadRequest("invalid role id"))?,
-    );
-    let role = state
-        .store
-        .role(role_id)
-        .await?
-        .ok_or(ApiError::NotFound("role not found"))?;
-    hand_assignable(&role)?;
-    Ladder::of(state, caller).await?.reach_role(role.position)?;
-    if !permissions.contains(role.permissions) {
-        return Err(ApiError::Forbidden);
-    }
-    Ok(role_id)
 }
 
 /// How a caller may invite: with the permission, or only as a member while
@@ -244,118 +207,6 @@ pub(super) async fn code_reader_scope(
     invite_scope(state, user).await.map(Some)
 }
 
-/// What a member without CREATE_INVITE gets when the request leaves it open,
-/// and the most they may ask for.
-const MEMBER_DEFAULT_USES: i64 = 1;
-const MEMBER_DEFAULT_TTL_MS: i64 = 24 * 60 * 60 * 1000;
-const MEMBER_MAX_USES: i64 = 10;
-const MEMBER_MAX_TTL_MS: i64 = 7 * MEMBER_DEFAULT_TTL_MS;
-const MEMBER_LIVE_INVITE_CAP: i64 = 20;
-
-/// Creates an invite. Requires CREATE_INVITE, or any membership while the
-/// space allows members to invite, in which case it is single-use and
-/// short-lived unless the request asks for something within the member caps.
-/// A timed-out caller makes none, or a timeout could be sat out on a fresh account.
-async fn create(
-    Participant(ctx): Participant<WRITE>,
-    State(state): State<AppState>,
-    Json(req): Json<CreateRequest>,
-) -> Result<Json<InviteDto>, ApiError> {
-    let now = now_ms();
-    // Judged once without the turn, so a refusal never holds it, and again inside.
-    terms(&state, ctx.user_id, &req, now).await?;
-    let (judging, turn) = turn_for(&state, &ctx).await?;
-    require_not_timed_out(&judging, ctx.user_id).await?;
-    let (member_only, max_uses, expires_at) = terms(&judging, ctx.user_id, &req, now).await?;
-    let role_grant = match req.role_grant.as_deref() {
-        None => None,
-        Some(raw) => Some(resolve_grant(&judging, ctx.user_id, raw).await?),
-    };
-
-    let invite = if req.allow_trial {
-        state
-            .store
-            .create_invite_with_in(turn, ctx.user_id, None, max_uses, expires_at, true)
-            .await?
-    } else if req.reuse && role_grant.is_none() {
-        let cap = if member_only {
-            MEMBER_LIVE_INVITE_CAP
-        } else {
-            i64::MAX
-        };
-        state
-            .store
-            .live_or_new_invite_in(turn, ctx.user_id, max_uses, expires_at, cap)
-            .await?
-            .ok_or(ApiError::BadRequest(
-                "revoke an invite before making another",
-            ))?
-    } else if member_only {
-        state
-            .store
-            .create_invite_capped_in(
-                turn,
-                ctx.user_id,
-                max_uses,
-                expires_at,
-                MEMBER_LIVE_INVITE_CAP,
-            )
-            .await?
-            .ok_or(ApiError::BadRequest(
-                "revoke an invite before making another",
-            ))?
-    } else {
-        state
-            .store
-            .create_invite_with_in(turn, ctx.user_id, role_grant, max_uses, expires_at, false)
-            .await?
-    };
-    Ok(Json(dto(invite, now_ms())))
-}
-
-/// Whether `user` may make the invite asked for: if only as a member, and its uses and expiry.
-async fn terms(
-    state: &AppState,
-    user: UserId,
-    req: &CreateRequest,
-    now: i64,
-) -> Result<(bool, Option<i64>, Option<i64>), ApiError> {
-    if state.store.is_trial_account(user).await? {
-        return Err(ApiError::ForbiddenBecause(
-            "trial accounts cannot create invites",
-        ));
-    }
-    let (access, _) = invite_access(state, user).await?;
-    let member_only = matches!(access, InviteAccess::MemberOnly);
-    if req.allow_trial && (member_only || req.role_grant.is_some()) {
-        return Err(ApiError::Forbidden);
-    }
-    if req.max_uses.is_some_and(|max| max < 1) {
-        return Err(ApiError::BadRequest("max_uses must be at least 1"));
-    }
-    if req.expires_at.is_some_and(|at| at <= now) {
-        return Err(ApiError::BadRequest("expires_at must be in the future"));
-    }
-    let (max_uses, expires_at) = match access {
-        InviteAccess::Permitted => (req.max_uses, req.expires_at),
-        InviteAccess::MemberOnly => {
-            if req.role_grant.is_some() {
-                return Err(ApiError::Forbidden);
-            }
-            let max_uses = req.max_uses.unwrap_or(MEMBER_DEFAULT_USES);
-            let expires_at = req.expires_at.unwrap_or(now + MEMBER_DEFAULT_TTL_MS);
-            if max_uses > MEMBER_MAX_USES || expires_at > now + MEMBER_MAX_TTL_MS {
-                return Err(ApiError::BadRequest(
-                    "members can make invites of up to 10 uses and 7 days",
-                ));
-            }
-            (Some(max_uses), Some(expires_at))
-        }
-    };
-
-    Ok((member_only, max_uses, expires_at))
-}
-
 const DEFAULT_PAGE: i64 = 50;
 const MAX_PAGE: i64 = 100;
 
@@ -380,10 +231,11 @@ async fn list(
     let scope = invite_scope(&state, ctx.user_id).await?;
     let now = now_ms();
     let limit = page.limit.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE);
-    let invites = state
+    let mut invites = state
         .store
         .list_invites(scope, page.before.as_deref(), limit)
         .await?;
+    invite_sight::without_hidden_channels(&state, ctx.user_id, &mut invites).await?;
     Ok(Json(invites.into_iter().map(|i| dto(i, now)).collect()))
 }
 
@@ -400,6 +252,7 @@ async fn revoke(
     let code = invite_code_key(&code);
     let scope = invite_scope(&state, ctx.user_id).await?;
     if state.store.revoke_invite(&code, scope).await? {
+        state.hub.publish(Event::InviteEnded { code });
         return Ok(StatusCode::NO_CONTENT);
     }
     if state.store.invite_exists(&code, scope).await? {
@@ -480,6 +333,7 @@ async fn redeem(
     match state.store.redeem_invite(&code, ctx.user_id).await {
         Ok(redemption) => {
             if redemption.fresh {
+                announce_spent(&state, &code).await;
                 state.hub.publish(Event::MemberJoined(ctx.user_id));
                 if let Some(role_id) = redemption.granted {
                     announce_role_granted(&state, ctx.user_id, role_id).await;
@@ -510,6 +364,17 @@ async fn announce_role_granted(state: &AppState, user_id: UserId, role_id: RoleI
         granted: true,
         role_name,
     });
+}
+
+/// Says that `code` is over when the person who just came in took its last use. Before their
+/// arrival is announced, as bots that count invites expect.
+pub(super) async fn announce_spent(state: &AppState, code: &str) {
+    match state.store.invite(code).await {
+        Ok(Some(invite)) if invite.is_usable(now_ms()) => {}
+        Ok(Some(invite)) => state.hub.publish(Event::InviteEnded { code: invite.code }),
+        Ok(None) => {}
+        Err(err) => tracing::warn!(error = %err, "could not tell whether an invite is used up"),
+    }
 }
 
 /// Codes are generated lowercase and meant to be read aloud, so whatever case

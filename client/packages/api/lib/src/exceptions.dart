@@ -89,6 +89,9 @@ class ForbiddenException extends ApiException {
   /// An edit of a message the caller did not write; mirrors `http/messages.rs`.
   static const notAuthorCode = 'not_author';
 
+  /// A moderator muted the caller in calls; mirrors `http/voice/voice_grants.rs`.
+  static const voiceMutedCode = 'voice_muted';
+
   /// The server refused a moderation act on somebody of the caller's own rank.
   bool get isEqualRankRefusal => message == equalRankRefusal;
 
@@ -145,9 +148,28 @@ class ConflictException extends ApiException {
   final List<ItemRefusal> items;
 }
 
+/// A typed command the server would not run; mirrors `http/error.rs`.
+const commandRefusedCode = 'command_refused';
+
+/// Whether [error] says that a typed command cannot run, so its text belongs back in the composer.
+bool isCommandRefusal(ApiException error) => switch (error) {
+      BadRequestException(:final code) ||
+      ConflictException(:final code) =>
+        code == commandRefusedCode,
+      _ => false,
+    };
+
 /// The request failed validation.
 class BadRequestException extends ApiException {
-  const BadRequestException(super.message, {this.item, this.items = const []});
+  const BadRequestException(
+    super.message, {
+    this.item,
+    this.items = const [],
+    this.code,
+  });
+
+  /// The server's stable reason, such as [commandRefusedCode], when it names one.
+  final String? code;
 
   /// The entry of a batch request the server refused, when it names one.
   final ItemRefusal? item;

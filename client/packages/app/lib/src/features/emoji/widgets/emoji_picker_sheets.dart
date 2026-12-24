@@ -16,6 +16,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/admin_providers.dart';
 import '../providers/recent_emoji.dart';
+import '../providers/space_emoji_provider.dart';
 import 'emoji_catalog.dart';
 import 'emoji_picker_grid.dart';
 import 'emoji_picker_panel.dart';
@@ -161,7 +162,8 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final custom = ref.watch(customEmojiProvider);
-    if (widget.compact) return _compact(tokens, custom);
+    final emoji = ref.watch(spaceEmojiProvider);
+    if (widget.compact) return _compact(tokens, custom, emoji);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s8),
@@ -169,12 +171,11 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
         AsyncError() => const _SheetMessage(
           'Could not load the emoji for this Space.',
         ),
-        AsyncData(value: final List<CustomEmoji> emoji) when emoji.isEmpty =>
-          const _SheetMessage(
-            'This Space has no custom emoji yet. Native emoji are on your '
-            'keyboard.',
-          ),
-        AsyncData(value: final List<CustomEmoji> emoji) => _column(tokens, [
+        AsyncData() when emoji.isEmpty => const _SheetMessage(
+          'This Space has no custom emoji yet. Native emoji are on your '
+          'keyboard.',
+        ),
+        AsyncData() => _column(tokens, [
           for (final e in emoji)
             if (emojiNameMatches(e.name, _search.text)) e,
         ]),
@@ -183,7 +184,11 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
     );
   }
 
-  Widget _compact(AppTokens tokens, AsyncValue<List<CustomEmoji>> custom) {
+  Widget _compact(
+    AppTokens tokens,
+    AsyncValue<List<CustomEmoji>> custom,
+    List<CustomEmoji> emoji,
+  ) {
     final row = Padding(
       padding: const EdgeInsets.all(AppSpacing.s4),
       child: Row(
@@ -209,7 +214,7 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
       ),
     );
     final shown = [
-      for (final e in custom.valueOrNull ?? const <CustomEmoji>[])
+      for (final e in emoji)
         if (emojiNameMatches(e.name, _search.text)) e,
     ];
     return Column(
@@ -221,11 +226,10 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
             AsyncError() => const _SheetMessage(
               'Could not load the emoji for this Space.',
             ),
-            AsyncData(value: final emoji) when emoji.isEmpty =>
-              const _SheetMessage(
-                'This Space has no custom emoji yet. Native emoji are on your '
-                'keyboard.',
-              ),
+            AsyncData() when emoji.isEmpty => const _SheetMessage(
+              'This Space has no custom emoji yet. Native emoji are on your '
+              'keyboard.',
+            ),
             AsyncData() when shown.isEmpty => _SheetMessage(
               'No emoji match "${_search.text.trim()}".',
             ),

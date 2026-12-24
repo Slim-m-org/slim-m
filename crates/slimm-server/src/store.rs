@@ -26,6 +26,7 @@ mod attachments;
 mod bootstrap;
 mod bot_command_options;
 mod bot_commands;
+mod bot_permissions;
 mod bot_prefix;
 mod bot_token;
 mod bot_turns;
@@ -47,13 +48,17 @@ mod category_sight;
 mod channels;
 pub(crate) use channels::channel_slow_mode;
 use channels::{
-    channel_create, channel_discard, channel_notification_prefs, channel_order, channel_settings,
+    channel_beginning, channel_create, channel_discard, channel_notification_prefs, channel_order,
+    channel_settings,
 };
+mod bot_emoji;
 mod code_runs;
 mod credentials;
 mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
+pub(crate) mod discord;
+pub(crate) mod discord_import;
 mod dms;
 mod dock_sources;
 mod emoji;
@@ -77,8 +82,9 @@ mod sealed_secrets;
 mod soundboard;
 mod trial_accounts;
 use messages::{
-    message_embeds, message_forwards, message_history, message_module_origins, message_ops,
-    message_retention, message_search, message_search_filters, messages_bulk,
+    message_command_causes, message_embeds, message_forwards, message_history,
+    message_module_origins, message_ops, message_retention, message_search, message_search_filters,
+    messages_bulk,
 };
 mod models;
 mod moderation_audit;
@@ -106,6 +112,7 @@ mod polls;
 mod pool_access;
 mod presence;
 mod push;
+mod reaction_moves;
 mod reactions;
 mod read_markers;
 mod read_state;
@@ -129,6 +136,9 @@ mod hold_music;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod private_files;
+mod private_thread_room;
+mod private_threads;
 mod safety;
 mod saved_messages;
 mod screen_stamps;
@@ -149,6 +159,7 @@ mod space_welcome;
 mod stamp_reports;
 mod storage;
 mod sub_category_overwrites;
+mod thread_care;
 mod thread_listing;
 mod threads;
 mod timeouts;
@@ -162,11 +173,14 @@ mod voice_commands;
 mod voice_notify;
 mod voice_rooms;
 mod voice_sessions;
+mod voice_silences;
 mod watch_sessions;
 mod web_app_messages;
+mod webhook_pictures;
 mod webhooks;
 mod write_refusal;
 
+pub(crate) use account_deletion::DELETED_PERSON;
 pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;
@@ -190,10 +204,12 @@ pub use bot_commands::{
     MAX_BOT_COMMAND_USAGE_LEN, MAX_BOT_COMMANDS, MAX_BOT_PREFIX_LEN, RESERVED_BOT_PREFIXES,
     SetBotCommandsError, VisibleBotCommand, validate_bot_prefix,
 };
+pub use bot_emoji::{BotEmoji, EmojiKey, MAX_EMOJI_OF_BOTS, MAX_EMOJI_PER_BOT, native_name};
+pub use bot_permissions::UpdateBotPermissionsError;
 pub use bot_prefix::SetBotPrefixError;
 pub use bot_token::{ReissueError, ReissuedToken};
 pub use bot_ui::VisibleBotUi;
-pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot, UpdateBotPermissionsError};
+pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot};
 pub use call_transcript_marks::{
     MAX_MARKS_PER_AUTHOR, MAX_MARKS_PER_TRANSCRIPT, MarkKind, MarkSource, NewMark, PutMark,
     TranscriptMark,
@@ -233,7 +249,8 @@ pub use categories::{CategoryUpdate, CategoryWriteError, CreatedCategory};
 pub use category_order::{
     CategoryOrderGroup, CategoryOrderReach, CategoryReorderOutcome, ReorderCategoriesError,
 };
-pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel};
+pub use channel_beginning::{Audience, Beginning};
+pub use channel_create::{ChannelDefaults, CreateChannelError, CreatedChannel, NewChannel};
 pub use channel_discard::{DiscardError, DiscardedCanvas};
 pub use channel_notification_prefs::NotificationChoice;
 pub use channel_order::{CategoryReach, ChannelOrderGroup, ReorderChannelsError, ReorderOutcome};
@@ -249,6 +266,11 @@ pub use debug_logs::{
     DEBUG_LOG_RETENTION_MS, DEBUG_LOGS_PER_USER, DebugLogFull, DebugLogSummary, NewDebugLog,
 };
 pub use deployment_identity::MAX_SPACE_NAME_CHARS;
+pub use discord::audit::{Act, AuditLine, AuditSearch, Edge, LastRows, ModerationLine};
+pub use discord::commands::{NewCommand, StoredCommand};
+pub use discord::moves::{Move, Moves};
+pub use discord::rights::{DiscordRight, DiscordRights};
+pub use discord::webhooks::WEBHOOKS_PER_CHANNEL;
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji, MAX_CUSTOM_EMOJI};
@@ -260,9 +282,12 @@ pub use group_dm_limits::GROUP_DM_MAX_PER_ACCOUNT;
 pub use group_dms::{
     GROUP_DM_MAX_PARTICIPANTS, GROUP_DM_MIN_PARTICIPANTS, GroupDmError, LeftGroup,
 };
-pub use interactions::{Interaction, InteractionInput, InteractionKind, SubmissionClaim};
+pub use interactions::{
+    CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
+};
 pub use invites::{
-    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, RedeemError, Redemption,
+    GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
+    Redemption,
 };
 pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normalize_handoff};
 pub use login_throttle::{
@@ -271,6 +296,7 @@ pub use login_throttle::{
 pub use lost_blobs::LedgerReconcile;
 pub use media_compression::{MediaCompression, MediaCompressionUpdate, default_extensions};
 pub use member_gate::{JoinGate, MAX_RULES_CHARS, MemberGate};
+pub use message_command_causes::CommandCause;
 pub use message_embeds::{Embed, EmbedField, NewEmbed, NewEmbedField};
 pub use message_forwards::{ForwardOrigin, ForwardSource, ForwardSummary};
 pub use message_history::{MAX_EDIT_REVISIONS, MessageRevision};
@@ -279,12 +305,13 @@ pub use message_ops::{MessageOpEntry, MessageOpKind, MessageOpsPage};
 pub use message_retention::{MAX_MESSAGE_RETENTION_DAYS, PrunedMessage, SweptMessageRetention};
 pub use message_search::{FtsQuery, SearchError};
 pub use message_search_filters::{HasKind, MessageSearchFilters};
-pub use messages::{Edited, MessageDeletion, NewMessage, SendError, Sent};
+pub use messages::row::ChannelGone;
+pub use messages::{Edited, MessageDeletion, NewMessage, SendError, SendRules, Sent};
 pub use messages_bulk::{BulkDeleteError, BulkDeletion, DeletedMessage};
 pub(crate) use models::{
     CANVAS_CHANNEL_KIND, CANVAS_OPEN_SQL, DM_CHANNEL_KIND, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,
 };
-pub use models::{Channel, ChannelCategory, ChannelRoom, Message, User};
+pub use models::{Channel, ChannelCategory, ChannelRoom, Imported, Message, User};
 pub use moderation_history::{AuditLogEntry, HistoryCursor, ModerationHistoryItem};
 pub use module_health::{EventCandidate, ModuleHealth};
 pub use module_kv::KvSetError;
@@ -305,20 +332,22 @@ pub use modules::{
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
 pub use permissions::permissions_preview::RolePreview;
-pub use permissions::{ChannelOverwrite, OverwritePair};
+pub use permissions::{ChannelOverwrite, Crowd, OverwritePair, SharedOverwrites};
 pub use pins::{MAX_PINS_PER_CHANNEL, PinError, PinnedMessage};
 pub use poll_runoff::Runoff;
 pub use polls::{
-    Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MIN_OPTIONS,
-    NewPoll, Poll, PollOption, PollTally, VoteError, VoteOutcome,
+    Ballot, CreatePollError, EndedPoll, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS,
+    MIN_OPTIONS, NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
 };
 pub use pool_access::{PoolStats, Turn};
+pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
+pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{PutOut, RemoveMemberError, SpaceRemoval};
+pub use removals::{PutOut, Removal, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,
@@ -360,6 +389,7 @@ pub use space_welcome::{
 pub use stamp_reports::{MAX_REASON_CHARS, SCREEN_STAMP_KIND};
 pub use storage::{ChannelStorage, DatabaseBytes, MAX_STORAGE_CHANNEL_ROWS, SweepStatus};
 pub use tally_version::next_tally_version;
+pub use thread_care::{Joined, ThreadMember, ThreadPeople};
 pub use thread_listing::ThreadListItem;
 pub use threads::{
     MAX_THREADS_PER_CHANNEL, OpenThreadError, OpenedThread, ThreadParent, ThreadSummary,
@@ -381,6 +411,7 @@ pub use voice_call_events::{
 pub use voice_commands::VoiceCommands;
 pub use voice_rooms::NEUTRAL_ROOM_NAME;
 pub use voice_sessions::{SessionScope, VOICE_SESSION_RETENTION_DAYS, VoiceSession};
+pub use voice_silences::VoiceSilence;
 pub use voice_transcripts::{TranscriptOutcome, TranscriptStatus, VoiceCandidate, VoiceTranscript};
 pub use watch_sessions::{
     WATCH_SESSION_TTL_MS, WatchProvider, WatchSample, WatchSession, WatchSessionWrite,
@@ -438,6 +469,8 @@ pub struct Store {
     /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
     attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
     derived_keys: Arc<deployment_identity::DerivedKeys>,
+    discord_numbers: Arc<discord::ids::Numbers>,
+    discord_commands: Arc<discord::commands::CommandList>,
 }
 
 impl Store {
@@ -454,6 +487,8 @@ impl Store {
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),
+            discord_numbers: Arc::default(),
+            discord_commands: Arc::default(),
         }
     }
 
@@ -496,6 +531,7 @@ impl Store {
             profile_color_rgb: None,
             is_bot: false,
             is_webhook: false,
+            imported: None,
         })
     }
 }

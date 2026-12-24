@@ -37,7 +37,7 @@
 
 use serde::Serialize;
 
-use crate::config::Config;
+use crate::config::{BridgeSettings, Config};
 use crate::ids::{ChannelId, UserId};
 
 mod afk;
@@ -47,6 +47,7 @@ mod heartbeat;
 mod in_call;
 mod live_state;
 mod mint;
+mod move_permits;
 mod notice_windows;
 mod open_calls;
 mod recent_joins;
@@ -66,6 +67,7 @@ pub(crate) use call_record::{
 use heartbeat::{CallHeartbeats, IN_CALL_WITHIN};
 pub use in_call::Listing;
 pub use live_state::RoomLiveState;
+pub use move_permits::MovePermits;
 pub use notice_windows::{NOTICE_WINDOW_MS, NoticeWindows};
 pub use open_calls::{OpenCall, OpenCalls};
 pub use recent_joins::RecentJoins;
@@ -165,6 +167,7 @@ pub struct VoiceService {
     notice_windows: NoticeWindows,
     /// Ephemeral like its siblings; see `voice::asked_calls`'s own doc.
     asked_calls: AskedCalls,
+    move_permits: MovePermits,
     /// Ephemeral like its siblings; see `voice::afk`'s own doc.
     afk: AfkTracker,
     /// Ephemeral like its siblings; see `voice::recent_joins`'s own doc.
@@ -173,6 +176,8 @@ pub struct VoiceService {
     open_calls: OpenCalls,
     /// Held across a whole re-check of who may stay, so each one sees the grants the last one pushed.
     access_pass: std::sync::Arc<tokio::sync::Mutex<()>>,
+    /// The way in for Discord voice bots, when the operator set one up.
+    bridge: Option<std::sync::Arc<BridgeSettings>>,
 }
 
 struct Enabled {
@@ -199,10 +204,12 @@ impl VoiceService {
             watch_viewing: watch_viewing::WatchViewing::default(),
             notice_windows: NoticeWindows::default(),
             asked_calls: AskedCalls::default(),
+            move_permits: MovePermits::default(),
             afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
             open_calls: OpenCalls::default(),
             access_pass: std::sync::Arc::default(),
+            bridge: None,
         }
     }
 
@@ -231,7 +238,7 @@ impl VoiceService {
                 None
             }
         };
-        Ok(Self::with_inner(inner))
+        Ok(Self::with_inner(inner).with_bridge(config.voice_bridge_settings()?))
     }
 
     /// A service with no SFU behind it, for tests and text-only deployments.
@@ -251,6 +258,16 @@ impl VoiceService {
         })))
     }
 
+    /// The same service with a bridge for Discord voice bots.
+    pub fn with_bridge(mut self, bridge: Option<BridgeSettings>) -> Self {
+        self.bridge = bridge.map(std::sync::Arc::new);
+        self
+    }
+
+    pub fn bridge(&self) -> Option<&std::sync::Arc<BridgeSettings>> {
+        self.bridge.as_ref()
+    }
+
     /// The per-recipient limit on voice activity notices.
     pub fn notice_windows(&self) -> &NoticeWindows {
         &self.notice_windows
@@ -263,6 +280,11 @@ impl VoiceService {
 
     pub fn asked_calls(&self) -> &AskedCalls {
         &self.asked_calls
+    }
+
+    /// Who a bot moved into a call they may not connect to.
+    pub fn move_permits(&self) -> &MovePermits {
+        &self.move_permits
     }
 
     /// The answered DM call each channel has going.
@@ -358,6 +380,7 @@ impl VoiceService {
         user_id: UserId,
         channel_id: ChannelId,
     ) -> bool {
+        self.move_permits.end(user_id, channel_id);
         self.heartbeats
             .forget_reporting_removed(user_id, channel_id)
     }

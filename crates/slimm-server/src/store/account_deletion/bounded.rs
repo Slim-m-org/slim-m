@@ -50,6 +50,13 @@ pub(super) async fn clear_authored_content(
     store: &Store,
     user_id: UserId,
 ) -> anyhow::Result<Cleared> {
+    // What Discord sent beside a copied message names people; it is looked up by author, so it goes first.
+    drain!(store, rows: sqlx::query!(
+        "DELETE FROM imported_message_extras WHERE message_id IN
+           (SELECT e.message_id FROM messages m JOIN imported_message_extras e ON e.message_id = m.id
+             WHERE m.author_id = ? LIMIT 500)",
+        user_id
+    ));
     clear_message_authorship(store, user_id).await?;
     clear_canvas_authorship(store, user_id).await?;
     // A forward's snapshot stays visible to whoever it reached, so its author id goes the way a message's does.
@@ -90,6 +97,12 @@ pub(super) async fn clear_authored_content(
         "DELETE FROM message_mentions WHERE user_id = ? AND message_id IN
            (SELECT message_id FROM message_mentions WHERE user_id = ? LIMIT 500)",
         user_id,
+        user_id
+    ));
+    // Who ran a command is on the bot's answer, which stays without it.
+    drain!(store, rows: sqlx::query!(
+        "DELETE FROM message_command_causes WHERE message_id IN
+           (SELECT message_id FROM message_command_causes WHERE user_id = ? LIMIT 500)",
         user_id
     ));
     // Who was on which call, and when, is this person's own presence history (decision 0066).

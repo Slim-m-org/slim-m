@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use crate::components::ComponentRow;
-use crate::hub::event_util::{CastBallot, ReactionMoved, Reactors};
+use crate::components::layout::Piece;
+use crate::hub::event_util::{CastBallot, ReactionChange, Reactors};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{
     AppSurface, AttachmentSummary, CallRecord, CodeRunSummary, Embed, ForwardSummary, Message, Poll,
@@ -83,6 +84,8 @@ pub enum MessageEvent {
         version: i64,
         /// The ballot that moved it, told only to that voter's own connections.
         cast: Option<Arc<CastBallot>>,
+        /// When the poll ended, if its end is what this tells.
+        ended_at: Option<i64>,
     },
     /// A bot replaced or cleared the buttons on its message. Carries the whole
     /// list, like `PollVoted`, so a client that missed a frame cannot drift.
@@ -90,6 +93,8 @@ pub enum MessageEvent {
         channel_id: ChannelId,
         message_id: MessageId,
         components: Arc<Vec<ComponentRow>>,
+        /// The layout these controls stand in, on a message that has one.
+        layout: Option<Arc<Vec<Piece>>>,
     },
     /// A bot replaced or cleared the embeds on its message, by editing it.
     /// The whole list, like `MessageComponentsChanged`.
@@ -97,6 +102,13 @@ pub enum MessageEvent {
         channel_id: ChannelId,
         message_id: MessageId,
         embeds: Arc<Vec<Embed>>,
+    },
+    /// A bot changed which files its message has, by editing it. The whole list, like
+    /// `EmbedsChanged`.
+    AttachmentsChanged {
+        channel_id: ChannelId,
+        message_id: MessageId,
+        attachments: Arc<Vec<AttachmentSummary>>,
     },
     /// A voice message's transcript started, finished, failed, or went back to none. Never
     /// persisted and unnumbered; the message read is the catch-up.
@@ -123,6 +135,9 @@ pub enum MessageEvent {
         /// This delete's place in the message-op stream, absent when the
         /// delete found nothing to do.
         op_seq: Option<i64>,
+        /// Every message of this channel that one act deleted with it, itself included and in
+        /// the order they are published. Not on the native wire; Discord tells such a delete once.
+        batch: Option<Arc<Vec<MessageId>>>,
     },
     /// A message's reactions changed. The tally itself stays per viewer, since
     /// a reactor the receiver has blocked is not counted for them, so it is
@@ -156,10 +171,12 @@ pub enum MessageEvent {
         channel_id: ChannelId,
         message_id: MessageId,
         reactors: Arc<Reactors>,
+        /// Counts copied from Discord, which nobody here is behind and no block changes.
+        imported: Arc<Vec<(String, i64)>>,
         /// Who moved and which way, for the module event; `None` when the
         /// request changed nothing. Carried rather than diffed from `reactors`,
         /// which cannot say who moved on a message nobody has seen before.
-        moved: Option<Arc<ReactionMoved>>,
+        moved: Option<Arc<ReactionChange>>,
         /// From [`crate::store::next_tally_version`], taken before `reactors` was read.
         version: i64,
     },

@@ -114,6 +114,12 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
   late final GeneratedColumn<String> parentMessageId = GeneratedColumn<String>(
       'parent_message_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _privateUnderMeta =
+      const VerificationMeta('privateUnder');
+  @override
+  late final GeneratedColumn<String> privateUnder = GeneratedColumn<String>(
+      'private_under', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _categoryIdMeta =
       const VerificationMeta('categoryId');
   @override
@@ -225,6 +231,7 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
         position,
         opCursor,
         parentMessageId,
+        privateUnder,
         categoryId,
         slowModeSeconds,
         joinMuted,
@@ -332,6 +339,12 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
           _parentMessageIdMeta,
           parentMessageId.isAcceptableOrUnknown(
               data['parent_message_id']!, _parentMessageIdMeta));
+    }
+    if (data.containsKey('private_under')) {
+      context.handle(
+          _privateUnderMeta,
+          privateUnder.isAcceptableOrUnknown(
+              data['private_under']!, _privateUnderMeta));
     }
     if (data.containsKey('category_id')) {
       context.handle(
@@ -442,6 +455,8 @@ class $ChannelsTable extends Channels with TableInfo<$ChannelsTable, Channel> {
           .read(DriftSqlType.int, data['${effectivePrefix}op_cursor']),
       parentMessageId: attachedDatabase.typeMapping.read(
           DriftSqlType.string, data['${effectivePrefix}parent_message_id']),
+      privateUnder: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}private_under']),
       categoryId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
       slowModeSeconds: attachedDatabase.typeMapping
@@ -553,6 +568,11 @@ class Channel extends DataClass implements Insertable<Channel> {
   /// refresh may prune.
   final String? parentMessageId;
 
+  /// The channel this one is a private thread of, or null for any other. Such
+  /// a thread is listed and drawn like a channel, yet follows that one's
+  /// notification settings and concerns only those who are in it.
+  final String? privateUnder;
+
   /// The rail section this channel is filed under, or null for
   /// uncategorised. Decides placement only, mirroring the server's
   /// `channels.category_id` - see docs/decisions/0006-channel-categories.md.
@@ -613,6 +633,7 @@ class Channel extends DataClass implements Insertable<Channel> {
       required this.position,
       this.opCursor,
       this.parentMessageId,
+      this.privateUnder,
       this.categoryId,
       required this.slowModeSeconds,
       required this.joinMuted,
@@ -657,6 +678,9 @@ class Channel extends DataClass implements Insertable<Channel> {
     }
     if (!nullToAbsent || parentMessageId != null) {
       map['parent_message_id'] = Variable<String>(parentMessageId);
+    }
+    if (!nullToAbsent || privateUnder != null) {
+      map['private_under'] = Variable<String>(privateUnder);
     }
     if (!nullToAbsent || categoryId != null) {
       map['category_id'] = Variable<String>(categoryId);
@@ -724,6 +748,9 @@ class Channel extends DataClass implements Insertable<Channel> {
       parentMessageId: parentMessageId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentMessageId),
+      privateUnder: privateUnder == null && nullToAbsent
+          ? const Value.absent()
+          : Value(privateUnder),
       categoryId: categoryId == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryId),
@@ -779,6 +806,7 @@ class Channel extends DataClass implements Insertable<Channel> {
       position: serializer.fromJson<int>(json['position']),
       opCursor: serializer.fromJson<int?>(json['opCursor']),
       parentMessageId: serializer.fromJson<String?>(json['parentMessageId']),
+      privateUnder: serializer.fromJson<String?>(json['privateUnder']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       slowModeSeconds: serializer.fromJson<int>(json['slowModeSeconds']),
       joinMuted: serializer.fromJson<bool>(json['joinMuted']),
@@ -814,6 +842,7 @@ class Channel extends DataClass implements Insertable<Channel> {
       'position': serializer.toJson<int>(position),
       'opCursor': serializer.toJson<int?>(opCursor),
       'parentMessageId': serializer.toJson<String?>(parentMessageId),
+      'privateUnder': serializer.toJson<String?>(privateUnder),
       'categoryId': serializer.toJson<String?>(categoryId),
       'slowModeSeconds': serializer.toJson<int>(slowModeSeconds),
       'joinMuted': serializer.toJson<bool>(joinMuted),
@@ -846,6 +875,7 @@ class Channel extends DataClass implements Insertable<Channel> {
           int? position,
           Value<int?> opCursor = const Value.absent(),
           Value<String?> parentMessageId = const Value.absent(),
+          Value<String?> privateUnder = const Value.absent(),
           Value<String?> categoryId = const Value.absent(),
           int? slowModeSeconds,
           bool? joinMuted,
@@ -880,6 +910,8 @@ class Channel extends DataClass implements Insertable<Channel> {
         parentMessageId: parentMessageId.present
             ? parentMessageId.value
             : this.parentMessageId,
+        privateUnder:
+            privateUnder.present ? privateUnder.value : this.privateUnder,
         categoryId: categoryId.present ? categoryId.value : this.categoryId,
         slowModeSeconds: slowModeSeconds ?? this.slowModeSeconds,
         joinMuted: joinMuted ?? this.joinMuted,
@@ -928,6 +960,9 @@ class Channel extends DataClass implements Insertable<Channel> {
       parentMessageId: data.parentMessageId.present
           ? data.parentMessageId.value
           : this.parentMessageId,
+      privateUnder: data.privateUnder.present
+          ? data.privateUnder.value
+          : this.privateUnder,
       categoryId:
           data.categoryId.present ? data.categoryId.value : this.categoryId,
       slowModeSeconds: data.slowModeSeconds.present
@@ -977,6 +1012,7 @@ class Channel extends DataClass implements Insertable<Channel> {
           ..write('position: $position, ')
           ..write('opCursor: $opCursor, ')
           ..write('parentMessageId: $parentMessageId, ')
+          ..write('privateUnder: $privateUnder, ')
           ..write('categoryId: $categoryId, ')
           ..write('slowModeSeconds: $slowModeSeconds, ')
           ..write('joinMuted: $joinMuted, ')
@@ -1011,6 +1047,7 @@ class Channel extends DataClass implements Insertable<Channel> {
         position,
         opCursor,
         parentMessageId,
+        privateUnder,
         categoryId,
         slowModeSeconds,
         joinMuted,
@@ -1044,6 +1081,7 @@ class Channel extends DataClass implements Insertable<Channel> {
           other.position == this.position &&
           other.opCursor == this.opCursor &&
           other.parentMessageId == this.parentMessageId &&
+          other.privateUnder == this.privateUnder &&
           other.categoryId == this.categoryId &&
           other.slowModeSeconds == this.slowModeSeconds &&
           other.joinMuted == this.joinMuted &&
@@ -1075,6 +1113,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
   final Value<int> position;
   final Value<int?> opCursor;
   final Value<String?> parentMessageId;
+  final Value<String?> privateUnder;
   final Value<String?> categoryId;
   final Value<int> slowModeSeconds;
   final Value<bool> joinMuted;
@@ -1105,6 +1144,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     this.position = const Value.absent(),
     this.opCursor = const Value.absent(),
     this.parentMessageId = const Value.absent(),
+    this.privateUnder = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.slowModeSeconds = const Value.absent(),
     this.joinMuted = const Value.absent(),
@@ -1136,6 +1176,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     this.position = const Value.absent(),
     this.opCursor = const Value.absent(),
     this.parentMessageId = const Value.absent(),
+    this.privateUnder = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.slowModeSeconds = const Value.absent(),
     this.joinMuted = const Value.absent(),
@@ -1170,6 +1211,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     Expression<int>? position,
     Expression<int>? opCursor,
     Expression<String>? parentMessageId,
+    Expression<String>? privateUnder,
     Expression<String>? categoryId,
     Expression<int>? slowModeSeconds,
     Expression<bool>? joinMuted,
@@ -1201,6 +1243,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
       if (position != null) 'position': position,
       if (opCursor != null) 'op_cursor': opCursor,
       if (parentMessageId != null) 'parent_message_id': parentMessageId,
+      if (privateUnder != null) 'private_under': privateUnder,
       if (categoryId != null) 'category_id': categoryId,
       if (slowModeSeconds != null) 'slow_mode_seconds': slowModeSeconds,
       if (joinMuted != null) 'join_muted': joinMuted,
@@ -1235,6 +1278,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
       Value<int>? position,
       Value<int?>? opCursor,
       Value<String?>? parentMessageId,
+      Value<String?>? privateUnder,
       Value<String?>? categoryId,
       Value<int>? slowModeSeconds,
       Value<bool>? joinMuted,
@@ -1265,6 +1309,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
       position: position ?? this.position,
       opCursor: opCursor ?? this.opCursor,
       parentMessageId: parentMessageId ?? this.parentMessageId,
+      privateUnder: privateUnder ?? this.privateUnder,
       categoryId: categoryId ?? this.categoryId,
       slowModeSeconds: slowModeSeconds ?? this.slowModeSeconds,
       joinMuted: joinMuted ?? this.joinMuted,
@@ -1332,6 +1377,9 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
     if (parentMessageId.present) {
       map['parent_message_id'] = Variable<String>(parentMessageId.value);
     }
+    if (privateUnder.present) {
+      map['private_under'] = Variable<String>(privateUnder.value);
+    }
     if (categoryId.present) {
       map['category_id'] = Variable<String>(categoryId.value);
     }
@@ -1393,6 +1441,7 @@ class ChannelsCompanion extends UpdateCompanion<Channel> {
           ..write('position: $position, ')
           ..write('opCursor: $opCursor, ')
           ..write('parentMessageId: $parentMessageId, ')
+          ..write('privateUnder: $privateUnder, ')
           ..write('categoryId: $categoryId, ')
           ..write('slowModeSeconds: $slowModeSeconds, ')
           ..write('joinMuted: $joinMuted, ')
@@ -3979,6 +4028,7 @@ typedef $$ChannelsTableCreateCompanionBuilder = ChannelsCompanion Function({
   Value<int> position,
   Value<int?> opCursor,
   Value<String?> parentMessageId,
+  Value<String?> privateUnder,
   Value<String?> categoryId,
   Value<int> slowModeSeconds,
   Value<bool> joinMuted,
@@ -4010,6 +4060,7 @@ typedef $$ChannelsTableUpdateCompanionBuilder = ChannelsCompanion Function({
   Value<int> position,
   Value<int?> opCursor,
   Value<String?> parentMessageId,
+  Value<String?> privateUnder,
   Value<String?> categoryId,
   Value<int> slowModeSeconds,
   Value<bool> joinMuted,
@@ -4085,6 +4136,9 @@ class $$ChannelsTableFilterComposer
   ColumnFilters<String> get parentMessageId => $composableBuilder(
       column: $table.parentMessageId,
       builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get privateUnder => $composableBuilder(
+      column: $table.privateUnder, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get categoryId => $composableBuilder(
       column: $table.categoryId, builder: (column) => ColumnFilters(column));
@@ -4187,6 +4241,10 @@ class $$ChannelsTableOrderingComposer
       column: $table.parentMessageId,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get privateUnder => $composableBuilder(
+      column: $table.privateUnder,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get categoryId => $composableBuilder(
       column: $table.categoryId, builder: (column) => ColumnOrderings(column));
 
@@ -4286,6 +4344,9 @@ class $$ChannelsTableAnnotationComposer
   GeneratedColumn<String> get parentMessageId => $composableBuilder(
       column: $table.parentMessageId, builder: (column) => column);
 
+  GeneratedColumn<String> get privateUnder => $composableBuilder(
+      column: $table.privateUnder, builder: (column) => column);
+
   GeneratedColumn<String> get categoryId => $composableBuilder(
       column: $table.categoryId, builder: (column) => column);
 
@@ -4362,6 +4423,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             Value<int> position = const Value.absent(),
             Value<int?> opCursor = const Value.absent(),
             Value<String?> parentMessageId = const Value.absent(),
+            Value<String?> privateUnder = const Value.absent(),
             Value<String?> categoryId = const Value.absent(),
             Value<int> slowModeSeconds = const Value.absent(),
             Value<bool> joinMuted = const Value.absent(),
@@ -4393,6 +4455,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             position: position,
             opCursor: opCursor,
             parentMessageId: parentMessageId,
+            privateUnder: privateUnder,
             categoryId: categoryId,
             slowModeSeconds: slowModeSeconds,
             joinMuted: joinMuted,
@@ -4424,6 +4487,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             Value<int> position = const Value.absent(),
             Value<int?> opCursor = const Value.absent(),
             Value<String?> parentMessageId = const Value.absent(),
+            Value<String?> privateUnder = const Value.absent(),
             Value<String?> categoryId = const Value.absent(),
             Value<int> slowModeSeconds = const Value.absent(),
             Value<bool> joinMuted = const Value.absent(),
@@ -4455,6 +4519,7 @@ class $$ChannelsTableTableManager extends RootTableManager<
             position: position,
             opCursor: opCursor,
             parentMessageId: parentMessageId,
+            privateUnder: privateUnder,
             categoryId: categoryId,
             slowModeSeconds: slowModeSeconds,
             joinMuted: joinMuted,

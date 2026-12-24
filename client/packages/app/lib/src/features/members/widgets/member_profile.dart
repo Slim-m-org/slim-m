@@ -150,6 +150,17 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
     }
   }
 
+  Future<void> _liftVoiceSilence() async {
+    final ok = await guard(
+      whatFailed: 'let this member speak and hear again',
+      action: () =>
+          ref.read(memberActionsProvider).liftVoiceSilence(widget.profile.id),
+    );
+    if (ok && mounted) {
+      refreshRostersAfterModeration(ProviderScope.containerOf(context));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
@@ -201,6 +212,7 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
             run: run,
             onModerate: () => setState(() => _moderating = true),
             onLiftTimeout: _liftTimeout,
+            onLiftVoiceSilence: _liftVoiceSilence,
             localAudio: actions.contains(ParticipantAction.muteForMe)
                 ? MemberLocalAudioSection(
                     identity: profile.id,

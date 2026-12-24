@@ -8,7 +8,8 @@
 //!
 //! The emoji is a path segment rather than a body, so the two verbs are a plain
 //! PUT and DELETE on the same resource. A GET on it lists who left the
-//! reaction, per viewer; see `docs/decisions/0051-who-reacted.md`.
+//! reaction, per viewer; see `docs/decisions/0051-who-reacted.md`. A DELETE on the whole
+//! collection is a moderator's: it takes away what others left.
 
 use std::sync::Arc;
 
@@ -17,21 +18,23 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware::from_fn;
-use axum::routing::{get, put};
+use axum::routing::{delete, get, put};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
 use super::error::ApiError;
-use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, enforce};
+use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::participant::Participant;
 use super::post_commit::run_to_completion;
 use super::reaction_emoji::canonical;
+use super::space_owner::turn_for;
 use super::viewable_message::viewable_message;
-use crate::hub::{Event, MessageEvent, ReactionMoved};
-use crate::ids::MessageId;
+use crate::hub::{Event, MessageEvent, ReactionChange, ReactionMoved};
+use crate::ids::{MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{ReactError, ReactorCursor};
+use crate::store::{Message, ReactError, ReactorCursor};
 
 /// Nothing here carries a body; the emoji is in the path.
 const BODY_LIMIT: usize = 1024;
@@ -41,6 +44,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/messages/{message_id}/reactions/{emoji}",
             get(list_reactors).merge(put(add).delete(remove).layer(from_fn(run_to_completion))),
+        )
+        .route(
+            "/messages/{message_id}/reactions",
+            delete(clear).layer(from_fn(run_to_completion)),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -84,8 +91,9 @@ async fn add(
     if !super::reaction_emoji::is_reaction(&emoji) {
         return Err(ApiError::BadRequest("that is not a usable emoji"));
     }
-    super::reaction_emoji::require_known_shortcode(&state, &emoji).await?;
     let emoji = canonical(&emoji).into_owned();
+    let on = (emoji.as_str(), Some(message_id));
+    super::bot_emoji::require_usable(&state, ctx.user_id, on).await?;
 
     let added = match state
         .store
@@ -110,7 +118,12 @@ async fn add(
         user_id: ctx.user_id,
         added: true,
     });
-    publish(&state, (channel_id, message_id), moved).await?;
+    publish(
+        &state,
+        (channel_id, message_id),
+        moved.map(ReactionChange::One),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -138,8 +151,70 @@ async fn remove(
         user_id: ctx.user_id,
         added: false,
     });
-    publish(&state, (channel_id, message_id), moved).await?;
+    publish(
+        &state,
+        (channel_id, message_id),
+        moved.map(ReactionChange::One),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ClearParams {
+    emoji: Option<String>,
+    user_id: Option<String>,
+}
+
+/// Takes other people's reactions off a message: every one, every one of an emoji, or one
+/// person's. Idempotent like the rest; who asks for what is not there gets the same answer.
+async fn clear(
+    Participant(ctx): Participant<WRITE>,
+    Path(message_id): Path<String>,
+    Query(params): Query<ClearParams>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    let message_id = MessageId(parse_uuid(&message_id)?);
+    let user_id = params.user_id.as_deref().map(parse_uuid).transpose()?;
+    let user_id = user_id.map(UserId);
+    may_clear(&state, ctx.user_id, message_id).await?;
+    let emoji = params.emoji.map(|emoji| canonical(&emoji).into_owned());
+    let (judge, turn) = turn_for(&state, &ctx).await?;
+    let message = may_clear(&judge, ctx.user_id, message_id).await?;
+    let gone = judge
+        .store
+        .clear_reactions(turn, message_id, emoji.as_deref(), user_id)
+        .await?;
+    let gone = gone.into_iter().map(|(emoji, user_id)| ReactionMoved {
+        emoji,
+        user_id,
+        added: false,
+    });
+    let mut gone: Vec<ReactionMoved> = gone.collect();
+    if gone.is_empty() {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let at = (message.channel_id, message_id);
+    if user_id.is_none() {
+        publish(&state, at, Some(ReactionChange::Cleared { emoji, gone })).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    for one in gone.drain(..) {
+        publish(&state, at, Some(ReactionChange::One(one))).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn may_clear(
+    state: &AppState,
+    caller: UserId,
+    message_id: MessageId,
+) -> Result<Message, ApiError> {
+    let (message, permissions) = viewable_message(state, caller, message_id).await?;
+    match permissions.contains(Permissions::MANAGE_MESSAGES) {
+        true => Ok(message),
+        false => Err(ApiError::Forbidden),
+    }
 }
 
 /// Folds every stored reaction key into [`canonical`]'s form, run once at startup so rows
@@ -171,17 +246,23 @@ pub async fn rekey_stored_reactions(store: &crate::store::Store) -> anyhow::Resu
 pub(in crate::http) async fn publish(
     state: &AppState,
     (channel_id, message_id): (crate::ids::ChannelId, MessageId),
-    moved: Option<ReactionMoved>,
+    moved: Option<ReactionChange>,
 ) -> Result<(), ApiError> {
     // Before the read, so a later version never describes an older snapshot.
     let version = crate::store::next_tally_version();
     let reactors = state.store.reaction_reactors(message_id).await?;
+    let imported = state.store.imported_reactions(&[message_id]).await?;
+    let imported = imported
+        .into_iter()
+        .next()
+        .map_or_else(Vec::new, |(_, i)| i);
     state
         .hub
         .publish(Event::Message(MessageEvent::ReactionsChanged {
             channel_id,
             message_id,
             reactors: Arc::new(reactors),
+            imported: Arc::new(imported),
             moved: moved.map(Arc::new),
             version,
         }));

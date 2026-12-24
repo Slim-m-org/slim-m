@@ -13,6 +13,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/widgets/user_avatar.dart';
+import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../widgets/canvas_participant_menu.dart';
 import '../widgets/canvas_roster_avatar.dart';
@@ -139,7 +140,7 @@ class CanvasPeopleRows extends ConsumerWidget {
 }
 
 /// One person: avatar with the marks a list owes them, state in words, a follow toggle, and the call menu where there is one.
-class CanvasPersonRow extends StatelessWidget {
+class CanvasPersonRow extends ConsumerWidget {
   const CanvasPersonRow({
     super.key,
     required this.person,
@@ -152,31 +153,24 @@ class CanvasPersonRow extends StatelessWidget {
   final bool rootOverlay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final participant = person.participant;
-    if (participant == null) return _row(context, null);
+    if (participant == null) return _row(context, null, isBot: false);
+    final isBot = watchIsBot(ref, participant);
     return CanvasParticipantMenu(
       participant: participant,
       rootOverlay: rootOverlay,
-      builder: _row,
+      builder: (context, open) => _row(context, open, isBot: isBot),
     );
   }
 
-  Widget _row(BuildContext context, VoidCallback? open) {
+  Widget _row(BuildContext context, VoidCallback? open, {required bool isBot}) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final participant = person.participant;
     final session = this.session;
     final followed = session?.followed == person.id;
-    // Said in words as well as icons, so a screen reader hears who is muted or talking.
-    final state = [
-      if (person.isSelf) 'You',
-      if (participant?.isSpeaking ?? false) 'Speaking',
-      if (participant?.isDeafened ?? false)
-        'Deafened'
-      else if (participant?.isMuted ?? false)
-        'Muted',
-      if (followed) 'Following',
-    ];
+    final state = _state(followed: followed, isBot: isBot);
+    final spoken = [if (isBot) 'bot', ...state.map((s) => s.toLowerCase())];
     // A person in the call keeps the toggle; one who is only on the board needs a cursor to follow.
     final canFollow =
         session != null &&
@@ -185,7 +179,7 @@ class CanvasPersonRow extends StatelessWidget {
     return AppListRow(
       label: person.name,
       subtitle: state.isEmpty ? null : state.join(', '),
-      stateDescription: state.isEmpty ? null : state.join(', ').toLowerCase(),
+      stateDescription: spoken.isEmpty ? null : spoken.join(', '),
       leading: FollowRing(
         color: followed ? session?.followedColor ?? tokens.accentFill : null,
         child: participant == null
@@ -196,13 +190,7 @@ class CanvasPersonRow extends StatelessWidget {
               )
             : CanvasRosterAvatar(participant: participant),
       ),
-      trailing: open == null
-          ? null
-          : Icon(
-              AppIcons.moreVertical,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
-            ),
+      trailing: _trailing(tokens, isBot: isBot, hasMenu: open != null),
       trailingExtra: canFollow
           ? CanvasFollowButton(
               name: person.name,
@@ -211,6 +199,47 @@ class CanvasPersonRow extends StatelessWidget {
             )
           : null,
       onTap: open ?? (canFollow ? () => session.toggleFollow(person.id) : null),
+    );
+  }
+
+  /// Said in words as well as icons, so a screen reader hears who is muted or talking.
+  List<String> _state({required bool followed, required bool isBot}) {
+    final participant = person.participant;
+    return [
+      if (person.isSelf) 'You',
+      if (participant != null) ...[
+        if (participant.isSpeaking) 'Speaking',
+        if (participant.isDeafened)
+          'Deafened'
+        else if (participant.isMuted)
+          'Muted',
+        if (botHears(participant, isBot: isBot)) kBotHearsLabel,
+      ],
+      if (followed) 'Following',
+    ];
+  }
+
+  Widget? _trailing(
+    AppTokens tokens, {
+    required bool isBot,
+    required bool hasMenu,
+  }) {
+    if (!isBot && !hasMenu) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s8,
+      children: [
+        if (isBot)
+          const ExcludeSemantics(
+            child: AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
+          ),
+        if (hasMenu)
+          Icon(
+            AppIcons.moreVertical,
+            size: AppSizes.icon16,
+            color: tokens.textSecondary,
+          ),
+      ],
     );
   }
 }

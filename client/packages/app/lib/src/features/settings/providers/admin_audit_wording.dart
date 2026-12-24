@@ -117,6 +117,11 @@ class _Describer {
     return name == null ? 'an emoji' : ':$name:';
   }
 
+  String _emojiRename() {
+    final name = change.detail['name'];
+    return name is String ? 'renamed an emoji to :$name:' : 'renamed an emoji';
+  }
+
   String _user() {
     final id = _target;
     return (id == null ? null : names.users[id]) ?? 'a member';
@@ -145,6 +150,13 @@ class _Describer {
     return prefix is String
         ? 'changed the prefix of ${_user()} to $prefix'
         : 'changed the prefix of ${_user()}';
+  }
+
+  String _privateThread() {
+    final name = _name(names.channels);
+    return name == null
+        ? 'started a private thread'
+        : 'started the private thread $name';
   }
 
   bool get _onlyName {
@@ -224,10 +236,13 @@ class _Describer {
     'role.module_revoke' => 'revoked a module permission from ${_role()}',
     'role.preview' => 'viewed the server as ${_role()}',
     'bot.prefix' => _botPrefix(),
+    'bot.announce' => 'announced the Space to ${_user()} again',
     'bot.avatar' => 'changed the picture of ${_user()}',
     'bot.avatar_remove' => 'removed the picture of ${_user()}',
     'bot.banner' => 'changed the banner of ${_user()}',
     'bot.banner_remove' => 'removed the banner of ${_user()}',
+    'webhook.avatar' => 'changed the picture of a webhook',
+    'webhook.avatar_remove' => 'removed the picture of a webhook',
     'channel.create' => 'created ${_channel()}',
     'channel.reorder' => 'reordered channels',
     'channel.update' => _update(_channel()),
@@ -241,6 +256,9 @@ class _Describer {
     'channel.overwrites_sync' => _synced(
       'synced permissions on ${_channel()} with its category',
     ),
+    'channel.private_thread' => _privateThread(),
+    'channel.thread_lock' => 'locked or unlocked ${_channel()}',
+    'channel.thread_edit' => _update(_channel()),
     'channel.overwrite_set' => _oneOverride(
       'set a permission override for',
       'set a permission override',
@@ -266,6 +284,7 @@ class _Describer {
       _target == null ? 'revoked an invite' : 'revoked invite $_target',
     'emoji.create' => 'added ${_emoji()}',
     'emoji.bulk_create' => 'added several emoji',
+    'emoji.rename' => _emojiRename(),
     'emoji.delete' => 'deleted ${_emoji()}',
     'soundboard.create' => 'added a soundboard clip',
     'soundboard.rename' => _soundClipUpdate(),
@@ -282,6 +301,17 @@ class _Describer {
     'module.settings' => 'changed the settings of ${_module()}',
     'module.hook' => 'changed the checks of ${_module()}',
     'module.auto_disable' => 'turned off ${_module()} after repeated failures',
+    'discord_import.begin' => 'connected a Discord server to copy',
+    'discord_import.code' => 'made a new code for the Discord server\'s owner',
+    'discord_import.token' => 'gave the Discord copy a new token',
+    'discord_import.start' => 'started copying the Discord server',
+    'discord_import.pause' => 'paused copying the Discord server',
+    'discord_import.cancel' => 'stopped copying the Discord server',
+    'discord_import.names' => 'changed how people from Discord are shown',
+    'discord_import.remove' => 'removed what was copied from Discord',
+    'discord_import.gone' =>
+      'decided about a copied channel that is gone on Discord',
+    'discord_import.erase' => 'removed a person copied from Discord',
     'module_source.add' => 'added a module source',
     'module_source.remove' => 'removed a module source',
     'module.incompatible_disable' =>

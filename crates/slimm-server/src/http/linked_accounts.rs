@@ -231,7 +231,7 @@ async fn start(
     Authed(ctx): Authed,
     discord: Option<Extension<DiscordLinks>>,
 ) -> Result<Json<StartDto>, ApiError> {
-    enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    enforce(&state, &parts, Some(&ctx), Class::AccountLink)?;
     let Some(Extension(discord)) = discord else {
         return Err(ApiError::NotConfigured(
             "Discord linking is not set up on this server",

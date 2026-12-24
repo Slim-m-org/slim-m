@@ -15,12 +15,15 @@
 use crate::store::Turn;
 use sqlx::SqliteConnection;
 
+use super::bot_emoji::drop_emoji_of_bot;
+use super::discord::rights::{DiscordRights, keep_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::roles::administrator_count;
 use super::sessions::revoke_session_rows;
 use super::{Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
+mod clearing;
 mod credentials;
 pub(super) mod held;
 
@@ -34,6 +37,8 @@ pub struct SpaceRemoval {
     /// Null once the removing moderator's own account is deleted.
     pub removed_by: Option<UserId>,
     pub removed_at: i64,
+    /// A kick: their next sign-in ends it. See [`Removal::may_return`].
+    pub may_return: bool,
     /// The invite this member registered through, or `None` if they had
     /// none - a ban-evasion signal for whoever is reviewing this list; see
     /// MOD9. `/members/removed` already requires BAN_MEMBERS, so this is
@@ -41,10 +46,22 @@ pub struct SpaceRemoval {
     pub invite_code: Option<String>,
 }
 
+/// How somebody is put out.
+#[derive(Debug, Clone, Copy)]
+pub struct Removal<'a> {
+    pub by: UserId,
+    pub reason: Option<&'a str>,
+    /// A kick rather than a standing removal: they lose their sessions and
+    /// their roles, and the next time they sign in they are a member again,
+    /// unless new members are being kept out. A bot has no sign-in, so a
+    /// kicked bot stays out until somebody lets it back in.
+    pub may_return: bool,
+}
+
 /// Why a removal was refused.
 #[derive(Debug)]
 pub enum RemoveMemberError {
-    /// The account does not exist, or has already been deleted.
+    /// The account does not exist or was deleted, or it was to be kicked and is already out.
     UserNotFound,
     /// Removing them would leave a deployment nobody can administer.
     LastAdministrator,
@@ -90,8 +107,13 @@ impl Store {
         removed_by: UserId,
         reason: Option<&str>,
     ) -> Result<Vec<SessionId>, RemoveMemberError> {
+        let removal = Removal {
+            by: removed_by,
+            reason,
+            may_return: false,
+        };
         Ok(self
-            .apply_removal(user_id, removed_by, reason)
+            .apply_removal(user_id, removal)
             .await?
             .unwrap_or_default())
     }
@@ -102,12 +124,10 @@ impl Store {
     pub async fn apply_removal(
         &self,
         user_id: UserId,
-        removed_by: UserId,
-        reason: Option<&str>,
+        removal: Removal<'_>,
     ) -> Result<Option<Vec<SessionId>>, RemoveMemberError> {
         let turn = self.turn().await?;
-        self.apply_removal_in(turn, user_id, removed_by, reason)
-            .await
+        self.apply_removal_in(turn, user_id, removal).await
     }
 
     /// [`Self::apply_removal`] in a turn the caller judged under.
@@ -115,11 +135,10 @@ impl Store {
         &self,
         Turn { mut tx, .. }: Turn,
         user_id: UserId,
-        removed_by: UserId,
-        reason: Option<&str>,
+        removal: Removal<'_>,
     ) -> Result<Option<Vec<SessionId>>, RemoveMemberError> {
         let now = now_ms();
-        let revoked = remove_one(&mut tx, user_id, removed_by, reason, now).await?;
+        let revoked = remove_one(&mut tx, user_id, removal, now).await?;
         tx.commit().await?;
         Ok(revoked)
     }
@@ -146,25 +165,36 @@ impl Store {
         user_id: UserId,
         restored_by: UserId,
     ) -> anyhow::Result<bool> {
-        let turn = self.turn().await?;
-        self.restore_to_space_in(turn, user_id, restored_by).await
+        Ok(self.lift_removal(user_id, restored_by).await?.is_some())
     }
 
-    /// [`Self::restore_to_space`] in a turn the caller judged under.
-    pub async fn restore_to_space_in(
+    /// [`Self::restore_to_space`], answering whether what it lifted was a kick.
+    pub async fn lift_removal(
+        &self,
+        user_id: UserId,
+        restored_by: UserId,
+    ) -> anyhow::Result<Option<bool>> {
+        let turn = self.turn().await?;
+        self.lift_removal_in(turn, user_id, restored_by).await
+    }
+
+    /// [`Self::lift_removal`] in a turn the caller judged under.
+    pub async fn lift_removal_in(
         &self,
         Turn { mut tx, .. }: Turn,
         user_id: UserId,
         restored_by: UserId,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<Option<bool>> {
+        // Read in its turn, so that it is never older than the removal it lifts.
         let now = now_ms();
 
-        let restored = sqlx::query!("DELETE FROM space_removals WHERE user_id = ?", user_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected()
-            > 0;
-        if restored {
+        let lifted = sqlx::query_scalar!(
+            r#"DELETE FROM space_removals WHERE user_id = ? RETURNING may_return AS "kick!: bool""#,
+            user_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if lifted.is_some() {
             unrevoke_live_bot_session(&mut tx, user_id).await?;
             record_moderation_audit(
                 &mut tx,
@@ -181,7 +211,7 @@ impl Store {
         }
 
         tx.commit().await?;
-        Ok(restored)
+        Ok(lifted)
     }
 
     /// Whether `user_id` is removed from the Space.
@@ -195,7 +225,8 @@ impl Store {
     pub async fn list_removals(&self) -> anyhow::Result<Vec<SpaceRemoval>> {
         let rows = sqlx::query!(
             r#"SELECT r.user_id AS "user_id!: UserId", u.username, u.display_name,
-                      r.reason, r.removed_by AS "removed_by?: UserId", r.removed_at
+                      r.reason, r.removed_by AS "removed_by?: UserId", r.removed_at,
+                      r.may_return AS "may_return!: bool"
                FROM space_removals r
                JOIN users u ON u.id = r.user_id
                WHERE u.deleted_at IS NULL
@@ -215,9 +246,26 @@ impl Store {
                 reason: r.reason,
                 removed_by: r.removed_by,
                 removed_at: r.removed_at,
+                may_return: r.may_return,
             })
             .collect())
     }
+}
+
+/// Ends a kick for somebody who is signing in; whether there was one. While
+/// new members are being kept out, those who were kicked stay out as well.
+pub(super) async fn end_kick(
+    conn: &mut SqliteConnection,
+    user_id: UserId,
+) -> Result<bool, sqlx::Error> {
+    let ended = sqlx::query!(
+        "DELETE FROM space_removals WHERE user_id = ? AND may_return = 1
+         AND NOT EXISTS (SELECT 1 FROM space_settings WHERE id = 1 AND joins_paused = 1)",
+        user_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(ended.rows_affected() > 0)
 }
 
 /// The removal check, on a connection, so the login path can run it inside
@@ -273,6 +321,24 @@ pub(super) async fn must_be_here(
     }
 }
 
+/// [`must_be_here`] for what a bot also loses by being turned off or by leaving.
+pub(super) async fn bot_must_be_here(
+    conn: &mut SqliteConnection,
+    bot: UserId,
+) -> anyhow::Result<()> {
+    must_be_here(&mut *conn, bot).await?;
+    let is_on: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM bot_tokens WHERE bot_user_id = ? AND revoked_at IS NULL)",
+    )
+    .bind(bot)
+    .fetch_one(conn)
+    .await?;
+    match is_on {
+        true => Ok(()),
+        false => Err(PutOut.into()),
+    }
+}
+
 /// Un-revokes the session behind `user_id`'s live bot token, if it is a bot
 /// and has one.
 ///
@@ -313,8 +379,7 @@ async fn unrevoke_live_bot_session(
 pub(super) async fn remove_one(
     tx: &mut SqliteConnection,
     user_id: UserId,
-    removed_by: UserId,
-    reason: Option<&str>,
+    removal: Removal<'_>,
     now: i64,
 ) -> Result<Option<Vec<SessionId>>, RemoveMemberError> {
     let exists = sqlx::query_scalar!(
@@ -328,31 +393,42 @@ pub(super) async fn remove_one(
     }
 
     let standing = sqlx::query!(
-        "SELECT reason, removed_by AS \"removed_by: UserId\" FROM space_removals WHERE user_id = ?",
+        r#"SELECT reason, removed_by AS "removed_by: UserId", may_return AS "may_return!: bool"
+           FROM space_removals WHERE user_id = ?"#,
         user_id
     )
     .fetch_optional(&mut *tx)
     .await?;
-    if standing
-        .is_some_and(|row| row.reason.as_deref() == reason && row.removed_by == Some(removed_by))
-    {
-        return Ok(None);
+    if let Some(row) = standing {
+        let same = row.reason.as_deref() == removal.reason && row.removed_by == Some(removal.by);
+        if same && row.may_return == removal.may_return {
+            return Ok(None);
+        }
+        if removal.may_return {
+            // Nobody who is already out is kicked, least of all out of a standing removal.
+            return Err(RemoveMemberError::UserNotFound);
+        }
     }
 
     sqlx::query!(
-        "INSERT INTO space_removals (user_id, reason, removed_by, removed_at)
-         VALUES (?, ?, ?, ?)
+        "INSERT INTO space_removals (user_id, reason, removed_by, removed_at, may_return)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
              reason = excluded.reason,
              removed_by = excluded.removed_by,
-             removed_at = excluded.removed_at",
+             removed_at = excluded.removed_at,
+             may_return = excluded.may_return",
         user_id,
-        reason,
-        removed_by,
-        now
+        removal.reason,
+        removal.by,
+        now,
+        removal.may_return
     )
     .execute(&mut *tx)
     .await?;
+    // A bot that is let in again is asked for these again.
+    keep_discord_rights(tx, user_id, DiscordRights::default()).await?;
+    drop_emoji_of_bot(tx, user_id).await?;
 
     if administrator_count(tx).await? == 0 {
         return Err(RemoveMemberError::LastAdministrator);
@@ -372,6 +448,13 @@ pub(super) async fn remove_one(
         revoke_session_rows(tx, *session_id, now).await?;
     }
 
+    drop_private_threads(tx, user_id).await?;
+    if removal.may_return {
+        drop_roles(tx, user_id).await?;
+        record_removal(tx, user_id, removal, now).await?;
+        return Ok(Some(revoked));
+    }
+
     // Their unspent invites go too, or a removal hands out the way back in.
     sqlx::query!(
         "UPDATE invites SET revoked_at = ? WHERE created_by = ? AND revoked_at IS NULL",
@@ -382,23 +465,55 @@ pub(super) async fn remove_one(
     .await?;
     let whose = credentials::Holder {
         user_id,
-        removed_by,
+        removed_by: removal.by,
         now,
     };
     revoked.extend(credentials::revoke_shown_to(tx, whose).await?);
-
-    record_moderation_audit(
-        tx,
-        ModerationAudit {
-            actor_id: removed_by,
-            subject_id: user_id,
-            action: ModerationAction::Remove,
-            reason,
-            until: None,
-            created_at: now,
-        },
-    )
-    .await?;
-
+    record_removal(tx, user_id, removal, now).await?;
     Ok(Some(revoked))
+}
+
+/// Takes the roles somebody was given, not those a bot holds by being that bot.
+async fn drop_roles(tx: &mut SqliteConnection, user_id: UserId) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM member_roles WHERE user_id = ? AND role_id NOT IN
+           (SELECT id FROM roles WHERE managed_bot_id IS NOT NULL OR is_bots_role = 1)",
+        user_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Being in one is a right somebody was given, like a role, so coming back does not restore it.
+async fn drop_private_threads(tx: &mut SqliteConnection, user: UserId) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM thread_members WHERE user_id = ? AND channel_id IN
+           (SELECT id FROM channels WHERE private_under IS NOT NULL)",
+    )
+    .bind(user)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+async fn record_removal(
+    tx: &mut SqliteConnection,
+    user_id: UserId,
+    removal: Removal<'_>,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    let action = match removal.may_return {
+        true => ModerationAction::Kick,
+        false => ModerationAction::Remove,
+    };
+    let entry = ModerationAudit {
+        actor_id: removal.by,
+        subject_id: user_id,
+        action,
+        reason: removal.reason,
+        until: None,
+        created_at: now,
+    };
+    record_moderation_audit(tx, entry).await
 }

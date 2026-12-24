@@ -133,7 +133,7 @@ const BY_CHANNEL_WINDOW: [&str; 1] = ["messages_channel_created (channel_id=? AN
 async fn the_deleted_channel_pass_reads_messages_by_channel() {
     let (pool, _guard) = new_pool("retention-gone-plan").await;
     let source = read_source(CONTENT_SOURCE);
-    let sql = extract_containing(&source, "WHERE c.deleted_at IS NOT NULL");
+    let sql = extract_containing(&source, "WHERE (c.deleted_at IS NOT NULL");
     let plan = plan_of(&pool, &sql, &[200]).await;
     assert_reads_messages_through(&plan, "the deleted-channel pass", &BY_CHANNEL);
 }

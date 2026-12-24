@@ -14,8 +14,8 @@ use super::super::Store;
 use crate::ids::{ChannelId, MessageId, UserId};
 
 impl Store {
-    /// Ids of `author_id`'s live messages in `channel_id` created at or after
-    /// `since_ms`, at most `limit` of them.
+    /// Ids of `author_id`'s live messages in `channel_id` created from `since_ms` to
+    /// `until_ms`, both included, at most `limit` of them.
     ///
     /// `limit` is deliberately the caller's cap plus one: asking for one more
     /// row than the caller intends to allow is how it tells "matched exactly
@@ -35,22 +35,43 @@ impl Store {
         &self,
         channel_id: ChannelId,
         author_id: UserId,
-        since_ms: i64,
+        (since_ms, until_ms): (i64, i64),
         limit: i64,
     ) -> anyhow::Result<Vec<MessageId>> {
         let ids = sqlx::query_scalar!(
             r#"SELECT id AS "id!: MessageId" FROM messages
                  INDEXED BY messages_author_channel_window
-               WHERE channel_id = ? AND author_id = ? AND created_at >= ?
+               WHERE channel_id = ? AND author_id = ? AND created_at BETWEEN ? AND ?
                  AND deleted_at IS NULL
                LIMIT ?"#,
             channel_id,
             author_id,
             since_ms,
+            until_ms,
             limit,
         )
         .fetch_all(&self.pool)
         .await?;
         Ok(ids)
+    }
+
+    /// The channels `author_id` has live messages in since then, private conversations left out.
+    pub async fn channels_written_in(
+        &self,
+        author_id: UserId,
+        since_ms: i64,
+    ) -> anyhow::Result<Vec<ChannelId>> {
+        let channels = sqlx::query_scalar!(
+            r#"SELECT c.id AS "id!: ChannelId" FROM channels c
+               WHERE c.kind != 'dm' AND EXISTS (
+                 SELECT 1 FROM messages m INDEXED BY messages_author_channel_window
+                 WHERE m.channel_id = c.id AND m.author_id = ? AND m.created_at >= ?
+                   AND m.deleted_at IS NULL)"#,
+            author_id,
+            since_ms
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(channels)
     }
 }

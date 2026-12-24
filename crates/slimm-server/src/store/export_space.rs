@@ -29,7 +29,8 @@ const CATEGORIES: &str = "SELECT c.id AS id, c.name AS name, c.position AS posit
 // Temporary voice rooms and direct messages are not part of the community.
 const CHANNELS: &str = concat!(
     "SELECT c.id, c.name, c.kind, c.topic, c.position, c.created_at,
-        c.parent_message_id AS thread_of_message_id, c.category_id, c.slow_mode_seconds,
+        c.parent_message_id AS thread_of_message_id,
+        c.private_under AS private_thread_of_channel_id, c.category_id, c.slow_mode_seconds,
         c.default_notification,
         (SELECT json_group_array(json_object('target_type', o.target_type,
                 'target_id', lower(hex(o.target_id)), 'allow', o.allow, 'deny', o.deny))
@@ -43,7 +44,10 @@ const CHANNELS: &str = concat!(
 );
 
 const MEMBERS: &str = "SELECT u.id, u.username, u.display_name, u.is_bot AS is_bot,
-        u.is_webhook AS is_webhook, u.created_at,
+        u.is_webhook AS is_webhook,
+        EXISTS (SELECT 1 FROM imported_people p WHERE p.user_id = u.id) AND u.is_webhook = 1
+          AS is_imported,
+        u.created_at,
         (SELECT nickname FROM member_nicknames WHERE user_id = u.id) AS nickname,
         (SELECT json_group_array(lower(hex(mr.role_id))) FROM member_roles mr
           WHERE mr.user_id = u.id) AS role_ids_json
@@ -59,8 +63,11 @@ const MESSAGES: &str = "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypt
            FROM message_attachments ma JOIN attachments a ON a.sha256 = ma.sha256
           WHERE ma.message_id = m.id) AS attachments_json,
         (SELECT json_group_array(json_object('emoji', emoji, 'count', n))
-           FROM (SELECT emoji, COUNT(*) AS n FROM reactions
-                  WHERE message_id = m.id GROUP BY emoji)) AS reactions_json,
+           FROM (SELECT emoji, SUM(n) AS n
+                   FROM (SELECT emoji, 1 AS n FROM reactions WHERE message_id = m.id
+                         UNION ALL
+                         SELECT emoji, count FROM imported_reactions WHERE message_id = m.id)
+                  GROUP BY emoji)) AS reactions_json,
         CASE WHEN f.message_id IS NULL THEN NULL ELSE json_object(
             'origin_message_id', lower(hex(f.origin_message_id)),
             'origin_channel_id', lower(hex(f.origin_channel_id)),
@@ -91,7 +98,8 @@ const PINS: &str = concat!(
     " AND ?1 IS NOT NULL ORDER BY p.channel_id, p.pinned_at"
 );
 
-const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at
+const EMOJI: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, uploader_id, created_at,
+        bot_id, bot_name
      FROM custom_emoji WHERE ?1 IS NOT NULL ORDER BY id";
 
 const SOUNDBOARD: &str = "SELECT id, name, lower(hex(sha256)) AS sha256, duration_ms, emoji,

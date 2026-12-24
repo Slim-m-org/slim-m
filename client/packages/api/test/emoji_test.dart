@@ -47,6 +47,19 @@ void main() {
       expect(emoji.uploaderId, isNull);
     });
 
+    test('one that a bot brought names the bot and what it calls it', () {
+      final emoji = CustomEmoji.fromJson({
+        ..._emojiJson(),
+        'bot': {'id': 'bot-1', 'name': 'Coin'},
+      });
+      expect((emoji.bot?.id, emoji.bot?.name), ('bot-1', 'Coin'));
+      expect(CustomEmoji.fromJson(_emojiJson()).bot, isNull);
+      expect(
+        CustomEmoji.fromJson({..._emojiJson(), 'bot': 'odd'}).bot,
+        isNull,
+      );
+    });
+
     test('the shortcode is the name wrapped in colons, with no spaces', () {
       final emoji = CustomEmoji.fromJson(_emojiJson(name: 'big_smile'));
       expect(emoji.shortcode, ':big_smile:');
@@ -168,6 +181,26 @@ void main() {
         throwsA(isA<ForbiddenException>()),
       );
     });
+  });
+
+  test('renameCustomEmoji sends the new name and reads the emoji back',
+      () async {
+    http.Request? sent;
+    final api = SlimmApi(
+      baseUrl: _base,
+      session: SessionStore(tokens: _tokens()),
+      httpClient: MockClient((request) async {
+        sent = request;
+        return http.Response(
+          '{"id":"emoji-1","name":"wave","uploader_id":null,"created_at":1}',
+          200,
+        );
+      }),
+    );
+    final renamed = await api.renameCustomEmoji('emoji-1', 'Wave');
+    expect((sent!.method, sent!.url.path), ('PATCH', '/emoji/emoji-1'));
+    expect(sent!.body, '{"name":"Wave"}');
+    expect(renamed.name, 'wave');
   });
 
   group('deleteCustomEmoji', () {

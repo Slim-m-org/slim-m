@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"channel_id!: ChannelId\",\n                      COALESCE(cr.retention_days, ?1) AS \"days!: i64\"\n               FROM channels c\n               LEFT JOIN messages pm ON pm.id = c.parent_message_id\n               LEFT JOIN channel_retention cr\n                      ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)\n               WHERE COALESCE(cr.retention_days, ?1) > 0",
+  "describe": {
+    "columns": [
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "days!: i64",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "92a743fce13f27bbf136766b9487d137f252938d0b53781cbdc55c3f0709fbea"
+}

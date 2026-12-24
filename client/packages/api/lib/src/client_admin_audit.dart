@@ -14,6 +14,7 @@ class AdminChangeFilter {
     this.group,
     this.target,
     this.q,
+    this.textActions = const [],
     this.afterTime,
     this.beforeTime,
   });
@@ -23,6 +24,9 @@ class AdminChangeFilter {
   final String? group;
   final String? target;
   final String? q;
+
+  /// The actions [q] finds as well, because their sentence holds it.
+  final List<String> textActions;
   final int? afterTime;
   final int? beforeTime;
 }
@@ -61,6 +65,8 @@ Map<String, String> _auditQuery(
       if (filter.group != null) 'group': filter.group!,
       if (filter.target != null) 'target': filter.target!,
       if (filter.q?.isNotEmpty ?? false) 'q': filter.q!,
+      if ((filter.q?.isNotEmpty ?? false) && filter.textActions.isNotEmpty)
+        'text_actions': filter.textActions.join(','),
       if (filter.afterTime != null) 'after_time': '${filter.afterTime}',
       if (filter.beforeTime != null) 'before_time': '${filter.beforeTime}',
     };

@@ -2,7 +2,8 @@
 //! The bot writes for a caller with nothing to judge first; each takes a turn of its own.
 
 use super::Store;
-use super::bots::{Bot, CreateBotError, NewBot, UpdateBotPermissionsError};
+use super::bots::{CreateBotError, NewBot};
+use super::discord::rights::DiscordRights;
 use crate::ids::{SessionId, UserId};
 use crate::permissions::Permissions;
 
@@ -13,6 +14,7 @@ impl Store {
         username: &str,
         display_name: &str,
         permissions: Permissions,
+        discord_rights: DiscordRights,
         created_by: UserId,
         prefix: Option<&str>,
     ) -> Result<NewBot, CreateBotError> {
@@ -21,7 +23,7 @@ impl Store {
             turn,
             username,
             display_name,
-            permissions,
+            (permissions, discord_rights),
             created_by,
             prefix,
         )
@@ -42,23 +44,5 @@ impl Store {
     ) -> anyhow::Result<Option<Vec<SessionId>>> {
         let turn = self.turn().await?;
         self.revoke_bot_in(turn, bot_user_id, revoked_by).await
-    }
-
-    /// Changes what a bot's managed role grants; `permissions` is already validated by
-    /// `http::bots`. Non-zero bits create the role if the bot has none, and zero deletes it
-    /// (the bot keeps the shared Bots role). A revoked bot still counts (ADR 0028);
-    /// `NoSuchBot` means no bot record exists.
-    pub async fn update_bot_permissions(
-        &self,
-        bot_user_id: UserId,
-        actor_id: UserId,
-        permissions: Permissions,
-    ) -> Result<Bot, UpdateBotPermissionsError> {
-        let turn = self
-            .turn()
-            .await
-            .map_err(UpdateBotPermissionsError::Internal)?;
-        self.update_bot_permissions_in(turn, bot_user_id, actor_id, permissions)
-            .await
     }
 }

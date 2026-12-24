@@ -1,0 +1,105 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!: EmojiId\", e.name AS \"name!\",\n                      e.sha256 AS \"sha256!\", e.uploader_id AS \"uploader_id?: UserId\",\n                      e.created_at AS \"created_at!\",\n                      a.content_type = 'image/gif' AS \"animated!: bool\",\n                      e.bot_id AS \"bot_id?: UserId\", e.bot_name\n               FROM custom_emoji e JOIN attachments a ON a.sha256 = e.sha256\n               ORDER BY e.created_at ASC, e.rowid ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: EmojiId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "sha256!",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "name": "uploader_id?: UserId",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "uploader_id"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "animated!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bot_id?: UserId",
+        "ordinal": 6,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "name": "bot_name",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "custom_emoji",
+            "name": "bot_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "101f9f8c5ddead15a1d68e43f97c77da9e995a0091c17a043396488d55623c9f"
+}

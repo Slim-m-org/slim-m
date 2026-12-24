@@ -105,6 +105,9 @@ pub(super) struct Version {
     /// Whether the server has canvas channels: the `canvas` kind, `canvas_enabled` and `voice_enabled` on a channel,
     /// `discard_canvas` on its update, and a `canvas_off` refusal on a closed board. A client reads its absence as an older server.
     canvas_channels: bool,
+    /// The most options a poll may have. A client that finds it may also offer several votes;
+    /// without it a poll has four options at most and one vote each.
+    poll_max_options: usize,
     /// The largest single attachment upload the server accepts, in bytes, so a
     /// client can refuse an oversize pick before sending any of it.
     max_attachment_bytes: u64,
@@ -128,17 +131,19 @@ pub(super) struct Version {
 
 /// The capability list for this build, computed on first ask and kept.
 ///
-/// Which routes are mounted is a property of the binary, not of the request
-/// or the deployment's configuration, so asking once is the whole answer; the
+/// Which routes are mounted is a property of the binary and of whether the operator closed the
+/// Discord-compatible API, never of the request, so asking once for each is the whole answer; the
 /// alternative is rebuilding the router on every unauthenticated `/version`.
-static CAPABILITIES: std::sync::OnceLock<Vec<&str>> = std::sync::OnceLock::new();
+static CAPABILITIES: [std::sync::OnceLock<Vec<&str>>; 2] =
+    [const { std::sync::OnceLock::new() }; 2];
 
 async fn capabilities(state: AppState) -> Vec<&'static str> {
-    if let Some(cached) = CAPABILITIES.get() {
+    let known = &CAPABILITIES[usize::from(state.hub.listening_bots().is_closed())];
+    if let Some(cached) = known.get() {
         return cached.clone();
     }
     let names = capability_names(router(state)).await;
-    CAPABILITIES.get_or_init(|| names).clone()
+    known.get_or_init(|| names).clone()
 }
 
 /// The `/version` capability list a router serves, as wire names.
@@ -230,6 +235,7 @@ pub(super) async fn version(
         canvas_frames: true,
         canvas_note_style: true,
         canvas_channels: true,
+        poll_max_options: crate::store::MAX_OPTIONS,
         max_attachment_bytes: super::attachments::effective_attachment_max(&state).await?,
         min_client_version: min_client_version(),
         capabilities: capabilities(state).await,

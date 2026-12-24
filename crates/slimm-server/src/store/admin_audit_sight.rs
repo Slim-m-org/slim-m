@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::Store;
 use super::permissions::ChannelOverwrite;
+use super::private_threads::narrowed;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 
@@ -18,8 +19,16 @@ pub struct AdminAuditSight {
     pub overrides: Vec<String>,
 }
 
-/// A channel, deleted or not, and the live channel whose rows decide it (a thread's parent).
-type ChannelRow = (ChannelId, String, bool, bool, Option<ChannelId>);
+/// A channel, deleted or not, with the live parent whose rows decide a thread and the channel,
+/// deleted or not, that a private thread is under.
+type ChannelRow = (
+    ChannelId,
+    String,
+    bool,
+    bool,
+    Option<ChannelId>,
+    Option<ChannelId>,
+);
 
 impl Store {
     /// The reader's [`AdminAuditSight`]; `None` for an administrator, who sees everything.
@@ -59,7 +68,8 @@ impl Store {
         reader: UserId,
     ) -> anyhow::Result<Vec<(ChannelId, Permissions, bool)>> {
         let channels: Vec<ChannelRow> = sqlx::query_as(
-            "SELECT c.id, c.kind, c.deleted_at IS NULL, c.parent_message_id IS NOT NULL, p.id
+            "SELECT c.id, c.kind, c.deleted_at IS NULL, c.parent_message_id IS NOT NULL, p.id,
+                    c.private_under
              FROM channels c
              LEFT JOIN messages m ON m.id = c.parent_message_id
              LEFT JOIN channels p ON p.id = m.channel_id AND p.deleted_at IS NULL",
@@ -86,11 +96,14 @@ impl Store {
         let roles = self.load_roles(reader).await?;
         let timeout = self.timeout_deny(reader).await?;
         let gate = self.member_gate(reader).await?;
+        let private = channels.iter().filter(|row| row.5.is_some());
+        let private: Vec<ChannelId> = private.map(|row| row.0).collect();
+        let own = self.threads_of_member(&private, reader).await?;
         let none = Vec::new();
         Ok(channels
             .into_iter()
-            .map(|(id, kind, live, thread, parent)| {
-                let judged = if thread { parent } else { Some(id) };
+            .map(|(id, kind, live, thread, parent, under)| {
+                let judged = under.or(if thread { parent } else { Some(id) });
                 // A direct message is nobody's to read here, and a thread follows its parent.
                 let perms = match judged {
                     Some(judged) if kind != super::DM_CHANNEL_KIND => roles
@@ -98,6 +111,10 @@ impl Store {
                         .permissions
                         .remove(timeout.union(gate.deny_in(Some(id)))),
                     _ => Permissions::NONE,
+                };
+                let perms = match under {
+                    Some(_) => narrowed(perms, own.contains(&id)),
+                    None => perms,
                 };
                 (id, perms, live && (!thread || parent.is_some()))
             })

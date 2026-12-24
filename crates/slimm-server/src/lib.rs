@@ -21,6 +21,7 @@ pub mod canvas_text;
 pub mod capacity;
 pub(crate) mod code_fences;
 pub mod code_runner;
+mod command_suggestions;
 pub mod components;
 pub mod config;
 pub mod cors;
@@ -28,6 +29,7 @@ mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
 pub mod db;
+pub mod discord;
 pub mod emoji;
 pub mod ephemeral;
 pub mod export;
@@ -50,8 +52,11 @@ pub mod notifications;
 pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
+pub mod form_files;
 pub mod permissions;
 pub mod presence;
+mod private_files;
+pub mod private_messages;
 pub mod profile_sweep;
 pub mod space_theme;
 pub use presence::presence_activity;
@@ -78,12 +83,13 @@ pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_wor
 pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub mod voice_transcripts;
+pub use private_files::release_private_files;
 pub use sweeps::{
     afk_pass_at, flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
-    run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_token_sweep_pass,
-    run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush, sweep_stale_call_rings,
-    sweep_stale_call_rings_at, sweep_stale_voice_calls, sweep_stale_voice_calls_at,
-    sweep_voice_calls,
+    run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_poll_end_sweep_pass,
+    run_token_sweep_pass, run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush,
+    sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
+    sweep_stale_voice_calls_at, sweep_voice_calls,
 };
 pub use voice_session_sweeps::{
     close_stale_sessions, reconcile_on_startup, reopen_deferred, retry_deferred_reopens,
@@ -160,7 +166,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
-    let pool = db::connect(&config).await?;
+    let pool = db::open(&config).await?;
 
     let store = store::Store::new(pool)
         .with_avatars_dir(std::path::Path::new(&config.attachments_dir).join("avatars"));
@@ -206,6 +212,12 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
             "could not fold reaction keys; reactions with and without U+FE0F stay apart"
         );
     }
+    let moving = store.clone();
+    tokio::spawn(async move { moving.move_the_rest().await });
+    let twins = store.settle_old_discord_numbers().await?;
+    if twins > 0 {
+        tracing::info!(twins, "places and roles got a Discord number of their own");
+    }
     sweeps::spawn_token_sweep(store.clone());
     let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
@@ -228,6 +240,10 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     attachment_text::spawn_attachment_text_sweep(store.clone(), media.clone());
     let auth = auth::Auth::new(config.hash_concurrency)?;
     let hub = hub::Hub::new();
+    if !config.discord_api {
+        hub.listening_bots().close();
+        tracing::info!("bots written for Discord cannot connect, because SLIMM_DISCORD_API is off");
+    }
     tracing::info!(
         trust_proxy_hops = config.trust_proxy_hops,
         "rate limits key on the TCP peer unless SLIMM_TRUST_PROXY_HOPS names the proxies in front"
@@ -246,6 +262,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     sweeps::spawn_ring_sweep(voice.clone(), hub.clone(), store.clone(), push.clone());
     sweeps::spawn_message_retention_sweep(store.clone(), media.clone(), hub.clone());
     sweeps::spawn_transcript_retention_sweep(store.clone());
+    sweeps::spawn_poll_end_sweep(store.clone(), hub.clone());
     store.close_orphaned_call_transcripts().await?;
     let gifs = http::gifs::GifSearch::new(&config)?;
     let link_previews =
@@ -255,6 +272,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let code_runner = code_runner::CodeRunner::new(&config)?;
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
     let tts = tts::TtsService::of(&call_audio, voice.clone(), hub.clone());
+    let discord_imports = discord::import::Imports::new(&config);
     let state = state::AppState {
         store,
         auth,
@@ -269,8 +287,10 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         code_runner,
         call_audio,
         tts,
+        discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
     };
+    discord::import::spawn_resume(state.clone());
     admin_alerts::spawn_monitor(
         state.clone(),
         admin_alerts::MonitorSettings::from_config(&config),
@@ -283,6 +303,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     http::module_rooms::spawn_sweep(state.clone());
     http::web_app_messages::spawn_sweep(state.clone());
     http::trial_accounts::spawn_sweep(state.clone());
+    private_files::spawn_release(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client
@@ -382,7 +403,7 @@ pub async fn import_emoji(dir: &std::path::Path) -> anyhow::Result<()> {
 pub async fn clear_totp(username: &str) -> anyhow::Result<()> {
     init_tracing_to_stderr();
     let config = config::Config::from_env()?;
-    let pool = db::connect(&config).await?;
+    let pool = db::open(&config).await?;
     let store = store::Store::new(pool);
 
     let Some(user_id) = store.live_user_id_by_username(username).await? else {
@@ -465,4 +486,5 @@ async fn shutdown_signal() {
     }
 
     tracing::info!("shutdown signal received, stopping");
+    http::log_what_is_left();
 }

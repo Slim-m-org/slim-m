@@ -16,8 +16,9 @@
 //!   other route shares - there is no session for it to resolve to.
 //! - No permission bit check. A webhook has exactly one verb on exactly one
 //!   channel, fixed at mint, so the only question is whether the credential
-//!   still resolves at all; see `Store::authenticate_webhook`'s own doc. A
-//!   module's deny-only `message.send` hook still runs, as on every send.
+//!   still resolves at all; see `Store::authenticate_webhook`'s own doc. The one
+//!   exception is a webhook a bot made through the Discord-compatible API, which
+//!   posts only while that bot could: see [`require_its_bot`]. A module's deny-only `message.send` hook still runs, as on every send.
 //! - Two rate-limit buckets in a specific order, the second charged directly
 //!   against the limiter rather than through `enforce`: see [`deliver`]'s
 //!   own doc.
@@ -45,9 +46,10 @@ use super::messages::{parse_uuid, validate_content};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
-use crate::ids::{ChannelId, MessageId, UserId, WebhookId};
+use crate::ids::{MessageId, UserId, WebhookId};
+use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{DM_CHANNEL_KIND, NewMessage};
+use crate::store::{DM_CHANNEL_KIND, NewMessage, WebhookContext};
 
 /// Same ceiling as an ordinary send's body limit
 /// (`messages::MESSAGE_BODY_LIMIT`); a Discord-shaped payload with an
@@ -70,9 +72,11 @@ pub fn routes() -> Router<AppState> {
 /// gets ordinary at-least-once behaviour (a duplicate on a retry).
 const IDEMPOTENCY_KEY_HEADER: &str = "idempotency-key";
 
-/// A Discord-shaped incoming-webhook body. Only `content`, `username`, `embeds` and
-/// `allowed_mentions` are read; every other field Discord defines (`avatar_url`,
-/// `tts`, `flags`, `components`, `thread_name`, `poll`, `attachments`) - and anything neither this shape nor Discord's ever
+/// Discord's flag for a message that is only components, which a webhook cannot send here.
+const FLAG_COMPONENTS_V2: u64 = 1 << 15;
+
+/// A Discord-shaped incoming-webhook body. Only `content`, `username`, `avatar_url`, `embeds`,
+/// one bit of `flags` and `allowed_mentions` are read; every other field Discord defines (`tts`, `components`, `thread_name`, `poll`, `attachments`) - and anything neither this shape nor Discord's ever
 /// named - is accepted and silently discarded, never a 400. See this file's
 /// own doc for why no `deny_unknown_fields` is the whole mechanism.
 #[derive(Deserialize)]
@@ -86,12 +90,17 @@ struct DeliverRequest {
     /// becomes a label" section. Read back as a message's `webhook_username`.
     #[serde(default)]
     username: Option<String>,
+    /// The picture beside that label, by the rules of an embed's; see [`super::webhook_pictures`].
+    #[serde(default)]
+    avatar_url: Option<serde_json::Value>,
     /// Structured content; caps are shared with the ordinary send route.
     #[serde(default, deserialize_with = "embeds::null_as_empty")]
     embeds: Vec<embeds::WebhookEmbed>,
     /// Narrows which mentions resolve; never widens them.
     #[serde(default)]
     allowed_mentions: Option<serde_json::Value>,
+    #[serde(default)]
+    flags: Option<serde_json::Value>,
 }
 
 /// The only members a mention may reach, or `None` when `parse` still allows every user.
@@ -139,7 +148,32 @@ struct DeliveredDto {
 /// Longest a `username` label may be - the same ceiling
 /// `validate_label` gives a display name, since this fills the identical
 /// visual slot.
-const USERNAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
+pub(super) const USERNAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
+
+/// The name one post asks to be shown under, or `None` for the webhook's own.
+pub(super) fn post_name(asked: Option<&str>) -> Result<Option<String>, ApiError> {
+    let Some(name) = asked.map(str::trim) else {
+        return Ok(None);
+    };
+    if super::hidden_chars::draws_nothing(name) {
+        return Ok(None);
+    }
+    if name.chars().count() > USERNAME_MAX_CHARS {
+        return Err(ApiError::BadRequestDetail(format!(
+            "username is {}",
+            crate::limits::chars_over_limit(
+                name.chars().count() - USERNAME_MAX_CHARS,
+                USERNAME_MAX_CHARS,
+            ),
+        )));
+    }
+    if name.chars().any(super::hidden_chars::is_hidden_char) {
+        return Err(ApiError::BadRequest(
+            "username must not contain control or invisible characters",
+        ));
+    }
+    Ok(Some(name.to_owned()))
+}
 
 /// The answer for a webhook the caller may not know exists.
 const NO_WEBHOOK: ApiError = ApiError::NotFound("no such webhook");
@@ -147,16 +181,25 @@ const NO_WEBHOOK: ApiError = ApiError::NotFound("no such webhook");
 /// Refuses a webhook whose principal is timed out, since delivery checks no permission bit, or whose
 /// channel no longer takes its posts: a deleted channel takes none, and a direct message never
 /// did (decision 0030), whatever a row minted before that rule says.
-async fn require_may_deliver(
-    state: &AppState,
-    principal: UserId,
-    channel: ChannelId,
-) -> Result<(), ApiError> {
-    super::participant::require_not_timed_out(state, principal).await?;
-    match state.store.channel(channel).await? {
-        Some(channel) if channel.kind != DM_CHANNEL_KIND => Ok(()),
-        _ => Err(NO_WEBHOOK),
+async fn require_may_deliver(state: &AppState, webhook: &WebhookContext) -> Result<(), ApiError> {
+    super::participant::require_not_timed_out(state, webhook.principal_id).await?;
+    match state.store.channel(webhook.channel_id).await? {
+        Some(channel) if channel.kind != DM_CHANNEL_KIND => {}
+        _ => return Err(NO_WEBHOOK),
     }
+    require_its_bot(state, webhook).await
+}
+
+/// A bot's webhook has the bot's session and rights here too, as at its Discord-shaped address.
+async fn require_its_bot(state: &AppState, webhook: &WebhookContext) -> Result<(), ApiError> {
+    let Some(bot) = webhook.bot else {
+        return Ok(());
+    };
+    if state.store.live_bot_session(bot).await?.is_none() {
+        return Err(ApiError::NotFound("no such webhook"));
+    }
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    super::write_refusal::require(state, bot, webhook.channel_id, needed).await
 }
 
 /// Delivers one webhook post.
@@ -192,7 +235,15 @@ async fn deliver(
 
     let principal_key = format!("u:{}", context.principal_id);
     state.limiter.admit(Class::Webhook, &principal_key)?;
-    require_may_deliver(&state, context.principal_id, context.channel_id).await?;
+    require_may_deliver(&state, &context).await?;
+
+    let flags = body.flags.as_ref().and_then(serde_json::Value::as_u64);
+    if flags.unwrap_or(0) & FLAG_COMPONENTS_V2 != 0 {
+        // Said, because the pieces would be lost without a word.
+        return Err(ApiError::BadRequest(
+            "a webhook cannot send a message made of components; use content or embeds",
+        ));
+    }
 
     let mut embeds = embeds::build_embeds(
         body.embeds.into_iter().map(Into::into).collect(),
@@ -201,26 +252,9 @@ async fn deliver(
     // Sonarr, Radarr and the like send an embed per event and no content at all.
     let carries_more = embeds::any_visible(&embeds);
     let content = &*validate_content(body.content.as_deref().unwrap_or(""), carries_more)?;
-    let mut username = match body.username.as_deref().map(str::trim) {
-        Some(name) if !super::hidden_chars::draws_nothing(name) => {
-            if name.chars().count() > USERNAME_MAX_CHARS {
-                return Err(ApiError::BadRequestDetail(format!(
-                    "username is {}",
-                    crate::limits::chars_over_limit(
-                        name.chars().count() - USERNAME_MAX_CHARS,
-                        USERNAME_MAX_CHARS,
-                    ),
-                )));
-            }
-            if name.chars().any(super::hidden_chars::is_hidden_char) {
-                return Err(ApiError::BadRequest(
-                    "username must not contain control or invisible characters",
-                ));
-            }
-            Some(name.to_owned())
-        }
-        _ => None,
-    };
+    let mut username = post_name(body.username.as_deref())?;
+    let asked = body.avatar_url.as_ref().and_then(serde_json::Value::as_str);
+    let mut picture = super::webhook_pictures::taken(asked, false, &state.link_previews);
 
     let id = idempotent_message_id(&parts, webhook_id);
     let channel_id = context.channel_id;
@@ -232,6 +266,15 @@ async fn deliver(
         }
         if state.store.webhook_message_username(id).await?.is_some() {
             username = None;
+        }
+        let pictures = state.store.webhook_pictures_for_messages(&[id]).await?;
+        if !pictures.is_empty() {
+            picture = None;
+        }
+        // Nothing is left to complete once it was deleted.
+        if state.store.message_is_deleted(id).await? {
+            embeds.clear();
+            (username, picture) = (None, None);
         }
     }
     let slow_mode_window_ms = match stored_already {
@@ -257,7 +300,7 @@ async fn deliver(
     fields.extend(embeds::text_fields(&mut embeds));
     let still_may = async {
         match state.store.authenticate_webhook(webhook_id, &token).await? {
-            Some(_) => require_may_deliver(&state, context.principal_id, channel_id).await,
+            Some(now) => require_may_deliver(&state, &now).await,
             None => Err(NO_WEBHOOK),
         }
     };
@@ -284,6 +327,15 @@ async fn deliver(
             state
                 .store
                 .set_webhook_message_username(sent.message.id, username)
+                .await,
+        );
+    }
+    if let Some(url) = picture.as_deref() {
+        after_commit(
+            "its picture",
+            state
+                .store
+                .set_webhook_message_picture(sent.message.id, url)
                 .await,
         );
     }

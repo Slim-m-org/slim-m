@@ -10,6 +10,8 @@
 //! it.
 
 use serde_json::json;
+use slimm_server::ids::UserId;
+use slimm_server::store::NewCommand;
 
 use crate::response_contract::world::{Contract, Payload};
 
@@ -193,6 +195,7 @@ pub(crate) async fn bot_calls(c: &mut Contract, root: &str, channel: &str) {
     .await;
 
     watch_session_calls(c, root, &bot_token).await;
+    app_command_calls(c, channel, root, (&bot_id, &bot_token)).await;
 
     c.json(
         "setBotPermissions",
@@ -231,6 +234,71 @@ pub(crate) async fn bot_calls(c: &mut Contract, root: &str, channel: &str) {
 }
 
 /// A bot runs a watch session in a voice channel of its own and a member reads it.
+/// The command is seeded into the store: only the Discord-shaped API, which is not in this
+/// schema, registers one. Nobody answers the suggestion, so its list is the empty one.
+async fn app_command_calls(
+    c: &mut Contract,
+    channel: &str,
+    root: &str,
+    (bot_id, bot_token): (&str, &str),
+) {
+    let asked = json!({"name": "roll", "description": "Rolls a die", "type": 1, "options": [
+        {"type": 4, "name": "sides", "description": "How many", "autocomplete": true},
+    ]});
+    let new = NewCommand {
+        kind: 1,
+        name: "roll".to_owned(),
+        body: asked.to_string(),
+    };
+    let bot = UserId(bot_id.parse().unwrap());
+    c.state
+        .store
+        .put_discord_command(bot, true, &new)
+        .await
+        .unwrap();
+    // A command is refused unless its bot listens, and here no bot is connected.
+    let _listening = c.state.hub.listening_bots().listen(bot, true, false);
+    let base = format!("/channels/{channel}/app-commands");
+    let offered = c.get("listAppCommands", &base, root).await;
+    let command = text(&offered[0], "id");
+    let press = uuid::Uuid::now_v7().to_string();
+    let sides = json!({"name": "sides", "type": 4, "value": 6});
+    c.json(
+        "runAppCommand",
+        "POST",
+        &format!("{base}/{command}/run"),
+        root,
+        json!({ "id": press, "options": [sides] }),
+    )
+    .await;
+    c.json(
+        "suggestAppCommandOption",
+        "POST",
+        &format!("{base}/{command}/suggestions"),
+        root,
+        json!({ "options": [{ "name": "sides", "type": 4, "value": 6, "focused": true }] }),
+    )
+    .await;
+    let private = c
+        .json(
+            "sendEphemeralMessage",
+            "POST",
+            &format!("/channels/{channel}/ephemeral-messages"),
+            bot_token,
+            json!({ "interaction_id": press, "content": "you rolled 4" }),
+        )
+        .await;
+    let id = text(&private, "id");
+    c.json(
+        "replaceEphemeralMessage",
+        "PUT",
+        &format!("/channels/{channel}/ephemeral-messages/{id}"),
+        bot_token,
+        json!({ "content": "you rolled 5" }),
+    )
+    .await;
+}
+
 async fn watch_session_calls(c: &mut Contract, root: &str, bot_token: &str) {
     let room = c
         .json(

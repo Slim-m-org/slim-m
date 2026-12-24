@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_bot_rights WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d33639290b878ad05fb5eb4230054db6bd4d70bb1e70e1ce7fdc55ce6be2160f"
+}

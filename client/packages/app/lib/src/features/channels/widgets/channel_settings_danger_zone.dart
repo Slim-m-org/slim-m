@@ -23,15 +23,19 @@ import '../providers/channel_actions.dart';
 
 const _deleteChannelAction = 'delete the channel';
 
+/// What a channel is called to those who manage it.
+String channelNoun(Channel channel) =>
+    channel.privateUnder == null ? 'channel' : 'thread';
+
 Future<bool> _confirmChannelDeletion(BuildContext context, Channel channel) =>
     confirmDangerousAction(
       context,
       title: 'Delete "${channel.name}"?',
       message:
-          'This deletes the channel and its message history for everyone '
-          'in the Space. This cannot be undone.',
+          'This deletes the ${channelNoun(channel)} and its message history '
+          'for everyone in the Space. This cannot be undone.',
       confirmLabel: 'Delete permanently',
-      cancelLabel: 'Keep channel',
+      cancelLabel: 'Keep ${channelNoun(channel)}',
     );
 
 /// The row menu's delete; the menu has closed before the request answers, so
@@ -128,9 +132,13 @@ class _ChannelDangerZoneSectionState
   Widget build(BuildContext context) => SettingsDangerCard(
     title: 'Danger zone',
     leadingRows: widget.leadingRows,
-    message: 'Deletes the channel and its message history for everyone.',
+    message:
+        'Deletes the ${channelNoun(widget.channel)} and its message history '
+        'for everyone.',
     action: AppButton(
-      label: _deleting ? 'Deleting...' : 'Delete channel...',
+      label: _deleting
+          ? 'Deleting...'
+          : 'Delete ${channelNoun(widget.channel)}...',
       variant: AppButtonVariant.danger,
       size: AppButtonSize.sm,
       disabled: _deleting,

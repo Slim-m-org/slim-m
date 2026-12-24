@@ -6,7 +6,7 @@ mod build;
 mod rfc3339;
 mod webhook;
 
-pub(crate) use build::{RawEmbed, any_visible, build_embeds};
+pub(crate) use build::{RawEmbed, any_visible, build_embeds, build_embeds_from, may_show};
 pub(crate) use webhook::{WebhookEmbed, null_as_empty};
 
 use std::sync::Arc;
@@ -15,8 +15,10 @@ use serde::Serialize;
 
 use super::AppState;
 use super::error::ApiError;
+use super::in_process::FromInside;
 use super::link_preview::LinkPreviews;
 use super::module_hooks::Field;
+use super::own_pictures;
 use crate::ephemeral::EphemeralEmbed;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -146,11 +148,23 @@ pub(crate) fn dtos_from_stored(
         .collect()
 }
 
-/// Resolves each embed's image tokens for a message that is never stored.
-pub(crate) fn resolve_tokens(
-    link_previews: &LinkPreviews,
-    stored: Vec<StoreEmbed>,
-) -> Vec<EphemeralEmbed> {
+fn picture_places<'a>(
+    embeds: impl Iterator<Item = &'a mut StoreEmbed>,
+) -> impl Iterator<Item = &'a mut Option<String>> {
+    embeds.flat_map(|embed| [&mut embed.image_url, &mut embed.thumbnail_url])
+}
+
+/// The same for a message that is never stored, with our own pictures as they are now.
+pub(crate) async fn resolve_new(
+    state: &AppState,
+    embeds: Vec<NewEmbed>,
+) -> anyhow::Result<Vec<EphemeralEmbed>> {
+    let mut embeds: Vec<StoreEmbed> = embeds.into_iter().map(Into::into).collect();
+    own_pictures::as_they_are(&state.store, picture_places(embeds.iter_mut())).await?;
+    Ok(resolve_tokens(&state.link_previews, embeds))
+}
+
+fn resolve_tokens(link_previews: &LinkPreviews, stored: Vec<StoreEmbed>) -> Vec<EphemeralEmbed> {
     stored
         .into_iter()
         .map(|embed| {
@@ -204,13 +218,13 @@ pub(crate) fn text_fields(embeds: &mut [NewEmbed]) -> Vec<Field<'_>> {
 /// `raw` built into embeds, only when `caller` is a bot.
 pub(crate) async fn honored_for_send(
     state: &AppState,
-    caller: UserId,
+    (caller, inside): (UserId, &FromInside),
     raw: Vec<RawEmbed>,
 ) -> Result<Vec<NewEmbed>, ApiError> {
     if raw.is_empty() || !state.store.is_bot(caller).await? {
         return Ok(Vec::new());
     }
-    build_embeds(raw, &state.link_previews)
+    build_embeds_from(inside, raw, &state.link_previews)
 }
 
 /// `raw` built into a replacement for a message's embeds, only when the edit
@@ -218,14 +232,14 @@ pub(crate) async fn honored_for_send(
 /// dropped, as on send.
 pub(crate) async fn honored_for_edit(
     state: &AppState,
-    caller: UserId,
+    (caller, inside): (UserId, &FromInside),
     raw: Option<Vec<RawEmbed>>,
 ) -> Result<Option<Vec<NewEmbed>>, ApiError> {
     let Some(raw) = raw else { return Ok(None) };
     if !state.store.is_bot(caller).await? {
         return Ok(None);
     }
-    build_embeds(raw, &state.link_previews).map(Some)
+    build_embeds_from(inside, raw, &state.link_previews).map(Some)
 }
 
 /// Applies an edit's replacement, if any, and answers the message's embeds
@@ -273,15 +287,21 @@ pub(crate) async fn store_and_reload(
     stored_embeds(state, message_id).await
 }
 
+/// The embeds of messages somebody is about to read, with our own pictures as they are now.
+pub(crate) async fn stored_embeds_of(
+    state: &AppState,
+    messages: &[MessageId],
+) -> anyhow::Result<Vec<(MessageId, Vec<StoreEmbed>)>> {
+    let mut all = state.store.embeds_for_messages(messages).await?;
+    let embeds = all.iter_mut().flat_map(|(_, embeds)| embeds);
+    own_pictures::as_they_are(&state.store, picture_places(embeds)).await?;
+    Ok(all)
+}
+
 async fn stored_embeds(state: &AppState, message_id: MessageId) -> anyhow::Result<Vec<StoreEmbed>> {
-    Ok(state
-        .store
-        .embeds_for_messages(&[message_id])
-        .await?
-        .into_iter()
-        .next()
-        .map(|(_, stored)| stored)
-        .unwrap_or_default())
+    let all = stored_embeds_of(state, &[message_id]).await?;
+    let stored = all.into_iter().next().map(|(_, stored)| stored);
+    Ok(stored.unwrap_or_default())
 }
 
 #[cfg(test)]

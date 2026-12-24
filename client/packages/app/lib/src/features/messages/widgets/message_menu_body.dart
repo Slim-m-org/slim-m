@@ -5,13 +5,16 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../composer/widgets/channel_links.dart';
+import '../../channels/providers/linkable_channels.dart';
 import '../../members/widgets/bot_menu_sections.dart';
 import 'message_context_menu.dart';
 import '../../emoji/widgets/quick_reactions.dart';
 
-class MessageMenuBody extends StatelessWidget {
+class MessageMenuBody extends ConsumerWidget {
   const MessageMenuBody({
     super.key,
     required this.actions,
@@ -39,7 +42,10 @@ class MessageMenuBody extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final channels = content.contains('<#')
+        ? ref.watch(linkableChannelsProvider)
+        : const <LinkableChannel>[];
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -50,7 +56,11 @@ class MessageMenuBody extends StatelessWidget {
           onMore: onAddReaction,
           close: close,
         ),
-        for (final group in [_replyGroup(tokens), _keepGroup(), _lastGroup()])
+        for (final group in [
+          _replyGroup(tokens),
+          _keepGroup(channels),
+          _lastGroup(),
+        ])
           if (group.isNotEmpty) ...[const AppMenuDivider(), ...group],
         ...botMenuItems(_a.botSections, close),
       ],
@@ -93,14 +103,18 @@ class MessageMenuBody extends StatelessWidget {
     ];
   }
 
-  List<Widget> _keepGroup() {
+  List<Widget> _keepGroup(List<LinkableChannel> channels) {
     return [
       if (content.isNotEmpty)
         AppMenuItem(
           label: 'Copy text',
           leading: AppIcons.copy,
-          onTap: () =>
-              _run(() => Clipboard.setData(ClipboardData(text: content))),
+          // Channels go by name, as people do, so a paste links them again.
+          onTap: () => _run(
+            () => Clipboard.setData(
+              ClipboardData(text: channelFieldText(content, channels).text),
+            ),
+          ),
         ),
       if (_a.canCopyLink)
         AppMenuItem(

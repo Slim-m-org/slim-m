@@ -20,6 +20,7 @@ mod live_moderation_seq;
 mod live_profile_events;
 mod live_role_events;
 mod live_thread_events;
+mod live_thread_lock;
 mod live_voice_events;
 mod live_voice_participant_events;
 mod live_voice_screen_share_events;

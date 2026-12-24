@@ -21,8 +21,9 @@ use super::participant::Participant;
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
 use crate::ids::UserId;
-use crate::media;
+use crate::media::{self, WaitingPicture};
 use crate::ratelimit::Class;
+use crate::store::Turn;
 
 /// Uploads (or replaces) the caller's avatar. Deliberately not an attachment:
 /// one mutable image per user, keyed by user id rather than content hash, and
@@ -42,16 +43,26 @@ pub(super) async fn upload_avatar(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    store_avatar(&state, ctx.user_id, &body, ApiError::Unauthorized).await
+    let target = ctx.user_id;
+    let picture = fitted_avatar(&body).await?;
+    let _guard = state.media.profile_guard().await;
+    let written = state.media.write_avatar(&target.to_string(), picture).await;
+    written.map_err(not_kept)?;
+
+    let Some(user) = state.store.set_avatar_updated(target).await? else {
+        // The account went while this waited its turn, so the file just written has no owner.
+        if let Err(err) = state.media.delete_avatar(&target.to_string()).await {
+            tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
+        }
+        return Err(ApiError::Unauthorized);
+    };
+    // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
+    state.hub.publish(Event::ProfileChanged(target));
+    Ok(Json(to_dto(&state.store, user).await?))
 }
 
-/// The checks and the write behind every avatar upload; `gone` answers for an account deleted meanwhile.
-pub(super) async fn store_avatar(
-    state: &AppState,
-    target: UserId,
-    body: &[u8],
-    gone: ApiError,
-) -> Result<Json<UserDto>, ApiError> {
+/// An uploaded avatar as it is stored, or why it is refused.
+pub(super) async fn fitted_avatar(body: &[u8]) -> Result<Vec<u8>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("avatar is empty"));
     }
@@ -67,28 +78,38 @@ pub(super) async fn store_avatar(
         },
     )?;
 
-    let user_id = target.to_string();
-    let body = media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?;
-    let _guard = state.media.profile_guard().await;
-    state
-        .media
-        .write_avatar(&user_id, body)
-        .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to write an uploaded avatar");
-            ApiError::Internal
-        })?;
+    Ok(media::fit_profile_image(body.to_vec(), media::AVATAR_SIDE).await?)
+}
 
-    let Some(user) = state.store.set_avatar_updated(target).await? else {
-        // The account went while this waited its turn, so the file just written has no owner.
-        if let Err(err) = state.media.delete_avatar(&user_id).await {
-            tracing::warn!(error = %err, "failed to delete a deleted account's avatar");
-        }
-        return Err(gone);
-    };
-    // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
-    state.hub.publish(Event::ProfileChanged(target));
-    Ok(Json(to_dto(&state.store, user).await?))
+/// The answer to an upload whose file the disk did not take.
+pub(super) fn not_kept(err: std::io::Error) -> ApiError {
+    tracing::error!(error = %err, "failed to write an uploaded picture");
+    ApiError::Internal
+}
+
+/// Puts a new picture in place and makes the change in `turn` count, in this order: once the
+/// version is new, nobody is shown the old picture for it, which they would keep.
+pub(super) async fn show(
+    state: &AppState,
+    turn: Turn,
+    picture: WaitingPicture,
+) -> Result<(), ApiError> {
+    let placed = state.media.place_picture(picture).await.map_err(not_kept)?;
+    turn.commit().await?;
+    if let Err(err) = state.media.record_picture(placed).await {
+        tracing::warn!(error = %err, "a new picture is not recorded for the backup yet; the next sweep does it");
+    }
+    Ok(())
+}
+
+/// Why a picture its row promises cannot be shown. One without a file is as good as none.
+pub(super) fn unreadable(err: std::io::Error, none: &'static str) -> ApiError {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        tracing::warn!("a profile picture has no file: {none}");
+        return ApiError::NotFound(none);
+    }
+    tracing::error!(error = %err, "failed to read a stored profile picture");
+    ApiError::Internal
 }
 
 /// Removes the caller's avatar.
@@ -98,14 +119,7 @@ pub(super) async fn delete_avatar(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::ProfileEdit)?;
-    remove_avatar(&state, ctx.user_id).await
-}
-
-/// The removal behind every avatar delete, whoever it is for.
-pub(super) async fn remove_avatar(
-    state: &AppState,
-    target: UserId,
-) -> Result<StatusCode, ApiError> {
+    let target = ctx.user_id;
     let _guard = state.media.profile_guard().await;
     let had_avatar = state
         .store
@@ -113,6 +127,12 @@ pub(super) async fn remove_avatar(
         .await?
         .is_some_and(|user| user.avatar_updated_at.is_some());
     state.store.clear_avatar(target).await?;
+    avatar_was_cleared(&state, target, had_avatar).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes the file behind a row that names it no more, and tells everybody.
+pub(super) async fn avatar_was_cleared(state: &AppState, target: UserId, had_avatar: bool) {
     if let Err(err) = state.media.delete_avatar(&target.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared avatar file");
     }
@@ -120,7 +140,6 @@ pub(super) async fn remove_avatar(
     if had_avatar {
         state.hub.publish(Event::ProfileChanged(target));
     }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Fetches a user's avatar bytes. Any authenticated caller may fetch any
@@ -133,7 +152,15 @@ pub(super) async fn get_avatar(
     Query(asked): Query<PictureAddress>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let user_id = UserId(parse_uuid(&user_id)?);
+    avatar_of(&state, UserId(parse_uuid(&user_id)?), &asked).await
+}
+
+/// The avatar itself, for a caller some route already let in.
+pub(crate) async fn avatar_of(
+    state: &AppState,
+    user_id: UserId,
+    asked: &PictureAddress,
+) -> Result<Response, ApiError> {
     let user = state
         .store
         .user_profile(user_id)
@@ -147,21 +174,21 @@ pub(super) async fn get_avatar(
         .media
         .read_avatar(&user_id.to_string())
         .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to read a stored avatar");
-            ApiError::Internal
-        })?;
+        .map_err(|err| unreadable(err, "user has no avatar"))?;
     // Re-sniffed from disk: the bytes cannot disagree with themselves.
     let content_type = media::sniff_content_type(&bytes).ok_or_else(|| {
         tracing::error!("stored avatar bytes no longer match the upload allowlist");
         ApiError::Internal
     })?;
     let current = user.avatar_updated_at;
-    Ok(serve_picture(
-        bytes,
-        content_type,
-        "avatar",
-        &asked,
-        current,
-    ))
+    Ok(serve_picture(bytes, content_type, "avatar", asked, current))
+}
+
+impl From<media::FitError> for ApiError {
+    fn from(err: media::FitError) -> Self {
+        match err {
+            media::FitError::Busy => ApiError::Unavailable,
+            media::FitError::Failed(e) => e.into(),
+        }
+    }
 }

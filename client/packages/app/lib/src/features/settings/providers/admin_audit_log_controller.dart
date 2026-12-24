@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/rate_limit_retry.dart';
+import 'admin_audit_actions.dart';
 import 'admin_audit_filter.dart';
 
 /// Under the server's clamp, and enough that a small space rarely needs two.
@@ -108,6 +109,7 @@ class AdminAuditLogController extends StateNotifier<AdminAuditLogState> {
                 group: filter.group?.wire,
                 target: filter.targetId,
                 q: filter.query,
+                textActions: auditActionsSaying(filter.query),
                 afterTime: _bounds.after,
                 beforeTime: _bounds.before,
               ),

@@ -20,6 +20,7 @@ import 'package:slimm_app/src/action_labels.dart';
 
 const _panes = <String, String>{
   'profile': 'Profile',
+  'connections': 'Connections',
   'account-devices': 'Account and security',
   'desktop': 'Desktop',
   'appearance': 'Appearance',

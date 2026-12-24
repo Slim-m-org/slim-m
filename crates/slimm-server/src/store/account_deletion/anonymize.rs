@@ -68,6 +68,16 @@ pub(super) async fn anonymize_authored_content(
         "UPDATE admin_audit_log SET actor_id = NULL WHERE actor_id = ?",
         user_id
     );
+    exec!(
+        tx,
+        "UPDATE discord_imports SET started_by = NULL WHERE started_by = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "UPDATE discord_removals SET started_by = NULL WHERE started_by = ?",
+        user_id
+    );
     let revoked_at = now_ms();
     exec!(
         tx,
@@ -118,6 +128,14 @@ pub(super) async fn anonymize_authored_content(
     exec!(
         tx,
         "UPDATE space_removals SET removed_by = NULL WHERE removed_by = ?",
+        user_id
+    );
+    exec!(tx, "DELETE FROM voice_silences WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM discord_commands WHERE bot_id = ?", user_id);
+    exec!(tx, "DELETE FROM custom_emoji WHERE bot_id = ?", user_id);
+    exec!(
+        tx,
+        "UPDATE voice_silences SET set_by = NULL WHERE set_by = ?",
         user_id
     );
     exec!(

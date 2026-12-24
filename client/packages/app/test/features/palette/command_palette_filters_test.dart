@@ -57,12 +57,14 @@ Future<_Opened> _openInGeneral(
   WidgetTester tester, {
   List<Map<String, dynamic>> hits = const [],
   List<Map<String, dynamic>> Function(Uri url)? hitsFor,
+  List<String> copied = const [],
 }) async {
   final searches = <Uri>[];
   final setup = setupPalette(
     hits: hits,
     hitsFor: hitsFor,
     onSearch: searches.add,
+    copied: copied,
   );
   await MessageStore(setup.db).upsertChannels(const [
     api.Channel(id: 'c1', name: 'general', kind: 'text', createdAt: 0),
@@ -160,6 +162,31 @@ void main() {
     expect(searches.last.queryParameters['q'], 'hello');
     expect(searches.last.queryParameters.containsKey('in'), isFalse);
     expect(inPalette('MESSAGES'), findsOneWidget);
+
+    await _close(tester, opened);
+  });
+
+  testWidgets('from: offers copied people and keeps a name of several words', (
+    tester,
+  ) async {
+    final opened = await _openInGeneral(
+      tester,
+      copied: [for (var i = 0; i < 300; i++) 'Person $i'],
+    );
+    // Typed on before the server has answered for any of it.
+    for (final text in ['from: ', 'from: Person', 'from: Person 21']) {
+      await tester.enterText(_input, text);
+      await tester.pump();
+    }
+    await _frames(tester);
+    expect(_fieldText(tester), 'from: Person 21');
+    expect(inPalette('Person 21'), findsOneWidget);
+    expect(inPalette('Person 210'), findsOneWidget);
+
+    await _type(tester, 'from: Person 21 hello');
+    expect(_chip('from: Person 21'), findsOneWidget);
+    expect(_fieldText(tester), 'hello');
+    expect(opened.searches.last.queryParameters['from'], 'copied_person_21');
 
     await _close(tester, opened);
   });

@@ -27,6 +27,7 @@
 .sm-button--secondary { border-color: var(--border-subtle); color: var(--text-primary); font-weight: var(--weight-medium); }
 .sm-button--ghost { color: var(--text-secondary); font-weight: var(--weight-regular); }
 .sm-button--soft { background: var(--accent-soft); border-color: var(--accent-fill); color: var(--accent-text); font-weight: var(--weight-medium); }
+.sm-button--success { background: color-mix(in srgb, var(--status-online) 16%, transparent); border-color: var(--status-online); color: var(--text-primary); font-weight: var(--weight-medium); }
 .sm-button--danger { border-color: var(--danger-border); color: var(--danger-text); font-weight: var(--weight-medium); }
 .sm-button__spinner {
   width: 16px;

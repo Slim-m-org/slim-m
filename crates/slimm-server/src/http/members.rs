@@ -21,14 +21,14 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware::from_fn;
-use axum::routing::{delete, get, put};
+use axum::routing::{delete, put};
 use futures_util::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
 use super::error::ApiError;
 use super::escalation::escalation_guard;
-use super::extract::{Authed, AuthedLimited, Bytes, Json, WRITE, enforce};
+use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::role_ladder::Ladder;
@@ -38,18 +38,21 @@ use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{
-    Channel, DeleteAccountError, MAX_TIMEOUT_MS, RemoveMemberError, SpaceRemoval, TimeoutError,
-    now_ms,
-};
+use crate::store::{Channel, DeleteAccountError, MAX_TIMEOUT_MS, TimeoutError, now_ms};
 use crate::voice::VoiceError;
 
 pub(super) mod deleted_account;
 pub(super) mod member_activity;
 pub(super) mod member_last_online;
 pub(super) mod member_nicknames;
+pub(super) mod member_removal;
+pub(super) mod member_voice;
 pub(super) mod members_bulk;
 pub(super) mod members_list;
+mod removed_messages;
+
+pub use removed_messages::hold_removal_places;
+pub(crate) use removed_messages::{AtOnce, log_what_is_left};
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -62,13 +65,6 @@ pub fn routes() -> Router<AppState> {
                 .layer(from_fn(run_to_completion))
                 .delete(lift_timeout),
         )
-        .route(
-            "/members/{user_id}/removal",
-            put(remove_member)
-                .layer(from_fn(run_to_completion))
-                .delete(restore_member),
-        )
-        .route("/members/removed", get(list_removed))
         .route(
             "/members/{user_id}/account",
             delete(delete_member_account).layer(from_fn(run_to_completion)),
@@ -94,38 +90,6 @@ struct TimeoutRequest {
 struct TimeoutDto {
     user_id: String,
     until: i64,
-}
-
-#[derive(Default, Deserialize)]
-struct RemovalRequest {
-    reason: Option<String>,
-}
-
-#[derive(Serialize)]
-struct RemovalDto {
-    user_id: String,
-    username: String,
-    display_name: String,
-    reason: Option<String>,
-    removed_by: Option<String>,
-    removed_at: i64,
-    /// The invite this member registered through, or `null` if they had none or the caller
-    /// may not read it; see [`list_removed`].
-    invite_code: Option<String>,
-}
-
-impl From<SpaceRemoval> for RemovalDto {
-    fn from(removal: SpaceRemoval) -> Self {
-        Self {
-            user_id: removal.user_id.to_string(),
-            username: removal.username,
-            display_name: removal.display_name,
-            reason: removal.reason,
-            removed_by: removal.removed_by.map(|id| id.to_string()),
-            removed_at: removal.removed_at,
-            invite_code: removal.invite_code,
-        }
-    }
 }
 
 impl From<TimeoutError> for ApiError {
@@ -226,59 +190,6 @@ async fn lift_timeout(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// An empty body means no reason; anything else must be a `RemovalRequest`.
-fn removal_request(body: &[u8]) -> Result<RemovalRequest, ApiError> {
-    if body.iter().all(u8::is_ascii_whitespace) {
-        return Ok(RemovalRequest::default());
-    }
-    serde_json::from_slice(body).map_err(|_| ApiError::BadRequest("the body must be a JSON object"))
-}
-
-/// Removes a member from the Space. Requires BAN_MEMBERS.
-///
-/// Everything they wrote stays and stays attributed to them; this revokes
-/// access, and anonymizing content is what deleting an account does instead.
-/// See the `space_removals` migration for why this has to be durable rather
-/// than a one-off session revocation.
-async fn remove_member(
-    AuthedLimited(ctx): AuthedLimited<WRITE>,
-    Path(user_id): Path<String>,
-    State(state): State<AppState>,
-    Bytes(body): Bytes,
-) -> Result<StatusCode, ApiError> {
-    let req = removal_request(&body)?;
-    let target = UserId(parse_uuid(&user_id)?);
-    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
-    let (judging, turn) = turn_for(&state, &ctx).await?;
-    authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
-
-    let reason = validate_reason(req.reason.as_deref(), false)?;
-    match state
-        .store
-        .apply_removal_in(turn, target, ctx.user_id, reason.as_deref())
-        .await
-    {
-        Ok(Some(revoked)) => super::session_revocation::sessions_revoked_by_id(&state, revoked),
-        Ok(None) => {
-            // A replay repeats the side effects that may not have finished the first time.
-            super::session_revocation::account_sessions_revoked(&state, target, None);
-            announce_member_gone(&state, target, false).await;
-            return Ok(StatusCode::NO_CONTENT);
-        }
-        Err(RemoveMemberError::UserNotFound) => return Err(ApiError::NotFound("no such member")),
-        Err(RemoveMemberError::LastAdministrator) => {
-            return Err(ApiError::Conflict(
-                "the last administrator cannot be removed",
-            ));
-        }
-        Err(RemoveMemberError::Internal(err)) => return Err(err.into()),
-    }
-
-    super::session_revocation::account_sessions_revoked(&state, target, None);
-    announce_member_gone(&state, target, false).await;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 /// What every way of a member leaving owes the rest of the deployment: a live
 /// `MemberRemoved` (`deleted` for an account deletion), and eviction from voice.
 pub(in crate::http) async fn announce_member_gone(state: &AppState, target: UserId, deleted: bool) {
@@ -286,33 +197,12 @@ pub(in crate::http) async fn announce_member_gone(state: &AppState, target: User
         user_id: target,
         deleted,
     });
-    evict_from_voice(state, target).await;
-}
-
-/// Lets a removed member back in. Requires BAN_MEMBERS. Restoring one who is
-/// not removed is a no-op success, so the client's replay of an undo succeeds.
-///
-/// A removed member keeps their roles, so this is gated like the removal itself.
-async fn restore_member(
-    Authed(ctx): Authed,
-    parts: Parts,
-    Path(user_id): Path<String>,
-    State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
-    enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let target = UserId(parse_uuid(&user_id)?);
-    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
-    let (judging, turn) = turn_for(&state, &ctx).await?;
-    authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
-
-    if state
-        .store
-        .restore_to_space_in(turn, target, ctx.user_id)
-        .await?
-    {
-        state.hub.publish(Event::MemberRestored(target));
+    // A deleted account no longer says whether it was a bot, and is rare enough to tell anyway.
+    match deleted {
+        true => super::bot_emoji::tell(state),
+        false => super::bot_emoji::removed(state, &[target]).await,
     }
-    Ok(StatusCode::NO_CONTENT)
+    evict_from_voice(state, target).await;
 }
 
 /// Deletes somebody else's account outright, the way they could delete their
@@ -341,6 +231,8 @@ async fn delete_member_account(
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
     require(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
+    // Made on first use, which is itself a write.
+    state.store.discord_key().await?;
     let (judging, turn) = turn_for(&state, &ctx).await?;
     require(&judging, ctx.user_id, Permissions::ADMINISTRATOR).await?;
 
@@ -370,44 +262,6 @@ async fn delete_member_account(
     };
     deleted_account::finish_closed_account(&state, target, closed).await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Every removal in force. Requires BAN_MEMBERS, because this is the only
-/// place a removed member is still nameable - the member list drops them.
-///
-/// The `invite_code` on each entry shows only as the member list shows it, through
-/// [`super::invites::code_reader_scope`]: the code is redeemable for the role it grants.
-/// The removal itself stays visible to any BAN_MEMBERS holder.
-async fn list_removed(
-    Authed(ctx): Authed,
-    parts: Parts,
-    State(state): State<AppState>,
-) -> Result<Json<Vec<RemovalDto>>, ApiError> {
-    // AuthedRead, not Write: a plain list query, not a mutation.
-    enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
-    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
-
-    let removals = state.store.list_removals().await?;
-    let readable = match super::invites::code_reader_scope(&state, ctx.user_id).await? {
-        Some(scope) => {
-            let codes: Vec<String> = removals
-                .iter()
-                .filter_map(|removal| removal.invite_code.clone())
-                .collect();
-            state.store.invite_codes_within(&codes, scope).await?
-        }
-        None => Default::default(),
-    };
-    Ok(Json(
-        removals
-            .into_iter()
-            .map(|removal| {
-                let mut dto = RemovalDto::from(removal);
-                dto.invite_code = dto.invite_code.filter(|code| readable.contains(code));
-                dto
-            })
-            .collect(),
-    ))
 }
 
 // --- Guards ---

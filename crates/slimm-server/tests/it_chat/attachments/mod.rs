@@ -21,6 +21,7 @@ mod compression;
 mod damaged_blobs;
 mod download_cap;
 mod early_refusal;
+mod edit_files;
 mod filenames;
 mod fixtures;
 mod forward_links;

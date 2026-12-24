@@ -10,21 +10,23 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
-import '../../../providers/server_info.dart';
 import '../../members/widgets/linked_account_picture.dart';
+import '../../move_server/providers/move_server.dart';
+import '../../move_server/widgets/claim_code_sheet.dart';
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/providers.dart';
-import '../../../spotify/spotify_config.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/discord_link_finish.dart';
 import '../providers/link_finish.dart';
 import '../providers/linked_accounts.dart';
 import 'link_code_sheet.dart';
 import 'settings_detail_row.dart';
+import 'settings_info_line.dart';
 import 'settings_refresh_button.dart';
 import 'spotify_connection_rows.dart';
 import 'steam_connection_rows.dart';
 import 'settings_section_header.dart';
+import '../providers/connections_offered.dart';
 import '../providers/settings_actions.dart';
 
 class ConnectionsSection extends ConsumerStatefulWidget {
@@ -85,39 +87,42 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
       if (focused && was == false) ref.invalidate(myLinkedAccountsProvider);
     });
     final links = ref.watch(myLinkedAccountsProvider);
-    final offered = ref
-        .watch(serverInfoProvider)
-        .valueOrNull
-        ?.discordLinkEnabled;
-    final unavailable =
-        offered == false || ref.watch(discordLinkUnavailableProvider);
     final discord = links.valueOrNull
         ?.where((link) => link.isDiscord)
         .firstOrNull;
-    final discordShown = !(unavailable && discord == null);
     final steam = links.valueOrNull?.where((link) => link.isSteam).firstOrNull;
-    final steamShown =
-        steam != null ||
-        (ref.watch(serverInfoProvider).valueOrNull?.steamLinkEnabled == true &&
-            !ref.watch(steamLinkUnavailableProvider));
-    final spotifyShown = ref.watch(
-      spotifyClientIdProvider.select((id) => id.isNotEmpty),
-    );
-    if (!discordShown && !steamShown && !spotifyShown) {
-      return const SizedBox.shrink();
-    }
+    final offered = ref.watch(connectionsOfferedProvider);
+    if (!offered.any) return const SizedBox.shrink();
 
-    return SettingsSectionCard(
-      title: 'Connections',
-      description: 'Accounts shown on your profile.',
-      trailing: SettingsRefreshButton(
-        label: 'Refresh connections',
-        onPressed: () => ref.invalidate(myLinkedAccountsProvider),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (discordShown) ..._discordRows(links, discord),
-        if (steamShown) ...steamConnectionChildren(ref, steam),
-        if (spotifyShown) ...spotifyConnectionChildren(ref),
+        if (offered.accounts)
+          SettingsSectionCard(
+            title: 'Linked accounts',
+            description: 'Shown on your profile.',
+            trailing: SettingsRefreshButton(
+              label: 'Refresh linked accounts',
+              onPressed: () => ref.invalidate(myLinkedAccountsProvider),
+            ),
+            children: [
+              if (offered.discord) ..._discordRows(links, discord),
+              if (offered.steam) ...steamConnectionChildren(ref, steam),
+              if (offered.spotify) ...spotifyConnectionChildren(ref),
+            ],
+          ),
+        if (offered.claim)
+          SettingsSectionCard(
+            title: 'Old messages from Discord',
+            description: 'If this Space was copied from a Discord server.',
+            children: [
+              if (offered.discord && discord == null)
+                const SettingsInfoLine(
+                  'Linking Discord above makes your old messages yours.',
+                ),
+              const _ClaimRow(),
+            ],
+          ),
       ],
     );
   }
@@ -194,6 +199,11 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
             onPressed: () => unawaited(showDiscordLinkCodeSheet(context)),
           ),
         ),
+      if (discord == null && !ref.watch(claimCodesOfferedProvider))
+        const SettingsInfoLine(
+          'Was this Space copied from Discord? Linking brings your old '
+          'messages.',
+        ),
       if (status is LinkFailed)
         SettingsCardBlock(
           children: [
@@ -207,6 +217,26 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
         ),
     ];
   }
+}
+
+/// For whoever cannot link the Discord account their old messages belong to.
+class _ClaimRow extends StatelessWidget {
+  const _ClaimRow();
+
+  @override
+  Widget build(BuildContext context) => SettingsDetailRow(
+    icon: AppIcons.resetCode,
+    title: 'Claim an old account',
+    detail: 'With a code from an administrator of this Space.',
+    trailing: AppButton(
+      label: 'Enter code',
+      semanticLabel: 'Enter a claim code',
+      size: AppButtonSize.sm,
+      onPressed: () => unawaited(showClaimAccountSheet(context)),
+    ),
+    stackTrailingWhenNarrow: true,
+    stackBelowWidth: 300,
+  );
 }
 
 /// The display name beside the username when there is one.

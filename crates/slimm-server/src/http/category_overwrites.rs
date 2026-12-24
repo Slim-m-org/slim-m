@@ -22,6 +22,8 @@ use super::overwrites::{
     parse_target, reach_target, refuse_ungrantable, require_member_target, require_writable_here,
 };
 use super::role_ladder::Ladder;
+use super::space_owner::turn_for;
+use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -99,6 +101,7 @@ async fn batch_set(
     Json(req): Json<BatchSetRequest>,
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     require_manage_roles(&state, ctx.user_id).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let id = live_category(&state, &category_id).await?.id;
     let caller = manager_in(&state, ctx.user_id, id).await?;
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -111,8 +114,7 @@ async fn batch_set(
     let mut targets = Vec::with_capacity(req.overwrites.len());
     for item in &req.overwrites {
         let target = parse_target(&item.kind, &item.id)?;
-        let allow = Permissions::from_bits(item.allow);
-        let deny = Permissions::from_bits(item.deny);
+        let (allow, deny) = item.bits();
         check_bits(allow, deny)?;
         let (target_type, target_id): (&'static str, uuid::Uuid) = match target {
             Target::Role(role_id) => ("role", role_id.0),
@@ -149,8 +151,11 @@ async fn batch_set(
 
     let synced = state.store.synced_channels_beneath(id).await?;
     let before = visible_before(&state, &synced, &targets).await?;
-    let was = state.store.set_category_overwrites(id, &entries).await?;
+    let was = state.store.set_category_overwrites(turn, id, &entries);
+    let was = was.await?;
     publish_changed(&state, before);
+    // Who is listed the category follows its rows, even when no channel in it does.
+    state.hub.publish(Event::CategoryChanged);
     Ok((
         PermissionChanges::of_batch(&entries, &was).recorded(),
         Json(category_dto(&state, id).await?),
@@ -190,6 +195,7 @@ async fn sync_category(
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_roles(&state, ctx.user_id).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let category = live_category(&state, &category_id).await?;
     let own_reach = manager_in(&state, ctx.user_id, category.id).await?;
     let parent_id = category.parent_id.ok_or(ApiError::Conflict(
@@ -204,8 +210,10 @@ async fn sync_category(
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let channels = state.store.synced_channels_beneath(category.id).await?;
     let before = visible_before(&state, &channels, &targets).await?;
-    let synced = state.store.sync_category_permissions(category.id).await?;
+    let synced = state.store.sync_category_permissions(turn, category.id);
+    let synced = synced.await?;
     publish_changed(&state, before);
+    state.hub.publish(Event::CategoryChanged);
     let changes = synced.map_or_else(PermissionChanges::default, |(was, now)| {
         PermissionChanges::between(&was, &now)
     });
@@ -224,6 +232,7 @@ async fn sync(
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let category = state
         .store
@@ -236,7 +245,8 @@ async fn sync(
     let targets = refuse_sync_escalation(caller, &parent, &own)?;
     reach_sync_changes(&state, ctx.user_id, &parent, &own).await?;
     let before = visible_before(&state, &[channel_id], &targets).await?;
-    let synced = state.store.sync_channel_permissions(channel_id).await?;
+    let synced = state.store.sync_channel_permissions(turn, channel_id);
+    let synced = synced.await?;
     publish_changed(&state, before);
     let changes = synced.map_or_else(PermissionChanges::default, |(was, now)| {
         PermissionChanges::between(&was, &now)

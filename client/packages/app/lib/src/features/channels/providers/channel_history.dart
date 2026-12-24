@@ -124,32 +124,49 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
   /// [ChannelHistory.atStart] are the same: a page shorter than requested is
   /// the only evidence the channel's start has been reached.
   Future<void> loadOlder() async {
-    if (state.atStart || state.loading || state.failed) return;
-    if (state.window >= channelWindowCeiling) return;
+    if (state.atStart || state.failed) return;
+    if ((_oldest ?? 0) > 0) await _loadPage();
+  }
+
+  /// Older messages are being copied in, or may be: the start found so far may not be it, until
+  /// [loadCopied] was answered after the copy's end.
+  bool startMayMove = false;
+
+  /// Asks again although the start was reached, and the newest page where nothing had come yet.
+  /// False when no answer came; the caller asks later, so that is no failed page to press Retry on.
+  Future<bool> loadCopied() async {
+    if (!mounted) return false;
+    if (state.window >= channelWindowCeiling) return true;
+    return _loadPage(isAskedAgain: true);
+  }
+
+  Future<bool> _loadPage({bool isAskedAgain = false}) async {
+    if (state.loading || state.window >= channelWindowCeiling) return false;
     final oldest = _oldest;
-    if (oldest == null || oldest <= 0) return;
     final pageSize = _ref.read(messagePageSizeControllerProvider).rows;
-    state = state.copyWith(loading: true);
+    state = state.copyWith(loading: true, failed: false);
     try {
       final older = await _fetchPage(before: oldest, limit: pageSize);
-      if (older == null) return;
+      if (older == null) return false;
       // Newest first is the server's own contract, so the last entry is oldest.
       _oldest = older.minRawSeq ?? _oldest;
       final reach = await _windowReaching(
         older.messages,
         state.window + older.rawCount,
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       state = state.copyWith(
         loading: false,
         atStart: older.isShort(pageSize) && reach <= channelWindowCeiling,
         window: cappedChannelWindow(reach),
       );
+      return true;
     } catch (error, stack) {
       api.reportFailure(api.LogTag.data, 'load older messages', error, stack);
       // Not only ApiException: the store write above can fail too, and either must not wedge loading.
-      if (!mounted) return;
-      state = state.copyWith(loading: false, failed: true);
+      if (!mounted) return false;
+      state = state.copyWith(loading: false, failed: !isAskedAgain);
+      return false;
     }
   }
 

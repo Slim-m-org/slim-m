@@ -28,6 +28,9 @@ on:
       - "docker/listener*"
       - "docker/backup.Dockerfile"
       - ".github/workflows/backup-image.yml"
+      - "voice-bridge/**"
+      - "docker/voice-bridge.Dockerfile"
+      - ".github/workflows/voice-bridge-image.yml"
       - "docker/web*"
       - ".github/workflows/web-image.yml"
       - ".github/workflows/copr-publish.yml"
@@ -96,6 +99,7 @@ jobs:
       listener: ${{ steps.filter.outputs.listener == 'true' || steps.undeployed.outputs.listener == 'true' || inputs.server }}
       web: ${{ steps.filter.outputs.client == 'true' || steps.undeployed.outputs.web == 'true' || inputs.client }}
       backup: ${{ steps.filter.outputs.backup == 'true' || steps.undeployed.outputs.backup == 'true' || inputs.server }}
+      voice-bridge: ${{ steps.filter.outputs.voice-bridge == 'true' || steps.undeployed.outputs.voice-bridge == 'true' || inputs.server }}
     steps:
       # Full history, so the diff below can reach the last published commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -142,6 +146,10 @@ jobs:
             backup:
               - 'docker/backup.Dockerfile'
               - '.github/workflows/backup-image.yml'
+            voice-bridge:
+              - 'voice-bridge/**'
+              - 'docker/voice-bridge.Dockerfile'
+              - '.github/workflows/voice-bridge-image.yml'
             packaging:
               - 'packaging/**'
               - '.github/workflows/copr-publish.yml'
@@ -151,7 +159,8 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/server-image-needed.sh "${{ github.sha }}" && bash scripts/web-image-needed.sh "${{ github.sha }}" && bash scripts/listener-image-needed.sh "${{ github.sha }}" && bash scripts/backup-image-needed.sh "${{ github.sha }}"
+          PUSHED: ${{ github.sha }}
+        run: bash scripts/server-image-needed.sh "$PUSHED" && bash scripts/web-image-needed.sh "$PUSHED" && bash scripts/listener-image-needed.sh "$PUSHED" && bash scripts/backup-image-needed.sh "$PUSHED" && bash scripts/voice-bridge-image-needed.sh "$PUSHED"
 
   # The Linux build and its portable tarball, which both the rpm below and the copr job downstream are built from.
   # Gated on `packaging` as well as `client`: a change to the rpm spec or the
@@ -541,3 +550,10 @@ jobs:
         sha-${{ github.sha }}
         ${{ needs.backup-latest.outputs.allowed == 'true' && 'main' || '' }}
         ${{ needs.backup-latest.outputs.allowed == 'true' && 'latest' || '' }}
+
+  # The bridge for Discord voice bots, ghcr.io/<owner>/slim-m-voice-bridge; it decides itself whether latest may move (voice-bridge-image.yml).
+  voice-bridge-image:
+    needs: [changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.voice-bridge == 'true'
+    uses: ./.github/workflows/voice-bridge-image.yml
+    permissions: {contents: read, packages: write, id-token: write}

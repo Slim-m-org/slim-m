@@ -91,9 +91,14 @@ final suggestedBotPrefixProvider = FutureProvider.autoDispose<String>(
 );
 
 /// Every webhook in the deployment, newest first.
-final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>(
-  (ref) => ref.watch(apiProvider).listWebhooks(),
-);
+final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>((ref) {
+  // A bot can make and revoke webhooks too, while this list is open.
+  final changes = ref.read(liveEventsProvider).listen((event) {
+    if (event is api.WebhooksChanged) ref.invalidateSelf();
+  });
+  ref.onDispose(changes.cancel);
+  return ref.watch(apiProvider).listWebhooks();
+});
 
 /// Every role.
 final rolesProvider = FutureProvider.autoDispose<List<api.Role>>(
@@ -276,6 +281,11 @@ final customEmojiProvider = FutureProvider.autoDispose<List<api.CustomEmoji>>((
   ref,
 ) {
   ref.watch(syncResyncProvider);
+  // Another manager or a bot can change the set at any time.
+  final changes = ref.read(liveEventsProvider).listen((event) {
+    if (event is api.EmojiChanged) ref.invalidateSelf();
+  });
+  ref.onDispose(changes.cancel);
   return ref.watch(apiProvider).listCustomEmoji();
 });
 

@@ -23,6 +23,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show CategoryStore, Channel, ChannelKinds;
 
 import '../../../providers/providers.dart';
+import '../../settings/providers/notification_sound_rules.dart';
 
 /// What [channel] gives members with no choice of their own, or null when it
 /// sets no default (`everything` is the same as none); a voice or canvas chat's is mentions.
@@ -90,11 +91,15 @@ class ChannelNotificationOverridesState {
       (mutedCategories.contains(categoryId) ||
           mutedCategories.contains(categoryParents[categoryId]));
 
-  /// What [channel] follows when this account set nothing for it: muted by its category, else its own default.
-  api.NotificationPreference? defaultFor(Channel channel) =>
-      isCategoryMuted(channel.categoryId)
-      ? api.NotificationPreference.nothing
-      : channelDefaultOf(channel);
+  /// What [channel] follows when this account set nothing for it: the choice for the channel it is
+  /// a private thread of, else muted by its category, else its own default.
+  api.NotificationPreference? defaultFor(Channel channel) => _forPrivateThread(
+    channel,
+    byChannel[channel.privateUnder] ??
+        (isCategoryMuted(channel.categoryId)
+            ? api.NotificationPreference.nothing
+            : channelDefaultOf(channel)),
+  );
 
   /// [channelId]'s own override, or `null` when it is following the account
   /// default.
@@ -105,7 +110,16 @@ class ChannelNotificationOverridesState {
   /// [defaultFor]. The account-wide preference stays out, for the
   /// reason `unreadIndicatorFor` gives.
   api.NotificationPreference? effectiveFor(Channel channel) =>
-      byChannel[channel.id] ?? defaultFor(channel);
+      _forPrivateThread(channel, byChannel[channel.id] ?? defaultFor(channel));
+
+  /// At most mentions in a private thread. Every message there mentions those in it, so nothing
+  /// else is meant for this account, which only may look in.
+  static api.NotificationPreference? _forPrivateThread(
+    Channel channel,
+    api.NotificationPreference? chosen,
+  ) => channel.privateUnder == null
+      ? chosen
+      : stricterPreference(chosen, api.NotificationPreference.mentions);
 
   /// Whether [channelId] is muted entirely, the one state the rail's glyph
   /// renders for.

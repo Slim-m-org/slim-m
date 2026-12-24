@@ -154,7 +154,7 @@ void main() {
     links.add(Uri.parse(_callback));
     await _settle(tester);
 
-    expect(_location(container), Routes.personalSettingsPane('profile'));
+    expect(_location(container), Routes.personalSettingsPane(connectionsPane));
     await _teardown(tester, container, links, db);
   });
 
@@ -172,7 +172,7 @@ void main() {
     forwarded.add(Uri.parse(_callback));
     await _settle(tester);
 
-    expect(_location(container), Routes.personalSettingsPane('profile'));
+    expect(_location(container), Routes.personalSettingsPane(connectionsPane));
     await _teardown(tester, container, links, db);
   });
 

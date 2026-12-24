@@ -326,6 +326,13 @@ classes! {
     /// account's other devices into a notification firehose. Sign-ins past
     /// the budget still succeed; only the notice is dropped.
     SignInAlert,
+    /// Beginning to link a Discord account, keyed per member. Whoever finishes may claim a
+    /// copied person, and then every bot starts its session anew, so nobody does it over and
+    /// over; six in a row leave room for windows closed halfway.
+    AccountLink,
+    /// Trying a claim code for a copied account, to look at it or to use it. Somebody needs two
+    /// tries once in their life here; the rest is for typing it wrong.
+    ClaimCode,
     /// Presenting a second factor: the sign-in challenge, and the enrolled
     /// member's own confirm/disable/reissue calls.
     ///
@@ -391,6 +398,36 @@ classes! {
     /// before it reaches the store. A real client misses only when its 30-second ticket
     /// lapsed or its session was revoked, so the burst of ten is generous.
     HelloFailure,
+    /// Any call of a bot to the Discord-compatible API, whatever comes of it, on top of what the
+    /// native route behind it costs. Discord's own limit over all calls.
+    BotCall,
+    /// A call that answers one interaction, by interaction. Discord does not count those against
+    /// the bot either, so a busy bot still answers the person who is waiting.
+    BotAnswer,
+    /// An emoji added over the Discord-compatible API, by bot, in place of [`Class::Upload`].
+    ///
+    /// A bot puts up its own set when it starts. Discord has fifteen at once and is soon ready
+    /// again; here a picture is at most a megabyte and nothing is drawn anew, so fifteen at once
+    /// and then thirty a minute keep a bot to 45 MB in its worst minute.
+    BotEmoji,
+    /// The same for an emoji of the bot's own application, which it may have hundreds of: Discord
+    /// was measured to fill up again at fifteen a second, and here a full set takes a minute.
+    BotOwnEmoji,
+    /// Beside [`Class::BotOwnEmoji`], by bot. A full set of three hundred at once and as many again
+    /// over an hour make six hundred at most in any hour, so that adding and deleting over and
+    /// over does not keep the picture checks busy. A name that is taken costs nothing here.
+    BotOwnEmojiHourly,
+    /// Telling a bot of the Space once more, by bot: it sets the server up anew each time.
+    BotAnnounce,
+    /// A private conversation that a bot starts with somebody it has none with yet, by bot. It
+    /// shows up with that person at once, and the bot may know every member.
+    BotNewDm,
+    /// A file, picture or emoji asked for at the addresses of the Discord-compatible API, by
+    /// address: there is no token, and every one of them costs a look into the database.
+    BotFile,
+    /// A call there whose token is not good, by address. Wide, because a bot that comes back
+    /// after a while answers a row of interactions that have expired.
+    BotRefusal,
     /// A web app relay hello that did not seat (decision 0149), charged to the connecting address.
     ///
     /// Its own bucket, so a hostile page missing tickets cannot lock its user and their NAT out of `/ws`.
@@ -422,6 +459,11 @@ classes! {
     /// Each group lands in every invitee's DM list, so a loop of creates is unwanted mail to chosen
     /// people. Five at once, then one a minute.
     GroupDmCreate,
+    /// Starting a private thread, charged per account on top of [`Class::Write`].
+    ///
+    /// Every one is a line in the channel list of whoever manages channels there. Twenty at once
+    /// for a rush at a help desk, then ten a minute.
+    PrivateThread,
     /// `canvas.watch` declarations that add a board over the WebSocket, charged per account.
     ///
     /// A person opens and closes boards a few times a minute, and a reconnect re-declares once, so
@@ -440,79 +482,6 @@ classes! {
     CanvasRender,
 }
 
-impl Class {
-    /// (burst, refill per second). For [`Class::CanvasStrokePreview`] the
-    /// unit is bytes, not requests; see its own doc.
-    pub(super) const fn budget(self) -> (f64, f64) {
-        match self {
-            Class::Password => (10.0, 1.0 / 3.0),
-            Class::Refresh => (10.0, 1.0 / 2.0),
-            Class::Ticket => (10.0, 1.0),
-            Class::Write => (30.0, 5.0),
-            Class::Typing => (10.0, 2.0),
-            Class::Read => (20.0, 2.0),
-            Class::InviteCheck => (10.0, 1.0 / 10.0),
-            Class::Upload => (10.0, 1.0 / 20.0),
-            Class::Canvas => (60.0, 10.0),
-            Class::CanvasBatch => (400.0, 100.0),
-            Class::CanvasCursor => (30.0, 15.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::CanvasStrokePreview => (24_576.0, 12_288.0),
-            Class::CanvasObjectPreview => (30.0, 15.0),
-            Class::CanvasView => (30.0, 15.0),
-            // A full member page plus a transcript's own avatars, at once.
-            Class::Asset => (150.0, 25.0),
-            Class::Gif => (10.0, 1.0),
-            Class::GifSelect => (20.0, 1.0 / 6.0),
-            Class::LinkPreview => (10.0, 1.0),
-            Class::Soundboard => (1.0, 1.0 / 3.0),
-            Class::Tts => (2.0, 1.0 / 5.0),
-            Class::ScreenStamp => (3.0, 0.5),
-            Class::GroupDmCreate => (5.0, 1.0 / 60.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::CanvasWatch => (20.0, 2.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::CanvasExport => (5.0, 5.0 / 3600.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::CanvasRender => (20.0, 1.0 / 3.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::Ring => (5.0, 1.0 / 5.0),
-            // See this variant's own doc comment for the roster and reconnect math.
-            Class::AuthedRead => (40.0, 8.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::Module => (40.0, 8.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::CodeRunner => (10.0, 1.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::Webhook => (30.0, 1.0 / 3.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::LiveKitWebhook => (120.0, 20.0),
-            // A person pressing buttons: a short burst, then about one press a second.
-            Class::Interaction => (8.0, 1.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::ModulePost => (5.0, 1.0 / 6.0),
-            Class::ModuleRoomInput => (8.0, 2.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::SignInAlert => (3.0, 1.0 / 600.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::Totp => (8.0, 1.0 / 10.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::PresenceActivity => (6.0, 1.0 / 5.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::ProfileEdit => (16.0, 1.0 / 5.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::WatchTick => (4.0, 1.0 / 2.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::DiagnosticPing => (30.0, 5.0),
-            Class::DiagnosticTransfer => (12.0, 1.0 / 5.0),
-            // See this variant's own doc comment for how these were sized.
-            Class::HelloFailure => (10.0, 1.0 / 2.0),
-            Class::WebAppHelloFailure => (10.0, 1.0 / 2.0),
-            Class::WebAppSave => (10.0, 1.0),
-            Class::WebAppStore => (40.0, 5.0),
-        }
-    }
-}
-
+mod budget;
 #[cfg(test)]
 mod tests;

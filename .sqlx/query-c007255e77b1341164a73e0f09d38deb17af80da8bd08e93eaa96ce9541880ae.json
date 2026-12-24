@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM (\n                 SELECT 1 FROM messages\n                 WHERE channel_id = ? AND deleted_at IS NULL\n                   AND seq > COALESCE(\n                       (SELECT last_read_seq FROM read_states\n                        WHERE user_id = ? AND channel_id = ?),\n                       (SELECT read_to FROM copied_history WHERE channel_id = ?),\n                       0)\n                 LIMIT ?)",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c007255e77b1341164a73e0f09d38deb17af80da8bd08e93eaa96ce9541880ae"
+}

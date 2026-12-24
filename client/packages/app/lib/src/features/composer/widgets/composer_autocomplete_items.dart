@@ -9,9 +9,12 @@ library;
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../app_commands/providers/app_commands.dart' show appCommandFor;
+import '../../channels/providers/linkable_channels.dart';
 import '../../modules/entry_kind.dart';
 import '../../modules/module_detail.dart';
 import '../../modules/widgets/entry_kind_style.dart';
+import 'channel_links.dart' show looksLikeNumberOrColour;
 import 'composer_autocomplete_query.dart';
 import 'mention_match.dart';
 import '../../emoji/widgets/emoji_catalog.dart';
@@ -22,6 +25,11 @@ import '../../emoji/widgets/emoji_catalog.dart';
 /// answer is visible without reading, and a list long enough to scroll is a
 /// picker, which this app already has behind the `+` button.
 const int maxAutocompleteRows = 8;
+
+/// Most bot commands to offer, past which only typing on helps. More than
+/// [maxAutocompleteRows], since a moved server's bots may bring dozens and the
+/// list is the only place that shows them; the overlay scrolls.
+const int maxBotCommandRows = 50;
 
 /// One offer. [insert] is what replaces the trigger span, and it carries its
 /// own trailing space where one is wanted, so the caller never has to know
@@ -35,10 +43,13 @@ class AutocompleteSuggestion {
     this.glyph,
     this.imageEmoji,
     this.userId,
+    this.userName,
     this.isMassMention = false,
     this.isRoleMention = false,
     this.offline = false,
     this.entryKind,
+    this.appCommand,
+    this.channel,
   });
 
   final String insert;
@@ -62,6 +73,9 @@ class AutocompleteSuggestion {
   /// A member, so the row can show their avatar rather than a generic glyph.
   final String? userId;
 
+  /// Whose avatar it is, where that is not [label]: a bot beside its command.
+  final String? userName;
+
   /// `@everyone`/`@here` rather than a real member: the overlay (which is
   /// free to depend on Flutter, unlike this file) draws a members glyph
   /// instead of the plain command-row fallback. Kept as a flag rather than an
@@ -78,6 +92,12 @@ class AutocompleteSuggestion {
 
   /// What picking a slash-menu row does; null for emoji and mentions.
   final EntryKind? entryKind;
+
+  /// The command behind a `/` row of a bot, whose options a form asks for.
+  final api.AppCommand? appCommand;
+
+  /// The channel a `#` row links to.
+  final LinkableChannel? channel;
 }
 
 /// The built-in slash commands: text substitution only, needing nothing from
@@ -108,8 +128,11 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
   List<api.SlashCommand> slashCommands = const [],
   List<api.App> apps = const [],
   List<api.ChannelBotCommand> botCommands = const [],
+  List<api.AppCommand> appCommands = const [],
   bool gifSearch = false,
   bool tts = false,
+  List<LinkableChannel> channels = const [],
+  Map<String, String> categoryNames = const {},
 }) => switch (query.kind) {
   AutocompleteKind.emoji => _emoji(query.term, custom),
   AutocompleteKind.mention => _mentions(
@@ -118,11 +141,12 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
     selfId,
     canMentionEveryone: canMentionEveryone,
   ),
+  AutocompleteKind.channel => _channels(query.term, channels, categoryNames),
   AutocompleteKind.command => _commandRows(
     query.term,
     slashCommands,
     apps,
-    botCommands,
+    _botCommandRows(query.term, botCommands, appCommands: appCommands),
     gifSearch: gifSearch,
     tts: tts,
   ),
@@ -130,7 +154,8 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
     query.term,
     botCommands,
     prefix: query.prefix,
-  ).take(maxAutocompleteRows).toList(growable: false),
+    appCommands: appCommands,
+  ),
   AutocompleteKind.botOption => _botOptionRows(query, botCommands),
 };
 
@@ -208,6 +233,31 @@ List<AutocompleteSuggestion> _emoji(
       ),
     },
 ];
+
+/// Channels whose name matches [term], ranked as people are, ties in the
+/// rail's order. A number or a colour only matches the start of a name, so
+/// `#123` and `#ff8800` are not taken for part of one.
+List<AutocompleteSuggestion> _channels(
+  String term,
+  List<LinkableChannel> channels,
+  Map<String, String> categoryNames,
+) {
+  final worst = looksLikeNumberOrColour(term) ? 1 : 3;
+  final ranked = <(int rank, int order, LinkableChannel channel)>[
+    for (final (i, channel) in channels.indexed)
+      if (nameRank(term, [channel.name]) case final rank? when rank <= worst)
+        (rank, i, channel),
+  ]..sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2);
+  return [
+    for (final (_, _, channel) in ranked.take(maxAutocompleteRows))
+      AutocompleteSuggestion(
+        insert: '#${channel.name} ',
+        label: channel.name,
+        detail: categoryNames[channel.categoryId],
+        channel: channel,
+      ),
+  ];
+}
 
 /// The two reserved mentions `push::recipients::resolved_mentions` treats
 /// specially, offered ahead of any real member: they name the whole channel
@@ -331,29 +381,31 @@ List<AutocompleteSuggestion> _commandRows(
   String term,
   List<api.SlashCommand> slashCommands,
   List<api.App> apps,
-  List<api.ChannelBotCommand> botCommands, {
+  List<AutocompleteSuggestion> botRows, {
   bool gifSearch = false,
   bool tts = false,
 }) => [
-  if (tts && (term.isEmpty || 'tts'.startsWith(term)))
-    const AutocompleteSuggestion(
-      insert: '/tts ',
-      label: '/tts',
-      detail: 'speak a line in the call',
-      entryKind: EntryKind.command,
-    ),
-  if (gifSearch && (term.isEmpty || 'gif'.startsWith(term)))
-    const AutocompleteSuggestion(
-      insert: '/gif ',
-      label: '/gif',
-      detail: 'search for a GIF',
-      entryKind: EntryKind.command,
-    ),
-  ..._builtinRows(term),
-  ..._slashCommandRows(term, slashCommands),
-  ..._appRows(term, apps),
-  ..._botCommandRows(term, botCommands),
-].take(maxAutocompleteRows).toList(growable: false);
+  ...[
+    if (tts && (term.isEmpty || 'tts'.startsWith(term)))
+      const AutocompleteSuggestion(
+        insert: '/tts ',
+        label: '/tts',
+        detail: 'speak a line in the call',
+        entryKind: EntryKind.command,
+      ),
+    if (gifSearch && (term.isEmpty || 'gif'.startsWith(term)))
+      const AutocompleteSuggestion(
+        insert: '/gif ',
+        label: '/gif',
+        detail: 'search for a GIF',
+        entryKind: EntryKind.command,
+      ),
+    ..._builtinRows(term),
+    ..._slashCommandRows(term, slashCommands),
+    ..._appRows(term, apps),
+  ].take(maxAutocompleteRows),
+  ...botRows,
+];
 
 bool _startsWithTerm(String term, String name) =>
     term.isEmpty || name.toLowerCase().startsWith(term);
@@ -404,6 +456,7 @@ List<AutocompleteSuggestion> _botCommandRows(
   String term,
   List<api.ChannelBotCommand> botCommands, {
   String? prefix,
+  List<api.AppCommand> appCommands = const [],
 }) {
   final triggers = <String>{};
   return [
@@ -414,10 +467,22 @@ List<AutocompleteSuggestion> _botCommandRows(
         AutocompleteSuggestion(
           insert: '${command.prefix}${command.name} ',
           label: '${command.prefix}${command.name}',
-          detail: '${command.description} · ${command.botDisplayName}',
+          detail: [
+            if (command.options.isNotEmpty) _optionNames(command.options),
+            command.description,
+            command.botDisplayName,
+          ].join(' · '),
           offline: command.offline,
           userId: command.botUserId,
+          userName: command.botDisplayName,
           entryKind: EntryKind.command,
+          appCommand: appCommandFor(command, appCommands),
         ),
-  ];
+  ].take(maxBotCommandRows).toList(growable: false);
 }
+
+/// What to type after the command, in order: `<must> [may]`.
+String _optionNames(List<api.BotCommandOption> options) => [
+  for (final option in options)
+    option.required ? '<${option.name}>' : '[${option.name}]',
+].join(' ');

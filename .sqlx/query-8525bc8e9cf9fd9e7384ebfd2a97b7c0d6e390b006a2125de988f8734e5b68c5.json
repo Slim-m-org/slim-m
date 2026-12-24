@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM imported_message_extras WHERE message_id IN\n           (SELECT e.message_id FROM messages m JOIN imported_message_extras e ON e.message_id = m.id\n             WHERE m.author_id = ? LIMIT 500)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "8525bc8e9cf9fd9e7384ebfd2a97b7c0d6e390b006a2125de988f8734e5b68c5"
+}

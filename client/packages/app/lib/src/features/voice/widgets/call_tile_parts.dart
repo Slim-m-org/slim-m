@@ -15,11 +15,16 @@ const double kCallTileLabelBand = 36;
 /// The line under the top edge that says what state the tile is in.
 const double kCallTileCaptionRow = AppSpacing.s8 + 16;
 
+/// Room the words that a bot hears the call take under the name, and the least width they fit in.
+const double _kHearsRow = 16;
+const double _kHearsMinWidth = 136;
+
 /// How one tile's avatar, caption and watch buttons share its height and width.
 class CallTileLayout {
   const CallTileLayout._({
     required this.avatarSize,
     required this.captionInLabel,
+    required this.hearsRow,
     required this.rows,
     required this.lift,
     required this.cornerIcon,
@@ -32,6 +37,7 @@ class CallTileLayout {
     required bool hasCaption,
     required bool touch,
     required List<StreamWatchMark> marks,
+    bool hears = false,
   }) {
     final rows = _markRows(marks, width, touch: touch);
     final wanted = rows * (StreamWatchMark.height + AppSpacing.s4);
@@ -41,10 +47,17 @@ class CallTileLayout {
         height - kCallTileLabelBand - kCallTileCaptionRow - lift;
     // A tile too short for the caption row above a smallest avatar carries it in the name pill.
     final captionInLabel = hasCaption && roomWithRow < AppAvatarSize.s32;
+    final room = hasCaption && !captionInLabel
+        ? roomWithRow
+        : height - kCallTileLabelBand - AppSpacing.s8 - lift;
+    // Without room for the words above a smallest avatar, a badge stands for them.
+    final hearsRow =
+        hears &&
+        !captionInLabel &&
+        width >= _kHearsMinWidth &&
+        room - _kHearsRow >= AppAvatarSize.s32;
     final avatarSize = AppAvatarSize.largestWithin(
-      hasCaption && !captionInLabel
-          ? roomWithRow
-          : height - kCallTileLabelBand - AppSpacing.s8 - lift,
+      hearsRow ? room - _kHearsRow : room,
     );
     // In the corner a word only goes where it stays clear of the avatar.
     final cornerRoom = (width - avatarSize) / 2 - AppSpacing.s8;
@@ -53,6 +66,7 @@ class CallTileLayout {
     return CallTileLayout._(
       avatarSize: avatarSize,
       captionInLabel: captionInLabel,
+      hearsRow: hearsRow,
       rows: rows,
       lift: lift,
       cornerIcon: touch || paired || cornerRoom < StreamWatchMark.wordRoom,
@@ -76,6 +90,9 @@ class CallTileLayout {
 
   final double avatarSize;
   final bool captionInLabel;
+
+  /// Whether the words that a bot hears the call have a row under the name.
+  final bool hearsRow;
   final int rows;
 
   /// How far the name moves up for the buttons under it; zero puts them in the corner.
@@ -84,6 +101,10 @@ class CallTileLayout {
   final bool oneChoice;
 
   bool get underName => lift > 0;
+
+  /// What the name and all that is under it take of the tile's bottom.
+  double get labelBand =>
+      kCallTileLabelBand + (hearsRow ? _kHearsRow : 0) + lift;
 }
 
 /// The tile's border and clip, lit while its person speaks.

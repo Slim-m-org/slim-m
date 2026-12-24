@@ -11,16 +11,17 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
 use axum::routing::put;
+use axum::{Extension, Router};
 use serde::Deserialize;
 
 use super::super::AppState;
 use super::super::category_sight::CategorySight;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
+use super::super::in_process::Moving;
 use super::super::messages::parse_uuid;
 use super::{ChannelDto, restricted_after_write};
 use crate::hub::Event;
@@ -65,9 +66,12 @@ struct ReorderRequest {
 /// Publishes `ChannelUpdated` only for a channel `outcome.moved` names: a
 /// no-op submission answers 200 with nothing published, or every other
 /// connection would be told its cache is stale for nothing.
+///
+/// `moving` is not a client's to set: see [`Moving`].
 async fn reorder(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
+    moving: Option<Extension<Moving>>,
     Json(req): Json<ReorderRequest>,
 ) -> Result<Json<Vec<ChannelDto>>, ApiError> {
     if !state
@@ -96,7 +100,16 @@ async fn reorder(
         .collect();
 
     let _in_order = state.hub.channel_news().await;
-    let outcome = match (req.channel_ids, req.categories) {
+    let asked = match (moving, req.channel_ids, req.categories) {
+        (Some(Extension(Moving::Channels(moves))), ..) => {
+            let reach = reach(&CategorySight::of(&state, ctx.user_id).await?);
+            let store = &state.store;
+            let outcome = store.move_channels_around(&moves, &hidden, &reach);
+            return finish(&state, &visible, outcome.await).await;
+        }
+        (_, channel_ids, categories) => (channel_ids, categories),
+    };
+    let outcome = match asked {
         (Some(_), Some(_)) => {
             return Err(ApiError::BadRequest(
                 "send either channel_ids or categories, not both",
@@ -120,18 +133,21 @@ async fn reorder(
         (None, Some(categories)) => {
             let groups = parse_groups(&categories)?;
             let sight = CategorySight::of(&state, ctx.user_id).await?;
-            let categories = CategoryReach {
-                hidden: sight.hidden(),
-                unfileable: sight.unfileable(),
-            };
             state
                 .store
-                .reorder_channels_around(&groups, &hidden, &categories)
+                .reorder_channels_around(&groups, &hidden, &reach(&sight))
                 .await
         }
     };
 
     finish(&state, &visible, outcome).await
+}
+
+fn reach(sight: &CategorySight) -> CategoryReach {
+    CategoryReach {
+        hidden: sight.hidden(),
+        unfileable: sight.unfileable(),
+    }
 }
 
 fn parse_groups(categories: &[ReorderGroupRequest]) -> Result<Vec<ChannelOrderGroup>, ApiError> {

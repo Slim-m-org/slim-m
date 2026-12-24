@@ -18,7 +18,10 @@ use serde::Serialize;
 
 use crate::auth::HashError;
 use crate::permissions::Permissions;
-use crate::store::{CreateChannelError, CreateRoleError, OpenError, PushError, PutOut, SendError};
+use crate::store::{
+    ChannelGone, CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError,
+    PutOut, SendError,
+};
 
 /// The fixed body a 500 always carries, never a stack trace or type path.
 ///
@@ -53,6 +56,18 @@ pub(crate) enum ApiError {
         status: StatusCode,
         message: &'static str,
         code: &'static str,
+    },
+    /// Like [`ApiError::Coded`], for what works again after a while.
+    Later {
+        status: StatusCode,
+        message: &'static str,
+        code: &'static str,
+        retry_after_seconds: i64,
+    },
+    /// A command that cannot run; its text belongs back in the composer, not in the channel.
+    CommandRefused {
+        status: StatusCode,
+        message: String,
     },
     /// A write refused because the caller is timed out, with when it lifts and why.
     TimedOut {
@@ -126,7 +141,7 @@ pub(crate) struct RefusedItem {
 #[derive(Serialize)]
 struct ErrorBody {
     error: Cow<'static, str>,
-    /// Only [`ApiError::SlowMode`] sets this; every other variant omits the
+    /// Only [`ApiError::SlowMode`], [`ApiError::RateLimited`] and [`ApiError::Later`] set this; every other variant omits the
     /// field entirely rather than sending `null`.
     #[serde(skip_serializing_if = "Option::is_none")]
     retry_after_seconds: Option<i64>,
@@ -144,7 +159,7 @@ struct ErrorBody {
     /// Only [`ApiError::AtItem`] sets this: every refused entry, `item_index` first.
     #[serde(skip_serializing_if = "Option::is_none")]
     items: Option<Vec<RefusedItem>>,
-    /// Only [`ApiError::Coded`] and [`ApiError::TimedOut`] set this: why, as a stable word.
+    /// Only [`ApiError::Coded`], [`ApiError::Later`] and [`ApiError::TimedOut`] set this: why, as a stable word.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
     /// Only [`ApiError::TimedOut`] sets these two: when the timeout lifts, and its reason if given.
@@ -157,6 +172,9 @@ struct ErrorBody {
 /// The `code` of an [`ApiError::TimedOut`]; mirrors `ForbiddenException.timedOutCode` in the client.
 const TIMED_OUT_CODE: &str = "timed_out";
 
+/// The `code` of an [`ApiError::CommandRefused`]; the client's `commandRefusedCode`.
+const COMMAND_REFUSED_CODE: &str = "command_refused";
+
 /// The `error` text every 401 carries; the `code` beside it is what tells the cases apart.
 const INVALID_CREDENTIALS: &str = "invalid credentials";
 
@@ -168,6 +186,16 @@ impl ApiError {
             message: INVALID_CREDENTIALS,
             code,
         }
+    }
+
+    /// The same refusal, marked as one about a typed command.
+    pub(crate) fn about_a_command(self) -> Self {
+        let (status, message) = match self {
+            ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
+            ApiError::BadRequestDetail(message) => (StatusCode::BAD_REQUEST, message),
+            other => return other,
+        };
+        ApiError::CommandRefused { status, message }
     }
 
     /// A 401 for a sign-in that did not verify, whatever the reason.
@@ -189,6 +217,10 @@ impl IntoResponse for ApiError {
         let retry_after_seconds = match &self {
             ApiError::SlowMode {
                 retry_after_seconds,
+            }
+            | ApiError::Later {
+                retry_after_seconds,
+                ..
             } => Some(*retry_after_seconds),
             ApiError::RateLimited {
                 retry_after_seconds,
@@ -210,8 +242,9 @@ impl IntoResponse for ApiError {
             _ => (None, None),
         };
         let code = match &self {
-            ApiError::Coded { code, .. } => Some(*code),
+            ApiError::Coded { code, .. } | ApiError::Later { code, .. } => Some(*code),
             ApiError::TimedOut { .. } => Some(TIMED_OUT_CODE),
+            ApiError::CommandRefused { .. } => Some(COMMAND_REFUSED_CODE),
             _ => None,
         };
         let (timed_out_until, timeout_reason) = match &self {
@@ -235,10 +268,14 @@ impl IntoResponse for ApiError {
             ApiError::Conflict(message) => (StatusCode::CONFLICT, message.into()),
             ApiError::ForbiddenDetail(message) => (StatusCode::FORBIDDEN, message.into()),
             ApiError::ConflictDetail(message) => (StatusCode::CONFLICT, message.into()),
+            ApiError::CommandRefused { status, message } => (status, message.into()),
             ApiError::AtItem {
                 status, message, ..
             } => (status, message.into()),
             ApiError::Coded {
+                status, message, ..
+            }
+            | ApiError::Later {
                 status, message, ..
             } => (status, message.into()),
             ApiError::TooManyRequests => {
@@ -345,20 +382,18 @@ impl From<BytesRejection> for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(err: anyhow::Error) -> Self {
+        // Every kind of message is stored by one insert, so that is where a bot's is refused.
+        if let Some(NoPlaceToReopen(whose)) = err.downcast_ref() {
+            return super::private_threads::too_many(*whose);
+        }
         if err.is::<PutOut>() {
             return ApiError::bad_token("token_invalid");
         }
+        if err.is::<ChannelGone>() {
+            return ApiError::NotFound("channel not found");
+        }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal
-    }
-}
-
-impl From<crate::media::FitError> for ApiError {
-    fn from(err: crate::media::FitError) -> Self {
-        match err {
-            crate::media::FitError::Busy => ApiError::Unavailable,
-            crate::media::FitError::Failed(e) => e.into(),
-        }
     }
 }
 
@@ -399,10 +434,7 @@ impl From<CreateChannelError> for ApiError {
                 tracing::error!("private channel create found no @everyone role");
                 ApiError::Internal
             }
-            CreateChannelError::Internal(e) => {
-                tracing::error!(error = %e, "channel create failed");
-                ApiError::Internal
-            }
+            CreateChannelError::Internal(e) => e.into(),
         }
     }
 }
@@ -440,10 +472,7 @@ impl From<SendError> for ApiError {
             } => ApiError::SlowMode {
                 retry_after_seconds,
             },
-            SendError::Internal(e) => {
-                tracing::error!(error = %e, "message send failed");
-                ApiError::Internal
-            }
+            SendError::Internal(e) => e.context("message send failed").into(),
         }
     }
 }

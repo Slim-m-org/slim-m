@@ -119,7 +119,7 @@ client/packages/design_system/lib/src/components/forms/segmented_control.dart 1
 client/packages/design_system/lib/src/components/forms/slider.dart 3
 client/packages/design_system/lib/src/components/surfaces/callout.dart 2
 client/packages/design_system/lib/src/components/surfaces/code_block.dart 1
-client/packages/design_system/lib/src/components/surfaces/list_row.dart 10
+client/packages/design_system/lib/src/components/surfaces/list_row.dart 9
 client/packages/design_system/lib/src/components/surfaces/menu.dart 3
 client/packages/design_system/lib/src/components/surfaces/sheet.dart 1
 client/packages/design_system/test/components/core_test.dart 1
@@ -142,7 +142,7 @@ client/packages/rtc/test/media_capabilities_test.dart 2
 client/packages/rtc/test/voice_session_test.dart 9
 client/packages/voice_canvas/benchmark/spatial_grid_benchmark.dart 1
 crates/slimm-server/src/cors.rs 4
-crates/slimm-server/src/emoji.rs 2
+crates/slimm-server/src/emoji.rs 1
 crates/slimm-server/src/emoji/import.rs 4
 crates/slimm-server/src/http/attachments.rs 2
 crates/slimm-server/src/http/auth.rs 4

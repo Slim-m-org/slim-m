@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO users (id, username, display_name, created_at, is_webhook)\n         VALUES (?, ?, ?, ?, 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "0505020ff8563ee5d7a9929dbb70912a817da0504b7c6916c3ae0b26408ccfc8"
+}

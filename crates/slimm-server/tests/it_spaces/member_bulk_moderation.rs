@@ -287,7 +287,7 @@ async fn a_batch_cannot_empty_the_space_of_administrators() {
     let admin_id: uuid::Uuid = p.admin_id.parse().unwrap();
     let both = [slimm_server::ids::UserId(admin_id), second.id];
     let refused = store
-        .bulk_remove_members(&both, second.id, None)
+        .bulk_remove_members(&both, for_good(second.id))
         .await
         .expect_err("removing every administrator must refuse");
     assert!(matches!(
@@ -299,8 +299,16 @@ async fn a_batch_cannot_empty_the_space_of_administrators() {
 
     // One of the two still goes, so the refusal is about emptying the Space.
     store
-        .bulk_remove_members(&both[..1], second.id, None)
+        .bulk_remove_members(&both[..1], for_good(second.id))
         .await
         .unwrap();
     assert_eq!(removal_count(&store).await, 1);
+}
+
+fn for_good(by: slimm_server::ids::UserId) -> slimm_server::store::Removal<'static> {
+    slimm_server::store::Removal {
+        by,
+        reason: None,
+        may_return: false,
+    }
 }

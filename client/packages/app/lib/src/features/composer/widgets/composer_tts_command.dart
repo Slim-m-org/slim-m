@@ -117,6 +117,8 @@ String ttsFailureMessage(ApiException e) => switch (e) {
   NotConfiguredException() => 'Text to speech is not set up on this server.',
   NotFoundException() => 'This server does not support /tts yet.',
   RateLimitedException() => 'Slow down: /tts takes a line every few seconds.',
+  ForbiddenException(code: ForbiddenException.voiceMutedCode) =>
+    describeApiFailure('speak that line', e),
   ForbiddenException() =>
     "You cannot speak in this call, so /tts can't either.",
   _ => describeApiFailure('speak that line', e),

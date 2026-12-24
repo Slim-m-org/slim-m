@@ -6,6 +6,7 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:slimm_data/data.dart';
 
+import '../providers/posted_as.dart';
 import '../providers/message_extras.dart' show MessageExtras;
 import 'edit_history_sheet.dart';
 import 'message_row.dart';
@@ -35,7 +36,7 @@ Widget transcriptMessageRow(
   required Map<String, Message> byId,
   required MessageExtras extras,
   required bool editing,
-  required ({String? previous, String? next}) webhooks,
+  required ({PostedAs previous, PostedAs next}) posters,
 }) {
   final threadRootId = transcript.messages.firstOrNull?.id;
   final newDay = isNewDay(
@@ -50,8 +51,8 @@ Widget transcriptMessageRow(
         isGrouped(
           message,
           n.previous,
-          webhookUsername: extras.webhookUsername,
-          previousWebhookUsername: webhooks.previous,
+          posted: extras.posted,
+          previousPosted: posters.previous,
           inThread: transcript.channelIsThread,
           threadRootId: threadRootId,
         ) &&
@@ -67,7 +68,7 @@ Widget transcriptMessageRow(
       message,
       n.next,
       extras,
-      webhooks.next,
+      posters.next,
     ),
     dayLabel: newDay ? formatMessageDay(message.createdAt) : null,
     knownUsernames: transcript.knownUsernames,
@@ -94,14 +95,14 @@ bool _groupContinues(
   Message message,
   Message? next,
   MessageExtras extras,
-  String? nextWebhookUsername,
+  PostedAs nextPosted,
 ) {
   if (next == null) return false;
   final grouped = isGrouped(
     next,
     message,
-    webhookUsername: nextWebhookUsername,
-    previousWebhookUsername: extras.webhookUsername,
+    posted: nextPosted,
+    previousPosted: extras.posted,
     inThread: transcript.channelIsThread,
     threadRootId: transcript.messages.firstOrNull?.id,
   );

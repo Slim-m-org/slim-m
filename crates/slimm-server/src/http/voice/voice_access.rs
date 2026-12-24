@@ -10,7 +10,7 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::task::JoinHandle;
 
 use super::super::AppState;
-use super::{voice_grants, voice_join_gates};
+use super::{voice_grants, voice_held, voice_join_gates};
 use crate::hub::{Event, moves_permissions};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
@@ -64,11 +64,7 @@ pub async fn evict_who_lost_access(state: &AppState) {
     let mut lost = Vec::new();
     let mut staying = Vec::new();
     for (user_id, channel_id) in on_a_call(state) {
-        match state
-            .store
-            .permissions_in_channel(user_id, channel_id)
-            .await
-        {
+        match voice_held::to_stay(state, user_id, channel_id).await {
             Ok(held) if held.contains(IN_CALL) => staying.push((user_id, channel_id, held)),
             Ok(_) => lost.push((user_id, channel_id)),
             Err(err) => tracing::warn!(%err, "could not re-check a voice participant's access"),
@@ -123,11 +119,7 @@ pub(in crate::http) async fn evict_join_without_access(
     holder: Option<&str>,
 ) -> bool {
     let epoch = state.hub.permissions_epoch();
-    let (access, held) = match state
-        .store
-        .permissions_in_channel(user_id, channel_id)
-        .await
-    {
+    let (access, held) = match voice_held::to_stay(state, user_id, channel_id).await {
         Ok(held) if held.contains(IN_CALL) => (true, Some(held)),
         Ok(_) => (false, None),
         Err(err) => {

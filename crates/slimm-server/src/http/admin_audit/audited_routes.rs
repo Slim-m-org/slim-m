@@ -34,6 +34,66 @@ const MODULE: Option<&str> = Some("id");
 
 /// Every admin change the log records.
 pub const AUDITED_ROUTES: &[AuditedRoute] = &[
+    route(
+        Method::POST,
+        "/discord-import",
+        "discord_import.begin",
+        None,
+    ),
+    route(
+        Method::DELETE,
+        "/discord-import",
+        "discord_import.cancel",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/code",
+        "discord_import.code",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/token",
+        "discord_import.token",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/start",
+        "discord_import.start",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/pause",
+        "discord_import.pause",
+        None,
+    ),
+    route(
+        Method::PUT,
+        "/discord-import/names",
+        "discord_import.names",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/removal",
+        "discord_import.remove",
+        None,
+    ),
+    route(
+        Method::POST,
+        "/discord-import/gone/{channel_id}",
+        "discord_import.gone",
+        CH,
+    ),
+    route(
+        Method::DELETE,
+        "/discord-import/people/{user_id}",
+        "discord_import.erase",
+        Some("user_id"),
+    ),
     route(Method::PATCH, "/space/settings", "space.update", None),
     route(Method::PUT, "/space/join-gate", "space.join_gate", None),
     route(
@@ -129,6 +189,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     ),
     route(
         Method::POST,
+        "/bots/{bot_id}/announce",
+        "bot.announce",
+        Some("bot_id"),
+    ),
+    route(
+        Method::POST,
         "/bots/{bot_id}/avatar",
         "bot.avatar",
         Some("bot_id"),
@@ -150,6 +216,18 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         "/bots/{bot_id}/banner",
         "bot.banner_remove",
         Some("bot_id"),
+    ),
+    route(
+        Method::POST,
+        "/webhooks/{webhook_id}/avatar",
+        "webhook.avatar",
+        Some("webhook_id"),
+    ),
+    route(
+        Method::DELETE,
+        "/webhooks/{webhook_id}/avatar",
+        "webhook.avatar_remove",
+        Some("webhook_id"),
     ),
     route(Method::POST, "/channels", "channel.create", None),
     route(Method::PUT, "/channels/order", "channel.reorder", None),
@@ -187,6 +265,18 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         Method::POST,
         "/channels/{channel_id}/overwrites/sync",
         "channel.overwrites_sync",
+        CH,
+    ),
+    route(
+        Method::POST,
+        "/channels/{channel_id}/private-threads",
+        "channel.private_thread",
+        None,
+    ),
+    route(
+        Method::PUT,
+        "/channels/{channel_id}/thread-lock",
+        "channel.thread_lock",
         CH,
     ),
     route(
@@ -254,6 +344,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     ),
     route(Method::POST, "/emoji", "emoji.create", None),
     route(Method::POST, "/emoji/bulk", "emoji.bulk_create", None),
+    route(
+        Method::PATCH,
+        "/emoji/{emoji_id}",
+        "emoji.rename",
+        Some("emoji_id"),
+    ),
     route(
         Method::DELETE,
         "/emoji/{emoji_id}",

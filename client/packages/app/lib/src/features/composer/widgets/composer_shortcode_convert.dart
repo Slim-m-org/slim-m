@@ -62,7 +62,7 @@ ShortcodeConversion? convertCompletedShortcode({
   if (open > 0 && !_isSpace(text[open - 1])) return null;
 
   final name = text.substring(open + 1, caret - 1).toLowerCase();
-  if (spaceNames.contains(name) || _insideCode(text, open)) return null;
+  if (spaceNames.contains(name) || insideCode(text, open)) return null;
   final glyph = standardEmojiFor(':$name:');
   if (glyph == null) return null;
 
@@ -143,7 +143,7 @@ List<CustomEmojiRange> customEmojiRangesIn(
   for (final match in _shortcode.allMatches(text)) {
     final name = match.group(0)!.substring(1, match.end - match.start - 1);
     final id = index[name.toLowerCase()];
-    if (id != null && !_insideCode(text, match.start)) {
+    if (id != null && !insideCode(text, match.start)) {
       found.add((
         start: match.start,
         end: match.end,
@@ -170,7 +170,7 @@ bool _isSpace(String ch) => ch == ' ' || ch == '\n' || ch == '\t';
 /// still open above it. An open fence counts as code even before its close
 /// is typed, which `splitMessageBlocks` does not: converting inside a block
 /// the writer is midway through would be the surprise.
-bool _insideCode(String text, int offset) {
+bool insideCode(String text, int offset) {
   final upTo = text.substring(0, offset).split('\n');
   final inFence = upTo
       .sublist(0, upTo.length - 1)

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT reason, removed_by AS \"removed_by: UserId\", may_return AS \"may_return!: bool\"\n           FROM space_removals WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "reason",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "removed_by: UserId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "removed_by"
+          }
+        }
+      },
+      {
+        "name": "may_return!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "may_return"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "66bb239eddc4bcbc88d74eb83a271130eb77d867b1607f1822987943bcb1f46c"
+}

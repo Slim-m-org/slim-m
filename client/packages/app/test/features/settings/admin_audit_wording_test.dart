@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/settings/providers/admin_audit_actions.dart';
 import 'package:slimm_app/src/features/settings/providers/admin_audit_wording.dart';
 
 api.AdminChange _change(
@@ -118,6 +119,29 @@ void main() {
       _change('channel.create', target: 'c9', detail: {'name': 'lounge'}),
       'created #lounge',
     ),
+    (
+      _change(
+        'channel.private_thread',
+        target: 'c9',
+        detail: {'name': 'Ticket'},
+      ),
+      'started the private thread Ticket',
+    ),
+    (
+      _change('channel.private_thread', target: 'c9'),
+      'started a private thread',
+    ),
+    (
+      _change(
+        'channel.thread_edit',
+        target: 'c1',
+        detail: {
+          'name': 'Solved',
+          'fields': ['name'],
+        },
+      ),
+      'renamed #Solved',
+    ),
     (_change('channel.reorder'), 'reordered channels'),
     (
       _change(
@@ -215,10 +239,19 @@ void main() {
       'changed the prefix of Ada to ~',
     ),
     (_change('bot.prefix', target: 'u1'), 'changed the prefix of Ada'),
+    (_change('bot.announce', target: 'u1'), 'announced the Space to Ada again'),
     (_change('bot.avatar', target: 'u1'), 'changed the picture of Ada'),
     (_change('bot.avatar_remove', target: 'u1'), 'removed the picture of Ada'),
     (_change('bot.banner', target: 'u1'), 'changed the banner of Ada'),
     (_change('bot.banner_remove', target: 'u1'), 'removed the banner of Ada'),
+    (
+      _change('webhook.avatar', target: 'w1'),
+      'changed the picture of a webhook',
+    ),
+    (
+      _change('webhook.avatar_remove', target: 'w1'),
+      'removed the picture of a webhook',
+    ),
     (_change('invite.create', target: 'abc'), 'created an invite'),
     (_change('invite.revoke', target: 'abc'), 'revoked invite abc'),
     (_change('emoji.create', target: 'e1'), 'added :party:'),
@@ -247,6 +280,11 @@ void main() {
       'changed a soundboard clip: name, emoji',
     ),
     (_change('soundboard.delete', target: 'c1'), 'removed a soundboard clip'),
+    (
+      _change('emoji.rename', target: 'e1', detail: {'name': 'fiesta'}),
+      'renamed an emoji to :fiesta:',
+    ),
+    (_change('emoji.rename', target: 'e1'), 'renamed an emoji'),
     (_change('emoji.delete', target: 'e1'), 'deleted :party:'),
     (_change('module.install', target: 'polls'), 'installed module polls'),
     (
@@ -296,6 +334,21 @@ void main() {
       expect(describeAdminChange(change, _names), expected);
     });
   }
+
+  test('a search text finds the actions whose sentence holds it', () {
+    expect(auditActionsSaying('Discord'), [
+      for (final action in auditActions)
+        if (action.startsWith('discord_import.')) action,
+    ]);
+    expect(auditActionsSaying('renamed'), contains('channel.update'));
+    expect(auditActionsSaying('  '), isEmpty);
+    expect(
+      {
+        for (final (change, _) in table) change.action,
+      }.difference(auditActions.toSet()),
+      isEmpty,
+    );
+  });
 
   test('an unknown action reads as a neutral line', () {
     expect(

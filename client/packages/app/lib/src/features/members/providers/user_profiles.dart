@@ -94,6 +94,7 @@ class BatchProfilesController
         case api.MemberJoined(:final userId):
         // A timeout starting or lifting changes the profile's own timed-out time.
         case api.MemberTimeoutChanged(:final userId):
+        case api.VoiceSilenceChanged(:final userId):
           _refresh([userId]);
         case api.RoleChanged(:final roleId):
           _refresh([

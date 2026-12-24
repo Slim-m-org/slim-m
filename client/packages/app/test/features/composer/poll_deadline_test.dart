@@ -42,11 +42,14 @@ void main() {
     final closeAt = clock.now().add(const Duration(seconds: 90));
     final votes = await _pump(tester, _poll(closeAt.millisecondsSinceEpoch));
 
-    expect(find.text('2 votes - Closes in 1 min.'), findsOneWidget);
+    expect(find.text('Select one answer. Closes in 1 min.'), findsOneWidget);
     expect(find.text('CLOSED'), findsNothing);
 
     await tester.pump(const Duration(seconds: 60));
-    expect(find.text('2 votes - Closes in under a minute.'), findsOneWidget);
+    expect(
+      find.text('Select one answer. Closes in under a minute.'),
+      findsOneWidget,
+    );
 
     await tester.pump(const Duration(seconds: 31));
     expect(find.text('CLOSED'), findsOneWidget);
@@ -61,16 +64,13 @@ void main() {
       tester,
       _poll(now.add(const Duration(hours: 5)).millisecondsSinceEpoch),
     );
-    expect(find.text('2 votes - Closes in 5 h.'), findsOneWidget);
+    expect(find.text('Select one answer. Closes in 5 h.'), findsOneWidget);
 
     await _pump(
       tester,
       _poll(now.add(const Duration(days: 3)).millisecondsSinceEpoch, votes: 0),
     );
-    expect(
-      find.text('No votes yet. Tap an option to vote. Closes in 3 days.'),
-      findsOneWidget,
-    );
+    expect(find.text('Select one answer. Closes in 3 days.'), findsOneWidget);
   });
 
   testWidgets('a poll with no close says nothing about closing', (

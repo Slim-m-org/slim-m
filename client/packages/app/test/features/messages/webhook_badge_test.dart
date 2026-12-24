@@ -20,12 +20,18 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'message_row_harness.dart';
 
-api.UserProfile _profile({bool isWebhook = false}) => api.UserProfile(
+api.UserProfile _profile({
+  bool isWebhook = false,
+  bool isImported = false,
+  bool isBot = false,
+}) => api.UserProfile(
   id: 'w1',
   username: 'webhook-w1',
   displayName: 'CI Bot',
   createdAt: 0,
   isWebhook: isWebhook,
+  isImported: isImported,
+  isBot: isBot,
 );
 
 void main() {
@@ -99,6 +105,9 @@ void main() {
             extras: MessageExtras(webhookUsername: webhookUsername),
           ),
           overrides: [
+            userProfileProvider(
+              profile.id,
+            ).overrideWith((ref) async => profile),
             batchProfilesControllerProvider.overrideWith((ref) {
               controller = BatchProfilesController(ref);
               return controller;
@@ -143,10 +152,43 @@ void main() {
       );
     });
 
+    testWidgets('a post through a bot\'s webhook shows its label and BOT', (
+      tester,
+    ) async {
+      await pumpRow(tester, _profile(isBot: true), webhookUsername: 'Grafana');
+
+      expect(find.text('Grafana'), findsOneWidget);
+      expect(find.text('BOT'), findsOneWidget);
+      expect(find.text('WEBHOOK'), findsNothing);
+    });
+
+    for (final (said, profile, label) in [
+      ('Grafana (Webhook)', _profile(isWebhook: true), 'Grafana'),
+      ('CI Bot (Webhook)', _profile(isWebhook: true), null),
+      ('Grafana (Bot)', _profile(isBot: true), 'Grafana'),
+      ('CI Bot (Bot)', _profile(isBot: true), null),
+      ('CI Bot', _profile(), 'Grafana'),
+    ]) {
+      testWidgets('the name of a row is read as "$said"', (tester) async {
+        await pumpRow(tester, profile, webhookUsername: label);
+        final starts = RegExp('^${RegExp.escape(said)}, view profile');
+        expect(find.bySemanticsLabel(starts), findsOneWidget);
+      });
+    }
+
     testWidgets('a username label on a real member is ignored', (tester) async {
       await pumpRow(tester, _profile(), webhookUsername: 'Grafana');
 
       expect(find.text('Grafana'), findsNothing);
+      expect(find.text('CI Bot'), findsOneWidget);
+    });
+
+    testWidgets('somebody copied from Discord is badged as that', (
+      tester,
+    ) async {
+      await pumpRow(tester, _profile(isImported: true));
+
+      expect(find.text('FROM DISCORD'), findsOneWidget);
       expect(find.text('CI Bot'), findsOneWidget);
     });
 

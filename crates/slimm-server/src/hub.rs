@@ -37,20 +37,26 @@ use std::time::Duration;
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 
+use crate::command_suggestions::Suggestions;
 use crate::ephemeral::EphemeralBudget;
+use crate::form_files::FormFiles;
 use crate::presence::PresenceTracker;
 use crate::presence::canvas_viewers::CanvasViewers;
 use crate::presence::held_cursors::HeldCursors;
+use crate::private_messages::PrivateMessages;
 use crate::typing::TypingTracker;
 
 mod channel_news;
 mod created_lookups;
+mod emoji_news;
 mod event;
 mod event_class;
 mod event_util;
 mod handshake;
+mod listening_bots;
 mod memory_guard;
 mod moderation_seq;
+mod renumbering;
 mod screen_annotation;
 mod screen_consent;
 mod voice_nudge;
@@ -60,13 +66,15 @@ pub use event::{
     ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, SpokenAct, SpokenCandidate,
     SpokenConfirm, VoiceRemovalReason,
 };
-use event_class::is_ephemeral;
-pub(crate) use event_class::moves_permissions;
-pub use event_util::{CastBallot, ReactionMoved};
+use event_class::{is_ephemeral, sender_of};
+pub(crate) use event_class::{moves_permissions, moves_places};
+pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
 pub use handshake::{PendingGuard, UserSocketGuard};
+pub use listening_bots::{Listening, ListeningBots};
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};
 use moderation_seq::{ModerationClock, is_moderation};
+pub use renumbering::{Outdated, Renumbered};
 pub use screen_annotation::{ScreenAnnotationEvent, ScreenAnnotationKind, Stamp, StampContent};
 pub use screen_consent::ScreenConsent;
 
@@ -118,8 +126,15 @@ pub struct Hub {
     canvas_viewers: CanvasViewers,
     held_cursors: HeldCursors,
     ephemeral_budget: EphemeralBudget,
+    private_messages: PrivateMessages,
+    form_files: FormFiles,
+    suggestions: Suggestions,
+    listening_bots: ListeningBots,
+    renumbering: renumbering::Renumbering,
     channel_news: channel_news::ChannelNews,
+    emoji_news: emoji_news::EmojiNews,
     permissions_epoch: Arc<AtomicU64>,
+    places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
     idle_poll_interval: Duration,
     memory_guard: Arc<MemoryGuard>,
@@ -157,8 +172,15 @@ impl Hub {
             canvas_viewers: CanvasViewers::default(),
             held_cursors: HeldCursors::default(),
             ephemeral_budget: EphemeralBudget::default(),
+            private_messages: PrivateMessages::default(),
+            form_files: FormFiles::default(),
+            suggestions: Suggestions::default(),
+            listening_bots: ListeningBots::default(),
+            renumbering: renumbering::Renumbering::default(),
             channel_news: channel_news::ChannelNews::default(),
+            emoji_news: emoji_news::EmojiNews::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
+            places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
             idle_poll_interval: IDLE_POLL_INTERVAL,
             memory_guard: Arc::new(MemoryGuard::new()),
@@ -248,10 +270,22 @@ impl Hub {
         if may_move_permissions && moves_permissions(&event) {
             self.permissions_epoch.fetch_add(1, Ordering::Release);
         }
+        if moves_places(&event) {
+            self.places_epoch.fetch_add(1, Ordering::Release);
+        }
+        let sender = sender_of(&event);
         if is_ephemeral(&event) {
             let _ = self.ephemeral_sender.send(event);
         } else {
             let _ = self.sender.send(event);
+        }
+        if let Some((channel_id, user_id)) = sender
+            && self.typing.stop(channel_id, user_id)
+        {
+            self.publish(Event::TypingStopped {
+                channel_id,
+                user_id,
+            });
         }
     }
 
@@ -308,6 +342,12 @@ impl Hub {
     /// of these.
     pub fn permissions_epoch(&self) -> u64 {
         self.permissions_epoch.load(Ordering::Acquire)
+    }
+
+    /// Like [`Self::permissions_epoch`], for a cached list of channels, categories and their
+    /// overwrites.
+    pub(crate) fn places_epoch(&self) -> u64 {
+        self.places_epoch.load(Ordering::Acquire)
     }
 
     /// Moves whenever anyone's block list changes, so a connection's cached
@@ -394,6 +434,26 @@ impl Hub {
     pub fn ephemeral_budget(&self) -> EphemeralBudget {
         self.ephemeral_budget.clone()
     }
+
+    /// Private messages whose buttons can still be pressed.
+    pub fn private_messages(&self) -> PrivateMessages {
+        self.private_messages.clone()
+    }
+
+    /// What people gave bots in forms, for as long as those may fetch it.
+    pub fn form_files(&self) -> FormFiles {
+        self.form_files.clone()
+    }
+
+    /// Autocomplete questions waiting for a bot.
+    pub(crate) fn suggestions(&self) -> Suggestions {
+        self.suggestions.clone()
+    }
+
+    /// The bots a command can reach, each for as long as it has a session that hears of one.
+    pub fn listening_bots(&self) -> &ListeningBots {
+        &self.listening_bots
+    }
 }
 
 #[cfg(test)]
@@ -415,6 +475,7 @@ mod headroom_tests {
             channel_id,
             message_id: MessageId::generate(),
             op_seq: None,
+            batch: None,
         })
     }
 

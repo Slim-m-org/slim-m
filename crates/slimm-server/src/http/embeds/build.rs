@@ -3,11 +3,15 @@
 //! webhook and send routes. Caps are Discord's own limits; see
 //! `docs/decisions/0030-incoming-webhooks.md`.
 
-use crate::hidden_chars::{draws_nothing, strip_reading_rewrites};
+use crate::hidden_chars::{
+    SPACER, draws_nothing, hides_text_outside_emoji, strip_reading_rewrites,
+};
 use serde::Deserialize;
 
 use super::super::error::ApiError;
+use super::super::in_process::FromInside;
 use super::super::link_preview::LinkPreviews;
+use super::super::own_pictures::OwnPicture;
 use crate::store::{NewEmbed, NewEmbedField};
 
 /// Epoch milliseconds from 1970 through the end of year 9999, the window `rfc3339::parse_ms` keeps.
@@ -60,6 +64,16 @@ pub(crate) struct RawEmbed {
     pub(crate) thumbnail: Option<RawEmbedMedia>,
 }
 
+impl RawEmbed {
+    /// An embed that is nothing but the picture at `url`.
+    pub(crate) fn picture(url: String) -> Self {
+        Self {
+            image: Some(RawEmbedMedia { url }),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct RawEmbedAuthor {
     pub(crate) name: String,
@@ -100,15 +114,21 @@ fn check_len(value: &str, max: usize, label: &str) -> Result<usize, ApiError> {
 /// Refuses a heading-like field that carries a hidden character: these are
 /// read as a name or a title, the places a text-direction override spoofs.
 fn check_visible(value: &str, label: &str) -> Result<(), ApiError> {
-    if value
-        .chars()
-        .any(super::super::hidden_chars::is_hidden_char)
-    {
+    if hides_text_outside_emoji(value) {
         return Err(ApiError::BadRequestDetail(format!(
             "{label} must not contain control or invisible characters"
         )));
     }
     Ok(())
+}
+
+/// Bots leave a field's name or value blank on purpose, with an invisible character, to
+/// arrange a card. Blank all through it can pretend nothing, so any such text is one spacer.
+fn or_spacer(text: &str) -> &str {
+    match !text.is_empty() && draws_nothing(text) {
+        true => SPACER,
+        false => text,
+    }
 }
 
 /// Strips reading rewrites, trims `value`, treats blank-looking as absent, and caps it at `max`.
@@ -157,6 +177,22 @@ pub(crate) fn build_embeds(
     raw: Vec<RawEmbed>,
     link_previews: &LinkPreviews,
 ) -> Result<Vec<NewEmbed>, ApiError> {
+    build_embeds_from(&FromInside(false), raw, link_previews)
+}
+
+/// Whether a picture may be shown to people. `is_inside` is a request of the server's own.
+pub(crate) fn may_show(url: &str, is_inside: bool, link_previews: &LinkPreviews) -> bool {
+    is_inside && OwnPicture::read(url).is_some() || link_previews.allows_embed_image(url)
+}
+
+/// [`build_embeds`] for a request that may be the server's own, which alone may name one of our
+/// pictures: it has checked that the bot knew the picture.
+pub(crate) fn build_embeds_from(
+    inside: &FromInside,
+    raw: Vec<RawEmbed>,
+    link_previews: &LinkPreviews,
+) -> Result<Vec<NewEmbed>, ApiError> {
+    let shows = |url: &String| may_show(url, inside.0, link_previews);
     if raw.len() > MAX_EMBEDS_PER_MESSAGE {
         return Err(ApiError::BadRequestDetail(format!(
             "{} embeds is {} over the {MAX_EMBEDS_PER_MESSAGE}-embed limit",
@@ -201,16 +237,18 @@ pub(crate) fn build_embeds(
         }
         let mut fields = Vec::with_capacity(embed.fields.len());
         for field in embed.fields {
-            let name = field.name.trim();
+            let name = or_spacer(field.name.trim());
             if name.is_empty() {
                 return Err(ApiError::BadRequest(
                     "an embed field name must not be empty",
                 ));
             }
-            check_visible(name, "an embed field name")?;
+            if name != SPACER {
+                check_visible(name, "an embed field name")?;
+            }
             let value = strip_reading_rewrites(&field.value);
-            let value = value.trim();
-            if draws_nothing(value) {
+            let value = or_spacer(value.trim());
+            if value.is_empty() {
                 return Err(ApiError::BadRequest(
                     "an embed field value must not be empty",
                 ));
@@ -234,14 +272,8 @@ pub(crate) fn build_embeds(
         // Out of range is dropped rather than refused; a decorative field must never block the message.
         let timestamp = embed.timestamp.filter(|ms| TIMESTAMP_RANGE_MS.contains(ms));
         let color = embed.color.filter(|c| (0..=0xFF_FFFF).contains(c));
-        let image_url = embed
-            .image
-            .map(|m| m.url)
-            .filter(|url| link_previews.allows_embed_image(url));
-        let thumbnail_url = embed
-            .thumbnail
-            .map(|m| m.url)
-            .filter(|url| link_previews.allows_embed_image(url));
+        let image_url = embed.image.map(|m| m.url).filter(shows);
+        let thumbnail_url = embed.thumbnail.map(|m| m.url).filter(shows);
 
         built.push(NewEmbed {
             title,

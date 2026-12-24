@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Frames private to one account: its read marker, its per-channel
-//! notification overrides, its category mutes, a voice move or removal and a
+//! notification overrides, its category mutes, a command it typed, a voice move or removal and a
 //! connector's forwarded runs, delivered only to that account's own connections.
 
 use super::authorization::Authorization;
@@ -46,6 +46,18 @@ pub(super) fn authorize(ctx: &SessionContext, event: &Event) -> Option<Authoriza
             ServerFrame::CategoryMuteChanged {
                 category_id: category_id.to_string(),
                 muted: *muted,
+            },
+        ),
+        Event::CommandTaken {
+            author_id,
+            channel_id,
+            message_id,
+        } => (
+            *author_id,
+            ServerFrame::MessageDeleted {
+                channel_id: channel_id.to_string(),
+                message_id: message_id.to_string(),
+                op_seq: None,
             },
         ),
         Event::BlocksChanged { user_id } => (*user_id, ServerFrame::BlocksChanged {}),

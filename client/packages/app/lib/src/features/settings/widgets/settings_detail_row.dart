@@ -115,7 +115,7 @@ class SettingsDetailRow extends StatelessWidget {
   /// Drops a wide [trailing] (several buttons) under the text on a narrow card.
   final bool stackTrailingWhenNarrow;
 
-  /// The row width under which a stacked trailing moves under the text; more buttons need more.
+  /// The row width under which a stacked trailing moves under the text; more buttons need more, and so does larger text.
   final double stackBelowWidth;
 
   Widget? _detailLine(AppTokens tokens) {
@@ -149,6 +149,8 @@ class SettingsDetailRow extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final metrics = SettingsRowMetrics.of(context);
     final detailLine = _detailLine(tokens);
+    final uiSize = AppText.ui.fontSize!;
+    final textFactor = MediaQuery.textScalerOf(context).scale(uiSize) / uiSize;
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -183,7 +185,7 @@ class SettingsDetailRow extends StatelessWidget {
             final stacked =
                 stackTrailingWhenNarrow &&
                 trailing != null &&
-                constraints.maxWidth < stackBelowWidth;
+                constraints.maxWidth < stackBelowWidth * textFactor;
             final lead = Row(
               spacing: 14,
               children: [

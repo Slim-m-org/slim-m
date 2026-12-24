@@ -39,6 +39,7 @@ Channel channel(
   String? topic,
   String? categoryId,
   String? defaultNotification,
+  String? privateUnder,
 }) => Channel(
   id: id,
   name: name,
@@ -54,6 +55,7 @@ Channel channel(
   joinMuted: false,
   defaultNotification: defaultNotification,
   isPersonalSpace: false,
+  privateUnder: privateUnder,
 );
 
 /// Wraps [child] with everything a sheet or the Channel settings screen's
@@ -68,6 +70,7 @@ Widget harness(
   required http.Response Function(http.Request) handler,
   String initialLocation = '/',
   int permissions = Perm.manageChannels,
+  List<Override> overrides = const [],
 }) {
   final router = GoRouter(
     initialLocation: initialLocation,
@@ -122,6 +125,7 @@ Widget harness(
           ref.onDispose(db.close);
           return MessageStore(db);
         }),
+        ...overrides,
       ],
     ),
     child: MaterialApp.router(

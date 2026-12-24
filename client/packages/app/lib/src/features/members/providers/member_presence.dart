@@ -181,6 +181,7 @@ final memberModerationWatcherProvider = Provider.autoDispose<void>((ref) {
   final sub = ref.read(liveEventsProvider).listen((event) {
     if (event is api.MemberJoined ||
         event is api.MemberTimeoutChanged ||
+        event is api.VoiceSilenceChanged ||
         event is api.MemberRemoved ||
         event is api.MemberRestored ||
         event is api.OwnerChanged ||

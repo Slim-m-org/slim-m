@@ -37,7 +37,7 @@ import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../../../routing/routes.dart';
 import '../screens/dm_call_pane.dart';
-import 'call_participant_tiles.dart';
+import 'call_duration.dart';
 import 'call_strip_press_area.dart';
 import '../../members/widgets/user_avatar.dart';
 

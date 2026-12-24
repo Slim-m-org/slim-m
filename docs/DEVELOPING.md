@@ -115,6 +115,8 @@ On the 32-core dev box it finishes in about six minutes instead of half an hour.
 Pick the number of stacks with `--shards N` (default `auto`, at most four, fewer when memory or cores are short), and see the deal first with `--plan`.
 It never touches a stack on the default ports, but two parallel runs at once need `--port-shift` on the second.
 
+`scripts/discord-compat/run.sh` holds the Discord-compatible API against the real discord.js, discord.py and erlpack, side by side in Docker; name one or more of them to run only those.
+
 See [e2e.md](e2e.md) for how the harness finds controls and what each scenario proves.
 
 A second suite on Playwright Test, with a video of every user for every test, lives in `e2e/` (see [e2e/README.md](../e2e/README.md)):

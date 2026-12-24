@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The in-call participant tiles, and the call-duration readout.
+/// The in-call participant tiles.
 ///
 /// One tile shape covers every place a participant appears on the call stage;
 /// `../layout/stage_fit.dart` sizes it, so it takes a width and a height.
@@ -10,21 +10,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
-import '../../../format.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
 import 'call_tile_parts.dart';
 import 'stream_watch_marks.dart';
 import '../providers/video_pause.dart';
-import 'second_clock.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../members/widgets/user_avatar.dart';
+import '../providers/bot_in_call.dart';
 import 'video_label_pill.dart';
 
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
+        hearsBadgeKey,
         poorConnectionBadgeKey,
         poorConnectionLabel,
         poorConnectionMessage;
@@ -67,11 +67,15 @@ class CallParticipantTile extends StatelessWidget {
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
     this.shareHidden = false,
+    this.isBot = false,
     this.cameraHidden = false,
     this.marks = const [],
   });
 
   final VoiceParticipant participant;
+
+  /// Whether this is a bot; the tile then says so, and whether it hears the call.
+  final bool isBot;
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
@@ -120,13 +124,17 @@ class CallParticipantTile extends StatelessWidget {
   /// since there is nothing to expand into otherwise.
   final VoidCallback? onExpand;
 
+  double get _height => height ?? width * _kCallTileAspect;
+
   String get _semanticLabel {
     if (_pending) return '${participant.name}, connecting';
     final parts = <String>[
       participant.isLocal ? '${participant.name}, you' : participant.name,
+      if (isBot) 'bot',
       if (participant.presence == CallPresence.unconfirmed) 'reconnecting',
       participant.isMuted ? 'muted' : 'microphone on',
       if (participant.isDeafened) 'deafened',
+      if (_botHears) 'can hear this call',
       if (poorConnection) poorConnectionLabel(participant),
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
@@ -138,6 +146,8 @@ class CallParticipantTile extends StatelessWidget {
 
   /// The server has them in the call and this device's call has not delivered them, so no state is known.
   bool get _pending => participant.presence == CallPresence.connecting;
+
+  bool get _botHears => botHears(participant, isBot: isBot);
 
   /// What the corner says while the call does not vouch for them.
   String? get _presenceCaption => switch (participant.presence) {
@@ -152,7 +162,12 @@ class CallParticipantTile extends StatelessWidget {
   bool get _showsCamera => cameraView != null && participant.isCameraOn;
 
   // The name gives way before "(you)" does, so a long name still says whose tile it is.
-  Widget _label(Color colour, {required bool onVideo, Widget? caption}) {
+  Widget _label(
+    Color colour, {
+    required bool onVideo,
+    Widget? caption,
+    bool hears = false,
+  }) {
     final nameStyle = AppText.ui.copyWith(color: colour);
     final name = Row(
       mainAxisSize: MainAxisSize.min,
@@ -175,12 +190,30 @@ class CallParticipantTile extends StatelessWidget {
                 ? Text(' (you)', style: nameStyle)
                 : const SizedBox.shrink(),
           ),
+        if (isBot) ...[
+          const SizedBox(width: AppSpacing.s4),
+          const TileBotTag(),
+        ],
         if (caption != null) ...[
           const SizedBox(width: AppSpacing.s8),
           Flexible(child: caption),
         ],
       ],
     );
+    if (hears) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          name,
+          Text(
+            kBotHearsLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(color: colour),
+          ),
+        ],
+      );
+    }
     if (!onVideo) return name;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -191,14 +224,19 @@ class CallParticipantTile extends StatelessWidget {
   /// [feed] is whether a decoded camera frame is showing; until then the camera
   /// stays mounted under a [fill] cover so it can start, and the avatar stays.
   Widget _face(
-    AppTokens tokens,
-    Color onFace,
-    double avatarSize,
-    Color fill, {
-    bool feed = false,
-    bool captionInLabel = false,
-    double lift = 0,
+    AppTokens tokens, {
+    required Color onFace,
+    required Color fill,
+    required CallTileLayout layout,
+    required bool feed,
   }) {
+    final CallTileLayout(
+      :avatarSize,
+      :captionInLabel,
+      :hearsRow,
+      :lift,
+      :labelBand,
+    ) = layout;
     final caption = _stateCaption(onFace, feed: feed);
     final captionTop = caption == null || captionInLabel
         ? 0.0
@@ -219,7 +257,7 @@ class CallParticipantTile extends StatelessWidget {
             left: 0,
             right: 0,
             top: captionTop,
-            bottom: kCallTileLabelBand + lift,
+            bottom: labelBand,
             child: Center(
               child: UserAvatar(
                 key: callTileAvatarKey,
@@ -244,30 +282,25 @@ class CallParticipantTile extends StatelessWidget {
             _showsCamera ? tokens.textPrimary : onFace,
             onVideo: _showsCamera,
             caption: captionInLabel ? caption : null,
+            hears: hearsRow,
           ),
         ),
-        // Top corner, so the name keeps the tile's whole width and its "(you)".
-        if (!_pending)
-          Positioned(
-            right: AppSpacing.s8,
-            top: AppSpacing.s8,
-            child: TileStateBadges(
-              participant: participant,
-              shareHidden: shareHidden,
-              stacked:
-                  !feed && badgesReachAvatar(width, avatarSize, participant),
-            ),
+        ...callTileBadges(
+          participant,
+          room: (
+            width: width,
+            faceHeight: _height - labelBand,
+            avatarSize: avatarSize,
           ),
-        // Last, so the sentence it opens paints over the state badges.
-        if (poorConnection && !participant.isLocal && !_pending)
-          Positioned(
-            left: AppSpacing.s8,
-            top: AppSpacing.s8,
-            child: PoorConnectionBadge(
-              participant: participant,
-              maxTextWidth: width - 2 * AppSpacing.s8,
-            ),
+          state: (
+            isBot: isBot,
+            hears: _botHears && !hearsRow,
+            feed: feed,
+            shareHidden: shareHidden,
+            poorConnection: poorConnection,
+            pending: _pending,
           ),
+        ),
       ],
     );
   }
@@ -289,12 +322,7 @@ class CallParticipantTile extends StatelessWidget {
     return null;
   }
 
-  Widget _body(
-    AppTokens tokens,
-    double avatarSize, {
-    required bool inLabel,
-    required double lift,
-  }) {
+  Widget _body(AppTokens tokens, CallTileLayout layout) {
     // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
@@ -302,12 +330,10 @@ class CallParticipantTile extends StatelessWidget {
         opacity: participant.presence == CallPresence.live ? 1 : 0.55,
         child: _face(
           tokens,
-          onFace,
-          avatarSize,
-          fill,
+          onFace: onFace,
+          fill: fill,
+          layout: layout,
           feed: feed,
-          captionInLabel: inLabel,
-          lift: lift,
         ),
       ),
     );
@@ -318,15 +344,15 @@ class CallParticipantTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final height = this.height ?? width * _kCallTileAspect;
+    final height = _height;
     final layout = CallTileLayout.of(
       width: width,
       height: height,
       hasCaption: _presenceCaption != null || _showsCamera,
       touch: AppTouchTargets.of(context),
       marks: marks,
+      hears: _botHears && !_showsCamera,
     );
-    final avatarSize = layout.avatarSize;
     // This build's own context, so a popover anchors to this tile - see [onTap]'s doc.
     final onTapHere = onTap == null ? null : () => onTap!(context);
     Widget tile = Stack(
@@ -349,12 +375,7 @@ class CallParticipantTile extends StatelessWidget {
                   ringed: participant.isSpeaking,
                   width: width,
                   height: height,
-                  child: _body(
-                    tokens,
-                    avatarSize,
-                    inLabel: layout.captionInLabel,
-                    lift: layout.lift,
-                  ),
+                  child: _body(tokens, layout),
                 ),
               ),
             ),
@@ -381,61 +402,6 @@ class CallParticipantTile extends StatelessWidget {
       );
     }
     return tile;
-  }
-}
-
-/// The running clock a call shows: `mm:ss`, or `h:mm:ss` past the hour.
-String formatCallClock(Duration d) {
-  final parts = decomposeDuration(d);
-  final m = parts.minutes.toString().padLeft(2, '0');
-  final s = parts.seconds.toString().padLeft(2, '0');
-  return parts.hours > 0 ? '${parts.hours}:$m:$s' : '$m:$s';
-}
-
-/// What a screen reader hears for a call clock: whole minutes, so the node
-/// does not change under it, and get announced again, every second.
-String spokenCallClock(Duration d) {
-  final parts = decomposeDuration(d);
-  String unit(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
-  if (parts.hours == 0 && parts.minutes == 0) return 'under a minute';
-  if (parts.hours == 0) return unit(parts.minutes, 'minute');
-  if (parts.minutes == 0) return unit(parts.hours, 'hour');
-  return '${unit(parts.hours, 'hour')} ${unit(parts.minutes, 'minute')}';
-}
-
-/// `12:34`-style elapsed time since [since], ticking once a second.
-///
-/// A text update, not motion, so it does not route through reduce-motion; it
-/// shares one clock with every other readout and pauses when unseen.
-class CallDuration extends StatefulWidget {
-  const CallDuration({super.key, required this.since, this.style});
-
-  final DateTime since;
-
-  /// Overrides the default caption style, for a header that sets its own.
-  final TextStyle? style;
-
-  @override
-  State<CallDuration> createState() => _CallDurationState();
-}
-
-class _CallDurationState extends State<CallDuration> with SecondTickMixin {
-  @override
-  Widget build(BuildContext context) {
-    tickWhile(true);
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final raw = DateTime.now().difference(widget.since);
-    final elapsed = raw.isNegative ? Duration.zero : raw;
-    return Text(
-      formatCallClock(elapsed),
-      semanticsLabel: spokenCallClock(elapsed),
-      style:
-          widget.style ??
-          AppText.caption.copyWith(
-            color: tokens.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-    );
   }
 }
 

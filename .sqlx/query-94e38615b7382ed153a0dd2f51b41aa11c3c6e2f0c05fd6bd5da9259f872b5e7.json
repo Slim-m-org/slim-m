@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: ChannelId\",\n                  r.category_id AS \"was_in: ChannelCategoryId\",\n                  l.category_id AS \"category_id: ChannelCategoryId\",\n                  l.position AS \"position!: i64\"\n           FROM channels r JOIN channels l ON l.id = COALESCE(r.room_lobby_id, r.private_under)\n           WHERE r.deleted_at IS NULL\n             AND (r.position != l.position OR r.category_id IS NOT l.category_id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "was_in: ChannelCategoryId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "name": "category_id: ChannelCategoryId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "name": "position!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "channels",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "94e38615b7382ed153a0dd2f51b41aa11c3c6e2f0c05fd6bd5da9259f872b5e7"
+}

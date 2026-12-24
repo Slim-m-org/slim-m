@@ -212,4 +212,44 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.160.0',
+    headline: 'Move your discord server here',
+    points: [
+      WhatsNewPoint(
+        'The owner of a Space can copy a discord server into it, with a '
+        'bot of their own. It is in Space settings, Configuration, Move '
+        'from Discord.',
+      ),
+      WhatsNewPoint(
+        'If you wrote on a copied server, you can get your old messages '
+        'back under Settings, Connections, by linking discord or with a '
+        'code from an administrator.',
+      ),
+      WhatsNewPoint(
+        'Bots written for discord can connect to a server. Their commands '
+        'show up when you type /.',
+      ),
+      WhatsNewPoint(
+        'Type # in a message to pick a channel, and it shows up as a link '
+        'people can tap.',
+      ),
+      WhatsNewPoint(
+        'A poll can have up to ten answers, and can let each person pick '
+        'several.',
+      ),
+      WhatsNewPoint(
+        'In a private thread you can see who is in it, add somebody and '
+        'leave.',
+      ),
+      WhatsNewPoint(
+        'Times that bots write show in your own time zone, and links with '
+        'words show where they really go.',
+      ),
+      WhatsNewPoint(
+        'If a moderator muted you in calls, the app says so when a sound '
+        'or a spoken line is refused.',
+      ),
+    ],
+  ),
 ];

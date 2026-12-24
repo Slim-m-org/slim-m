@@ -12,12 +12,15 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'category.changed' => const CategoryChanged(),
     'space.settings_changed' => const SpaceSettingsChanged(),
     'space.themes_changed' => const SpaceThemesChanged(),
+    'emoji.changed' => const EmojiChanged(),
     'reports.changed' => const ReportsChanged(),
     'admin_alerts.changed' => const AdminAlertsChanged(),
     'pong' => const PongEvent(),
     'error' => ErrorEvent(decoded['message'] as String? ?? 'unknown'),
     'dm.changed' when decoded['channel_id'] is String =>
       DmChanged(channelId: decoded['channel_id'] as String),
+    'webhooks.changed' when decoded['channel_id'] is String =>
+      WebhooksChanged(channelId: decoded['channel_id'] as String),
     'tts.failed' when decoded['channel_id'] is String => TtsFailed(
         channelId: decoded['channel_id'] as String,
       ),
@@ -117,25 +120,33 @@ ServerEvent? messageFrame(Map<String, dynamic> decoded) {
         when decoded['channel_id'] is String &&
             decoded['message_id'] is String &&
             decoded['options'] is List =>
-      PollVoted(
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String,
-        options: (decoded['options'] as List<dynamic>)
-            .map((o) => PollOptionTally.fromJson(o as Map<String, dynamic>))
-            .toList(growable: false),
-        runoff: decoded['runoff'] is Map<String, dynamic>
-            ? PollRunoff.fromJson(decoded['runoff'] as Map<String, dynamic>)
-            : null,
-        version: decoded['version'] as int?,
-        votedOption: decoded['voted_option'] as int?,
-        votedRanking: switch (decoded['voted_ranking']) {
-          final List<dynamic> ranking => List<int>.from(ranking),
-          _ => null,
-        },
-      ),
+      _pollVoted(decoded),
     _ => null,
   };
 }
+
+PollVoted _pollVoted(Map<String, dynamic> decoded) => PollVoted(
+      channelId: decoded['channel_id'] as String,
+      messageId: decoded['message_id'] as String,
+      options: (decoded['options'] as List<dynamic>)
+          .map((o) => PollOptionTally.fromJson(o as Map<String, dynamic>))
+          .toList(growable: false),
+      runoff: switch (decoded['runoff']) {
+        final Map<String, dynamic> runoff => PollRunoff.fromJson(runoff),
+        _ => null,
+      },
+      version: decoded['version'] as int?,
+      endedAt: decoded['ended_at'] as int?,
+      votedOption: decoded['voted_option'] as int?,
+      votedRanking: switch (decoded['voted_ranking']) {
+        final List<dynamic> ranking => List<int>.from(ranking),
+        _ => null,
+      },
+      votedOptions: switch (decoded['voted_options']) {
+        final List<dynamic> picks => List<int>.from(picks),
+        _ => null,
+      },
+    );
 
 /// Typing, read state, interactive component and ephemeral frames.
 ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
@@ -176,37 +187,6 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
         categoryId: decoded['category_id'] as String,
         muted: decoded['muted'] as bool,
       ),
-    'message.components'
-        when decoded['channel_id'] is String &&
-            decoded['message_id'] is String &&
-            decoded['components'] is List =>
-      MessageComponentsChanged(
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String,
-        components: ComponentRow.listFromJson(decoded['components']),
-      ),
-    'message.voice_transcript'
-        when decoded['channel_id'] is String &&
-            decoded['message_id'] is String &&
-            decoded['attachment_id'] is String =>
-      MessageVoiceTranscript(
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String,
-        attachmentId: decoded['attachment_id'] as String,
-        transcript: VoiceTranscript.fromJson(decoded),
-      ),
-    'message.embeds'
-        when decoded['channel_id'] is String &&
-            decoded['message_id'] is String &&
-            decoded['embeds'] is List =>
-      MessageEmbedsChanged(
-        channelId: decoded['channel_id'] as String,
-        messageId: decoded['message_id'] as String,
-        embeds: [
-          for (final e in decoded['embeds'] as List)
-            Embed.fromJson(e as Map<String, dynamic>),
-        ],
-      ),
     'interaction.answered'
         when decoded['interaction_id'] is String &&
             decoded['channel_id'] is String =>
@@ -235,6 +215,57 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
           decoded['message'] as Map<String, dynamic>,
         ),
       ),
+    _ => _messageExtrasFrame(decoded),
+  };
+}
+
+/// Frames that change what hangs off a message already sent.
+ServerEvent? _messageExtrasFrame(Map<String, dynamic> decoded) {
+  return switch (decoded['type']) {
+    'message.components'
+        when decoded['channel_id'] is String &&
+            decoded['message_id'] is String &&
+            decoded['components'] is List =>
+      MessageComponentsChanged(
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String,
+        components: ComponentRow.listFromJson(decoded['components']),
+        layout: LayoutPiece.listFromJson(decoded['layout']),
+      ),
+    'message.voice_transcript'
+        when decoded['channel_id'] is String &&
+            decoded['message_id'] is String &&
+            decoded['attachment_id'] is String =>
+      MessageVoiceTranscript(
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String,
+        attachmentId: decoded['attachment_id'] as String,
+        transcript: VoiceTranscript.fromJson(decoded),
+      ),
+    'message.embeds'
+        when decoded['channel_id'] is String &&
+            decoded['message_id'] is String &&
+            decoded['embeds'] is List =>
+      MessageEmbedsChanged(
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String,
+        embeds: [
+          for (final e in decoded['embeds'] as List)
+            Embed.fromJson(e as Map<String, dynamic>),
+        ],
+      ),
+    'message.attachments'
+        when decoded['channel_id'] is String &&
+            decoded['message_id'] is String &&
+            decoded['attachments'] is List =>
+      MessageAttachmentsChanged(
+        channelId: decoded['channel_id'] as String,
+        messageId: decoded['message_id'] as String,
+        attachments: [
+          for (final a in decoded['attachments'] as List)
+            Attachment.fromJson(a as Map<String, dynamic>),
+        ],
+      ),
     _ => null,
   };
 }
@@ -260,6 +291,8 @@ ServerEvent? rosterFrame(Map<String, dynamic> decoded) {
         // Absent and null both mean "no timeout", which is what a lift sends.
         until: decoded['until'] as int?,
       ),
+    'voice.silence' when decoded['user_id'] is String =>
+      VoiceSilenceChanged(userId: decoded['user_id'] as String),
     'join_gate.changed'
         when decoded['user_id'] == null || decoded['user_id'] is String =>
       JoinGateChanged(userId: decoded['user_id'] as String?),

@@ -13,7 +13,7 @@ use crate::notification_schedule::degrade_for_off_hours;
 use crate::notifications::NotificationPreference;
 use crate::permissions::Permissions;
 use crate::presence::{PresenceTracker, Visibility};
-use crate::store::{NotificationChoice, Store, ThreadParent};
+use crate::store::{NotificationChoice, Store, ThreadPeople};
 
 use super::mention_grammar::{mentioned_role_names, mentioned_usernames};
 use crate::code_fences::prose_outside_code;
@@ -162,22 +162,18 @@ pub(crate) async fn message_audience(
         mentioned.retain(|user| only.contains(user));
     }
     // Resolved once: both steps below ask the same "is this a thread, and whose" question.
-    let parent = store.thread_parent(channel_id).await?;
-    // Replying in a thread you started or replied in counts as a mention, so Mentions only still wakes them.
-    if let Some(parent) = &parent {
-        let participants = store
-            .thread_participants(channel_id, parent.parent_message_id)
-            .await?;
+    let thread = store.thread_people(channel_id).await?;
+    // Replying in a thread you started, replied in or were let into counts as a mention, so Mentions only still wakes them.
+    if let Some(thread) = &thread {
         mentioned.extend(viewers.iter().filter(|user| {
-            participants.contains(user)
+            thread.people.contains(user)
                 && reach.only.as_ref().is_none_or(|only| only.contains(user))
         }));
     }
-    let viewers =
-        narrow_for_thread(store, channel_id, parent.as_ref(), &mentioned, viewers).await?;
+    let viewers = narrow_for_thread(thread.as_ref(), &mentioned, viewers);
     let scope = Scope {
         channel_id,
-        parent_channel_id: parent.map(|parent| parent.parent_channel_id),
+        parent_channel_id: thread.map(|thread| thread.under),
     };
     let automated = store.is_automated_author(author_id).await?;
     let audience = Audience {
@@ -336,29 +332,22 @@ struct Scope {
 /// uses - correct for authorization, and untouched here. What is wrong for a
 /// thread is treating that whole parent-channel audience as who should be
 /// *woken* by one reply in what may be a two-person side conversation. The
-/// audience is [`Store::thread_participants`] (the parent message's author
-/// plus everyone who has posted in the thread) unioned with `mentioned`
+/// audience is [`Store::thread_people`] (the parent message's author plus
+/// everyone who has posted in the thread, or the members of a private one,
+/// which whoever manages channels sees without being in it) unioned with `mentioned`
 /// (already resolved by the caller), each still intersected with `viewers` so
 /// this can only ever remove somebody from the set already permission-checked
 /// above, never add a view nobody granted.
-async fn narrow_for_thread(
-    store: &Store,
-    channel_id: ChannelId,
-    parent: Option<&ThreadParent>,
+fn narrow_for_thread(
+    thread: Option<&ThreadPeople>,
     mentioned: &HashSet<UserId>,
     viewers: Vec<UserId>,
-) -> anyhow::Result<Vec<UserId>> {
-    let Some(parent) = parent else {
-        return Ok(viewers);
+) -> Vec<UserId> {
+    let Some(thread) = thread else {
+        return viewers;
     };
-    let mut audience = store
-        .thread_participants(channel_id, parent.parent_message_id)
-        .await?;
-    audience.extend(mentioned.iter().copied());
-    Ok(viewers
-        .into_iter()
-        .filter(|user_id| audience.contains(user_id))
-        .collect())
+    let woken = |user: &UserId| thread.people.contains(user) || mentioned.contains(user);
+    viewers.into_iter().filter(woken).collect()
 }
 
 /// Narrows `viewers` by each recipient's own *effective* [`NotificationPreference`]

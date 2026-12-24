@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -73,6 +74,7 @@ Future<void> _pump(
   required int permissions,
   Size size = const Size(1280, 800),
   VoiceParticipant participant = _bob,
+  api.UserProfile profile = _bobProfile,
   List<VoiceParticipant> before = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -83,10 +85,8 @@ Future<void> _pump(
       overrides: [
         sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
         mockApiOverride((_) async => http.Response('{}', 404)),
-        userProfileProvider(
-          'user-bob',
-        ).overrideWith((ref) async => _bobProfile),
-        membersProvider.overrideWith((ref) async => [_bobProfile]),
+        userProfileProvider('user-bob').overrideWith((ref) async => profile),
+        membersProvider.overrideWith((ref) async => [profile]),
         myPermissionsProvider.overrideWithValue(permissions),
         liveEventsProvider.overrideWithValue(const Stream.empty()),
         // Per-person audio is offered only for the call this device is in.
@@ -198,6 +198,34 @@ void main() {
     expect(gap, AppSizes.rowTouch);
   });
 
+  for (final (isBot, said) in [
+    (false, 'Bob'),
+    (true, 'Bob, bot, Can hear this call'),
+  ]) {
+    testWidgets('the row of a ${isBot ? 'bot' : 'person'} is one button that '
+        'says whose it is', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        permissions: 0,
+        profile: api.UserProfile(
+          id: 'user-bob',
+          username: 'bob',
+          displayName: 'Bob',
+          createdAt: 0,
+          isBot: isBot,
+        ),
+      );
+      final row = find.semantics.byLabel(said);
+      expect(row, findsOne);
+      final data = row.evaluate().single.getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      expect(find.semantics.byLabel('Bot'), findsNothing);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('a speaking participant still reads as speaking', (tester) async {
     final semantics = tester.ensureSemantics();
     await _pump(
@@ -214,6 +242,28 @@ void main() {
     );
     // The e2e harness matches a node's label by substring, as here.
     expect(find.bySemanticsLabel(RegExp('Bob, speaking')), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('the marks of a row are said too', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      permissions: 0,
+      participant: const VoiceParticipant(
+        identity: 'user-bob',
+        name: 'Bob',
+        isLocal: false,
+        isSpeaking: false,
+        isMuted: true,
+        isScreenSharing: true,
+        isCameraOn: true,
+        isDeafened: true,
+      ),
+    );
+    const said =
+        'Bob, sharing their screen, camera on, microphone off, deafened';
+    expect(find.bySemanticsLabel(said), findsOneWidget);
     semantics.dispose();
   });
 

@@ -14,33 +14,40 @@
 
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::middleware::from_fn;
 use axum::routing::{post, put};
+use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
 
+use self::poll_end::end;
 use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
+use super::in_process::SentAs;
+use super::message_mentions::reply_ping_target;
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::{after_commit, run_to_completion};
 use super::viewable_message::viewable_message;
-use crate::hub::{CastBallot, Event, MessageEvent};
+use super::webhooks::{USERNAME_MAX_CHARS, post_name};
+use crate::hub::{CastBallot, CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
-    Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll,
-    Runoff, Store, VoteError, now_ms,
+    Ballot, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll, PollKind, Runoff,
+    Store, VoteError, now_ms,
 };
 
-/// Poll bodies are small: a question, up to four short options, and an
+mod poll_end;
+mod poll_refusals;
+
+/// Poll bodies are small: a caption, a question, up to ten short options, and an
 /// optional close time.
-const POLL_BODY_LIMIT: usize = 8 * 1024;
+const POLL_BODY_LIMIT: usize = 32 * 1024;
 
 /// The poll routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
@@ -52,6 +59,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/messages/{message_id}/polls/vote",
             put(vote).layer(from_fn(run_to_completion)),
+        )
+        .route(
+            "/messages/{message_id}/polls/end",
+            post(end).layer(from_fn(run_to_completion)),
         )
         .layer(DefaultBodyLimit::max(POLL_BODY_LIMIT))
 }
@@ -78,7 +89,11 @@ pub(crate) struct PollDto {
     ranked: bool,
     /// The viewer's own ranking, best first. Per-viewer like `voted_option`.
     voted_ranking: Option<Vec<i64>>,
-    /// The instant-runoff count; null on an ordinary poll.
+    /// Everybody may pick several options.
+    multiple: bool,
+    /// The viewer's own picks where several are allowed. Per-viewer like `voted_option`.
+    voted_options: Option<Vec<i64>>,
+    /// The instant-runoff count; null on any other poll.
     runoff: Option<RunoffDto>,
 }
 
@@ -142,6 +157,8 @@ impl From<StorePoll> for PollDto {
             closed,
             ranked: poll.ranked,
             voted_ranking: poll.voted_ranking,
+            multiple: poll.multiple,
+            voted_options: poll.voted_options,
             runoff: poll.runoff.map(RunoffDto::from),
         }
     }
@@ -223,24 +240,38 @@ struct CreatePollMessageRequest {
     /// Voters rank the options instead of picking one.
     #[serde(default)]
     ranked: bool,
+    /// Everybody may pick several options.
+    #[serde(default)]
+    multiple: bool,
+    /// The message this one replies to, by the same rule as on an ordinary send.
+    #[serde(default)]
+    reply_to_id: Option<String>,
+    /// On a reply, whether to ping the author it answers, as on an ordinary send.
+    #[serde(default)]
+    mention_reply: bool,
 }
 
-/// Exactly one of the two: `option` on an ordinary poll, `ranking` on a
-/// ranked one.
+/// Exactly one of the three: `option` on an ordinary poll, `ranking` on a
+/// ranked one, `options` where several may be picked.
 #[derive(Deserialize)]
 struct VoteRequest {
     /// Which option, by its 0-based position.
     option: Option<i64>,
     /// Positions best first; need not rank every option.
     ranking: Option<Vec<i64>>,
+    /// Every pick; none takes the vote back.
+    options: Option<Vec<i64>>,
 }
 
 impl VoteRequest {
     fn ballot(self) -> Result<Ballot, ApiError> {
-        match (self.option, self.ranking) {
-            (Some(option), None) => Ok(Ballot::Single(option)),
-            (None, Some(ranking)) => Ok(Ballot::Ranked(ranking)),
-            _ => Err(ApiError::BadRequest("send either option or ranking")),
+        match (self.option, self.ranking, self.options) {
+            (Some(option), None, None) => Ok(Ballot::Single(option)),
+            (None, Some(ranking), None) => Ok(Ballot::Ranked(ranking)),
+            (None, None, Some(options)) => Ok(Ballot::Several(options)),
+            _ => Err(ApiError::BadRequest(
+                "send one of option, ranking and options",
+            )),
         }
     }
 }
@@ -251,6 +282,7 @@ async fn create(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
+    sent_as: Option<Extension<SentAs>>,
     Json(req): Json<CreatePollMessageRequest>,
 ) -> Result<Json<MessageDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
@@ -261,8 +293,16 @@ async fn create(
     super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let content = &*validate_content(&req.content, true)?;
+    let sent_as = sent_as
+        .map(|Extension(sent_as)| sent_as)
+        .unwrap_or_default();
+    let mut under = post_name(sent_as.name.as_deref())?;
+    let picture =
+        super::webhook_pictures::taken(sent_as.picture.as_deref(), true, &state.link_previews);
     refuse_hidden_poll_text(&req.question, &req.options)?;
     let id = MessageId(parse_uuid(&req.id)?);
+    let reply_to_id = req.reply_to_id.as_deref().map(parse_uuid).transpose()?;
+    let reply_to_id = reply_to_id.map(MessageId);
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     if !stored_already {
@@ -277,7 +317,7 @@ async fn create(
         point: HookPoint::PreSend,
         channel_id,
         actor: ctx.user_id,
-        reply_to: None,
+        reply_to: reply_to_id,
         content: (!stored_already).then_some(content),
         carries_more: true,
         own_module: None,
@@ -286,6 +326,8 @@ async fn create(
         true => Vec::new(),
         false => poll_fields(&mut question, &mut options),
     };
+    let shown = under.as_mut();
+    fields.extend(shown.map(|name| Field::new(name, USERNAME_MAX_CHARS)));
     let intercepted = guard_write(
         &state,
         &draft,
@@ -294,7 +336,7 @@ async fn create(
     )
     .await?;
     let content = intercepted.text(content);
-    let sent = match state
+    let sent = state
         .store
         .send_poll_message(
             channel_id,
@@ -306,37 +348,13 @@ async fn create(
                 options: &options,
                 close_at: req.close_at,
                 ranked: req.ranked,
+                multiple: req.multiple,
+                hides_previews: sent_as.hides_previews,
+                reply_to_id,
             },
             slow_mode_window_ms,
         )
-        .await
-    {
-        Ok(sent) => sent,
-        Err(CreatePollError::IdConflict) => {
-            return Err(ApiError::Conflict("message id already used"));
-        }
-        Err(CreatePollError::InvalidQuestion) => {
-            return Err(ApiError::BadRequest(
-                "a poll question must not be empty and must fit the length limit",
-            ));
-        }
-        Err(CreatePollError::InvalidOptionCount) => {
-            return Err(ApiError::BadRequest("a poll needs between 2 and 4 options"));
-        }
-        Err(CreatePollError::InvalidOption) => {
-            return Err(ApiError::BadRequest(
-                "every poll option must be non-empty and fit the length limit",
-            ));
-        }
-        Err(CreatePollError::SlowMode {
-            retry_after_seconds,
-        }) => {
-            return Err(ApiError::SlowMode {
-                retry_after_seconds,
-            });
-        }
-        Err(CreatePollError::Internal(e)) => return Err(e.into()),
-    };
+        .await?;
 
     let poll = after_commit(
         "its poll",
@@ -351,6 +369,22 @@ async fn create(
 
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
+        if let Some(name) = &under {
+            let stored = state.store.set_webhook_message_username(id, name).await;
+            after_commit("its name", stored);
+        }
+        if let Some(url) = &picture {
+            let stored = state.store.set_webhook_message_picture(id, url).await;
+            after_commit("its picture", stored);
+        }
+        super::thread_care::bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
+        let reply_ping = match reply_to_id.filter(|_| req.mention_reply) {
+            Some(parent) => after_commit(
+                "its reply ping",
+                reply_ping_target(&state, channel_id, ctx.user_id, parent).await,
+            ),
+            None => None,
+        };
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",
@@ -360,7 +394,7 @@ async fn create(
                 ctx.user_id,
                 sent.message.id,
                 &sent.message.content,
-                None,
+                reply_ping,
             )
             .await,
         );
@@ -370,6 +404,7 @@ async fn create(
         let poll_for_event = poll.map(|mut poll| {
             poll.voted_option = None;
             poll.voted_ranking = None;
+            poll.voted_options = None;
             poll
         });
         state.hub.publish(Event::Message(MessageEvent::Created {
@@ -383,7 +418,7 @@ async fn create(
             embeds: Arc::new(Vec::new()),
             call: None,
             components: std::sync::Arc::new(Vec::new()),
-            lookups: Default::default(),
+            lookups: Arc::new(CreatedLookups::of_new(sent_as.hides_previews)),
         }));
         state.push.notify_message(
             state.store.clone(),
@@ -402,6 +437,9 @@ async fn create(
         super::threads::notify_reply(&state, channel_id).await;
     }
 
+    dto.webhook_username = under;
+    dto.webhook_avatar_token = picture.and_then(|url| state.link_previews.embed_image_token(&url));
+    dto.link_previews_removed = sent_as.hides_previews;
     Ok(Json(dto))
 }
 
@@ -435,22 +473,28 @@ async fn vote(
     let channel_id = authorize(&state, ctx.user_id, message_id).await?;
 
     let ballot = req.ballot()?;
-    let ranking = match &ballot {
-        Ballot::Single(option) => vec![*option],
-        Ballot::Ranked(ranking) => ranking.clone(),
-    };
-    let outcome = match state.store.vote_poll(message_id, ctx.user_id, ballot).await {
+    let outcome = match state
+        .store
+        .vote_poll(message_id, ctx.user_id, ballot.clone())
+        .await
+    {
         Ok(outcome) => outcome,
         Err(VoteError::UnknownPoll) => return Err(ApiError::NotFound("no such poll")),
         Err(VoteError::PollClosed) => return Err(ApiError::Conflict("this poll is closed")),
         Err(VoteError::InvalidOption) => {
             return Err(ApiError::BadRequest("not a valid option for this poll"));
         }
-        Err(VoteError::WrongBallot { ranked: true }) => {
-            return Err(ApiError::BadRequest("this poll takes a ranking"));
+        Err(VoteError::WrongBallot(kind)) => {
+            return Err(ApiError::BadRequest(match kind {
+                PollKind::Ranked => "this poll takes a ranking",
+                PollKind::Single => "this poll takes a single option",
+                PollKind::Several => "this poll takes several options",
+            }));
         }
-        Err(VoteError::WrongBallot { ranked: false }) => {
-            return Err(ApiError::BadRequest("this poll takes a single option"));
+        Err(VoteError::WouldLosePicks) => {
+            return Err(ApiError::Conflict(
+                "you picked several answers; update the app to change them",
+            ));
         }
         Err(VoteError::Internal(e)) => return Err(e.into()),
     };
@@ -463,8 +507,9 @@ async fn vote(
         version: outcome.version,
         cast: Some(Arc::new(CastBallot {
             user_id: ctx.user_id,
-            ranking,
+            ballot,
         })),
+        ended_at: None,
     }));
     Ok(StatusCode::NO_CONTENT)
 }

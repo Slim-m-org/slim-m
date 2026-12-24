@@ -11,8 +11,10 @@ use super::super::apps::AppSurfaceDto;
 use super::super::embeds::EmbedDto;
 use super::super::polls::PollDto;
 use super::message_forwards::ForwardedDto;
+use super::message_layouts::PieceDto;
 use crate::store::{
-    AttachmentSummary, CallRecord as StoreCallRecord, Message, MessageRevision, ModuleOrigin,
+    AttachmentSummary, CallRecord as StoreCallRecord, CommandCause, Message, MessageRevision,
+    ModuleOrigin,
 };
 
 /// Which module posted a message; see [`MessageDto::via_module`].
@@ -30,6 +32,26 @@ impl From<ModuleOrigin> for ViaModuleDto {
             id: origin.module_id,
             name: origin.module_name,
             background: origin.background,
+        }
+    }
+}
+
+/// Who ran the command a bot's message answers; see [`MessageDto::via_command`].
+#[derive(Serialize, Clone)]
+pub(crate) struct ViaCommandDto {
+    name: String,
+    kind: String,
+    user_id: String,
+    display_name: String,
+}
+
+impl From<CommandCause> for ViaCommandDto {
+    fn from(cause: CommandCause) -> Self {
+        Self {
+            name: cause.name,
+            kind: cause.kind,
+            user_id: cause.user_id.to_string(),
+            display_name: cause.display_name,
         }
     }
 }
@@ -146,8 +168,9 @@ pub(crate) struct MessageDto {
     /// resolver that fills this in never mentions its own author.
     pub(crate) mentions_me: bool,
     /// Whether the author or a moderator removed this message's link-preview
-    /// cards. Set by the read enrichment and by the edit response and frame; a
-    /// created frame says `false`, and `message.link_previews_removed` carries the change.
+    /// cards. Set by the read enrichment and by the edit response and frame. On a created
+    /// frame it is true only for a message a bot sent without previews; any later removal
+    /// comes as `message.link_previews_removed`.
     pub(crate) link_previews_removed: bool,
     /// On a search result found only through an attachment's extracted text,
     /// that attachment's id. Set by the search routes alone.
@@ -165,6 +188,9 @@ pub(crate) struct MessageDto {
     /// client keeps the webhook badge beside it. Set by the read enrichment
     /// and the live frames, never by this conversion.
     pub(crate) webhook_username: Option<String>,
+    /// The picture that post has of its own, redeemed like an embed's; `null` for every other
+    /// message and where pictures from elsewhere are not shown. Set like `webhook_username`.
+    pub(crate) webhook_avatar_token: Option<String>,
     /// The module that posted this message, `null` for every other one. Written
     /// by the host when the post lands, so a module can neither choose nor
     /// drop it. Set by the read enrichment and the live frames, never by this
@@ -177,6 +203,27 @@ pub(crate) struct MessageDto {
     /// Buttons a bot attached; see decision 0039. A bot may replace them.
     #[serde(default)]
     pub(crate) components: Vec<crate::components::ComponentRow>,
+    /// The message as its bot laid it out; a client that draws it shows no `content`,
+    /// `embeds` or `components`. Set by the read enrichment and the live frames.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) layout: Option<Vec<PieceDto>>,
+    /// The command this message answers, for the line above it. Set like `layout`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) via_command: Option<ViaCommandDto>,
+    /// The message is not in the channel: it was deleted since it was first sent, or its text
+    /// was a command and went to a bot. Only ever set on the answer to a send.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    deleted: bool,
+}
+
+impl MessageDto {
+    /// The answer to a send whose message nobody can read.
+    pub(super) fn deleted(message: Message) -> Self {
+        Self {
+            deleted: true,
+            ..message.into()
+        }
+    }
 }
 
 /// One attachment as it appears on a message.
@@ -343,9 +390,13 @@ impl From<Message> for MessageDto {
             thread_parent_channel_id: None,
             embeds: Vec::new(),
             webhook_username: None,
+            webhook_avatar_token: None,
             via_module: None,
             repost_of_author_id: None,
             components: Vec::new(),
+            layout: None,
+            via_command: None,
+            deleted: false,
         }
     }
 }

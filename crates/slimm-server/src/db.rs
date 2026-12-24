@@ -14,6 +14,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 
 use crate::config::Config;
 
+mod scratch;
+
 /// How long a request waits for a free connection before it fails, rather than
 /// sqlx's 30 s default holding the client for half a minute.
 pub(crate) const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -24,6 +26,16 @@ const ANALYSIS_LIMIT: u32 = 400;
 /// Cap on the write-ahead log file kept after a checkpoint, so one large transaction does not
 /// leave the data volume inflated until restart.
 pub(crate) const WAL_SIZE_LIMIT_BYTES: u64 = 64 * 1024 * 1024;
+
+/// [`connect`] for a process that has this database to itself: what SQLite sorts on disk goes
+/// beside it first, see [`scratch`].
+pub async fn open(config: &Config) -> anyhow::Result<SqlitePool> {
+    let own = std::env::var_os("SQLITE_TMPDIR").filter(|dir| !dir.is_empty());
+    if own.is_none() {
+        scratch::use_folder_beside(Path::new(&config.database_path)).await;
+    }
+    connect(config).await
+}
 
 /// Opens the SQLite pool, creating the database and its parent directory if
 /// needed, then runs forward-only migrations to the current schema.
@@ -50,11 +62,13 @@ pub async fn connect(config: &Config) -> anyhow::Result<SqlitePool> {
         .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect_with(options)
         .await
+        .map_err(|error| scratch::told_when_full(error.into(), &config.database_path))
         .context("opening the SQLite database")?;
 
     sqlx::migrate!("./migrations")
         .run(&pool)
         .await
+        .map_err(|error| scratch::told_when_full(error.into(), &config.database_path))
         .context("running database migrations")?;
 
     Ok(pool)

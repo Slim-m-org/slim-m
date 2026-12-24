@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The media files that are neither an attachment nor a user's own avatar.
 
-The server keeps five more kinds of file beside those two, each announced by
-a column in the database: the space banner and icon, a member's profile
-banner, the picture of a linked account, and the original kept beside a
-compressed photo. backup_lib.py mirrors them and restore_drill_lib.py checks
+The server keeps six more kinds of file beside those two, each announced by
+the database: the space banner and icon, a member's profile banner, the picture
+of a linked account, the picture of a copied webhook post, and the original kept
+beside a compressed photo. backup_lib.py mirrors them and restore_drill_lib.py checks
 them through this module, so the two can never disagree about what exists, and
 mirror_files.py does the copying and checking for every kind of file alike.
 
-A column an older server has not created yet is skipped, never an error: the
+A column or table an older server has not created yet is skipped, never an error: the
 scripts in a checkout can be newer than the image the deployment runs.
 """
 import re
@@ -23,7 +23,7 @@ AVATARS = "avatars"
 ATTACHMENTS = "attachments"
 ORIGINAL_SUFFIX = ".orig"
 SPACE_BANNER, SPACE_ICON = "space-banner", "space-icon"
-USER_BANNER_PREFIX, LINKED_PICTURE_PREFIX = "banner-", "link-"
+USER_BANNER_PREFIX, LINKED_PICTURE_PREFIX, POST_PICTURE_PREFIX = "banner-", "link-", "post-"
 
 # The provider names the server accepts, so a stray value never becomes a file name.
 _PROVIDER = re.compile(r"^[a-z]{1,16}$")
@@ -71,6 +71,13 @@ def _linked_pictures(conn, profiles):
         yield AVATARS, lambda p=provider, b=blob: profiles.file(_linked_picture_name(p, b))
 
 
+def _post_pictures(conn, profiles):
+    if "id" not in _columns(conn, "discord_post_pictures"):
+        return
+    for (blob,) in conn.execute("SELECT id FROM discord_post_pictures").fetchall():
+        yield AVATARS, lambda blob=blob: profiles.file(POST_PICTURE_PREFIX + path_guard.avatar_uuid(blob))
+
+
 def _kept_originals(conn, sealed):
     if "original_size" not in _columns(conn, "attachments"):
         return
@@ -101,7 +108,8 @@ def expected_files(db_path):
         sealed, profiles = sealed_names.SealedBlobs(conn), profile_files.ProfileFiles(conn)
         malformed.extend(profiles.malformed)
         kinds = (_space_files(conn, profiles), _user_banners(conn, profiles),
-                 _linked_pictures(conn, profiles), _kept_originals(conn, sealed),
+                 _linked_pictures(conn, profiles), _post_pictures(conn, profiles),
+                 _kept_originals(conn, sealed),
                  _set_aside_blobs(sealed))
         for kind in kinds:
             for directory, resolve in kind:

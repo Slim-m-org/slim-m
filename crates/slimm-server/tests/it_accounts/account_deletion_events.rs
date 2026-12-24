@@ -105,6 +105,9 @@ async fn deleting_an_account_announces_the_poll_votes_it_took() {
                 options: &["yes".into(), "no".into()],
                 close_at: None,
                 ranked: false,
+                multiple: false,
+                hides_previews: false,
+                reply_to_id: None,
             },
             None,
         )

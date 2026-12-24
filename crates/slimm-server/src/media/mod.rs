@@ -49,6 +49,7 @@ mod linked_avatar;
 mod listing;
 mod names;
 pub mod originals;
+mod post_picture;
 pub mod preview;
 mod preview_derive;
 mod preview_scale;
@@ -57,12 +58,14 @@ mod profile_record;
 pub use profile_record::PictureRecord;
 pub mod sealed_blob;
 mod set_aside;
+pub mod together;
 pub use set_aside::DAMAGED_SUFFIX;
 mod stored_blobs;
 pub use stored_blobs::{Checked, Resealed};
 mod stored_copy;
 mod stream;
 mod upload_session;
+mod waiting_picture;
 pub use admission::Reservation;
 pub use blob_io::{AsyncBlob, BlobFile};
 pub use blob_ledger::{BlobLedger, LedgerChange, Placement};
@@ -81,6 +84,7 @@ pub use upload_session::{
     Reserved, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE,
     UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
+pub use waiting_picture::{PlacedPicture, WaitingPicture};
 
 /// Largest attachment a single upload may store, for [`Media::for_tests`],
 /// which builds a handle without a `Config` to read the real default from.

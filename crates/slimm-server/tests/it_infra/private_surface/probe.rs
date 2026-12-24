@@ -280,8 +280,23 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"x": 0.0, "y": 0.0})
     } else if template.ends_with("/ephemeral-messages") {
         json!({"in_reply_to_id": message})
+    } else if template.contains("/app-commands/") {
+        let whom = json!({"name": "hello", "type": 6, "value": private.users[0], "focused": true});
+        json!({"options": [whom]})
+    } else if template.ends_with("/polls/vote") {
+        json!({"options": [0]})
     } else if template.ends_with("/voice/speaking") {
         json!({"speaking": true})
+    } else if matches!(template, "/discord-import" | "/discord-import/token") {
+        json!({"token": "hello"})
+    } else if template == "/discord-import/start" {
+        json!({"options": {}})
+    } else if template == "/discord-import/removal" {
+        json!({"guild_name": "x"})
+    } else if template == "/discord-import/gone/{channel_id}" {
+        json!({"question": 1, "delete": false})
+    } else if template == "/discord-import/names" {
+        json!({"shown": true})
     } else {
         json!({})
     }

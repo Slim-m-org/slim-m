@@ -18,6 +18,7 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../routing/routes.dart';
 import '../../../../widgets/labeled_field.dart';
+import '../../../members/widgets/bot_discord_rights.dart';
 import '../../../members/widgets/bot_permission_toggles.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../providers/secret_reveal.dart';
@@ -57,10 +58,13 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     with GuardedActionState<BotsPane> {
   final _username = TextEditingController();
   final _prefix = TextEditingController();
+  final _usernameFocus = FocusNode();
+  bool _nameMissing = false;
   bool _busy = false;
 
   /// The bot's managed-role grant. Defaults to none.
   int _permissions = 0;
+  List<String> _discordRights = const [];
 
   final _revealKey = GlobalKey();
 
@@ -87,6 +91,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
   @override
   void dispose() {
     _username.dispose();
+    _usernameFocus.dispose();
     _prefix.dispose();
     super.dispose();
   }
@@ -113,7 +118,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     // A pending reveal is the only copy of the last bot's token, so a second create waits for it.
     if (ref.read(botSecretRevealProvider) != null) return;
     final username = _username.text.trim();
-    if (username.isEmpty) return;
+    if (username.isEmpty) {
+      setState(() => _nameMissing = true);
+      _usernameFocus.requestFocus();
+      return;
+    }
     final prefix = _prefix.text.trim();
     setState(() => _busy = true);
     api.NewBot? created;
@@ -135,6 +144,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
             created = await client.createBot(
               username,
               permissions: _permissions,
+              discordRights: _discordRights,
               prefix: prefix.isEmpty ? null : prefix,
               password: password,
             );
@@ -154,15 +164,16 @@ class _BotsPaneState extends ConsumerState<BotsPane>
         _username.clear();
         _prefix.clear();
         _permissions = 0;
+        _discordRights = const [];
       }
     });
     if (ok) await _suggestPrefix(refresh: true);
   }
 
   String _permissionsSummary() {
-    final count = Perm.editable
-        .where((e) => _permissions.hasPermission(e.$1))
-        .length;
+    final count =
+        Perm.editable.where((e) => _permissions.hasPermission(e.$1)).length +
+        _discordRights.length;
     return count == 0 ? 'None granted' : '$count granted';
   }
 
@@ -177,6 +188,11 @@ class _BotsPaneState extends ConsumerState<BotsPane>
             FilteringTextInputFormatter.allow(api.usernameCharacters),
           ],
           controller: _username,
+          focusNode: _usernameFocus,
+          errorText: _nameMissing ? 'Give the bot a username first.' : null,
+          onChanged: (_) {
+            if (_nameMissing) setState(() => _nameMissing = false);
+          },
           autocorrect: false,
           semanticLabel: 'Bot username',
           onSubmitted: (_) => _busy ? null : _create(),
@@ -185,8 +201,8 @@ class _BotsPaneState extends ConsumerState<BotsPane>
       LabeledField(
         label: 'Command prefix',
         helper:
-            'Typed before a command. Bots can share one while '
-            'their commands differ.',
+            'Typed before a command; bots can share one while their commands '
+            'differ.',
         child: AppInput(
           maxLength: api.InputLimits.botPrefix,
           inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
@@ -202,7 +218,6 @@ class _BotsPaneState extends ConsumerState<BotsPane>
 
   @override
   Widget build(BuildContext context) {
-    final bots = ref.watch(botsProvider);
     final justCreated = ref.watch(botSecretRevealProvider);
     ref.listen(botSecretRevealProvider, (previous, next) {
       if (next != null && next != previous) _scrollToReveal();
@@ -211,25 +226,7 @@ class _BotsPaneState extends ConsumerState<BotsPane>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (justCreated case final created?)
-          SettingsSecretReveal(
-            key: _revealKey,
-            warning:
-                'This is the only time ${created.bot.username}\'s token is '
-                'shown. Copy it now - the server keeps only a hash, so it '
-                'cannot be shown again. Re-issue it from the bot\'s row if '
-                'you lose it.',
-            value: created.token,
-            valueSemanticsLabel: 'Bot token for ${created.bot.username}',
-            copyLabel: 'Copy token',
-            extraCopyLabel: 'Copy env block',
-            extraCopyValue: botEnvBlock(
-              url: ref.read(serverUrlProvider),
-              token: created.token,
-            ),
-            onDismiss: () =>
-                ref.read(botSecretRevealProvider.notifier).state = null,
-          ),
+        if (justCreated case final created?) _reveal(created),
         SettingsSectionCard(
           title: ActionLabels.createBot,
           children: [
@@ -241,9 +238,18 @@ class _BotsPaneState extends ConsumerState<BotsPane>
               title: 'Permissions',
               summary: _permissionsSummary(),
               children: [
-                BotPermissionToggles(
-                  value: _permissions,
-                  onChanged: (v) => setState(() => _permissions = v),
+                SettingsCardBlock(
+                  gap: 0,
+                  children: [
+                    BotPermissionToggles(
+                      value: _permissions,
+                      onChanged: (v) => setState(() => _permissions = v),
+                    ),
+                    BotDiscordRights(
+                      value: _discordRights,
+                      onChanged: (v) => setState(() => _discordRights = v),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -274,32 +280,72 @@ class _BotsPaneState extends ConsumerState<BotsPane>
           ],
         ),
         const BotMemberListSection(),
-        AppAsyncView<List<api.Bot>>(
-          value: AppAsyncState(data: bots.valueOrNull, error: bots.error),
-          center: false,
-          errorMessage: 'Could not load the bots.',
-          onRetry: () => ref.invalidate(botsProvider),
-          data: (context, list) => SettingsSectionCard(
-            title: 'Bots in this Space',
-            children: [
-              if (list.isEmpty)
-                const SettingsEmptyState(
-                  icon: AppIcons.botAction,
-                  title: 'No bots yet.',
-                  detail: 'Create one above to give an integration an account.',
-                )
-              else
-                for (final bot in list)
-                  BotRow(
-                    key: ValueKey(bot.userId),
-                    bot: bot,
-                    // A pending reveal is the only copy of that token.
-                    canReissue: justCreated == null,
-                  ),
-            ],
-          ),
-        ),
+        _list(canReissue: justCreated == null),
       ],
+    );
+  }
+
+  /// Written the way it stands in for `https://discord.com`, without a slash.
+  static String _address(Uri server) =>
+      server.toString().replaceFirst(RegExp(r'/+$'), '');
+
+  Widget _reveal(api.NewBot created) => SettingsSecretReveal(
+    key: _revealKey,
+    warning:
+        'Copy ${created.bot.username}\'s token now, because it is shown only '
+        'this once. If you lose it, choose Re-issue token in the bot\'s menu.',
+    value: created.token,
+    valueSemanticsLabel: 'Bot token for ${created.bot.username}',
+    copyLabel: 'Copy token',
+    extraCopyLabel: 'Copy env block',
+    extraCopyValue: botEnvBlock(
+      url: ref.read(serverUrlProvider),
+      token: created.token,
+    ),
+    label: created.discordToken == null ? null : 'For a slim-m bot',
+    twin: switch (created.discordToken) {
+      null => null,
+      final token => SettingsSecretTwin(
+        label: 'For a bot written for Discord',
+        value: token,
+        valueSemanticsLabel: 'Discord-style token for ${created.bot.username}',
+        copyLabel: 'Copy Discord token',
+        beside: (
+          label: 'Address, instead of https://discord.com',
+          value: _address(ref.read(serverUrlProvider)),
+          copyLabel: 'Copy address',
+        ),
+      ),
+    },
+    onDismiss: () => ref.read(botSecretRevealProvider.notifier).state = null,
+  );
+
+  Widget _list({required bool canReissue}) {
+    final bots = ref.watch(botsProvider);
+    return AppAsyncView<List<api.Bot>>(
+      value: AppAsyncState(data: bots.valueOrNull, error: bots.error),
+      center: false,
+      errorMessage: 'Could not load the bots.',
+      onRetry: () => ref.invalidate(botsProvider),
+      data: (context, list) => SettingsSectionCard(
+        title: 'Bots in this Space',
+        children: [
+          if (list.isEmpty)
+            const SettingsEmptyState(
+              icon: AppIcons.botAction,
+              title: 'No bots yet.',
+              detail: 'Create one above to give an integration an account.',
+            )
+          else
+            for (final bot in list)
+              BotRow(
+                key: ValueKey(bot.userId),
+                bot: bot,
+                // A pending reveal is the only copy of that token.
+                canReissue: canReissue,
+              ),
+        ],
+      ),
     );
   }
 }

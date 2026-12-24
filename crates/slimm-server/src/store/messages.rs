@@ -21,21 +21,27 @@ use anyhow::Context;
 
 pub(in crate::store) mod row;
 mod send;
+mod send_command;
 
 use self::message_forwards::ForwardSource;
 use self::message_module_origins::ModuleStamp;
 use self::message_ops::insert_message_op;
 use self::message_reads::fetch_message;
 use super::attachments::{LinkError, release_message_attachments};
-use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::moderation_audit::{
+    ModerationAction, ModerationAudit, Whereabouts, record_moderation_audit_at,
+};
 use super::{Message, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 mod mention_directness;
+pub(super) mod message_command_causes;
 pub(super) mod message_components;
 pub(super) mod message_embeds;
+mod message_files;
 pub(super) mod message_forwards;
 pub(super) mod message_history;
+pub(super) mod message_layouts;
 pub(super) mod message_link_previews;
 pub(super) mod message_mentions;
 pub(super) mod message_module_origins;
@@ -175,6 +181,15 @@ pub struct NewMessage<'a> {
     /// the named message's channel. The store writes what it is handed here,
     /// so authorizing it is the caller's job and cannot be skipped.
     pub forward: Option<ForwardSource>,
+}
+
+/// What a send is held to and stored with, beside the message itself.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SendRules {
+    /// Refuses a fresh send inside this many milliseconds of the author's last message here.
+    pub slow_mode_window_ms: Option<i64>,
+    /// Stores the message with its link previews already removed.
+    pub hides_previews: bool,
 }
 
 impl<'a> NewMessage<'a> {
@@ -336,7 +351,7 @@ impl Store {
         if let (Some(author_id), Some(actor_id)) = (claimed.author_id, actor_id)
             && author_id != actor_id
         {
-            record_moderation_audit(
+            record_moderation_audit_at(
                 &mut tx,
                 ModerationAudit {
                     actor_id,
@@ -345,6 +360,11 @@ impl Store {
                     reason: None,
                     until: None,
                     created_at: now,
+                },
+                Whereabouts {
+                    channel_id: Some(channel_id),
+                    message_id: Some(id),
+                    amount: Some(1),
                 },
             )
             .await?;

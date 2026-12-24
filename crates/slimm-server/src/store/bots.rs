@@ -33,11 +33,10 @@ use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{DeviceId, RoleId, SessionId, UserId};
 use crate::permissions::Permissions;
 
+use super::discord::rights::{DiscordRights, keep_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::removals::must_be_here;
-use super::roles::role_bots::{
-    assign_to_bot, ensure_bots_role, insert_managed_role, set_managed_role,
-};
+use super::roles::role_bots::{assign_to_bot, ensure_bots_role, insert_managed_role};
 use super::sessions::{SessionContext, revoke_session_rows};
 use super::{Store, now_ms};
 
@@ -69,6 +68,8 @@ pub struct Bot {
     pub permissions: Permissions,
     /// The prefix assigned to this bot; null for one that has never registered.
     pub prefix: Option<String>,
+    /// What it may do through the Discord-compatible API beside its role.
+    pub discord_rights: DiscordRights,
 }
 
 /// A newly created bot and the one time its token is ever legible.
@@ -90,20 +91,6 @@ impl From<sqlx::Error> for CreateBotError {
     }
 }
 
-/// Why changing a bot's permissions failed.
-#[derive(Debug)]
-pub enum UpdateBotPermissionsError {
-    /// No bot by that id, or it has no managed role to change.
-    NoSuchBot,
-    Internal(anyhow::Error),
-}
-
-impl From<sqlx::Error> for UpdateBotPermissionsError {
-    fn from(err: sqlx::Error) -> Self {
-        UpdateBotPermissionsError::Internal(err.into())
-    }
-}
-
 impl Store {
     /// Creates a bot, its managed role, and its first token, in one
     /// transaction. `permissions` is trusted, already validated by `http::bots`.
@@ -114,7 +101,8 @@ impl Store {
         permissions: Permissions,
         created_by: UserId,
     ) -> Result<NewBot, CreateBotError> {
-        self.create_bot_with_prefix(username, display_name, permissions, created_by, None)
+        let none = DiscordRights::default();
+        self.create_bot_with_prefix(username, display_name, permissions, none, created_by, None)
             .await
     }
 
@@ -125,7 +113,7 @@ impl Store {
         Turn { mut tx, .. }: Turn,
         username: &str,
         display_name: &str,
-        permissions: Permissions,
+        (permissions, discord_rights): (Permissions, DiscordRights),
         created_by: UserId,
         prefix: Option<&str>,
     ) -> Result<NewBot, CreateBotError> {
@@ -196,18 +184,21 @@ impl Store {
         } else {
             Some(insert_managed_role(&mut tx, user_id, display_name, permissions, now).await?)
         };
+        keep_discord_rights(&mut tx, user_id, discord_rights).await?;
+        let mut told = match role_id {
+            Some(role_id) => format!("role {role_id} created with permissions {permission_bits}"),
+            None => "no permissions granted".to_owned(),
+        };
+        if discord_rights != DiscordRights::default() {
+            told = format!("{told}; {}", discord_rights.told());
+        }
         record_moderation_audit(
             &mut tx,
             ModerationAudit {
                 actor_id: created_by,
                 subject_id: user_id,
                 action: ModerationAction::BotCreate,
-                reason: Some(&match role_id {
-                    Some(role_id) => {
-                        format!("role {role_id} created with permissions {permission_bits}")
-                    }
-                    None => "no permissions granted".to_owned(),
-                }),
+                reason: Some(&told),
                 until: None,
                 created_at: now,
             },
@@ -227,6 +218,7 @@ impl Store {
                 role_id,
                 permissions,
                 prefix: prefix.map(str::to_owned),
+                discord_rights,
             },
             token,
         })
@@ -246,6 +238,7 @@ impl Store {
     /// it would read as a revoked bot with nothing the operator can do.
     pub async fn list_bots(&self, include_removed: bool) -> anyhow::Result<Vec<Bot>> {
         let include_removed = i64::from(include_removed);
+        let rights = self.all_discord_rights().await?;
         let rows = sqlx::query!(
             r#"SELECT u.id AS "user_id!: UserId", u.username, u.display_name,
                       u.created_at, u.bot_prefix,
@@ -279,6 +272,7 @@ impl Store {
                 role_id: r.role_id,
                 permissions: r.permissions.unwrap_or(Permissions::NONE),
                 prefix: r.bot_prefix,
+                discord_rights: rights.get(&r.user_id).copied().unwrap_or_default(),
             })
             .collect())
     }
@@ -340,71 +334,6 @@ impl Store {
             device_id: row.device_id,
             connector,
         }))
-    }
-
-    /// Changes what a bot's managed role grants; `permissions` is already validated by
-    /// `http::bots`. Non-zero bits create the role if the bot has none, and zero deletes it
-    /// (the bot keeps the shared Bots role). A revoked bot still counts (ADR 0028);
-    /// `NoSuchBot` means no bot record exists.
-    /// [`Self::update_bot_permissions`] in a turn the caller judged under.
-    pub async fn update_bot_permissions_in(
-        &self,
-        Turn { mut tx, .. }: Turn,
-        bot_user_id: UserId,
-        actor_id: UserId,
-        permissions: Permissions,
-    ) -> Result<Bot, UpdateBotPermissionsError> {
-        let bot = sqlx::query!(
-            r#"SELECT u.display_name FROM users u
-               WHERE u.id = ? AND u.is_bot = 1 AND u.deleted_at IS NULL
-                 AND EXISTS (SELECT 1 FROM bot_tokens t WHERE t.bot_user_id = u.id)"#,
-            bot_user_id
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some(bot) = bot else {
-            return Err(UpdateBotPermissionsError::NoSuchBot);
-        };
-        let now = now_ms();
-        let (role_id, reason) =
-            set_managed_role(&mut tx, bot_user_id, &bot.display_name, permissions, now).await?;
-
-        record_moderation_audit(
-            &mut tx,
-            ModerationAudit {
-                actor_id,
-                subject_id: bot_user_id,
-                action: ModerationAction::BotPermissionGrant,
-                reason: Some(&reason),
-                until: None,
-                created_at: now,
-            },
-        )
-        .await?;
-
-        // Read inside the write, so no fallible await sits between the commit and the announcement.
-        let bot = sqlx::query!(
-            r#"SELECT u.id AS "user_id!: UserId", u.username, u.display_name, u.created_at, u.bot_prefix,
-                      t.name AS "token_name?", t.last_used_at AS "last_used_at?"
-               FROM users u
-               LEFT JOIN bot_tokens t ON t.bot_user_id = u.id AND t.revoked_at IS NULL
-               WHERE u.id = ?"#,
-            bot_user_id
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(Bot {
-            user_id: bot.user_id,
-            username: bot.username,
-            display_name: bot.display_name,
-            created_at: bot.created_at,
-            token_name: bot.token_name,
-            token_last_used_at: bot.last_used_at,
-            role_id,
-            permissions,
-            prefix: bot.bot_prefix,
-        })
     }
 
     /// What this account's connector module was approved, or `None` when it is not a connector's principal.
@@ -513,6 +442,8 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
+        // Whoever turns it on again is asked for these again.
+        keep_discord_rights(&mut tx, bot_user_id, DiscordRights::default()).await?;
         record_moderation_audit(
             &mut tx,
             ModerationAudit {

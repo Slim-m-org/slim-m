@@ -19,6 +19,9 @@ enum SafetyTools { present, missing, unknown }
 /// person reaches a human; blocking is what they can do without one.
 const safetyCapabilities = <String>['report', 'block'];
 
+/// What a server that bots written for Discord can connect to names in `Version.capabilities`.
+const String discordApi = 'discord_api';
+
 /// The server's identity and negotiated protocol version.
 class Version {
   const Version({
@@ -50,6 +53,7 @@ class Version {
     this.canvasFrames = false,
     this.canvasNoteStyle = false,
     this.canvasChannels = false,
+    this.pollMaxOptions,
     this.maxAttachmentBytes,
     this.capabilities,
     this.identity,
@@ -161,6 +165,9 @@ class Version {
 
   /// Whether the server accepts the `canvas` kind and the two channel toggles; false on an older server.
   final bool canvasChannels;
+
+  /// The most options a poll may have, on a server whose polls also take several votes. Null on an older one: four options, one vote each.
+  final int? pollMaxOptions;
 
   /// The largest single attachment the server accepts, in bytes. Null on a
   /// server older than this field, which a client treats as no known limit
@@ -278,6 +285,7 @@ class Version {
         canvasFrames: json['canvas_frames'] as bool? ?? false,
         canvasNoteStyle: json['canvas_note_style'] as bool? ?? false,
         canvasChannels: json['canvas_channels'] as bool? ?? false,
+        pollMaxOptions: json['poll_max_options'] as int?,
         // A non-list here is a foreign or broken server, which is unknown
         // rather than a reason to crash sign-in.
         maxAttachmentBytes: json['max_attachment_bytes'] as int?,

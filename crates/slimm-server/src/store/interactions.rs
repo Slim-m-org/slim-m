@@ -2,14 +2,14 @@
 //! A button click awaiting the bot's answer. See
 //! `docs/decisions/0039-bot-message-buttons.md`.
 
-use std::collections::BTreeMap;
+use sqlx::{Row, SqliteConnection};
+use uuid::Uuid;
 
-use sqlx::Row;
-
-use crate::components::{INTERACTION_WINDOW_MS, form::Form};
+use crate::components::INTERACTION_WINDOW_MS;
+use crate::components::form::{Answers, Form};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 
-use super::{Store, now_ms};
+use super::{AttachmentSummary, Store, now_ms};
 
 /// What was used: a button on a message, a choice from its select menu, a form
 /// submitted, a bot's entry in a message's menu, or a bot's control in a call.
@@ -20,6 +20,10 @@ pub enum InteractionKind {
     CallControl,
     Select,
     FormSubmit,
+    /// A command registered through the Discord-compatible API.
+    Command,
+    /// A command still being typed, whose bot is asked for suggestions. Never stored.
+    Autocomplete,
 }
 
 impl InteractionKind {
@@ -30,6 +34,8 @@ impl InteractionKind {
             InteractionKind::CallControl => "call_control",
             InteractionKind::Select => "select",
             InteractionKind::FormSubmit => "form_submit",
+            InteractionKind::Command => "command",
+            InteractionKind::Autocomplete => "autocomplete",
         }
     }
 
@@ -39,20 +45,40 @@ impl InteractionKind {
             "call_control" => InteractionKind::CallControl,
             "select" => InteractionKind::Select,
             "form_submit" => InteractionKind::FormSubmit,
+            "command" => InteractionKind::Command,
             _ => InteractionKind::Button,
         }
     }
 }
 
 /// What a member typed or chose, handed to the bot once and never stored.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct InteractionInput {
     /// The values chosen from a select menu.
     pub values: Vec<String>,
     /// A form's answers by field `custom_id`.
-    pub fields: BTreeMap<String, String>,
+    pub answers: Answers,
+    /// What was given to the bot in the form, which it may fetch while the interaction lives.
+    pub files: Vec<AttachmentSummary>,
     /// The press a form was opened on, so a bot can tell which one it answers.
     pub origin_id: Option<InteractionId>,
+    /// Which command was run, and with what.
+    pub command: Option<CommandRun>,
+}
+
+/// One use of a command registered through the Discord-compatible API. Ids among
+/// the options are Discord's, since only such a bot reads them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommandRun {
+    pub id: Uuid,
+    /// The command itself, without a subcommand.
+    pub name: String,
+    pub kind: u8,
+    pub in_guild: bool,
+    pub options: Vec<slimm_discord::interaction::OptionValue>,
+    /// Whom or what a context menu command was used on.
+    pub target_user: Option<UserId>,
+    pub target_message: Option<MessageId>,
 }
 
 /// Whether a press accepted this submission.
@@ -68,7 +94,10 @@ pub enum SubmissionClaim {
 
 #[derive(Debug, Clone)]
 pub struct Interaction {
+    /// Chosen by the client.
     pub id: InteractionId,
+    /// Chosen by the server; what a bot on the Discord-compatible API knows it by.
+    pub wire_id: Uuid,
     pub bot_id: UserId,
     pub clicker_id: UserId,
     pub channel_id: ChannelId,
@@ -81,6 +110,8 @@ pub struct Interaction {
     pub option_id: Option<String>,
     pub created_at: i64,
     pub answered: bool,
+    /// Discord's number for the kind of command, on a command.
+    pub command_kind: Option<u8>,
 }
 
 impl Store {
@@ -90,25 +121,7 @@ impl Store {
         &self,
         new: &Interaction,
     ) -> anyhow::Result<Option<(Interaction, bool)>> {
-        let inserted = sqlx::query(
-            "INSERT OR IGNORE INTO interactions
-                (id, bot_id, clicker_id, channel_id, message_id, custom_id, created_at, kind,
-                 option_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(new.id)
-        .bind(new.bot_id)
-        .bind(new.clicker_id)
-        .bind(new.channel_id)
-        .bind(new.message_id)
-        .bind(&new.custom_id)
-        .bind(new.created_at)
-        .bind(new.kind.as_str())
-        .bind(&new.option_id)
-        .execute(&self.pool)
-        .await?
-        .rows_affected()
-            == 1;
+        let inserted = insert_interaction(&mut *self.pool.acquire().await?, new).await?;
         let stored = self.interaction(new.id).await?;
         Ok(stored
             .filter(|s| {
@@ -149,7 +162,8 @@ impl Store {
     pub async fn interaction(&self, id: InteractionId) -> anyhow::Result<Option<Interaction>> {
         let row = sqlx::query(
             "SELECT id, bot_id, clicker_id, channel_id, message_id, custom_id,
-                    created_at, answered_at, kind, option_id
+                    created_at, answered_at, kind, option_id, COALESCE(wire_id, id) AS wire_id,
+                    command_kind
              FROM interactions WHERE id = ? AND created_at > ?",
         )
         .bind(id)
@@ -161,6 +175,7 @@ impl Store {
             let kind: String = r.try_get("kind")?;
             Ok(Interaction {
                 id: r.try_get("id")?,
+                wire_id: r.try_get("wire_id")?,
                 bot_id: r.try_get("bot_id")?,
                 clicker_id: r.try_get("clicker_id")?,
                 channel_id: r.try_get("channel_id")?,
@@ -170,9 +185,23 @@ impl Store {
                 kind: InteractionKind::parse(&kind),
                 option_id: r.try_get("option_id")?,
                 answered: answered_at.is_some(),
+                command_kind: r.try_get("command_kind")?,
             })
         })
         .transpose()
+    }
+
+    /// The same by the server's own id for it.
+    pub async fn interaction_at(&self, wire_id: Uuid) -> anyhow::Result<Option<Interaction>> {
+        let id: Option<InteractionId> =
+            sqlx::query_scalar("SELECT id FROM interactions WHERE wire_id = ?")
+                .bind(wire_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        match id {
+            Some(id) => self.interaction(id).await,
+            None => Ok(None),
+        }
     }
 
     /// Marks the click answered. True only the first time, so the clicker is
@@ -207,15 +236,15 @@ impl Store {
         )
     }
 
-    /// Accepts `submit_id` with `fields` as the one submission this press will
+    /// Accepts `submit_id` with `answers` as the one submission this press will
     /// ever deliver. One conditional write, so racing submissions cannot both win.
     pub async fn claim_form_submission(
         &self,
         press: InteractionId,
         submit_id: InteractionId,
-        fields: &BTreeMap<String, String>,
+        answers: &Answers,
     ) -> anyhow::Result<SubmissionClaim> {
-        let json = serde_json::to_string(fields)?;
+        let json = serde_json::to_string(answers)?;
         let claimed = sqlx::query(
             "UPDATE interactions SET submitted_id = ?, submitted_fields = ?
              WHERE id = ? AND submitted_id IS NULL",
@@ -267,4 +296,31 @@ impl Store {
                 .rows_affected(),
         )
     }
+}
+
+/// Stores a click unless its id is taken; whether it did.
+pub(in crate::store) async fn insert_interaction(
+    conn: &mut SqliteConnection,
+    new: &Interaction,
+) -> anyhow::Result<bool> {
+    let done = sqlx::query(
+        "INSERT OR IGNORE INTO interactions
+            (id, bot_id, clicker_id, channel_id, message_id, custom_id, created_at, kind,
+             option_id, wire_id, command_kind)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(new.id)
+    .bind(new.bot_id)
+    .bind(new.clicker_id)
+    .bind(new.channel_id)
+    .bind(new.message_id)
+    .bind(&new.custom_id)
+    .bind(new.created_at)
+    .bind(new.kind.as_str())
+    .bind(&new.option_id)
+    .bind(new.wire_id)
+    .bind(new.command_kind)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
 }

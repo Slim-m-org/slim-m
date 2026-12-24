@@ -14,6 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::{Channel, Store, bootstrap};
 use crate::ids::{ChannelCategoryId, ChannelId};
+use crate::store::VOICE_CHANNEL_KIND;
+use crate::store::discord::moves::{Moves, Row, arrange};
 
 /// One rail section's ordered contents, as submitted by a drag: the category
 /// it names (`None` for the implicit uncategorised section) and every
@@ -72,8 +74,8 @@ pub struct ReorderOutcome {
     pub moved: Vec<ChannelId>,
 }
 
-/// Every live, non-DM, non-thread, non-room channel's id, category and position - the
-/// one read both reorder shapes validate against and diff their target
+/// Every live channel's id, category and position but for DMs, threads of either kind and
+/// temporary rooms - the one read both reorder shapes validate against and diff their target
 /// arrangement from.
 async fn live_channels(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
@@ -84,7 +86,7 @@ async fn live_channels(
                   position AS "position!: i64"
            FROM channels
            WHERE deleted_at IS NULL AND kind != 'dm' AND parent_message_id IS NULL
-             AND room_owner_id IS NULL AND room_lobby_id IS NULL"#
+             AND private_under IS NULL AND room_owner_id IS NULL AND room_lobby_id IS NULL"#
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -94,22 +96,60 @@ async fn live_channels(
         .collect())
 }
 
-/// Every temporary room's id, live or since removed, so an arrangement made before a room came
-/// or went is not refused over it.
-async fn room_ids(
+/// What an order is made of: all of it, or the few that move in the order of now.
+enum Order<'a> {
+    Groups(&'a [ChannelOrderGroup]),
+    Moves(&'a Moves<ChannelId>),
+}
+
+async fn voice_ids(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+) -> Result<HashSet<ChannelId>, sqlx::Error> {
+    let ids = sqlx::query_scalar!(
+        r#"SELECT id AS "id!: ChannelId" FROM channels WHERE kind = ? AND deleted_at IS NULL"#,
+        VOICE_CHANNEL_KIND
+    );
+    Ok(ids.fetch_all(&mut **tx).await?.into_iter().collect())
+}
+
+fn arranged(
+    live: Vec<(ChannelId, Option<ChannelCategoryId>, i64)>,
+    voice: &HashSet<ChannelId>,
+    moves: &Moves<ChannelId>,
+) -> Vec<ChannelOrderGroup> {
+    let rows = live.into_iter().map(|(id, parent, position)| Row {
+        id,
+        parent,
+        position,
+        voice: voice.contains(&id),
+    });
+    let groups = arrange(rows.collect(), moves).into_iter();
+    let group = |(category_id, channel_ids)| ChannelOrderGroup {
+        category_id,
+        channel_ids,
+    };
+    groups.map(group).collect()
+}
+
+/// The id of everything whose place is that of another channel, a temporary room's lobby or a
+/// private thread's channel. Live or since removed, so an arrangement made before one came or
+/// went is not refused over it.
+async fn follower_ids(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
 ) -> Result<HashSet<ChannelId>, sqlx::Error> {
     let rows = sqlx::query_scalar!(
         r#"SELECT id AS "id!: ChannelId" FROM channels
-           WHERE room_owner_id IS NOT NULL OR room_lobby_id IS NOT NULL"#
+           WHERE room_owner_id IS NOT NULL OR room_lobby_id IS NOT NULL
+              OR private_under IS NOT NULL"#
     )
     .fetch_all(&mut **tx)
     .await?;
     Ok(rows.into_iter().collect())
 }
 
-/// Puts each live room back beside the lobby that made it, returning the rooms that moved.
-async fn settle_rooms(
+/// Puts each live room back beside the lobby that made it and each private thread beside its
+/// channel, returning those that moved.
+async fn settle_followers(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
 ) -> Result<Vec<ChannelId>, ReorderChannelsError> {
     let drifted = sqlx::query!(
@@ -117,33 +157,33 @@ async fn settle_rooms(
                   r.category_id AS "was_in: ChannelCategoryId",
                   l.category_id AS "category_id: ChannelCategoryId",
                   l.position AS "position!: i64"
-           FROM channels r JOIN channels l ON l.id = r.room_lobby_id
+           FROM channels r JOIN channels l ON l.id = COALESCE(r.room_lobby_id, r.private_under)
            WHERE r.deleted_at IS NULL
              AND (r.position != l.position OR r.category_id IS NOT l.category_id)"#
     )
     .fetch_all(&mut **tx)
     .await?;
-    for room in &drifted {
+    for one in &drifted {
         sqlx::query!(
             "UPDATE channels SET category_id = ?, position = ? WHERE id = ?",
-            room.category_id,
-            room.position,
-            room.id
+            one.category_id,
+            one.position,
+            one.id
         )
         .execute(&mut **tx)
         .await?;
-        if room.was_in != room.category_id {
-            super::super::category_overwrites::mark_unsynced(&mut **tx, room.id).await?;
+        if one.was_in != one.category_id {
+            super::super::category_overwrites::mark_unsynced(&mut **tx, one.id).await?;
         }
     }
-    Ok(drifted.into_iter().map(|room| room.id).collect())
+    Ok(drifted.into_iter().map(|one| one.id).collect())
 }
 
-/// `ids` without the rooms, which no arrangement orders.
-fn without_rooms(ids: &[ChannelId], rooms: &HashSet<ChannelId>) -> Vec<ChannelId> {
+/// `ids` without the rooms and private threads, which no arrangement orders.
+fn without_followers(ids: &[ChannelId], followers: &HashSet<ChannelId>) -> Vec<ChannelId> {
     ids.iter()
         .copied()
-        .filter(|id| !rooms.contains(id))
+        .filter(|id| !followers.contains(id))
         .collect()
 }
 
@@ -244,7 +284,7 @@ impl Store {
     ) -> Result<ReorderOutcome, ReorderChannelsError> {
         let mut tx = self.begin_write().await?;
         let live = live_channels(&mut tx).await?;
-        let ordered = without_rooms(ordered, &room_ids(&mut tx).await?);
+        let ordered = without_followers(ordered, &follower_ids(&mut tx).await?);
         validate_live_set(&visible_part(&live, hidden), &ordered)?;
         let ordered = &splice_hidden(ordered, &current_order(&live, None), hidden);
 
@@ -268,7 +308,7 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
-        moved.extend(settle_rooms(&mut tx).await?);
+        moved.extend(settle_followers(&mut tx).await?);
         // Read inside the write, so no fallible await sits between the commit and the announcement.
         let channels = bootstrap::channels_in(&mut *tx).await?;
         tx.commit().await?;
@@ -307,24 +347,53 @@ impl Store {
         hidden: &HashSet<ChannelId>,
         reach: &CategoryReach,
     ) -> Result<ReorderOutcome, ReorderChannelsError> {
+        self.arrange_channels(Order::Groups(groups), hidden, reach)
+            .await
+    }
+
+    /// The same for a few that move, among the places the others have as this is written.
+    pub async fn move_channels_around(
+        &self,
+        moves: &Moves<ChannelId>,
+        hidden: &HashSet<ChannelId>,
+        reach: &CategoryReach,
+    ) -> Result<ReorderOutcome, ReorderChannelsError> {
+        self.arrange_channels(Order::Moves(moves), hidden, reach)
+            .await
+    }
+
+    async fn arrange_channels(
+        &self,
+        order: Order<'_>,
+        hidden: &HashSet<ChannelId>,
+        reach: &CategoryReach,
+    ) -> Result<ReorderOutcome, ReorderChannelsError> {
         let mut tx = self.begin_write().await?;
         let live = live_channels(&mut tx).await?;
 
-        let rooms = room_ids(&mut tx).await?;
+        let groups = match order {
+            Order::Groups(groups) => groups.to_vec(),
+            Order::Moves(moves) => {
+                let voice = voice_ids(&mut tx).await?;
+                arranged(visible_part(&live, hidden), &voice, moves)
+            }
+        };
+
+        let followers = follower_ids(&mut tx).await?;
         let ordered: Vec<ChannelId> = groups
             .iter()
             .flat_map(|group| group.channel_ids.iter().copied())
             .collect();
         validate_live_set(
             &visible_part(&live, hidden),
-            &without_rooms(&ordered, &rooms),
+            &without_followers(&ordered, &followers),
         )?;
         let groups: Vec<ChannelOrderGroup> = groups
             .iter()
             .map(|group| ChannelOrderGroup {
                 category_id: group.category_id,
                 channel_ids: splice_hidden(
-                    without_rooms(&group.channel_ids, &rooms),
+                    without_followers(&group.channel_ids, &followers),
                     &current_order(&live, Some(group.category_id)),
                     hidden,
                 ),
@@ -399,7 +468,7 @@ impl Store {
                 }
             }
         }
-        moved.extend(settle_rooms(&mut tx).await?);
+        moved.extend(settle_followers(&mut tx).await?);
         // Read inside the write, so no fallible await sits between the commit and the announcement.
         let channels = bootstrap::channels_in(&mut *tx).await?;
         tx.commit().await?;

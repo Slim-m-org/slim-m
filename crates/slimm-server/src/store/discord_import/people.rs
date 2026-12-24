@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Who wrote on Discord: accounts that cannot sign in, until somebody claims one.
+
+use std::collections::HashMap;
+
+use slimm_discord::ids::{Kind, Snowflake};
+use sqlx::{Row, SqliteConnection};
+use uuid::Uuid;
+
+use super::blocks::blocked_among;
+use super::claims::welcome;
+use super::rules::keep_out_by_waiting_roles;
+use super::{from_column, to_column};
+use crate::ids::UserId;
+use crate::limits::MAX_NAME_CHARS;
+use crate::store::{Store, Turn, now_ms};
+
+/// Shown for everybody while the Space hides the names of people who are not here.
+pub(crate) const HIDDEN_NAME: &str = "Discord member";
+const RULE: &str = "imported_people_shown";
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PersonRow {
+    pub snowflake: u64,
+    pub username: String,
+    pub display_name: String,
+    pub nickname: Option<String>,
+    pub is_bot: bool,
+    pub is_webhook: bool,
+    pub joined_at: Option<i64>,
+    /// None where Discord did not say, which is not the same as none at all.
+    pub roles: Option<Vec<u64>>,
+    pub banned: Option<String>,
+    pub avatar: Option<String>,
+    pub keep: Option<String>,
+}
+
+/// `@` can never be part of a name somebody signs up with, so this one is never taken away.
+pub(crate) fn imported_name(username: &str, discriminator: Option<&str>) -> String {
+    match discriminator {
+        Some(number) => format!("{username}#{number}@discord"),
+        None => format!("{username}@discord"),
+    }
+}
+
+fn shown(name: &str) -> String {
+    let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
+    if name.is_empty() || crate::hidden_chars::draws_nothing(&name) {
+        return "Unnamed".to_owned();
+    }
+    name
+}
+
+/// The name of an account that must not say who it stands for.
+fn hidden_username(user: UserId) -> String {
+    format!("{}@discord", user.0.simple())
+}
+
+/// Writes one person, or refreshes what is known about them, and returns their account.
+pub(super) async fn save_person(
+    conn: &mut SqliteConnection,
+    (guild, key): (Snowflake, &[u8; 32]),
+    person: &PersonRow,
+    names_shown: bool,
+) -> anyhow::Result<UserId> {
+    let id = Snowflake(person.snowflake);
+    // A linked account is that person, whether or not anything of theirs was copied before.
+    let linked: Option<UserId> = sqlx::query_scalar(
+        "SELECT user_id FROM discord_people WHERE external_id = CAST(? AS TEXT)",
+    )
+    .bind(to_column(id))
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(member) = linked {
+        // Their account is their own: nothing in it follows Discord.
+        if let Some(roles) = &person.roles {
+            let names = (roles.as_slice(), person.nickname.as_deref());
+            let claim = welcome(conn, key, (member, id), names).await?;
+            if !claim.held_back.is_empty() {
+                keep_out_by_waiting_roles(conn, Some(member), None).await?;
+            }
+        }
+        return Ok(member);
+    }
+    let known: Option<UserId> =
+        sqlx::query_scalar("SELECT user_id FROM imported_people WHERE snowflake = ?")
+            .bind(to_column(id))
+            .fetch_optional(&mut *conn)
+            .await?;
+    let user = known.unwrap_or(UserId(id.imported_uuid(Kind::User, key)));
+    let is_shown = names_shown || person.is_webhook || person.is_bot;
+    let (username, display) = match is_shown {
+        true => (person.username.clone(), shown(&person.display_name)),
+        false => (hidden_username(user), HIDDEN_NAME.to_owned()),
+    };
+    if known.is_none() {
+        insert_account(conn, user, person.snowflake, (&username, &display)).await?;
+    } else {
+        // A claimed account is its owner's; only the ones that stand for somebody follow Discord.
+        sqlx::query(
+            "UPDATE OR IGNORE users SET display_name = ?1, username = ?2 WHERE id = ?3 AND is_webhook = 1
+                AND (display_name != ?1 OR username != ?2)",
+        )
+        .bind(&display)
+        .bind(&username)
+        .bind(user)
+        .execute(&mut *conn)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO imported_people (user_id, snowflake, display_name, nickname, is_bot, is_webhook, joined_at,
+                                      roles, banned_reason, is_banned, avatar, keep, username, guilds)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, json_array(?15))
+         ON CONFLICT (user_id) DO UPDATE SET
+             display_name = excluded.display_name, username = excluded.username, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
+             roles = CASE WHEN ?14 THEN excluded.roles ELSE roles END,
+             banned_reason = COALESCE(excluded.banned_reason, banned_reason),
+             is_banned = MAX(excluded.is_banned, is_banned),
+             guilds = CASE WHEN EXISTS (SELECT 1 FROM json_each(imported_people.guilds) WHERE value = ?15)
+                           THEN guilds ELSE json_insert(guilds, '$[#]', ?15) END,
+             avatar = COALESCE(excluded.avatar, avatar), keep = COALESCE(excluded.keep, keep)",
+    )
+    .bind(user)
+    .bind(to_column(id))
+    // The name it had, so hiding and showing again loses nothing.
+    .bind(&person.display_name)
+    .bind(&person.nickname)
+    .bind(person.is_bot)
+    .bind(person.is_webhook)
+    .bind(person.joined_at)
+    .bind(serde_json::to_string(person.roles.as_deref().unwrap_or_default())?)
+    .bind(person.banned.as_deref().filter(|reason| !reason.is_empty()))
+    .bind(person.banned.is_some())
+    .bind(&person.avatar)
+    .bind(&person.keep)
+    .bind(&person.username)
+    .bind(person.roles.is_some())
+    .bind(to_column(guild))
+    .execute(&mut *conn)
+    .await?;
+    Ok(user)
+}
+
+async fn insert_account(
+    conn: &mut SqliteConnection,
+    user: UserId,
+    snowflake: u64,
+    (username, display): (&str, &str),
+) -> anyhow::Result<()> {
+    let created = Snowflake(snowflake).unix_ms() as i64;
+    // A name can be somebody else's by now: Discord gives names of deleted accounts away.
+    let second = format!(
+        "{}-{snowflake}@discord",
+        username.trim_end_matches("@discord")
+    );
+    // A webhook may be called anything, even that; nobody can guess the last one.
+    for username in [username, &second, &hidden_username(user)] {
+        let made = sqlx::query(
+            "INSERT INTO users (id, username, display_name, created_at, is_webhook) VALUES (?, ?, ?, ?, 1)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(user)
+        .bind(username)
+        .bind(display)
+        .bind(created)
+        .execute(&mut *conn)
+        .await?;
+        if made.rows_affected() == 1 {
+            break;
+        }
+    }
+    Ok(())
+}
+
+impl Store {
+    /// Everybody the importer knows: their account here, claimed or not.
+    pub(crate) async fn imported_people_by_id(&self) -> anyhow::Result<HashMap<Snowflake, UserId>> {
+        let mut people = HashMap::new();
+        let rows = sqlx::query("SELECT snowflake, user_id FROM imported_people")
+            .fetch_all(&self.pool)
+            .await?;
+        for row in rows {
+            people.insert(
+                from_column(row.try_get("snowflake")?),
+                row.try_get("user_id")?,
+            );
+        }
+        // A linked account is that person, whether or not anything of theirs was copied before.
+        let linked: Vec<(String, UserId)> =
+            sqlx::query_as("SELECT external_id, user_id FROM discord_people")
+                .fetch_all(&self.pool)
+                .await?;
+        for (id, user) in linked {
+            if let Some(id) = Snowflake::parse(&id) {
+                people.insert(id, user);
+            }
+        }
+        Ok(people)
+    }
+
+    /// Everybody's Discord name, and the username of those who have an account of their own here.
+    pub(crate) async fn discord_people_names(
+        &self,
+    ) -> anyhow::Result<Vec<(Snowflake, String, Option<String>)>> {
+        let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT p.snowflake, p.display_name, CASE WHEN u.is_webhook = 0 THEN u.username END
+               FROM imported_people p JOIN users u ON u.id = p.user_id
+             UNION
+             SELECT CAST(d.external_id AS INTEGER), COALESCE(l.username, u.display_name), u.username
+               FROM discord_people d JOIN users u ON u.id = d.user_id
+               LEFT JOIN linked_accounts l ON l.user_id = d.user_id AND l.provider = 'discord'",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, name, member)| (from_column(id), name, member))
+            .collect())
+    }
+
+    /// Everybody but those who asked to be left out, so the answer can be shorter than `people`.
+    pub(crate) async fn save_imported_people(
+        &self,
+        (guild, key): (Snowflake, &[u8; 32]),
+        people: &[PersonRow],
+    ) -> anyhow::Result<Vec<(Snowflake, UserId)>> {
+        let shown = self.imported_names_shown().await?;
+        let mut tx = self.begin_write().await?;
+        let ids = people.iter().map(|person| Snowflake(person.snowflake));
+        let blocked = blocked_among(&mut tx, key, ids).await?;
+        let mut saved = Vec::with_capacity(people.len());
+        for person in people {
+            if blocked.contains(&Snowflake(person.snowflake)) {
+                continue;
+            }
+            let user = save_person(&mut tx, (guild, key), person, shown).await?;
+            saved.push((Snowflake(person.snowflake), user));
+        }
+        tx.commit().await?;
+        Ok(saved)
+    }
+
+    /// Whether people who are not here appear with their Discord name and picture.
+    pub(crate) async fn imported_names_shown(&self) -> anyhow::Result<bool> {
+        let value: Option<String> =
+            sqlx::query_scalar("SELECT value FROM server_meta WHERE key = ?")
+                .bind(RULE)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(value.as_deref() != Some("0"))
+    }
+
+    /// Shows or hides every unclaimed person at once; nothing is copied again for it.
+    pub(crate) async fn show_imported_names(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        shown: bool,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO server_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(RULE)
+        .bind(if shown { "1" } else { "0" })
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE users SET
+                 display_name = CASE WHEN ?1 THEN COALESCE(NULLIF(substr(trim(p.display_name), 1, 64), ''), 'Unnamed') ELSE ?2 END,
+                 avatar_updated_at = CASE WHEN ?1 AND p.avatar_stored IS NOT NULL THEN ?3 ELSE NULL END
+               FROM imported_people p
+              WHERE p.user_id = users.id AND users.is_webhook = 1 AND p.is_bot = 0 AND p.is_webhook = 0",
+        )
+        .bind(shown)
+        .bind(HIDDEN_NAME)
+        .bind(now_ms())
+        .execute(&mut *tx)
+        .await?;
+        // On its own: a name that is taken by now must not keep the rest from changing.
+        sqlx::query(
+            "UPDATE OR IGNORE users SET username = CASE WHEN ?1 THEN p.username ELSE lower(hex(p.user_id)) || '@discord' END
+               FROM imported_people p
+              WHERE p.user_id = users.id AND users.is_webhook = 1 AND p.is_bot = 0 AND p.is_webhook = 0 AND p.username != ''",
+        )
+        .bind(shown)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// People whose picture is not stored yet, newest accounts last.
+    pub(crate) async fn imported_people_without_picture(
+        &self,
+        after: Option<UserId>,
+        limit: i64,
+    ) -> anyhow::Result<Vec<(UserId, Snowflake, String)>> {
+        let after = after.map_or(Uuid::nil(), |id| id.0);
+        let rows: Vec<(UserId, i64, String)> = sqlx::query_as(
+            "SELECT p.user_id, p.snowflake, p.avatar FROM imported_people p JOIN users u ON u.id = p.user_id
+              WHERE p.avatar IS NOT NULL AND p.avatar IS NOT p.avatar_stored AND u.is_webhook = 1 AND p.user_id > ?
+              ORDER BY p.user_id LIMIT ?",
+        )
+        .bind(after)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(user, id, avatar)| (user, from_column(id), avatar))
+            .collect())
+    }
+
+    /// Whether a picture is only hidden: showing names again shows it again.
+    pub(crate) async fn is_hidden_imported_picture(&self, user: UserId) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM imported_people WHERE user_id = ? AND avatar_stored IS NOT NULL)",
+        )
+        .bind(user)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn imported_picture_stored(
+        &self,
+        user: UserId,
+        avatar: &str,
+    ) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        sqlx::query("UPDATE imported_people SET avatar_stored = ? WHERE user_id = ?")
+            .bind(avatar)
+            .bind(user)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE users SET avatar_updated_at = ? WHERE id = ? AND is_webhook = 1
+                AND NOT EXISTS (SELECT 1 FROM server_meta WHERE key = ? AND value = '0')",
+        )
+        .bind(now_ms())
+        .bind(user)
+        .bind(RULE)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

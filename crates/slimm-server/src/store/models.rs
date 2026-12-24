@@ -37,6 +37,9 @@ pub struct Channel {
     /// docs/decisions/0005-threads.md. A thread never appears in
     /// [`super::Store::list_channels`].
     pub parent_message_id: Option<MessageId>,
+    /// The channel this one is a private thread of: see [`super::private_threads`]. Its members
+    /// find it in the list of channels, unlike a thread of a message.
+    pub private_under: Option<ChannelId>,
     /// The rail section this channel is filed under, or `None` for
     /// uncategorised - rendered as an implicit section above every named
     /// one. Decides placement only, never behaviour: see
@@ -66,6 +69,11 @@ pub struct Channel {
 }
 
 impl Channel {
+    /// Of a message, or a private one.
+    pub fn is_thread(&self) -> bool {
+        self.parent_message_id.is_some() || self.private_under.is_some()
+    }
+
     /// Whether this channel has a board now: a canvas channel or DM, or a voice channel with its canvas on, and never a thread.
     pub fn canvas_open(&self) -> bool {
         self.parent_message_id.is_none()
@@ -181,6 +189,28 @@ pub struct User {
     /// webhook holds no roles in the first place, so there is nothing for it
     /// to do beyond posting through its one delivery route.
     pub is_webhook: bool,
+    /// Set for an account that stands for somebody from a copied Discord server. Underneath it
+    /// is a webhook's, which keeps it out of everything a member takes part in.
+    pub imported: Option<Imported>,
+}
+
+/// Who an imported account stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Imported {
+    Person,
+    Bot,
+    Webhook,
+}
+
+impl Imported {
+    /// From what [`super::users`] selects: 1 for a person, 2 for a bot, 3 for a webhook.
+    pub(super) fn from_column(kind: Option<i64>) -> Option<Self> {
+        Some(match kind? {
+            2 => Self::Bot,
+            3 => Self::Webhook,
+            _ => Self::Person,
+        })
+    }
 }
 
 /// A message. `author_id` is null once the author's account is anonymized.
@@ -223,6 +253,7 @@ mod tests {
             topic: None,
             position: 0,
             parent_message_id: thread.then(MessageId::generate),
+            private_under: None,
             category_id: None,
             created_at: 0,
             slow_mode_seconds: 0,

@@ -38,6 +38,9 @@ use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderati
 use super::space_owner::Handoff;
 use super::{Store, now_ms};
 
+/// What the app calls a person whose account is gone.
+pub(crate) const DELETED_PERSON: &str = "Deleted user";
+
 /// What a deletion leaves the caller to announce.
 #[derive(Debug)]
 pub struct DeletedAccount {
@@ -181,7 +184,8 @@ impl Store {
         self.close_account(user_id, audited_by).await
     }
 
-    /// [`Self::close_account_for_deletion`] in a turn the caller judged under.
+    /// [`Self::close_account_for_deletion`] in a turn the caller judged under. Ask for
+    /// [`Store::discord_key`] before taking it: its first use is a write.
     pub async fn close_account_for_deletion_in(
         &self,
         turn: Turn,
@@ -269,6 +273,7 @@ impl Store {
         audited_by: Option<UserId>,
         idle_before: Option<i64>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
+        self.discord_key().await?;
         let turn = self.turn().await?;
         self.close_account_in(turn, user_id, audited_by, idle_before)
             .await
@@ -304,12 +309,14 @@ impl Store {
     /// saves nothing, because SQLite may have ended the transaction along with the statement.
     async fn try_close_account(
         &self,
-        Turn { mut tx, .. }: Turn,
+        turn: Turn,
         user_id: UserId,
         audited_by: Option<UserId>,
         idle_before: Option<i64>,
         rewrite_welcome: bool,
     ) -> Result<CloseAttempt, DeleteAccountError> {
+        let discord_key = turn.store().discord_key().await?;
+        let Turn { mut tx, .. } = turn;
         let now = now_ms();
         if let Some(cutoff) = idle_before {
             let still_idle: Option<i64> = sqlx::query_scalar(
@@ -348,6 +355,9 @@ impl Store {
         .collect();
 
         personal::purge_credentials(&mut tx, user_id).await?;
+        // Whoever goes must not come back as a stranger with the next copy of their Discord server.
+        let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
+        super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
 
         // Before the tombstone takes the username.
         let rewritten = if rewrite_welcome {

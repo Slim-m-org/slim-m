@@ -108,7 +108,8 @@ pub(super) async fn channels_in<'e>(
                       c.user_limit AS "user_limit!: i64",
                       c.room_owner_id AS "room_owner_id: crate::ids::UserId",
                       c.room_lobby_id AS "room_lobby_id: ChannelId",
-                      c.room_locked AS "room_locked!: bool"
+                      c.room_locked AS "room_locked!: bool",
+                      c.private_under AS "private_under: ChannelId"
                FROM channels c
                LEFT JOIN channel_categories cc ON cc.id = c.category_id
                LEFT JOIN channel_categories cp ON cp.id = cc.parent_id

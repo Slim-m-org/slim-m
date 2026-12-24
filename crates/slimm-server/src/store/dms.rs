@@ -136,6 +136,7 @@ pub(super) fn new_dm_channel(id: ChannelId, name: String, created_at: i64) -> Ch
         // Never read: a DM is excluded from every position-ordered query.
         position: 0,
         parent_message_id: None,
+        private_under: None,
         // Never read: a DM is excluded from every category grouping.
         category_id: None,
         created_at,
@@ -238,6 +239,19 @@ impl Store {
         tx.commit().await?;
 
         Ok(new_dm_channel(channel_id, String::new(), now))
+    }
+
+    /// Whether the two have a conversation already, whatever either did with it since.
+    pub async fn has_dm_with(&self, user: UserId, other: UserId) -> anyhow::Result<bool> {
+        let (user_a, user_b) = normalize_pair(user, other);
+        let found = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM dm_channels WHERE user_a = ? AND user_b = ?)",
+        );
+        Ok(found
+            .bind(user_a)
+            .bind(user_b)
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     /// Every DM channel `user_id` is a party to, hidden ones included.

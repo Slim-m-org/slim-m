@@ -40,6 +40,8 @@ import 'package:test/test.dart';
 
 import 'package:slimm_test_support/source_gates.dart';
 
+import 'support/send_calls.dart';
+
 /// Routes reachable through something other than `_send`, so their absence
 /// from the scanned call set is not drift. Each key is `METHOD /normalized/path`.
 const Map<String, String> _allowlist = {
@@ -137,6 +139,9 @@ const Map<String, String> _allowlist = {
       'from its own process, never from this client, which only receives the '
       'message.ephemeral frame - the same shape as PUT /bots/commands above. '
       'See docs/decisions/0037-ephemeral-bot-messages.md',
+  'PUT /channels/{}/ephemeral-messages/{}': 'a bot changes its own private '
+      'answer from its process; this client only receives another '
+      'message.ephemeral frame, the same shape as the POST above',
   'PUT /channels/{}/messages/{}/components': 'a bot replaces its own '
       'buttons from its process; this client only receives the '
       'message.components frame. See '
@@ -322,7 +327,7 @@ Set<String> _extractClientRouteKeys(Directory srcDir) {
   );
 
   for (final file in files) {
-    final text = stripComments(file.readAsStringSync());
+    final text = inlinePathConstants(stripComments(file.readAsStringSync()));
     final literalLedCount = _literalLedCall.allMatches(text).length;
     final parsed = _fullCall.allMatches(text).toList();
 

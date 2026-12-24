@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! What copying a Discord server writes. The engine is `crate::discord::import`;
+//! docs/discord-compat/mapping.md says what goes where.
+//!
+//! Statements here are plain `sqlx::query`: most are built for a whole page at once.
+
+mod again;
+mod blocks;
+mod caught_up;
+mod channels;
+mod choice;
+mod claim_codes;
+mod claims;
+mod counts;
+mod edits;
+mod files;
+mod find;
+mod forwards;
+mod gone;
+mod jobs;
+mod leftovers;
+mod mentions;
+mod names_out;
+mod numbers;
+mod openness;
+mod pages;
+mod parts;
+mod people;
+mod places;
+mod post_pictures;
+mod privates;
+mod reads;
+mod removal;
+mod repair;
+mod rules;
+mod second_look;
+mod structure;
+mod topics;
+mod unshown;
+
+pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
+pub(crate) use channels::{ChannelRow, ChannelState, ListedChannel};
+pub(crate) use claim_codes::{Claimable, NoClaim, NoCode};
+pub(crate) use claims::{Claim, POWERS, is_still_linked};
+pub(crate) use counts::Uneven;
+pub(crate) use files::{OpenFile, StoredFile};
+pub use gone::Gone;
+pub(crate) use gone::{Going, Settled};
+pub(crate) use jobs::{Import, ImportState, NewImport, Note, Phase};
+pub(crate) use names_out::{CARD_TEXTS, FORWARDED_TEXT, TEXT, TOPIC_MAX};
+pub(crate) use numbers::{accounts_that_tell, hide_numbers};
+pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
+pub(crate) use people::{PersonRow, imported_name};
+pub(crate) use privates::{CopiedPrivate, NewPrivate};
+pub(crate) use reads::with_imported;
+pub(crate) use removal::{Cleared, Copied};
+pub use removal::{Removal, Removed};
+pub(crate) use repair::Below;
+pub(crate) use rules::LeftOut;
+pub(crate) use second_look::{Resumed, SecondLook};
+pub(crate) use structure::{Everyone, Laying, NewChannelRow, NewRole};
+
+/// History counts down from here and what is said afterwards counts up.
+pub(crate) const FIRST_LIVE_SEQ: i64 = 1 << 40;
+/// Room left between two messages, so that one found missing later fits in its place.
+pub(crate) const SEQ_STEP: i64 = 1024;
+
+/// Beside a message that shows a later time than it was said at.
+pub(crate) const SAID_AT: &str = "said_at";
+
+/// Discord ids are 63-bit numbers, so a signed column holds every one of them.
+pub(crate) fn to_column(id: slimm_discord::ids::Snowflake) -> i64 {
+    id.0 as i64
+}
+
+pub(crate) fn from_column(id: i64) -> slimm_discord::ids::Snowflake {
+    slimm_discord::ids::Snowflake(id as u64)
+}

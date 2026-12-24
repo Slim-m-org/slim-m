@@ -39,7 +39,9 @@ List<InlineSpan> _block(
   TextStyle base,
   NoteSpanStyle style,
 ) => switch (block) {
-  ParagraphBlock(:final text) => noteInlineSpans(text, style),
+  // Only a message has small text.
+  ParagraphBlock(:final text) ||
+  SmallTextBlock(:final text) => noteInlineSpans(text, style),
   HeadingBlock(:final level, :final text) => [
     TextSpan(
       style: TextStyle(

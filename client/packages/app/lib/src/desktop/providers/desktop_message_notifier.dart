@@ -57,6 +57,7 @@ import '../../features/members/providers/member_presence.dart'
 import '../../features/members/providers/mention_names.dart'
     show mentionNamesFrom;
 import '../../features/messages/providers/message_alert_policy.dart';
+import '../../features/messages/providers/posted_as.dart';
 import '../../providers/providers.dart';
 import '../../push/android_push_messages.dart' show previewNotificationId;
 import '../../push/providers/push_controller.dart';
@@ -204,8 +205,16 @@ class _DesktopMessageNotifier {
       isDm: isDm,
       channelName: channelName,
       mentionNames: mentionNamesFrom(AsyncData(members)),
+      channelNames: showText ? await _channelNames(message) : const {},
       authorName: _authorName(members, message),
     );
+  }
+
+  /// Only for a message that links one, to spare a read for every other.
+  Future<Map<String, String>> _channelNames(api.Message message) async {
+    if (!message.content.contains('<#')) return const {};
+    final store = await _ref.read(storeProvider.future);
+    return {for (final c in await store.allChannels()) c.id: c.name};
   }
 
   Future<String?> _channelName(String channelId) async {
@@ -275,9 +284,12 @@ class _DesktopMessageNotifier {
 
   /// The author's name in this space, nickname first; null keeps the message's own.
   String? _authorName(List<api.UserProfile> members, api.Message message) {
-    for (final member in members) {
-      if (member.id == message.authorId) return member.displayName;
+    final author = members.where((m) => m.id == message.authorId).firstOrNull;
+    final posted = postedAsOf(message).name;
+    // A notification has no badge, and the name may be a member's.
+    if (posted != null) {
+      return postedNameInWords(posted, isBot: author?.isBot ?? false);
     }
-    return null;
+    return author?.displayName;
   }
 }

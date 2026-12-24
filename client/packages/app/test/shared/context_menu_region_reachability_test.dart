@@ -52,6 +52,44 @@ bool _anyNodeHasLongPress(SemanticsNode node) {
 }
 
 void main() {
+  testWidgets('the arrow keys walk an open menu, round at both ends', (
+    tester,
+  ) async {
+    final picked = <String>[];
+    final region = GlobalKey<ContextMenuRegionState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: Scaffold(
+          body: ContextMenuRegion(
+            key: region,
+            itemsBuilder: (_, _) => [
+              for (final name in ['Rename', 'Move', 'Revoke'])
+                AppMenuItem(label: name, onTap: () => picked.add(name)),
+            ],
+            child: const SizedBox(width: 200, height: 40),
+          ),
+        ),
+      ),
+    );
+    region.currentState!.open();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    for (final key in [
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.enter,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+    }
+    expect(picked, ['Rename', 'Move', 'Revoke']);
+  });
+
   setUp(() {
     FocusManager.instance.highlightStrategy =
         FocusHighlightStrategy.alwaysTraditional;
