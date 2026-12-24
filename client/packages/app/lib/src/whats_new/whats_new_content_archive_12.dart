@@ -293,6 +293,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'When you ban somebody from a report, you can now type a reason.',
       ),
       WhatsNewPoint(
+        'A Space can have more than 500 custom emoji now. You can also set '
+        'your own limit, it removes none, it only stops new ones.',
+      ),
+      WhatsNewPoint(
+        "You can close your poll early from the message's menu, and moderators "
+        "can close anyone's.",
+      ),
+      WhatsNewPoint(
         'When the server does not answer, the app now says the change may '
         'still have happened.',
       ),
