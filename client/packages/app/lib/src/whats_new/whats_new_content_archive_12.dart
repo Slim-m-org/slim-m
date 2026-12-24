@@ -218,11 +218,15 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
   ),
   WhatsNewEntry(
     version: '0.161.0',
-    headline: 'Smaller volume rows',
+    headline: 'Smaller volume rows, tidier drawing tools',
     points: [
       WhatsNewPoint(
         'The volume slider in a call has a mark at 100% that catches a '
         'little. Double tap it to go back to normal.',
+      ),
+      WhatsNewPoint(
+        'Over a full screen share, the drawing tools are now part of the call '
+        'controls, also while those are folded away.',
       ),
     ],
   ),

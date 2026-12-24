@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The marks a viewer can leave on a shared screen, as a small pill on its tile.
+/// The marks a viewer can leave on a shared screen, as a small pill on its tile
+/// or as a row of the call dock over a full screen share.
 library;
 
 import 'package:flutter/material.dart';
@@ -19,7 +20,11 @@ class ScreenAnnotateToolbar extends StatelessWidget {
     required this.onChanged,
     this.onStamp,
     this.onChooseStamp,
+    this.inDock = false,
   });
+
+  /// The dock is the surface, so the row draws none of its own.
+  final bool inDock;
 
   final String sharerName;
   final ScreenAnnotateTool? tool;
@@ -36,65 +41,73 @@ class ScreenAnnotateToolbar extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final stamping = tool == ScreenAnnotateTool.stamp;
     final choose = onChooseStamp;
+    final size = inDock ? AppIconButtonSize.md : AppIconButtonSize.sm;
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _button(
+          ScreenAnnotateTool.pen,
+          AppIcons.pen,
+          "Draw on $sharerName's screen",
+          size,
+        ),
+        _button(
+          ScreenAnnotateTool.ellipse,
+          AppIcons.shapeEllipse,
+          "Circle something on $sharerName's screen",
+          size,
+        ),
+        _button(
+          ScreenAnnotateTool.note,
+          AppIcons.note,
+          "Put a note on $sharerName's screen",
+          size,
+        ),
+        if (onStamp case final stamp?)
+          StampToolButton(
+            active: stamping,
+            size: size,
+            semanticLabel: stamping
+                ? 'Stop stamping on the screen'
+                : "Stamp on $sharerName's screen",
+            tooltip: stamping ? 'Done' : "Stamp on $sharerName's screen",
+            onPressed: stamp,
+          ),
+        if (stamping && choose != null)
+          Builder(
+            builder: (anchor) => AppIconButton(
+              icon: AppIcons.chevronUp,
+              semanticLabel: 'Choose a stamp',
+              tooltip: 'Choose a stamp',
+              size: size,
+              onPressed: () => choose(anchor),
+            ),
+          ),
+      ],
+    );
+    if (inDock) return row;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceRaised,
         borderRadius: BorderRadius.circular(AppRadii.full),
         border: Border.all(color: tokens.borderSubtle),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.s4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _button(
-              ScreenAnnotateTool.pen,
-              AppIcons.pen,
-              "Draw on $sharerName's screen",
-            ),
-            _button(
-              ScreenAnnotateTool.ellipse,
-              AppIcons.shapeEllipse,
-              "Circle something on $sharerName's screen",
-            ),
-            _button(
-              ScreenAnnotateTool.note,
-              AppIcons.note,
-              "Put a note on $sharerName's screen",
-            ),
-            if (onStamp case final stamp?)
-              StampToolButton(
-                active: stamping,
-                size: AppIconButtonSize.sm,
-                semanticLabel: stamping
-                    ? 'Stop stamping on the screen'
-                    : "Stamp on $sharerName's screen",
-                tooltip: stamping ? 'Done' : "Stamp on $sharerName's screen",
-                onPressed: stamp,
-              ),
-            if (stamping && choose != null)
-              Builder(
-                builder: (anchor) => AppIconButton(
-                  icon: AppIcons.chevronUp,
-                  semanticLabel: 'Choose a stamp',
-                  tooltip: 'Choose a stamp',
-                  size: AppIconButtonSize.sm,
-                  onPressed: () => choose(anchor),
-                ),
-              ),
-          ],
-        ),
-      ),
+      child: Padding(padding: const EdgeInsets.all(AppSpacing.s4), child: row),
     );
   }
 
-  Widget _button(ScreenAnnotateTool value, IconData icon, String label) {
+  Widget _button(
+    ScreenAnnotateTool value,
+    IconData icon,
+    String label,
+    AppIconButtonSize size,
+  ) {
     final active = tool == value;
     return AppIconButton(
       icon: icon,
       semanticLabel: active ? 'Stop drawing on the screen' : label,
       tooltip: active ? 'Done' : label,
-      size: AppIconButtonSize.sm,
+      size: size,
       active: active,
       onPressed: () => onChanged(active ? null : value),
     );

@@ -2577,6 +2577,7 @@
 "test/snapshots/ui_snapshot_density_rows_test.dart": 1.4,
 "test/snapshots/ui_snapshot_density_test.dart": 2.7,
 "test/snapshots/ui_snapshot_dock_connector_test.dart": 1.4,
+"test/snapshots/ui_snapshot_dock_draw_tools_test.dart": 6.0,
 "test/snapshots/ui_snapshot_dock_file_test.dart": 2.4,
 "test/snapshots/ui_snapshot_dock_module_page_test.dart": 1.7,
 "test/snapshots/ui_snapshot_dock_music_test.dart": 1.2,

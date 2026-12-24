@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The draw-on-their-screen layer over a remote share opened full screen.
+/// The draw-on-their-screen layer over a remote share opened full screen; its tools sit in the dock.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,15 +14,11 @@ class FullscreenShareAnnotate extends StatelessWidget {
     required this.sharerId,
     required this.sharerName,
     required this.zoom,
-    required this.toolbarBottom,
   });
 
   final String sharerId;
   final String sharerName;
   final ShareZoomController zoom;
-
-  /// Clears the call dock the stage lays over its bottom edge.
-  final double toolbarBottom;
 
   @override
   Widget build(BuildContext context) => Positioned.fill(
@@ -37,7 +33,7 @@ class FullscreenShareAnnotate extends StatelessWidget {
             tileRect: Offset.zero & box.biggest,
             zoom: zoom,
             shareToolState: true,
-            toolbarBottom: toolbarBottom,
+            toolbar: false,
           ),
         ],
       ),

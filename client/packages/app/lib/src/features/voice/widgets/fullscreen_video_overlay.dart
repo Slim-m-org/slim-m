@@ -280,7 +280,6 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               sharerId: annotated.identity,
               sharerName: annotated.name,
               zoom: _zoom,
-              toolbarBottom: aboveDock + inset.bottom,
             ),
           // Keyed: the pill comes and goes beside the dock, which must not be rebuilt for it.
           Positioned(
@@ -327,6 +326,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               top: false,
               child: FullscreenVideoDock(
                 identity: widget.identity,
+                annotateName: live ? annotated?.name : null,
                 awake: shown,
                 onHold: hold,
                 onHeight: _onDockHeight,
