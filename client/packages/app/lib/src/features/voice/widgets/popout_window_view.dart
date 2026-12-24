@@ -23,6 +23,7 @@ import 'call_arrivals_notice.dart';
 import 'stream_controls_reveal.dart';
 import 'stream_control_pill.dart';
 import 'stream_volume_pill.dart';
+import '../../../widgets/name_label.dart';
 
 const popOutWindowKey = Key('popout_window_view');
 const popOutDragRegionKey = Key('popout_drag_region');
@@ -210,10 +211,8 @@ class _TopBar extends StatelessWidget {
                 child: IgnorePointer(
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpacing.s8),
-                    child: Text(
+                    child: NameLabel(
                       label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: AppText.micro.copyWith(color: Colors.white),
                     ),
                   ),

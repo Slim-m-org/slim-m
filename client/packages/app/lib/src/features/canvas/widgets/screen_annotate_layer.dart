@@ -53,6 +53,7 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
     this.canvasTool,
     this.shareToolState = false,
     this.toolbar = true,
+    this.toolbarBottom = AppSpacing.s8,
   });
 
   final String sharerId;
@@ -78,6 +79,9 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
 
   /// Off where a dock over the tile holds the tools in its own card.
   final bool toolbar;
+
+  /// Raised over whatever the tile writes along its lower edge.
+  final double toolbarBottom;
 
   @override
   ConsumerState<ScreenAnnotateLayer> createState() =>
@@ -452,7 +456,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
                   if (_pendingNote != null) _noteField(),
                   if (showToolbar)
                     Positioned(
-                      bottom: AppSpacing.s8,
+                      bottom: widget.toolbarBottom,
                       left: 0,
                       right: 0,
                       child: Center(

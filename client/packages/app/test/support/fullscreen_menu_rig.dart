@@ -24,6 +24,7 @@ import 'package:slimm_app/src/features/voice/widgets/youtube_watch_fullscreen.da
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/widgets/name_label.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
@@ -220,7 +221,10 @@ class MenuMouse {
 
 final anyMenu = find.bySubtype<AppMenu>();
 final captionsChip = find.byTooltip('Captions');
-final menuViewHeader = find.text(menuViewTitle);
+// The header cuts a title that does not fit into two texts, so it is found by its label.
+final menuViewHeader = find.byWidgetPredicate(
+  (w) => w is NameLabel && w.label == menuViewTitle,
+);
 final menuDock = find.byKey(FullscreenVideoDock.dockKey);
 
 bool cursorHidden() =>

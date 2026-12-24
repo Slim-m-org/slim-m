@@ -12,6 +12,7 @@ import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
 import 'focusable_video_press.dart';
+import '../../../widgets/name_label.dart';
 
 /// Whether the mini-player is on screen and where; exposed for tests.
 const miniPlayerKey = Key('call_mini_player');
@@ -114,10 +115,8 @@ class MiniPlayerCard extends ConsumerWidget {
                       left: AppSpacing.s8,
                       right: AppSpacing.s8,
                       bottom: AppSpacing.s4,
-                      child: Text(
+                      child: NameLabel(
                         label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: AppText.micro.copyWith(color: Colors.white),
                       ),
                     ),

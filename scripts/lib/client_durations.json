@@ -2183,6 +2183,7 @@
 "test/features/voice/mic_preview_phone_test.dart": 1.4,
 "test/features/voice/mic_resources_test.dart": 1.0,
 "test/features/voice/mic_trouble_look_test.dart": 1.2,
+"test/features/voice/long_name_labels_test.dart": 1.2,
 "test/features/voice/mini_player_follow_test.dart": 0.5,
 "test/features/voice/modal_page_test.dart": 1.3,
 "test/features/voice/move_members_test.dart": 1.4,

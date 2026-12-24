@@ -165,6 +165,13 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
     ),
   );
 
+  /// Where the pen bar stands: over the caption, which a long name stretches across the tile.
+  double _toolbarBottom(BuildContext context) => widget.showCaption
+      ? _footerInset + MediaLabelChip.heightFor(context) + AppSpacing.s4
+      : AppSpacing.s8;
+
+  static const double _footerInset = 6;
+
   Widget _annotate() => Positioned.fill(
     child: LayoutBuilder(
       builder: (context, box) => Stack(
@@ -177,6 +184,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
             tileRect: Offset.zero & box.biggest,
             zoom: _zoom,
             shareToolState: true,
+            toolbarBottom: _toolbarBottom(context),
           ),
         ],
       ),
@@ -207,9 +215,9 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                 _preview(widget.previewMarksOf!),
               if (widget.showCaption || widget.onStopSharing != null)
                 Positioned(
-                  left: 6,
-                  bottom: 6,
-                  right: 6,
+                  left: _footerInset,
+                  bottom: _footerInset,
+                  right: _footerInset,
                   child: _footer(revealed),
                 ),
             ],
