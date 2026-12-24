@@ -121,6 +121,10 @@ async fn what_a_connector_made_before_the_host_ran_it_goes_with_the_member_who_h
     }
     let hosts = w.store.reissue_connector_token(ID, principal).await;
     let (hosts, _) = hosts.unwrap().unwrap();
+    // A millisecond shared with the switch counts as the member's, so the switch is set back.
+    let earlier =
+        "UPDATE bot_tokens SET created_at = created_at - 1000, revoked_at = revoked_at - 1000";
+    sqlx::query(earlier).execute(&w.pool).await.unwrap();
     let since = invite().await;
 
     let removed = w.store.remove_from_space(ops.id, w.owner.id, None).await;
