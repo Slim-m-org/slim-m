@@ -78,6 +78,28 @@ void main() {
     });
   }
 
+  testWidgets('More still works after the phone is turned', (tester) async {
+    await _withDm(
+      tester,
+      width: 320,
+      textScale: 1,
+      body: () async {
+        await tester.tap(find.bySemanticsLabel('Conversation actions'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        tester.view.physicalSize = const Size(956, 440);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.tap(find.text('Threads'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(tester.takeException(), isNull);
+        expect(find.bySemanticsLabel('Threads'), findsWidgets);
+        expect(find.text('Threads'), findsOneWidget);
+      },
+    );
+  });
+
   testWidgets('with room every action stays on the bar', (tester) async {
     await _withDm(
       tester,

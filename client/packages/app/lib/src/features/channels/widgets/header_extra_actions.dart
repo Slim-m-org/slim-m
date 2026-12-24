@@ -62,16 +62,18 @@ class HeaderMoreAction extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canvasOpen = ref.watch(canvasOpenProvider) == channelId;
     final canvas = ref.read(canvasOpenProvider.notifier);
+    // Turning the phone while the sheet is open can swap this bar for the wide header.
+    final host = Navigator.of(context, rootNavigator: true).context;
     (IconData, String, VoidCallback) row(HeaderExtra extra) => switch (extra) {
       HeaderExtra.pins => (
         AppIcons.pin,
         'Pinned messages',
-        () => showPinnedMessagesSheet(context, channelId),
+        () => showPinnedMessagesSheet(host, channelId),
       ),
       HeaderExtra.threads => (
         AppIcons.thread,
         'Threads',
-        () => showThreadsSheet(context, channelId),
+        () => showThreadsSheet(host, channelId),
       ),
       HeaderExtra.canvas => (
         AppIcons.canvas,
@@ -94,8 +96,7 @@ class HeaderMoreAction extends ConsumerWidget {
                 label: label,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  // Turning the phone while this is open can swap the bar for the wide header.
-                  if (context.mounted) run();
+                  run();
                 },
               ),
           ],
