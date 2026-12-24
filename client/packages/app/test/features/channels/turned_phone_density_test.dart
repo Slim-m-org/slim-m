@@ -96,4 +96,28 @@ void main() {
       expect(find.text('Ctrl'), findsOneWidget);
     });
   });
+
+  testWidgets('the rail keeps its place when the first finger lifts', (
+    tester,
+  ) async {
+    await _withShell(tester, AppPointerKind.mouse, () async {
+      double topRow() => tester
+          .getTopLeft(
+            find.byWidgetPredicate(
+              (w) => w is AppListRow && w.label == 'Ada Lovelace',
+            ),
+          )
+          .dy;
+      final finger = await tester.startGesture(const Offset(120, 300));
+      await finger.moveBy(const Offset(0, -30));
+      await finger.moveBy(const Offset(0, -170));
+      await tester.pump(const Duration(seconds: 1));
+      final before = topRow();
+      await finger.up(timeStamp: const Duration(seconds: 2));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(_rowHeight(tester, 'design'), AppSizes.rowTouch);
+      expect(topRow(), closeTo(before, 10));
+    });
+  });
 }
