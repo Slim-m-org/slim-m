@@ -17,6 +17,7 @@ use crate::http::connector_host::lifecycle::{self, NOT_SET_UP, UNAVAILABLE};
 use crate::http::connector_host::{Health, HostRun};
 use crate::http::error::ApiError;
 use crate::http::extract::{Authed, Json, Query, enforce, require_manage_server};
+use crate::http::finish_writes::finished;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::{EgressHost, HostRunSpec};
@@ -135,7 +136,9 @@ pub(super) async fn after_store_install(
     // The image pull can take minutes; other modules' changes must not wait behind it.
     drop(changing);
     runner.forget_crashes(module_id);
-    lifecycle::after_install(state, runner, &record).await;
+    // The change is stored: a cut of the request must not leave the old container running.
+    let (state, runner) = (state.clone(), runner.clone());
+    finished(async move { lifecycle::after_install(&state, &runner, &record).await }).await;
     Ok(())
 }
 
@@ -372,7 +375,8 @@ pub(super) async fn after_enabled(
         return Ok(());
     }
     if enabled {
-        lifecycle::after_enable(state, &runner, id).await
+        let (state, id) = (state.clone(), id.to_owned());
+        finished(async move { lifecycle::after_enable(&state, &runner, &id).await }).await
     } else {
         lifecycle::after_disable(state, &runner, id).await;
         Ok(())

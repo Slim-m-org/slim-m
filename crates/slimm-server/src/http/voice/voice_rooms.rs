@@ -29,7 +29,6 @@ const ROOM_NAME_PREFIX_CHARS: usize = 50;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        // Not an audited route, so nothing else runs it to its end when the caller hangs up.
         .route("/channels/{channel_id}/voice/room", post(open_room))
         .route("/channels/{channel_id}/room", patch(update_room))
         .layer(DefaultBodyLimit::max(4 * 1024))

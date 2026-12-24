@@ -62,6 +62,7 @@ impl FromRequestParts<AppState> for Authed {
         if let Some(grant) = ctx.connector {
             super::connector_gate::check(parts, grant)?;
         }
+        super::finish_writes::belongs_to(ctx.user_id);
         Ok(Authed(ctx))
     }
 }

@@ -3,12 +3,16 @@
 
 use std::time::Duration;
 
+use axum::Router;
+use axum::routing::post;
 use futures_util::FutureExt;
 use serde_json::json;
+use slimm_server::http::admin_audit;
+use slimm_server::http::finish_writes::finish_writes_within;
 use slimm_server::hub::{Event, Hub};
 use tower::ServiceExt;
 
-use crate::support::app::{TestApp, request_json};
+use crate::support::app::{self as support, TestApp, request_json};
 
 /// Left after more and more steps of its work, it is either not done at all or done and announced.
 #[tokio::test]
@@ -40,4 +44,27 @@ async fn a_write_whose_caller_has_left_is_never_stored_in_silence() {
         finished_alone += usize::from(is_stored && !is_answered);
     }
     assert!(finished_alone > 0, "no write was ever left in its middle");
+}
+
+/// It may have made its change before it was cut off, so the log must not stay silent.
+#[tokio::test]
+async fn an_admin_change_that_is_cut_off_is_in_the_log() {
+    let app = TestApp::start("writes-cut-off").await;
+    let state = support::state(app.store.clone());
+    let record = axum::middleware::from_fn_with_state(state.clone(), admin_audit::record);
+    let routes = Router::new().route("/roles", post(std::future::pending::<()>));
+    let router = finish_writes_within(routes.route_layer(record), Duration::from_secs(3));
+    let edit = json!({ "name": "Keepers" });
+    let request = request_json("POST", "/roles", &app.admin.token, edit);
+    let answer = router.with_state(state).oneshot(request).await.unwrap();
+    assert_eq!(answer.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
+
+    let changes = app.store.admin_changes(None, 10).await.unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].action, "role.create");
+    assert!(
+        changes[0].detail.contains("outcome unknown"),
+        "{}",
+        changes[0].detail
+    );
 }

@@ -20,11 +20,7 @@ const BODY_LIMIT: usize = 1024;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/space/data-key", get(status))
-        .route(
-            "/space/data-key/confirm",
-            // Dropped midway, the seal would leave a pool connection with a shortened busy timeout.
-            post(confirm),
-        )
+        .route("/space/data-key/confirm", post(confirm))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
