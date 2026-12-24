@@ -5,12 +5,25 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/auth/providers/server_identity_recheck.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_foreign_notice.dart';
+import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/sync/providers/sync_failure.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart';
 import '../../support/fake_sync.dart';
+
+class _CountingChange extends ServerIdentityChange {
+  var accepted = 0;
+
+  @override
+  Future<IdentityMismatch?> build() async => null;
+
+  @override
+  void useAnyway() => accepted++;
+}
 
 class _CountingSync extends NoopSyncController {
   _CountingSync(super.ref);
@@ -26,7 +39,11 @@ void main() {
     tester,
   ) async {
     final container = ProviderContainer(
-      overrides: [syncControllerProvider.overrideWith(_CountingSync.new)],
+      overrides: [
+        syncControllerProvider.overrideWith(_CountingSync.new),
+        serverIdentityChangeProvider.overrideWith(_CountingChange.new),
+        serverUrlProvider.overrideWithValue(Uri.parse('https://chat.example')),
+      ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -53,5 +70,20 @@ void main() {
     final before = sync.starts;
     await tester.tap(find.text('Look again'));
     expect(sync.starts, before + 1);
+
+    final change =
+        container.read(serverIdentityChangeProvider.notifier)
+            as _CountingChange;
+    for (final (choice, accepted) in [
+      ('Go back', 0),
+      ('Trust the new server', 1),
+    ]) {
+      await tester.tap(find.text('Continue anyway'));
+      await pumpFrames(tester, frames: 30);
+      expect(change.accepted, 0);
+      await tester.tap(find.text(choice));
+      await pumpFrames(tester, frames: 30);
+      expect(change.accepted, accepted);
+    }
   });
 }
