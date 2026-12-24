@@ -146,8 +146,8 @@ async fn name_new_space(store: &store::Store, name: Option<&str>) -> anyhow::Res
 /// That window is short and usually harmless, but it is invisible, which is
 /// the part worth fixing. An operator who reads their own startup log should
 /// not have to learn this from the source.
-async fn warn_if_unclaimed(store: &store::Store) -> anyhow::Result<()> {
-    if !store.is_bootstrapped().await? {
+async fn warn_if_unclaimed(store: &store::Store, token_set: bool) -> anyhow::Result<()> {
+    if !store.is_bootstrapped().await? && !token_set {
         tracing::warn!(
             "this deployment has no administrator yet; the first account to \
              register claims it, so register yours before sharing the address"
@@ -225,7 +225,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     tracing::info!(mode = logging.mode().as_str(), dir = ?logging.dir(), "server logging");
     log_server_identity(&store).await?;
     store.seal_identity_seed_if_recoverable().await?;
-    warn_if_unclaimed(&store).await?;
+    warn_if_unclaimed(&store, config.claim_token.is_some()).await?;
     name_new_space(&store, config.space_name.as_deref()).await?;
     if let Err(error) = http::rekey_stored_reactions(&store).await {
         tracing::warn!(
@@ -356,6 +356,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     if let Some(steam) = steam {
         router = router.layer(axum::Extension(steam));
+    }
+    if let Some(token) = &config.claim_token {
+        router = router.layer(axum::Extension(http::ClaimToken::new(token)));
     }
     if config.managed {
         router = router.layer(axum::Extension(http::Managed));

@@ -37,3 +37,10 @@ Future<String?> fetchLiveWebBuild() async {
 }
 
 void reloadPage() => web.window.location.reload();
+
+/// Replaces the current history entry's address, leaving its state as it was.
+void rewriteAddress(Uri address) => web.window.history.replaceState(
+  web.window.history.state,
+  '',
+  address.toString(),
+);

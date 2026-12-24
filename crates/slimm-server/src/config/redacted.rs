@@ -67,6 +67,7 @@ impl fmt::Debug for Config {
             steam_api_key,
             steam_redirect_uri,
             backup_status_dir,
+            claim_token,
             managed,
             space_name,
             alert_min_disk_free_mb,
@@ -121,6 +122,7 @@ impl fmt::Debug for Config {
             .field("steam_api_key", &Redacted(steam_api_key))
             .field("steam_redirect_uri", steam_redirect_uri)
             .field("backup_status_dir", backup_status_dir)
+            .field("claim_token", &Redacted(claim_token))
             .field("managed", managed)
             .field("space_name", space_name)
             .field("alert_min_disk_free_mb", alert_min_disk_free_mb)

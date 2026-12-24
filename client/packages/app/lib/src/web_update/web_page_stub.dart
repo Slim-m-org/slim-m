@@ -5,3 +5,5 @@ library;
 Future<String?> fetchLiveWebBuild() async => null;
 
 void reloadPage() {}
+
+void rewriteAddress(Uri address) {}

@@ -43,6 +43,8 @@ pub(super) struct Version {
     /// deployment on owner-claim wording; `invite_required` alone cannot, as
     /// it reads true before anyone has joined.
     claimed: bool,
+    /// Whether registering here needs `SLIMM_CLAIM_TOKEN`: it is set and nobody owns the server yet.
+    claim_token_required: bool,
     /// Whether this deployment can search and attach GIFs at all (both
     /// `SLIMM_GIF_PROVIDER` and `SLIMM_GIF_API_KEY` are set). The same
     /// two-state shape as `push_enabled`: absent is meaningless here since
@@ -213,11 +215,13 @@ pub(super) async fn version(
     discord: Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
     managed: Option<axum::Extension<Managed>>,
+    claim: Option<axum::Extension<super::ClaimToken>>,
 ) -> Result<Json<Version>, ApiError> {
     let identity = state.store.server_identity().await?;
     let landing = state.store.space_landing().await?;
     let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
+    let claimed = state.store.is_bootstrapped().await?;
     Ok(Json(Version {
         name: "slim-m",
         space_name: state.store.deployment_name().await?,
@@ -228,7 +232,8 @@ pub(super) async fn version(
         addon_api: crate::module_runtime::ADDON_API,
         push_enabled: state.push.is_enabled(),
         invite_required: state.store.join_policy().await? == JoinPolicy::Invite,
-        claimed: state.store.is_bootstrapped().await?,
+        claimed,
+        claim_token_required: claim.is_some() && !claimed,
         gif_search_enabled: state.gifs.is_enabled(),
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),

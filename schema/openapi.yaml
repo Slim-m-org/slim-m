@@ -254,7 +254,8 @@ paths:
       description: >
         The first account to register on an unclaimed deployment also claims it,
         seeding the @everyone role, an admin role granted to that account, and a
-        general channel.
+        general channel. While `/version` says `claim_token_required`, that
+        first registration must send `claim_token`.
 
 
         After that claim, joining is by invitation: `invite_code` is required,
@@ -276,7 +277,10 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
-          description: Raid mode is on, so the Space is taking no new members.
+          description: >
+            Raid mode is on, so the Space is taking no new members, or the server
+            has no owner yet and `claim_token` is missing or wrong
+            (`code` `claim_token_required`).
           content:
             application/json:
               schema:
@@ -18481,6 +18485,12 @@ components:
           description: >
             Whether module sections show on profile cards, for everyone. On
             by default; absent on older servers, read as true.
+        claim_token_required:
+          type: boolean
+          description: >
+            Whether registering here needs `claim_token`: the operator set
+            `SLIMM_CLAIM_TOKEN` and nobody owns the server yet. Absent on older
+            servers, read as false.
         managed:
           type: boolean
           description: >
@@ -18728,6 +18738,12 @@ components:
       type: object
       required: [username, password, device_name]
       properties:
+        claim_token:
+          type: string
+          maxLength: 1024
+          description: >
+            The operator's `SLIMM_CLAIM_TOKEN`, read only while the server has
+            no owner and the variable is set.
         username:
           type: string
           minLength: 1

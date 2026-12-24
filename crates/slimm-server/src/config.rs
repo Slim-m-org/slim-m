@@ -288,6 +288,10 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub backup_status_dir: Option<String>,
 
+    /// What the first registration must bring (`?claim=` on the web app's address). Blank reads as unset.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub claim_token: Option<String>,
+
     /// Somebody else runs this machine: `/version` says so and hints only its operator can act on stay quiet.
     #[serde(default, deserialize_with = "off_unless")]
     pub managed: bool,
@@ -418,6 +422,7 @@ impl Default for Config {
             steam_api_key: None,
             steam_redirect_uri: None,
             backup_status_dir: None,
+            claim_token: None,
             managed: false,
             space_name: None,
             alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
