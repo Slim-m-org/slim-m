@@ -161,7 +161,9 @@ pub(super) async fn send(
         }
         let shown = under.as_mut();
         fields.extend(shown.map(|name| Field::new(name, USERNAME_MAX_CHARS)));
-        guard_write(&state, &draft, &mut fields).await?
+        let still_may =
+            super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed);
+        guard_write(&state, &draft, &mut fields, still_may).await?
     };
     // Spelled out only now, so that it holds what the hooks made of it.
     let spread = match &layout {

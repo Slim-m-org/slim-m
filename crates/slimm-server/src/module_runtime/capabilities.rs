@@ -202,9 +202,7 @@ impl CapabilitySurface {
             "kv.store" => kv::handle(kv.as_ref(), module_id, kv_calls_remaining, request),
             "data.store" => match data {
                 Some(data) => {
-                    let remaining = deadline.map_or(data::MAX_CALL_TIME, |d| {
-                        d.saturating_duration_since(Instant::now())
-                    });
+                    let remaining = remaining_until(deadline);
                     data::handle(
                         data.as_ref(),
                         module_id,
@@ -215,14 +213,15 @@ impl CapabilitySurface {
                 None => refusal("data.store is not available to this run"),
             },
             "message.post" => match poster {
-                Some(poster) => post::handle(poster.as_ref(), posts_remaining, request),
+                Some(poster) => {
+                    let remaining = remaining_until(deadline);
+                    post::handle(poster.as_ref(), posts_remaining, (request, remaining))
+                }
                 None => refusal("message.post needs a channel"),
             },
             "net.fetch" => match fetcher {
                 Some(fetcher) => {
-                    let remaining = deadline.map_or(Duration::MAX, |d| {
-                        d.saturating_duration_since(Instant::now())
-                    });
+                    let remaining = remaining_until(deadline);
                     net::handle_with_secrets(
                         (fetcher.as_ref(), secrets.as_ref()),
                         network_hosts,
@@ -247,6 +246,13 @@ impl CapabilitySurface {
 #[derive(Deserialize)]
 struct HostCallRequest {
     capability: String,
+}
+
+/// What is left until `deadline`; as good as for ever without one.
+fn remaining_until(deadline: Option<Instant>) -> Duration {
+    deadline.map_or(Duration::MAX, |d| {
+        d.saturating_duration_since(Instant::now())
+    })
 }
 
 fn refusal(message: &str) -> Vec<u8> {

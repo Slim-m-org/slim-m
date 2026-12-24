@@ -70,7 +70,7 @@ fn refused(status: u16, body: &Value, why: &str) {
     assert!(error.contains(why), "{error}");
 }
 
-fn poll(content: &str, question: &str, options: &[&str]) -> Value {
+pub(super) fn poll(content: &str, question: &str, options: &[&str]) -> Value {
     json!({
         "id": MessageId::generate().to_string(),
         "content": content,
@@ -79,13 +79,13 @@ fn poll(content: &str, question: &str, options: &[&str]) -> Value {
     })
 }
 
-async fn create_poll(w: &World, channel: ChannelId, body: Value) -> (u16, Value) {
+pub(super) async fn create_poll(w: &World, channel: ChannelId, body: Value) -> (u16, Value) {
     w.call_json("POST", &format!("/channels/{channel}/messages/polls"), body)
         .await
 }
 
 /// Installs `widget`, an app nia may launch.
-async fn install_app(w: &World) {
+pub(super) async fn install_app(w: &World) {
     let wasm = canned_ok_wasm("done");
     let sha256 = sha256_hex(&wasm);
     let point = |kind, command| ModuleExtensionPointSpec {
@@ -129,7 +129,7 @@ async fn install_app(w: &World) {
         .unwrap();
 }
 
-async fn launch(w: &World, channel: ChannelId, caption: &str) -> (u16, Value) {
+pub(super) async fn launch(w: &World, channel: ChannelId, caption: &str) -> (u16, Value) {
     let body = json!({
         "id": MessageId::generate().to_string(),
         "content": caption,
@@ -140,7 +140,7 @@ async fn launch(w: &World, channel: ChannelId, caption: &str) -> (u16, Value) {
         .await
 }
 
-async fn webhook(w: &World, channel: ChannelId) -> String {
+pub(super) async fn webhook(w: &World, channel: ChannelId) -> String {
     let minted = w
         .store
         .create_webhook(channel, "alerts", w.user.id)
@@ -149,7 +149,7 @@ async fn webhook(w: &World, channel: ChannelId) -> String {
     format!("/webhooks/{}/{}?wait=true", minted.webhook.id, minted.token)
 }
 
-async fn bot(w: &World) -> (UserId, String) {
+pub(super) async fn bot(w: &World) -> (UserId, String) {
     let created = w
         .store
         .create_bot("helper", "Helper", Permissions::NONE, w.user.id)
@@ -158,7 +158,7 @@ async fn bot(w: &World) -> (UserId, String) {
     (created.bot.user_id, created.token)
 }
 
-fn buttons(label: &str) -> Value {
+pub(super) fn buttons(label: &str) -> Value {
     json!([{ "buttons": [{ "label": label, "style": "primary", "custom_id": "go" }] }])
 }
 

@@ -187,26 +187,31 @@ impl From<EphemeralEmbed> for EmbedDto {
     }
 }
 
-/// Every piece of text in `embeds` a reader sees, for the interceptor chain to read and rewrite.
+/// Every piece of text in `embeds` a reader sees, for the interceptor chain to read and rewrite:
+/// all the titles first, since they stand out most.
 pub(crate) fn text_fields(embeds: &mut [NewEmbed]) -> Vec<Field<'_>> {
     let mut fields = Vec::new();
+    let mut rest = Vec::new();
     for embed in embeds {
+        if let Some(title) = &mut embed.title {
+            fields.push(Field::new(title, build::TITLE_MAX));
+        }
         let headings = [
-            (&mut embed.title, build::TITLE_MAX),
             (&mut embed.description, build::DESCRIPTION_MAX),
             (&mut embed.author_name, build::AUTHOR_NAME_MAX),
             (&mut embed.footer_text, build::FOOTER_MAX),
         ];
         for (text, max_chars) in headings {
             if let Some(text) = text {
-                fields.push(Field::new(text, max_chars));
+                rest.push(Field::new(text, max_chars));
             }
         }
         for field in &mut embed.fields {
-            fields.push(Field::new(&mut field.name, build::FIELD_NAME_MAX));
-            fields.push(Field::new(&mut field.value, build::FIELD_VALUE_MAX));
+            rest.push(Field::new(&mut field.name, build::FIELD_NAME_MAX));
+            rest.push(Field::new(&mut field.value, build::FIELD_VALUE_MAX));
         }
     }
+    fields.append(&mut rest);
     fields
 }
 

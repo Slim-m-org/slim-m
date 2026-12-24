@@ -312,7 +312,9 @@ async fn edit(
     if let Some(layout) = &mut layout {
         fields.extend(message_layouts::text_fields(layout));
     }
-    let intercepted = guard_write(&state, &draft, &mut fields).await?;
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    let still_may = super::write_refusal::require(&state, ctx.user_id, channel_id, needed);
+    let intercepted = guard_write(&state, &draft, &mut fields, still_may).await?;
     // Before the text, so a file that may not be sent leaves the message as it was.
     let attachments = match &files {
         Some(files) => {

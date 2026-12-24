@@ -63,7 +63,8 @@ ed25519-dalek = { version = "2.2", default-features = false, features = ["zeroiz
 # Phase 3): no JIT, small binary footprint, and fuel metering for CPU limits.
 # Chosen over wasmtime specifically to protect the release-binary size budget.
 # Without `wat`, a parser for modules as text: modules come compiled.
-wasmi = { version = "2.0.2", default-features = false, features = ["std", "stable", "validate", "memory64", "auto-dispatch"] }
+# `portable-dispatch` keeps a run's native stack flat in every build; see docs/dependencies.md.
+wasmi = { version = "2.0.2", default-features = false, features = ["std", "stable", "validate", "memory64", "portable-dispatch"] }
 # IANA-timezone-aware datetime arithmetic for the notification schedule
 # (decision 0033): `tzdb-bundle-always` embeds the whole tz database in the
 # binary, since the distroless release image ships no /usr/share/zoneinfo.

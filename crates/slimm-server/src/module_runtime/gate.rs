@@ -32,11 +32,14 @@ pub(super) const MAX_SLOT_RUNS: usize = 2;
 /// A slot fill is decoration on a page someone is loading, so it gives up quickly and shows nothing.
 pub(super) const SLOT_QUEUE_WAIT: Duration = Duration::from_secs(2);
 
+/// Actions of one member that hooks may hold up at once. Each uses one hook slot at a time, so one
+/// busy account leaves the others' checks a slot.
+pub(super) const MAX_HOOKED_ACTIONS_PER_MEMBER: usize = 2;
 /// Hook runs (interceptors and permission checks) that may execute at once, in a lane of their own
 /// so a message send never waits behind a command or an event.
 pub(super) const MAX_HOOK_RUNS: usize = 4;
-/// A hook is on a member's send path, so it gives up fast rather than hold the send.
-pub(super) const HOOK_QUEUE_WAIT: Duration = Duration::from_millis(50);
+/// A skipped hook lets a message through unchecked, so it waits out a burst of sends; its fuel keeps each run short.
+pub(crate) const HOOK_QUEUE_WAIT: Duration = Duration::from_secs(2);
 
 /// Which pool of run slots a run draws from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +52,8 @@ pub enum RunLane {
     Background,
     /// A slot fill for a member viewing a profile or member list.
     Slot,
-    /// A hook on a member's action: a message interceptor or a permission check.
+    /// A hook on a member's action, a message interceptor or a permission check, under that
+    /// action's [`hook_share`].
     Hook,
 }
 
@@ -76,7 +80,7 @@ impl RunGate {
     }
 }
 
-/// How many runs each member has in flight on the member lane.
+/// How many runs each member has in flight on one lane.
 pub(super) struct MemberCap {
     limit: usize,
     held: Mutex<HashMap<UserId, Arc<Semaphore>>>,
@@ -150,6 +154,16 @@ pub(super) async fn acquire(lane: RunLane) -> Result<RunSlot, RunError> {
     }
 }
 
+/// `member`'s claim to have hooks look at one more action, held until its last run; `None` when
+/// their own earlier actions kept it for all of `wait`. Taken before the first run, so a wait for a
+/// slot after it is never the member's own doing.
+pub(crate) async fn hook_share(member: UserId, wait: Duration) -> Option<OwnedSemaphorePermit> {
+    static HOOKED: OnceLock<MemberCap> = OnceLock::new();
+    let cap = HOOKED.get_or_init(|| MemberCap::new(MAX_HOOKED_ACTIONS_PER_MEMBER));
+    let share = tokio::time::timeout(wait, cap.acquire(member)).await;
+    share.ok()?.ok()
+}
+
 fn shared(lane: RunLane) -> &'static RunGate {
     static MEMBER: OnceLock<RunGate> = OnceLock::new();
     static BACKGROUND: OnceLock<RunGate> = OnceLock::new();
@@ -204,6 +218,19 @@ mod tests {
 
         drop(first);
         assert!(admit(&gate, Some((&cap, hog))).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn one_senders_hooks_leave_slots_for_another_sender() {
+        let (busy, other) = (UserId::generate(), UserId::generate());
+        let _first = hook_share(busy, HOOK_QUEUE_WAIT).await.unwrap();
+        let _second = hook_share(busy, HOOK_QUEUE_WAIT).await.unwrap();
+        let soon = Duration::from_millis(50);
+        assert!(
+            hook_share(busy, soon).await.is_none(),
+            "a third action waits for the sender's own share"
+        );
+        assert!(hook_share(other, soon).await.is_some());
     }
 
     #[tokio::test]

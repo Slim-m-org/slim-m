@@ -274,11 +274,16 @@ async fn a_burst_of_messages_in_one_channel_debounces_to_one_push() {
 /// delivery was even attempted, so a leading trigger that failed at the
 /// transport level still spent the window and the next message's push was
 /// dropped rather than merely collapsed into it.
+///
+/// The window outlasts the test, so a push that arrives can only mean the failed one gave it back.
+/// The failure is one the sender does not send again, so that push is not the first message's.
 #[tokio::test]
 async fn a_relay_failure_does_not_swallow_the_next_messages_wake() {
+    const AN_HOUR_MS: i64 = 3_600_000;
+
     let (store, channel_id, _guard) = seeded_store().await;
     let (mock, relay_url) = spawn_mock_relay().await;
-    let push = PushSender::with_debounce_window_ms(&push_config(&relay_url), SHORT_DEBOUNCE_MS)
+    let push = PushSender::with_debounce_window_ms(&push_config(&relay_url), AN_HOUR_MS)
         .expect("push sender");
 
     let app = app(store.clone(), push);
@@ -296,7 +301,7 @@ async fn a_relay_failure_does_not_swallow_the_next_messages_wake() {
     };
 
     // The leading message's relay call fails outright.
-    mock.fail_next_calls(1);
+    mock.refuse_next_call(400, None);
     let sent = app.clone().oneshot(send("first")).await.unwrap();
     assert_eq!(
         sent.status(),
@@ -309,12 +314,17 @@ async fn a_relay_failure_does_not_swallow_the_next_messages_wake() {
     );
     assert_eq!(mock.call_count(), 0, "it did not actually deliver anything");
 
-    // A second message, well inside the debounce window, must still reach the relay.
-    let sent = app.clone().oneshot(send("second")).await.unwrap();
-    assert_eq!(sent.status(), axum::http::StatusCode::OK);
+    // The window is given back a moment after the relay's answer, so a later message may still come too soon.
+    let started = std::time::Instant::now();
+    let mut woken = false;
+    while !woken && started.elapsed() < WAIT_TIMEOUT {
+        let sent = app.clone().oneshot(send("later")).await.unwrap();
+        assert_eq!(sent.status(), axum::http::StatusCode::OK);
+        woken = wait_until(|| mock.call_count() >= 1, Duration::from_millis(500)).await;
+    }
     assert!(
-        wait_until(|| mock.call_count() >= 1, WAIT_TIMEOUT).await,
-        "the second message's push must not be eaten by the failed leading trigger"
+        woken,
+        "a later message's push must not be eaten by the failed leading trigger"
     );
     let messages = mock.all_messages();
     assert_eq!(messages.len(), 1);

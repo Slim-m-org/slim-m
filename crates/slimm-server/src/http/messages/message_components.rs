@@ -188,7 +188,8 @@ async fn set_components(
         carries_more: true,
         own_module: None,
     };
-    guard_write(&state, &draft, &mut label_fields(&mut rows)).await?;
+    let still_may = super::super::write_refusal::require(&state, ctx.user_id, channel_id, needed);
+    guard_write(&state, &draft, &mut label_fields(&mut rows), still_may).await?;
     state
         .store
         .set_message_components(message_id, &rows)

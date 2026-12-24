@@ -652,6 +652,7 @@ Anything else gets a clean `{ "ok": false, "error": ... }` response, never a tra
 A module that uses any of them imports `slim.host_call(ptr: i32, len: i32) -> i64`.
 You write a UTF-8 JSON request into your memory and pass its pointer and length.
 The host writes the JSON response into your memory using your own `alloc` and returns the packed `(out_ptr << 32) | out_len`, the same convention `run` uses.
+That `alloc` must not call `slim.host_call` itself: the inner call returns `0`.
 A return of `0` means the host refused to answer at all: the deadline had passed, the request was over 128 KiB, or the pointer was outside your memory.
 Every request names its capability: `{ "capability": "net.fetch", ... }`.
 

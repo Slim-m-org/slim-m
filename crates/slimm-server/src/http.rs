@@ -165,6 +165,7 @@ mod channel_read;
 mod link_preview_removal;
 pub mod load_limits;
 mod module_permissions;
+mod module_poster;
 mod notification_schedule;
 mod overwrite_changes;
 mod overwrites;

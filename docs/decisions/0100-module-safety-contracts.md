@@ -93,12 +93,26 @@ A reject stops the chain and the sender gets a `403` with the module's name and 
 
 ### Budget, failure and the breaker
 
-- Each run is held to 100 ms of wall clock and 10 million fuel, whatever the manifest asks for, on a lane of its own (4 at a time, and a run that cannot get a slot in 50 ms counts as unavailable).
-- The whole chain for one message has a cap of 250 ms. A hook that cannot start inside the cap is treated as unavailable.
+- A module's budget counts its own work, in fuel: each run gets at most 10 million, whatever the manifest asks for.
+  Waiting for a slot, a thread, the processor or the database is the host's time and is not charged to it.
+- A message's budget is bounded, and each module has its own share of it, so one module takes nothing from the next one.
+  An admin who needs strict checks sets the hook to refuse what it could not check.
+- Several texts of one message may reach a module joined in one run.
+  A message with more text than can be checked that way is refused as too long, and that is not a failure of the module.
+- Wall clock limits are only the outer bound, so a send never hangs.
+  Until 2026-12-23 the limits were 100 ms a run and 250 ms a message of wall clock, and a busy machine let text through unfiltered although the filter had used under 1 ms.
+- One member has at most 2 actions in check at a time, so a busy account leaves the others' checks room.
+  A further one waits up to 2 s and is then refused with 429 and `Retry-After`, never let through: the wait is the member's own doing.
+  A module's own `message.post` hears that the host is busy instead.
+  People who write one message after another do not meet this.
+- Hooks can hold a write up for seconds, so the sender's permissions, membership and timeout are checked again after they ran, before anything is stored.
+- A module's `message.post` gets what is left of its run, and nothing is stored once that has passed.
 - A trap, a timeout, exhausted fuel, `ok:false`, a malformed reply or an unavailable slot is a failure of that hook.
 - Fail open is the default: a failed hook is skipped, the message goes through as it was, and the failure is counted. An admin can set a hook to fail closed, and then a failure refuses the message with a plain "could not be checked" error.
   The owner confirmed this default on 2026-10-31: a broken or slow module must not be able to stop a space from talking, and an admin who wants a filter to be strict sets that one hook to fail closed.
-- A failure counts toward the same circuit breaker as background runs. Five in a row turn the module off with the reason and an audit row, and any success resets the count. A lane that is busy is the host's load and is not counted.
+- A failure counts toward the same circuit breaker as background runs. Five in a row turn the module off with the reason and an audit row, and any success resets the count. A busy lane, a run that got no thread and a run stopped by its wall clock are the host's load and are not counted; the log and the admin screen name the limit that was hit.
+  Five wall clock stops in a row, with no run finishing in between, raise an admin alert and leave the module on.
+- How runs went is written down after the verdict, many runs in one write. A slow write never costs a message its verdict.
 - With no interceptor installed the chain is one atomic load and a return; it reads no table and takes no lock. The registry is rebuilt in memory when a module is installed, removed, enabled, disabled or reconfigured.
 
 ## The deny-only permission hook

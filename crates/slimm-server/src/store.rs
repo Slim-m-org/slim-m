@@ -318,6 +318,7 @@ pub use module_permissions::{
     GrantModulePermissionError, GrantedModulePermission, ModulePermission,
 };
 pub use module_stats::{ModuleRunStat, RunResult, RunTiming, StorageUsage};
+pub use modules::hook_runs::{HookRunRecord, HookStreak};
 pub use modules::{
     ConnectorInstall, DockProvenance, DueTimer, EgressHost, HookChange, HookDecl, HookKind,
     HostRun, HostRunSpec, InstallModuleRequest, InstalledConnector, InstalledModule,
