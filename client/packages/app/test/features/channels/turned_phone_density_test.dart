@@ -7,21 +7,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart';
 
 import '../../ui_snapshot_support.dart';
+import '../voice/voice_snapshot_fixtures.dart';
 
 const _turnedPhone = Size(956, 440);
 
 Future<void> _withShell(
   WidgetTester tester,
   AppPointerKind pointer,
-  Future<void> Function() body,
-) async {
+  Future<void> Function() body, {
+  String route = '/channels/c-general',
+  VoiceState? voice,
+}) async {
   tester.view.physicalSize = _turnedPhone;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  final fixture = await fixtureContainer();
+  final fixture = await fixtureContainer(
+    extraOverrides: [
+      if (voice != null)
+        voiceControllerProvider.overrideWith(
+          (ref) => SnapshotVoiceController(ref, voice),
+        ),
+    ],
+  );
   await withFixtureTeardown(tester, fixture, () async {
     await tester.pumpWidget(
       AppPointerInput(
@@ -30,7 +42,7 @@ Future<void> _withShell(
           container: fixture.container,
           child: MaterialApp.router(
             theme: buildTheme(Brightness.dark, AppTokens.dark),
-            routerConfig: fixtureRouter('/channels/c-general'),
+            routerConfig: fixtureRouter(route),
             builder: appChromeBuilder,
           ),
         ),
@@ -60,6 +72,22 @@ void main() {
       expect(find.text('Esc'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('the footer holds its four touch buttons in a call', (
+    tester,
+  ) async {
+    await _withShell(
+      tester,
+      AppPointerKind.touch,
+      () async => expect(tester.takeException(), isNull),
+      route: '/channels/c-main',
+      voice: const VoiceState(
+        channelId: 'c-main',
+        state: VoiceSessionState.connected,
+        participants: [],
+      ),
+    );
   });
 
   testWidgets('a mouse at the same width gets pointer rows', (tester) async {

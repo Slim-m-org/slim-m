@@ -224,6 +224,8 @@ const railFooterNameKey = Key('rail-footer-name');
 /// and the name line gives way to them.
 const double _footerNameMinWidth = 200;
 
+const double _avatarGap = 9;
+
 /// The same, with the call bar above carrying mic and deafen: only Notes and the gear stay, so the name fits a 200 px rail.
 const double _footerNameMinWidthWithCallBar = 176;
 
@@ -249,11 +251,6 @@ class RailUserFooter extends ConsumerWidget {
   /// This row's status line is the person's own presence word from
   /// [presenceForProvider], whatever the socket is doing: the Space's
   /// connection is [SpaceConnectionDot]'s job in [RailHeader], not this one's.
-  ///
-  /// A typed status (`api.Me.statusText`) joins the presence word once one is
-  /// set ("online · swagging"), the same pair the member pane's own row
-  /// shows for everyone else: this footer used to say `connected` forever
-  /// regardless of what was typed into the status menu directly above it.
   final String? activeChannelId;
 
   @override
@@ -332,9 +329,6 @@ class _FooterRow extends StatelessWidget {
         context,
         child: Padding(
           key: paddingKey,
-          // Slimmed from fromLTRB(12, 8, 10, 8) on the owner's own request:
-          // AppSpacing has no step between s4 and s8, so s4 is the nearest
-          // real reduction rather than a new number.
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.s8,
             vertical: AppSpacing.s4,
@@ -369,6 +363,11 @@ class _UserBar extends ConsumerWidget {
         ? null
         : ref.watch(statusTextProvider((userId: selfId, snapshot: null)));
     final secondLine = [?statusLabel, ?statusText].join(' · ');
+    final inCall = ref.watch(voiceFlagsProvider.select((v) => v.callLive));
+    // A finger's avatar and buttons keep their size, so they may leave the name no room.
+    final targets = AppTouchTargets.of(context)
+        ? AppSizes.rowTouch * (inCall && !callBarUp ? 5 : 3) + _avatarGap
+        : 0.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final controls = [
@@ -378,11 +377,14 @@ class _UserBar extends ConsumerWidget {
         ];
         final named =
             constraints.maxWidth >=
-            (callBarUp ? _footerNameMinWidthWithCallBar : _footerNameMinWidth);
+                (callBarUp
+                    ? _footerNameMinWidthWithCallBar
+                    : _footerNameMinWidth) &&
+            constraints.maxWidth >= targets;
         return Row(
           children: [
             const PresenceMenuButton(),
-            const SizedBox(width: 9),
+            if (named) const SizedBox(width: _avatarGap),
             // At ChannelRail.compactWidth the controls win, scaled down if a notch inset leaves too little; the presence dot still says who and how.
             if (!named)
               Expanded(
