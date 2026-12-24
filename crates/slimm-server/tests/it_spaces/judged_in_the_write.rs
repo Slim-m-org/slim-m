@@ -277,6 +277,19 @@ async fn a_timeout_or_ended_session_before_the_write_refuses_the_change() {
 }
 
 #[tokio::test]
+async fn a_bots_role_changed_before_the_write_refuses_the_new_bot() {
+    let space = space().await;
+    without_administrator(&space).await;
+    let change = format!(
+        "UPDATE roles SET permissions = {} WHERE is_bots_role = 1 AND ? IS NOT NULL",
+        Permissions::MANAGE_MESSAGES.bits()
+    );
+    let body = json!({ "username": "second", "permissions": 0 });
+    let status = while_changed(&space, &change, "POST", "/bots".into(), Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn a_caller_without_the_right_is_refused_without_waiting_for_the_write() {
     let space = space().await;
     let order = [space.low.to_string()];

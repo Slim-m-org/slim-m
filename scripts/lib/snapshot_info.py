@@ -51,10 +51,14 @@ def snapshots(backup_root):
     return [(snapshot, schema_version(snapshot)) for snapshot in found]
 
 
-def newest_before(backup_root, migration):
-    """The newest snapshot that does not hold `migration`, or None."""
-    older = [snapshot for snapshot, _ in snapshots(backup_root)
-             if holds(snapshot, migration) is False]
+def holds_none(db_path, migrations):
+    """Whether this database is readable and has none of `migrations` applied."""
+    return all(holds(db_path, migration) is False for migration in migrations)
+
+
+def newest_before(backup_root, migrations):
+    """The newest snapshot that holds none of `migrations`, or None."""
+    older = [snapshot for snapshot, _ in snapshots(backup_root) if holds_none(snapshot, migrations)]
     return older[-1] if older else None
 
 

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"lines!: i64\" FROM admin_audit_log\n           WHERE target_id = ? AND json_extract(detail, '$.name') IS NOT NULL\n             AND json_extract(detail, '$.name') = ? AND action GLOB 'role.*'",
+  "describe": {
+    "columns": [
+      {
+        "name": "lines!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8980246350c58353869749195f7e3eecf915fd8994a00f4c0dac56b7ea9a86f2"
+}

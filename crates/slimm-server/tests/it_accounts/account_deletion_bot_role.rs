@@ -55,7 +55,6 @@ async fn a_deleted_bots_role_goes_or_loses_its_name() {
             .bot
             .user_id;
         let role = store.role_for_bot(bot).await.unwrap().unwrap().id;
-        log(&store, admin, "role.update", &role.to_string(), name).await;
         log(&store, admin, "role.update", &role.to_string(), "Typed").await;
         roles.push((bot, role));
     }
@@ -72,7 +71,33 @@ async fn a_deleted_bots_role_goes_or_loses_its_name() {
     assert_eq!((role.name.as_str(), role.managed_bot_id), ("Bot", None));
     assert_eq!(renamed.bot_role.unwrap().1.unwrap().name, "Bot");
     let typed = r#"{"name":"Typed"}"#;
-    assert_eq!(details(&pool).await, ["{}", typed, "{}", typed]);
+    assert_eq!(details(&pool).await, [typed, typed]);
+}
+
+#[tokio::test]
+async fn a_name_somebody_typed_for_a_bots_role_stays_when_the_bot_goes() {
+    let (store, pool, admin, _guard) = new_space("slimm-anon-bot-role-typed").await;
+    let bot = store
+        .create_bot("kept", "Kept Bot", Permissions::MANAGE_MESSAGES, admin)
+        .await
+        .unwrap()
+        .bot
+        .user_id;
+    let role = store.role_for_bot(bot).await.unwrap().unwrap().id;
+    sqlx::query("UPDATE roles SET name = 'Helpers' WHERE id = ?")
+        .bind(role)
+        .execute(&pool)
+        .await
+        .unwrap();
+    log(&store, admin, "role.update", &role.to_string(), "Helpers").await;
+    store.assign_role(admin, role).await.unwrap();
+
+    let deleted = store.delete_account(bot).await.unwrap();
+
+    let now = store.role(role).await.unwrap().unwrap();
+    assert_eq!((now.name.as_str(), now.managed_bot_id), ("Helpers", None));
+    assert_eq!(deleted.bot_role.unwrap().1.unwrap().name, "Helpers");
+    assert_eq!(details(&pool).await, [r#"{"name":"Helpers"}"#]);
 }
 
 #[tokio::test]
