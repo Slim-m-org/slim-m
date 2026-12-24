@@ -253,6 +253,28 @@ impl World {
         self.store.set_module_enabled(id, true).await.unwrap();
     }
 
+    /// Sends `count` messages in turn from `nia` and two more members, so a hook that fails here
+    /// fails for several senders.
+    pub async fn several_say(&self, channel: ChannelId, count: usize) -> Vec<(u16, Value)> {
+        let mut tokens = vec![self.token.clone()];
+        for name in ["omar", "pia"] {
+            let member = self.store.create_user(name, name).await.unwrap();
+            let session = self.store.open_session(member.id, "cli").await.unwrap();
+            tokens.push(session.access_token);
+        }
+        let uri = format!("/channels/{channel}/messages");
+        let mut answers = Vec::new();
+        for n in 0..count {
+            let body = json!({
+                "id": MessageId::generate().to_string(),
+                "content": format!("message {n}"),
+            });
+            let token = &tokens[n % tokens.len()];
+            answers.push(self.call_json_as(token, ("POST", &uri), body).await);
+        }
+        answers
+    }
+
     /// Posts `content` to `channel` as `nia`; the status and the JSON body.
     pub async fn say(&self, channel: ChannelId, content: &str) -> (u16, Value) {
         let body = json!({ "id": MessageId::generate().to_string(), "content": content });

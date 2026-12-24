@@ -69,6 +69,16 @@ A member stands at their highest role's position; a member holding no role stand
 A caller may grant, revoke, edit, reorder or delete only a role strictly below where they stand; `@everyone` is below every role, so anyone who manages roles may edit it.
 No two roles share a position.
 A new role, a bot's own role and the shared Bots role enter at the bottom, just above `@everyone`, and lift every other role one step, as on Discord.
+Amended 2026-12-23: while the Bots role is still at the bottom (only bots' own roles below it), it goes to position 1 and a new ordinary role to position 2, so that making a role never puts bot creation out of its holders' reach.
+The bots' own roles stay above the new one, so a bot that manages roles still manages roles made after it.
+A Bots role that somebody moved higher by hand stays where it is, and no migration reorders existing roles.
+A role made by a bot who holds the Bots role and no other role goes below it, since that bot could not manage it otherwise; the Bots role then has an ordinary role below it, so later roles enter at the bottom again until somebody drags the Bots role down.
+A later idea, not built: a stored mark "placed by hand" on the Bots role, so that its place no longer has to be read off the roles below it.
+
+This changes who reaches the Bots role: a role above it, which now includes roles made after it, may edit it, and may manage a bot that has no role of its own.
+
+A Space where newer roles already sit below the Bots role keeps its order, so it needs one step from an admin, for the release note:
+"If somebody with the right to add bots still cannot add one, the Space owner opens Settings, Roles and drags the Bots role below that person's role. This is needed once."
 So a caller who holds any role may create one, and one who holds none cannot.
 A reorder keeps every role at or above the caller's highest where it is, ties and gaps included, and renumbers only the roles below it, so a gap left by a deleted role never locks a manager out.
 Migration 0198 numbered the roles of an existing deployment, which had all taken position 0 before the ladder gave position a meaning, in the order the roles list showed them (oldest first among a tie).

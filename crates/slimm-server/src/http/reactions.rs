@@ -86,6 +86,7 @@ async fn add(
         &state,
         ctx.user_id,
         (super::module_hooks::Action::ReactionAdd, Some(channel_id)),
+        authorize(&state, ctx.user_id, message_id),
     )
     .await?;
     if !super::reaction_emoji::is_reaction(&emoji) {

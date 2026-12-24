@@ -100,7 +100,26 @@ const IN_A_CHANNEL: Permissions = Permissions::VIEW_CHANNEL.union(Permissions::A
 /// ATTACH_FILES in `channel` when the client names where the file is headed,
 /// so a channel overwrite granting it counts; deployment-wide otherwise. A named
 /// channel must be one the caller can see, so a hidden one answers like none at all.
+/// Then the modules' say.
 pub(super) async fn may_attach(
+    state: &AppState,
+    user_id: UserId,
+    channel: Option<&str>,
+) -> Result<(), ApiError> {
+    holds_attach(state, user_id, channel).await?;
+    let named = channel.and_then(|raw| uuid::Uuid::parse_str(raw).ok().map(ChannelId));
+    super::module_hooks::check_permission(
+        state,
+        user_id,
+        (super::module_hooks::Action::AttachmentUpload, named),
+        holds_attach(state, user_id, channel),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The rights half of [`may_attach`].
+async fn holds_attach(
     state: &AppState,
     user_id: UserId,
     channel: Option<&str>,
@@ -119,16 +138,9 @@ pub(super) async fn may_attach(
             .await?
             .contains(Permissions::ATTACH_FILES),
     };
-    if allowed {
-        let channel = channel.and_then(|raw| uuid::Uuid::parse_str(raw).ok().map(ChannelId));
-        super::module_hooks::check_permission(
-            state,
-            user_id,
-            (super::module_hooks::Action::AttachmentUpload, channel),
-        )
-        .await
-    } else {
-        Err(ApiError::Forbidden)
+    match allowed {
+        true => Ok(()),
+        false => Err(ApiError::Forbidden),
     }
 }
 

@@ -224,8 +224,7 @@ async fn a_trapping_module_fails_open_and_trips_the_breaker() {
         hooks: vec![interceptor(SEND, "reject", &["content"])],
     })
     .await;
-    for n in 0..5 {
-        let (status, body) = w.say(channel, &format!("message {n}")).await;
+    for (status, body) in w.several_say(channel, 5).await {
         assert_eq!(status, 200, "fail open: {body}");
     }
     assert_eq!(texts(&w, channel).await.len(), 5);
@@ -385,8 +384,7 @@ async fn a_trapping_permission_hook_fails_open() {
         hooks: vec![permission_hook("message.send")],
     })
     .await;
-    for _ in 0..5 {
-        let (status, _) = w.say(channel, "hello").await;
+    for (status, _) in w.several_say(channel, 5).await {
         assert_eq!(status, 200);
     }
     assert!(

@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 use slimm_server::permissions::Permissions;
+use slimm_server::store::RoleChanges;
 
 use super::member_edit::MODERATOR;
 use super::world::{PLAIN, World, make_bot};
@@ -162,7 +163,11 @@ async fn roles_are_put_in_order_below_the_bot() {
         .unwrap()
         .to_owned();
     let find = |name: &str| made.iter().find(|role| role["name"] == name).unwrap()["id"].clone();
-    let body = json!([{"id": find(&lowest), "position": 3}]);
+    let listed = world.get(&world.roles()).await;
+    let listed = listed.as_array().unwrap().iter();
+    let ours = listed.filter(|role| made.iter().any(|one| one["id"] == role["id"]));
+    let highest = ours.filter_map(|role| role["position"].as_i64()).max();
+    let body = json!([{"id": find(&lowest), "position": highest.unwrap()}]);
     world.ok("PATCH", &world.roles(), body).await;
     let after = world.ladder().await;
     for role in made.iter().filter(|role| role["name"] != lowest) {
@@ -173,4 +178,22 @@ async fn roles_are_put_in_order_below_the_bot() {
     world
         .refused(("PATCH", &world.roles()), above, 403, 50013)
         .await;
+}
+
+#[tokio::test]
+async fn a_bot_with_no_role_of_its_own_dresses_the_role_it_makes() {
+    let world = World::with("role-bots-only", 0).await;
+    let roles = world.app.store.list_roles().await.unwrap();
+    let bots = roles.iter().find(|role| role.is_bots_role).unwrap().id;
+    let changes = RoleChanges {
+        permissions: Some(Permissions::MANAGE_ROLES),
+        ..RoleChanges::default()
+    };
+    world.app.store.update_role(bots, changes).await.unwrap();
+
+    let body = json!({"name": "Ticket", "color": 0xFF_0000, "hoist": true});
+    let made = world.ok("POST", &world.roles(), body).await;
+
+    assert_eq!(made["hoist"], true);
+    assert_ne!(made["color"], 0);
 }

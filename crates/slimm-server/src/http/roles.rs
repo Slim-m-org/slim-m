@@ -208,7 +208,7 @@ async fn create(
     // `Store::bootstrap_deployment`, and this endpoint cannot ask for it.
     let created = state
         .store
-        .create_distinct_role_in(turn, id, name, permissions)
+        .create_distinct_role_in(turn, id, name, (permissions, Some(ctx.user_id)))
         .await?;
     // See this function's own doc comment for why this is a second write.
     if created.fresh && req.mentionable.unwrap_or(false) {

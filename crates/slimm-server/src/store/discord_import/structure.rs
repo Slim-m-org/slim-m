@@ -14,6 +14,7 @@ use super::privates::{NewPrivate, hide};
 use super::rules::{LeftOut, OF_CATEGORIES, OF_CHANNELS, has_rules_of_its_category, write_rules};
 use super::{FIRST_LIVE_SEQ, to_column};
 use crate::ids::{ChannelId, RoleId};
+use crate::store::role_reorder::{bots_role_at_the_bottom, keep_at_the_bottom};
 use crate::store::{Store, now_ms};
 
 #[derive(Debug, Clone, Default)]
@@ -440,33 +441,5 @@ async fn start_counting(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    Ok(())
-}
-
-/// The role all bots share, when only roles of single bots are below it. Any other one there
-/// says that somebody may have put it higher by hand, and then it stays where it is.
-async fn bots_role_at_the_bottom(conn: &mut SqliteConnection) -> anyhow::Result<Option<RoleId>> {
-    Ok(sqlx::query_scalar(
-        "SELECT id FROM roles b WHERE is_bots_role = 1 AND NOT EXISTS
-           (SELECT 1 FROM roles r WHERE r.position < b.position AND r.is_everyone = 0
-                                    AND r.managed_bot_id IS NULL)",
-    )
-    .fetch_optional(conn)
-    .await?)
-}
-
-/// Whoever is below the bots' role may add no bot, and administrators that were copied may.
-async fn keep_at_the_bottom(conn: &mut SqliteConnection, role: RoleId) -> anyhow::Result<()> {
-    sqlx::query(
-        "UPDATE roles SET position = position + 1
-          WHERE is_everyone = 0 AND position < (SELECT position FROM roles WHERE id = ?)",
-    )
-    .bind(role)
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query("UPDATE roles SET position = 1 WHERE id = ?")
-        .bind(role)
-        .execute(conn)
-        .await?;
     Ok(())
 }
