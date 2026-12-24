@@ -209,6 +209,7 @@ fn checks_stopped_by_the_clock_again_and_again_tell_the_admin_and_stay_on() {
             data_dir: std::env::temp_dir(),
             backup_status_dir: Some(path.to_string_lossy().into_owned()),
             min_disk_free_mb: 0,
+            managed: false,
         };
         let mut monitor = Monitor::new(&w.state, settings);
         monitor.tick(0, Duration::from_secs(60)).await;

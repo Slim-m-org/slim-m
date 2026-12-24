@@ -32,6 +32,7 @@ extension SlimmApiAuth on SlimmApi {
     String? clientKind,
     String? clientVersion,
     String? installId,
+    String? claimToken,
   }) async {
     final json = await send(
       'POST',
@@ -43,6 +44,7 @@ extension SlimmApiAuth on SlimmApi {
         'password': password,
         'device_name': deviceName,
         if (inviteCode != null) 'invite_code': inviteCode,
+        if (claimToken != null) 'claim_token': claimToken,
         if (clientKind != null) 'client_kind': clientKind,
         if (clientVersion != null) 'client_version': clientVersion,
         if (installId != null) 'install_id': installId,

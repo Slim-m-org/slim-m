@@ -54,6 +54,7 @@ mod judged_in_the_write;
 mod judged_in_turn;
 mod judging_turn;
 mod kicks;
+mod managed_space;
 mod member_account_deletion;
 mod member_activity;
 mod member_bulk_moderation;

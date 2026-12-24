@@ -17,6 +17,7 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/default_server.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/web_session.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_app/src/features/auth/widgets/server_identity_confirmation.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -57,12 +58,14 @@ Future<ProviderContainer> _pumpSignIn(
   http.Client? httpClient,
   Set<String> firstContact = const {},
   List<String>? capabilities,
+  Uri? page,
 }) async {
   final client = httpClient ?? _quietProbe(capabilities: capabilities);
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       serverUrlProvider.overrideWith((ref) => server),
+      webPageProvider.overrideWithValue(page),
       firstContactServersProvider.overrideWith((ref) => firstContact),
       probeApiProvider.overrideWithValue(
         (baseUrl) => SlimmApi(baseUrl: baseUrl, httpClient: client),
@@ -109,6 +112,19 @@ void main() {
       expect(find.text('Use a different Space'), findsOneWidget);
     },
   );
+
+  testWidgets('the server the web page came from needs no address field', (
+    tester,
+  ) async {
+    await _pumpSignIn(
+      tester,
+      server: Uri.parse('https://chat.example'),
+      page: Uri.parse('https://chat.example/app/'),
+    );
+
+    expect(find.text('Server'), findsNothing);
+    expect(find.text('Use a different Space'), findsOneWidget);
+  });
 
   testWidgets(
     'a self-hosted address keeps the full flow, with no default to skip',

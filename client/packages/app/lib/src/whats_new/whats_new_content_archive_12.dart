@@ -304,6 +304,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'When the server does not answer, the app now says the change may '
         'still have happened.',
       ),
+      WhatsNewPoint(
+        'The NEW line above unread messages has a bigger word now. On a wide '
+        'window it and the date lines stop where the messages do.',
+      ),
     ],
   ),
 ];

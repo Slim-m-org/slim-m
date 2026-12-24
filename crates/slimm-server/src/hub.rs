@@ -31,7 +31,7 @@
 //! the same admission on memory headroom; see the `memory_guard` submodule's
 //! own doc comment.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -130,6 +130,7 @@ pub struct Hub {
     form_files: FormFiles,
     suggestions: Suggestions,
     listening_bots: ListeningBots,
+    read_only: Arc<AtomicBool>,
     renumbering: renumbering::Renumbering,
     channel_news: channel_news::ChannelNews,
     emoji_news: emoji_news::EmojiNews,
@@ -176,6 +177,7 @@ impl Hub {
             form_files: FormFiles::default(),
             suggestions: Suggestions::default(),
             listening_bots: ListeningBots::default(),
+            read_only: Arc::default(),
             renumbering: renumbering::Renumbering::default(),
             channel_news: channel_news::ChannelNews::default(),
             emoji_news: emoji_news::EmojiNews::default(),
@@ -448,6 +450,15 @@ impl Hub {
     /// Autocomplete questions waiting for a bot.
     pub(crate) fn suggestions(&self) -> Suggestions {
         self.suggestions.clone()
+    }
+
+    /// Set once at startup by `SLIMM_READ_ONLY`; [`crate::http::read_only`] does the refusing.
+    pub fn set_read_only(&self) {
+        self.read_only.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only.load(Ordering::Relaxed)
     }
 
     /// The bots a command can reach, each for as long as it has a session that hears of one.

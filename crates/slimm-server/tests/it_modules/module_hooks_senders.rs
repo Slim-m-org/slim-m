@@ -49,6 +49,7 @@ async fn one_members_failures_leave_the_filter_on_and_tell_the_admins() {
         data_dir: std::env::temp_dir(),
         backup_status_dir: None,
         min_disk_free_mb: 0,
+        managed: false,
     };
     let mut monitor = Monitor::new(&w.state, settings);
     monitor.tick(0, Duration::from_secs(60)).await;
@@ -166,6 +167,7 @@ async fn tick(w: &World) {
         data_dir: std::env::temp_dir(),
         backup_status_dir: None,
         min_disk_free_mb: 0,
+        managed: false,
     };
     let mut monitor = Monitor::new(&w.state, settings);
     monitor.tick(0, Duration::from_secs(60)).await;

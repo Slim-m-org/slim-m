@@ -24,6 +24,7 @@ Future<void> registerAccount(
   required StateController<String?> inviter,
   required NewAccountCredentials credentials,
   String? invite,
+  String? claimToken,
 }) async {
   // Before the call: its session change is what starts the what's-new check.
   justRegistered.state = true;
@@ -34,6 +35,7 @@ Future<void> registerAccount(
     password: password,
     deviceName: identity.deviceName,
     inviteCode: invite,
+    claimToken: claimToken,
     clientKind: identity.clientKind,
     clientVersion: identity.clientVersion,
     installId: identity.installId,

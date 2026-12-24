@@ -37,6 +37,7 @@ use super::PROTOCOL_VERSION;
 use super::canvas::{CanvasCommentDto, CanvasObjectDto};
 use super::channels::ChannelDto;
 use super::messages::{AttachmentDto, MessageDto};
+use super::read_only;
 use crate::hub::{Event, PendingGuard, UserSocketGuard};
 use crate::ratelimit::Class;
 use crate::store::SessionContext;
@@ -204,6 +205,9 @@ async fn serve(
                     Some(Ok(Message::Text(text))) => {
                         // Touch after the parse, never before: it takes the shared presence lock.
                         match serde_json::from_str::<ClientFrame>(text.as_str()) {
+                            Ok(_) if state.hub.is_read_only() && !read_only::allows_frame(text.as_str()) => {
+                                if send_frame(&mut sink, &ServerFrame::Error { message: read_only::CODE.to_owned() }).await.is_err() { break "write error" }
+                            }
                             Ok(ClientFrame::Active) => {
                                 reports_activity = true;
                                 state.hub.presence().touch(ctx.user_id);

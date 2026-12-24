@@ -42,6 +42,7 @@ pub mod http;
 pub mod hub;
 pub mod identity;
 pub mod ids;
+mod jobs;
 pub mod limits;
 pub mod logging;
 pub mod media;
@@ -119,6 +120,20 @@ async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Applies `SLIMM_SPACE_NAME` to a new database; a name the settings page would refuse stops the start.
+async fn name_new_space(store: &store::Store, name: Option<&str>) -> anyhow::Result<()> {
+    let Some(name) = name else { return Ok(()) };
+    let name = http::validate_space_name(name).map_err(|_| {
+        anyhow::anyhow!(
+            "SLIMM_SPACE_NAME is not a name a Space can have: 1 to 64 visible characters"
+        )
+    })?;
+    if store.name_new_space(name).await? {
+        tracing::info!("the new Space is named from SLIMM_SPACE_NAME");
+    }
+    Ok(())
+}
+
 /// Says so, loudly, while the deployment has no administrator yet.
 ///
 /// The first account to register claims the deployment: it is granted the
@@ -132,8 +147,8 @@ async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
 /// That window is short and usually harmless, but it is invisible, which is
 /// the part worth fixing. An operator who reads their own startup log should
 /// not have to learn this from the source.
-async fn warn_if_unclaimed(store: &store::Store) -> anyhow::Result<()> {
-    if !store.is_bootstrapped().await? {
+async fn warn_if_unclaimed(store: &store::Store, token_set: bool) -> anyhow::Result<()> {
+    if !store.is_bootstrapped().await? && !token_set {
         tracing::warn!(
             "this deployment has no administrator yet; the first account to \
              register claims it, so register yours before sharing the address"
@@ -211,7 +226,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     tracing::info!(mode = logging.mode().as_str(), dir = ?logging.dir(), "server logging");
     log_server_identity(&store).await?;
     store.seal_identity_seed_if_recoverable().await?;
-    warn_if_unclaimed(&store).await?;
+    warn_if_unclaimed(&store, config.claim_token.is_some()).await?;
+    name_new_space(&store, config.space_name.as_deref()).await?;
     if let Err(error) = http::rekey_stored_reactions(&store).await {
         tracing::warn!(
             ?error,
@@ -229,7 +245,6 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     tracing::info!(state = state.as_str(), "blob sealing");
     let sealing = media.sealing().clone();
     blob_sealing::spawn_blob_sealing_gate(store.clone(), sealing, config.blob_sealing);
-    sweeps::spawn_attachment_sweep(store.clone(), media.clone());
     blob_seal_sweep::spawn_blob_seal_sweep(
         store.clone(),
         media.clone(),
@@ -239,13 +254,15 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         },
     );
     export::spawn_export_sweep(store.clone(), media.clone());
-    sweeps::spawn_canvas_op_sweep(store.clone());
     forward_backfill::spawn_forward_backfill(store.clone(), media.clone());
     mention_directness_backfill::spawn_mention_directness_backfill(store.clone());
-    soundboard::starter::spawn_seed(store.clone(), media.clone());
     attachment_text::spawn_attachment_text_sweep(store.clone(), media.clone());
     let auth = auth::Auth::new(config.hash_concurrency)?;
     let hub = hub::Hub::new();
+    if config.read_only {
+        hub.set_read_only();
+        tracing::warn!("SLIMM_READ_ONLY is on: everything can be read and nothing changed");
+    }
     if !config.discord_api {
         hub.listening_bots().close();
         tracing::info!("bots written for Discord cannot connect, because SLIMM_DISCORD_API is off");
@@ -260,15 +277,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let push = push::PushSender::new(&config)?;
     let voice = voice::VoiceService::new(&config)?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
-    sweeps::spawn_afk_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());
-    voice_session_sweeps::spawn_retention_sweep(store.clone());
-    sweeps::spawn_call_history_sweep(store.clone());
-    sweeps::spawn_room_sweep(store.clone(), voice.clone(), hub.clone());
-    sweeps::spawn_ring_sweep(voice.clone(), hub.clone(), store.clone(), push.clone());
-    sweeps::spawn_message_retention_sweep(store.clone(), media.clone(), hub.clone());
-    sweeps::spawn_transcript_retention_sweep(store.clone());
-    sweeps::spawn_poll_end_sweep(store.clone(), hub.clone());
     store.close_orphaned_call_transcripts().await?;
     let gifs = http::gifs::GifSearch::new(&config)?;
     let link_previews =
@@ -296,32 +305,19 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
     };
-    discord::import::spawn_resume(state.clone());
-    admin_alerts::spawn_monitor(
-        state.clone(),
-        admin_alerts::MonitorSettings::from_config(&config),
-    );
     http::module_compat::disable_incompatible(&state).await;
-    http::module_schedule::spawn_sweep(state.clone());
-    http::dock::spawn_purge_sweep(state.clone());
-    http::module_timers::spawn_sweep(state.clone());
-    http::scene_refresh::spawn_sweep(state.clone());
-    http::module_rooms::spawn_sweep(state.clone());
-    http::web_app_messages::spawn_sweep(state.clone());
-    http::trial_accounts::spawn_sweep(state.clone());
+    jobs::spawn_promised_deletions(&state);
+    let _module_events = jobs::spawn_unless_read_only(&state, &config);
     private_files::spawn_release(state.clone());
-    push::outbox::spawn_waiting_pushes(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client
             .set_deployment(state.store.connector_deployment_id().await?);
     }
     http::connector_host::spawn_monitor(state.clone());
-    let _module_events = http::spawn_module_events(state.clone());
     voice_session_sweeps::reconcile_on_startup(&state.store, &state.voice, &state.hub).await;
     let _call_audio = call_audio::runtime::spawn(state.clone());
     http::spawn_voice_access_watch(state.clone());
-    voice_transcripts::spawn_voice_transcript_sweep(state.clone());
     let steam = http::steam_link::SteamLinks::new(&config)?;
     if let Some(steam) = &steam {
         http::steam_presence::spawn(state.clone(), steam.clone());
@@ -341,6 +337,12 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     if let Some(steam) = steam {
         router = router.layer(axum::Extension(steam));
+    }
+    if let Some(token) = &config.claim_token {
+        router = router.layer(axum::Extension(http::ClaimToken::new(token)));
+    }
+    if config.managed {
+        router = router.layer(axum::Extension(http::Managed));
     }
     let app = cors.apply(router);
     let addr = config.listen_addr();

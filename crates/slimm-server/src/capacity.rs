@@ -112,14 +112,19 @@ fn request_connections(cores: f64) -> u64 {
     (http_requests_per_second(cores) / REQUESTS_PER_MEMBER_SECOND) as u64
 }
 
-fn round_to_ten(value: f64) -> u32 {
-    ((value / 10.0).round() * 10.0) as u32
+/// Rounded to ten, except under ten, where rounding would say nobody for a machine that holds a few.
+fn round_people(value: f64) -> u32 {
+    if value < 10.0 {
+        value.floor() as u32
+    } else {
+        ((value / 10.0).round() * 10.0) as u32
+    }
 }
 
 /// People that fit in one call when LiveKit gets `bytes`, as a comfortable range.
 fn voice_range(bytes: u64, most: u32) -> (u32, u32) {
     let holds = (bytes as f64 - LIVEKIT_FLOOR_BYTES).max(0.0) / LIVEKIT_BYTES_PER_PERSON;
-    let clamp = |share: f64| round_to_ten((holds * share).min(f64::from(most)));
+    let clamp = |share: f64| round_people((holds * share).min(f64::from(most)));
     (clamp(VOICE_COMFORT_LOW), clamp(VOICE_COMFORT_HIGH))
 }
 
@@ -136,8 +141,8 @@ pub fn estimate(hardware: Hardware, voice_configured: bool) -> Estimate {
         (by_processor, Binding::Processor)
     };
     let limit_f = limit as f64;
-    let members_max = round_to_ten(limit_f * BEST_CASE_LOAD / BEST_CASE_DEVICES);
-    let members_min = round_to_ten(limit_f * WORST_CASE_LOAD / WORST_CASE_DEVICES);
+    let members_max = round_people(limit_f * BEST_CASE_LOAD / BEST_CASE_DEVICES);
+    let members_min = round_people(limit_f * WORST_CASE_LOAD / WORST_CASE_DEVICES);
     let (voice_min, voice_max) = if voice_configured {
         let server_needs =
             RESERVE_BYTES + SERVER_FLOOR_BYTES + u64::from(members_max) * BYTES_PER_CONNECTION;

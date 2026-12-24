@@ -193,8 +193,9 @@ class MessageRow extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (dayLabel != null) DayDivider(label: dayLabel!),
-            if (showNewDivider) const NewMessagesDivider(),
+            if (dayLabel != null)
+              DayDivider(label: dayLabel!, density: density),
+            if (showNewDivider) NewMessagesDivider(density: density),
             SwipeToReply(
               enabled: compact && actions.canReply && !editing && !_unsent,
               onReply: actions.onReply,

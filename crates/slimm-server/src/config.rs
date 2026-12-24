@@ -288,6 +288,22 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub backup_status_dir: Option<String>,
 
+    /// What the first registration must bring (`#claim=` on the web app's address). Blank reads as unset.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub claim_token: Option<String>,
+
+    /// Everything can be read and nothing changed; see [`crate::http::read_only`].
+    #[serde(default, deserialize_with = "off_unless")]
+    pub read_only: bool,
+
+    /// Somebody else runs this machine: `/version` says so and hints only its operator can act on stay quiet.
+    #[serde(default, deserialize_with = "off_unless")]
+    pub managed: bool,
+
+    /// The Space's name on a database nobody has registered on yet; never overwrites one. Blank reads as unset.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub space_name: Option<String>,
+
     /// Free space on the data volume, in MiB, under which admins are alerted. 0 turns the alert off.
     #[serde(default = "default_alert_min_disk_free_mb")]
     pub alert_min_disk_free_mb: u64,
@@ -410,59 +426,15 @@ impl Default for Config {
             steam_api_key: None,
             steam_redirect_uri: None,
             backup_status_dir: None,
+            claim_token: None,
+            managed: false,
+            read_only: false,
+            space_name: None,
             alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
             log_dir: None,
             log_keep_days: default_log_keep_days(),
             log_max_bytes: default_log_max_bytes(),
         }
-    }
-}
-
-/// Reads an optional number, treating an empty string as absent.
-///
-/// `envy` hands every variable through as a string, and a compose file that
-/// writes `SLIMM_MAX_TOTAL_ATTACHMENT_BYTES: ${VAR:-}` produces `""` rather
-/// than an unset variable. Without this that empty value reaches `u64`'s own
-/// parser and the process exits with "cannot parse integer from empty
-/// string", which is how the shipped self-host example came to be unable to
-/// start at all. Blank means "no ceiling", which is what leaving the line
-/// alone is plainly meant to say.
-fn empty_as_none<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let raw = Option::<String>::deserialize(deserializer)?;
-    match raw.as_deref().map(str::trim) {
-        None | Some("") => Ok(None),
-        Some(value) => value.parse().map(Some).map_err(serde::de::Error::custom),
-    }
-}
-
-/// Reads an optional string, treating blank as absent, for the same compose
-/// `${VAR:-}` reason as [`empty_as_none`]: a blank sidecar URL must mean "off",
-/// not a startup error about a URL with no scheme.
-fn blank_as_none<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let raw = Option::<String>::deserialize(deserializer)?;
-    Ok(raw
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty()))
-}
-
-fn on() -> bool {
-    true
-}
-
-/// Reads a switch that is on unless told otherwise. Any other word stops the start, so that a typo
-/// never leaves open what was meant to be closed.
-fn switch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    let said = blank_as_none(deserializer)?.map(|said| said.to_ascii_lowercase());
-    match said.as_deref() {
-        None | Some("on" | "true" | "1") => Ok(true),
-        Some("off" | "false" | "0") => Ok(false),
-        Some(_) => Err(serde::de::Error::custom("expected on or off")),
     }
 }
 
@@ -541,7 +513,10 @@ impl Config {
 }
 
 mod call_sidecars;
+mod deserialize;
 mod redacted;
+
+use deserialize::{blank_as_none, empty_as_none, off_unless, on, switch};
 
 pub use call_sidecars::{BridgeSettings, ListenerSettings, MIN_SIDECAR_SECRET_CHARS};
 

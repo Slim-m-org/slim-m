@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../providers/server_info.dart';
 import '../../first_run/widgets/first_run_frame.dart';
 import '../providers/admin_setup_controller.dart';
 import 'admin_setup_steps.dart';
@@ -28,7 +29,18 @@ class AdminSetupFlow extends ConsumerStatefulWidget {
 }
 
 class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
-  var _step = AdminSetupStep.server;
+  /// Null until Continue or Back picks one, so the first step follows what the server says.
+  AdminSetupStep? _picked;
+
+  /// A managed machine has no "Your server" step: nothing there is the admin's to act on.
+  List<AdminSetupStep> get _steps => [
+    for (final step in AdminSetupStep.values)
+      if (step != AdminSetupStep.server || !ref.read(managedServerProvider))
+        step,
+  ];
+
+  AdminSetupStep get _step =>
+      _steps.contains(_picked) ? _picked! : _steps.first;
   var _busy = false;
   String? _error;
 
@@ -48,22 +60,22 @@ class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
   }
 
   void _next() {
-    if (_step == AdminSetupStep.values.last) {
+    if (_step == _steps.last) {
       unawaited(_finish());
       return;
     }
-    setState(() => _step = AdminSetupStep.values[_step.index + 1]);
+    setState(() => _picked = _steps[_steps.indexOf(_step) + 1]);
   }
 
-  void _back() =>
-      setState(() => _step = AdminSetupStep.values[_step.index - 1]);
+  void _back() => setState(() => _picked = _steps[_steps.indexOf(_step) - 1]);
 
   @override
   Widget build(BuildContext context) {
-    final last = _step == AdminSetupStep.values.last;
+    ref.watch(managedServerProvider);
+    final last = _step == _steps.last;
     return FirstRunFrame(
-      step: _step.index,
-      stepCount: AdminSetupStep.values.length,
+      step: _steps.indexOf(_step),
+      stepCount: _steps.length,
       title: _step.title,
       subtitle: _step.subtitle,
       cardWidth: kAdminSetupCardWidth,
@@ -72,7 +84,7 @@ class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
       busy: _busy,
       onContinue: _next,
       onSkip: () => unawaited(_finish()),
-      onBack: _step == AdminSetupStep.server ? null : _back,
+      onBack: _step == _steps.first ? null : _back,
       error: _error,
       body: AdminSetupStepBody(step: _step),
     );

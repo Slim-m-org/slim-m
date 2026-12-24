@@ -58,6 +58,7 @@ import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
 import '../features/channels/widgets/rail_slot.dart';
 import '../downloads/download_failures.dart';
+import '../widgets/read_only_banner_host.dart';
 import '../widgets/pane_reading_order.dart';
 import '../widgets/shell_focus_anchor.dart';
 import '../web_update/web_update_banner_host.dart';
@@ -125,17 +126,21 @@ class HomeShell extends ConsumerWidget {
               child: ShellFocusAnchor(
                 child: _LayoutBridge(
                   layout: layout,
-                  child: AppLockNoticeBannerHost(
-                    child: TrialBannerHost(
-                      child: NewDeviceBannerHost(
-                        child: VoiceNoticeBannerHost(
-                          child: AdminAlertBannerHost(
-                            child: RulesGateBannerHost(
-                              child: UpdateBannerHost(
-                                child: WebUpdateBannerHost(
-                                  child: DownloadFailureHost(
-                                    child: DatabaseResetNotice(
-                                      child: AppBackgroundHost(child: scaffold),
+                  child: ReadOnlyBannerHost(
+                    child: AppLockNoticeBannerHost(
+                      child: TrialBannerHost(
+                        child: NewDeviceBannerHost(
+                          child: VoiceNoticeBannerHost(
+                            child: AdminAlertBannerHost(
+                              child: RulesGateBannerHost(
+                                child: UpdateBannerHost(
+                                  child: WebUpdateBannerHost(
+                                    child: DownloadFailureHost(
+                                      child: DatabaseResetNotice(
+                                        child: AppBackgroundHost(
+                                          child: scaffold,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),

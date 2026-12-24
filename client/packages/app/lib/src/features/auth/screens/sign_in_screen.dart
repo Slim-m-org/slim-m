@@ -12,13 +12,17 @@ import 'package:slimm_api/api.dart';
 import '../../../default_server.dart';
 import '../../../providers/providers.dart';
 import '../providers/browser_reach.dart';
+import '../providers/own_server.dart';
+import '../../../providers/web_session.dart';
 import '../../../routing/routes.dart';
 import '../../../server_address_reduction.dart';
 import '../widgets/onboarding_shell.dart';
 import '../widgets/server_identity_confirmation.dart';
 import '../../../whats_new/providers/whats_new_controller.dart';
 import 'sign_in_actions.dart';
+import '../providers/claim_token.dart';
 import 'sign_in_address_section.dart';
+import 'sign_in_claim.dart';
 import 'sign_in_connect.dart';
 import 'sign_in_failures.dart';
 import 'sign_in_fields.dart';
@@ -61,12 +65,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   );
 
   /// Whether the address field is on screen. Collapsed for the compiled-in
-  /// official server, where an address is not a decision anyone joining it
-  /// needs to make; a different address is chosen through onboarding.
-  late final bool _addressExpanded = !isOfficialServer(
-    ref.read(serverUrlProvider),
-    ref.read(officialServerProvider),
-  );
+  /// official server and for the server this web page came from, where an
+  /// address is not a decision anyone joining has to make; a different one is
+  /// chosen through onboarding.
+  late final bool _addressExpanded =
+      !isOfficialServer(
+        ref.read(serverUrlProvider),
+        ref.read(officialServerProvider),
+      ) &&
+      !isPageServer(ref.read(serverUrlProvider), ref.read(webPageProvider));
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -107,6 +114,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       ask: _askServer,
       update: setState,
       onAnswered: (version) {
+        if (version?.readOnly ?? false) _creatingAccount = false;
         if (!_modeChosen && opensOnCreating(version, invited: _invited)) {
           _creatingAccount = true;
         }
@@ -309,10 +317,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   /// Without an invite there is no joining an invite-only Space, so a typo stays a typo.
   void _onUnknownName(String username) {
-    if (_probe.probed case Version(
-      inviteRequired: true,
-      claimed: != false,
-    ) when !_invited) {
+    final closed = switch (_probe.probed) {
+      Version(readOnly: true) => true,
+      Version(inviteRequired: true, claimed: != false) => !_invited,
+      _ => false,
+    };
+    if (closed) {
       setState(
         () => _show((
           SignInErrorField.username,
@@ -386,10 +396,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final firstContact = _firstContact;
+    final readOnly = _probe.probed?.readOnly ?? false;
+    final firstContact = _firstContact && !readOnly;
     final identityStatus =
         _probe.identityStatus ?? ServerIdentityStatus.unknown;
     final stage = _stage;
+    final locked = waitsForOwner(
+      _probe.probed,
+      probeTarget(_server.text),
+      ref.read(webPageProvider),
+      ref.read(claimTokenProvider),
+    );
     final serverError =
         _errorFor(SignInErrorField.server) ??
         (_creatingAccount && _probe.failureAsked ? _probe.failure : null);
@@ -404,10 +421,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SignInAddressSection(
-            title: signInTitle(
-              creating: _creatingAccount,
-              firstContact: firstContact,
-            ),
+            title: locked
+                ? 'Almost ready'
+                : signInTitle(
+                    creating: _creatingAccount,
+                    firstContact: firstContact,
+                  ),
             host: serverHostLabel(_server.text),
             version: _probe.probed,
             // A key saved moments ago by this connect matches nothing from before.
@@ -426,48 +445,55 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ? unawaited(_submit())
                 : setState(() => _error = null),
           ),
-          SignInFields(
-            invite: _invite,
-            server: probeTarget(_server.text),
-            probed: _probe.probed,
-            creatingAccount: _creatingAccount,
-            busy: _busy,
-            noAccountNamed: _noAccountNamed,
-            onInviteChanged: _onInviteEdited,
-            onInviteSubmit: _checkInvite,
-            showAccount: stage == JoinStage.account,
-            username: _username,
-            password: _password,
-            confirmPassword: _confirmPassword,
-            trial: _trial,
-            usernameInvalid: _error?.field == SignInErrorField.credentials,
-            errorFor: _errorFor,
-            onSubmit: _submit,
-            onEdited: _onCredentialsEdited,
-            onRecoverAccount: () => unawaited(_recoverAccount()),
-          ),
-          SignInActions(
-            label: switch (stage) {
-              JoinStage.account when _trial => 'Try it now',
-              JoinStage.account => signInAction(
-                creating: _creatingAccount,
-                firstContact: firstContact,
-              ),
-              _ => 'Continue',
-            },
-            busy: _busy,
-            onPressed: switch (stage) {
-              JoinStage.server => _checkServer,
-              JoinStage.invite => _checkInvite,
-              JoinStage.account => _submit,
-            },
-            creatingAccount: _creatingAccount,
-            onToggleCreating: _toggleCreating,
-            onUseDifferentSpace: () => context.go(Routes.onboarding),
-            onFullAccount: _trial
-                ? () => setState(() => _trialDeclined = true)
-                : null,
-          ),
+          if (locked)
+            ClaimLockedNotice(
+              onUseDifferentSpace: () => context.go(Routes.onboarding),
+            )
+          else ...[
+            SignInFields(
+              invite: _invite,
+              server: probeTarget(_server.text),
+              probed: _probe.probed,
+              creatingAccount: _creatingAccount,
+              busy: _busy,
+              noAccountNamed: _noAccountNamed,
+              onInviteChanged: _onInviteEdited,
+              onInviteSubmit: _checkInvite,
+              showAccount: stage == JoinStage.account,
+              username: _username,
+              password: _password,
+              confirmPassword: _confirmPassword,
+              trial: _trial,
+              usernameInvalid: _error?.field == SignInErrorField.credentials,
+              errorFor: _errorFor,
+              onSubmit: _submit,
+              onEdited: _onCredentialsEdited,
+              onRecoverAccount: () => unawaited(_recoverAccount()),
+            ),
+            SignInActions(
+              canCreate: !readOnly,
+              label: switch (stage) {
+                JoinStage.account when _trial => 'Try it now',
+                JoinStage.account => signInAction(
+                  creating: _creatingAccount,
+                  firstContact: firstContact,
+                ),
+                _ => 'Continue',
+              },
+              busy: _busy,
+              onPressed: switch (stage) {
+                JoinStage.server => _checkServer,
+                JoinStage.invite => _checkInvite,
+                JoinStage.account => _submit,
+              },
+              creatingAccount: _creatingAccount,
+              onToggleCreating: _toggleCreating,
+              onUseDifferentSpace: () => context.go(Routes.onboarding),
+              onFullAccount: _trial
+                  ? () => setState(() => _trialDeclined = true)
+                  : null,
+            ),
+          ],
         ],
       ),
     );
