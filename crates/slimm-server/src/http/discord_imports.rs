@@ -90,6 +90,11 @@ async fn show(
         removal: state.discord_imports.removal(&state).await?.map(Into::into),
         names_shown: state.discord_imports.names_shown(&state).await?,
         import: state.discord_imports.status(&state).await?.map(Into::into),
+        last_copy: state
+            .discord_imports
+            .last_copy(&state)
+            .await?
+            .map(Into::into),
     }))
 }
 

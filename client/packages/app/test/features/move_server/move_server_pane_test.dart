@@ -376,4 +376,42 @@ void main() {
     expect(find.text('Stopped before the end'), findsOneWidget);
     expect(find.byKey(_token), findsOneWidget);
   });
+
+  testWidgets('a copy cancelled before it began leaves the last report', (
+    tester,
+  ) async {
+    const line = 'The newest copy was cancelled before any messages came.';
+    final finished = importJson('done', {
+      'report': {
+        'channels': 3,
+        'messages': 4000,
+        'people': 12,
+        'seconds': 200,
+        'differences': [
+          {'kind': 'no_access', 'subject': 'staff', 'detail': '', 'count': 1},
+        ],
+      },
+    });
+    await pumpMoveServer(tester, (world) {
+      world
+        ..broughtSomething = false
+        ..import = importJson('cancelled', {'id': 'i2', 'guild_name': null})
+        ..lastCopy = finished;
+    });
+    expect(find.text('Harbour'), findsOneWidget);
+    expect(find.text('Copied'), findsOneWidget);
+    expect(find.text('What is different'), findsOneWidget);
+    expect(find.text(line), findsOneWidget);
+    expect(find.text('Stopped before the end'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpMoveServer(tester, (world) {
+      world
+        ..broughtSomething = false
+        ..import = importJson('cancelled', {'guild_name': null});
+    });
+    expect(find.text(line), findsOneWidget);
+    expect(find.text('What is copied'), findsOneWidget);
+    expect(find.textContaining('0 messages'), findsNothing);
+  });
 }

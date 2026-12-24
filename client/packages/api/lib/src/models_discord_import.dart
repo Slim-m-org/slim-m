@@ -26,6 +26,7 @@ class DiscordImportOverview {
   const DiscordImportOverview({
     required this.namesShown,
     this.import,
+    this.lastCopy,
     this.heldBack = const {},
     this.removal,
     this.gone = const [],
@@ -37,6 +38,10 @@ class DiscordImportOverview {
 
   /// The copy going on, or the last one; null when there never was one.
   final DiscordImport? import;
+
+  /// The last ended copy that brought something which is still here; null while
+  /// one goes on. Not [import] when that one ended before it began.
+  final DiscordImport? lastCopy;
 
   /// Per member the ids of roles they had on Discord that only an administrator gives.
   final Map<String, List<String>> heldBack;
@@ -53,11 +58,13 @@ class DiscordImportOverview {
 
   factory DiscordImportOverview.fromJson(Map<String, dynamic> json) {
     final import = json['import'] as Map<String, dynamic>?;
+    final lastCopy = json['last_copy'] as Map<String, dynamic>?;
     final removal = json['removal'] as Map<String, dynamic>?;
     final copied = json['copied'] as Map<String, dynamic>?;
     return DiscordImportOverview(
       namesShown: json['names_shown'] as bool,
       import: import == null ? null : DiscordImport.fromJson(import),
+      lastCopy: lastCopy == null ? null : DiscordImport.fromJson(lastCopy),
       heldBack: {
         for (final held in json['held_back'] as List<dynamic>? ?? const [])
           (held as Map<String, dynamic>)['user_id'] as String:

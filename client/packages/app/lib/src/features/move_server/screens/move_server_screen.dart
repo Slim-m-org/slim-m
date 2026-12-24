@@ -13,8 +13,10 @@ import '../../../providers/admin_providers.dart';
 import '../../../routing/routes.dart';
 import '../../settings/screens/settings_screen_scaffold.dart';
 import '../../settings/widgets/settings_empty.dart';
+import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
+import '../providers/move_server_words.dart';
 import '../widgets/move_server_begin.dart';
 import '../widgets/move_server_choose.dart';
 import '../widgets/move_server_claiming.dart';
@@ -139,14 +141,31 @@ class _States extends StatelessWidget {
   /// Nothing is being copied: what the last copy came to, and a new one.
   List<Widget> _beginning() {
     final import = overview.import;
+    final last = overview.lastCopy;
+    final removal = overview.removal;
+    final cameToNothing =
+        import != null &&
+        import.id != last?.id &&
+        import.state != api.DiscordImportState.done &&
+        !(removal != null && _isNews(removal, import));
+    final newer = cameToNothing ? import : null;
     return [
-      if (import == null)
-        const MoveServerContents()
-      else
-        MoveServerOutcome(import),
+      if (last != null)
+        MoveServerOutcome(last, newer: newer)
+      else ...[
+        if (newer != null)
+          SettingsSectionCard(
+            title: newer.guildName ?? 'The last copy',
+            children: [
+              MoveServerNothingCame(newer),
+              const SettingsInfoLine(botAfterwards),
+            ],
+          ),
+        const MoveServerContents(),
+      ],
       if (overview.copied?.hasPeople ?? false)
         MoveServerClaiming(namesShown: overview.namesShown),
-      if (overview.heldBack.isNotEmpty) MoveServerHeldBack(overview),
+      MoveServerHeldBack(overview),
       MoveServerBegin(lastBot: import?.botName),
     ];
   }

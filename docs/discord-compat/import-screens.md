@@ -68,6 +68,7 @@ The first `GET /discord-import/channels` may take up to ten seconds, because Dis
 The counting goes on after that, the largest channels first: while a channel has `counting`, ask again every few seconds.
 It stops when the copy starts.
 Without `counting`, a missing `messages` is a number Discord did not say.
+In a Space that has a name or picture of its own, or anything from Discord, `identity` in `options` starts off.
 When something was copied from this server before, `options` in `GET /discord-import` holds what to choose at first: the channels copied before, and neither the name and picture nor the rights of everyone.
 `is_new` marks channels that were not there then.
 Discord hands out about 100 messages a second for each channel and reads channels side by side, so the largest chosen channel decides how long it takes.
@@ -104,6 +105,10 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - Files arrive after their messages. A client that has the message open sees them after it loads the channel again.
 
 ## The report
+
+Show the one of `last_copy`, the last ended copy that brought something and whose server is still here; it is null while a copy goes on.
+`import` can be a newer one that was cancelled before it began; say that in one line.
+`people` counts those of this server only.
 
 `differences` is a list of kind, subject, detail and count. Group it by `kind`:
 
