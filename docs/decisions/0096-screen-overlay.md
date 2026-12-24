@@ -196,6 +196,7 @@ The marks viewers draw also show over the sharer's own preview of their share (t
 That preview is the one place a window share, a GNOME sharer or a phone sees the marks, since only a whole-screen share on a capable desktop gets the overlay window.
 It is gated the same way as the overlay: it paints nothing unless the sharer's own consent is live, and a mark from a blocked viewer, or from anyone outside the sharer's call, is dropped before it reaches either.
 The toast "Viewers can draw on your screen." now comes with consent, not with the overlay window.
+Since 2026-12-23 it says "Viewers can draw. Look in slim-m to see their marks." when no overlay window is up ([0117](0117-windows-window-share-overlay.md)).
 
 On a whole-screen share with the overlay up, viewers' marks therefore appear on the real screen and in the preview.
 That is intended: the preview is what the sharer is looking at when the app is in front.

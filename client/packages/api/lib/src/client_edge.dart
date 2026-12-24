@@ -21,11 +21,14 @@ Future<http.Response> _traceOnce(
         .then(http.Response.fromStream)
         .timeout(deadline);
   } on TimeoutException {
-    throw TransportException('the trace of ${uri.host} got no answer');
+    throw TransportException('the trace of ${uri.host} got no answer',
+        fate: RequestFate.readOnly);
   } on http.ClientException catch (e) {
-    throw ConnectionDroppedException('the trace of ${uri.host} failed: $e');
+    throw ConnectionDroppedException('the trace of ${uri.host} failed: $e',
+        fate: RequestFate.readOnly);
   } catch (e) {
-    throw TransportException('the trace of ${uri.host} failed: $e');
+    throw TransportException('the trace of ${uri.host} failed: $e',
+        fate: RequestFate.readOnly);
   }
 }
 

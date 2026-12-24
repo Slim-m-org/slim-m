@@ -13,21 +13,47 @@ sealed class ApiException implements Exception {
   String toString() => '$runtimeType: $message';
 }
 
-/// The request never reached the server, or the reply was unreadable.
-/// Retryable, and the caller cannot know whether the write landed, which is why
+/// What became of a request that got no usable answer.
+enum RequestFate {
+  /// It surely never left this device, so nothing changed.
+  neverSent,
+
+  /// It may have reached the server and been carried out.
+  maybeApplied,
+
+  /// It only read, so there is nothing to have changed.
+  readOnly,
+}
+
+/// The request never reached the server, or no usable reply came back.
+/// Retryable, and [fate] says what can be known about a write, which is why
 /// writes are keyed idempotently.
 class TransportException extends ApiException {
-  const TransportException(super.message);
+  const TransportException(super.message,
+      {this.fate = RequestFate.maybeApplied});
+
+  final RequestFate fate;
+
+  TransportException withFate(RequestFate fate) =>
+      TransportException(message, fate: fate);
 }
 
 /// The connection failed under a request, as a socket the OS closed while the app slept does.
 class ConnectionDroppedException extends TransportException {
-  const ConnectionDroppedException(super.message);
+  const ConnectionDroppedException(super.message, {super.fate});
+
+  @override
+  ConnectionDroppedException withFate(RequestFate fate) =>
+      ConnectionDroppedException(message, fate: fate);
 }
 
 /// The reply arrived but is not JSON, so whatever answered is not a slim-m server.
 class UnreadableReplyException extends TransportException {
-  const UnreadableReplyException(super.message);
+  const UnreadableReplyException(super.message, {super.fate});
+
+  @override
+  UnreadableReplyException withFate(RequestFate fate) =>
+      UnreadableReplyException(message, fate: fate);
 }
 
 /// The file being uploaded can no longer be read, so no retry can send it.
@@ -37,7 +63,12 @@ class UnreadableFileException extends ApiException {
 
 /// Something other than the server has answered at its address for a while, so nothing was sent.
 class ForeignAnswerException extends TransportException {
-  const ForeignAnswerException(super.message);
+  const ForeignAnswerException(super.message)
+      : super(fate: RequestFate.neverSent);
+
+  /// Nothing was sent, whatever the request would have done.
+  @override
+  ForeignAnswerException withFate(RequestFate fate) => this;
 }
 
 /// The address answered, but not as a slim-m server: no valid `/version`.

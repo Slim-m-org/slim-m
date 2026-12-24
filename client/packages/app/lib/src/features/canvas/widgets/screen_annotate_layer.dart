@@ -51,7 +51,7 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
     this.fallbackAspect,
     this.canvasTool,
     this.shareToolState = false,
-    this.toolbarBottom = AppSpacing.s8,
+    this.toolbar = true,
   });
 
   final String sharerId;
@@ -75,8 +75,8 @@ class ScreenAnnotateLayer extends ConsumerStatefulWidget {
   /// Keeps the picked tool for the whole call, so every share's layer starts with it; only the hovered or touched one draws.
   final bool shareToolState;
 
-  /// Where the toolbar sits above the tile's bottom edge, for a view that docks its own controls there.
-  final double toolbarBottom;
+  /// Off where a dock over the tile holds the tools in its own card.
+  final bool toolbar;
 
   @override
   ConsumerState<ScreenAnnotateLayer> createState() =>
@@ -326,6 +326,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
     }
     final content = _content();
     final showToolbar =
+        widget.toolbar &&
         consent != null &&
         widget.canvasTool == null &&
         widget.tileRect.width >= screenAnnotateMinTileWidth;
@@ -413,7 +414,7 @@ class _ScreenAnnotateLayerState extends ConsumerState<ScreenAnnotateLayer>
                   if (_pendingNote != null) _noteField(),
                   if (showToolbar)
                     Positioned(
-                      bottom: widget.toolbarBottom,
+                      bottom: AppSpacing.s8,
                       left: 0,
                       right: 0,
                       child: Center(

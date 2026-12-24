@@ -37,6 +37,7 @@ class MemberModerationGates {
     required this.canRename,
     required this.canOfferTimeoutChips,
     required this.canRemove,
+    required this.canKick,
     required this.canManageRoles,
     required this.canIssueReset,
     required this.canEject,
@@ -63,7 +64,12 @@ class MemberModerationGates {
   /// chips again over a member already serving one reads as the action
   /// having failed.
   final bool canOfferTimeoutChips;
+
+  /// Banning: out for good.
   final bool canRemove;
+
+  /// Removing somebody who may come back.
+  final bool canKick;
 
   /// The viewer holds MANAGE_ROLES; which roles they may change is [RoleLadder]'s answer.
   final bool canManageRoles;
@@ -78,6 +84,7 @@ class MemberModerationGates {
       canOfferTimeoutChips ||
       canRename ||
       canRemove ||
+      canKick ||
       canManageRoles ||
       canIssueReset;
 }
@@ -119,6 +126,7 @@ MemberModerationGates memberModerationGates(
       !isSelf && !outranked && mine.hasPermission(Perm.kickMembers);
   final canRemove =
       !isSelf && !outranked && mine.hasPermission(Perm.banMembers);
+  final canKick = !isSelf && !outranked && mine.hasPermission(Perm.kickMembers);
   final canManageRoles = mine.hasPermission(Perm.manageRoles);
   // A reset code or a cleared second factor takes the account over, so it follows the ladder.
   final canIssueReset =
@@ -138,6 +146,7 @@ MemberModerationGates memberModerationGates(
     canRename: canTimeOut,
     canOfferTimeoutChips: canOfferTimeoutChips,
     canRemove: canRemove,
+    canKick: canKick,
     canManageRoles: canManageRoles,
     canIssueReset: canIssueReset,
     canEject: canEject,

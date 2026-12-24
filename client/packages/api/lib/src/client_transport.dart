@@ -9,6 +9,7 @@ import 'bounded_reply.dart';
 import 'exceptions.dart';
 import 'logging/app_log.dart';
 import 'models.dart';
+import 'request_fate.dart';
 import 'client.dart';
 import 'web_session_flow.dart';
 
@@ -76,7 +77,7 @@ extension SlimmApiTransport on SlimmApi {
     }
     if (authenticated) {
       final refreshing = ensureAccessToken();
-      if (refreshing != null) await refreshing;
+      if (refreshing != null) await _rotatingBefore(method, refreshing);
     }
     final sentWith = session.tokens?.accessToken;
     final signIn = session.signIns;
@@ -108,7 +109,8 @@ extension SlimmApiTransport on SlimmApi {
         !isRetry &&
         !once &&
         session.tokens != null) {
-      await refreshUnlessRotated(sentWith, sentBy: sentBy);
+      await _rotatingBefore(
+          method, refreshUnlessRotated(sentWith, sentBy: sentBy));
       // The same person signing in again keeps the id but is not who sent this.
       if (session.signIns != signIn) {
         throw const UnauthorizedException('signed in again since');
@@ -134,7 +136,7 @@ extension SlimmApiTransport on SlimmApi {
     onStatus?.call(response.statusCode);
     if (_isSuccess(response, expectNoContent)) {
       if (response.statusCode == 204 || expectNoContent) return null;
-      return _decodeBody(response, method, path);
+      return decodeJsonReply(response, method, path);
     }
     throw errorFor(response);
   }
@@ -148,9 +150,31 @@ extension SlimmApiTransport on SlimmApi {
   ) async {
     try {
       return await attempt();
-    } on ConnectionDroppedException {
+    } on ConnectionDroppedException catch (first) {
       if (!_replayable.contains(method)) rethrow;
-      return attempt();
+      try {
+        return await attempt();
+      } on TransportException catch (second) {
+        // A retry that never connected says nothing about the attempt before it.
+        if (first.fate == RequestFate.maybeApplied &&
+            second.fate == RequestFate.neverSent) {
+          throw first;
+        }
+        rethrow;
+      }
+    }
+  }
+
+  /// Waits for a token rotation a [method] request depends on; if that fails,
+  /// the request itself was not sent, or was refused and so not carried out.
+  Future<void> _rotatingBefore(String method, Future<void> rotation) async {
+    try {
+      await rotation;
+    } on TransportException catch (e, stack) {
+      final fate = fateOf(method) == RequestFate.readOnly
+          ? RequestFate.readOnly
+          : RequestFate.neverSent;
+      Error.throwWithStackTrace(e.withFate(fate), stack);
     }
   }
 
@@ -193,18 +217,17 @@ extension SlimmApiTransport on SlimmApi {
         (status >= 200 && status < 300);
   }
 
-  Object? _decodeBody(http.Response response, String method, String path) =>
-      decodeJsonReply(response, '$method $path');
-
-  /// The JSON in a success reply to [what], or an [UnreadableReplyException] when it is not JSON.
+  /// The JSON in a success reply to [method] [path], or an [UnreadableReplyException] when it is not JSON.
   ///
   /// For the calls that read a response themselves instead of going through [send].
-  Object? decodeJsonReply(http.Response response, String what) {
+  Object? decodeJsonReply(http.Response response, String method, String path) {
     if (response.body.isEmpty) return null;
     try {
       return jsonDecode(response.body) as Object;
     } catch (e) {
-      throw UnreadableReplyException('could not decode the reply to $what: $e');
+      throw UnreadableReplyException(
+          'could not decode the reply to $method $path: $e',
+          fate: fateOf(method));
     }
   }
 
@@ -312,19 +335,22 @@ extension SlimmApiTransport on SlimmApi {
           .send(request)
           .then((streamed) => readBoundedReply(streamed, maxBytes))
           .timeout(deadline);
-    } on UnreadableReplyException {
+    } on UnreadableReplyException catch (e, stack) {
       if (abort != null && !abort.isCompleted) abort.complete();
-      rethrow;
+      Error.throwWithStackTrace(e.withFate(fateOf(request.method)), stack);
     } on TimeoutException {
       // Closes the connection too, so the server stops sending a transfer nobody reads.
       if (abort != null && !abort.isCompleted) abort.complete();
       throw TransportException(
         '$label got no answer within ${deadline.inSeconds} seconds',
+        fate: fateOf(request.method),
       );
     } on http.ClientException catch (e) {
-      throw ConnectionDroppedException('$label failed: $e');
+      throw ConnectionDroppedException('$label failed: $e',
+          fate: fateOf(request.method, e));
     } catch (e) {
-      throw TransportException('$label failed: $e');
+      throw TransportException('$label failed: $e',
+          fate: fateOf(request.method, e));
     }
   }
 

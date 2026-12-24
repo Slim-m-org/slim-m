@@ -249,9 +249,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               controller.volumes.hasScreenAudio(p.identity),
         );
     final annotated = widget.kind == FullscreenVideoKind.screenShare
-        ? participants
-              .where((p) => p.identity == widget.identity && !p.isLocal)
-              .firstOrNull
+        ? participants.where((p) => p.identity == widget.identity).firstOrNull
         : null;
     // A touch shows the controls for a few seconds, a pointer while it is over the video.
     final Widget stage = StreamControlsReveal(
@@ -279,8 +277,8 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
             FullscreenShareAnnotate(
               sharerId: annotated.identity,
               sharerName: annotated.name,
+              isLocal: annotated.isLocal,
               zoom: _zoom,
-              toolbarBottom: aboveDock + inset.bottom,
             ),
           // Keyed: the pill comes and goes beside the dock, which must not be rebuilt for it.
           Positioned(
@@ -327,6 +325,9 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               top: false,
               child: FullscreenVideoDock(
                 identity: widget.identity,
+                annotateName: live && annotated?.isLocal == false
+                    ? annotated?.name
+                    : null,
                 awake: shown,
                 onHold: hold,
                 onHeight: _onDockHeight,

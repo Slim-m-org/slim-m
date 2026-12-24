@@ -376,6 +376,14 @@ void main() {
       expect((calls.single.arguments as Map)['window'], 263428);
     });
 
+    test('show carries the shared application when there is one', () async {
+      answer((_) => true);
+      await const ChannelScreenOverlay().show([0], application: 4120);
+      final sent = calls.single.arguments as Map;
+      expect(sent['application'], 4120);
+      expect(sent.containsKey('window'), isFalse);
+    });
+
     test('draw sends every shape as its json', () async {
       answer((_) => null);
       await const ChannelScreenOverlay().draw(const [

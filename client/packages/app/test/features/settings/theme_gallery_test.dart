@@ -231,7 +231,7 @@ void main() {
     expect(rig.container.read(myThemesProvider), isEmpty);
   });
 
-  testWidgets('a removal that never reached the server says so in words', (
+  testWidgets('a removal that got no answer does not claim nothing changed', (
     tester,
   ) async {
     final rig = GalleryRig(permissions: Perm.manageServer, deletesDrop: true);
@@ -243,8 +243,8 @@ void main() {
 
     expect(
       find.text(
-        'Could not remove the theme: the server could not be reached. '
-        'Nothing was changed.',
+        'No answer from the server. It may still have worked, so check before '
+        'you try to remove the theme again.',
       ),
       findsOneWidget,
     );

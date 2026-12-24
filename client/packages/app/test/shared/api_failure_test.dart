@@ -29,12 +29,38 @@ void main() {
       'join the call',
       const api.TransportException(
         'POST /voice/token failed: SocketException: refused',
+        fate: api.RequestFate.neverSent,
       ),
     );
     expect(message, isNot(contains('SocketException')));
     expect(message, isNot(contains('POST /voice/token')));
     expect(message, contains('the server could not be reached'));
     expect(message, contains('Nothing was changed'));
+  });
+
+  test('no answer to a write does not claim that nothing changed', () {
+    final message = describeApiFailure(
+      'delete the channel',
+      const api.TransportException('DELETE /channels/x got no answer'),
+    );
+
+    expect(
+      message,
+      'No answer from the server. It may still have worked, so check before '
+      'you try to delete the channel again.',
+    );
+  });
+
+  test('a failed read says nothing about changes', () {
+    final message = describeApiFailure(
+      'load the members',
+      const api.TransportException('x', fate: api.RequestFate.readOnly),
+    );
+
+    expect(
+      message,
+      'Could not load the members: the server could not be reached.',
+    );
   });
 
   test('a bad request keeps the server\'s own reason, sentence-cased', () {

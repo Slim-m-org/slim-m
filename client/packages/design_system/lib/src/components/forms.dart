@@ -12,4 +12,5 @@ export 'forms/code_point_limit.dart';
 export 'forms/input.dart';
 export 'forms/segmented_control.dart';
 export 'forms/slider.dart';
+export 'forms/slider_detent.dart';
 export 'forms/toggle.dart';

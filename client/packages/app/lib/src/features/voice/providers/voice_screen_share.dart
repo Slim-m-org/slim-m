@@ -56,6 +56,10 @@ class VoiceScreenShare {
   int get asks => _asks;
   int _asks = 0;
 
+  /// Counts the shares someone chose to start; a [setScreenShare] that only restarts the running one is the same share.
+  int get shares => _shares;
+  int _shares = 0;
+
   /// Speak was taken away; nothing under way starts a share, even if it is given back.
   void noteSpeakLost() => _asks++;
 
@@ -66,8 +70,10 @@ class VoiceScreenShare {
     bool includeAudio = false,
     int? maxHeight,
     ScreenShareSource? source,
+    bool restart = false,
   }) async {
     final ask = ++_asks;
+    if (enabled && !restart) _shares++;
     cancelBroadcastDeadline();
     if (enabled && sourceId != null) lastShareSourceId = sourceId;
     lastShareSource = enabled ? source : null;

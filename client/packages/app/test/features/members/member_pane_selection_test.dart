@@ -135,7 +135,7 @@ void main() {
 
       expect(container.read(memberSelectionProvider).active, isTrue);
       expect(container.read(memberSelectionProvider).count, 0);
-      expect(find.text('Tap members to remove'), findsOneWidget);
+      expect(find.text('Tap members to ban'), findsOneWidget);
     },
   );
 
@@ -157,7 +157,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel(_selectLabel));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tap members to time out or remove'), findsOneWidget);
+      expect(find.text('Tap members to time out or ban'), findsOneWidget);
     },
   );
 
@@ -198,7 +198,7 @@ void main() {
 
     expect(container.read(memberSelectionProvider).contains('1'), isTrue);
     // The profile sheet would have put the member's own name in a heading.
-    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
+    expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
   });
 
   testWidgets('the affordance goes away while the mode is already running', (

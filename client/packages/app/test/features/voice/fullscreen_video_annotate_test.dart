@@ -10,6 +10,7 @@ import 'package:slimm_app/src/features/screen_overlay/providers/screen_annotatio
 import 'package:slimm_app/src/features/screen_overlay/providers/screen_annotation_sender.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
+import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_controls.dart';
 import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_overlay.dart';
 import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
@@ -200,16 +201,59 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('at phone width the tools sit inside the screen above the dock', (
+  for (final (name, size) in [
+    ('desktop', const Size(1280, 800)),
+    ('phone', const Size(390, 844)),
+  ]) {
+    testWidgets('the tools are the top of the dock, folded or not ($name)', (
+      tester,
+    ) async {
+      await _open(tester, size: size);
+      final card = find.byKey(FullscreenVideoDock.dockKey);
+      final pen = find.bySemanticsLabel(_pen);
+
+      // Folded: only the tools, in the card, at the foot of the screen.
+      expect(find.bySemanticsLabel('Leave call'), findsNothing);
+      final folded = tester.getRect(card);
+      expect(folded.expandToInclude(tester.getRect(pen)), folded);
+      expect(folded.bottom, size.height - AppSpacing.s12);
+      expect(
+        tester.getRect(find.bySemanticsLabel('Show controls')).bottom,
+        lessThanOrEqualTo(folded.top + 1),
+      );
+
+      await tester.tap(find.bySemanticsLabel('Show controls'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final open = tester.getRect(card);
+      final leave = tester.getRect(find.bySemanticsLabel('Leave call'));
+      expect(open.bottom, folded.bottom, reason: 'the bar does not move down');
+      expect(open.center.dx, folded.center.dx, reason: 'nor sideways');
+      expect(tester.getRect(pen).bottom, lessThanOrEqualTo(leave.top));
+      expect(open.expandToInclude(tester.getRect(pen)), open);
+      expect(open.left, greaterThanOrEqualTo(0));
+      expect(open.right, lessThanOrEqualTo(size.width));
+      expect(
+        tester.getRect(find.bySemanticsLabel('Hide controls')).bottom,
+        lessThanOrEqualTo(open.top + 1),
+        reason: 'the tab is above the shape, never inside it',
+      );
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
+
+  testWidgets('using a tool does not unfold the bar under the finger', (
     tester,
   ) async {
     await _open(tester, size: const Size(390, 844));
-    final pen = tester.getRect(find.bySemanticsLabel(_pen));
-    expect(pen.left, greaterThanOrEqualTo(0));
-    expect(pen.right, lessThanOrEqualTo(390));
-    expect(pen.bottom, lessThanOrEqualTo(844 - 96));
-    final close = tester.getRect(find.bySemanticsLabel('Exit full screen'));
-    expect(pen.overlaps(close), isFalse);
+    final before = tester.getRect(find.bySemanticsLabel(_pen));
+    await tester.tap(find.bySemanticsLabel(_pen));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.getRect(find.bySemanticsLabel(_penOn)), before);
+    expect(find.bySemanticsLabel('Leave call'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
   });
 
   testWidgets('the pen picked on the stage is still down in full screen', (

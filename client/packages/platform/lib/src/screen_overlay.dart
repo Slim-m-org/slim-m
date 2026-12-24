@@ -423,9 +423,10 @@ abstract class ScreenOverlay {
   Future<OverlaySupport> support();
 
   /// Covers each of [monitors] (indexes into [OverlaySupport.monitors]), or,
-  /// on Windows, follows the shared window [window] (its handle) instead;
-  /// false when the window could not be made.
-  Future<bool> show(List<int> monitors, {int? window});
+  /// on Windows, follows the shared window [window] (its handle) or every
+  /// window of the shared [application] (its process id) instead; false when
+  /// the window could not be made.
+  Future<bool> show(List<int> monitors, {int? window, int? application});
 
   Future<void> draw(List<OverlayShape> shapes);
 

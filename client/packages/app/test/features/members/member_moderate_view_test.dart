@@ -81,6 +81,8 @@ MemberModerateView _view(
   bool canRename = false,
   bool canIssueReset = false,
   bool canRemove = false,
+  bool canKick = false,
+  VoidCallback? onKick,
   VoidCallback? onBack,
   VoidCallback? onRemove,
   void Function(Duration)? onTimeOut,
@@ -93,6 +95,8 @@ MemberModerateView _view(
   canRename: canRename,
   canIssueReset: canIssueReset,
   canRemove: canRemove,
+  canKick: canKick,
+  onKick: onKick ?? () {},
   onBack: onBack ?? () {},
   onTimeOut: onTimeOut ?? (_) {},
   onRemove: onRemove ?? () {},
@@ -251,11 +255,11 @@ void main() {
     await tester.pump();
 
     final button = tester.widget<AppButton>(
-      find.widgetWithText(AppButton, 'Remove from Space...'),
+      find.widgetWithText(AppButton, 'Ban from Space...'),
     );
     expect(button.variant, AppButtonVariant.danger);
 
-    await tester.tap(find.text('Remove from Space...'));
+    await tester.tap(find.text('Ban from Space...'));
     expect(removed, isTrue);
   });
 
@@ -266,7 +270,35 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Remove from Space...'), findsNothing);
+    expect(find.text('Ban from Space...'), findsNothing);
+  });
+
+  testWidgets('each right offers only its own way out', (tester) async {
+    var kicked = false;
+    Future<void> pump({required bool kick}) async {
+      await tester.pumpWidget(
+        _harness(
+          child: Builder(
+            builder: (context) => _view(
+              context,
+              canKick: kick,
+              canRemove: !kick,
+              onKick: () => kicked = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pump(kick: true);
+    expect(find.text('Ban from Space...'), findsNothing);
+    await tester.tap(find.text('Remove, may come back...'));
+    expect(kicked, isTrue);
+
+    await pump(kick: false);
+    expect(find.text('Remove, may come back...'), findsNothing);
+    expect(find.text('Ban from Space...'), findsOneWidget);
   });
 
   testWidgets('the back chevron calls onBack', (tester) async {

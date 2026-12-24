@@ -4,6 +4,7 @@
 /// release.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/widgets/participant_audio_controls.dart';
@@ -71,8 +72,9 @@ void main() {
       ) async {
         final session = await pumpSlider(tester);
 
-        tester.widget<AppSlider>(find.byType(AppSlider)).onChangeEnd!(98.2);
-        await tester.pump(const Duration(milliseconds: 200));
+        final slider = tester.getRect(find.bySubtype<AppSlider>());
+        await tester.tapAt(slider.center + const Offset(6, 0));
+        await tester.pump(kDoubleTapTimeout);
 
         expect(find.text('100%'), findsOneWidget);
         expect(session.volumePushes.last, ('user-1', screen, 1.0));

@@ -109,6 +109,7 @@ class LiveQualityRestart {
         sourceId: sourceId,
         includeAudio: settings.screenShareIncludeAudio,
         maxHeight: maxHeight,
+        restart: true,
       );
     } finally {
       _restartingShare = false;

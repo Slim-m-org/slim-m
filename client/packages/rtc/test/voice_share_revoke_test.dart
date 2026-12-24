@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
@@ -50,6 +51,12 @@ class _Share extends Fake
 
   @override
   bool get muted => !_me.sharing;
+
+  @override
+  lk.LocalVideoTrack? get track {
+    _me.trackReads++;
+    return null;
+  }
 }
 
 /// A participant whose share goes on and off as asked, holding a start on [gate].
@@ -57,6 +64,7 @@ class _Me extends Fake implements lk.LocalParticipant {
   bool sharing = false;
   bool starts = true;
   Completer<void>? gate;
+  int trackReads = 0;
   final asks = <bool>[];
 
   @override
@@ -99,27 +107,31 @@ void main() {
   late VoiceScreenShare share;
   late bool mayPublish;
   late List<Object> errors;
+  late bool gone;
+
+  VoiceScreenShare build({bool windows = false}) => VoiceScreenShare(
+        VoiceScreenShareHost(
+          room: () => gone ? null : room,
+          noteError: errors.add,
+          refresh: () {},
+          reported: <T>(action, fallback, run) => run(),
+          mayPublish: () => mayPublish,
+        ),
+        broadcast: bridge,
+        desktopSources: _Sources(),
+        isolation: ShareAudioIsolation(graph: FakeShareAudioGraph()),
+        codec: VideoCodecSelector(),
+        isWindows: () => windows,
+      );
 
   setUp(() {
     bridge = _Bridge();
     room = _Room();
     mayPublish = true;
     errors = [];
-    share = VoiceScreenShare(
-      VoiceScreenShareHost(
-        room: () => room,
-        noteError: errors.add,
-        refresh: () {},
-        reported: <T>(action, fallback, run) => run(),
-        mayPublish: () => mayPublish,
-      ),
-      broadcast: bridge,
-      desktopSources: _Sources(),
-      isolation: ShareAudioIsolation(graph: FakeShareAudioGraph()),
-      codec: VideoCodecSelector(),
-      isWindows: () => false,
-    );
-    addTearDown(share.dispose);
+    gone = false;
+    share = build();
+    addTearDown(() => share.dispose());
   });
 
   test('a running share is stopped', () async {
@@ -170,6 +182,146 @@ void main() {
     await share.onPublished();
 
     expect(room.me.sharing, isFalse);
+  });
+
+  test('a published share has its size followed until it ends', () {
+    fakeAsync((async) {
+      share.setEnabled(true, _request);
+      async.flushMicrotasks();
+      share.onPublished();
+      final before = room.me.trackReads;
+      async.elapse(const Duration(seconds: 6));
+      expect(room.me.trackReads, greaterThan(before));
+
+      share.setEnabled(false, _request);
+      async.flushMicrotasks();
+      final after = room.me.trackReads;
+      async.elapse(const Duration(seconds: 6));
+      expect(room.me.trackReads, after);
+    });
+  });
+
+  /// Runs [end] on a published share and says which of its timers are left.
+  List<String> timersAfter(Future<void> Function() end) {
+    final left = <String>[];
+    fakeAsync((async) {
+      watching(String file) => async.pendingTimers
+          .where((t) => '${t.creationStackTrace}'.contains(file));
+      share.setEnabled(true, _request);
+      async.flushMicrotasks();
+      share.onPublished();
+      async.flushMicrotasks();
+      expect(watching('screen_share_size_watch.dart'), hasLength(1));
+      expect(watching('screen_share_recovery.dart'), hasLength(1));
+      localShareCapturedSize.value = (width: 4, height: 3);
+      end();
+      async.flushMicrotasks();
+      for (final file in ['size_watch', 'recovery']) {
+        if (watching('screen_share_$file.dart').isNotEmpty) left.add(file);
+      }
+      share.dispose();
+    });
+    return left;
+  }
+
+  group('nothing follows a share that ended because', () {
+    setUp(() {
+      share.dispose();
+      share = build(windows: true);
+    });
+
+    final ways = <String, Future<void> Function()>{
+      'it was stopped': () => share.setEnabled(false, _request),
+      'its track went away': () => share.ended(),
+      'Speak was taken': () => share.revoke(),
+      'Speak was taken after the SFU dropped it': () {
+        room.me.sharing = false;
+        share.sourceWatch.running(null);
+        return share.revoke();
+      },
+      'its source is gone': () => share.sourceWatch.end(),
+      'it sent nothing': () => share.endSilentShare(_request),
+      'the call ended': () async => share.stopWatching(),
+      'the session was disposed': () async => share.dispose(),
+      'it was stopped with the room already gone': () {
+        gone = true;
+        return share.setEnabled(false, _request);
+      },
+    };
+    for (final way in ways.entries) {
+      test(way.key, () {
+        expect(timersAfter(way.value), isEmpty);
+        expect(localShareCapturedSize.value, isNull);
+      });
+    }
+  });
+
+  /// Holds a start open with its share already published, then ends the hold after [meanwhile].
+  bool followedAfterStart(void Function() meanwhile) {
+    late bool followed;
+    fakeAsync((async) {
+      room.me.gate = Completer<void>();
+      share.setEnabled(true, _request);
+      async.flushMicrotasks();
+      room.me.sharing = true;
+      share.onPublished();
+      localShareCapturedSize.value = (width: 4, height: 3);
+      meanwhile();
+      async.flushMicrotasks();
+      room.me.gate!.complete();
+      async.flushMicrotasks();
+      followed = async.pendingTimers.any((t) =>
+          '${t.creationStackTrace}'.contains('screen_share_size_watch.dart'));
+      share.dispose();
+    });
+    return followed;
+  }
+
+  test('a track taken before its start returned is not followed', () {
+    expect(
+      followedAfterStart(() {
+        room.me.sharing = room.me.starts = false;
+        share.ended();
+      }),
+      isFalse,
+    );
+  });
+
+  test("the last share's late unpublish does not end the one starting", () {
+    expect(
+      followedAfterStart(() {
+        share.ended();
+        expect(localShareCapturedSize.value, (width: 4, height: 3));
+      }),
+      isTrue,
+    );
+  });
+
+  test('a share lost after a silent window restarted is still ended', () async {
+    share.dispose();
+    share = build(windows: true);
+    await share.setEnabled(true, _request);
+    await share.watch.restart();
+    localShareCapturedSize.value = (width: 4, height: 3);
+
+    await share.ended();
+
+    expect(localShareCapturedSize.value, isNull);
+  });
+
+  test("a silent window's own restart is not taken for its end", () async {
+    share.dispose();
+    share = build(windows: true);
+    await share.setEnabled(true, _request);
+    room.me.gate = Completer<void>();
+    final restarting = share.watch.restart();
+    await pumpEventQueue();
+    await share.ended();
+    room.me.gate!.complete();
+    await restarting;
+
+    expect(room.me.asks, [true, false, true]);
+    expect(room.me.sharing, isTrue);
   });
 
   test('a share the SFU already dropped still ends the recording', () async {
