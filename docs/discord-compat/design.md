@@ -123,7 +123,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - An empty answer (204) has the type `text/html; charset=utf-8`, as there.
 - **The answer after its event.** On Discord the event of what a bot does is nearly always there before the answer, and programs that keep their lists from events count on it.
   A call that makes or deletes a channel, thread, message or role therefore ends with `Caller::after_its_event`: every session of that bot writes what was published so far to its connection and says so.
-  The wait ends after 100 ms at the latest, and a bot without a connection has none. By then everything is stored, so no lock and no database connection is held. Calls with the token of a webhook or an interaction, and those of people, never wait.
+  The wait ends after 100 ms at the latest, and a bot without a connection has none. Nor has a call that finds a session with many orders waiting. By then everything is stored, so no lock and no database connection is held. Calls with the token of a webhook or an interaction, and those of people, never wait.
   A deleted channel is taken out of the list the sessions share instead of having every channel read again (`gateway/shared.rs`).
 - The server sends no WebSocket pings, as Discord sends none: a library with a reader of its own may not know what one is.
   A connection from which no frame came for the liveness deadline (90 seconds) is closed with 4009, and a bot's heartbeats, asked for every 41 seconds, keep it and the proxies in between awake.

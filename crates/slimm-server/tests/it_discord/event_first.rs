@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! A bot that makes or deletes something has the event on its connection when it has the answer.
+//! A bot that makes or deletes something has the event on its connection before it has the answer.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use axum::body::Body;
+use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::permissions::Permissions;
 
 use super::socket::{EVERYTHING, Live};
 use super::world::{PLAIN, World};
 
-/// Long enough to read what has arrived, and too short for a change of forty channels.
-const ARRIVED: Duration = Duration::from_millis(2);
+/// An answer that took this long may have stopped waiting for its event.
+const MOST: Duration = Duration::from_millis(100);
+const ROUNDS: usize = 3;
 
 #[tokio::test]
 async fn the_event_is_there_before_the_answer() {
@@ -24,35 +27,71 @@ async fn the_event_is_there_before_the_answer() {
     let mut live = Live::start(&world, EVERYTHING).await;
     let guild = format!("/guilds/{}", world.guild);
     let general = format!("/channels/{}", world.general);
-    let places = format!("{guild}/channels");
-    let roles = format!("{guild}/roles");
-    let messages = format!("{general}/messages");
-    let threads = format!("{general}/threads");
-    let named = json!({"name": "new"});
-    let public = json!({"name": "new", "type": 11});
-    for (path, body, [made, gone]) in [
-        (&places, &named, ["CHANNEL_CREATE", "CHANNEL_DELETE"]),
-        (&threads, &public, ["THREAD_CREATE", "THREAD_DELETE"]),
-        (&roles, &named, ["GUILD_ROLE_CREATE", "GUILD_ROLE_DELETE"]),
+    let mut late = Vec::new();
+    for (path, body, what) in [
         (
-            &messages,
-            &json!({"content": "hi"}),
-            ["MESSAGE_CREATE", "MESSAGE_DELETE"],
+            format!("{guild}/channels"),
+            json!({"name": "new"}),
+            "CHANNEL",
+        ),
+        (
+            format!("{general}/threads"),
+            json!({"name": "new", "type": 11}),
+            "THREAD",
+        ),
+        (
+            format!("{guild}/roles"),
+            json!({"name": "new"}),
+            "GUILD_ROLE",
+        ),
+        (
+            format!("{general}/messages"),
+            json!({"content": "hi"}),
+            "MESSAGE",
         ),
     ] {
-        let one = world.ok("POST", path, body.clone()).await;
-        arrived(&mut live, made).await;
-        let id = one["id"].as_str().unwrap();
-        let address = match made {
-            "CHANNEL_CREATE" | "THREAD_CREATE" => format!("/channels/{id}"),
-            _ => format!("{path}/{id}"),
-        };
-        world.ok("DELETE", &address, Value::Null).await;
-        arrived(&mut live, gone).await;
+        for _ in 0..ROUNDS {
+            let made = format!("{what}_CREATE");
+            let one = first(&world, &mut live, ("POST", &path, &body), &made, &mut late).await;
+            let id = one["id"].as_str().unwrap();
+            let address = match what {
+                "CHANNEL" | "THREAD" => format!("/channels/{id}"),
+                _ => format!("{path}/{id}"),
+            };
+            let gone = format!("{what}_DELETE");
+            let ask = ("DELETE", address.as_str(), &Value::Null);
+            first(&world, &mut live, ask, &gone, &mut late).await;
+        }
     }
+    assert!(late.is_empty(), "came after the answer: {late:?}");
 }
 
-async fn arrived(live: &mut Live, name: &str) {
-    let next = tokio::time::timeout(ARRIVED, live.next(name)).await;
-    assert!(next.is_ok(), "{name} came after the answer");
+/// Makes one call and has the server answer a heartbeat after it: what is written before that
+/// was there with the answer. Notes the event in `late` if it was not.
+async fn first(
+    world: &World,
+    live: &mut Live,
+    (method, path, body): (&str, &str, &Value),
+    event: &str,
+    late: &mut Vec<String>,
+) -> Value {
+    let request = Request::builder()
+        .method(method)
+        .uri(format!("/api/v10{path}"))
+        .header("authorization", format!("Bot {}", world.bot))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let asked = Instant::now();
+    let reply = world.raw(request).await;
+    let took = asked.elapsed();
+    assert!(reply.status.is_success(), "{path} {}", reply.body);
+    let here = live.already_here().await;
+    if !here.iter().any(|name| name == event) {
+        if took < MOST {
+            late.push(event.to_owned());
+        }
+        live.next(event).await;
+    }
+    reply.body
 }

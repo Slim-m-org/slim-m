@@ -161,6 +161,11 @@ impl Live {
     /// The names of the events that came before the server answered a heartbeat.
     pub async fn until_quiet(&mut self) -> Vec<String> {
         tokio::time::sleep(Duration::from_millis(200)).await;
+        self.already_here().await
+    }
+
+    /// The names of the events the server had written when it answered a heartbeat sent now.
+    pub async fn already_here(&mut self) -> Vec<String> {
         let last = self.seen;
         self.send(json!({"op": 1, "d": last})).await;
         let mut names = Vec::new();
