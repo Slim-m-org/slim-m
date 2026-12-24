@@ -23,6 +23,7 @@ class VoiceState {
     this.cameraPending = false,
     this.screenSharing = false,
     this.sharePause = SharePauseState.none,
+    this.nothingWasShared = false,
     this.awaitingBroadcast = false,
     this.shareAudio = ShareAudio.none,
     this.canPublish = true,
@@ -97,6 +98,9 @@ class VoiceState {
   /// Whether the shared screen has no picture, so viewers see a still one or none.
   final SharePauseState sharePause;
 
+  /// A share just ended without ever showing a picture; the call says so for a moment.
+  final bool nothingWasShared;
+
   /// iOS only: sharing has been asked for and the system is waiting on the
   /// user to start a broadcast. Nobody can see a screen yet, so this is
   /// deliberately not [screenSharing]; showing it as sharing is the exact
@@ -164,6 +168,7 @@ class VoiceState {
     bool? cameraPending,
     bool? screenSharing,
     SharePauseState? sharePause,
+    bool? nothingWasShared,
     bool? awaitingBroadcast,
     ShareAudio? shareAudio,
     bool? canPublish,
@@ -192,6 +197,7 @@ class VoiceState {
     cameraPending: cameraPending ?? this.cameraPending,
     screenSharing: screenSharing ?? this.screenSharing,
     sharePause: sharePause ?? this.sharePause,
+    nothingWasShared: nothingWasShared ?? this.nothingWasShared,
     awaitingBroadcast: awaitingBroadcast ?? this.awaitingBroadcast,
     shareAudio: shareAudio ?? this.shareAudio,
     canPublish: canPublish ?? this.canPublish,

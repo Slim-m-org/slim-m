@@ -78,6 +78,7 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
       if (voice.awaitingBroadcast)
         (id: 'broadcast', child: const LocalScreenSharePendingBanner()),
       ?sharePausedNotice(ref, voice, _close),
+      ?nothingWasSharedNotice(ref, voice),
       ?micSwitchedNotice(ref),
       if (channelId != null && !widget.isDm)
         ?callAudioEndedNotice(ref, channelId),

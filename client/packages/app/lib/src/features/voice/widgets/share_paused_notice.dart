@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/status_banner.dart';
 import '../../../widgets/status_pill.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -82,6 +83,21 @@ CallNotice? sharePausedNotice(
         ),
       ),
       onDismiss: close(stall.id),
+    ),
+  );
+}
+
+/// Said once, calmly, after a share that never showed anything; it closes itself.
+CallNotice? nothingWasSharedNotice(WidgetRef ref, VoiceFlags voice) {
+  if (!voice.nothingWasShared) return null;
+  return (
+    id: 'share-came-to-nothing',
+    child: StatusBanner(
+      message: 'Nothing was shared.',
+      onDismiss: ref
+          .read(voiceControllerProvider.notifier)
+          .share
+          .dismissNothingShared,
     ),
   );
 }

@@ -42,7 +42,10 @@ Future<void> _capture(
   required String name,
   required Finder shows,
   SharePauseState pause = SharePauseState.paused,
+  double textScale = 1,
 }) async {
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -117,6 +120,20 @@ void main() {
         name: 'share-nothing-notice-$label',
         shows: find.text(nothingSharedMessage),
         pause: SharePauseState.nothingChosen,
+      );
+    });
+
+    testWidgets('nothing shared on the call panel at $label, twice the text', (
+      tester,
+    ) async {
+      await _capture(
+        tester,
+        route: '/channels/c-general',
+        size: size,
+        name: 'share-nothing-panel-large-text-$label',
+        shows: find.textContaining(nothingSharedLabel),
+        pause: SharePauseState.nothingChosen,
+        textScale: 2,
       );
     });
 

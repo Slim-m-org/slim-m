@@ -41,6 +41,7 @@ class VoiceFlags {
     this.cameraPending = false,
     this.screenSharing = false,
     this.sharePause = SharePauseState.none,
+    this.nothingWasShared = false,
     this.awaitingBroadcast = false,
     this.shareAudio = ShareAudio.none,
     this.canPublish = true,
@@ -65,6 +66,7 @@ class VoiceFlags {
     cameraPending: state.cameraPending,
     screenSharing: state.screenSharing,
     sharePause: state.sharePause,
+    nothingWasShared: state.nothingWasShared,
     awaitingBroadcast: state.awaitingBroadcast,
     shareAudio: state.shareAudio,
     canPublish: state.canPublish,
@@ -109,6 +111,9 @@ class VoiceFlags {
   /// See [VoiceState.sharePause].
   final SharePauseState sharePause;
 
+  /// See [VoiceState.nothingWasShared].
+  final bool nothingWasShared;
+
   /// A running share that has no picture for now.
   bool get showsSharePaused =>
       screenSharing && sharePause == SharePauseState.paused;
@@ -147,6 +152,7 @@ class VoiceFlags {
       other.cameraPending == cameraPending &&
       other.screenSharing == screenSharing &&
       other.sharePause == sharePause &&
+      other.nothingWasShared == nothingWasShared &&
       other.awaitingBroadcast == awaitingBroadcast &&
       other.shareAudio == shareAudio &&
       other.canPublish == canPublish &&
@@ -170,7 +176,7 @@ class VoiceFlags {
     cameraEnabled,
     cameraPending,
     screenSharing,
-    sharePause,
+    (sharePause, nothingWasShared),
     awaitingBroadcast,
     shareAudio,
     canPublish,

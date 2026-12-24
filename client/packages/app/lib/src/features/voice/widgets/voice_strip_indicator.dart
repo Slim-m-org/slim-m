@@ -321,7 +321,8 @@ class _Summary extends StatelessWidget {
                           hasTimer: voice.connectedAt != null && stall == null,
                           reconnecting: voice.rejoining || voice.reconnecting,
                         ),
-                        overflow: TextOverflow.ellipsis,
+                        // A stalled share's words wrap: a cut one says nothing.
+                        overflow: stall == null ? TextOverflow.ellipsis : null,
                         style: AppText.micro.copyWith(
                           color: stall != null
                               ? tokens.warnText

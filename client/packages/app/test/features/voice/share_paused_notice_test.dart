@@ -203,6 +203,47 @@ void main() {
     await _leave(tester);
   });
 
+  testWidgets('a share that came to nothing is said calmly, then goes', (
+    tester,
+  ) async {
+    final session = await _sharing(tester);
+
+    session.sourceLost.add(false);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Nothing was shared.'), findsOneWidget);
+
+    await tester.pump(BannerSeverity.info.autoDismiss!);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Nothing was shared.'), findsNothing);
+    expect(
+      _harness.container.read(voiceControllerProvider).nothingWasShared,
+      isFalse,
+    );
+    await _leave(tester);
+  });
+
+  testWidgets('a phone at twice the text size reads all of nothing shared', (
+    tester,
+  ) async {
+    final session = await _sharing(
+      tester,
+      size: const Size(390, 844),
+      textScale: 2,
+    );
+    await _say(tester, session, SharePauseState.nothingChosen);
+
+    final strip = find.descendant(
+      of: find.byKey(voiceStripKey),
+      matching: find.text(nothingSharedLabel),
+    );
+    final words = tester.renderObject<RenderParagraph>(strip);
+    expect(words.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
+    await _leave(tester);
+  });
+
   testWidgets('a share that never had a picture is said so', (tester) async {
     final session = await _sharing(tester);
 

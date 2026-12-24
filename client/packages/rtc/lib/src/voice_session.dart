@@ -396,7 +396,7 @@ class VoiceSession {
         ShareRequest(quality, sourceId, includeAudio, maxHeight),
       );
 
-  /// The source id of a share that stopped because its window or screen went away.
+  /// A share ended because its source failed; false when it never showed a picture.
   Stream<bool> get screenShareSourceLost => _core.share.sourceWatch.lost;
 
   /// Whether the shared screen has no picture for now, each time that changes.
