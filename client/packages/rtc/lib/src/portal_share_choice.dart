@@ -25,55 +25,31 @@ const _webrtcChannel = MethodChannel('FlutterWebRTC.Method');
 
 /// Follows the chooser of one share at a time; the plugin reads the answer off the session bus.
 class PortalShareChoice {
-  PortalShareChoice({
-    this.every = const Duration(milliseconds: 200),
-    this.patience = const Duration(seconds: 40),
-  });
+  PortalShareChoice({this.every = const Duration(milliseconds: 200)});
 
   final Duration every;
 
-  /// How long a start waits before it goes on without an answer, as every share did before.
-  final Duration patience;
-
   int _share = 0;
 
-  /// The surface picked, or null when the portal does not say or takes longer than [patience].
+  /// The surface picked, or null when the portal does not say; waits as long as the chooser is open.
   ///
-  /// Throws [ShareAbandoned] once [abandoned] says so. After [patience] the answer still reaches [localShareSurface].
-  Future<ShareSurface?> wait({required bool Function() abandoned}) {
+  /// Throws [ShareAbandoned] once [abandoned] says so or [forget] ran.
+  Future<ShareSurface?> wait({required bool Function() abandoned}) async {
     forget();
-    final answered = Completer<ShareSurface?>();
-    final late = Timer(patience, () {
-      if (!answered.isCompleted) answered.complete(null);
-    });
-    unawaited(
-      _follow(_share, abandoned, answered).whenComplete(late.cancel),
-    );
-    return answered.future;
-  }
-
-  Future<void> _follow(
-    int share,
-    bool Function() abandoned,
-    Completer<ShareSurface?> answered,
-  ) async {
-    void answer(ShareSurface? surface) {
-      if (surface != null) localShareSurface.value = surface;
-      if (!answered.isCompleted) answered.complete(surface);
-    }
-
+    final share = _share;
     while (true) {
       final said = await _ask();
-      if (share != _share || abandoned()) {
-        if (!answered.isCompleted) {
-          answered.completeError(const ShareAbandoned());
-        }
-        return;
+      if (share != _share || abandoned()) throw const ShareAbandoned();
+      switch (said) {
+        case 'window':
+          return localShareSurface.value = ShareSurface.window;
+        case 'monitor':
+          return localShareSurface.value = ShareSurface.screen;
+        case 'waiting':
+          await Future<void>.delayed(every);
+        default:
+          return null;
       }
-      if (said == 'window') return answer(ShareSurface.window);
-      if (said == 'monitor') return answer(ShareSurface.screen);
-      if (said != 'waiting') return answer(null);
-      await Future<void>.delayed(every);
     }
   }
 

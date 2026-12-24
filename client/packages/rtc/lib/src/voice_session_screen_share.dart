@@ -302,10 +302,10 @@ class VoiceScreenShare {
 
   Future<ScreenShareOutcome> _apply(bool enabled, ShareRequest request) async {
     final ShareRequest(:sourceId, :includeAudio, :maxHeight) = request;
+    final turn = _turns;
     final quality = await _allowedQuality(enabled, request.quality);
     if (!enabled) _stopSizeWatch();
     _portalChoice.forget();
-    final turn = _turns;
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
     final watching = pause.watch(enabled ? sourceId : null);
@@ -326,7 +326,7 @@ class VoiceScreenShare {
                   abandoned: () =>
                       turn != _turns ||
                       sourceWatch.failedStarting ||
-                      host.room() == null,
+                      !identical(host.room(), room),
                 ),
         includeAudio: audio,
         quality: quality,

@@ -122,9 +122,8 @@ class VoiceFlags {
   bool get showsShareWindowHidden =>
       screenSharing && sharePause == SharePauseState.windowHidden;
 
-  /// A running share the system's chooser has yet to give a source.
-  bool get showsNothingShared =>
-      screenSharing && sharePause == SharePauseState.nothingChosen;
+  /// A share the system's chooser has yet to give a source; it is not published before that.
+  bool get showsNothingShared => sharePause == SharePauseState.nothingChosen;
 
   /// A running share whose screen has given no picture yet.
   bool get showsNoPictureYet =>

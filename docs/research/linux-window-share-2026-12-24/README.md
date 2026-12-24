@@ -44,7 +44,8 @@ A minimised one arrives as frames of a single pixel, and a closed one as a perma
   It keeps from the reply whether a monitor or a window was picked.
 - The app waits for that answer before it publishes.
   Viewers never get a tile with nothing in it, the picture is measured before the encoder is set up, and the track's name says "window".
-  After 40 seconds without an answer it publishes anyway, as it always did.
+  It waits as long as the chooser is open; after 45 seconds the call says that nothing is shared yet, with a way to stop.
+  Without a session bus to read the answer from, it publishes at once.
 - Under Wayland windows are never enumerated: libwebrtc's window capturer is X11 only and aborts the process, also with Xwayland running.
   The plugin refuses by the same rule libwebrtc picks its capturer by, and the app does not ask.
 - On X11 the app's own picker lists screens and windows with a small picture each.

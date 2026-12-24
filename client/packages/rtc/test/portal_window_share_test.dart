@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -233,16 +234,18 @@ void main() {
     expect(localShareSurface.value, isNull);
   });
 
-  test('a late answer still tells the sharer what is shared', () async {
-    final portal = PortalShareChoice(
-      every: const Duration(milliseconds: 20),
-      patience: const Duration(milliseconds: 60),
-    );
-    addTearDown(portal.forget);
-    expect(await portal.wait(abandoned: () => false), isNull);
+  test('a chooser nobody answers is waited for however long it is open', () {
+    fakeAsync((async) {
+      final portal = PortalShareChoice();
+      ShareSurface? answer;
+      portal.wait(abandoned: () => false).then((it) => answer = it);
+      async.elapse(const Duration(minutes: 10));
+      expect(answer, isNull);
 
-    choice = 'window';
-    await _wait(100);
-    expect(localShareSurface.value, ShareSurface.window);
+      choice = 'window';
+      async.elapse(const Duration(seconds: 1));
+      expect(answer, ShareSurface.window);
+      portal.forget();
+    });
   });
 }
