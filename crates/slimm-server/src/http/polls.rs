@@ -434,7 +434,7 @@ async fn create(
                 seq: sent.message.seq,
                 content: sent.message.content.clone(),
                 presence: state.hub.presence(),
-                reply_ping: None,
+                reply_ping,
                 mass_authority: Some(ctx.user_id),
                 mention_only: None,
             },
