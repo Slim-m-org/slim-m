@@ -15,12 +15,14 @@ use crate::http::error::ApiError;
 /// The texts that are left, joined, and the modules asked about them now.
 pub(super) struct Together<'a> {
     texts: String,
+    count: usize,
     modules: HashSet<&'a str>,
 }
 
 impl Together<'_> {
-    pub(super) fn asked_of(&self, module: &str) -> Option<&str> {
-        self.modules.contains(module).then_some(self.texts.as_str())
+    pub(super) fn asked_of(&self, module: &str) -> Option<(&str, usize)> {
+        let asked = (self.texts.as_str(), self.count);
+        self.modules.contains(module).then_some(asked)
     }
 }
 
@@ -53,19 +55,23 @@ impl<'a> Pass<'a, '_> {
             }
         }
         self.finished.extend(&modules);
-        Together { texts, modules }
+        Together {
+            texts,
+            count: rest.len() + 1,
+            modules,
+        }
     }
 
-    /// Asks `entry` about `texts`, everything it has not seen yet.
+    /// Asks `entry` about the joined texts and their number, everything it has not seen yet.
     pub(super) async fn check_together(
         &mut self,
         entry: &Entry,
-        texts: &str,
+        joined: (&str, usize),
     ) -> Result<(), ApiError> {
-        let sent = input((self.draft, self.is_bot), &entry.decl, texts, &[]);
+        let sent = input((self.draft, self.is_bot), &entry.decl, joined, &[]);
         let call = (COMMAND, sent.as_str());
         match self.round.run_on_the_rest(entry, call).await? {
-            Verdict::Reply(reply) => settle(entry, &reply, texts),
+            Verdict::Reply(reply) => settle(entry, &reply, joined.0),
             Verdict::Failed(why) | Verdict::Unavailable(why) => self.unchecked(entry, why),
         }
     }

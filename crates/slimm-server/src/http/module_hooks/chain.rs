@@ -141,14 +141,15 @@ impl<'a, 'r> Pass<'a, 'r> {
             for entry in stage {
                 let module = entry.module.id.as_str();
                 if self.finished.contains(module) {
-                    if let Some(texts) = together.asked_of(module)
+                    if let Some(joined) = together.asked_of(module)
                         && phase != "annotate"
                     {
-                        self.check_together(entry, texts).await?;
+                        self.check_together(entry, joined).await?;
                     }
                     continue;
                 }
-                let sent = input((draft, self.is_bot), &entry.decl, &text, &out.annotations);
+                let asked = (text.as_str(), 1);
+                let sent = input((draft, self.is_bot), &entry.decl, asked, &out.annotations);
                 let verdict = self.round.run(entry, (COMMAND, &sent)).await?;
                 match verdict_step(verdict, phase, target) {
                     Ok(Step::Allow) => {}
@@ -288,11 +289,12 @@ fn rewrite_step(reply: &Value, target: Target) -> Result<Step, String> {
     Ok(Step::Rewrite(stored))
 }
 
-/// What the module is sent: only the fields its manifest declared.
+/// What the module is sent: only the fields its manifest declared, and how many texts `text` joins
+/// when it is more than one.
 pub(super) fn input(
     (draft, is_bot): (&Draft<'_>, bool),
     decl: &HookDecl,
-    text: &str,
+    (text, texts): (&str, usize),
     notes: &[(String, Map<String, Value>)],
 ) -> String {
     let mut message = Map::new();
@@ -312,13 +314,16 @@ pub(super) fn input(
         };
         message.insert(field.clone(), value);
     }
-    json!({
+    let mut sent = json!({
         "$slim": format!("interceptor/{INTERCEPTOR_CONTRACT}"),
         "hook": draft.point.name(),
         "phase": decl.phase,
         "message": message,
-    })
-    .to_string()
+    });
+    if texts > 1 {
+        sent["joined"] = json!(texts);
+    }
+    sent.to_string()
 }
 
 #[cfg(test)]
@@ -352,7 +357,7 @@ mod tests {
     }
 
     fn sent(reads: &[&str]) -> Value {
-        let text = input((&draft(), true), &decl(reads), "now", &[]);
+        let text = input((&draft(), true), &decl(reads), ("now", 1), &[]);
         serde_json::from_str(&text).unwrap()
     }
 
@@ -365,6 +370,16 @@ mod tests {
         let none = sent(&[]);
         assert_eq!(none["message"], json!({}));
         assert_eq!(none["$slim"], json!("interceptor/1"));
+    }
+
+    #[test]
+    fn a_module_is_told_how_many_texts_it_reads_as_one() {
+        let of = |text, texts| -> Value {
+            let sent = input((&draft(), true), &decl(&["content"]), (text, texts), &[]);
+            serde_json::from_str(&sent).unwrap()
+        };
+        assert_eq!(of("one\ntwo\nthree", 3)["joined"], json!(3));
+        assert!(of("a\nb", 1).get("joined").is_none());
     }
 
     #[test]

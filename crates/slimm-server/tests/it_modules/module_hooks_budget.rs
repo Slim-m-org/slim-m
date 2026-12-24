@@ -104,6 +104,26 @@ async fn a_blocker_reads_the_end_of_a_message_longer_than_its_budget() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_module_is_told_when_it_reads_several_texts_as_one() {
+    let w = world("slimm-budget-joined").await;
+    let channel = general(&w).await;
+    let told = json!({ "action": "reject", "reason": "several texts" });
+    let allow = json!({ "action": "allow" });
+    w.install_hook_module(HookModule {
+        id: "reader",
+        wasm: when_sent_after(NEARLY_ALL_FUEL, "joined", &told, &allow),
+        hooks: vec![interceptor(SEND, "reject", &["content"])],
+    })
+    .await;
+    deliver(&w, channel, json!({ "content": "one text" })).await;
+    let path = webhook(&w, channel).await;
+    let long = json!({ "embeds": [forty_texts("fine")] });
+    let (status, answer) = w.call_json("POST", &path, long).await;
+    assert_eq!(status, 403, "{answer}");
+    assert!(answer.to_string().contains("several texts"), "{answer}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_masker_that_cannot_put_its_mask_back_has_the_message_refused() {
     let w = world("slimm-budget-mask").await;
     let channel = general(&w).await;
