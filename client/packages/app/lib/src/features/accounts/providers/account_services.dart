@@ -25,7 +25,7 @@ import '../../../providers/viewing_reporter.dart';
 import '../../../providers/web_session.dart';
 import '../../auth/providers/new_device_alert.dart';
 import '../../auth/providers/pending_sign_outs.dart';
-import '../../auth/providers/server_identity_hold.dart';
+import '../../auth/providers/server_identity_recheck.dart';
 import '../../channels/providers/channel_notification_overrides_controller.dart';
 import '../../members/providers/activity_publisher.dart';
 import '../../members/providers/presence_activity_reporter.dart';
@@ -148,7 +148,7 @@ Future<void> signOutVia(ProviderReader read, {bool deleteTrial = false}) async {
         return const [];
       },
     );
-    final end = read(serverIdentityMismatchedProvider)
+    final end = _mismatchedHere(read)
         ? _End.mismatched
         : await ended.run(outOfTime.future);
     if (end != _End.answered) {
@@ -176,6 +176,13 @@ const signOutDeadline = Duration(seconds: 10);
 /// Teardown and each request before the logout get this much, so the logout is always sent with time left.
 const _teardownWait = Duration(seconds: 2);
 
+/// The last Space's answer is still readable while the new one is being asked.
+bool _mismatchedHere(ProviderReader read) =>
+    read(
+      serverIdentityChangeProvider,
+    ).valueOrNull?.concerns(read(serverUrlProvider)) ??
+    false;
+
 enum _End { answered, mismatched, outOfTime }
 
 /// Ending the session on the server, which can be given up on between its calls.
@@ -198,7 +205,7 @@ class _EndOnServer {
     _giveUp = outOfTime;
     final mismatch = Completer<void>();
     final watch = Timer.periodic(_mismatchPoll, (_) {
-      if (_read(serverIdentityMismatchedProvider) && !mismatch.isCompleted) {
+      if (_mismatchedHere(_read) && !mismatch.isCompleted) {
         mismatch.complete();
       }
     });

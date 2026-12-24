@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import '../../../default_server.dart';
 import '../../../providers/providers.dart';
@@ -17,22 +16,18 @@ import '../../../routing/routes.dart';
 import '../../../server_address_reduction.dart';
 import '../widgets/onboarding_shell.dart';
 import '../widgets/server_identity_confirmation.dart';
-import '../../../providers/toasts.dart';
 import '../../../whats_new/providers/whats_new_controller.dart';
-import 'reset_password_sheet.dart';
-import 'sign_in_alternatives.dart';
+import 'sign_in_actions.dart';
+import 'sign_in_address_section.dart';
 import 'sign_in_connect.dart';
-import '../widgets/sign_in_credential_fields.dart';
+import 'sign_in_failures.dart';
+import 'sign_in_fields.dart';
 import '../widgets/server_warnings_modal.dart';
-import '../widgets/foreign_answer_choice.dart';
 import '../widgets/sign_in_error.dart';
 import '../../../invite_link.dart';
-import 'sign_in_destination.dart';
-import 'sign_in_form_parts.dart';
 import 'sign_in_join_steps.dart';
 import 'sign_in_probe_controller.dart';
 import 'sign_in_server_probe.dart';
-import 'sign_in_reason_notices.dart';
 import 'sign_in_wording.dart';
 
 /// Sign in or create an account on a chosen server, from one form: the
@@ -89,14 +84,20 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _busy = false;
 
   /// The current failure and the field it belongs to; see [signInErrorFor].
-  (SignInErrorField, String)? _error;
+  /// A sign-in's own error is marked, so a choice past it signs in.
+  ({SignInErrorField field, String message, bool fromSignIn})? _error;
+
+  void _show((SignInErrorField, String)? error, {bool fromSignIn = false}) =>
+      _error = error == null
+      ? null
+      : (field: error.$1, message: error.$2, fromSignIn: fromSignIn);
 
   /// A wrong username/password pair lands on the password, as does its own error.
   String? _errorFor(SignInErrorField field) =>
-      _error?.$1 == field ||
+      _error?.field == field ||
           (field == SignInErrorField.password &&
-              _error?.$1 == SignInErrorField.credentials)
-      ? _error!.$2
+              _error?.field == SignInErrorField.credentials)
+      ? _error!.message
       : null;
 
   late final _probe = SignInProbeController(
@@ -175,7 +176,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       final client = ref.read(probeApiProvider)(target);
       final problem = await _invite.check(client, target);
       if (mounted && problem != null) {
-        setState(() => _error = (SignInErrorField.invite, problem));
+        setState(() => _show((SignInErrorField.invite, problem)));
       }
     });
   }
@@ -207,7 +208,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       }
     }
     setState(() {
-      if (_error?.$1 == SignInErrorField.invite) _error = null;
+      if (_error?.field == SignInErrorField.invite) _error = null;
     });
   }
 
@@ -228,49 +229,22 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   void _reprobe({bool keepError = false}) {
     setState(() {
       _probe.forget();
-      if (!keepError && _error?.$1 == SignInErrorField.server) _error = null;
+      if (!keepError && _error?.field == SignInErrorField.server) _error = null;
     });
     _probe.probeSoon();
   }
 
   void _clearErrorOn(Set<SignInErrorField> fields) {
-    if (fields.contains(_error?.$1)) setState(() => _error = null);
+    if (fields.contains(_error?.field)) setState(() => _error = null);
   }
 
-  /// The reset-code flow, which confirms identity the way [_submit] does and
-  /// hands back no session - hence "sign in", rather than signing them in.
   Future<void> _recoverAccount() async {
-    final bool? done;
-    try {
-      done = await startAccountRecovery(
-        context,
-        ref,
-        probeTarget(_server.text),
-      );
-    } on ApiException catch (e, stack) {
-      reportFailure(LogTag.auth, 'recover the account', e, stack);
-      if (!mounted) return;
-      final error = await explainSignInFailure(
-        e,
-        server: probeTarget(_server.text),
-        reach: ref.read(browserReachProbeProvider),
-        knownSpace: pinnedIdentityCheck(ref.read(keyStoreProvider)),
-        offline: !ref.read(browserOnlineProvider)(),
-      );
-      if (mounted) setState(() => _error = error);
-      return;
-    }
-    if (done == null) {
-      _submittableAddress();
-      return;
-    }
-    if (!done || !mounted) return;
-    ref
-        .read(toastsProvider.notifier)
-        .show(
-          'Password set. Sign in with your new password.',
-          severity: AppToastSeverity.success,
-        );
+    if (_submittableAddress() == null) return;
+    final error = await recoverAccount(context, ref, probeTarget(_server.text));
+    if (!mounted || error == null) return;
+    setState(() {
+      _show(error);
+    });
   }
 
   /// Checks what can be checked here, then [connectAndSignIn], explaining any failure.
@@ -283,7 +257,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       confirmPassword: _creatingAccount ? _confirmPassword.text : null,
       passwordless: _trial,
     );
-    if (missing != null) return setState(() => _error = missing);
+    if (missing != null) return setState(() => _show(missing));
     if (_creatingAccount && !await _acknowledgedWarnings()) return;
     if (!mounted) return;
     final username = _username.text.trim();
@@ -311,33 +285,23 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (result == ConnectResult.noAccount && mounted) {
         _onUnknownName(username);
       }
-    } on UnauthorizedException catch (e, stack) {
-      reportFailure(LogTag.auth, 'sign in', e, stack);
-      if (!mounted) return;
-      setState(
-        () => _error = accountFound
-            ? wrongPasswordFor(username)
-            : signInErrorFor(e),
-      );
-    } on ApiException catch (e, stack) {
-      reportFailure(LogTag.auth, 'sign in', e, stack);
-      justRegistered.state = false;
-      if (!mounted) return;
-      final error = await explainSignInFailure(
-        e,
-        server: probeTarget(_server.text),
-        reach: ref.read(browserReachProbeProvider),
-        knownSpace: pinnedIdentityCheck(ref.read(keyStoreProvider)),
-        offline: !ref.read(browserOnlineProvider)(),
-      );
-      if (!mounted) return;
-      setState(() => _error = error);
-      // What the probe said before is no longer known to hold.
-      if (e is TransportException) _reprobe(keepError: true);
     } catch (error, stack) {
       reportFailure(LogTag.auth, 'sign in', error, stack);
-      justRegistered.state = false;
-      if (mounted) setState(() => _error = unexpectedSignInError());
+      // A refused password is an answer about this account, so its welcome stays queued.
+      if (error is! UnauthorizedException) justRegistered.state = false;
+      if (!mounted) return;
+      final explained = await explainSignInAttempt(
+        ref,
+        error,
+        probeTarget(_server.text),
+        knownUsername: accountFound ? username : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _show(explained, fromSignIn: true);
+      });
+      // What the probe said before is no longer known to hold.
+      if (error is TransportException) _reprobe(keepError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -350,10 +314,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       claimed: != false,
     ) when !_invited) {
       setState(
-        () => _error = (
+        () => _show((
           SignInErrorField.username,
           unknownNameOnInviteOnlySpace(username),
-        ),
+        )),
       );
       return;
     }
@@ -402,7 +366,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Uri? _submittableAddress() {
     final (address, problem) = submittableAddress(_server.text);
     if (problem != null) {
-      setState(() => _error = (SignInErrorField.server, problem));
+      setState(() => _show((SignInErrorField.server, problem)));
     }
     return address;
   }
@@ -439,7 +403,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SignInDestination(
+          SignInAddressSection(
             title: signInTitle(
               creating: _creatingAccount,
               firstContact: firstContact,
@@ -451,62 +415,38 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 firstContact && identityStatus == ServerIdentityStatus.confirmed
                 ? ServerIdentityStatus.unknown
                 : identityStatus,
-            error: _addressExpanded ? null : serverError,
+            expanded: _addressExpanded,
+            controller: _server,
+            focusNode: _probe.focusNode,
+            server: probeTarget(_server.text),
+            error: serverError,
+            onChanged: _onServerEdited,
+            onAccepted: () =>
+                _error?.field == SignInErrorField.server && _error!.fromSignIn
+                ? unawaited(_submit())
+                : setState(() => _error = null),
           ),
-          SignInReasonNotices(server: probeTarget(_server.text)),
-          if (_addressExpanded)
-            SignInServerField(
-              controller: _server,
-              focusNode: _probe.focusNode,
-              error: serverError,
-              onChanged: _onServerEdited,
-            ),
-          if ((probeTarget(_server.text), serverError) case (final server?, _?))
-            ForeignAnswerWayOut(
-              server: server,
-              onAccepted: () => unawaited(_submit()),
-            ),
-          SignInNotices(
-            probed: _probe.probed,
-            creatingAccount: _creatingAccount,
-            noAccountNamed: _noAccountNamed,
-          ),
-          // Each band brings its own gap, so a step not yet open leaves none behind.
-          InviteCodeField(
+          SignInFields(
             invite: _invite,
             server: probeTarget(_server.text),
             probed: _probe.probed,
             creatingAccount: _creatingAccount,
             busy: _busy,
-            error: _errorFor(SignInErrorField.invite),
-            onChanged: _onInviteEdited,
-            onSubmit: _checkInvite,
+            noAccountNamed: _noAccountNamed,
+            onInviteChanged: _onInviteEdited,
+            onInviteSubmit: _checkInvite,
+            showAccount: stage == JoinStage.account,
+            username: _username,
+            password: _password,
+            confirmPassword: _confirmPassword,
+            trial: _trial,
+            usernameInvalid: _error?.field == SignInErrorField.credentials,
+            errorFor: _errorFor,
+            onSubmit: _submit,
+            onEdited: _onCredentialsEdited,
+            onRecoverAccount: () => unawaited(_recoverAccount()),
           ),
-          AppRevealBand(
-            child: stage == JoinStage.account
-                ? Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s16),
-                    child: SignInCredentialFields(
-                      username: _username,
-                      password: _password,
-                      confirmPassword: _confirmPassword,
-                      creatingAccount: _creatingAccount,
-                      trial: _trial,
-                      usernameInvalid:
-                          _error?.$1 == SignInErrorField.credentials,
-                      busy: _busy,
-                      errorFor: _errorFor,
-                      onSubmit: _submit,
-                      onEdited: _onCredentialsEdited,
-                      onRecoverAccount: () => unawaited(_recoverAccount()),
-                    ),
-                  )
-                : null,
-          ),
-          if (_errorFor(SignInErrorField.form) case final formError?)
-            SignInFormError(message: formError),
-          const SizedBox(height: AppSpacing.s24),
-          AppButton(
+          SignInActions(
             label: switch (stage) {
               JoinStage.account when _trial => 'Try it now',
               JoinStage.account => signInAction(
@@ -515,21 +455,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               ),
               _ => 'Continue',
             },
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.lg,
-            full: true,
             busy: _busy,
             onPressed: switch (stage) {
               JoinStage.server => _checkServer,
               JoinStage.invite => _checkInvite,
               JoinStage.account => _submit,
             },
-          ),
-          const SizedBox(height: AppSpacing.s12),
-          // Alternatives to the action above, not a list under it.
-          SignInAlternatives(
             creatingAccount: _creatingAccount,
-            busy: _busy,
             onToggleCreating: _toggleCreating,
             onUseDifferentSpace: () => context.go(Routes.onboarding),
             onFullAccount: _trial

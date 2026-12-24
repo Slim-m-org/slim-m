@@ -15,21 +15,39 @@ final foreignAnswersProvider = Provider<ForeignAnswers>(
 );
 
 class ForeignAnswers {
-  ForeignAnswers(this.patience);
+  ForeignAnswers(this.patience, {Duration Function()? clock})
+    : _clock = clock ?? _running();
 
   final Duration patience;
-  final _since = <String, Stopwatch>{};
+  final Duration Function() _clock;
+  final _stretches = <String, ({Duration first, Duration last})>{};
   final _accepted = <String>{};
 
-  void seen(Uri server) =>
-      _since.putIfAbsent(server.origin, () => Stopwatch()..start());
+  static Duration Function() _running() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsed;
+  }
 
-  void gone(Uri server) => _since.remove(server.origin);
+  /// The longest silence between wrong answers that still counts as one stretch.
+  static const quiet = Duration(minutes: 10);
 
-  /// Whether [server] has been answered for longer than [patience].
+  /// A wrong answer more than [quiet] after the one before starts a new stretch.
+  void seen(Uri server) {
+    final now = _clock();
+    final stretch = _stretches[server.origin];
+    final unbroken = stretch != null && now - stretch.last <= quiet;
+    _stretches[server.origin] = (
+      first: unbroken ? stretch.first : now,
+      last: now,
+    );
+  }
+
+  void gone(Uri server) => _stretches.remove(server.origin);
+
+  /// Whether [server] has been answered wrongly for [patience] without a break.
   bool longFor(Uri server) {
-    final since = _since[server.origin];
-    return since != null && since.elapsed >= patience;
+    final stretch = _stretches[server.origin];
+    return stretch != null && stretch.last - stretch.first >= patience;
   }
 
   /// The person chose to use [server] although something else answers there.

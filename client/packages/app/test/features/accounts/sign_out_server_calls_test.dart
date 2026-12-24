@@ -62,8 +62,13 @@ class _Unanswering extends http.BaseClient {
 }
 
 class _Mismatched extends ServerIdentityChange {
+  _Mismatched([this.about]);
+
+  final Uri? about;
+
   @override
-  Future<IdentityMismatch?> build() async => const IdentityMismatch(null);
+  Future<IdentityMismatch?> build() async =>
+      IdentityMismatch(null, about: about);
 }
 
 class _Answering extends ServerIdentityChange {
@@ -81,7 +86,12 @@ class _Answering extends ServerIdentityChange {
   api.SessionStore session,
   InMemoryKeyStore keys,
 })
-_rig({bool mismatched = false, Future<IdentityMismatch?>? answering}) {
+_rig({
+  bool mismatched = false,
+  Uri? mismatchedAt,
+  Duration reply = Duration.zero,
+  Future<IdentityMismatch?>? answering,
+}) {
   final calls = <String>[];
   final session = api.SessionStore(tokens: _tokens);
   final keys = InMemoryKeyStore();
@@ -92,8 +102,10 @@ _rig({bool mismatched = false, Future<IdentityMismatch?>? answering}) {
       syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
       pushControllerProvider.overrideWith((ref) => _NoopPush(ref)),
       storeProvider.overrideWith((ref) async => throw StateError('n/a')),
-      if (mismatched)
-        serverIdentityChangeProvider.overrideWith(_Mismatched.new),
+      if (mismatched || mismatchedAt != null)
+        serverIdentityChangeProvider.overrideWith(
+          () => _Mismatched(mismatchedAt),
+        ),
       if (answering != null) ...[
         serverIdentityChangeProvider.overrideWith(() => _Answering(answering)),
         apiProvider.overrideWith((ref) {
@@ -113,6 +125,7 @@ _rig({bool mismatched = false, Future<IdentityMismatch?>? answering}) {
       ] else
         mockApiOverride((request) async {
           calls.add('${request.method} ${request.url.path}');
+          await Future<void>.delayed(reply);
           return http.Response('', 204);
         }),
       channelJoinMutedProvider.overrideWithValue((_) async => false),
@@ -156,6 +169,23 @@ void main() {
 
       expect(rig.calls, isEmpty);
       expect(rig.session.tokens, isNull);
+    },
+  );
+
+  test(
+    "the previous Space's changed key does not keep the next one untold",
+    () async {
+      final rig = _rig(
+        mismatchedAt: Uri.parse('https://previous.example'),
+        // Long enough for the watch on a mismatch to look more than once.
+        reply: const Duration(milliseconds: 300),
+      );
+      await rig.container.read(serverIdentityChangeProvider.future);
+
+      await signOutVia(rig.container.read).timeout(const Duration(seconds: 5));
+      await pumpEventQueue();
+
+      expect(rig.calls, contains('POST /auth/logout'));
     },
   );
 

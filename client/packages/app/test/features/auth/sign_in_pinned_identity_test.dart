@@ -335,6 +335,35 @@ void main() {
     });
   }
 
+  testWidgets('a way past taken after a failed recovery signs nobody in', (
+    tester,
+  ) async {
+    final rig = await _pinned(
+      tester,
+      (_) async => http.Response('<html>Blocked</html>', 502),
+      patience: Duration.zero,
+    );
+    await tester.enterText(_field('Username'), 'ava');
+    await tester.enterText(_field('Password'), 'long enough pw');
+    await tester.ensureVisible(find.text('Forgot password?'));
+    await tester.tap(find.text('Forgot password?'));
+    await pumpFrames(tester, frames: 60);
+    await waitUntil(
+      tester,
+      () => find.text('Continue anyway').evaluate().isNotEmpty,
+    );
+
+    await tester.ensureVisible(find.text('Continue anyway'));
+    await tester.tap(find.text('Continue anyway'));
+    await pumpFrames(tester, frames: 30);
+    await tester.ensureVisible(find.text('Trust the new server'));
+    await tester.tap(find.text('Trust the new server'));
+    await pumpFrames(tester, frames: 60);
+
+    expect(find.text('Continue anyway'), findsNothing);
+    expect(rig.logins, isEmpty);
+  });
+
   testWidgets('a short outage offers no way past at sign-in', (tester) async {
     final rig = await _pinned(
       tester,

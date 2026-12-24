@@ -68,12 +68,14 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(list(self.shared.rglob("*")), [])
 
     def test_a_download_that_never_arrives_is_not_a_wrong_hash(self):
+        source = Source(OSError("reset"))
         with self.assertRaises(fetch_sqlite.DownloadUnavailable):
-            self.install(Source(OSError("reset")))
+            self.install(source)
 
     def test_a_wrong_hash_among_failures_stays_a_wrong_hash(self):
+        source = Source(b"damaged", OSError("reset"))
         with self.assertRaises(fetch_sqlite.DownloadFailed) as raised:
-            self.install(Source(b"damaged", OSError("reset")))
+            self.install(source)
         self.assertNotIsInstance(raised.exception, fetch_sqlite.DownloadUnavailable)
 
     def test_a_body_shorter_than_its_content_length_is_tried_again(self):
