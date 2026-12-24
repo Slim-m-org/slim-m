@@ -530,7 +530,7 @@ docker compose up -d
 If your checkout is older than the server's version (Watchtower updates only the image), its restore script does not know these copies and answers that no snapshot is from before migration N.
 Then name the copy, as the server's log line does: `docker compose run --rm restore --force --db-snapshot /data/pre-update/slimm-step....db`.
 Going back needs no backup and leaves messages' files where they are; only the database is replaced, the one in place is kept beside it, and everyone signs in again.
-It checks every page of the copy first, which takes minutes on a large database, and needs room for the database once more.
+It checks every page of the copy first, which took 12 minutes at 10 GB on a fast disk, and needs room for the database once more.
 Whatever was written after the update is gone, as are account deletions and password changes made since.
 
 It is not a backup: it lies on the same disk and holds no media files.
@@ -538,8 +538,8 @@ It is not a backup: it lies on the same disk and holds no media files.
 - **Room.** The copy is made only when the disk beside the database has room for twice the database (the copy, and what the update itself writes) plus 256 MiB.
   Without it the log warns, admins get an alert, and the update goes on with no way back; `SLIMM_PRE_UPDATE_COPY=required` stops the start instead, with the database untouched.
 - **Time.** The server answers nothing until the copy and the update are done.
-  On btrfs, XFS and others that can share blocks the copy takes about a second whatever the size.
-  Elsewhere it is the disk's own speed: about 3 seconds for each GB on a fast disk with the compose file's limits (2 CPUs, 512 MB), and in proportion on a slower one.
+  On btrfs, XFS and others that can share blocks the copy moves no data (0.8 seconds for 1.2 GB).
+  Elsewhere it is the disk's own speed: 1.2 GB took 3 seconds and 10 GB took 9 on a very fast SSD with the compose file's limits (2 CPUs, 512 MB), and a slower disk takes in proportion.
   After 5 minutes, or as soon as it is clear that it would take longer, the copy is given up, with the same warning and alert as without room; `SLIMM_PRE_UPDATE_COPY=required` waits as long as it takes.
   The log tells how far it is every 10 seconds or so.
   The image's health check gives a starting server 10 minutes before it counts as unhealthy, so `docker compose up -d` waits rather than gives up.

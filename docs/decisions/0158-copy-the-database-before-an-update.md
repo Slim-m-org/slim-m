@@ -24,8 +24,10 @@ Whoever updated without a fresh backup had no way back.
 
 ## Consequences
 
-- The first start after an update with new steps takes longer: about a second where the file system shares blocks, else as long as the disk needs to write the database, and never over 5 minutes by default.
-  Measured on 2026-12-24 on an NVMe disk with the compose limits: 3.2 s for 1.2 GB without shared blocks.
+- The first start after an update with new steps takes longer: hardly at all where the file system shares blocks, else as long as the disk needs to write the database, and never over 5 minutes by default.
+  Measured on 2026-12-24 on an NVMe disk with the compose limits: 3.2 s for 1.2 GB and 8.6 s for 10 GB without shared blocks.
+- SQLite's backup API is as fast when bytes really move (4 to 5 s against 4.8 s at 2.4 GB), but shares no blocks and takes unsafe code.
+- Going back checks every page first, which took 12 minutes at 10 GB.
 - `VACUUM INTO` with a `quick_check` took 26 s at 1 GB and 7 minutes at 10 GB there, which is why it was dropped.
 - A database damaged before the update gives a copy with the same damage, which shows only when somebody goes back.
 - The container's health check has a start period of 10 minutes, so a long first start is not reported as a failure; a server that hangs is reported that much later, one that crashes is not.
