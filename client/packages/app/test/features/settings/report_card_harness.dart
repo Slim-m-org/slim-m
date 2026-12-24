@@ -74,9 +74,12 @@ String meJson(int permissions) => jsonEncode({
 /// the endpoint it should have (and, just as importantly, that it did not
 /// reach one it should not have before a confirmation).
 class Call {
-  const Call(this.method, this.path);
+  const Call(this.method, this.path, [this.body = '']);
   final String method;
   final String path;
+
+  /// Left out of equality, so a test can name a call without its body.
+  final String body;
 
   @override
   bool operator ==(Object other) =>
@@ -127,7 +130,7 @@ Future<Harness> pumpReports(
         storeProvider.overrideWith((ref) async => MessageStore(db)),
       syncControllerProvider.overrideWith((ref) => LiveSyncController(ref)),
       mockApiOverride((request) async {
-        final call = Call(request.method, request.url.path);
+        final call = Call(request.method, request.url.path, request.body);
         calls.add(call);
         await beforeReply?.call(call);
         if (request.method == 'GET' && request.url.path == '/reports') {

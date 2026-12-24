@@ -1879,6 +1879,7 @@
 "test/features/settings/reaction_size_test.dart": 1.2,
 "test/features/settings/recent_themes_test.dart": 0.7,
 "test/features/settings/reduce_motion_smoke_test.dart": 3.6,
+"test/features/settings/report_ban_reason_test.dart": 1.0,
 "test/features/settings/report_card_closes_queue_test.dart": 1.5,
 "test/features/settings/report_card_labels_test.dart": 0.5,
 "test/features/settings/report_card_test.dart": 1.6,

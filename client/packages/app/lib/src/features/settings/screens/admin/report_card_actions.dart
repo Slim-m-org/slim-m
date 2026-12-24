@@ -151,6 +151,7 @@ Future<void> removeReportedAuthor(
   required String userId,
   required String name,
   required String reportId,
+  required String reason,
 }) async {
   final confirmed = await confirmDangerousAction(
     context,
@@ -170,6 +171,11 @@ Future<void> removeReportedAuthor(
     guard,
     reportId,
     whatFailed: 'ban $name',
-    action: () => container.read(apiProvider).removeMember(userId: userId),
+    action: () => container
+        .read(apiProvider)
+        .removeMember(
+          userId: userId,
+          reason: reason.trim().isEmpty ? null : reason,
+        ),
   );
 }
