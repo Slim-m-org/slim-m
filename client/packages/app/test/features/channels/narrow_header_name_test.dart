@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// A narrow conversation bar keeps the name: what does not fit goes under More.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/main.dart' show appChromeBuilder;
+import 'package:slimm_app/src/features/channels/widgets/compact_channel_app_bar.dart';
+import 'package:slimm_design_system/design_system.dart';
+
+import '../../ui_snapshot_support.dart';
+
+Future<void> _withDm(
+  WidgetTester tester, {
+  required double width,
+  required double textScale,
+  required Future<void> Function() body,
+}) async {
+  tester.view.physicalSize = Size(width, 800);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  final fixture = await fixtureContainer();
+  await withFixtureTeardown(tester, fixture, () async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: fixture.container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          routerConfig: fixtureRouter('/channels/c-dm-ada'),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: appChromeBuilder(context, child),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await body();
+  });
+}
+
+Finder _inBar(Finder matching) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is CompactChannelAppBar),
+  matching: matching,
+);
+
+void main() {
+  setUpAll(loadRealFonts);
+
+  for (final (width, scale) in const [(320.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('the name keeps room at $width wide, text x$scale', (
+      tester,
+    ) async {
+      await _withDm(
+        tester,
+        width: width,
+        textScale: scale,
+        body: () async {
+          expect(
+            tester.getSize(_inBar(find.text('Ada Lovelace'))).width,
+            greaterThanOrEqualTo(80),
+          );
+          await tester.tap(find.bySemanticsLabel('Conversation actions'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.text('Threads'), findsOneWidget);
+          expect(find.text('Open canvas'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    });
+  }
+
+  testWidgets('with room every action stays on the bar', (tester) async {
+    await _withDm(
+      tester,
+      width: 440,
+      textScale: 1,
+      body: () async {
+        expect(find.bySemanticsLabel('Conversation actions'), findsNothing);
+        expect(find.bySemanticsLabel('Open canvas'), findsOneWidget);
+      },
+    );
+  });
+}
