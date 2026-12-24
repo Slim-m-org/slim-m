@@ -14,6 +14,7 @@ pub struct Cleared {
     pub reactions_changed: Vec<(ChannelId, MessageId)>,
     pub polls_changed: Vec<(ChannelId, MessageId)>,
     pub rooms_renamed: Vec<ChannelId>,
+    pub bot_role: Option<super::RetiredRole>,
 }
 
 /// Runs one batched statement in its own write transaction until a batch comes back empty.
@@ -113,6 +114,7 @@ pub(super) async fn clear_authored_content(
         reactions_changed: distinct(reacted.into_iter().map(|r| (r.channel_id, r.message_id))),
         polls_changed: distinct(voted.into_iter().map(|r| (r.channel_id, r.message_id))),
         rooms_renamed: Vec::new(),
+        bot_role: None,
     })
 }
 

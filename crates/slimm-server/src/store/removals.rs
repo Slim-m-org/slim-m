@@ -12,6 +12,7 @@
 //! [`Store::delete_account`]'s job and stays a separate, heavier act that the
 //! account's own holder or an administrator chooses on purpose.
 
+use crate::store::Turn;
 use sqlx::SqliteConnection;
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
@@ -21,7 +22,7 @@ use super::{Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
 mod credentials;
-mod held;
+pub(super) mod held;
 
 /// A removal in force, for the administration screen that reverses it.
 #[derive(Debug, Clone)]
@@ -63,6 +64,11 @@ impl From<anyhow::Error> for RemoveMemberError {
 }
 
 impl Store {
+    /// Refuses, as a write of a credential does, an actor who was put out before the turn began.
+    pub async fn still_here(&self, turn: &mut Turn, actor: UserId) -> anyhow::Result<()> {
+        must_be_here(&mut turn.tx, actor).await
+    }
+
     /// Removes a member and tears down their live access, returning the
     /// sessions that were revoked so the caller can close those sockets: their
     /// own, and those behind the bot tokens they were shown.
@@ -99,8 +105,20 @@ impl Store {
         removed_by: UserId,
         reason: Option<&str>,
     ) -> Result<Option<Vec<SessionId>>, RemoveMemberError> {
+        let turn = self.turn().await?;
+        self.apply_removal_in(turn, user_id, removed_by, reason)
+            .await
+    }
+
+    /// [`Self::apply_removal`] in a turn the caller judged under.
+    pub async fn apply_removal_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+        removed_by: UserId,
+        reason: Option<&str>,
+    ) -> Result<Option<Vec<SessionId>>, RemoveMemberError> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         let revoked = remove_one(&mut tx, user_id, removed_by, reason, now).await?;
         tx.commit().await?;
         Ok(revoked)
@@ -128,8 +146,18 @@ impl Store {
         user_id: UserId,
         restored_by: UserId,
     ) -> anyhow::Result<bool> {
+        let turn = self.turn().await?;
+        self.restore_to_space_in(turn, user_id, restored_by).await
+    }
+
+    /// [`Self::restore_to_space`] in a turn the caller judged under.
+    pub async fn restore_to_space_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+        restored_by: UserId,
+    ) -> anyhow::Result<bool> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
 
         let restored = sqlx::query!("DELETE FROM space_removals WHERE user_id = ?", user_id)
             .execute(&mut *tx)

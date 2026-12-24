@@ -426,3 +426,32 @@ async fn each_change_is_one_frame_and_the_versions_only_climb() {
         "{versions:?}"
     );
 }
+
+#[tokio::test]
+async fn a_blocked_authors_comments_are_not_counted_even_once_their_account_is_gone() {
+    let (board, _guard) = board().await;
+    let (alice, alice_id) = (&board.alice.0, board.alice.1);
+    let (bob, bob_id) = (&board.bob.0, board.bob.1);
+    assert_eq!(board.comment(alice, "mine").await.0, StatusCode::CREATED);
+    assert_eq!(board.comment(bob, "theirs").await.0, StatusCode::CREATED);
+    board
+        .state
+        .store
+        .block_user(alice_id, bob_id)
+        .await
+        .unwrap();
+
+    let counts = format!("/channels/{}/canvas/comment-counts", board.channel);
+    let count_for = async |token: &str| {
+        let (_, body) = call(&board.state, "GET", &counts, token, None).await;
+        body["objects"][0]["count"].as_i64()
+    };
+    assert_eq!(count_for(alice).await, Some(1));
+    assert_eq!(count_for(bob).await, Some(2));
+
+    board.state.store.delete_account(bob_id).await.unwrap();
+
+    assert_eq!(count_for(alice).await, Some(1));
+    let (_, thread) = call(&board.state, "GET", &board.comments(), alice, None).await;
+    assert_eq!(thread["comments"][1]["author_id"], bob_id.to_string());
+}

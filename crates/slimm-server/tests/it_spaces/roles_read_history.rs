@@ -90,6 +90,8 @@ async fn a_history_reader_still_cannot_change_roles() {
         .await
         .unwrap();
     let state = support::app::state(store.clone());
+    // Somebody older to own the Space, or the reader is named its owner.
+    let _ = user_ticket(&store, "founder").await;
     let (token, _, reader) = user_ticket(&store, "reader").await;
     grant(
         &store,

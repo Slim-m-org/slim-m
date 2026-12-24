@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Which prefix each bot answers to. See docs/decisions/0069-bot-prefix-assignment.md.
 
+use crate::store::Turn;
 use std::collections::HashSet;
 
 use sqlx::SqliteConnection;
@@ -80,7 +81,17 @@ impl Store {
         bot_user_id: UserId,
         prefix: &str,
     ) -> Result<(), SetBotPrefixError> {
-        let mut tx = self.begin_write().await?;
+        let turn = self.turn().await.map_err(SetBotPrefixError::Internal)?;
+        self.set_bot_prefix_in(turn, bot_user_id, prefix).await
+    }
+
+    /// [`Self::set_bot_prefix`] in a turn the caller judged under.
+    pub async fn set_bot_prefix_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        bot_user_id: UserId,
+        prefix: &str,
+    ) -> Result<(), SetBotPrefixError> {
         let exists = sqlx::query_scalar!(
             r#"SELECT id AS "id!: UserId" FROM users WHERE id = ? AND is_bot = 1 AND deleted_at IS NULL"#,
             bot_user_id

@@ -136,7 +136,10 @@ async fn counts(
 ) -> Result<Json<CountsDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     canvas_read_access(&state, ctx.user_id, channel_id).await?;
-    let (version, summaries) = state.store.canvas_comment_summary(channel_id).await?;
+    let (version, summaries) = state
+        .store
+        .canvas_comment_summary(ctx.user_id, channel_id)
+        .await?;
     Ok(Json(CountsDto {
         objects: summaries
             .into_iter()
@@ -158,11 +161,15 @@ async fn list(
 ) -> Result<Json<ThreadDto>, ApiError> {
     let (channel_id, object_id) = ids(&channel_id, &object_id)?;
     canvas_read_access(&state, ctx.user_id, channel_id).await?;
-    let thread = state
+    let mut thread = state
         .store
         .list_canvas_comments(channel_id, object_id)
         .await?
         .ok_or(ApiError::NotFound("that id is not in this channel"))?;
+    state
+        .store
+        .restore_blocked_comment_authors(ctx.user_id, &mut thread.comments)
+        .await?;
     Ok(Json(ThreadDto {
         comments: thread.comments.iter().map(CanvasCommentDto::from).collect(),
         resolved: thread.resolved,

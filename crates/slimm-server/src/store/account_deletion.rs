@@ -21,14 +21,17 @@ macro_rules! exec {
 
 mod anonymize;
 mod blocked_authorship;
+mod bot_role;
 mod bounded;
 mod personal;
 mod welcome;
 
 pub(super) use blocked_authorship::forget_unblocked_author;
+pub use bot_role::RetiredRole;
 pub use bounded::Cleared;
 
 use crate::ids::{ChannelId, MessageId, SessionId, UserId};
+use crate::store::Turn;
 
 use super::DetachedForward;
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
@@ -50,6 +53,8 @@ pub struct DeletedAccount {
     pub rooms_renamed: Vec<ChannelId>,
     /// Messages rewritten without this account's name.
     pub rewritten: Vec<DetachedForward>,
+    /// A deleted bot's own role, removed or renamed.
+    pub bot_role: Option<RetiredRole>,
 }
 
 enum CloseAttempt {
@@ -161,6 +166,7 @@ impl Store {
             reactions_changed: cleared.reactions_changed,
             polls_changed: cleared.polls_changed,
             rooms_renamed: cleared.rooms_renamed,
+            bot_role: cleared.bot_role,
             rewritten: closed.rewritten,
         })
     }
@@ -173,6 +179,16 @@ impl Store {
         audited_by: Option<UserId>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
         self.close_account(user_id, audited_by).await
+    }
+
+    /// [`Self::close_account_for_deletion`] in a turn the caller judged under.
+    pub async fn close_account_for_deletion_in(
+        &self,
+        turn: Turn,
+        user_id: UserId,
+        audited_by: Option<UserId>,
+    ) -> Result<ClosedAccount, DeleteAccountError> {
+        self.close_account_in(turn, user_id, audited_by, None).await
     }
 
     /// The second half of a deletion. The account is already closed, so a failed clean-up is
@@ -224,6 +240,8 @@ impl Store {
         let mut cleared = bounded::clear_authored_content(self, user_id).await?;
         let mut tx = self.begin_write().await?;
         cleared.rooms_renamed = anonymize::anonymize_authored_content(&mut tx, user_id).await?;
+        // Before the account's own overwrites go: removing a role writes some.
+        cleared.bot_role = bot_role::retire_bot_role(&mut tx, user_id).await?;
         personal::purge_personal_data(&mut tx, user_id).await?;
         sqlx::query!("DELETE FROM account_purges WHERE user_id = ?", user_id)
             .execute(&mut *tx)
@@ -251,8 +269,20 @@ impl Store {
         audited_by: Option<UserId>,
         idle_before: Option<i64>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
+        let turn = self.turn().await?;
+        self.close_account_in(turn, user_id, audited_by, idle_before)
+            .await
+    }
+
+    async fn close_account_in(
+        &self,
+        turn: Turn,
+        user_id: UserId,
+        audited_by: Option<UserId>,
+        idle_before: Option<i64>,
+    ) -> Result<ClosedAccount, DeleteAccountError> {
         let first = self
-            .try_close_account(user_id, audited_by, idle_before, true)
+            .try_close_account(turn, user_id, audited_by, idle_before, true)
             .await?;
         let err = match first {
             CloseAttempt::Closed(closed) => return Ok(closed),
@@ -260,8 +290,9 @@ impl Store {
         };
         // Nobody is kept from closing their account by the rewrite of a greeting.
         tracing::warn!(%user_id, error = %err, "could not rewrite a closing account's welcome post");
+        let turn = self.turn().await?;
         match self
-            .try_close_account(user_id, audited_by, idle_before, false)
+            .try_close_account(turn, user_id, audited_by, idle_before, false)
             .await?
         {
             CloseAttempt::Closed(closed) => Ok(closed),
@@ -273,13 +304,13 @@ impl Store {
     /// saves nothing, because SQLite may have ended the transaction along with the statement.
     async fn try_close_account(
         &self,
+        Turn { mut tx, .. }: Turn,
         user_id: UserId,
         audited_by: Option<UserId>,
         idle_before: Option<i64>,
         rewrite_welcome: bool,
     ) -> Result<CloseAttempt, DeleteAccountError> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         if let Some(cutoff) = idle_before {
             let still_idle: Option<i64> = sqlx::query_scalar(
                 "SELECT 1 FROM trial_accounts WHERE user_id = ? AND last_seen_at < ?",

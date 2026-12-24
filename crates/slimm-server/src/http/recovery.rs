@@ -12,6 +12,7 @@
 //! code itself, since the person redeeming it is, by definition, someone who
 //! cannot sign in right now.
 
+use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -82,11 +83,19 @@ async fn issue(
     super::reauth::require_admin_password(&state, ctx.user_id, &body).await?;
 
     let user_id = UserId(parse_uuid(&user_id)?);
-    super::role_ladder::Ladder::of(&state, ctx.user_id)
-        .await?
-        .reach_other(&state, user_id)
+    // Judged again in the turn: the password check above is too slow to hold it through.
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    super::extract::require_base_permission(&judging, ctx.user_id, Permissions::ADMINISTRATOR)
         .await?;
-    match state.store.issue_reset_code(ctx.user_id, user_id).await {
+    super::role_ladder::Ladder::of(&judging, ctx.user_id)
+        .await?
+        .reach_other(&judging, user_id)
+        .await?;
+    match state
+        .store
+        .issue_reset_code_in(turn, ctx.user_id, user_id)
+        .await
+    {
         Ok((code, expires_at)) => Ok(Json(ResetCodeIssued { code, expires_at })),
         Err(IssueResetError::NoSuchUser) => Err(ApiError::NotFound("user not found")),
         Err(IssueResetError::NotAPerson) => Err(ApiError::Conflict(

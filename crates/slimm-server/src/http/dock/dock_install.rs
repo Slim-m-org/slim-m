@@ -107,7 +107,7 @@ pub(super) async fn install_manifest(
     artifact: ArtifactSource<'_>,
     req: &InstallRequest,
     repo: Option<&str>,
-    actor: crate::ids::UserId,
+    caller: &crate::store::SessionContext,
 ) -> Result<InstalledModuleDto, ApiError> {
     let changing = state.dock.lock_changes().await;
     let id = manifest.id.as_str();
@@ -126,7 +126,7 @@ pub(super) async fn install_manifest(
         ));
     }
     if manifest.connector.is_some() {
-        return super::dock_connector::install(state, manifest, req, repo, actor, changing).await;
+        return super::dock_connector::install(state, manifest, req, repo, caller, changing).await;
     }
     let installed_before = state.store.installed_module(id).await?;
     super::dock_connector::refuse_replacing_connector(installed_before.as_ref())?;
