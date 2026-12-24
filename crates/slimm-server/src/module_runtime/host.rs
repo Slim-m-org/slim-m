@@ -368,8 +368,8 @@ const MAX_HOST_CALL_REQUEST_BYTES: usize = 128 * 1024;
 /// return nothing but can never make it read or write outside its own memory,
 /// nor turn a bad request into a host error.
 ///
-/// That `alloc` runs on top of this call's native stack, so it gets no answers
-/// of its own: calling back in there would nest without end.
+/// That `alloc` only makes room, so it gets no answers of its own: one answer at
+/// a time.
 fn host_call(mut caller: Caller<'_, HostState>, req_ptr: i32, req_len: i32) -> i64 {
     if caller.data().answering || Instant::now() > caller.data().deadline {
         return 0;

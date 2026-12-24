@@ -50,4 +50,6 @@ fn the_interpreter_does_not_depend_on_the_optimiser_for_its_stack() {
     let wasmi = manifest.lines().find(|line| line.starts_with("wasmi = {"));
     let wasmi = wasmi.unwrap_or_default();
     assert!(wasmi.contains(r#""portable-dispatch""#), "{wasmi}");
+    let own = include_str!("../../Cargo.toml");
+    assert!(own.lines().any(|line| line == "wasmi.workspace = true"));
 }
