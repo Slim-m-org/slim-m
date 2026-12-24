@@ -194,24 +194,23 @@ To turn it on:
 
 ### The speech model
 
-The first start downloads `ggml-base.bin` (about 148 MB) once from Hugging Face into the `listener_models` volume and checks it against a pinned sha256.
+There are two engines, and `LISTENER_ENGINE` picks one (decision 0157).
+
+- `parakeet`, for English only: one core per phrase, and it computes only the sound there is.
+- `whisper`, for every other language and as the way back: it computes 30 s of sound for every phrase, however short.
+
+`auto`, the default, takes Parakeet when `WHISPER_LANGUAGE` is `en` and whisper otherwise.
+An English server should set `WHISPER_LANGUAGE=en`; it gets fewer word errors at a small part of the processor time (docs/research/listener-benchmark-2026-12-24.md).
+
+The first start downloads the model once from Hugging Face into the `listener_models` volume and checks it against pinned sha256 sums: about 663 MB for Parakeet, about 148 MB for whisper's `ggml-base.bin`.
 That download is the only traffic the listener makes of its own, and it carries no audio.
-To avoid it, put the file at `/models/ggml-base.bin` in that volume first.
-`WHISPER_LANGUAGE` sets a language (`en`, `de`, ...); the default detects each utterance.
+To avoid it, put the files at `/models/parakeet-unified-en-0.6b/` or `/models/ggml-base.bin` in that volume first.
 
-A community that speaks only English gets about half the word errors from `ggml-small.en.bin` with four cores per utterance, at the same speed as the default (docs/research/transcription-models-2026-12-02.md).
-Set these in an override of the listener service:
+Parakeet is licensed by NVIDIA Corporation under the NVIDIA Open Model License, and by running it you accept that agreement.
+The agreement and the notice are beside the model and in the image at `/usr/share/licenses/slimm-listener/`.
 
-```yaml
-WHISPER_MODEL: /models/ggml-small.en.bin
-WHISPER_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en.bin
-WHISPER_MODEL_SHA256: c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d
-WHISPER_LANGUAGE: en
-WHISPER_THREADS: 4
-LISTENER_THREADS: 2
-```
-
-and raise its limits to eight cores and 3 GB.
+`WHISPER_LANGUAGE` sets a language (`en`, `de`, ...); the default detects each phrase, which only whisper can.
+The image is published for amd64 only.
 
 ### Text to speech
 
@@ -226,11 +225,15 @@ Each line is a short burst of CPU, a few core-seconds, and the listener makes at
 
 ### CPU and memory
 
-Transcription runs on the CPU, on `LISTENER_THREADS` workers (default 4), one utterance at a time each, and each utterance uses `WHISPER_THREADS` cores (default 1).
-It uses no CPU while no call is being heard.
-Plan for four cores and 1.5 GB of memory with the base model.
-Four people talking at once peaked at 964 MiB, so the compose limit is 1536M.
-If it cannot keep up, it drops the oldest speech it has not transcribed, and ends the session after two minutes of that.
+Transcription runs on the CPU, on `LISTENER_THREADS` workers (default 4), one phrase at a time each.
+It uses no CPU while nobody speaks.
+
+- With Parakeet, each phrase uses one core. A lively call of five took 0.13 to 0.43 cores on average and under two at its peak on a Ryzen 5 7600. Plan for two cores and 2 GB of memory; `LISTENER_THREADS: 2` is enough.
+
+- With whisper, each phrase uses `WHISPER_THREADS` cores (default 1). Plan for four cores and 1.5 GB of memory with the base model.
+
+`LISTENER_RELEASE_MINUTES` (default 10) is how long after the last call or voice message the model stays in memory; 0 keeps it.
+If the listener cannot keep up, it drops the oldest speech it has not transcribed, and ends the session after two minutes of that.
 `LISTENER_MAX_SESSIONS` (default 2) is how many calls it hears at once; a request past that is told the listener is busy.
 
 ### Pointing it at LiveKit
