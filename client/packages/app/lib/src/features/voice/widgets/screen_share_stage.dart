@@ -16,7 +16,9 @@ import '../providers/call_share_memory.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../messages/widgets/media_label.dart';
 import '../providers/popout_window.dart';
+import '../providers/voice_flags.dart';
 import 'call_participant_tiles.dart' show kParticipantMenuWidth;
+import 'share_paused_notice.dart';
 import 'share_stage_controls.dart';
 import 'stream_control_strip.dart';
 import 'stream_controls_reveal.dart';
@@ -165,6 +167,13 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
     ),
   );
 
+  /// Where the pen bar stands: over the caption, which a long name stretches across the tile.
+  double _toolbarBottom(BuildContext context) => widget.showCaption
+      ? _footerInset + MediaLabelChip.heightFor(context) + AppSpacing.s4
+      : AppSpacing.s8;
+
+  static const double _footerInset = 6;
+
   Widget _annotate() => Positioned.fill(
     child: LayoutBuilder(
       builder: (context, box) => Stack(
@@ -177,6 +186,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
             tileRect: Offset.zero & box.biggest,
             zoom: _zoom,
             shareToolState: true,
+            toolbarBottom: _toolbarBottom(context),
           ),
         ],
       ),
@@ -207,9 +217,9 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                 _preview(widget.previewMarksOf!),
               if (widget.showCaption || widget.onStopSharing != null)
                 Positioned(
-                  left: 6,
-                  bottom: 6,
-                  right: 6,
+                  left: _footerInset,
+                  bottom: _footerInset,
+                  right: _footerInset,
                   child: _footer(revealed),
                 ),
             ],
@@ -217,6 +227,13 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
         ),
       ),
     );
+  }
+
+  /// The caption on our own share; it must not claim what the call notice denies.
+  String _ownLabel(WidgetRef ref) {
+    final stall = ref.watch(voiceFlagsProvider.select(shareStallOf));
+    if (stall != null) return stall.label;
+    return 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}';
   }
 
   /// The narrowest stage that fits a labelled Stop sharing button.
@@ -257,7 +274,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                     child: MediaLabelChip(
                       icon: AppIcons.screenShare,
                       label: widget.isLocal
-                          ? 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}'
+                          ? _ownLabel(ref)
                           : "${widget.sharerName}'s screen",
                       mutedMark: widget.sharerMuted,
                     ),

@@ -90,7 +90,7 @@ class _ModerationSheet extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.s16),
             AppButton(
-              label: ActionLabels.removeFromSpace,
+              label: ActionLabels.banFromSpace,
               variant: AppButtonVariant.danger,
               icon: AppIcons.revoke,
               onPressed: onRemove,

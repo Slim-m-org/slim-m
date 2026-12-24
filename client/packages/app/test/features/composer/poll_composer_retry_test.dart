@@ -94,8 +94,8 @@ Finder _field(String placeholder) => find.byWidgetPredicate(
 );
 
 const _unreachable =
-    'Could not send the poll: the server could not be reached. '
-    'Nothing was changed.';
+    'No answer from the server. It may still have worked, so check before '
+    'you try to send the poll again.';
 
 Future<void> _open(WidgetTester tester, _Rig rig) async {
   tester.view.physicalSize = const Size(1000, 1200);

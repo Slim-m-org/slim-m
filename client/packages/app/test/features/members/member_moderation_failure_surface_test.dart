@@ -126,13 +126,11 @@ void main() {
     container.read(memberSelectionProvider.notifier).start('1');
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.widgetWithText(AppButton, ActionLabels.removeFromSpace),
-    );
+    await tester.tap(find.widgetWithText(AppButton, ActionLabels.banFromSpace));
     await tester.pumpAndSettle();
-    await _confirmDialog(tester, ActionLabels.confirmRemoveFromSpace);
+    await _confirmDialog(tester, ActionLabels.confirmBanFromSpace);
 
-    _expectPersistentError(tester, 'remove the member');
+    _expectPersistentError(tester, 'ban the member');
   });
 
   testWidgets('a refused remove from the row menu stays on screen too', (
@@ -141,13 +139,13 @@ void main() {
     final container = await _pumpPane(tester);
     final host = tester.element(find.byType(AppMemberPane));
 
-    final removal = removeMemberFromSpace(host, container, _priya);
+    final removal = banMemberFromSpace(host, container, _priya);
     await tester.pumpAndSettle();
-    await _confirmDialog(tester, 'Remove');
+    await _confirmDialog(tester, 'Ban');
     await removal;
     await tester.pumpAndSettle();
 
-    _expectPersistentError(tester, 'remove Priya');
+    _expectPersistentError(tester, 'ban Priya');
   });
 
   testWidgets('the error can be dismissed', (tester) async {

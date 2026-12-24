@@ -63,6 +63,7 @@ MemberModerationGates _gates({
   canRename: canTimeOut,
   canOfferTimeoutChips: canTimeOut,
   canRemove: false,
+  canKick: false,
   canManageRoles: false,
   canIssueReset: false,
   canEject: canEject,

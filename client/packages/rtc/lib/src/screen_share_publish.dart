@@ -33,6 +33,7 @@ Future<void> publishScreenShare(
   int? maxHeight,
   VideoCodecSelector? codec,
   Future<void> Function()? endSilentShare,
+  bool Function()? sourceSilent,
   Future<({int width, int height})?> Function(rtc.MediaStream stream)?
       measureSource,
 }) async {
@@ -81,6 +82,7 @@ Future<void> publishScreenShare(
             codec,
             decision,
             endShare: endSilentShare,
+            sourceSilent: sourceSilent,
           );
         }
       } else if (track is lk.LocalAudioTrack) {

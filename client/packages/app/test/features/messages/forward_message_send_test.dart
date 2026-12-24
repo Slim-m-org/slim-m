@@ -202,8 +202,8 @@ Future<void> _pump(WidgetTester tester, _Harness harness) async {
 }
 
 const _unreachable =
-    'Could not forward the message: the server could not be reached. '
-    'Nothing was changed.';
+    'No answer from the server. It may still have worked, so check before '
+    'you try to forward the message again.';
 
 final _noteField = find.ancestor(
   of: find.text('Add a message (optional)'),

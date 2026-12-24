@@ -82,6 +82,7 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
   Future<void> _set(api.Role role, bool value) async {
     setState(() => _pending.add(role.id));
     final client = ref.read(apiProvider);
+    final steps = WriteSteps();
     final ok = await guard(
       whatFailed: value
           ? 'give ${role.name} access to ${widget.manifest.name}'
@@ -89,16 +90,20 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
       action: () async {
         for (final key in _permKeys) {
           if (value) {
-            await client.grantModulePermission(
-              roleId: role.id,
-              moduleId: widget.manifest.id,
-              permKey: key,
+            await steps.run(
+              () => client.grantModulePermission(
+                roleId: role.id,
+                moduleId: widget.manifest.id,
+                permKey: key,
+              ),
             );
           } else {
-            await client.revokeModulePermission(
-              roleId: role.id,
-              moduleId: widget.manifest.id,
-              permKey: key,
+            await steps.run(
+              () => client.revokeModulePermission(
+                roleId: role.id,
+                moduleId: widget.manifest.id,
+                permKey: key,
+              ),
             );
           }
         }
@@ -108,7 +113,7 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
     setState(() => _pending.remove(role.id));
     // A half-applied change leaves the server holding something in between.
     ref.invalidate(allRoleModulePermissionsProvider);
-    if (ok && value) await _enableIfOff();
+    if (ok && value) await _enableIfOff(steps);
     if (!mounted) return;
     // Invalidated after the enable, so the refetch sees the module as on.
     ref.invalidate(codeBlockRunnerProvider);
@@ -129,7 +134,7 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
   /// Only ever on. Revoking the last grant does not disable it, because a
   /// module that is off and a module nobody holds are different states and
   /// an admin may be mid-reshuffle.
-  Future<void> _enableIfOff() async {
+  Future<void> _enableIfOff(WriteSteps steps) async {
     final installed = ref
         .read(dockCatalogProvider)
         .valueOrNull
@@ -137,7 +142,9 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
     if (installed == null || installed.enabled) return;
     final ok = await guard(
       whatFailed: 'enable ${widget.manifest.name}',
-      action: () => ref.read(apiProvider).enableDockModule(widget.manifest.id),
+      action: () => steps.run(
+        () => ref.read(apiProvider).enableDockModule(widget.manifest.id),
+      ),
     );
     if (ok && mounted) ref.invalidate(dockCatalogProvider);
   }

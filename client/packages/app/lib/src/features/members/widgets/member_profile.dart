@@ -172,6 +172,7 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
     final isSelf = gates.isSelf;
     final inCallTogether = gates.inCallTogether;
     final canRemove = gates.canRemove;
+    final canKick = gates.canKick;
     final canManageRoles = gates.canManageRoles;
     final canIssueReset = gates.canIssueReset;
     final actions = participantActions(
@@ -245,18 +246,17 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
               canRename: gates.canRename,
               canIssueReset: canIssueReset,
               canRemove: canRemove,
+              canKick: canKick,
+              onKick: () => run(
+                (container) => removeMemberMayReturn(host, container, profile),
+              ),
               channelId: widget.channelId,
               compact: widget.compact,
               onBack: () => setState(() => _moderating = false),
               onTimeOut: _timeOut,
-              onRemove: () {
-                final container = ProviderScope.containerOf(
-                  context,
-                  listen: false,
-                );
-                widget.onDone();
-                unawaited(removeMemberFromSpace(host, container, profile));
-              },
+              onRemove: () => run(
+                (container) => banMemberFromSpace(host, container, profile),
+              ),
               onDone: widget.onDone,
             ),
           )

@@ -5,6 +5,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +40,7 @@ Future<void> _pump(WidgetTester tester, {bool unreachable = false}) async {
         const json = {'content-type': 'application/json'};
         if (request.url.path != '/me') return http.Response('', 404);
         if (request.method == 'PATCH') {
-          if (unreachable) throw http.ClientException('Connection refused');
+          if (unreachable) throw const SocketException('Connection refused');
           return http.Response(
             jsonEncode({'error': _refusal}),
             400,

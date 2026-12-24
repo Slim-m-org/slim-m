@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/name_label.dart';
+
 /// Reports whether a pointer is over this region, so a caller can reveal
 /// chrome only while it is.
 ///
@@ -117,13 +119,24 @@ class MediaLabelChip extends StatelessWidget {
   /// Defaults to the accent, which is how a live mic or share reads.
   final Color? iconColor;
 
+  /// The chip's height at this text size, for whatever sits above it.
+  static double heightFor(BuildContext context) {
+    const style = AppText.caption;
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+        (style.height ?? 1.2);
+    return line + _verticalPadding * 2;
+  }
+
+  static const double _verticalPadding = 2;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s8,
-        vertical: 2,
+        vertical: _verticalPadding,
       ),
       decoration: BoxDecoration(
         color: tokens.surfaceBase.withValues(alpha: 0.72),
@@ -135,10 +148,8 @@ class MediaLabelChip extends StatelessWidget {
           Icon(icon, size: 12, color: iconColor ?? tokens.accent),
           const SizedBox(width: 4),
           Flexible(
-            child: Text(
+            child: NameLabel(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(color: tokens.textPrimary),
             ),
           ),

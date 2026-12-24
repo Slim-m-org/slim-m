@@ -4,6 +4,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -133,7 +134,9 @@ void main() {
     });
 
     test('a server that cannot be reached says nothing was changed', () async {
-      final rig = await _rig((_) => throw http.ClientException('down'));
+      final rig = await _rig(
+        (_) => throw const SocketException('connection refused'),
+      );
       final failure = await rig.finisher.complete(_code);
       expect(failure?.message, contains('could not be reached'));
     });

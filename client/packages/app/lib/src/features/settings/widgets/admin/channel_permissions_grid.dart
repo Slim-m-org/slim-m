@@ -187,16 +187,18 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
 
   /// Clears removals one at a time and forgets each once done, so a later
   /// refusal of the batch cannot make a retry delete the same column twice.
-  Future<void> _applyRemovals(SettingsActions actions) async {
+  Future<void> _applyRemovals(SettingsActions actions, WriteSteps steps) async {
     // A category's batch removes a target given an all-zero pair, so removals ride along in _save.
     if (_categoryId != null) return;
     for (final key in _removed.toList()) {
       final (kind, id) = parseOverwriteKey(key);
       try {
-        await actions.deleteChannelOverwrite(
-          channelId: widget.channel!.id,
-          kind: kind,
-          id: id,
+        await steps.run(
+          () => actions.deleteChannelOverwrite(
+            channelId: widget.channel!.id,
+            kind: kind,
+            id: id,
+          ),
         );
       } on api.NotFoundException catch (error, stack) {
         api.AppLog.swallowed(
@@ -248,7 +250,8 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
     final ok = await guard(
       whatFailed: 'save the permissions grid',
       action: () async {
-        await _applyRemovals(actions);
+        final steps = WriteSteps();
+        await _applyRemovals(actions, steps);
         final edits = <api.ChannelOverwriteEdit>[
           for (final entry in _pending.entries)
             if (_original[entry.key] != entry.value)
@@ -277,9 +280,11 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
             container.invalidate(categoryOverwritesSyncedProvider(categoryId));
           }
         } else if (edits.isNotEmpty) {
-          await actions.batchSetChannelOverwrites(
-            channelId: widget.channel!.id,
-            overwrites: edits,
+          await steps.run(
+            () => actions.batchSetChannelOverwrites(
+              channelId: widget.channel!.id,
+              overwrites: edits,
+            ),
           );
         }
       },

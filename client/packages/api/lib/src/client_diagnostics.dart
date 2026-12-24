@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'connection_test.dart';
 import 'exceptions.dart';
+import 'request_fate.dart';
 import 'upload_source.dart';
 import 'client.dart';
 import 'client_transport.dart';
@@ -145,7 +146,8 @@ class _ApiProbe implements ConnectionProbe {
     } on UploadCancelled {
       rethrow;
     } catch (e) {
-      throw TransportException('GET /diagnostics/download failed: $e');
+      throw TransportException('GET /diagnostics/download failed: $e',
+          fate: RequestFate.readOnly);
     }
     // A one-chunk body has nothing inside to time, so the whole request is the honest figure.
     if (timed == 0) return ProbeTransfer(received, asked.elapsed);
@@ -254,10 +256,12 @@ extension on SlimmApi {
       return await client.send(request).timeout(_diagnosticsDeadline);
     } on TimeoutException {
       throw TransportException(
-          '${request.method} ${request.url.path} got no answer');
+          '${request.method} ${request.url.path} got no answer',
+          fate: fateOf(request.method));
     } catch (e) {
       throw TransportException(
-          '${request.method} ${request.url.path} failed: $e');
+          '${request.method} ${request.url.path} failed: $e',
+          fate: fateOf(request.method, e));
     }
   }
 }

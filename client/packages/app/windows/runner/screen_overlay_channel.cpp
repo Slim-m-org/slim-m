@@ -185,13 +185,21 @@ void RegisterScreenOverlayChannel(flutter::BinaryMessenger* messenger) {
         } else if (method == "show") {
           int monitor = 0;
           const EncodableValue* window = nullptr;
+          const EncodableValue* application = nullptr;
           if (args != nullptr) {
             monitor = static_cast<int>(NumberOf(Field(*args, "monitor"), 0));
             window = Field(*args, "window");
+            application = Field(*args, "application");
           }
-          bool shown = window != nullptr
-              ? slimm_overlay::ShowOverWindow(static_cast<int64_t>(NumberOf(window, 0)))
-              : slimm_overlay::Show(monitor);
+          bool shown = false;
+          if (window != nullptr) {
+            shown = slimm_overlay::ShowOverWindow(static_cast<int64_t>(NumberOf(window, 0)));
+          } else if (application != nullptr) {
+            shown = slimm_overlay::ShowOverApplication(
+                static_cast<int64_t>(NumberOf(application, 0)));
+          } else {
+            shown = slimm_overlay::Show(monitor);
+          }
           result->Success(EncodableValue(shown));
         } else if (method == "draw") {
           std::vector<slimm_overlay::Shape> shapes;

@@ -57,8 +57,7 @@ void main() {
     expect(state.settled, isTrue);
     expect(
       state.error,
-      'Could not load the block list: the server could not be reached. '
-      'Nothing was changed.',
+      'Could not load the block list: the server could not be reached.',
     );
   });
 

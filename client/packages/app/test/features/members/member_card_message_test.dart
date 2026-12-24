@@ -136,7 +136,9 @@ void main() {
     await expireToasts(tester);
   });
 
-  testWidgets('a network failure is reported the same way', (tester) async {
+  testWidgets('a lost answer is reported as one that may have worked', (
+    tester,
+  ) async {
     final run = await _pump(
       tester,
       (_) async => throw http.ClientException('offline'),
@@ -146,7 +148,7 @@ void main() {
 
     expect(run.requests, contains('POST /dms/user-maya'));
     expect(tester.takeException(), isNull);
-    expect(toastMessages(tester), [contains('Could not open a conversation')]);
+    expect(toastMessages(tester), [contains('It may still have worked')]);
     await expireToasts(tester);
   });
 

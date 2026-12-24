@@ -7,6 +7,9 @@
 /// keyboard handling while still drawing a shape Material's own track never
 /// produces.
 ///
+/// A [AppSlider.detent] marks a default on the track: drags catch on it, a key
+/// step never passes over it, and a double tap returns to it.
+///
 /// Two shapes: normal (a 4px round track, a 14px round thumb, an inset
 /// hairline) and `tall` (a 22px trough, a 12px-wide thumb, a 2px position
 /// line instead of a filled portion) - the microphone meter in voice
@@ -16,6 +19,7 @@
 /// tick nearest the thumb picked out in accent.
 library;
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -25,6 +29,8 @@ import '../../app_typography.dart';
 import '../../touch_targets.dart';
 import 'focus_ring_input.dart';
 import 'focusable_tap_target.dart';
+import 'slider_detent.dart';
+import 'slider_value_bubble.dart';
 import 'slider_shapes.dart';
 
 /// How much of the accent and of the disabled tone the live and silenced meters keep.
@@ -53,7 +59,13 @@ class AppSlider extends StatefulWidget {
     this.valueLabel,
     this.valueBubble = true,
     this.splitTrack = false,
-  });
+    this.detent,
+    this.sideInset,
+    this.trackDrop = 0,
+  }) : assert(
+          detent == null || keyStep != null,
+          'Material would step a detented slider in pointer positions',
+        );
 
   final double value;
   final ValueChanged<double>? onChanged;
@@ -104,6 +116,15 @@ class AppSlider extends StatefulWidget {
   /// A `tall` trough drawn in two tones either side of the thumb: quiet before it, heard after.
   final bool splitTrack;
 
+  /// The default value: marked on the track, catching a drag.
+  final SliderDetent? detent;
+
+  /// How far the track starts in from each side, in place of [trackInset]; the thumb and its halo may paint past it.
+  final double? sideInset;
+
+  /// Lowers the track and thumb in an unchanged box, for a title laid over its upper part.
+  final double trackDrop;
+
   /// How far the normal track starts in from each side: the focus ring's gap
   /// and width, then the overlay radius Material insets the track by.
   static const double trackInset = focusRingGap + focusRingWidth + 12;
@@ -112,8 +133,12 @@ class AppSlider extends StatefulWidget {
   State<AppSlider> createState() => _AppSliderState();
 }
 
+/// Material's own height for a thin slider on a pointer, kept where a side inset would shrink it to the thumb.
+const double _pointerHeight = 24;
+
 class _AppSliderState extends State<AppSlider> {
   final FocusNode _focusNode = FocusNode();
+  final _watchKey = GlobalKey();
   bool _focused = false;
   bool _dragging = false;
   bool _focusFromPress = false;
@@ -171,10 +196,10 @@ class _AppSliderState extends State<AppSlider> {
     return switch (key) {
       LogicalKeyboardKey.arrowRight ||
       LogicalKeyboardKey.arrowUp =>
-        widget.value + step,
+        _stepped(step),
       LogicalKeyboardKey.arrowLeft ||
       LogicalKeyboardKey.arrowDown =>
-        widget.value - step,
+        _stepped(-step),
       LogicalKeyboardKey.pageUp when page != null => widget.value + page,
       LogicalKeyboardKey.pageDown when page != null => widget.value - page,
       LogicalKeyboardKey.home => widget.min,
@@ -183,8 +208,39 @@ class _AppSliderState extends State<AppSlider> {
     };
   }
 
-  double _stepped(double delta) =>
-      (widget.value + delta).clamp(widget.min, widget.max).toDouble();
+  double _stepped(double delta) {
+    final to = (widget.value + delta).clamp(widget.min, widget.max).toDouble();
+    return widget.detent?.stepTo(widget.value, to) ?? to;
+  }
+
+  /// Material works in pointer positions; these two carry a detent between them and the value.
+  double _valueAt(double position) =>
+      widget.detent?.valueAt(position, widget.min, widget.max) ?? position;
+
+  double _positionOf(double value) =>
+      widget.detent?.positionOf(value, widget.min, widget.max) ?? value;
+
+  /// Whether [local], in the slider's own box, is within a finger's slop of the thumb.
+  bool _onThumb(Offset local) {
+    final box = _watchKey.currentContext?.size;
+    final span = widget.max - widget.min;
+    if (box == null || span <= 0) return false;
+    const ring = focusRingGap + focusRingWidth;
+    final inset =
+        (widget.sideInset ?? (widget.tall ? ring + 14 : AppSlider.trackInset)) -
+            ring;
+    final value = widget.value.clamp(widget.min, widget.max).toDouble();
+    var at = (_positionOf(value) - widget.min) / span;
+    if (Directionality.of(context) == TextDirection.rtl) at = 1 - at;
+    return (local.dx - inset - at * (box.width - inset * 2)).abs() <=
+        kTouchSlop;
+  }
+
+  void _returnToDetent() {
+    final at = widget.detent!.at;
+    widget.onChanged?.call(at);
+    widget.onChangeEnd?.call(at);
+  }
 
   void _nudgeBySemantics(double delta) {
     final next = _stepped(delta);
@@ -285,55 +341,6 @@ class _AppSliderState extends State<AppSlider> {
     );
   }
 
-  /// Sits above the thumb; the inset is the slider's own overlay radius, where its track starts.
-  Widget _bubble(AppTokens tokens, String text, double value) {
-    final inset = widget.tall
-        ? focusRingGap + focusRingWidth + 14.0
-        : AppSlider.trackInset;
-    final span = widget.max - widget.min;
-    final fraction = span <= 0 ? 0.0 : (value - widget.min) / span;
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: LayoutBuilder(
-          builder: (context, box) => Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: inset + fraction * (box.maxWidth - 2 * inset),
-                top: -AppSpacing.s4,
-                child: FractionalTranslation(
-                  translation: const Offset(-0.5, -1),
-                  child: DecoratedBox(
-                    // The tooltip's raised plate, so a bubble beside a tooltip reads as the same kind of label.
-                    decoration: BoxDecoration(
-                      color: tokens.surfaceRaised,
-                      border: Border.all(color: tokens.borderStrong),
-                      borderRadius: BorderRadius.circular(AppRadii.control),
-                      boxShadow: AppShadows.canvasTile,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s8,
-                        vertical: AppSpacing.s4,
-                      ),
-                      child: Text(
-                        text,
-                        style: AppText.caption.copyWith(
-                          fontFamily: AppFonts.mono,
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -346,7 +353,14 @@ class _AppSliderState extends State<AppSlider> {
     final thumbColor = widget.muted ? tokens.textSecondary : tokens.textPrimary;
     final trackHeight = widget.tall ? 22.0 : 4.0;
 
+    final detent = widget.detent;
+    final span = widget.max - widget.min;
+    final sideInset = widget.sideInset;
     final track = TroughTrackShape(
+      drop: widget.trackDrop,
+      markFraction:
+          detent == null || span <= 0 ? null : (detent.at - widget.min) / span,
+      markColor: tokens.textSecondary,
       tall: widget.tall,
       borderColor: tokens.borderSubtle,
       trackColor: trackColor,
@@ -385,15 +399,22 @@ class _AppSliderState extends State<AppSlider> {
         thumbShape: thumb,
         // A divided slider still reads as one continuous trough, as in the settings design.
         tickMarkShape: SliderTickMarkShape.noTickMark,
+        padding: sideInset == null
+            ? null
+            : EdgeInsets.symmetric(
+                horizontal: sideInset - focusRingGap - focusRingWidth,
+              ),
       ),
       child: Slider(
-        value: value,
+        value: _positionOf(value),
         min: widget.min,
         max: widget.max,
         divisions: widget.divisions,
         focusNode: _focusNode,
         autofocus: widget.autofocus,
-        onChanged: widget.onChanged,
+        onChanged: widget.onChanged == null
+            ? null
+            : (position) => widget.onChanged!(_valueAt(position)),
         onChangeStart: (_) {
           // A press leaves the keyboard on the slider it set, as it does in every other slider.
           _focusNode.requestFocus();
@@ -404,10 +425,30 @@ class _AppSliderState extends State<AppSlider> {
         },
         onChangeEnd: (v) {
           setState(() => _dragging = false);
-          widget.onChangeEnd?.call(v);
+          widget.onChangeEnd?.call(_valueAt(v));
         },
-        semanticFormatterCallback: widget.valueLabel,
+        semanticFormatterCallback: widget.valueLabel == null
+            ? null
+            : (position) => widget.valueLabel!(_valueAt(position)),
       ),
+    );
+    final touch = AppTouchTargets.of(context);
+    // On touch the 24px-tall control grows to the touch floor; the track stays centred and looks the same.
+    Widget sized = slider;
+    if (touch) {
+      sized = SizedBox(
+        height: detent == null ? AppSizes.rowTouch : kMinInteractiveDimension,
+        child: slider,
+      );
+    } else if (sideInset != null) {
+      sized = SizedBox(height: _pointerHeight, child: slider);
+    }
+    final watched = DoubleTapWatch(
+      key: _watchKey,
+      onThumb: _onThumb,
+      onDoubleTap:
+          detent == null || widget.onChanged == null ? null : _returnToDetent,
+      child: sized,
     );
 
     // Silent on keyboard focus in the source design, same as the other form
@@ -426,13 +467,7 @@ class _AppSliderState extends State<AppSlider> {
           ),
           borderRadius: BorderRadius.circular(AppRadii.full),
         ),
-        // On touch the 24px-tall control grows to the touch floor; the track stays centred and looks the same.
-        child: _withStepActions(
-          AppTouchTargets.of(context)
-              ? SizedBox(height: AppSizes.rowTouch, child: slider)
-              : slider,
-          value,
-        ),
+        child: _withStepActions(watched, value),
       ),
     );
 
@@ -447,7 +482,15 @@ class _AppSliderState extends State<AppSlider> {
             clipBehavior: Clip.none,
             children: [
               ring,
-              if (showBubble) _bubble(tokens, label(value), value),
+              if (showBubble)
+                SliderValueBubble(
+                  text: label(value),
+                  fraction: span <= 0 ? 0 : (value - widget.min) / span,
+                  inset: widget.sideInset ??
+                      (widget.tall
+                          ? focusRingGap + focusRingWidth + 14.0
+                          : AppSlider.trackInset),
+                ),
             ],
           );
 

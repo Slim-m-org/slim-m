@@ -82,7 +82,7 @@ extension UploadSessionCalls on SlimmApi {
       throw errorFor(response);
     }
     return decodeShape(
-      decodeJsonReply(response, 'PUT /attachments/uploads/$id'),
+      decodeJsonReply(response, 'PUT', '/attachments/uploads/$id'),
       'PUT /attachments/uploads/$id',
       UploadSession.fromJson,
     );

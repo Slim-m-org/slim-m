@@ -2,7 +2,7 @@
 /// Runs the drawing consent and the overlay window (decision 0096).
 /// Consent is live while viewers may draw and a screen or window is shared. The
 /// overlay is up on top of that when this desktop can host it and a whole screen
-/// is shared; or it shows the call panel (allowed, in a call). On Linux the two
+/// is shared, or on Windows a window or an application; or it shows the call panel (allowed, in a call). On Linux the two
 /// share one window and are never wanted together, since the panel would land in
 /// the stream; on Windows the panel has its own window, which capture excludes.
 library;
@@ -146,7 +146,10 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
   String? _channelId;
   String? _selfId;
   double? _overlayAspect;
-  int? _followedWindow;
+  FollowedShare? _followed;
+
+  /// The share the sharer was last told about, and whether marks were on the screen itself.
+  ({int share, bool onScreen})? _told;
   late final bool _windows = _ref.read(overlayHostIsWindowsProvider);
   late final _panel = CallOverlayPanelSync(
     _ref,
@@ -181,22 +184,17 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
         flags.channelId != null;
   }
 
-  /// Windows only: the handle of the shared window, which the runner keeps the overlay on (decision 0117).
-  int? get _sharedWindow {
-    if (!_windows) return null;
-    final source = _ref
-        .read(voiceControllerProvider.notifier)
-        .share
-        .lastShareSource;
-    return source == null || !source.isWindow
-        ? null
-        : windowHandleFromSourceId(source.id);
-  }
+  /// Windows only: the shared window or application, which the runner keeps the overlay on (decision 0117).
+  FollowedShare? get _toFollow => _windows
+      ? followedShareOf(
+          _ref.read(voiceControllerProvider.notifier).share.lastShareSource,
+        )
+      : null;
 
   bool get _wanted =>
       _support.supported &&
       _consentWanted &&
-      (_sharingWholeScreen || _sharedWindow != null);
+      (_sharingWholeScreen || _toFollow != null);
 
   /// Hidden while a whole screen is shared on Linux, which cannot keep the panel out of the stream.
   bool get _panelWanted {
@@ -238,7 +236,9 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
         if (!mounted) return;
         if (!panel && _panel.up) await _panel.stop();
       } while (_again && mounted);
-      if (mounted) _panel.sync();
+      if (!mounted) return;
+      _panel.sync();
+      _tellSharer();
     } finally {
       _busy = false;
     }
@@ -260,10 +260,10 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     if (!mounted) return;
     api.AppLog.info(
       api.LogTag.platform,
-      'Monitor layout changed: overlay up=${state.active}, following a window=${_followedWindow != null}, panel up=${_panel.up}',
+      'Monitor layout changed: overlay up=${state.active}, following=$_followed, panel up=${_panel.up}',
     );
-    // A followed window is moved by the desktop itself, and the runner follows it.
-    if (state.active && _followedWindow == null) {
+    // A followed share is moved by the desktop itself, and the runner follows it.
+    if (state.active && _followed == null) {
       await _hideOverlay();
       if (!mounted) return;
       state = state.copyWith(active: false, aspect: _capturedAspect);
@@ -274,7 +274,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
   Future<void> _begin() async {
     api.AppLog.info(
       api.LogTag.platform,
-      'Drawing consent starting: overlay wanted=$_wanted, window=$_sharedWindow, supported=${_support.supported}',
+      'Drawing consent starting: overlay wanted=$_wanted, following=$_toFollow, supported=${_support.supported}',
     );
     final flags = _ref.read(voiceFlagsAtOnce);
     final self = _ref
@@ -291,7 +291,6 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
       consenting: true,
       aspect: up ? _overlayAspectNow : _capturedAspect(),
     );
-    _ref.read(toastsProvider.notifier).show('Viewers can draw on your screen.');
     _sendConsent(allowed: true);
     _heartbeat = Timer.periodic(
       consentHeartbeat,
@@ -299,9 +298,28 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     );
   }
 
+  /// Says where the marks show, once per share and again when that changes: over the screen, or only on the share's own tile here.
+  void _tellSharer() {
+    final support = _ref.read(screenOverlaySupportProvider);
+    if (!state.consenting || (!state.active && support.isLoading)) return;
+    final now = (
+      share: _ref.read(voiceControllerProvider.notifier).share.shares,
+      onScreen: state.active,
+    );
+    if (now == _told) return;
+    _told = now;
+    _ref
+        .read(toastsProvider.notifier)
+        .show(
+          state.active
+              ? 'Viewers can draw on your screen.'
+              : 'Viewers can draw. Look in slim-m to see their marks.',
+        );
+  }
+
   /// Opens or closes the overlay window while consent stays, as the shared source or the desktop's support changes.
   Future<void> _syncOverlay() async {
-    if (state.active && _wanted && _followedWindow != _sharedWindow) {
+    if (state.active && _wanted && _followed != _toFollow) {
       await _hideOverlay();
       if (!mounted) return;
       state = state.copyWith(active: false, aspect: _capturedAspect);
@@ -317,9 +335,9 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     }
   }
 
-  /// A followed window changes shape as it is resized, and the captured frame is that window.
+  /// A followed share changes shape as its windows do, and the captured frame is just that.
   double? get _overlayAspectNow =>
-      _followedWindow == null ? _overlayAspect : _capturedAspect();
+      _followed == null ? _overlayAspect : _capturedAspect();
 
   double? _capturedAspect() {
     final captured = localShareCapturedSize.value;
@@ -329,7 +347,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
 
   void _onCapturedSize() {
     if (!mounted || !state.consenting) return;
-    if (state.active && _followedWindow == null) return;
+    if (state.active && _followed == null) return;
     final aspect = _capturedAspect();
     if (aspect == state.aspect) return;
     state = state.copyWith(aspect: () => aspect);
@@ -339,8 +357,8 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
   Future<bool> _showOverlay() async {
     final monitors = (await _freshSupport()).monitors;
     if (!mounted) return false;
-    final window = _sharedWindow;
-    if (window != null) return _showOverWindow(window);
+    final follow = _toFollow;
+    if (follow != null) return _showFollowing(follow);
     final controller = _ref.read(voiceControllerProvider.notifier);
     final captured = localShareCapturedSize.value;
     final shared = _windows ? null : await _portalScreen.find(monitors);
@@ -378,18 +396,22 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     return true;
   }
 
-  Future<bool> _showOverWindow(int window) async {
+  Future<bool> _showFollowing(FollowedShare share) async {
     _marks.reset();
-    final shown = await _window.show(const [0], window: window);
+    final shown = await _window.show(
+      const [0],
+      window: share.window,
+      application: share.application,
+    );
     api.AppLog.info(
       api.LogTag.platform,
       shown
-          ? 'Drawing overlay follows shared window $window'
-          : 'Drawing overlay could not open over shared window $window',
+          ? 'Drawing overlay follows the shared $share'
+          : 'Drawing overlay could not open over the shared $share',
     );
     if (!shown) return false;
     if (!mounted) return _hideOrphan();
-    _followedWindow = window;
+    _followed = share;
     return true;
   }
 
@@ -420,7 +442,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
 
   Future<void> _hideOverlay() async {
     _marks.reset();
-    _followedWindow = null;
+    _followed = null;
     await _window.hide();
   }
 
@@ -429,6 +451,8 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     _heartbeat = null;
     _sendConsent(allowed: false);
     final wasActive = state.active;
+    // Still sharing: the setting was switched off, so switching it on again is news.
+    if (_ref.read(voiceFlagsAtOnce).screenSharing) _told = null;
     state = const ScreenOverlayState();
     if (wasActive) await _hideOverlay();
   }

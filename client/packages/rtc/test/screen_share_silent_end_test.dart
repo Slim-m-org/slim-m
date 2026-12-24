@@ -40,6 +40,12 @@ class _Sources extends Fake implements DesktopSources {
         ScreenShareSource(id: '0', name: 'Screen 1'),
         ScreenShareSource(id: '200', name: 'Notes', isWindow: true),
       ];
+
+  @override
+  Stream<String> get capturePaused => const Stream.empty();
+
+  @override
+  Stream<String> get captureResumed => const Stream.empty();
 }
 
 const _request = ShareRequest(ScreenShareQuality.standard, null, true, null);

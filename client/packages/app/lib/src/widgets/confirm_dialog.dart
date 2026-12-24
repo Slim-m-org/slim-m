@@ -10,6 +10,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 /// The shared confirmation copy for deleting a message, used identically by
@@ -37,6 +38,34 @@ Future<bool> confirmDangerousAction(
   cancelLabel: cancelLabel,
   confirmVariant: AppButtonVariant.danger,
 );
+
+/// [confirmDangerousAction] with room to say why, for the audit log. The trimmed
+/// reason, empty when none was given, or null when the person backed out.
+Future<String?> confirmDangerousActionWithReason(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+}) async {
+  var reason = '';
+  final answer = await showAppSheet<ConfirmAnswer>(
+    context,
+    builder: (context) => _ConfirmSheet(
+      title: title,
+      message: message,
+      confirm: (label: confirmLabel, key: null),
+      cancel: (label: 'Cancel', key: null),
+      confirmVariant: AppButtonVariant.danger,
+      field: AppInput(
+        placeholder: 'Reason (optional)',
+        semanticLabel: 'Reason, optional',
+        inputFormatters: [CodePointLengthLimit(api.InputLimits.reportReason)],
+        onChanged: (value) => reason = value,
+      ),
+    ),
+  );
+  return answer == ConfirmAnswer.confirm ? reason.trim() : null;
+}
 
 enum ConfirmAnswer { confirm, other, cancel }
 
@@ -113,7 +142,11 @@ class _ConfirmSheet extends StatelessWidget {
     required this.confirmVariant,
     this.otherLabel,
     this.cancelIsDefault = false,
+    this.field,
   });
+
+  /// What can be filled in before answering, above the buttons.
+  final Widget? field;
 
   final String title;
   final String message;
@@ -157,6 +190,10 @@ class _ConfirmSheet extends StatelessWidget {
             style: AppText.body.copyWith(color: tokens.textSecondary),
           ),
           const SizedBox(height: AppSpacing.s16),
+          if (field case final input?) ...[
+            input,
+            const SizedBox(height: AppSpacing.s16),
+          ],
           if (otherLabel case final other?) ...[
             AppButton(
               label: other,

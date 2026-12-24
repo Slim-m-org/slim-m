@@ -475,4 +475,10 @@ class _FakeSources implements DesktopSources {
 
   @override
   Stream<String> get captureErrors => const Stream.empty();
+
+  @override
+  Stream<String> get capturePaused => const Stream.empty();
+
+  @override
+  Stream<String> get captureResumed => const Stream.empty();
 }

@@ -32,7 +32,12 @@ class DockCollapse extends StatefulWidget {
     required this.builder,
     this.awake = false,
     this.handleShown = true,
+    this.keepsCard = false,
   });
+
+  /// The dock holds something that stays up while folded: its builder drops the rest itself,
+  /// and only the handle unfolds, so nothing under a pointer or a finger moves by itself.
+  final bool keepsCard;
 
   final bool collapsible;
 
@@ -61,6 +66,9 @@ class _DockCollapseState extends State<DockCollapse> {
   Timer? _hideTimer;
   Timer? _idleTimer;
 
+  /// The held card just lost its reason to stay, so it goes at once instead of flashing the full dock on the way.
+  bool _snap = false;
+
   /// Resting on the card or its handle holds the dock for as long as it rests.
   bool _onCard = false;
 
@@ -68,13 +76,12 @@ class _DockCollapseState extends State<DockCollapse> {
   HoverRevealScope? _outer;
 
   bool get _revealed =>
-      !widget.collapsible ||
-      _pinned ||
-      _hovering ||
-      _popupPins > 0 ||
-      _pressed ||
-      _keyboard.holds ||
-      _awakeKeeps;
+      !widget.collapsible || _pinned || _awakeKeeps || _peeking;
+
+  /// Up for now, on account of where the pointer or the focus is.
+  bool get _peeking =>
+      !widget.keepsCard &&
+      (_hovering || _popupPins > 0 || _pressed || _keyboard.holds);
 
   bool get _awakeKeeps => widget.awake && !_folded;
 
@@ -90,6 +97,7 @@ class _DockCollapseState extends State<DockCollapse> {
   @override
   void didUpdateWidget(covariant DockCollapse oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _snap = oldWidget.keepsCard && !widget.keepsCard;
     if (oldWidget.collapsible && !widget.collapsible) {
       _hideTimer?.cancel();
       _idleTimer?.cancel();
@@ -184,12 +192,13 @@ class _DockCollapseState extends State<DockCollapse> {
   @override
   Widget build(BuildContext context) {
     final revealed = _revealed;
+    final shows = revealed || widget.keepsCard;
     final dock = ExcludeFocus(
-      excluding: !revealed,
+      excluding: !shows,
       child: ExcludeSemantics(
-        excluding: !revealed,
+        excluding: !shows,
         child: IgnorePointer(
-          ignoring: !revealed,
+          ignoring: !shows,
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
@@ -243,8 +252,10 @@ class _DockCollapseState extends State<DockCollapse> {
                       ),
                     ),
                   TweenAnimationBuilder<double>(
-                    tween: Tween(end: revealed ? 1 : 0),
-                    duration: AppMotion.reduced(context, AppMotion.base),
+                    tween: Tween(end: shows ? 1 : 0),
+                    duration: _snap
+                        ? Duration.zero
+                        : AppMotion.reduced(context, AppMotion.base),
                     curve: Curves.easeOutCubic,
                     child: dock,
                     builder: (context, factor, child) => ClipRect(

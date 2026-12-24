@@ -51,12 +51,17 @@ class ChannelScreenOverlay implements ScreenOverlay {
   }
 
   @override
-  Future<bool> show(List<int> monitors, {int? window}) async {
+  Future<bool> show(
+    List<int> monitors, {
+    int? window,
+    int? application,
+  }) async {
     try {
       return await _channel.invokeMethod<bool>('show', {
             'monitor': monitors.first,
             'monitors': monitors,
             if (window != null) 'window': window,
+            if (application != null) 'application': application,
           }) ??
           false;
     } on PlatformException {

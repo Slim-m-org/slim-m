@@ -14,6 +14,7 @@ import 'package:slimm_app/src/features/screen_overlay/providers/screen_annotatio
 import 'package:slimm_app/src/features/screen_overlay/providers/screen_overlay_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_state.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_design_system/design_system.dart' show AppToastSeverity;
@@ -154,6 +155,32 @@ void main() {
         'Viewers can draw on your screen.',
       ]);
       expect(toasts.single.severity, AppToastSeverity.info);
+      async.elapse(ToastsController.defaultDuration);
+    });
+  });
+
+  test('a share the overlay cannot cover says once to look in slim-m', () {
+    fakeAsync((async) {
+      final rig = OverlayRig(
+        source: const ScreenShareSource(id: '7', name: 'Ed', isWindow: true),
+      );
+      async.flushMicrotasks();
+      rig.voice.set(rigSharing.copyWith(shareAudio: ShareAudio.on));
+      async.flushMicrotasks();
+      expect(rig.container.read(toastsProvider).map((t) => t.message), [
+        'Viewers can draw. Look in slim-m to see their marks.',
+      ]);
+      async.elapse(ToastsController.defaultDuration);
+    });
+  });
+
+  test('a refused overlay does not claim the marks are on the screen', () {
+    fakeAsync((async) {
+      final rig = OverlayRig()..overlay.showWorks = false;
+      async.flushMicrotasks();
+      expect(rig.container.read(toastsProvider).map((t) => t.message), [
+        'Viewers can draw. Look in slim-m to see their marks.',
+      ]);
       async.elapse(ToastsController.defaultDuration);
     });
   });
