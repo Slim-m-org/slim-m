@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
-import 'package:slimm_app/src/features/channels/widgets/compact_channel_app_bar.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../ui_snapshot_support.dart';
@@ -28,10 +27,9 @@ Future<void> _withDm(
         child: MaterialApp.router(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           routerConfig: fixtureRouter('/channels/c-dm-ada'),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: textScale,
+            maxScaleFactor: textScale,
             child: appChromeBuilder(context, child),
           ),
         ),
@@ -43,10 +41,15 @@ Future<void> _withDm(
   });
 }
 
-Finder _inBar(Finder matching) => find.descendant(
-  of: find.byWidgetPredicate((w) => w is CompactChannelAppBar),
-  matching: matching,
-);
+/// The bar's copy of [text] is the highest one; a message may repeat it below.
+double _barTextWidth(WidgetTester tester, String text) {
+  final boxes = [
+    for (final e in find.text(text).evaluate()) e.renderObject! as RenderBox,
+  ]..sort((a, b) => _top(a).compareTo(_top(b)));
+  return boxes.first.size.width;
+}
+
+double _top(RenderBox box) => box.localToGlobal(Offset.zero).dy;
 
 void main() {
   setUpAll(loadRealFonts);
@@ -61,7 +64,7 @@ void main() {
         textScale: scale,
         body: () async {
           expect(
-            tester.getSize(_inBar(find.text('Ada Lovelace'))).width,
+            _barTextWidth(tester, 'Ada Lovelace'),
             greaterThanOrEqualTo(80),
           );
           await tester.tap(find.bySemanticsLabel('Conversation actions'));
