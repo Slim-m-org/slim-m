@@ -53,8 +53,14 @@ class NameLabel extends StatelessWidget {
     },
   );
 
-  Widget _text(String text) =>
-      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+  // Sized to what is drawn, or a cut name leaves a gap before "'s screen".
+  Widget _text(String text) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    textWidthBasis: TextWidthBasis.longestLine,
+    style: style,
+  );
 
   double _width(BuildContext context, String text) {
     final painter = TextPainter(
