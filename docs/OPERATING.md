@@ -98,7 +98,7 @@ No mode writes passwords, tokens or message text.
 ## Crash dumps
 
 The server's memory holds messages, tokens and keys, and Linux can hand a crashed process's memory to a collector on the host, such as `systemd-coredump`, also from inside a container.
-So the server marks itself not dumpable and sets its core limit at start, and the compose files set the same limit for every service they run.
+So the server marks itself not dumpable and sets its core limit at start, and the compose files and the connector supervisor set the same limit for every container they make.
 A crash is still in the [server logs](#server-logs), and the collector may note that it happened, without the memory.
 
 To debug a crash or attach a profiler, set `SLIMM_CRASH_DUMPS=on` and, under compose, `SLIMM_CORE_LIMIT=-1` in `.env`, recreate the containers, and clear both afterwards.

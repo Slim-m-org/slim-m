@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config_source import strip_comments  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPOSE_FILES = ["docker-compose.yml", "docker-compose.voice.yml"]
+COMPOSE_FILES = ["docker-compose.yml", "docker-compose.voice.yml", "docker-compose.connectors.yml"]
 MERGE = "<<: *hardened"
 
 

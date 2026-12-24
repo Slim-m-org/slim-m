@@ -102,6 +102,7 @@ fn hardened_host_config(network_mode: &str, memory_bytes: i64, nano_cpus: i64, p
         "NanoCpus": nano_cpus,
         "PidsLimit": pids,
         "OomKillDisable": false,
+        "Ulimits": [{"Name": "core", "Soft": 1, "Hard": 1}],
         "RestartPolicy": {"Name": "no"},
         "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "3"}},
     })
