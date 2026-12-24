@@ -299,7 +299,7 @@ class _Controls extends StatelessWidget {
         ),
         if (voice.cameraEnabled)
           AppIconButton(
-            icon: AppIcons.cameraOff,
+            icon: AppIcons.camera,
             semanticLabel: 'Turn camera off',
             tooltip: 'Turn camera off',
             onPressed: controller.toggleCamera,
