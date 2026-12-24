@@ -304,6 +304,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'When the server does not answer, the app now says the change may '
         'still have happened.',
       ),
+      WhatsNewPoint(
+        'A long list of direct messages now opens faster, and search finds '
+        'your conversation with someone who has left the Space.',
+      ),
     ],
   ),
 ];

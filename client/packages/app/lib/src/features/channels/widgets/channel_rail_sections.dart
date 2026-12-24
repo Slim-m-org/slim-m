@@ -37,6 +37,7 @@ import 'channel_rail_selection_marker.dart';
 import '../../../widgets/context_menu_region.dart' show ContextMenuRegionState;
 import 'dm_row.dart';
 import 'rail_view.dart';
+import 'windowed_column.dart';
 import 'new_group_dm_sheet.dart';
 import '../providers/channel_latest_message_at.dart';
 
@@ -81,11 +82,20 @@ class DirectMessagesSection extends ConsumerWidget {
             onPressed: () => showNewGroupDmSheet(context),
           ),
         ),
-        for (final channel in others)
-          SelectionMarkerTarget(
-            selected: channel.id == selectedId,
-            child: DmRow(channel: channel, selected: channel.id == selectedId),
-          ),
+        WindowedColumn(
+          count: others.length,
+          itemExtent: AppListRow.heightFor(context),
+          alwaysBuild: others.indexWhere((c) => c.id == selectedId),
+          itemBuilder: (context, i) {
+            final channel = others[i];
+            final selected = channel.id == selectedId;
+            return SelectionMarkerTarget(
+              key: ValueKey(channel.id),
+              selected: selected,
+              child: DmRow(channel: channel, selected: selected),
+            );
+          },
+        ),
         if (others.isEmpty && listed)
           const _EmptyHint('No direct messages yet.', depth: 0),
       ],

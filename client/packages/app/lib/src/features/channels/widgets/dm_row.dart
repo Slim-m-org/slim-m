@@ -9,11 +9,10 @@
 /// happening in this DM shows as an icon, and tapping the row while it is
 /// lit opens straight into the call pane rather than the plain transcript.
 /// Kept current by `dmCallActivityProvider` (`providers/dm_call_activity.dart`)
-/// rather than `voiceRosterProvider`'s own per-channel poll: every DM row
-/// mounts at once (`DirectMessagesSection` renders the whole list), and one
-/// independent 15-second poller per row multiplied with the DM list and
-/// burst the write-class rate budget the instant the rail rendered. See that
-/// provider's own doc comment for the fix.
+/// rather than `voiceRosterProvider`'s own per-channel poll: one independent
+/// 15-second poller per row multiplied with the DM list and burst the
+/// write-class rate budget. Only rows near the viewport are built, so only
+/// those ask. See that provider's own doc comment.
 ///
 /// "Close DM" is a real per-viewer hide on the server (`DELETE /dms/{userId}`,
 /// `store/dms.rs`'s `dm_hides`), not a client-only flag: a client-only hide
