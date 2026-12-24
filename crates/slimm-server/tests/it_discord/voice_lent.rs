@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use slimm_server::ids::ChannelId;
 use slimm_server::permissions::Permissions;
 
 use super::voice::{Call, IN_CALLS};
@@ -177,6 +178,48 @@ async fn who_is_timed_out_is_not_moved_in_and_does_not_stay() {
     call.time_out().await;
     assert_eq!(call.member_beats(&call.games).await, 403);
     assert!(call.is_put_out().await);
+}
+
+/// Even where the timeout itself did not take them out, as when the media server was away.
+#[tokio::test]
+async fn a_timeout_is_asked_about_at_every_step() {
+    let call = inside("lent-timeout-stored").await;
+    let app = &call.world.app;
+    let until = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as i64 + 3_600_000;
+    let store = &app.store;
+    let set = store.set_member_timeout(app.member.id, until, None, app.admin.id);
+    assert!(set.await.unwrap());
+    assert_eq!(call.member_beats(&call.games).await, 403);
+}
+
+#[tokio::test]
+async fn who_loses_sight_of_the_channel_does_not_stay() {
+    let call = inside("lent-lost").await;
+    let member = call.world.app.member.id.to_string();
+    call.bar(&call.games, &member, VIEW.union(CONNECT)).await;
+    assert_ne!(call.member_beats(&call.games).await, 204);
+    assert!(call.is_put_out().await);
+}
+
+#[tokio::test]
+async fn a_locked_room_stays_locked() {
+    let mut call = barred("lent-locked").await;
+    let app = &call.world.app;
+    let lobby = ChannelId(call.games.parse::<uuid::Uuid>().unwrap());
+    let lobby = app.store.channel(lobby).await.unwrap().unwrap();
+    let room = app.store.open_voice_room(&lobby, app.admin.id, "den").await;
+    call.games = room.unwrap().0.id.to_string();
+    let path = format!("/channels/{}/room", call.games);
+
+    call.as_admin("PATCH", &path, json!({"locked": true})).await;
+    call.bot_may_not_move("this room is locked").await;
+
+    // And so for one that is locked while they are on the way.
+    call.as_admin("PATCH", &path, json!({"locked": false}))
+        .await;
+    call.bot_moves().await;
+    call.as_admin("PATCH", &path, json!({"locked": true})).await;
+    assert_eq!(call.member_enters(&call.games).await, 409);
 }
 
 #[tokio::test]

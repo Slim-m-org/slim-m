@@ -17,8 +17,10 @@ pub const OFFER: Duration = Duration::from_secs(30);
 enum State {
     /// Until then the person may ask for a token and connect.
     Offered(Instant),
-    /// They are there. The connection's own id, once the media server has named it.
-    Inside(Option<String>),
+    /// Their app says that they are there. The media server has until then to say so too.
+    Unnamed(Instant),
+    /// They are there, on the connection of this id.
+    Inside(String),
 }
 
 /// The one permit each person can have.
@@ -35,7 +37,10 @@ impl MovePermits {
 
     pub fn offer_at(&self, user: UserId, channel: ChannelId, now: Instant) {
         let mut held = self.lock();
-        held.retain(|_, (_, state)| !matches!(state, State::Offered(until) if *until <= now));
+        held.retain(|_, (_, state)| match state {
+            State::Offered(until) | State::Unnamed(until) => *until > now,
+            State::Inside(_) => true,
+        });
         held.insert(user, (channel, State::Offered(now + OFFER)));
     }
 
@@ -51,7 +56,7 @@ impl MovePermits {
         self.lock().get(&user).is_some_and(|(to, state)| {
             *to == channel
                 && match state {
-                    State::Offered(until) => Instant::now() < *until,
+                    State::Offered(until) | State::Unnamed(until) => Instant::now() < *until,
                     State::Inside(_) => true,
                 }
         })
@@ -61,9 +66,9 @@ impl MovePermits {
     pub fn beat(&self, user: UserId, channel: ChannelId) {
         if let Some((to, state)) = self.lock().get_mut(&user)
             && *to == channel
-            && matches!(state, State::Offered(until) if Instant::now() < *until)
+            && let State::Offered(until) = *state
         {
-            *state = State::Inside(None);
+            *state = State::Unnamed(until);
         }
     }
 
@@ -78,23 +83,27 @@ impl MovePermits {
             return;
         }
         let is_first = match state {
-            State::Offered(until) => Instant::now() < *until,
-            State::Inside(None) => true,
-            State::Inside(Some(known)) => known == sid,
+            State::Offered(until) | State::Unnamed(until) => Instant::now() < *until,
+            State::Inside(known) => known == sid,
         };
         match is_first {
-            true => *state = State::Inside(Some(sid.to_owned())),
+            true => *state = State::Inside(sid.to_owned()),
             false => drop(held.remove(&user)),
         }
     }
 
-    /// The media server says that the connection `sid` left.
+    /// The media server says that the connection `sid` left. While the person is still on the way
+    /// that is news of an earlier stay.
     pub fn left(&self, user: UserId, channel: ChannelId, sid: &str) {
         let mut held = self.lock();
-        let is_other = |state: &State| matches!(state, State::Inside(Some(known)) if known != sid);
+        let is_it = |state: &State| match state {
+            State::Offered(_) => false,
+            State::Unnamed(_) => true,
+            State::Inside(known) => known == sid,
+        };
         if held
             .get(&user)
-            .is_some_and(|(to, state)| *to == channel && !is_other(state))
+            .is_some_and(|(to, state)| *to == channel && is_it(state))
         {
             held.remove(&user);
         }
@@ -110,7 +119,7 @@ impl MovePermits {
 
     /// Nobody is in `channel` any more. Who is still on the way there keeps their offer.
     pub fn end_room(&self, channel: ChannelId) {
-        let is_inside = |state: &State| matches!(state, State::Inside(_));
+        let is_inside = |state: &State| !matches!(state, State::Offered(_));
         self.lock()
             .retain(|_, (to, state)| *to != channel || !is_inside(state));
     }
@@ -160,6 +169,26 @@ mod tests {
         permits.left(user, channel, "PA_1");
         assert!(!permits.may_stay(user, channel));
         permits.joined(user, channel, "PA_2");
+        assert!(!permits.may_stay(user, channel));
+    }
+
+    #[test]
+    fn late_news_of_an_earlier_stay_leaves_a_new_offer_alone() {
+        let (permits, user, channel) = moved();
+        permits.left(user, channel, "PA_before");
+        assert!(permits.may_enter(user, channel));
+    }
+
+    #[test]
+    fn a_connection_the_media_server_never_names_is_not_there_for_long() {
+        let (permits, user, channel) = moved();
+        let almost = Duration::from_millis(100);
+        let ago = Instant::now().checked_sub(OFFER - almost).unwrap();
+        permits.offer_at(user, channel, ago);
+        permits.beat(user, channel);
+        assert!(permits.may_stay(user, channel));
+        std::thread::sleep(almost);
+        permits.beat(user, channel);
         assert!(!permits.may_stay(user, channel));
     }
 
