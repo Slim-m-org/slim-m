@@ -12,8 +12,9 @@ use slimm_server::store::Store;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use crate::private_threads::Desk;
 use crate::support;
-use support::app::{json_body, request};
+use support::app::{json_body, register_account, request};
 use support::ws::{connect, read_frame_of_type, serve};
 
 struct World {
@@ -151,4 +152,33 @@ async fn no_vote_of_any_kind_lands_on_a_closed_poll() {
         let status = w.call("PUT", &uri, &author, Some(ballot)).await;
         assert_eq!(status, StatusCode::CONFLICT);
     }
+}
+
+#[tokio::test]
+async fn the_log_of_a_close_in_a_private_thread_names_nothing_to_an_outsider() {
+    let desk = Desk::open("poll-close-private").await;
+    let (admin, member) = (&desk.app.admin, &desk.app.member);
+    assert_eq!(desk.member(&admin.token, "PUT", member.id).await, 204);
+    let auditor = register_account(&desk.app.store, "auditor").await;
+    let bits = Permissions::MANAGE_SERVER;
+    let role = desk.app.store.create_role("auditor", bits, false).await;
+    let given = desk.app.store.assign_role(auditor.id, role.unwrap());
+    given.await.unwrap();
+
+    let poll = Uuid::now_v7().to_string();
+    let body = json!({"id": poll, "question": "which?", "options": ["a", "b"]});
+    let uri = format!("/channels/{}/messages/polls", desk.thread);
+    let (status, said) = desk.ask(&member.token, "POST", &uri, Some(body)).await;
+    assert_eq!(status, 200, "{said}");
+    let uri = format!("/messages/{poll}/polls/end");
+    assert_eq!(desk.ask(&admin.token, "POST", &uri, None).await.0, 204);
+
+    let row = async |token: &str| {
+        let (_, rows) = desk.ask(token, "GET", "/space/audit-log", None).await;
+        let rows = rows.as_array().unwrap().clone();
+        let close = rows.into_iter().find(|row| row["action"] == "poll.close");
+        close.unwrap()["detail"].clone()
+    };
+    assert_eq!(row(&admin.token).await["channel_id"], desk.thread.as_str());
+    assert_eq!(row(&auditor.token).await, json!({"redacted": true}));
 }
