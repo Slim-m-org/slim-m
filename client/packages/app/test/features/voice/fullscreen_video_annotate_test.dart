@@ -243,6 +243,28 @@ void main() {
     });
   }
 
+  testWidgets('turning a phone keeps the tools on the lower edge', (
+    tester,
+  ) async {
+    await _open(tester, size: const Size(390, 844));
+    await tester.tap(find.bySemanticsLabel(_pen));
+    await tester.pump();
+    final upright = tester.getRect(find.bySemanticsLabel(_penOn));
+
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final turned = tester.getRect(find.bySemanticsLabel(_penOn));
+    expect(390 - turned.bottom, 844 - upright.bottom);
+    expect(390 - turned.bottom, lessThan(AppSizes.rowTouch * 2));
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.getRect(find.bySemanticsLabel(_penOn)), upright);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('using a tool does not unfold the bar under the finger', (
     tester,
   ) async {
