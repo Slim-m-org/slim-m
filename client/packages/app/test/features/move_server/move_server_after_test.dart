@@ -129,7 +129,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('member-picker-input')), 'Pri');
     await settle(tester);
     expect(find.text('Omar'), findsNothing);
-    expect(find.textContaining('on Discord: priya21'), findsOneWidget);
+    expect(find.textContaining('priya21 on Discord'), findsOneWidget);
     await tester.tap(find.byKey(const Key('member-picker-row-Priya')));
     await settle(tester);
     expect(find.text('Claim code for Priya'), findsOneWidget);

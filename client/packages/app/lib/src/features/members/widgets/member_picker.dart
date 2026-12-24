@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../move_server/providers/move_server_words.dart'
     show usernameAtDiscord;
 import '../../palette/widgets/command_palette_items.dart'
-    show PaletteReason, memberMatchReason, memberMatchesQuery;
+    show memberMatchReason, memberMatchesQuery;
 import '../../palette/widgets/command_palette_rows.dart' show PaletteRowShell;
 import '../../palette/widgets/palette_person_body.dart';
 import '../../../widgets/picker_key_hints.dart';
@@ -137,7 +138,6 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
     final people = members.valueOrNull ?? _answered;
     _answered = people;
     final touch = MediaQuery.sizeOf(context).width < kCompactWidth;
-    _rowExtent = touch ? AppSizes.rowTouch : AppSizes.controlLg;
     return SafeArea(
       child: CallbackShortcuts(
         bindings: {
@@ -187,11 +187,26 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
   }
 
   /// Copied people often share a shown name, and a code for one is for good.
-  static PaletteReason? _atDiscord(api.UserProfile member) =>
+  static String? _atDiscord(api.UserProfile member) =>
       switch (usernameAtDiscord(member)) {
         null => null,
-        final name => (label: 'on Discord', value: name),
+        final name => '$name on Discord',
       };
+
+  /// One height for every row, with room for a second line when any has one.
+  double _extentFor(BuildContext context, bool touch) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle style) =>
+        scaler.scale(style.fontSize!) * style.height!;
+    final second = _shown.any((member) => _atDiscord(member) != null);
+    return math.max(
+      touch ? AppSizes.rowTouch : AppSizes.controlLg,
+      (AppSpacing.s4 * 2 +
+              line(AppText.ui) +
+              (second ? line(AppText.caption) : 0))
+          .ceilToDouble(),
+    );
+  }
 
   Widget _results(
     BuildContext context,
@@ -211,6 +226,7 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
       );
     }
     _highlighted = _highlighted.clamp(0, _shown.length - 1);
+    _rowExtent = _extentFor(context, touch);
     final maxHeight =
         MediaQuery.sizeOf(context).height * _listMaxHeightFraction;
     final height = (_shown.length * _rowExtent).clamp(0.0, maxHeight);
@@ -224,22 +240,21 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
         itemCount: _shown.length,
         itemBuilder: (context, index) {
           final member = _shown[index];
-          final reason =
-              _atDiscord(member) ?? memberMatchReason(member, _query);
+          final atDiscord = _atDiscord(member);
           return PaletteRowShell(
             key: Key('member-picker-row-${member.id}'),
             highlighted: index == _highlighted,
             touch: touch,
-            semanticLabel: [
-              member.displayName,
-              if (_atDiscord(member) case final it?) '${it.label} ${it.value}',
-            ].join(', '),
+            semanticLabel: [member.displayName, ?atDiscord].join(', '),
             onTap: () => _choose(member),
             child: PalettePersonBody(
               member: member,
               label: member.displayName,
               query: _query,
-              reason: reason,
+              reason: atDiscord == null
+                  ? memberMatchReason(member, _query)
+                  : null,
+              detail: atDiscord,
             ),
           );
         },

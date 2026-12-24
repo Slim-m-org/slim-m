@@ -15,8 +15,12 @@ String countOf(int n, String one, String many) =>
 /// What somebody copied is called at Discord besides their shown name, which
 /// several can share; null while names are hidden.
 String? usernameAtDiscord(UserProfile person) {
-  final name = person.username.replaceFirst(RegExp(r'@discord$'), '');
-  final isStandIn = RegExp(r'^[0-9a-f]{32}$').hasMatch(name);
+  // The server appends the account's number when the name was taken here.
+  final name = person.username.replaceFirst(
+    RegExp(r'(-\d{17,20})?@discord$'),
+    '',
+  );
+  final isStandIn = RegExp(r'^([0-9a-f]{32}|\d*)$').hasMatch(name);
   return person.isImported && !isStandIn ? name : null;
 }
 

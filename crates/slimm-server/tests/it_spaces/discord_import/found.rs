@@ -16,7 +16,7 @@ use super::world::Side;
 async fn copied_people_are_found_by_name_unless_their_names_are_hidden() {
     let side = Side::new("import-found", Spec::default()).await;
     side.copy(Options::default()).await;
-    let people = [(3, "Zoë Ärmel"), (4, "ärmelkanal"), (5, "Kurt")];
+    let people = [(6, "Zoë Ärmel"), (8, "ärmelkanal"), (5, "Kurt")];
     for (n, name) in people {
         let id = side.id(Kind::User, side.fake.world().people.id(n)).await;
         sqlx::query("UPDATE users SET display_name = ? WHERE id = ?")
@@ -40,6 +40,11 @@ async fn copied_people_are_found_by_name_unless_their_names_are_hidden() {
         let done = sqlx::query(sql).bind(silent).execute(&side.pool).await;
         assert!(done.unwrap().rows_affected() > 0);
     }
+    // No claim code can be made for them, but their words can be looked for.
+    let ban = "UPDATE imported_people SET is_banned = 1 WHERE user_id = ?";
+    let banned = side.id(Kind::User, side.fake.world().people.id(8)).await;
+    let done = sqlx::query(ban).bind(banned).execute(&side.pool).await;
+    assert_eq!(done.unwrap().rows_affected(), 1);
     let reader = token_with(&side, Permissions::SEND_MESSAGES).await;
     let find = async |query: &str| {
         let path = format!("/imported-people?{query}");
@@ -57,6 +62,7 @@ async fn copied_people_are_found_by_name_unless_their_names_are_hidden() {
     let armel = "q=%C3%84RMEL";
     assert_eq!(names(armel).await, ["ärmelkanal", "Zoë Ärmel"]);
     assert_eq!(names("q=%C3%A4rmel&limit=1").await, ["ärmelkanal"]);
+    assert_eq!(names("q=%C3%A4rmel&people_only=true").await, ["Zoë Ärmel"]);
     assert_eq!(names("").await.len(), 20);
     assert!(names("q=zz-sil").await.is_empty());
     let long = format!("q={}", "a".repeat(101));

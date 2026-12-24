@@ -7,13 +7,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/members/widgets/member_picker.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 import 'package:slimm_app/src/features/move_server/widgets/claim_code_sheet.dart';
 import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_app/src/permissions.dart';
@@ -42,9 +45,10 @@ Future<List<_Request>> _pump(
   int permissions = 0,
   bool codes = true,
   bool discordSignIn = true,
+  Size size = const Size(500, 1000),
   FutureOr<http.Response> Function(String path)? answer,
 }) async {
-  tester.view.physicalSize = const Size(500, 1000);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final requests = <_Request>[];
@@ -361,5 +365,58 @@ void main() {
     await _pump(tester, (_) => const ConnectionsSection());
     expect(find.textContaining('Linking Discord above'), findsOneWidget);
     expect(find.text('Claim an old account'), findsOneWidget);
+  });
+
+  testWidgets('a long Discord name leaves room for the name on a small phone', (
+    tester,
+  ) async {
+    final people = Provider<AsyncValue<List<api.UserProfile>>>(
+      (ref) => const AsyncData([
+        api.UserProfile(
+          id: 'u9',
+          username:
+              'a_very_long_name_somebody_chose_x-123456789012345678@discord',
+          displayName: 'Priya',
+          createdAt: 1,
+          isImported: true,
+        ),
+      ]),
+    );
+    await _pump(
+      tester,
+      (context) => TextButton(
+        onPressed: () => pickMember(context, source: (_) => people),
+        child: const Text('open'),
+      ),
+      size: const Size(320, 640),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    final name = tester.renderObject<RenderParagraph>(find.text('Priya'));
+    expect(name.didExceedMaxLines, isFalse);
+    expect(name.size.width, greaterThan(40));
+    const below = 'a_very_long_name_somebody_chose_x on Discord';
+    expect(
+      tester.getTopLeft(find.text(below)).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('Priya')).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a Discord id is never shown as a username', () {
+    String? shown(String username) => usernameAtDiscord(
+      api.UserProfile(
+        id: 'u9',
+        username: username,
+        displayName: 'Priya',
+        createdAt: 1,
+        isImported: true,
+      ),
+    );
+    expect(shown('priya@discord'), 'priya');
+    expect(shown('priya-123456789012345678@discord'), 'priya');
+    expect(shown('priya-21@discord'), 'priya-21');
+    expect(shown('123456789012345678@discord'), isNull);
+    expect(shown('-123456789012345678@discord'), isNull);
   });
 }
