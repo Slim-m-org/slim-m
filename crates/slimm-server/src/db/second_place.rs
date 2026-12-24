@@ -77,7 +77,7 @@ async fn make_new(config: &Config) -> anyhow::Result<()> {
     let folder = folder_of(path)?;
     let new = folder.join("new.db");
     for end in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(folder.join(format!("new.db{end}")));
+        let _ = tokio::fs::remove_file(folder.join(format!("new.db{end}"))).await;
     }
     let options = SqliteConnectOptions::new()
         .filename(&new)
@@ -98,9 +98,9 @@ async fn make_new(config: &Config) -> anyhow::Result<()> {
         !sealed || super::cipher::state_of(&new)? == super::cipher::FileState::Sealed,
         "the new database was to be encrypted and is not"
     );
-    std::fs::File::open(&new)?.sync_all()?;
-    std::fs::rename(&new, path)?;
-    std::fs::File::open(&folder)?.sync_all()?;
+    tokio::fs::File::open(&new).await?.sync_all().await?;
+    tokio::fs::rename(&new, path).await?;
+    tokio::fs::File::open(&folder).await?.sync_all().await?;
     Ok(())
 }
 

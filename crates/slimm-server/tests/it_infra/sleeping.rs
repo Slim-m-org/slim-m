@@ -16,7 +16,7 @@ mod rig;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 
-use rig::{Space, get, now_ms};
+use rig::{Space, get, now_ms, pause};
 use serde_json::{Value, json};
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
@@ -172,7 +172,7 @@ async fn a_request_during_the_decision_is_never_lost() {
         space.leave_note();
         let mut server = space.start();
         let ask = server.ask_later("sleep");
-        std::thread::sleep(step * round);
+        pause(step * round).await;
         let visit = rig::get_as(space.address(), "/me", &token);
         let verdict = ask.join().unwrap();
         let _next = if verdict["sleep"] == true {

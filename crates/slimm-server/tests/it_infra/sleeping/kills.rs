@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::HOUR_MS;
-use super::rig::{Server, Space, now_ms, wait_until};
+use super::rig::{Server, Space, now_ms, pause, wait_until};
 
 const KILLS: u32 = 60;
 const WAKES: u32 = 40;
@@ -26,7 +26,7 @@ async fn a_kill_while_falling_asleep_loses_nothing() {
         space.leave_note();
         let mut server = space.start();
         let asked = server.ask_later("sleep");
-        std::thread::sleep(step * round);
+        pause(step * round).await;
         server.kill();
         let answer = asked.join().unwrap();
 
@@ -64,7 +64,7 @@ async fn a_kill_while_waking_leaves_the_due_thing_to_the_next_start() {
         space.leave_note();
         // Closer together at the beginning, where the most happens.
         let mut server = space.start_unready();
-        std::thread::sleep(took * round * round / (WAKES * WAKES));
+        pause(took * round * round / (WAKES * WAKES)).await;
         server.kill();
         assert!(space.is_whole().await, "round {round}");
         match space.ends_told().await {
@@ -93,7 +93,7 @@ async fn a_kill_after_the_wake_does_the_due_thing_once() {
     for round in 0..20 {
         space.leave_note();
         let mut server = space.start();
-        std::thread::sleep(STEP * round);
+        pause(STEP * round).await;
         server.kill();
         assert!(space.is_whole().await, "round {round}");
     }

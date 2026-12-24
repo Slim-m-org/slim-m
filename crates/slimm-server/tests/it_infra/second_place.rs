@@ -7,6 +7,7 @@
 
 mod inside;
 mod rig;
+mod sealed;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

@@ -15,13 +15,7 @@ pub(crate) fn plain_copies(database: &Path, modules: &Path) -> Vec<PathBuf> {
     let folder = folder.unwrap_or(Path::new("."));
     let mut files = files_in(folder);
     files.extend(files_in(modules));
-    let is_used = |path: &Path| {
-        let id = path.file_name().and_then(|name| name.to_str());
-        let id = id.and_then(|name| name.strip_suffix(".db"));
-        path.file_name() == database.file_name() && path.parent() == Some(folder)
-            || path.parent() == Some(modules)
-                && id.is_some_and(crate::module_runtime::valid_file_id)
-    };
+    let is_used = |path: &Path| is_used(path, database, folder, modules);
     let inode = |meta: &Metadata| (meta.dev(), meta.ino());
     let used: HashSet<_> = files
         .iter()
@@ -37,6 +31,18 @@ pub(crate) fn plain_copies(database: &Path, modules: &Path) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found
+}
+
+/// The server's own database, and those of its modules.
+fn is_used(path: &Path, database: &Path, folder: &Path, modules: &Path) -> bool {
+    let name = path.file_name();
+    if path.parent() == Some(folder) && name == database.file_name() {
+        return true;
+    }
+    let id = name
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".db"));
+    path.parent() == Some(modules) && id.is_some_and(crate::module_runtime::valid_file_id)
 }
 
 fn files_in(folder: &Path) -> Vec<(PathBuf, Metadata)> {

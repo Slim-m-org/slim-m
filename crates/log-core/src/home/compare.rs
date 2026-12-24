@@ -33,6 +33,15 @@ pub fn any_has(open: &Open, trust: Trust) -> bool {
     files.is_some_and(|files| files.values().any(|home| home.trust == trust))
 }
 
+/// Whether a file goes out whole that somebody may have written to since.
+pub fn touched_goes_whole(open: &Open, plans: &BTreeMap<DbFile, FilePlan>) -> bool {
+    plans.iter().any(|(file, plan)| {
+        let home = open.files.as_ref().and_then(|files| files.get(file));
+        let touched = home.is_some_and(|home| home.trust == Trust::Touched);
+        touched && *plan == FilePlan::SendWhole
+    })
+}
+
 /// A database that must be here is not, and this state does not know it either.
 pub fn lacks_one(open: &Open, there: Option<&Standing>) -> bool {
     let known = |file: &DbFile| {

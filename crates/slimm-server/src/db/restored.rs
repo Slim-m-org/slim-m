@@ -21,7 +21,7 @@ const STATEMENTS: [&str; 5] = [
 /// Signs everyone out when a restore asked for it. The file goes only once that is committed.
 pub async fn finish(pool: &SqlitePool, database: &Path) -> anyhow::Result<()> {
     let asked = database.with_file_name(REVOKE_SESSIONS);
-    if !asked.exists() {
+    if !tokio::fs::try_exists(&asked).await.unwrap_or(false) {
         return Ok(());
     }
     let mut tx = crate::store::Store::new(pool.clone()).begin_write().await?;
@@ -29,7 +29,9 @@ pub async fn finish(pool: &SqlitePool, database: &Path) -> anyhow::Result<()> {
         sqlx::query(statement).execute(&mut *tx).await?;
     }
     tx.commit().await?;
-    std::fs::remove_file(&asked).with_context(|| format!("removing {}", asked.display()))?;
+    tokio::fs::remove_file(&asked)
+        .await
+        .with_context(|| format!("removing {}", asked.display()))?;
     tracing::info!("every session was revoked, as the restore asked");
     Ok(())
 }

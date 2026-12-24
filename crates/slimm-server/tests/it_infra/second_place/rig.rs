@@ -21,6 +21,8 @@ const PASSWORD: &str = "correct-horse-battery-staple";
 pub struct Space {
     pub dir: PathBuf,
     pub copy: Arc<Copy>,
+    /// What else its server is started with.
+    pub settings: Vec<(&'static str, String)>,
     _guard: TestDirGuard,
 }
 
@@ -44,6 +46,7 @@ impl Space {
         Self {
             dir,
             copy,
+            settings: Vec::new(),
             _guard: guard,
         }
     }
@@ -67,7 +70,8 @@ impl Space {
             .env("SLIMM_DATABASE_PATH", self.database())
             .env("SLIMM_ATTACHMENTS_DIR", self.dir.join("data/media"))
             .env("SLIMM_LOG_COPY_SOCKET", self.dir.join("socket"))
-            .env("SLIMM_SPACE_NOTE", self.dir.join("level"));
+            .env("SLIMM_SPACE_NOTE", self.dir.join("level"))
+            .envs(self.settings.iter().cloned());
     }
 
     pub fn start(&self) -> Server {

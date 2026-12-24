@@ -10,9 +10,8 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use log_core::{
-    Copy, CopyAct, CopyEvent, CopyPlace, DbFile, Entry, Epoch, FileAsk, Home, HomeAct, HomeEvent,
-    HostId, LogAnswer, Moment, Numbers, Open, OpenAnswer, OpenReply, Orders, Position, Record,
-    SpaceId, StoreHas, StoreSays, Stores, TAIL_LIMIT, Version,
+    Copy, CopyEvent, DbFile, Entry, FileAsk, Home, HomeEvent, HostId, Moment, Numbers, Open,
+    OpenAnswer, OpenReply, Position, Record, SpaceId, StoreHas, StoreSays, Stores, Version,
 };
 
 mod acts;
@@ -20,9 +19,9 @@ mod give;
 mod open;
 
 use super::Fault;
-use super::databases::{Databases, Lease, file_of};
+use super::databases::{Databases, Lease};
 use super::disk::{Disk, Job};
-use super::journal::{Full, Journal, Lies};
+use super::journal::{Journal, Lies};
 use crate::wire::{ALIVE, ALIVE_EVERY};
 
 pub enum Input {

@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! What a start reads from the files here and what it notes beside them.
 
-use super::*;
+use std::collections::BTreeMap;
+use std::io;
+use std::sync::PoisonError;
+
+use log_core::{DbFile, DiskStep, Mark, Note, Position, Record, Trust};
+
+use super::Space;
+use crate::fetch::Fetch;
+use crate::notes::{self, Level, Tried};
+use crate::wal::{self, HEADER, Place};
 
 impl Space {
     /// What a start brings: SQLite has none of these files open yet. A deletion is noted here, with its number.

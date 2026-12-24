@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A Space asks what the second place lacks, or what it lacks itself.
 
-use super::compare::{Here, any_has, compare, lacks_one, takes_away, usable};
+use super::compare::{Here, any_has, compare, lacks_one, takes_away, touched_goes_whole, usable};
 use super::{Home, HomeAct, OPEN_PATIENCE, Phase};
 use crate::chain::is_late;
 use crate::rules::{Rule, holds};
@@ -224,11 +224,7 @@ impl Home {
                 return true;
             }
         }
-        let sent_touched = plans.iter().any(|(file, plan)| {
-            let home = open.files.as_ref().and_then(|files| files.get(file));
-            let touched = home.is_some_and(|home| home.trust == Trust::Touched);
-            touched && *plan == FilePlan::SendWhole
-        });
+        let sent_touched = touched_goes_whole(open, &plans);
         if holds(Rule::FetchFromWhole, sent_touched && !all) {
             return false;
         }

@@ -21,7 +21,7 @@ use log_core::{
 use crate::fetch::Fetch;
 use crate::notes::{self, DiskNote, Level, Look, Runs, Tried};
 use crate::trace;
-use crate::wal::{self, HEADER, Place};
+use crate::wal::Place;
 use crate::wire::{Incoming, LOST_AFTER, boot_ms, head, receive_file, send, send_record};
 
 /// How long one look for the mark of a Space without a second place lasts, and how long a commit of it
@@ -410,7 +410,7 @@ impl Space {
             }
             SpaceAct::Refuse(refuses) => self.refuses.store(refuses, Ordering::Release),
             SpaceAct::Asleep => state.asleep = true,
-            SpaceAct::End(Why::Rebase) if state.reads => {
+            SpaceAct::End(Why::Rebase) => {
                 end_with(BEGINS_ANEW, &format!("{}: Rebase", self.settings.space))
             }
             SpaceAct::End(why) => {

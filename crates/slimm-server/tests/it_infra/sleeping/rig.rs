@@ -79,6 +79,13 @@ pub fn get_as(
     )
 }
 
+/// As exact as a thread sleeps: tokio's own sleep counts whole milliseconds, and the steps of a start are shorter.
+pub async fn pause(time: Duration) {
+    tokio::task::spawn_blocking(move || std::thread::sleep(time))
+        .await
+        .unwrap();
+}
+
 /// One request to the server of `space`; the status and the JSON of the answer.
 pub async fn call(
     space: &Space,
