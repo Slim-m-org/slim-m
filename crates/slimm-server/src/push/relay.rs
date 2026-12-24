@@ -15,12 +15,20 @@ use super::envelope::SealedMessage;
 /// Bounded so one slow relay round trip cannot hang the delivery task
 /// indefinitely. The message this notifies about is already committed and its
 /// HTTP response already sent, so nothing but this background task is waiting.
-/// The relay's own send deadline (8 seconds by default) must end before this does.
-pub(super) const RELAY_TIMEOUT: Duration = Duration::from_secs(10);
+/// The relay's own send deadline must end before this does: a batch the relay has given to Apple
+/// and Google when this side stops waiting is sent again as a whole.
+pub(super) const RELAY_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// Nothing was sent yet when this runs out.
+pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Messages per request. The relay refuses more than 500 or a body over 1 MiB, and a sealed
 /// payload can reach ~4 KB, so 100 stays under both limits.
 pub(super) const MAX_BATCH: usize = 100;
+
+/// One id for each message of the request, in its order, separated by commas. A header, since a
+/// relay that does not know it refuses a body with an unknown field and ignores this.
+const SEND_IDS_HEADER: &str = "x-slimm-send-ids";
 
 #[derive(Serialize)]
 struct SendRequest<'a> {
@@ -99,11 +107,14 @@ impl RelayResult {
 /// so this is several times what [`MAX_BATCH`] results need.
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
-/// Why one chunk got no answer, and whether asking again could help.
+/// Why one chunk got no answer, and whether asking again at once could help.
 #[derive(Debug)]
 pub(super) struct RelayFailure {
-    /// A transport error, 429 or 5xx; a 4xx refusal or a malformed answer would only repeat.
+    /// A failed connection, 429 or 5xx. A 4xx refusal or a malformed answer would only repeat, and
+    /// after a timeout the relay may have done its work.
     pub(super) retryable: bool,
+    /// The connection stood and no answer came in time, so the relay may have done its work.
+    pub(super) timed_out: bool,
     /// What a 429 or 503 asked for through `Retry-After` in whole seconds.
     pub(super) retry_after: Option<Duration>,
     reason: String,
@@ -113,14 +124,17 @@ impl RelayFailure {
     fn permanent(reason: impl Into<String>) -> Self {
         Self {
             retryable: false,
+            timed_out: false,
             retry_after: None,
             reason: reason.into(),
         }
     }
 
     fn transport(err: reqwest::Error) -> Self {
+        let timed_out = err.is_timeout() && !err.is_connect();
         Self {
-            retryable: true,
+            retryable: !timed_out,
+            timed_out,
             retry_after: None,
             reason: err.without_url().to_string(),
         }
@@ -135,37 +149,64 @@ impl std::fmt::Display for RelayFailure {
 
 impl std::error::Error for RelayFailure {}
 
+/// What the relay said about those of a call it answered for.
+pub(super) struct Answer {
+    pub(super) results: Vec<RelayResult>,
+    /// Whether every chunk without an answer may be sent again right away.
+    pub(super) may_ask_at_once: bool,
+    /// Whether one of them timed out, which also keeps the ones after it from being sent.
+    pub(super) timed_out: bool,
+}
+
 /// Posts `messages` to the relay's `/v1/send` in chunks of [`MAX_BATCH`] and returns the
-/// per-token results. A rejected chunk loses only its own devices, which then have no result;
-/// the call fails only when every chunk did. `messages` is expected non-empty; the caller
+/// per-token results. A failed chunk costs only its own devices, which then have no result;
+/// the call fails only when none was answered. After a timeout the rest is not sent: each chunk
+/// would hold everything else up for as long again. `messages` is expected non-empty; the caller
 /// filters out targets with nothing sealed to send before calling this.
 pub(super) async fn send<M: Borrow<SealedMessage>>(
     http: &reqwest::Client,
     send_url: &str,
     key: &str,
     messages: &[M],
-) -> Result<Vec<RelayResult>, RelayFailure> {
+) -> Result<Answer, RelayFailure> {
     let mut results = Vec::with_capacity(messages.len());
     let mut first_error = None;
-    let mut failed_chunks = 0usize;
+    let mut answered_chunks = 0usize;
+    let mut may_ask_at_once = true;
+    let mut timed_out = false;
     let chunks = messages.chunks(MAX_BATCH);
     let total_chunks = chunks.len();
     for chunk in chunks {
         match send_chunk(http, send_url, key, chunk).await {
-            Ok(chunk_results) => results.extend(chunk_results),
+            Ok(chunk_results) => {
+                answered_chunks += 1;
+                results.extend(chunk_results);
+            }
             Err(err) => {
-                failed_chunks += 1;
+                may_ask_at_once &= err.retryable;
+                timed_out = err.timed_out;
                 first_error.get_or_insert(err);
+                if timed_out {
+                    break;
+                }
             }
         }
     }
     if let Some(err) = first_error {
-        if failed_chunks == total_chunks {
-            return Err(err);
+        if answered_chunks == 0 {
+            return Err(RelayFailure {
+                retryable: may_ask_at_once,
+                timed_out,
+                ..err
+            });
         }
-        tracing::warn!(error = %err, failed_chunks, total_chunks, "push: relay rejected some chunks");
+        tracing::warn!(error = %err, answered_chunks, total_chunks, "push: relay did not take some chunks");
     }
-    Ok(results)
+    Ok(Answer {
+        results,
+        may_ask_at_once,
+        timed_out,
+    })
 }
 
 async fn send_chunk<M: Borrow<SealedMessage>>(
@@ -188,17 +229,16 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
             })
             .collect(),
     };
-    let mut response = http
-        .post(send_url)
-        .bearer_auth(key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(RelayFailure::transport)?;
+    let mut request = http.post(send_url).bearer_auth(key).json(&body);
+    if let Some(ids) = send_ids(messages) {
+        request = request.header(SEND_IDS_HEADER, ids);
+    }
+    let mut response = request.send().await.map_err(RelayFailure::transport)?;
     let status = response.status();
     if !status.is_success() {
         return Err(RelayFailure {
             retryable: status.as_u16() == 429 || status.is_server_error(),
+            timed_out: false,
             retry_after: retry_after(&response),
             reason: format!("relay answered {status}"),
         });
@@ -208,6 +248,15 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
         RelayFailure::permanent(format!("relay answer was not understood: {err}"))
     })?;
     Ok(parsed.results.into_iter().take(messages.len()).collect())
+}
+
+/// The ids of a chunk, or `None` for pushes that are never repeated and have none.
+fn send_ids<M: Borrow<SealedMessage>>(messages: &[M]) -> Option<String> {
+    let ids: Option<Vec<&str>> = messages
+        .iter()
+        .map(|m| m.borrow().send_id.as_deref())
+        .collect();
+    Some(ids?.join(","))
 }
 
 fn retry_after(response: &reqwest::Response) -> Option<Duration> {
@@ -276,10 +325,10 @@ mod tests {
         }
     }
 
-    /// Pins slim-m-relay's `config.DefaultSendTimeoutSeconds`, which that repo pins too.
+    /// The longest deadline a relay in use sets as `RELAY_SEND_TIMEOUT_SECONDS`; its default is 8.
     #[test]
-    fn the_timeout_outlasts_the_relays_default_send_deadline() {
-        const RELAY_DEFAULT_SEND_DEADLINE: Duration = Duration::from_secs(8);
-        assert!(RELAY_TIMEOUT > RELAY_DEFAULT_SEND_DEADLINE);
+    fn the_timeout_outlasts_the_relays_send_deadline() {
+        const RELAY_SEND_DEADLINE: Duration = Duration::from_secs(20);
+        assert!(RELAY_TIMEOUT > RELAY_SEND_DEADLINE);
     }
 }

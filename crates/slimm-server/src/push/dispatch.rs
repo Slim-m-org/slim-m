@@ -9,15 +9,15 @@ use super::Enabled;
 use super::envelope::{PushKind, SealedMessage};
 use super::relay::{self, RelayResult, RelayStatus};
 use super::sealing::TokenSlot;
-use crate::ids::UserId;
+use crate::ids::{DeviceId, UserId};
 use crate::store::{Store, now_ms};
 
 /// What the relay said about a batch, resolved from its bare echoed tokens back to this
 /// batch's devices.
 #[derive(Default)]
 pub(super) struct Triage<'a> {
-    /// Users with at least one device the relay reports as `Delivered`.
-    pub(super) delivered: HashSet<UserId>,
+    /// The messages the relay reports as `Delivered`.
+    pub(super) delivered: Vec<&'a SealedMessage>,
     /// Devices whose token the relay reports dead.
     pub(super) dead: Vec<&'a SealedMessage>,
     /// How many results the relay refused as `forbidden`.
@@ -47,7 +47,7 @@ impl<'a> Triage<'a> {
             };
             match result.parsed_status() {
                 Some(RelayStatus::Delivered) => {
-                    triage.delivered.insert(message.user_id);
+                    triage.delivered.push(message);
                 }
                 Some(RelayStatus::Unregistered) => triage.dead.push(message),
                 Some(RelayStatus::Forbidden) => triage.forbidden += 1,
@@ -84,8 +84,30 @@ fn with_legacy_kind(message: &SealedMessage) -> SealedMessage {
     }
 }
 
+/// How a batch went.
+#[derive(Default)]
+pub(super) struct Sent {
+    /// The people woken on at least one device.
+    pub(super) delivered: HashSet<UserId>,
+    /// The devices the relay took it for.
+    pub(super) reached: HashSet<DeviceId>,
+    /// The devices the relay did not take it for and did not refuse for good.
+    pub(super) waiting: Vec<DeviceId>,
+    /// Whether the relay answered at all.
+    pub(super) was_answered: bool,
+}
+
+impl Sent {
+    fn and(&mut self, other: Self) {
+        self.delivered.extend(other.delivered);
+        self.reached.extend(other.reached);
+        self.waiting.extend(other.waiting);
+        self.was_answered |= other.was_answered;
+    }
+}
+
 /// Sends `messages`, prunes every token the relay reports dead and warns on a status it does
-/// not recognize. Returns the users the relay delivered to, or `None` when it was unreachable.
+/// not recognize.
 ///
 /// A relay that predates a kind answers `error` for it, so those are sent again under the kind
 /// it knows, and for a while after the older kind got through where every new one was refused
@@ -95,34 +117,27 @@ pub(super) async fn send_and_prune(
     store: &Store,
     messages: &[SealedMessage],
     what: &'static str,
-) -> Option<HashSet<UserId>> {
+) -> Sent {
     if enabled.legacy_kinds_until.load(Ordering::Relaxed) > now_ms() {
         let legacy: Vec<_> = messages.iter().map(with_legacy_kind).collect();
-        return send_once(enabled, store, &legacy, what)
-            .await
-            .map(|(d, _)| d);
+        return send_once(enabled, store, &legacy, what).await.0;
     }
-    let (mut delivered, refused) = send_once(enabled, store, messages, what).await?;
+    let (mut sent, refused) = send_once(enabled, store, messages, what).await;
     let resend: Vec<_> = refused
         .iter()
         .filter(|m| legacy_kind(m.kind).is_some())
         .map(|m| with_legacy_kind(m))
         .collect();
     if resend.is_empty() {
-        return Some(delivered);
+        return sent;
     }
     let new_kinds = messages
         .iter()
         .filter(|m| legacy_kind(m.kind).is_some())
         .count();
-    let older_kind_got_through = match send_once(enabled, store, &resend, what).await {
-        Some((again, _)) => {
-            let any = !again.is_empty();
-            delivered.extend(again);
-            any
-        }
-        None => false,
-    };
+    let (again, _) = send_once(enabled, store, &resend, what).await;
+    let older_kind_got_through = !again.delivered.is_empty();
+    sent.and(again);
     if older_kind_got_through && resend.len() == new_kinds {
         enabled
             .legacy_kinds_until
@@ -132,7 +147,7 @@ pub(super) async fn send_and_prune(
             "push: the relay refused its newer kinds; sending the older ones for now"
         );
     }
-    Some(delivered)
+    sent
 }
 
 /// How many times a message the relay could not take is sent again.
@@ -162,39 +177,62 @@ fn is_ring(message: &SealedMessage) -> bool {
 /// What one request round learned.
 #[derive(Default)]
 struct Round<'a> {
-    delivered: HashSet<UserId>,
+    sent: Sent,
     refused: Vec<&'a SealedMessage>,
     resendable: Vec<&'a SealedMessage>,
+    /// Timed out, and of a kind that nothing sends again later.
+    last_chance: Vec<&'a SealedMessage>,
     retry_after: Option<Duration>,
-    reached: bool,
 }
 
-/// One send: the delivered users and the messages the relay answered `error` for. Messages the
-/// relay could not take right now are sent again a couple of times; `None` when it never answered.
+impl<'a> Round<'a> {
+    /// Nothing is known about `messages`: sent again at once, or left to a later try.
+    fn leave(
+        &mut self,
+        messages: impl IntoIterator<Item = &'a SealedMessage>,
+        (at_once, timed_out): (bool, bool),
+    ) {
+        for message in messages {
+            // Only a push with an id has a row; see `super::outbox`.
+            let is_kept = message.send_id.is_some();
+            match (at_once, timed_out && !is_kept) {
+                (true, _) => self.resendable.push(message),
+                (false, true) => self.last_chance.push(message),
+                (false, false) => self.sent.waiting.push(message.device_id),
+            }
+        }
+    }
+}
+
+/// One send, and the messages the relay answered `error` for. Messages the relay could not take
+/// right now are sent again a couple of times.
 async fn send_once<'a>(
     enabled: &Enabled,
     store: &Store,
     messages: &'a [SealedMessage],
     what: &'static str,
-) -> Option<(HashSet<UserId>, Vec<&'a SealedMessage>)> {
+) -> (Sent, Vec<&'a SealedMessage>) {
     if messages.is_empty() {
-        return Some((HashSet::new(), Vec::new()));
+        return Default::default();
     }
     let started = Instant::now();
     let mut pending: Vec<&SealedMessage> = messages.iter().collect();
-    let mut delivered = HashSet::new();
+    let mut sent = Sent::default();
     let mut refused = Vec::new();
-    let mut reached = false;
+    let mut had_last_chance = false;
     for attempt in 0..=MAX_RESENDS {
         pending.retain(|m| m.ring_id.is_none_or(|ring| !enabled.ring_ended(ring)));
         if pending.is_empty() {
             break;
         }
         let round = send_round(enabled, store, &pending, what).await;
-        reached |= round.reached;
-        delivered.extend(round.delivered);
+        sent.and(round.sent);
         refused.extend(round.refused);
         pending = round.resendable;
+        if !round.last_chance.is_empty() && !had_last_chance {
+            had_last_chance = true;
+            pending.extend(round.last_chance);
+        }
         if pending.is_empty() {
             break;
         }
@@ -204,6 +242,7 @@ async fn send_once<'a>(
                 what,
                 "push: gave up resending to the relay"
             );
+            sent.waiting.extend(pending.iter().map(|m| m.device_id));
             break;
         }
         let wait = resend_wait(attempt, round.retry_after);
@@ -213,7 +252,7 @@ async fn send_once<'a>(
         }
         tokio::time::sleep(wait).await;
     }
-    reached.then_some((delivered, refused))
+    (sent, refused)
 }
 
 async fn send_round<'a>(
@@ -222,21 +261,19 @@ async fn send_round<'a>(
     messages: &[&'a SealedMessage],
     what: &'static str,
 ) -> Round<'a> {
-    let results = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await
-    {
-        Ok(results) => results,
+    let relay::Answer {
+        results,
+        may_ask_at_once,
+        timed_out,
+    } = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await {
+        Ok(answer) => answer,
         Err(err) => {
             tracing::warn!(error = %err, what, "push: relay send failed");
             enabled.relay_failures.fetch_add(1, Ordering::Relaxed);
-            return Round {
-                resendable: if err.retryable {
-                    messages.to_vec()
-                } else {
-                    Vec::new()
-                },
-                retry_after: err.retry_after,
-                ..Round::default()
-            };
+            let mut round = Round::default();
+            round.leave(messages.iter().copied(), (err.retryable, err.timed_out));
+            round.retry_after = err.retry_after;
+            return round;
         }
     };
     enabled.relay_failures.store(0, Ordering::Relaxed);
@@ -246,19 +283,23 @@ async fn send_round<'a>(
     }
     log_triage(enabled, &triage, what);
     let answered: HashSet<&str> = results.iter().map(|r| r.token.as_str()).collect();
-    let mut resendable = triage.resendable;
-    resendable.extend(
-        messages
-            .iter()
-            .filter(|m| !answered.contains(m.token.as_str())),
-    );
-    Round {
-        delivered: triage.delivered,
+    let unanswered = messages
+        .iter()
+        .filter(|m| !answered.contains(m.token.as_str()));
+    let mut round = Round {
+        sent: Sent {
+            delivered: triage.delivered.iter().map(|m| m.user_id).collect(),
+            reached: triage.delivered.iter().map(|m| m.device_id).collect(),
+            waiting: Vec::new(),
+            was_answered: true,
+        },
         refused: triage.refused,
-        resendable,
+        resendable: triage.resendable,
+        last_chance: Vec::new(),
         retry_after: None,
-        reached: true,
-    }
+    };
+    round.leave(unanswered.copied(), (may_ask_at_once, timed_out));
+    round
 }
 
 fn log_triage(enabled: &Enabled, triage: &Triage<'_>, what: &'static str) {
@@ -311,7 +352,6 @@ pub(super) async fn clear_dead(store: &Store, message: &SealedMessage) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::DeviceId;
 
     fn sealed(token: &str) -> SealedMessage {
         SealedMessage {
@@ -323,6 +363,7 @@ mod tests {
             kind: "message",
             payload: String::new(),
             ring_id: None,
+            send_id: None,
         }
     }
 
@@ -356,7 +397,8 @@ mod tests {
         ];
         let refs: Vec<&SealedMessage> = messages.iter().collect();
         let triage = Triage::of(&refs, &results);
-        assert_eq!(triage.delivered, HashSet::from([messages[0].user_id]));
+        assert_eq!(triage.delivered.len(), 1);
+        assert_eq!(triage.delivered[0].device_id, messages[0].device_id);
         assert_eq!(triage.dead.len(), 1);
         assert_eq!(triage.dead[0].token, "b");
         assert_eq!(triage.unrecognized, 1);
@@ -367,5 +409,22 @@ mod tests {
         assert_eq!(triage.refused[0].token, "d");
         assert_eq!(triage.resendable.len(), 1);
         assert_eq!(triage.resendable[0].token, "g");
+    }
+
+    /// A push with a row is tried again later; for one without, this is the only repeat.
+    #[test]
+    fn after_a_timeout_only_a_push_without_a_row_gets_another_try_at_once() {
+        let mut kept = sealed("kept");
+        kept.send_id = Some("id".to_owned());
+        let messages = [kept, sealed("alert")];
+        let after = |(at_once, timed_out)| {
+            let mut round = Round::default();
+            round.leave(&messages, (at_once, timed_out));
+            let count = [&round.resendable, &round.last_chance].map(Vec::len);
+            (count, round.sent.waiting.len())
+        };
+        assert_eq!(after((false, true)), ([0, 1], 1), "a timeout");
+        assert_eq!(after((false, false)), ([0, 0], 2), "a refusal");
+        assert_eq!(after((true, false)), ([2, 0], 0), "no connection");
     }
 }

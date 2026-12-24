@@ -35,7 +35,7 @@ use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{
     Ballot, CreatePollError, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll,
-    Runoff, Store, VoteError, now_ms,
+    Runoff, Sending, Store, VoteError, Wake, now_ms,
 };
 
 /// Poll bodies are small: a question, up to four short options, and an
@@ -294,6 +294,15 @@ async fn create(
     )
     .await?;
     let content = intercepted.text(content);
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(
+            Wake::by(ctx.user_id),
+            (channel_id, content),
+            (&state.store, &presence),
+        )
+        .await;
     let sent = match state
         .store
         .send_poll_message(
@@ -307,7 +316,10 @@ async fn create(
                 close_at: req.close_at,
                 ranked: req.ranked,
             },
-            slow_mode_window_ms,
+            Sending {
+                slow_mode_window_ms,
+                wake,
+            },
         )
         .await
     {

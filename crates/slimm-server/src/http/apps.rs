@@ -35,7 +35,9 @@ use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{AppLaunch, AppSurface as StoreAppSurface, CreateAppSurfaceError, Store};
+use crate::store::{
+    AppLaunch, AppSurface as StoreAppSurface, CreateAppSurfaceError, Sending, Store, Wake,
+};
 
 /// An app-launch body is tiny: which module and command, plus an optional
 /// caption and the client-generated id.
@@ -176,6 +178,15 @@ async fn create(
     )
     .await?;
     let content = intercepted.text(content);
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(
+            Wake::by(ctx.user_id),
+            (channel_id, content),
+            (&state.store, &presence),
+        )
+        .await;
     let sent = match state
         .store
         .send_app_message(
@@ -187,7 +198,10 @@ async fn create(
                 module_id: &req.module_id,
                 command: &req.command,
             },
-            slow_mode_window_ms,
+            Sending {
+                slow_mode_window_ms,
+                wake,
+            },
         )
         .await
     {

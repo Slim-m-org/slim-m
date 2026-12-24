@@ -159,6 +159,8 @@ where
 #[derive(Default)]
 struct RelayState {
     calls: Vec<Value>,
+    /// The `X-Slimm-Send-Ids` of each of `calls`.
+    send_ids: Vec<Option<String>>,
     auth_headers: Vec<Option<String>>,
     status_overrides: HashMap<String, String>,
     /// Every POST increments this, whether or not it goes on to succeed, so a
@@ -201,6 +203,10 @@ impl MockRelay {
             .iter()
             .flat_map(|call| call["messages"].as_array().cloned().unwrap_or_default())
             .collect()
+    }
+
+    pub(crate) fn send_ids(&self) -> Vec<Option<String>> {
+        self.state.lock().unwrap().send_ids.clone()
     }
 
     pub(crate) fn set_status(&self, token: &str, status: &str) {
@@ -264,10 +270,8 @@ async fn handle_send(
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, axum::response::Response> {
     use axum::response::IntoResponse;
-    let auth_header = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
+    let header = |name| headers.get(name)?.to_str().ok().map(str::to_owned);
+    let (auth_header, send_ids) = (header("authorization"), header("x-slimm-send-ids"));
 
     let mut state = mock.state.lock().unwrap();
     state.attempts += 1;
@@ -316,6 +320,7 @@ async fn handle_send(
     }
     state.calls.push(body);
     state.auth_headers.push(auth_header);
+    state.send_ids.push(send_ids);
     Ok(Json(json!({ "results": results })))
 }
 

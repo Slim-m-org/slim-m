@@ -48,12 +48,14 @@ pub mod purpose {
     pub const MODULE_CALLER: &[u8] = b"slim-module-caller-key-v2";
     pub const LINK_PREVIEW_IMAGE: &[u8] = b"slim-link-preview-image-v1";
     pub const DOWNLOAD_LINK: &[u8] = b"slim-download-link-v1";
+    pub const PUSH_SEND_ID: &[u8] = b"slim-push-send-id-v1";
 
-    pub const ALL: [&[u8]; 4] = [
+    pub const ALL: [&[u8]; 5] = [
         CONNECTOR_DEPLOYMENT,
         MODULE_CALLER,
         LINK_PREVIEW_IMAGE,
         DOWNLOAD_LINK,
+        PUSH_SEND_ID,
     ];
 }
 

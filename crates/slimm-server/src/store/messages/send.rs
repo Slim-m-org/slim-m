@@ -7,7 +7,7 @@ use super::row::{IdProbe, NewRow, insert_message_row, probe_id};
 use super::{ModuleStamp, NewMessage, SendError, Sent};
 use crate::ids::{ChannelId, MessageId};
 use crate::store::attachments::link_attachments;
-use crate::store::{Store, now_ms};
+use crate::store::{Sending, Store, now_ms};
 
 impl Store {
     /// Sends a message. Idempotent by `id` within its `(channel, author)` scope;
@@ -32,19 +32,19 @@ impl Store {
     /// `busy_timeout`, because waiting could deadlock. Taking the write lock
     /// up front makes concurrent sends queue instead.
     pub async fn send_message(&self, msg: NewMessage<'_>) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, None, None).await
+        self.send_message_stamped(msg, None, Sending::default())
+            .await
     }
 
-    /// [`Store::send_message`] that also refuses a fresh send inside `slow_mode_window_ms`
+    /// [`Store::send_message`] that also refuses a fresh send inside [`Sending::slow_mode_window_ms`]
     /// of the author's last message in the channel, checked under the write lock so
     /// concurrent sends cannot all pass. The caller resolves the window and any exemption.
     pub async fn send_message_with_slow_mode(
         &self,
         msg: NewMessage<'_>,
-        slow_mode_window_ms: Option<i64>,
+        sending: impl Into<Sending>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, None, slow_mode_window_ms)
-            .await
+        self.send_message_stamped(msg, None, sending.into()).await
     }
 
     /// [`Store::send_message`] for a message a module posted: the origin row
@@ -56,7 +56,8 @@ impl Store {
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), None).await
+        self.send_message_stamped(msg, Some(stamp), Sending::default())
+            .await
     }
 
     /// [`Store::send_module_message`] with the in-transaction slow-mode check of
@@ -65,9 +66,9 @@ impl Store {
         &self,
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
-        slow_mode_window_ms: Option<i64>,
+        sending: impl Into<Sending>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), slow_mode_window_ms)
+        self.send_message_stamped(msg, Some(stamp), sending.into())
             .await
     }
 
@@ -75,8 +76,12 @@ impl Store {
         &self,
         msg: NewMessage<'_>,
         stamp: Option<&ModuleStamp<'_>>,
-        slow_mode_window_ms: Option<i64>,
+        sending: Sending,
     ) -> Result<Sent, SendError> {
+        let Sending {
+            slow_mode_window_ms,
+            wake,
+        } = sending;
         let NewMessage {
             channel_id,
             author_id,
@@ -157,6 +162,7 @@ impl Store {
                 content,
                 reply_to_id,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;

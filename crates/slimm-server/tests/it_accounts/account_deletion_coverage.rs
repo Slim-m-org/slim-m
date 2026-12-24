@@ -220,6 +220,13 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("poll_votes", "user_id", OnDelete::Purge),
     ("polls", "created_by", OnDelete::Anonymize),
+    (
+        "push_outbox",
+        "mass_authority_user_id",
+        OnDelete::Keep(
+            "a row lives ten minutes at most, and nobody is pushed for a closed account",
+        ),
+    ),
     ("reactions", "user_id", OnDelete::Purge),
     ("read_states", "user_id", OnDelete::Purge),
     ("reports", "reporter_id", OnDelete::Anonymize),

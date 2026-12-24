@@ -47,7 +47,7 @@ use super::post_commit::{after_commit, run_to_completion};
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId, WebhookId};
 use crate::ratelimit::Class;
-use crate::store::{DM_CHANNEL_KIND, NewMessage};
+use crate::store::{DM_CHANNEL_KIND, NewMessage, Sending, Wake};
 
 /// Same ceiling as an ordinary send's body limit
 /// (`messages::MESSAGE_BODY_LIMIT`); a Discord-shaped payload with an
@@ -262,16 +262,25 @@ async fn deliver(
         }
     };
     let intercepted = guard_write(&state, &draft, &mut fields, still_may).await?;
+    let mention_only = body.allowed_mentions.as_ref().and_then(only_mentioned);
+    let content = intercepted.text(content);
+    let wake = Wake {
+        mention_only: mention_only.clone(),
+        ..Wake::by(context.principal_id)
+    };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
         .send_message_with_slow_mode(
-            NewMessage::plain(
-                channel_id,
-                context.principal_id,
-                id,
-                intercepted.text(content),
-            ),
-            slow_mode_window_ms,
+            NewMessage::plain(channel_id, context.principal_id, id, content),
+            Sending {
+                slow_mode_window_ms,
+                wake,
+            },
         )
         .await?;
     if sent.fresh {
@@ -291,7 +300,6 @@ async fn deliver(
         "its embeds",
         embeds::store_and_reload(&state, sent.message.id, sent.fresh, &embeds).await,
     );
-    let mention_only = body.allowed_mentions.as_ref().and_then(only_mentioned);
     after_commit(
         "its mentions",
         super::message_mentions::resolve_and_store_under(

@@ -9,12 +9,10 @@ use serde_json::json;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
 
-use super::module_hooks_write_paths::{
-    bot, buttons, create_poll, install_app, launch, poll, webhook,
-};
+use super::module_hooks_write_paths::{bot, buttons, create_poll, launch, poll, webhook};
 use crate::support;
 use support::module_hooks_world::{
-    HookModule, answering, hold_threads, interceptor, starvable_runtime,
+    HookModule, answering, hold_threads, install_surface_app, interceptor, starvable_runtime,
 };
 use support::module_world::{Install, World, post_request, world};
 use support::wasm_fixtures::host_call_loop_wasm;
@@ -83,7 +81,7 @@ fn a_timeout_while_the_hooks_run_stops_every_kind_of_write() {
         let w = world("slimm-recheck-timeout").await;
         let channel = general(&w).await;
         let boss = admin(&w).await;
-        install_app(&w).await;
+        install_surface_app(&w).await;
         install_poster(&w, channel).await;
         let hook = webhook(&w, channel).await;
         let hook_user = w.store.list_webhooks().await.unwrap()[0].principal_id;

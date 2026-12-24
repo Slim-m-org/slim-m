@@ -17,7 +17,7 @@
 use sqlx::QueryBuilder;
 
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
-use super::{Sent, Store, now_ms};
+use super::{Sending, Sent, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// An app surface attached to a message: which installed module's command this
@@ -66,7 +66,7 @@ impl From<anyhow::Error> for CreateAppSurfaceError {
 impl Store {
     /// Sends a message that launches `launch`. Idempotent by `id` within its
     /// `(channel, author)` scope, exactly like [`Store::send_message`].
-    /// A fresh send inside `slow_mode_window_ms` of the author's last message here is
+    /// A fresh send inside [`Sending::slow_mode_window_ms`] of the author's last message here is
     /// refused under the write lock, as [`Store::send_message_with_slow_mode`] does.
     pub async fn send_app_message(
         &self,
@@ -75,8 +75,12 @@ impl Store {
         id: MessageId,
         content: &str,
         launch: AppLaunch<'_>,
-        slow_mode_window_ms: Option<i64>,
+        sending: impl Into<Sending>,
     ) -> Result<Sent, CreateAppSurfaceError> {
+        let Sending {
+            slow_mode_window_ms,
+            wake,
+        } = sending.into();
         let AppLaunch { module_id, command } = launch;
         // Read after the lock so a send that committed while we queued is not in the future.
         let mut tx = self.begin_write().await?;
@@ -118,6 +122,7 @@ impl Store {
                 content,
                 reply_to_id: None,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;

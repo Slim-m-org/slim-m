@@ -21,7 +21,7 @@ mod reads;
 use self::reads::fetch_ballots;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
 use super::poll_runoff::{Runoff, instant_runoff};
-use super::{Sent, Store, now_ms};
+use super::{Sending, Sent, Store, now_ms};
 use crate::hidden_chars::draws_nothing;
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -159,7 +159,7 @@ impl From<anyhow::Error> for VoteError {
 impl Store {
     /// Sends a message carrying a poll. Idempotent by `id` within its
     /// `(channel, author)` scope, exactly like [`Store::send_message`].
-    /// A fresh send inside `slow_mode_window_ms` of the author's last message here is
+    /// A fresh send inside [`Sending::slow_mode_window_ms`] of the author's last message here is
     /// refused under the write lock, as [`Store::send_message_with_slow_mode`] does.
     pub async fn send_poll_message(
         &self,
@@ -168,8 +168,12 @@ impl Store {
         id: MessageId,
         content: &str,
         poll: NewPoll<'_>,
-        slow_mode_window_ms: Option<i64>,
+        sending: impl Into<Sending>,
     ) -> Result<Sent, CreatePollError> {
+        let Sending {
+            slow_mode_window_ms,
+            wake,
+        } = sending.into();
         let NewPoll {
             question,
             options,
@@ -230,6 +234,7 @@ impl Store {
                 content,
                 reply_to_id: None,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;
