@@ -71,7 +71,7 @@ class HomepageFacts(unittest.TestCase):
         megabytes, version = re.findall(r"takes about (\d+) MB of memory, measured on version ([\d.]+\d)", TEXT)[0]
         baseline = json.loads((ROOT / f"perf/baselines/{version}.json").read_text(encoding="utf-8"))
         idle = next(m["value"] for m in baseline["metrics"] if m["name"] == "idle_rss_musl")
-        self.assertEqual(round(idle * 1024 / 1_000_000), int(megabytes))
+        self.assertAlmostEqual(idle * 1024 / 1_000_000, int(megabytes), delta=0.5)
 
     def test_module_count_is_the_one_counted_by_hand(self) -> None:
         self.assertIn(f"There are about {MODULES_COUNTED} so far", TEXT)
