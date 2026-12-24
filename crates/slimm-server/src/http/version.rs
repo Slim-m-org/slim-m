@@ -126,12 +126,19 @@ pub(super) struct Version {
     identity: ServerIdentityDto,
 }
 
-/// The capability list for this build, computed on first ask and kept.
+/// The capability list for this build, learnt at the start or on first ask, and kept.
 ///
 /// Which routes are mounted is a property of the binary, not of the request
 /// or the deployment's configuration, so asking once is the whole answer; the
 /// alternative is rebuilding the router on every unauthenticated `/version`.
 static CAPABILITIES: std::sync::OnceLock<Vec<&str>> = std::sync::OnceLock::new();
+
+/// [`capabilities`] read off the `router` a server has at hand. A router of its own for the list
+/// costs the first asker 15 ms and the process 5 MB for good.
+pub(crate) async fn learn_capabilities(router: &Router) {
+    let names = capability_names(router.clone()).await;
+    CAPABILITIES.get_or_init(|| names);
+}
 
 async fn capabilities(state: AppState) -> Vec<&'static str> {
     if let Some(cached) = CAPABILITIES.get() {

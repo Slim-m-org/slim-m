@@ -79,6 +79,7 @@ mod screen_stamps;
 mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use version::capability_names;
+pub(crate) use version::learn_capabilities;
 mod connector_limited;
 mod identity_proof;
 mod interaction_forms;
@@ -259,6 +260,7 @@ pub fn router(state: AppState) -> Router {
 
 /// [`router`] with the timeout of the large-JSON-body routes spelled out, so a test need not wait minutes.
 pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duration) -> Router {
+    tracing::debug!("building the routes");
     // Fresh per call, like `state.limiter`; see `route_timing`'s own doc.
     let route_timings = route_timing::RouteTimings::new();
     let uploads = attachments::upload_routes()

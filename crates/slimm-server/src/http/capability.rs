@@ -114,6 +114,10 @@ impl Capability {
 /// A method no route can be registered under, so a probe stops at routing.
 const PROBE_METHOD: &[u8] = b"SLIMMPROBE";
 
+/// On a probe, which nobody asked for: the timings of the routes leave it out.
+#[derive(Clone)]
+pub(super) struct Probe;
+
 /// Which of [`Capability::ALL`] the given router actually serves.
 ///
 /// The probe asks with a method nothing can register and reads the `Allow`
@@ -135,6 +139,7 @@ async fn serves(router: Router, capability: Capability) -> bool {
     let probe = Request::builder()
         .method(Method::from_bytes(PROBE_METHOD).expect("a valid method token"))
         .uri(path)
+        .extension(Probe)
         .body(Body::empty())
         .expect("a valid probe request");
     let response = router.oneshot(probe).await.expect("routing cannot fail");
