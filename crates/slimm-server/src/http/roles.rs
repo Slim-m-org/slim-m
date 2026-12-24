@@ -34,7 +34,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, patch, post, put};
 use serde::{Deserialize, Serialize};
 
@@ -44,7 +43,6 @@ use super::escalation::escalation_guard;
 use super::extract::require_manage_roles;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::space::present;
 use crate::hub::{Event, RoleChange};
 use crate::ids::{RoleId, UserId};
@@ -68,10 +66,7 @@ const TRIAL_ROLE_REFUSED: &str =
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/roles",
-            get(list).merge(post(create).layer(from_fn(run_to_completion))),
-        )
+        .route("/roles", get(list).merge(post(create)))
         .route("/roles/{role_id}", patch(update).delete(delete))
         .route(
             "/members/{user_id}/roles/{role_id}",

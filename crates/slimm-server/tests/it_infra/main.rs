@@ -105,3 +105,4 @@ mod username_collision_migration;
 mod version;
 mod version_canvas_scoped_clear;
 mod write_pool;
+mod writes_finish;

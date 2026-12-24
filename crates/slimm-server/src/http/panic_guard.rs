@@ -40,7 +40,14 @@ where
     F: std::future::Future<Output = T> + Send + 'static,
     T: Send + 'static,
 {
-    tokio::spawn(IN_REQUEST.scope((), work))
+    tokio::spawn(as_request(work))
+}
+
+/// `work` marked as a request, for a task that somebody else spawns.
+pub(super) fn as_request<F: std::future::Future>(
+    work: F,
+) -> impl std::future::Future<Output = F::Output> {
+    IN_REQUEST.scope((), work)
 }
 
 /// Turns a caught request panic into the same 500 an [`ApiError::Internal`] sends.

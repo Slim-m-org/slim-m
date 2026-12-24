@@ -22,7 +22,7 @@ use super::super::messages::parse_uuid;
 use super::super::module_commands::execute_on_canvas;
 use super::super::participant::Participant;
 use super::super::scene_refresh::requested_ms;
-use super::super::surface_lock::lock_canvas_tile;
+use super::super::surface_lock::{canvas_tile_turn, lock_canvas_tile};
 use super::super::surface_state::with_held_state;
 use super::canvas_module_tiles::runnable_tile;
 use super::canvas_write::{canvas_read_access, ensure_may_draw};
@@ -141,7 +141,7 @@ async fn press(
     let tile = live_tile(&state, channel_id, object_id).await?;
     let (module, command) = runnable_tile(&state, &tile).await?;
 
-    let _turn = lock_canvas_tile(object_id).await;
+    let _turn = canvas_tile_turn(object_id, ctx.user_id).await?;
     let (ok, payload) = run_once(
         &state,
         (channel_id, object_id),

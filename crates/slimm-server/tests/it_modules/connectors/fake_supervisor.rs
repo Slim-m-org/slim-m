@@ -150,7 +150,7 @@ async fn list(State(fake): State<Fake>, headers: HeaderMap) -> Response {
         .containers
         .iter()
         .map(|(id, c)| json!({"id": id, "state": c["state"], "exit_code": c["exit_code"], "oom_killed": false,
-                              "started_at": "2026-11-22T10:00:00Z", "finished_at": c["finished_at"], "image": "img",
+                              "started_at": "2026-11-22T10:00:00Z", "finished_at": c["finished_at"], "image": c.get("image"),
                               "volume_bytes": c.get("volume_bytes"), "volume_over_limit": c.get("volume_over_limit").unwrap_or(&json!(false))}))
         .collect();
     axum::Json(json!({"v": 1, "connectors": connectors})).into_response()
@@ -209,7 +209,7 @@ async fn verb(
                 return error(StatusCode::FORBIDDEN, &code, &detail);
             }
             inner.containers.entry(id).or_insert_with(
-                || json!({"state": "created", "finished_at": null, "exit_code": null}),
+                || json!({"state": "created", "finished_at": null, "exit_code": null, "image": body["image"]}),
             );
         }
         "start" => match inner.containers.get_mut(&id) {

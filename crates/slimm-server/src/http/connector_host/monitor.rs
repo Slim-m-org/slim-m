@@ -113,7 +113,9 @@ async fn reconcile_one(
     if let Some(full) = listed.filter(|l| l.volume_over_limit) {
         return disable_for_volume(state, runner, record, full).await;
     }
-    if let Some(exited) = listed.filter(|l| l.state == "exited") {
+    if let Some(exited) =
+        listed.filter(|l| l.state == "exited" && !l.is_outdated(&record.spec.image))
+    {
         let finished = exited.finished_at.clone().unwrap_or_default();
         let decision = runner
             .crashes
@@ -133,7 +135,8 @@ async fn reconcile_one(
         }
     }
     let now = runner.now();
-    if running || !runner.retry_due(&record.module_id, now) {
+    let is_current = !listed.is_some_and(|l| l.is_outdated(&record.spec.image));
+    if (running && is_current) || !runner.retry_due(&record.module_id, now) {
         return;
     }
     let result = runner.ensure_running(state, record, listed).await;

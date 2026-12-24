@@ -188,6 +188,27 @@ A `?w=` preview request that cannot derive or read its preview right now (an I/O
 It used to carry the year-long immutable caching of a real preview, so a client kept the full original as that URL's answer.
 An original that is the preview for good (a small, animated or undecodable picture) keeps the immutable caching.
 
+## Writes outlive their caller
+
+A closed connection and the request timeout both drop a handler wherever it is waiting.
+For a write that can be between its commit and its live event, so it would be stored and nobody told.
+Every request whose method is not `GET`, `HEAD`, `OPTIONS` or `TRACE` therefore runs in a task of its own (`http/finish_writes.rs`), one layer around all routes, so a route needs nothing for it.
+It goes by the method alone: a `GET` that writes, such as the return from linking a Discord or Steam account, still ends with its caller.
+
+- The work may go on for 90 seconds after its answer is given up, and is then cut off with an error in the log.
+  Routes of modules get 20 minutes, because a connector's image may have to be fetched first; the container work after an install or enable is a task of its own and is not cut.
+- After a cut, a change in the admin log still gets its row, which says "outcome unknown", with a minute of its own for that.
+- Whoever has 8 writes going on without a caller gets a 429 for a new one; one that has begun is never cut for that.
+  They are told apart as the rate limiter does: by account or webhook, otherwise by address.
+  Changes in the admin log are not counted; instead a connector takes one container change and two waiting for it, and answers 409 to more.
+- It takes its place under the in-flight cap before it gets its task, and keeps it until it ends.
+- A body fails once the caller is gone, unless all of it had arrived.
+- A stop waits for this work within the same 8 seconds it gives to open connections.
+- Uploads stay outside: they can be taken up again, and what they leave behind is swept.
+
+A handler that calls out must still have a time limit of its own for that call.
+A handler that waits for a turn before it writes anything needs a limit too, and gives up when `caller_left` says so (`http/surface_lock.rs`).
+
 ## Code runner broker
 
 `crates/slimm-server/src/code_runner.rs`
@@ -237,7 +258,7 @@ Invalidating as each event arrives leaves the pre-revocation answer serving that
 - **[`TTL`], as the outer backstop.** The epoch only moves for events that are published; it says nothing about a route that writes permissions and publishes nothing, which is the failure this codebase actually had - the 2026-07-30 audit found `roles.rs`, `overwrites.rs` and `channels.rs` publishing nothing at all, and invite redemption still grants a role with no event. Expiry turns "a permanent leak" into "at most [`TTL`] of one".
 
 The residual is the gap between a handler's commit and its `publish` call.
-A handler can still await between the two, so the routes that write permissions run to completion (`http/post_commit.rs`) and a dropped request still publishes, and a role or bot permission update reads what it announces inside its own write.
+A handler can still await between the two, so every write runs to its end (`http/finish_writes.rs`) and a dropped request still publishes, and a role or bot permission update reads what it announces inside its own write.
 
 An error is deliberately never cached: a transient read failure fails closed for its own event and leaves nothing behind, so one blip cannot silence a channel for the rest of the window.
 

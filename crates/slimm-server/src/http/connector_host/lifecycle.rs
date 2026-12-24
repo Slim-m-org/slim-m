@@ -60,7 +60,8 @@ impl HostRunner {
         record: &HostRunRecord,
         listed: Option<&Listed>,
     ) -> Result<(), SupervisorError> {
-        match listed.map(|l| l.state.as_str()) {
+        let current = listed.filter(|l| !l.is_outdated(&record.spec.image));
+        match current.map(|l| l.state.as_str()) {
             Some("running") => Ok(()),
             Some("created" | "exited") => self.client.start(&record.run_id).await,
             _ => {

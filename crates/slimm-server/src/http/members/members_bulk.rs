@@ -28,7 +28,6 @@ use futures_util::stream::{self, StreamExt};
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::routing::post;
 use serde::Deserialize;
 
@@ -37,7 +36,6 @@ use super::super::error::ApiError;
 use super::super::escalation::escalation_guard;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
-use super::super::post_commit::run_to_completion;
 use super::super::role_ladder::Ladder;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
@@ -79,14 +77,8 @@ struct BulkTimeoutRequest {
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/members/bulk-removal",
-            post(bulk_remove).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/members/bulk-timeout",
-            post(bulk_timeout).layer(from_fn(run_to_completion)),
-        )
+        .route("/members/bulk-removal", post(bulk_remove))
+        .route("/members/bulk-timeout", post(bulk_timeout))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

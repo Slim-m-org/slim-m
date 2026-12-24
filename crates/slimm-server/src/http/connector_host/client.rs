@@ -85,6 +85,16 @@ pub struct Listed {
     pub volume_over_limit: bool,
 }
 
+impl Listed {
+    /// Made from another image than the approved one: the container of an update that could not
+    /// remove it. An image the runtime names without its digest proves nothing.
+    pub(crate) fn is_outdated(&self, approved_image: &str) -> bool {
+        let digest = |image: &str| image.split_once("@sha256:").map(|(_, d)| d.to_owned());
+        let running = self.image.as_deref().and_then(digest);
+        running.is_some() && running != digest(approved_image)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct LogLine {
     pub ts: String,

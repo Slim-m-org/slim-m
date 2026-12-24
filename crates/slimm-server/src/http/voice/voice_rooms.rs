@@ -8,7 +8,6 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{patch, post};
 use serde::Deserialize;
 
@@ -18,7 +17,6 @@ use super::super::channels::{ChannelDto, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
-use super::super::post_commit::run_to_completion;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -31,11 +29,7 @@ const ROOM_NAME_PREFIX_CHARS: usize = 50;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        // Not an audited route, so nothing else runs it to its end when the caller hangs up.
-        .route(
-            "/channels/{channel_id}/voice/room",
-            post(open_room).layer(from_fn(run_to_completion)),
-        )
+        .route("/channels/{channel_id}/voice/room", post(open_room))
         .route("/channels/{channel_id}/room", patch(update_room))
         .layer(DefaultBodyLimit::max(4 * 1024))
 }
