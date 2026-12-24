@@ -195,8 +195,8 @@ void main() {
       expect(auditSaid('#stale'), findsNothing);
       expect(
         rig.seen.last.queryParameters['text_actions'],
-        'discord_import.code',
-        reason: 'the sentence "made a new code" holds it',
+        'discord_import.code,discord_import.token',
+        reason: 'both sentences name something new',
       );
     });
 

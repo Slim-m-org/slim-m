@@ -222,4 +222,24 @@ void main() {
     expect(find.textContaining('still counting'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('starting leaves the focus on no switch used before', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(tester, (world) {
+      world
+        ..import = importJson('ready')
+        ..copied = copiedJson();
+    });
+    final names = find.bySemanticsLabel(
+      'Show names of people who have not joined',
+    );
+    await tester.tap(names);
+    await settle(tester);
+    world.onWrite = (_) => world.import = importJson('running');
+    await tester.tap(find.text('Start copying'));
+    await settle(tester);
+    expect(find.text('Copying Harbour'), findsOneWidget);
+    expect(tester.getSemantics(names), isSemantics(isFocused: false));
+  });
 }

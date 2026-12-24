@@ -76,6 +76,8 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     List<api.DiscordImportChannel> channels, {
     required bool again,
   }) async {
+    // A busy button hands its focus back to the switch used before it.
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
     await guard(
       whatFailed: 'start the copy',

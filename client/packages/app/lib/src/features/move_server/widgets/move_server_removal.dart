@@ -239,6 +239,12 @@ class MoveServerRemoved extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kept = removal.channelsKept + removal.rolesKept;
+    final stayed = [
+      if (removal.channelsKept case final n when n > 0)
+        countOf(n, 'channel or thread', 'channels and threads'),
+      if (removal.rolesKept case final n when n > 0)
+        countOf(n, 'role', 'roles'),
+    ].join(' and ');
     return SettingsSectionCard(
       title: 'Removed ${removal.guildName}',
       children: [
@@ -253,7 +259,7 @@ class MoveServerRemoved extends StatelessWidget {
         if (kept > 0)
           SettingsDetailRow(
             icon: AppIcons.members,
-            title: '${formatCount(kept)} stayed, because members use them',
+            title: '$stayed stayed, because members use them',
             detail: _someOf(removal.kept, kept),
           ),
       ],
