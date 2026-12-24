@@ -38,9 +38,19 @@ enum Piece<'a> {
     Other(&'static [&'static str]),
 }
 
-/// `shown` with every mention of them naming nobody, or `None` when there is none, or when
-/// `shown` is not what was made of `sent`.
-pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> Option<String> {
+/// What became of the mentions of somebody in a text.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Found {
+    /// The text with every mention of them naming nobody.
+    Named(String),
+    /// They are not named in it, or not any more.
+    Nothing,
+    /// They were mentioned, but the text is not what was made of what Discord had sent.
+    Lost,
+}
+
+/// Takes every mention of them out of `shown`, which was made of `sent`.
+pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> Found {
     let mut pieces = Vec::new();
     let mut read = 0;
     for (range, token) in scan_discord(sent) {
@@ -55,7 +65,7 @@ pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> O
         });
     }
     if !pieces.iter().any(|piece| matches!(piece, Piece::Them(_))) {
-        return None;
+        return Found::Nothing;
     }
     pieces.push(Piece::Same(&sent[read..]));
     let fit = Fit {
@@ -67,7 +77,10 @@ pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> O
     };
     let mut out = String::with_capacity(shown.len());
     let mut copied = 0;
-    for (start, end) in fit.found()? {
+    let Some(found) = fit.found() else {
+        return Found::Lost;
+    };
+    for (start, end) in found {
         out.push_str(&shown[copied..start]);
         out.push_str(words.sign());
         out.push_str(DELETED_PERSON);
@@ -77,13 +90,10 @@ pub(super) fn without(sent: &str, shown: &str, who: &Who<'_>, words: Words) -> O
     if let Words::Topic(most) = words {
         out = out.chars().take(most).collect();
     }
-    (out != shown).then_some(out)
-}
-
-pub(super) fn is_mentioned(sent: &str, who: &Who<'_>) -> bool {
-    scan_discord(sent)
-        .iter()
-        .any(|(_, token)| matches!(token, DiscordToken::User(id) if (who.is)(*id)))
+    match out == shown {
+        true => Found::Nothing,
+        false => Found::Named(out),
+    }
 }
 
 impl Words {
@@ -209,13 +219,20 @@ fn ends(text: &str, at: usize) -> impl Iterator<Item = usize> {
 mod tests {
     use super::*;
 
+    fn named(found: Found) -> Option<String> {
+        match found {
+            Found::Named(text) => Some(text),
+            _ => None,
+        }
+    }
+
     fn message(sent: &str, shown: &str) -> Option<String> {
         let names = ["Ann".to_owned()];
         let who = Who {
             is: &|id| id.0 == 1,
             names: &names,
         };
-        without(sent, shown, &who, Words::Message)
+        named(without(sent, shown, &who, Words::Message))
     }
 
     fn topic(sent: &str, shown: &str, most: usize) -> Option<String> {
@@ -224,7 +241,7 @@ mod tests {
             is: &|id| id.0 == 1,
             names: &names,
         };
-        without(sent, shown, &who, Words::Topic(most))
+        named(without(sent, shown, &who, Words::Topic(most)))
     }
 
     #[test]

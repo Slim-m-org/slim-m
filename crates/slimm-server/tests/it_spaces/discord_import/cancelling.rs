@@ -3,8 +3,10 @@
 
 use std::time::{Duration, Instant};
 
+use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
-use slimm_server::discord::import::{Options, Status};
+use slimm_server::discord::import::{self, Options, Status};
+use slimm_server::ids::UserId;
 
 use super::world::Side;
 
@@ -156,4 +158,23 @@ async fn pausing_and_starting_at_once_ends_in_one_of_the_two() {
     side.fake.faults().change(|plan| plan.latency_ms = 0);
     side.done().await;
     side.assert_same().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_copy_forgets_an_owner_who_was_erased_meanwhile() {
+    let side = Side::new("import-cancel-owner", some()).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 100).await;
+    let owner = UserId(side.id(Kind::User, side.fake.owner()).await);
+    let known = "SELECT COUNT(*) FROM discord_imports WHERE owner_id IS NOT NULL";
+    assert!(import::erase(&side.state, owner).await.unwrap());
+    assert_eq!(side.count(known).await, 1, "a running copy needs it");
+    side.imports().cancel(&side.state).await.unwrap();
+    let since = Instant::now();
+    while side.count(known).await > 0 {
+        assert!(since.elapsed().as_secs() < 20);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }

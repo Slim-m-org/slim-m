@@ -150,6 +150,7 @@ impl Imports {
                 imports.0.cancelled.notify_waiters();
                 let work = imports.forget(id).await;
                 wait_for(&state, work).await;
+                super::erase::forget_owners(&state).await;
             }
         });
         is_ended.await??;

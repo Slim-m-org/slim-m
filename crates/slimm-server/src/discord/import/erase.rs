@@ -125,3 +125,10 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
     }
     store.forget_blocked_owners().await
 }
+
+/// After a copy ended, however it did. The next start does it again, so a failure is only told.
+pub(super) async fn forget_owners(state: &AppState) {
+    if let Err(err) = state.store.forget_blocked_owners().await {
+        tracing::error!(error = %err, "who allowed a Discord copy was not forgotten; the next start tries again");
+    }
+}

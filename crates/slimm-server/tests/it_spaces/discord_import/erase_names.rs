@@ -108,7 +108,12 @@ async fn mentions_lose_the_name_and_typed_names_keep_it() {
     assert_eq!(is_found(&side, forward).await, 0);
     assert_eq!(is_found(&side, card).await, 2);
     let owner = "SELECT COUNT(*) FROM discord_imports WHERE owner_id IS NOT NULL";
-    assert_eq!(side.count(owner).await, 0);
+    // The last step, after the account is gone.
+    let since = std::time::Instant::now();
+    while side.count(owner).await > 0 {
+        assert!(since.elapsed().as_secs() < 20);
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     // Whoever has it in memory hears of every change.
     assert!(side.count(ops).await >= before + 4);
 
