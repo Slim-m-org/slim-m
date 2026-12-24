@@ -114,6 +114,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       ask: _askServer,
       update: setState,
       onAnswered: (version) {
+        if (version?.readOnly ?? false) _creatingAccount = false;
         if (!_modeChosen && opensOnCreating(version, invited: _invited)) {
           _creatingAccount = true;
         }
@@ -316,10 +317,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   /// Without an invite there is no joining an invite-only Space, so a typo stays a typo.
   void _onUnknownName(String username) {
-    if (_probe.probed case Version(
-      inviteRequired: true,
-      claimed: != false,
-    ) when !_invited) {
+    final closed = switch (_probe.probed) {
+      Version(readOnly: true) => true,
+      Version(inviteRequired: true, claimed: != false) => !_invited,
+      _ => false,
+    };
+    if (closed) {
       setState(
         () => _show((
           SignInErrorField.username,
@@ -393,7 +396,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final firstContact = _firstContact;
+    final readOnly = _probe.probed?.readOnly ?? false;
+    final firstContact = _firstContact && !readOnly;
     final identityStatus =
         _probe.identityStatus ?? ServerIdentityStatus.unknown;
     final stage = _stage;
@@ -467,6 +471,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               onRecoverAccount: () => unawaited(_recoverAccount()),
             ),
             SignInActions(
+              canCreate: !readOnly,
               label: switch (stage) {
                 JoinStage.account when _trial => 'Try it now',
                 JoinStage.account => signInAction(

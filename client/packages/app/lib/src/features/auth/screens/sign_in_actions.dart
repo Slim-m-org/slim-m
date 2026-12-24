@@ -18,6 +18,7 @@ class SignInActions extends StatelessWidget {
     required this.onToggleCreating,
     required this.onUseDifferentSpace,
     this.onFullAccount,
+    this.canCreate = true,
   });
 
   final String label;
@@ -29,6 +30,9 @@ class SignInActions extends StatelessWidget {
 
   /// Set while a trial account is the offer, to take the full one instead.
   final VoidCallback? onFullAccount;
+
+  /// See [SignInAlternatives.canCreate].
+  final bool canCreate;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -52,6 +56,7 @@ class SignInActions extends StatelessWidget {
         onToggleCreating: onToggleCreating,
         onUseDifferentSpace: onUseDifferentSpace,
         onFullAccount: onFullAccount,
+        canCreate: canCreate,
       ),
     ],
   );
