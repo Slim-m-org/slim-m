@@ -45,8 +45,14 @@ class PeoplePlan {
   final int overflow;
 }
 
-/// Every person as one uniform tile over the whole [box].
+/// Every person as one uniform tile over the whole [box]; two on a wide stage
+/// sit side by side, even where stacking would cover a little more of it.
 List<Rect> peopleGrid(int count, Rect box, double gap) {
+  if (count == 2 && box.width >= _wideStage && box.width > box.height) {
+    final w = math.min((box.width - gap) / 2, box.height / _gridTileHeight);
+    final h = math.min(box.height, w * _personTileHeight);
+    return _tiles(count, 2, w, h, box, gap);
+  }
   var bestW = 0.0;
   var bestCols = 1;
   for (var cols = 1; cols <= count; cols++) {

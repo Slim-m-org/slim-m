@@ -74,6 +74,8 @@ Amended 2026-11-18: a share with five or more people (a lounge) still shrank eve
 Two columns of people beside the share were tried for five to eight people and rejected: two 160px columns take a third of a 1280 stage's width, which leaves the share less than half its area, while the wider strip costs it about 14%.
 If that leaves no room for tiles at least 96px wide, they collapse to one row of chips ending in "+N".
 With nothing else on stage they are a uniform grid over the whole box, with no width cap.
+Amended 2026-12-24: two people on a landscape stage at least 640px wide sit side by side, in tiles up to 4:5 tall.
+Stacking covered a few percent more, and left a column down the middle of a wide pane with a third of it empty either side.
 
 ### One tile per person
 

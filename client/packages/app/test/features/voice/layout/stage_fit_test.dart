@@ -61,6 +61,18 @@ void main() {
     expect(identical(fits.best(region), fits.best(region)), isTrue);
   });
 
+  test('two people on a wide stage sit side by side', () {
+    for (final box in const [Size(900, 750), _w1280, _w1920]) {
+      final [first, second] = _fit(box, [], 2).people;
+      expect(second.top, first.top, reason: '$box');
+      expect(second.left, closeTo(first.right + _gap, 0.01), reason: '$box');
+      expect(first.width, greaterThan(box.width * 0.4), reason: '$box');
+      _expectInside(_fit(box, [], 2), box);
+    }
+    final [above, below] = _fit(_phone, [], 2).people;
+    expect(below.left, above.left);
+  });
+
   final scenarios = <String, (Size, List<StageItem>, int)>{
     'six shares 1280': (_w1280, _shares(6), 0),
     'six shares 1920': (_w1920, _shares(6), 0),
