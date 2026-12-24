@@ -88,4 +88,87 @@ void main() {
     await checking;
     expect(size.value, isNull);
   });
+
+  test('a picture that stays turned against the stats is measured once', () {
+    fakeAsync((async) {
+      sent = const ShareReading(width: 720, height: 1280);
+      watch.start();
+      async.elapse(const Duration(seconds: 20));
+      expect(measured, 1);
+      watch.stop();
+    });
+  });
+
+  test('the next share is measured though it is sent at the same size', () {
+    fakeAsync((async) {
+      watch.start();
+      async.elapse(const Duration(seconds: 4));
+      watch.stop();
+      size.value = null;
+      watch.start();
+      async.elapse(const Duration(seconds: 4));
+      expect(size.value, (width: 1280, height: 720));
+      watch.stop();
+    });
+  });
+
+  for (final hung in ['stats', 'frame']) {
+    ShareSizeWatch hanging(List<int> asked) {
+      Future<T> first<T>(T then) {
+        asked.add(0);
+        return asked.length == 1 ? Completer<T>().future : Future.value(then);
+      }
+
+      size.value = null;
+      return ShareSizeWatch(
+        read: () => hung == 'stats' ? first(sent) : Future.value(sent),
+        measure: () => hung == 'frame' ? first(frame) : Future.value(frame),
+        size: size,
+      );
+    }
+
+    test('a $hung read that never answers is given up on', () {
+      fakeAsync((async) {
+        final stuck = hanging([])..start();
+        async.elapse(const Duration(seconds: 6));
+        expect(size.value, isNull);
+        async.elapse(const Duration(seconds: 6));
+        expect(size.value, (width: 1280, height: 720));
+        stuck.stop();
+      });
+    });
+
+    test('a $hung read that never answers does not hold up the next share', () {
+      fakeAsync((async) {
+        final stuck = hanging([])..start();
+        async.elapse(const Duration(seconds: 2));
+        stuck.start();
+        async.elapse(const Duration(seconds: 2));
+        expect(size.value, (width: 1280, height: 720));
+        stuck.stop();
+      });
+    });
+  }
+
+  test('the last share\'s late answer does not let two reads overlap', () {
+    fakeAsync((async) {
+      final answers = <Completer<ShareReading?>>[];
+      final slow = ShareSizeWatch(
+        read: () {
+          answers.add(Completer());
+          return answers.last.future;
+        },
+        measure: () async => frame,
+        size: size,
+      )..start();
+      async.elapse(const Duration(seconds: 2));
+      slow.start();
+      async.elapse(const Duration(seconds: 2));
+      expect(answers, hasLength(2));
+      answers.first.complete(sent);
+      async.elapse(const Duration(seconds: 2));
+      expect(answers, hasLength(2));
+      slow.stop();
+    });
+  });
 }

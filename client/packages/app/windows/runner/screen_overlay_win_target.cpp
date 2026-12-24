@@ -21,14 +21,13 @@ bool BoundsOf(HWND window, Box* box) {
   return !box->empty();
 }
 
+bool Open(HWND window) { return IsWindowVisible(window) && !IsIconic(window); }
+
 // Cloaked: on another virtual desktop, or a suspended store app.
-bool OnScreen(HWND window) {
+bool Cloaked(HWND window) {
   DWORD cloaked = 0;
-  if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
-      cloaked != 0) {
-    return false;
-  }
-  return IsWindowVisible(window) && !IsIconic(window);
+  return SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
+         cloaked != 0;
 }
 
 LONG_PTR ExStyle(HWND window) { return GetWindowLongPtrW(window, GWL_EXSTYLE); }
@@ -43,15 +42,18 @@ bool IsShellWindow(HWND window) {
   return false;
 }
 
-// Whether an application share paints [window]: the fork's own rules, and those of the capturer's window list.
-bool InApplicationShare(HWND window, const Box& box) {
-  const RECT rect = {box.left, box.top, box.right, box.bottom};
+// Whether an application share paints [window], its size aside: the fork's own rules, and those of the capturer's window list.
+bool InApplicationShare(HWND window) {
   const LONG_PTR style = ExStyle(window);
   const bool listed =
       GetWindow(window, GW_OWNER) == nullptr || (style & WS_EX_APPWINDOW) != 0;
   return listed && (style & WS_EX_TRANSPARENT) == 0 &&
-         GetWindowTextLengthW(window) > 0 && !IsShellWindow(window) &&
-         box.right - box.left >= kSmallestWindow &&
+         GetWindowTextLengthW(window) > 0 && !IsShellWindow(window);
+}
+
+bool LargeEnough(const Box& box) {
+  const RECT rect = {box.left, box.top, box.right, box.bottom};
+  return box.right - box.left >= kSmallestWindow &&
          box.bottom - box.top >= kSmallestWindow &&
          MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) != nullptr;
 }
@@ -59,43 +61,56 @@ bool InApplicationShare(HWND window, const Box& box) {
 struct Search {
   Target target;
   DWORD target_process = 0;
+  HWND overlay = nullptr;
+  bool overlay_passed = false;
+  bool above_overlay = false;
   std::vector<DesktopWindow> windows;
 };
 
+// A window without a redirection bitmap draws itself through the compositor, which is how newer overlays are made.
+constexpr LONG_PTR kSeeThrough = WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP;
+
 // A see-through layer, like a game overlay, hides nothing; nor does a menu or dialog of the shared program.
 bool CoversOthers(HWND window, DWORD process, const Search& search) {
-  if ((ExStyle(window) & (WS_EX_TRANSPARENT | WS_EX_LAYERED)) != 0) return false;
+  if ((ExStyle(window) & kSeeThrough) != 0) return false;
   return process != search.target_process || GetWindow(window, GW_OWNER) == nullptr;
 }
 
 BOOL CALLBACK Collect(HWND window, LPARAM data) {
   Search& search = *reinterpret_cast<Search*>(data);
-  Box box;
-  if (!OnScreen(window) || !BoundsOf(window, &box)) return TRUE;
+  if (window == search.overlay) search.overlay_passed = true;
+  if (!Open(window)) return TRUE;
   DWORD process = 0;
   GetWindowThreadProcessId(window, &process);
-  const bool shared = search.target.window != nullptr
-                          ? window == search.target.window
-                          : process == search.target.process && InApplicationShare(window, box);
-  if (shared || CoversOthers(window, process, search)) {
-    search.windows.push_back({box, shared});
-  }
+  const bool one = search.target.window != nullptr;
+  bool shared = one ? window == search.target.window
+                    : process == search.target.process && InApplicationShare(window);
+  const bool covers = CoversOthers(window, process, search);
+  if (!shared && !covers) return TRUE;
+  // The compositor is asked last: this runs for every window on the desktop, ten times a second.
+  Box box;
+  if (Cloaked(window) || !BoundsOf(window, &box)) return TRUE;
+  shared = shared && (one || LargeEnough(box));
+  if (shared && !search.overlay_passed) search.above_overlay = true;
+  if (shared || covers) search.windows.push_back({box, shared});
   return TRUE;
 }
 
 }  // namespace
 
-Placement Locate(const Target& target, bool with_cover) {
+Placement Locate(const Target& target, HWND overlay) {
   Placement placement;
-  if (target.window != nullptr && !with_cover) {
+  if (target.window != nullptr && overlay == nullptr) {
     Box box;
-    if (IsWindow(target.window) && OnScreen(target.window) && BoundsOf(target.window, &box)) {
+    if (IsWindow(target.window) && Open(target.window) && !Cloaked(target.window) &&
+        BoundsOf(target.window, &box)) {
       placement.area = box;
     }
     return placement;
   }
   Search search;
   search.target = target;
+  search.overlay = overlay;
   search.target_process = target.process;
   if (target.window != nullptr) {
     GetWindowThreadProcessId(target.window, &search.target_process);
@@ -104,7 +119,9 @@ Placement Locate(const Target& target, bool with_cover) {
   EnumWindows(Collect, reinterpret_cast<LPARAM>(&search));
   placement.area = SharedBounds(search.windows);
   if (target.window == nullptr) placement.area = WithShareBars(placement.area);
-  if (with_cover) placement.covered = CoveredParts(search.windows);
+  if (overlay == nullptr) return placement;
+  placement.covered = CoveredParts(search.windows);
+  placement.above_overlay = search.above_overlay;
   return placement;
 }
 

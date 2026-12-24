@@ -55,6 +55,23 @@ inline std::vector<Box> Subtract(const std::vector<Box>& boxes, const Box& cut) 
   return left_over;
 }
 
+/// Spaces out the raising of the overlay above a shared window that keeps itself on top, so the two never fight.
+class RaisePace {
+ public:
+  /// Whether to raise now, at [now_ms] of a clock that only goes forward.
+  bool Allow(unsigned long long now_ms) {
+    if (raised_ && now_ms - last_ms_ < kRaiseEveryMs) return false;
+    raised_ = true;
+    last_ms_ = now_ms;
+    return true;
+  }
+
+ private:
+  static constexpr unsigned long long kRaiseEveryMs = 1000;
+  bool raised_ = false;
+  unsigned long long last_ms_ = 0;
+};
+
 /// The box around every shared window, empty when there is none.
 inline Box SharedBounds(const std::vector<DesktopWindow>& windows) {
   Box all;

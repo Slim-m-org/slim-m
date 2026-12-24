@@ -151,9 +151,26 @@ class VoiceScreenShare {
     _sentNothing.add(null);
   }
 
-  void dispose() {
+  /// Ends everything that follows a running share; every way a share or its call ends comes here.
+  void stopWatching() {
     watch.stop();
+    _stopSizeWatch();
+  }
+
+  void _stopSizeWatch() {
     _sizeWatch.stop();
+    localShareCapturedSize.value = null;
+  }
+
+  /// The share's track is gone without [setEnabled] being asked: the SFU took it or a restart lost it.
+  Future<void> ended() async {
+    // The unpublish of a start or restart under way belongs to the share before it.
+    if (_starting == 0 && !watch.restarting) stopWatching();
+    await control.shareEnded();
+  }
+
+  void dispose() {
+    stopWatching();
     sourceWatch.dispose();
     unawaited(_sentNothing.close());
   }
@@ -201,7 +218,7 @@ class VoiceScreenShare {
   Future<void> revoke() async {
     _revokes++;
     _revoked = true;
-    watch.stop();
+    stopWatching();
     final request = sourceWatch.request;
     if (request != null ||
         _starting > 0 ||
@@ -229,12 +246,9 @@ class VoiceScreenShare {
   Future<ScreenShareOutcome> _apply(bool enabled, ShareRequest request) async {
     final ShareRequest(:sourceId, :includeAudio, :maxHeight) = request;
     final quality = await _allowedQuality(enabled, request.quality);
+    if (!enabled) _stopSizeWatch();
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
-    if (!enabled) {
-      _sizeWatch.stop();
-      localShareCapturedSize.value = null;
-    }
     final outcome = await control.setEnabled(
       enabled,
       quality: quality,

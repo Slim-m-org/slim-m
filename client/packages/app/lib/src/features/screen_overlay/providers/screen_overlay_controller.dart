@@ -148,8 +148,8 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
   double? _overlayAspect;
   FollowedShare? _followed;
 
-  /// Whether the sharer was told where marks show, once per share.
-  bool _told = false;
+  /// The share the sharer was last told about, and whether marks were on the screen itself.
+  ({int share, bool onScreen})? _told;
   late final bool _windows = _ref.read(overlayHostIsWindowsProvider);
   late final _panel = CallOverlayPanelSync(
     _ref,
@@ -298,13 +298,16 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     );
   }
 
-  /// Says once per share where the marks show: over the screen, or only on the share's own tile here.
+  /// Says where the marks show, once per share and again when that changes: over the screen, or only on the share's own tile here.
   void _tellSharer() {
     final support = _ref.read(screenOverlaySupportProvider);
-    if (_told || !state.consenting || (!state.active && support.isLoading)) {
-      return;
-    }
-    _told = true;
+    if (!state.consenting || (!state.active && support.isLoading)) return;
+    final now = (
+      share: _ref.read(voiceControllerProvider.notifier).share.shares,
+      onScreen: state.active,
+    );
+    if (now == _told) return;
+    _told = now;
     _ref
         .read(toastsProvider.notifier)
         .show(
@@ -448,7 +451,8 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     _heartbeat = null;
     _sendConsent(allowed: false);
     final wasActive = state.active;
-    _told = false;
+    // Still sharing: the setting was switched off, so switching it on again is news.
+    if (_ref.read(voiceFlagsAtOnce).screenSharing) _told = null;
     state = const ScreenOverlayState();
     if (wasActive) await _hideOverlay();
   }

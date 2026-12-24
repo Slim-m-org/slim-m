@@ -1657,6 +1657,7 @@
 "test/features/screen_overlay/linux_display_change_test.dart": 1.2,
 "test/features/screen_overlay/overlay_draw_queue_test.dart": 0.8,
 "test/features/screen_overlay/overlay_lifecycle_test.dart": 1.1,
+"test/features/screen_overlay/overlay_share_toast_test.dart": 0.9,
 "test/features/screen_overlay/overlay_stamp_animation_test.dart": 13.7,
 "test/features/screen_overlay/portal_screen_test.dart": 1.2,
 "test/features/screen_overlay/screen_annotation_board_test.dart": 1.1,

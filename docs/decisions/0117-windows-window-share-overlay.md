@@ -34,10 +34,20 @@ Application shares came to Windows after this decision, and the overlay knew onl
 - While a mark shows, the runner looks every 100 ms where the share is and what is in front of it.
   A mark is not painted where another window covers the shared one.
   See-through layers, such as a game overlay, and the shared program's own menus and dialogs do not count as cover.
+  Windows that draw without a redirection bitmap (`WS_EX_NOREDIRECTIONBITMAP`) count as see-through as well, because newer overlays are made that way.
+  Some ordinary programs use that style too, and over those a mark can show on top.
   A window on another virtual desktop hides the overlay.
+- A shared window that is itself always on top can come to lie above the overlay.
+  The same look every 100 ms notices it and raises the overlay again, without moving it or taking focus, at most once a second, so two windows that both want to be on top do not fight.
 - The captured size is read again when the sender's stats show another shape, on every platform.
   Before, it was read once at the start, so marks missed their spot after a window was resized or a phone was turned.
+  A read that does not answer is given up on after five seconds, and every way a share or its call can end stops the reading.
+- An iPhone broadcast hands over its frames as the screen stores them, with a rotation beside them, and the renderer reports the two apart.
+  The captured size therefore swaps its sides at 90 and 270 degrees.
+  This comes from reading the flutter_webrtc fork's broadcast reader and iOS renderer; a real iPhone has not been tried.
+  Not known either is whether the sender's stats change shape when the phone is turned during a share; if they do not, the new shape is not noticed.
 - Where no overlay opens, the toast says "Viewers can draw. Look in slim-m to see their marks.", once per share.
+  It speaks again only when that answer changes, such as an overlay lost to a monitor change; a changed quality restarts the share without repeating it.
   The sharer's own share opened full screen shows the marks as well.
 
 ## Not done

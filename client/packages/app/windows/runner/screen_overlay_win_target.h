@@ -24,10 +24,14 @@ struct Placement {
   Box area;
   /// The parts of it another window covers, in screen pixels.
   std::vector<Box> covered;
+  /// Whether a shared window lies above the overlay, as one that is always on top can.
+  bool above_overlay = false;
 };
 
-/// Finds [target] on the desktop; [with_cover] also looks for the windows in front of it.
-Placement Locate(const Target& target, bool with_cover);
+/// Finds [target] on the desktop.
+///
+/// [overlay] is the window that shows marks now: with one, the windows in front of the target are looked for too.
+Placement Locate(const Target& target, HWND overlay = nullptr);
 
 }  // namespace slimm_overlay
 

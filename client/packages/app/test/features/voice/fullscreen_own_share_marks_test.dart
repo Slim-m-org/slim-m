@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/screen_overlay/providers/screen_annotation_feed.dart';
 import 'package:slimm_app/src/features/voice/widgets/fullscreen_video_overlay.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -34,7 +35,28 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 600));
+    // Consent alone would offer the pen: the feed holds this for the sharer too.
+    rig.sync.events.add(
+      const api.CanvasScreenAnnotation(
+        channelId: 'call',
+        userId: 'me',
+        targetUserId: 'me',
+        kind: 'consent',
+        points: [],
+        ended: false,
+        allowed: true,
+        aspect: 16 / 9,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      rig.container.read(screenAnnotationFeedProvider).consentFor('me'),
+      isNotNull,
+    );
     expect(find.bySemanticsLabel(RegExp('^Draw on')), findsNothing);
+    expect(find.byKey(const Key('fullscreen-marks')), findsOneWidget);
+    expect(find.byKey(const Key('fullscreen-annotate')), findsNothing);
 
     rig.sync.events.add(
       const api.CanvasScreenAnnotation(

@@ -63,9 +63,19 @@ void ASharedWindowInFrontOfACoveredOneStaysClear() {
   CHECK(AreaOf(covered) == 100 * 100 - 20 * 20);
 }
 
+void AShareThatStaysOnTopIsNotFoughtOver() {
+  slimm_overlay::RaisePace pace;
+  int raised = 0;
+  // Ten looks a second for three seconds, from just after the clock's start.
+  for (unsigned long long now = 5; now < 3005; now += 100) raised += pace.Allow(now) ? 1 : 0;
+  CHECK(raised == 3);
+  CHECK(slimm_overlay::RaisePace().Allow(0));
+}
+
 }  // namespace
 
 int main() {
+  AShareThatStaysOnTopIsNotFoughtOver();
   AnApplicationIsTheBoxAroundItsWindows();
   NoSharedWindowIsNowhere();
   ASmallApplicationIsSentWithBars();

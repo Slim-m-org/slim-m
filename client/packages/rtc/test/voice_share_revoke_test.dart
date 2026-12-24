@@ -107,27 +107,31 @@ void main() {
   late VoiceScreenShare share;
   late bool mayPublish;
   late List<Object> errors;
+  late bool gone;
+
+  VoiceScreenShare build({bool windows = false}) => VoiceScreenShare(
+        VoiceScreenShareHost(
+          room: () => gone ? null : room,
+          noteError: errors.add,
+          refresh: () {},
+          reported: <T>(action, fallback, run) => run(),
+          mayPublish: () => mayPublish,
+        ),
+        broadcast: bridge,
+        desktopSources: _Sources(),
+        isolation: ShareAudioIsolation(graph: FakeShareAudioGraph()),
+        codec: VideoCodecSelector(),
+        isWindows: () => windows,
+      );
 
   setUp(() {
     bridge = _Bridge();
     room = _Room();
     mayPublish = true;
     errors = [];
-    share = VoiceScreenShare(
-      VoiceScreenShareHost(
-        room: () => room,
-        noteError: errors.add,
-        refresh: () {},
-        reported: <T>(action, fallback, run) => run(),
-        mayPublish: () => mayPublish,
-      ),
-      broadcast: bridge,
-      desktopSources: _Sources(),
-      isolation: ShareAudioIsolation(graph: FakeShareAudioGraph()),
-      codec: VideoCodecSelector(),
-      isWindows: () => false,
-    );
-    addTearDown(share.dispose);
+    gone = false;
+    share = build();
+    addTearDown(() => share.dispose());
   });
 
   test('a running share is stopped', () async {
@@ -195,6 +199,76 @@ void main() {
       async.elapse(const Duration(seconds: 6));
       expect(room.me.trackReads, after);
     });
+  });
+
+  /// Runs [end] on a published share and says which of its timers are left.
+  List<String> timersAfter(Future<void> Function() end) {
+    final left = <String>[];
+    fakeAsync((async) {
+      watching(String file) => async.pendingTimers
+          .where((t) => '${t.creationStackTrace}'.contains(file));
+      share.setEnabled(true, _request);
+      async.flushMicrotasks();
+      share.onPublished();
+      async.flushMicrotasks();
+      expect(watching('screen_share_size_watch.dart'), hasLength(1));
+      expect(watching('screen_share_recovery.dart'), hasLength(1));
+      localShareCapturedSize.value = (width: 4, height: 3);
+      end();
+      async.flushMicrotasks();
+      for (final file in ['size_watch', 'recovery']) {
+        if (watching('screen_share_$file.dart').isNotEmpty) left.add(file);
+      }
+      share.dispose();
+    });
+    return left;
+  }
+
+  group('nothing follows a share that ended because', () {
+    setUp(() {
+      share.dispose();
+      share = build(windows: true);
+    });
+
+    final ways = <String, Future<void> Function()>{
+      'it was stopped': () => share.setEnabled(false, _request),
+      'its track went away': () => share.ended(),
+      'Speak was taken': () => share.revoke(),
+      'Speak was taken after the SFU dropped it': () {
+        room.me.sharing = false;
+        share.sourceWatch.running(null);
+        return share.revoke();
+      },
+      'its source is gone': () => share.sourceWatch.end(),
+      'it sent nothing': () => share.endSilentShare(_request),
+      'the call ended': () async => share.stopWatching(),
+      'the session was disposed': () async => share.dispose(),
+      'it was stopped with the room already gone': () {
+        gone = true;
+        return share.setEnabled(false, _request);
+      },
+    };
+    for (final way in ways.entries) {
+      test(way.key, () {
+        expect(timersAfter(way.value), isEmpty);
+        expect(localShareCapturedSize.value, isNull);
+      });
+    }
+  });
+
+  test("a silent window's own restart is not taken for its end", () async {
+    share.dispose();
+    share = build(windows: true);
+    await share.setEnabled(true, _request);
+    room.me.gate = Completer<void>();
+    final restarting = share.watch.restart();
+    await pumpEventQueue();
+    await share.ended();
+    room.me.gate!.complete();
+    await restarting;
+
+    expect(room.me.asks, [true, false, true]);
+    expect(room.me.sharing, isTrue);
   });
 
   test('a share the SFU already dropped still ends the recording', () async {

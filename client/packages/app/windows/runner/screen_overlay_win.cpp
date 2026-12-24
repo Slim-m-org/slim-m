@@ -59,6 +59,7 @@ Panel g_panel;
 // What the drawing overlay follows, and which parts of that another window covers.
 Target g_target;
 std::vector<Box> g_covered;
+RaisePace g_raises;
 UINT_PTR g_follow_timer = 0;
 std::vector<HWINEVENTHOOK> g_hooks;
 std::function<void()> g_displays_changed;
@@ -363,7 +364,7 @@ size_t MonitorIndex(const std::vector<Monitor>& monitors, int requested) {
 // Puts the overlay back over what is shared, or hides it while that is minimized, hidden or gone.
 void FollowTarget() {
   if (g_draw.window == nullptr || !g_target.set()) return;
-  Placement now = Locate(g_target, !g_shapes.empty());
+  Placement now = Locate(g_target, g_shapes.empty() ? nullptr : g_draw.window);
   if (now.area.empty()) {
     ShowWindow(g_draw.window, SW_HIDE);
     return;
@@ -382,6 +383,9 @@ void FollowTarget() {
   if (resized || moved || !IsWindowVisible(g_draw.window)) {
     SetWindowPos(g_draw.window, HWND_TOPMOST, now.area.left, now.area.top, width,
                  height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  } else if (now.above_overlay && g_raises.Allow(GetTickCount64())) {
+    SetWindowPos(g_draw.window, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   }
   const bool clip_changed =
       now.covered != g_covered || (moved && !now.covered.empty());
@@ -415,6 +419,7 @@ void StopFollowing() {
   StopFollowTimer();
   g_target = Target();
   g_covered.clear();
+  g_raises = RaisePace();
 }
 
 void FollowEvents(DWORD first, DWORD last) {
@@ -446,7 +451,7 @@ bool Show(int monitor_index) {
 
 bool ShowOver(const Target& target) {
   Hide();
-  Box found = Locate(target, false).area;
+  Box found = Locate(target).area;
   // Minimized for now: opened all the same, and hidden until the share is back on screen.
   if (found.empty()) found = Box{0, 0, 1, 1};
   Monitor area;

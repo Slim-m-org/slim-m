@@ -41,6 +41,10 @@ class ScreenShareWatch {
   ShareRequest? _request;
   int _generation = 0;
 
+  /// Whether [restart] is between its stop and its start, when the share's unpublish is its own doing.
+  bool get restarting => _restarting;
+  bool _restarting = false;
+
   void noteSources(List<ScreenShareSource> sources) {
     _windowSourceIds
       ..clear()
@@ -78,6 +82,15 @@ class ScreenShareWatch {
     final request = _request;
     if (request == null) return;
     if (isOwnWindow(request.sourceId) && _ownWindowHidden()) return;
+    _restarting = true;
+    try {
+      await _repeat(request);
+    } finally {
+      _restarting = false;
+    }
+  }
+
+  Future<void> _repeat(ShareRequest request) async {
     final generation = _generation;
     await _apply(false, request);
     if (generation != _generation) return;

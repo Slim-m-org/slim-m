@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
+import 'read_timeout.dart';
 import 'screen_share_liveness.dart';
 
 typedef CapturedSize = ({int width, int height});
@@ -32,8 +33,10 @@ class ShareSizeWatch {
   final Duration interval;
 
   Timer? _timer;
-  bool _busy = false;
   int _generation = 0;
+
+  /// The generation being checked, so a read that hangs holds up no later share.
+  int? _checking;
   CapturedSize? _settled;
 
   void start() {
@@ -50,10 +53,11 @@ class ShareSizeWatch {
 
   @visibleForTesting
   Future<void> check() async {
-    if (_busy) return;
-    _busy = true;
+    final generation = _generation;
+    if (_checking == generation) return;
+    _checking = generation;
     try {
-      await _check(_generation);
+      await _check(generation);
     } on Object catch (error, stack) {
       AppLog.swallowed(
         LogTag.voice,
@@ -62,19 +66,19 @@ class ShareSizeWatch {
         stack,
       );
     } finally {
-      _busy = false;
+      if (_checking == generation) _checking = null;
     }
   }
 
   Future<void> _check(int generation) async {
-    final reading = await _read();
+    final reading = await _read().timeout(kPollReadTimeout);
     final width = reading?.width ?? 0, height = reading?.height ?? 0;
     if (generation != _generation || width <= 0 || height <= 0) return;
     final sent = (width: width, height: height);
     if (sent == _settled) return;
     final known = _size.value;
     if (known == null || !sameShape(known, sent)) {
-      final now = await _measure();
+      final now = await _measure().timeout(kPollReadTimeout);
       if (generation != _generation || now == null) return;
       _size.value = now;
     }
