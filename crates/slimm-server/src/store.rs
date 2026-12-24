@@ -105,6 +105,7 @@ mod polls;
 mod pool_access;
 mod presence;
 mod push;
+mod push_outbox;
 mod reactions;
 mod read_markers;
 mod read_state;
@@ -312,6 +313,7 @@ pub use polls::{
 };
 pub use pool_access::PoolStats;
 pub use push::{PushError, PushRegistration, PushTarget};
+pub use push_outbox::{PUSH_LIFE_MS, Sending, WaitingPush, Wake};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};

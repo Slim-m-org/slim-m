@@ -411,7 +411,7 @@ async fn a_call_record_poll_or_app_launch_cannot_be_edited() {
     let (_, launched) = launch(&w, channel, "").await;
     let (call, _) = w
         .store
-        .record_call(channel, w.user.id, "timed_out", None)
+        .record_call(channel, w.user.id, "timed_out", None, None)
         .await
         .unwrap();
     let call_id = call.message.id.to_string();

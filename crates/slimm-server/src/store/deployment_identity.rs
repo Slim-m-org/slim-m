@@ -17,6 +17,7 @@ pub(in crate::store) struct DerivedKeys {
     module_caller: OnceCell<[u8; 32]>,
     link_preview_image: OnceCell<[u8; 32]>,
     download_link: OnceCell<[u8; 32]>,
+    push_send_id: OnceCell<[u8; 32]>,
 }
 
 impl Store {
@@ -71,6 +72,15 @@ impl Store {
         self.derived_keys
             .download_link
             .get_or_try_init(|| self.derive(purpose::DOWNLOAD_LINK))
+            .await
+            .copied()
+    }
+
+    /// The secret the ids of pushes are made with, so the relay learns nothing from one.
+    pub async fn push_send_id_key(&self) -> anyhow::Result<[u8; 32]> {
+        self.derived_keys
+            .push_send_id
+            .get_or_try_init(|| self.derive(purpose::PUSH_SEND_ID))
             .await
             .copied()
     }

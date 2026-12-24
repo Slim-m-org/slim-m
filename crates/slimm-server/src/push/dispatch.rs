@@ -9,7 +9,7 @@ use super::Enabled;
 use super::envelope::{PushKind, SealedMessage};
 use super::relay::{self, RelayResult, RelayStatus};
 use super::sealing::TokenSlot;
-use crate::ids::UserId;
+use crate::ids::{DeviceId, UserId};
 use crate::store::{Store, now_ms};
 
 /// What the relay said about a batch, resolved from its bare echoed tokens back to this
@@ -84,8 +84,17 @@ fn with_legacy_kind(message: &SealedMessage) -> SealedMessage {
     }
 }
 
+/// How a batch went.
+#[derive(Default)]
+pub(super) struct Sent {
+    /// The people woken on at least one device.
+    pub(super) delivered: HashSet<UserId>,
+    /// The devices the relay could not take it for now, however often it was asked.
+    pub(super) waiting: Vec<DeviceId>,
+}
+
 /// Sends `messages`, prunes every token the relay reports dead and warns on a status it does
-/// not recognize. Returns the users the relay delivered to, or `None` when it was unreachable.
+/// not recognize.
 ///
 /// A relay that predates a kind answers `error` for it, so those are sent again under the kind
 /// it knows, and for a while after the older kind got through where every new one was refused
@@ -95,34 +104,28 @@ pub(super) async fn send_and_prune(
     store: &Store,
     messages: &[SealedMessage],
     what: &'static str,
-) -> Option<HashSet<UserId>> {
+) -> Sent {
     if enabled.legacy_kinds_until.load(Ordering::Relaxed) > now_ms() {
         let legacy: Vec<_> = messages.iter().map(with_legacy_kind).collect();
-        return send_once(enabled, store, &legacy, what)
-            .await
-            .map(|(d, _)| d);
+        return send_once(enabled, store, &legacy, what).await.0;
     }
-    let (mut delivered, refused) = send_once(enabled, store, messages, what).await?;
+    let (mut sent, refused) = send_once(enabled, store, messages, what).await;
     let resend: Vec<_> = refused
         .iter()
         .filter(|m| legacy_kind(m.kind).is_some())
         .map(|m| with_legacy_kind(m))
         .collect();
     if resend.is_empty() {
-        return Some(delivered);
+        return sent;
     }
     let new_kinds = messages
         .iter()
         .filter(|m| legacy_kind(m.kind).is_some())
         .count();
-    let older_kind_got_through = match send_once(enabled, store, &resend, what).await {
-        Some((again, _)) => {
-            let any = !again.is_empty();
-            delivered.extend(again);
-            any
-        }
-        None => false,
-    };
+    let (again, _) = send_once(enabled, store, &resend, what).await;
+    let older_kind_got_through = !again.delivered.is_empty();
+    sent.delivered.extend(again.delivered);
+    sent.waiting.extend(again.waiting);
     if older_kind_got_through && resend.len() == new_kinds {
         enabled
             .legacy_kinds_until
@@ -132,7 +135,7 @@ pub(super) async fn send_and_prune(
             "push: the relay refused its newer kinds; sending the older ones for now"
         );
     }
-    Some(delivered)
+    sent
 }
 
 /// How many times a message the relay could not take is sent again.
@@ -166,33 +169,30 @@ struct Round<'a> {
     refused: Vec<&'a SealedMessage>,
     resendable: Vec<&'a SealedMessage>,
     retry_after: Option<Duration>,
-    reached: bool,
 }
 
-/// One send: the delivered users and the messages the relay answered `error` for. Messages the
-/// relay could not take right now are sent again a couple of times; `None` when it never answered.
+/// One send, and the messages the relay answered `error` for. Messages the relay could not take
+/// right now are sent again a couple of times.
 async fn send_once<'a>(
     enabled: &Enabled,
     store: &Store,
     messages: &'a [SealedMessage],
     what: &'static str,
-) -> Option<(HashSet<UserId>, Vec<&'a SealedMessage>)> {
+) -> (Sent, Vec<&'a SealedMessage>) {
     if messages.is_empty() {
-        return Some((HashSet::new(), Vec::new()));
+        return Default::default();
     }
     let started = Instant::now();
     let mut pending: Vec<&SealedMessage> = messages.iter().collect();
-    let mut delivered = HashSet::new();
+    let mut sent = Sent::default();
     let mut refused = Vec::new();
-    let mut reached = false;
     for attempt in 0..=MAX_RESENDS {
         pending.retain(|m| m.ring_id.is_none_or(|ring| !enabled.ring_ended(ring)));
         if pending.is_empty() {
             break;
         }
         let round = send_round(enabled, store, &pending, what).await;
-        reached |= round.reached;
-        delivered.extend(round.delivered);
+        sent.delivered.extend(round.delivered);
         refused.extend(round.refused);
         pending = round.resendable;
         if pending.is_empty() {
@@ -204,6 +204,7 @@ async fn send_once<'a>(
                 what,
                 "push: gave up resending to the relay"
             );
+            sent.waiting = pending.iter().map(|m| m.device_id).collect();
             break;
         }
         let wait = resend_wait(attempt, round.retry_after);
@@ -213,7 +214,7 @@ async fn send_once<'a>(
         }
         tokio::time::sleep(wait).await;
     }
-    reached.then_some((delivered, refused))
+    (sent, refused)
 }
 
 async fn send_round<'a>(
@@ -257,7 +258,6 @@ async fn send_round<'a>(
         refused: triage.refused,
         resendable,
         retry_after: None,
-        reached: true,
     }
 }
 
@@ -311,7 +311,6 @@ pub(super) async fn clear_dead(store: &Store, message: &SealedMessage) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::DeviceId;
 
     fn sealed(token: &str) -> SealedMessage {
         SealedMessage {
@@ -323,6 +322,7 @@ mod tests {
             kind: "message",
             payload: String::new(),
             ring_id: None,
+            send_id: None,
         }
     }
 

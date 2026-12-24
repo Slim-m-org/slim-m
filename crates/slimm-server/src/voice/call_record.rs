@@ -7,7 +7,7 @@ use super::{CallRingOutcome, OpenCall, VoiceService};
 use crate::hub::{Event, Hub, MessageEvent};
 use crate::ids::{CallRingId, ChannelId, UserId};
 use crate::push::{PushSender, SentMessage};
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Wake, now_ms};
 
 /// The sender for a finished ring's pushes: none when nobody was told about it, so they are not disturbed after all.
 pub(crate) fn push_if_heard(push: &PushSender, heard: bool) -> PushSender {
@@ -44,8 +44,13 @@ pub(crate) async fn record_finished_call(
     outcome: CallRingOutcome,
 ) -> Option<OpenCall> {
     push.notify_call_end(store.clone(), channel_id, ring_id, caller_id);
+    let is_missed = matches!(
+        outcome,
+        CallRingOutcome::Canceled | CallRingOutcome::TimedOut
+    );
+    let wake = push.owed(Wake::by(caller_id)).filter(|_| is_missed);
     let (sent, record) = match store
-        .record_call(channel_id, caller_id, outcome.as_str(), None)
+        .record_call(channel_id, caller_id, outcome.as_str(), None, wake)
         .await
     {
         Ok(sent) => sent,
@@ -54,10 +59,7 @@ pub(crate) async fn record_finished_call(
             return None;
         }
     };
-    if matches!(
-        outcome,
-        CallRingOutcome::Canceled | CallRingOutcome::TimedOut
-    ) {
+    if is_missed {
         push.notify_message(
             store.clone(),
             SentMessage {

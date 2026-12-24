@@ -22,6 +22,10 @@ pub(super) const RELAY_TIMEOUT: Duration = Duration::from_secs(10);
 /// payload can reach ~4 KB, so 100 stays under both limits.
 pub(super) const MAX_BATCH: usize = 100;
 
+/// One id for each message of the request, in its order, separated by commas. A header, since a
+/// relay that does not know it refuses a body with an unknown field and ignores this.
+const SEND_IDS_HEADER: &str = "x-slimm-send-ids";
+
 #[derive(Serialize)]
 struct SendRequest<'a> {
     messages: Vec<RelayMessage<'a>>,
@@ -188,13 +192,11 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
             })
             .collect(),
     };
-    let mut response = http
-        .post(send_url)
-        .bearer_auth(key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(RelayFailure::transport)?;
+    let mut request = http.post(send_url).bearer_auth(key).json(&body);
+    if let Some(ids) = send_ids(messages) {
+        request = request.header(SEND_IDS_HEADER, ids);
+    }
+    let mut response = request.send().await.map_err(RelayFailure::transport)?;
     let status = response.status();
     if !status.is_success() {
         return Err(RelayFailure {
@@ -208,6 +210,15 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
         RelayFailure::permanent(format!("relay answer was not understood: {err}"))
     })?;
     Ok(parsed.results.into_iter().take(messages.len()).collect())
+}
+
+/// The ids of a chunk, or `None` for pushes that are never repeated and have none.
+fn send_ids<M: Borrow<SealedMessage>>(messages: &[M]) -> Option<String> {
+    let ids: Option<Vec<&str>> = messages
+        .iter()
+        .map(|m| m.borrow().send_id.as_deref())
+        .collect();
+    Some(ids?.join(","))
 }
 
 fn retry_after(response: &reqwest::Response) -> Option<Duration> {

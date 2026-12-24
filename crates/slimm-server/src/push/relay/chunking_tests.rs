@@ -64,6 +64,7 @@ fn sealed(count: usize) -> Vec<SealedMessage> {
             kind: "message",
             payload: "sealed".to_owned(),
             ring_id: None,
+            send_id: None,
         })
         .collect()
 }

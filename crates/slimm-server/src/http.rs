@@ -99,6 +99,7 @@ pub mod steam_link;
 pub mod steam_presence;
 use members::{member_activity, member_last_online, member_nicknames, members_bulk, members_list};
 mod messages;
+pub(crate) use messages::message_mentions::reply_ping_target;
 use messages::{
     message_components, message_dto, message_enrich, message_mentions, message_validation,
     messages_bulk, messages_bulk_window,

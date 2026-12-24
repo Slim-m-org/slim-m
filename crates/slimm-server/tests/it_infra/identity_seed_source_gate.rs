@@ -42,7 +42,7 @@ fn the_purpose_list_holds_every_purpose_and_the_store_uses_each_one() {
     assert_eq!(declared, listed, "ALL must list every purpose constant");
     assert_eq!(
         declared.len(),
-        4,
+        5,
         "a new purpose is a deliberate edit of this gate"
     );
 

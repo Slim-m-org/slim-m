@@ -19,7 +19,7 @@ use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
 use crate::permissions::Permissions;
-use crate::store::NewMessage;
+use crate::store::{NewMessage, Sending, Wake};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -133,7 +133,13 @@ pub(super) async fn send(
                 reply_to_id,
                 forward,
             },
-            slow_mode_window_ms,
+            Sending {
+                slow_mode_window_ms,
+                wake: state.push.owed(Wake {
+                    mention_reply,
+                    ..Wake::by(ctx.user_id)
+                }),
+            },
         )
         .await?;
 

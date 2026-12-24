@@ -10,11 +10,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::ids::{ChannelId, UserId};
+use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::store::{Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
 use super::debounce::Debounce;
+use super::outbox::Outcome;
 use super::read_clear::ReadClearGate;
 use super::recipients::{MentionReach, message_audience};
 use super::{Enabled, SentMessage, dispatch, envelope};
@@ -27,7 +28,9 @@ use super::{Enabled, SentMessage, dispatch, envelope};
 const FOREGROUND_FRESHNESS_MS: i64 = crate::viewing::FOREGROUND_FRESHNESS.as_millis() as i64;
 
 /// Every error path logs and returns rather than propagating: there is no
-/// caller left to report to, only the process log.
+/// caller left to report to, only the process log. What the relay or the database could not do
+/// now is the outcome's to say, and [`super::outbox`] tries it again. `only` limits it to those
+/// an earlier try did not reach.
 ///
 /// The recipient rule lives in [`super::message_recipients`], including why the author
 /// and anybody who blocked them are dropped.
@@ -56,18 +59,20 @@ pub(super) async fn deliver(
     (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
     store: Store,
     sent: SentMessage,
-) {
+    only: Option<Vec<DeviceId>>,
+) -> Outcome {
     let channel_id = sent.channel_id;
     let mut skips = SkipSummary::default();
-    deliver_inner(
+    let outcome = deliver_inner(
         enabled,
         (debounce, read_clear),
         store.clone(),
-        sent,
+        (sent, only),
         &mut skips,
     )
     .await;
     log_skips(&store, channel_id, &skips).await;
+    outcome
 }
 
 /// One info line of counts per push event in a channel, so "no notification" is diagnosable from
@@ -106,9 +111,9 @@ async fn deliver_inner(
     enabled: Arc<Enabled>,
     (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
     store: Store,
-    sent: SentMessage,
+    (sent, only): (SentMessage, Option<Vec<DeviceId>>),
     skips: &mut SkipSummary,
-) {
+) -> Outcome {
     let SentMessage {
         channel_id,
         author_id,
@@ -137,7 +142,7 @@ async fn deliver_inner(
         Ok(audience) => audience,
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to resolve recipients");
-            return;
+            return Outcome::Unsent(only);
         }
     };
     match store.repost_author(message_id).await {
@@ -148,13 +153,13 @@ async fn deliver_inner(
             }
             Err(err) => {
                 tracing::warn!(error = %err, %channel_id, "push: failed to read blocks");
-                return;
+                return Outcome::Unsent(only);
             }
         },
         Ok(None) => {}
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to read repost author");
-            return;
+            return Outcome::Unsent(only);
         }
     }
     let narrowed =
@@ -162,7 +167,7 @@ async fn deliver_inner(
             Ok(narrowed) => narrowed,
             Err(err) => {
                 tracing::warn!(error = %err, %channel_id, "push: failed to read attention state");
-                return;
+                return Outcome::Unsent(only);
             }
         };
     for (user_id, reasons) in &narrowed.skipped {
@@ -171,16 +176,20 @@ async fn deliver_inner(
     }
     let recipients = narrowed.kept;
     if recipients.is_empty() {
-        return;
+        return Outcome::Settled;
     }
 
-    let targets = match store.push_targets(&recipients).await {
+    let mut targets = match store.push_targets(&recipients).await {
         Ok(targets) => targets,
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to load push targets");
-            return;
+            return Outcome::Unsent(only);
         }
     };
+
+    if let Some(only) = &only {
+        targets.retain(|target| only.contains(&target.device_id));
+    }
 
     let now = now_ms();
     let (foreground, targets): (Vec<_>, Vec<_>) = targets
@@ -196,7 +205,7 @@ async fn deliver_inner(
         skips.note_foreground_device(target.user_id, target.device_id, age_ms);
     }
     if targets.is_empty() {
-        return;
+        return Outcome::Settled;
     }
 
     // Once per recipient, not once per device; see the note on this function.
@@ -224,7 +233,7 @@ async fn deliver_inner(
         .filter(|target| opened.contains_key(&target.user_id))
         .collect();
     if targets.is_empty() {
-        return;
+        return Outcome::Settled;
     }
 
     let targets = hide_blocked_forward(&store, message_id, &content, targets).await;
@@ -240,7 +249,7 @@ async fn deliver_inner(
 
     // Read fresh here, not reused from the `now` above: sealing is what this timestamp defends.
     let sent_at = now_ms();
-    let messages = envelope::seal_for_message(
+    let mut messages = envelope::seal_for_message(
         channel_id,
         message_id,
         seq,
@@ -257,7 +266,11 @@ async fn deliver_inner(
         }
     }
     if messages.is_empty() {
-        return;
+        return Outcome::Settled;
+    }
+    match store.push_send_id_key().await {
+        Ok(key) => super::send_id::name_all(&key, message_id, &mut messages),
+        Err(err) => tracing::warn!(error = %err, "push: sending without ids"),
     }
 
     for user_id in messages.iter().map(|m| m.user_id).collect::<HashSet<_>>() {
@@ -265,9 +278,8 @@ async fn deliver_inner(
     }
 
     // Only a Delivered device counts as a wake, and a transport failure releases every window; see this function's doc.
-    let delivered = dispatch::send_and_prune(&enabled, &store, &messages, "message")
-        .await
-        .unwrap_or_default();
+    let dispatch::Sent { delivered, waiting } =
+        dispatch::send_and_prune(&enabled, &store, &messages, "message").await;
     // A resent push can land after a read push went out; re-arm so the next read takes it down.
     for &user_id in &delivered {
         read_clear.notified(user_id, channel_id);
@@ -276,6 +288,10 @@ async fn deliver_inner(
         if !delivered.contains(&user_id) {
             debounce.release_if_undelivered(channel_id, user_id, fired_at);
         }
+    }
+    match waiting.is_empty() {
+        true => Outcome::Settled,
+        false => Outcome::Unsent(Some(waiting)),
     }
 }
 

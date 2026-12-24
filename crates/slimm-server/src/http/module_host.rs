@@ -28,7 +28,7 @@ use crate::module_runtime::{
 };
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{InstalledModule, KvSetError, ModuleStamp, NewMessage, Store};
+use crate::store::{InstalledModule, KvSetError, ModuleStamp, NewMessage, Sending, Store, Wake};
 
 /// The capabilities this host implements behind `slim.host_call`. A manifest
 /// may declare others (it is free text); none of them can ever be approved.
@@ -428,15 +428,22 @@ impl ChannelPoster {
             module_name: &self.module_name,
             background: self.background,
         };
+        let mass_authority = self.mass_authority_in(channel_id).await;
+        let sending = Sending {
+            slow_mode_window_ms,
+            wake: state.push.owed(Wake {
+                mass_authority,
+                ..Wake::default()
+            }),
+        };
         let sent = state
             .store
-            .send_module_message_with_slow_mode(message, &stamp, slow_mode_window_ms)
+            .send_module_message_with_slow_mode(message, &stamp, sending)
             .await
             .map_err(|_| PostRefused("message.post is unavailable"))?;
 
         intercepted.save_annotations(state, id).await;
         // Committed with its attribution; nothing below may fail the call, or a retry duplicates it.
-        let mass_authority = self.mass_authority_in(channel_id).await;
         self.fan_out(&sent.message, &tokened, mass_authority).await;
         Ok(id)
     }

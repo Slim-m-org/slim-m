@@ -154,9 +154,9 @@ pub(super) async fn deliver(
     if messages.is_empty() {
         return;
     }
-    let delivered = dispatch::send_and_prune(&enabled, &store, &messages, "read").await;
+    let sent = dispatch::send_and_prune(&enabled, &store, &messages, "read").await;
     // A clear that never arrived leaves the notification up, so the next read must try again.
-    if !delivered.is_some_and(|users| users.contains(&user_id)) {
+    if !sent.delivered.contains(&user_id) {
         gate.notified(user_id, channel_id);
     }
 }

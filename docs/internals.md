@@ -644,6 +644,22 @@ Known gaps, none of them fixed here:
   Pins are not sequenced either and are not on a message page, so the same reconnect rereads each open channel's pin list (`sync_live_refresh.dart`).
 - A send that reached the server, whose answer was lost, and which was then deleted elsewhere is answered as sent when it is retried, because the id still matches the deleted row.
 
+## Pushes outlive the process
+
+A message is stored together with a row in `push_outbox`, in one transaction, and the row goes once the relay has answered.
+So a server that is killed in between, or a relay that cannot be reached, delays a push instead of losing it.
+
+- The row holds no text, only what the message does not say itself about whom it wakes, and after a failed try the devices still open.
+  The push is made again from the message as it is then, under all rules of that later moment: read, muted, in front, edited, deleted.
+- Tried again after 30 seconds, 2 minutes and 5 minutes with a random part on top; 10 minutes after the message it is dropped.
+- Rows that are answered within 100 ms are taken out in one commit.
+- With push switched off nothing is written.
+- Rings, "call ended" and read notices are not kept, because seconds later they are worth nothing.
+
+Every push has an id made from the message and the device with a secret of the server.
+They go along in the header `X-Slimm-Send-Ids`, in the order of the messages, so that a relay can drop one it already sent.
+A relay that does not know the header ignores it.
+
 ## Account scopes
 
 `AccountRoot` keeps an `UncontrolledProviderScope` mounted for every container the `AccountHost` tracks, and only the active one has the app under it.
