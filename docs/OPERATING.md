@@ -65,6 +65,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_MEMORY_LIMIT_BYTES` | the cgroup limit | Overrides the memory ceiling the server refuses new WebSocket connections near. With no limit found, connections are always admitted. | yes |
 | `SLIMM_BACKUP_STATUS_DIR` | unset | Where the backup container writes `status.json`, read-only here. Unset, Storage shows backups as not set up. | yes, `/backup-status` |
 | `SLIMM_ALERT_MIN_DISK_FREE_MB` | `1024` | Free MiB on the data disk under which admins are alerted. `0` turns the alert off. | yes |
+| `SLIMM_CRASH_DUMPS` | unset, no dumps | Set to `on` to let a crash leave a dump and a debugger of the server's own user attach. See [Crash dumps](#crash-dumps). | yes |
 | `SLIMM_BUILD_ID` | unset | Identifier `/version` reports, 1 to 12 letters or digits. Read when the server is compiled, so it does nothing on a running one. | not applicable |
 
 A few things follow from the "no" entries.
@@ -93,6 +94,15 @@ How much is logged is a Space setting, under Space settings, Debug logs, and cha
 
 Turn on Compact before reproducing a bug, and Verbose when Compact does not show enough; Verbose fills the size budget fastest, so the files then reach back less far.
 No mode writes passwords, tokens or message text.
+
+## Crash dumps
+
+The server's memory holds messages, tokens and keys, and Linux can hand a crashed process's memory to a collector on the host, such as `systemd-coredump`, also from inside a container.
+So the server marks itself not dumpable and sets its core limit at start, and the compose files set the same limit for every service they run.
+A crash is still in the [server logs](#server-logs), and the collector may note that it happened, without the memory.
+
+To debug a crash or attach a profiler, set `SLIMM_CRASH_DUMPS=on` and, under compose, `SLIMM_CORE_LIMIT=-1` in `.env`, recreate the containers, and clear both afterwards.
+A dump written while it is on holds everything above, so delete it once you are done.
 
 ## Admin alerts
 

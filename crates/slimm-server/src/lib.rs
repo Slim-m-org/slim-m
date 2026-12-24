@@ -25,6 +25,7 @@ mod command_suggestions;
 pub mod components;
 pub mod config;
 pub mod cors;
+pub mod crash_dumps;
 mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
@@ -158,6 +159,11 @@ pub async fn run() -> anyhow::Result<()> {
 async fn serve(config: config::Config, logging: &'static logging::Logging) -> anyhow::Result<()> {
     logging.spawn_drop_report();
     http::panic_guard::install_hook();
+    if crash_dumps::allowed() {
+        tracing::warn!(
+            "SLIMM_CRASH_DUMPS is on: a crash can leave the server's memory on this host"
+        );
+    }
     // Before the database is touched, so a misconfigured origin list is a
     // startup error and not a half-initialized deployment.
     let cors = cors::CorsPolicy::new(&config)?;

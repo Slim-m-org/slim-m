@@ -145,6 +145,7 @@ scripts/load-run.sh --profile http_mix -e STAGES=4000 -e STEP_SECONDS=40 -e USER
 
 A profile run builds the `profiling` profile (release plus line tables, not stripped) with environment overrides, into the same target directory as the release build, so the shipped profile is untouched.
 The server runs under `samply record`, and the profile lands in `profile.json.gz`.
+The runner sets `SLIMM_CRASH_DUMPS=on`, since a server that refuses crash dumps also refuses the profiler and the fd count.
 `profile-top.txt` lists the busiest threads and the top frames by self and inclusive time, counting only the samples after seeding finished.
 For the interactive view run `samply load <results>/profile.json.gz`, which opens the Firefox Profiler.
 

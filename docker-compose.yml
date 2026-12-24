@@ -36,13 +36,16 @@
 # running `docker compose up -d`. See deploy/README.md for the full
 # walkthrough.
 
-# Shared container hardening: read-only root, no capabilities, no new privileges (deploy/README.md).
+# Shared container hardening: read-only root, no capabilities, no new privileges, no crash dumps (deploy/README.md).
 x-hardened: &hardened
   read_only: true
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
+  # No copy of a crashed process's memory on the host; docs/OPERATING.md, Crash dumps.
+  ulimits:
+    core: ${SLIMM_CORE_LIMIT:-1}
 
 services:
   server:
@@ -84,6 +87,8 @@ services:
       SLIMM_DISCORD_REDIRECT_URI: ${SLIMM_DISCORD_REDIRECT_URI:-}
       # off keeps out bots written for Discord (/api, /gateway, /cdn); docs/OPERATING.md.
       SLIMM_DISCORD_API: ${SLIMM_DISCORD_API:-on}
+      # on lets a crash or a debugger read the server's memory, for debugging only; docs/OPERATING.md, Crash dumps.
+      SLIMM_CRASH_DUMPS: ${SLIMM_CRASH_DUMPS:-}
       # Both blank means no Steam link (decision 0115); the server reads blank as unset.
       SLIMM_STEAM_API_KEY: ${SLIMM_STEAM_API_KEY:-}
       SLIMM_STEAM_REDIRECT_URI: ${SLIMM_STEAM_REDIRECT_URI:-}

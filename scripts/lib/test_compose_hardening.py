@@ -47,6 +47,7 @@ class ComposeHardeningTest(unittest.TestCase):
         self.assertIn("read_only: true", block, name)
         self.assertRegex(block, r"cap_drop:\n\s+- ALL", name)
         self.assertIn("no-new-privileges:true", block, name)
+        self.assertIn("core: ${SLIMM_CORE_LIMIT:-1}", block, name)
 
     def assert_every_service_merges_it(self, texts: dict[str, str]) -> None:
         base = service_blocks(texts[COMPOSE_FILES[0]])
@@ -71,7 +72,7 @@ class ComposeHardeningTest(unittest.TestCase):
 
     def test_a_hardening_key_that_is_only_a_comment_fails_the_block_check(self):
         for name in COMPOSE_FILES:
-            for line in ("read_only: true", "- ALL", "- no-new-privileges:true"):
+            for line in ("read_only: true", "- ALL", "- no-new-privileges:true", "core: ${SLIMM_CORE_LIMIT:-1}"):
                 with self.subTest(file=name, line=line):
                     with self.assertRaises(AssertionError):
                         self.assert_block_drops_everything(comment_out(read_compose(name), line), name)
