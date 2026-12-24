@@ -60,14 +60,27 @@ impl Store {
 
     /// The bot and the webhook accounts are no members; everybody listed here is.
     pub async fn is_member(&self, user_id: UserId) -> anyhow::Result<bool> {
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM users u WHERE u.id = ? AND u.deleted_at IS NULL AND u.is_webhook = 0
-             AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = u.id)",
-        )
-        .bind(user_id)
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(found.is_some())
+        Ok(self.members_among(&[user_id]).await?.contains(&user_id))
+    }
+
+    /// Those of `people` who are members, by the rule of [`Store::is_member`].
+    pub async fn members_among(&self, people: &[UserId]) -> anyhow::Result<HashSet<UserId>> {
+        let mut members = HashSet::new();
+        for chunk in people.chunks(MAX_IDS_PER_QUERY) {
+            let mut query = sqlx::QueryBuilder::new(
+                "SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.is_webhook = 0
+                 AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = u.id)
+                 AND u.id IN (",
+            );
+            let mut list = query.separated(", ");
+            for user in chunk {
+                list.push_bind(*user);
+            }
+            query.push(")");
+            let rows: Vec<UserId> = query.build_query_scalar().fetch_all(&self.pool).await?;
+            members.extend(rows);
+        }
+        Ok(members)
     }
 
     /// Whether they are out for good, and not only until they sign in again.

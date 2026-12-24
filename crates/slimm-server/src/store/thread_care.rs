@@ -184,6 +184,29 @@ impl Store {
         Ok(added)
     }
 
+    /// Those of `people` who are in the private thread, whether or not they see it now.
+    pub async fn in_thread_among(
+        &self,
+        thread: ChannelId,
+        people: &[UserId],
+    ) -> anyhow::Result<HashSet<UserId>> {
+        let mut inside = HashSet::new();
+        for chunk in people.chunks(MAX_IDS_PER_QUERY - 1) {
+            let mut query = sqlx::QueryBuilder::new(
+                "SELECT user_id FROM thread_members WHERE left_at IS NULL AND channel_id = ",
+            );
+            query.push_bind(thread).push(" AND user_id IN (");
+            let mut list = query.separated(", ");
+            for user in chunk {
+                list.push_bind(*user);
+            }
+            query.push(")");
+            let rows: Vec<UserId> = query.build_query_scalar().fetch_all(&self.pool).await?;
+            inside.extend(rows);
+        }
+        Ok(inside)
+    }
+
     /// Whether they were in it and left or were taken out, and nothing let them in since.
     pub async fn has_left_thread(&self, thread: ChannelId, user: UserId) -> anyhow::Result<bool> {
         let found: Option<i64> = sqlx::query_scalar(

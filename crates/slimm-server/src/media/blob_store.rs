@@ -217,21 +217,61 @@ pub(super) fn write_stored_sync(
     bytes: &[u8],
     sealing: &Sealing,
 ) -> io::Result<String> {
-    let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
-    let (stored, stale) = match (sealing.sealing_keys(), keyed) {
-        (Some(keys), Some(keyed)) => {
-            durable::write_atomic(&dir.join(&keyed), &sealed_blob::seal(keys, bytes))?;
-            (keyed, Some(name.plain()))
-        }
-        (_, keyed) => {
-            durable::write_atomic(&dir.join(name.plain()), bytes)?;
-            (name.plain(), keyed)
-        }
-    };
-    if let Some(stale) = stale {
-        remove_file(&dir.join(stale))?;
+    Waiting::write(dir, name, bytes, sealing)?.place()
+}
+
+/// A whole blob on disk in the format sealing calls for, under a temporary name beside its own.
+/// Dropped before it is placed, it leaves nothing.
+pub(super) struct Waiting {
+    /// Empty once the file is in place.
+    temp: PathBuf,
+    dir: PathBuf,
+    stored: String,
+    /// What the copy in the other format is called.
+    stale: Option<String>,
+}
+
+impl Waiting {
+    pub(super) fn write(
+        dir: &Path,
+        name: BlobName<'_>,
+        bytes: &[u8],
+        sealing: &Sealing,
+    ) -> io::Result<Self> {
+        let keyed = sealing.keys().and_then(|keys| name.keyed(keys));
+        let (temp, stored, stale) = match (sealing.sealing_keys(), keyed) {
+            (Some(keys), Some(keyed)) => {
+                let sealed = sealed_blob::seal(keys, bytes);
+                let temp = durable::write_temp(dir, &sealed)?;
+                (temp, keyed, Some(name.plain()))
+            }
+            (_, keyed) => (durable::write_temp(dir, bytes)?, name.plain(), keyed),
+        };
+        Ok(Self {
+            temp,
+            dir: dir.to_owned(),
+            stored,
+            stale,
+        })
     }
-    Ok(stored)
+
+    /// Gives it its name, over what had it, and answers that name.
+    pub(super) fn place(mut self) -> io::Result<String> {
+        durable::replace(&self.temp, &self.dir.join(&self.stored))?;
+        self.temp = PathBuf::new();
+        if let Some(stale) = self.stale.take() {
+            remove_file(&self.dir.join(stale))?;
+        }
+        Ok(std::mem::take(&mut self.stored))
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if !self.temp.as_os_str().is_empty() {
+            let _ = std::fs::remove_file(&self.temp);
+        }
+    }
 }
 
 /// Where the sealed file `stored_name` in `dir` was placed, read back from the file itself.

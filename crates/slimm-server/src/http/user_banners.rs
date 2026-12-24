@@ -14,6 +14,7 @@ use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::user_avatars::not_kept;
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -26,16 +27,25 @@ pub(super) async fn upload_banner(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    store_banner(&state, ctx.user_id, &body, ApiError::Unauthorized).await
+    let target = ctx.user_id;
+    let user_id = target.to_string();
+    let picture = fitted_banner(&body).await?;
+    let _guard = state.media.profile_guard().await;
+    let written = state.media.write_user_banner(&user_id, picture).await;
+    written.map_err(not_kept)?;
+    let Some(user) = state.store.set_banner_updated(target).await? else {
+        // The account went while this waited its turn, so the file just written has no owner.
+        if let Err(err) = state.media.delete_user_banner(&user_id).await {
+            tracing::warn!(error = %err, "failed to delete a deleted account's banner");
+        }
+        return Err(ApiError::Unauthorized);
+    };
+    state.hub.publish(Event::ProfileChanged(target));
+    Ok(Json(to_dto(&state.store, user).await?))
 }
 
-/// The checks and the write behind every banner upload; `gone` answers for an account deleted meanwhile.
-pub(super) async fn store_banner(
-    state: &AppState,
-    target: UserId,
-    body: &[u8],
-    gone: ApiError,
-) -> Result<Json<UserDto>, ApiError> {
+/// An uploaded banner as it is stored, or why it is refused.
+pub(super) async fn fitted_banner(body: &[u8]) -> Result<Vec<u8>, ApiError> {
     if body.is_empty() {
         return Err(ApiError::BadRequest("banner is empty"));
     }
@@ -51,26 +61,7 @@ pub(super) async fn store_banner(
         },
     )?;
 
-    let user_id = target.to_string();
-    let body = media::fit_profile_image(body.to_vec(), media::BANNER_SIDE).await?;
-    let _guard = state.media.profile_guard().await;
-    state
-        .media
-        .write_user_banner(&user_id, body)
-        .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "failed to write an uploaded banner");
-            ApiError::Internal
-        })?;
-    let Some(user) = state.store.set_banner_updated(target).await? else {
-        // The account went while this waited its turn, so the file just written has no owner.
-        if let Err(err) = state.media.delete_user_banner(&user_id).await {
-            tracing::warn!(error = %err, "failed to delete a deleted account's banner");
-        }
-        return Err(gone);
-    };
-    state.hub.publish(Event::ProfileChanged(target));
-    Ok(Json(to_dto(&state.store, user).await?))
+    Ok(media::fit_profile_image(body.to_vec(), media::BANNER_SIDE).await?)
 }
 
 /// Removes the caller's banner, so the profile colour shows again.
@@ -80,14 +71,7 @@ pub(super) async fn delete_banner(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::ProfileEdit)?;
-    remove_banner(&state, ctx.user_id).await
-}
-
-/// The removal behind every banner delete, whoever it is for.
-pub(super) async fn remove_banner(
-    state: &AppState,
-    target: UserId,
-) -> Result<StatusCode, ApiError> {
+    let target = ctx.user_id;
     let _guard = state.media.profile_guard().await;
     let had_banner = state
         .store
@@ -95,13 +79,18 @@ pub(super) async fn remove_banner(
         .await?
         .is_some_and(|user| user.banner_updated_at.is_some());
     state.store.clear_banner(target).await?;
+    banner_was_cleared(&state, target, had_banner).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes the file behind a row that names it no more, and tells everybody.
+pub(super) async fn banner_was_cleared(state: &AppState, target: UserId, had_banner: bool) {
     if let Err(err) = state.media.delete_user_banner(&target.to_string()).await {
         tracing::warn!(error = %err, "failed to delete a cleared banner file");
     }
     if had_banner {
         state.hub.publish(Event::ProfileChanged(target));
     }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Fetches a user's banner bytes; any authenticated caller may, like an avatar.

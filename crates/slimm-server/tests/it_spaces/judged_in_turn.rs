@@ -9,12 +9,13 @@ use std::time::Duration;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use serde_json::{Value, json};
-use slimm_server::ids::UserId;
+use slimm_server::http::bring_in;
+use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::permissions::Permissions;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-use crate::support::app::{Account, TestApp};
+use crate::support::app::{Account, TestApp, state};
 use crate::support::images::png;
 
 struct Desk {
@@ -69,17 +70,26 @@ impl Desk {
         self.ok((token, "GET", "/channels", None)).await;
         let bearer = format!("Bearer {token}").parse().unwrap();
         asked.headers_mut().insert("authorization", bearer);
+        let request = self.app.router.clone().oneshot(asked);
+        self.demoted_during(request).await.unwrap().status()
+    }
+
+    /// Runs `work` while the write is held, and ends with the keeper's role gone.
+    async fn demoted_during<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> T {
         let mut held = self.app.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
-        let request = tokio::spawn(self.app.router.clone().oneshot(asked));
+        let work = tokio::spawn(work);
         tokio::time::sleep(Duration::from_millis(400)).await;
-        assert!(!request.is_finished(), "nothing waits for the turn");
+        assert!(!work.is_finished(), "nothing waits for the turn");
         sqlx::query("DELETE FROM member_roles WHERE user_id = ?")
             .bind(self.keeper.id)
             .execute(&mut *held)
             .await
             .unwrap();
         held.commit().await.unwrap();
-        request.await.unwrap().unwrap().status()
+        work.await.unwrap()
     }
 
     async fn count(&self, sql: &'static str) -> i64 {
@@ -140,6 +150,12 @@ struct Places {
     channel: String,
     thread: String,
     message: Uuid,
+}
+
+impl Places {
+    fn thread(&self) -> ChannelId {
+        ChannelId(self.thread.parse().unwrap())
+    }
 }
 
 impl Desk {
@@ -212,28 +228,95 @@ async fn threads_and_reactions_are_judged_in_the_turn() {
 }
 
 #[tokio::test]
-async fn a_picture_that_is_refused_leaves_the_one_from_before() {
+async fn a_mention_of_who_is_in_the_thread_waits_for_no_turn() {
+    let desk = Desk::open("judged-mention").await;
+    let thread = desk.places().await.thread();
+    let state = state(desk.app.store.clone());
+    let inside = [desk.app.member.id, desk.app.admin.id];
+    let held = desk.app.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let brought = bring_in(&state, desk.keeper.id, thread, &inside);
+    let done = tokio::time::timeout(Duration::from_secs(2), brought).await;
+    assert!(done.is_ok(), "it queued to write");
+    drop(held);
+}
+
+#[tokio::test]
+async fn a_mention_lets_nobody_in_for_who_may_not_any_more() {
+    let desk = Desk::open("judged-mention-late").await;
+    let thread = desk.places().await.thread();
+    let state = state(desk.app.store.clone());
+    let mia = desk.app.store.create_user("mia", "Mia").await.unwrap().id;
+    let members = "SELECT COUNT(*) FROM thread_members WHERE left_at IS NULL";
+    let before = desk.count(members).await;
+
+    let (keeper, late) = (desk.keeper.id, state.clone());
+    let brought = async move { bring_in(&late, keeper, thread, &[mia]).await };
+    desk.demoted_during(brought).await;
+    assert_eq!(desk.count(members).await, before);
+
+    bring_in(&state, desk.app.admin.id, thread, &[mia]).await;
+    assert_eq!(desk.count(members).await, before + 1);
+}
+
+#[tokio::test]
+async fn a_webhook_keeps_its_picture_when_another_is_refused() {
     for refused in ["POST", "DELETE"] {
-        keeps_its_picture(refused).await;
+        keeps_its_picture("webhook avatar", refused).await;
     }
 }
 
-async fn keeps_its_picture(refused: &str) {
-    let desk = Desk::open("judged-picture").await;
-    let admin = desk.app.admin.token.as_str();
-    let channel = desk.app.general_channel().await;
-    let new = json!({"channel_id": channel, "label": "sonarr"});
-    desk.ok((admin, "POST", "/webhooks", Some(new))).await;
-    let listed = desk.ok((admin, "GET", "/webhooks", None)).await;
-    let (id, account) = (&listed[0]["id"], &listed[0]["user_id"]);
-    let path = format!("/webhooks/{}/avatar", id.as_str().unwrap());
-    let shown = format!("/users/{}/avatar", account.as_str().unwrap());
+#[tokio::test]
+async fn a_bot_keeps_its_picture_when_another_is_refused() {
+    for refused in ["POST", "DELETE"] {
+        keeps_its_picture("bot avatar", refused).await;
+    }
+}
+
+#[tokio::test]
+async fn a_bot_keeps_its_banner_when_another_is_refused() {
+    for refused in ["POST", "DELETE"] {
+        keeps_its_picture("bot banner", refused).await;
+    }
+}
+
+async fn keeps_its_picture(kind: &str, refused: &str) {
+    let mut desk = Desk::open("judged-picture").await;
+    let (whose, look) = kind.split_once(' ').unwrap();
+    let admin = desk.app.admin.token.clone();
+    let (path, account) = match whose {
+        "webhook" => {
+            let channel = desk.app.general_channel().await;
+            let new = json!({"channel_id": channel, "label": "sonarr"});
+            desk.ok((&admin, "POST", "/webhooks", Some(new))).await;
+            let listed = desk.ok((&admin, "GET", "/webhooks", None)).await;
+            let (id, account) = (&listed[0]["id"], &listed[0]["user_id"]);
+            let path = format!("/webhooks/{}/{look}", id.as_str().unwrap());
+            (path, account.as_str().unwrap().to_owned())
+        }
+        _ => {
+            // Only a person may change a bot.
+            let role = "UPDATE member_roles SET user_id = ? WHERE user_id = ?";
+            let moved = sqlx::query(role)
+                .bind(desk.app.member.id)
+                .bind(desk.keeper.id);
+            moved.execute(&desk.app.pool).await.unwrap();
+            let bot = std::mem::replace(
+                &mut desk.keeper,
+                Account {
+                    id: desk.app.member.id,
+                    token: desk.app.member.token.clone(),
+                },
+            );
+            (format!("/bots/{}/{look}", bot.id), bot.id.to_string())
+        }
+    };
+    let shown = format!("/users/{account}/{look}");
     let read = async || {
         let asked = Request::builder().uri(&shown);
         let asked = asked.header("authorization", format!("Bearer {admin}"));
         let asked = asked.body(Body::empty()).unwrap();
         let said = desk.app.router.clone().oneshot(asked).await.unwrap();
-        assert_eq!(said.status(), StatusCode::OK);
+        assert_eq!(said.status(), StatusCode::OK, "{kind}");
         to_bytes(said.into_body(), usize::MAX).await.unwrap()
     };
     let send = |method: &str, words: &[u8]| {
@@ -241,13 +324,19 @@ async fn keeps_its_picture(refused: &str) {
         asked.body(Body::from(png(16, 16, words))).unwrap()
     };
     let mut first = send("POST", b"first");
-    let bearer = format!("Bearer {admin}").parse().unwrap();
+    let bearer = format!("Bearer {}", desk.keeper.token).parse().unwrap();
     first.headers_mut().insert("authorization", bearer);
     let done = desk.app.router.clone().oneshot(first).await.unwrap();
-    assert_eq!(done.status(), StatusCode::OK);
+    assert_eq!(done.status(), StatusCode::OK, "{kind}");
     let before = read().await;
 
+    let while_it_waits = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        read().await
+    };
     let said = desk.while_demoted(&desk.keeper.token, send(refused, b"second"));
-    assert_eq!(said.await, StatusCode::FORBIDDEN);
-    assert_eq!(read().await, before);
+    let (said, meanwhile) = tokio::join!(said, while_it_waits);
+    assert_eq!(said, StatusCode::FORBIDDEN, "{kind}");
+    assert_eq!(meanwhile, before, "{kind}: shown before it was allowed");
+    assert_eq!(read().await, before, "{kind}");
 }

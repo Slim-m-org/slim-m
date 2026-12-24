@@ -398,15 +398,25 @@ impl Store {
 
     /// Stamps `banner_updated_at` after the banner bytes are written, the same file-then-row order as an avatar.
     pub async fn set_banner_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let turn = self.turn().await?;
+        self.set_banner_updated_in(turn, user_id).await
+    }
+
+    pub async fn set_banner_updated_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
         let now = super::now_ms();
         let affected = sqlx::query!(
             "UPDATE users SET banner_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
             now,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         if affected == 0 {
             return Ok(None);
         }
@@ -415,13 +425,23 @@ impl Store {
 
     /// Clears the caller's banner so the profile colour shows again; the file is removed by the caller.
     pub async fn clear_banner(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
+        let turn = self.turn().await?;
+        self.clear_banner_in(turn, user_id).await
+    }
+
+    pub async fn clear_banner_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<User>> {
         let affected = sqlx::query!(
             "UPDATE users SET banner_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
             user_id
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        tx.commit().await?;
         if affected == 0 {
             return Ok(None);
         }

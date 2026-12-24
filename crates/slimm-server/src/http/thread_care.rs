@@ -11,6 +11,7 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::post_commit::run_to_completion;
 use super::private_threads::too_many;
 use super::space_owner::turn_to_judge;
 use crate::hub::Event;
@@ -35,12 +37,12 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/channels/{channel_id}/thread-lock",
-            get(standing).put(lock),
+            get(standing).merge(put(lock).layer(from_fn(run_to_completion))),
         )
         .route("/channels/{channel_id}/thread-members", get(list))
         .route(
             "/channels/{channel_id}/thread-members/{user_id}",
-            put(add).delete(remove),
+            put(add).delete(remove).layer(from_fn(run_to_completion)),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -287,12 +289,8 @@ const MAX_BROUGHT_IN: usize = 25;
 
 /// Lets those whom a message of `caller`'s mentions into the private thread it is in, as far as
 /// `caller` could have let them in one by one. The message is stored, so a failure is only logged.
-pub(super) async fn bring_in(
-    state: &AppState,
-    caller: UserId,
-    channel: ChannelId,
-    people: &[UserId],
-) {
+#[doc(hidden)]
+pub async fn bring_in(state: &AppState, caller: UserId, channel: ChannelId, people: &[UserId]) {
     let brought = try_bring_in(state, caller, channel, people).await;
     if brought.is_err() {
         tracing::warn!("message stored, but letting in whom it mentions failed");
@@ -305,26 +303,16 @@ async fn try_bring_in(
     channel: ChannelId,
     people: &[UserId],
 ) -> Result<(), ApiError> {
-    if people.is_empty()
-        || private_to_bring_into(state, caller, channel)
-            .await?
-            .is_none()
-    {
-        return Ok(());
-    }
-    let (judge, turn) = turn_to_judge(state).await?;
-    let Some(thread) = private_to_bring_into(&judge, caller, channel).await? else {
+    // Most messages mention only those who are in it already, and must not queue to write for that.
+    let Some((_, people)) = whom_to_bring_in(state, caller, channel, people).await? else {
         return Ok(());
     };
-    let people = &people[..people.len().min(MAX_BROUGHT_IN)];
-    let before = judge.store.viewers_among(channel, people).await?;
-    let mut allowed = Vec::new();
-    for user in people {
-        if thread.may_take(&judge, *user).await? {
-            allowed.push(*user);
-        }
-    }
-    let added = judge.store.join_thread_together(turn, channel, &allowed);
+    let (judge, turn) = turn_to_judge(state).await?;
+    let Some((thread, people)) = whom_to_bring_in(&judge, caller, channel, &people).await? else {
+        return Ok(());
+    };
+    let before = judge.store.viewers_among(channel, &people).await?;
+    let added = judge.store.join_thread_together(turn, channel, &people);
     let added = added.await?;
     if !added.is_empty() {
         let change = Event::ThreadMembersChanged {
@@ -335,6 +323,32 @@ async fn try_bring_in(
         thread.announce(state, before, change);
     }
     Ok(())
+}
+
+/// Those of `people` who are not in the private thread at `channel` and whom `caller` may let
+/// in; `None` if that is nobody. However many they are, they cost the same few reads.
+async fn whom_to_bring_in(
+    state: &AppState,
+    caller: UserId,
+    channel: ChannelId,
+    people: &[UserId],
+) -> Result<Option<(Thread, Vec<UserId>)>, ApiError> {
+    if people.is_empty() {
+        return Ok(None);
+    }
+    let Some(thread) = private_to_bring_into(state, caller, channel).await? else {
+        return Ok(None);
+    };
+    let inside = state.store.in_thread_among(channel, people).await?;
+    let outside = people.iter().filter(|user| !inside.contains(user));
+    let outside: Vec<UserId> = outside.take(MAX_BROUGHT_IN).copied().collect();
+    if outside.is_empty() {
+        return Ok(None);
+    }
+    let members = state.store.members_among(&outside).await?;
+    let mut allowed = state.store.viewers_among(thread.place(), &outside).await?;
+    allowed.retain(|user| members.contains(user));
+    Ok((!allowed.is_empty()).then_some((thread, allowed)))
 }
 
 /// The private thread at `channel`, if there is one that `caller` may bring others into.

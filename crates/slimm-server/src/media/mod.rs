@@ -65,6 +65,7 @@ pub use stored_blobs::{Checked, Resealed};
 mod stored_copy;
 mod stream;
 mod upload_session;
+mod waiting_picture;
 pub use admission::Reservation;
 pub use blob_io::{AsyncBlob, BlobFile};
 pub use blob_ledger::{BlobLedger, LedgerChange, Placement};
@@ -83,6 +84,7 @@ pub use upload_session::{
     Reserved, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE,
     UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
+pub use waiting_picture::WaitingPicture;
 
 /// Largest attachment a single upload may store, for [`Media::for_tests`],
 /// which builds a handle without a `Config` to read the real default from.

@@ -281,13 +281,8 @@ impl Media {
 
     /// Writes profile picture `key` and records the file it landed in, once that file is in place.
     pub(super) async fn write_profile(&self, key: &str, bytes: Vec<u8>) -> io::Result<()> {
-        let (dir, name, sealing) = self.profile_blob(key);
-        let placement = blob_store::blocking(move || {
-            let stored = blob_store::write_stored_sync(&dir, name.borrow(), &bytes, &sealing)?;
-            blob_store::placement_of(&dir, stored)
-        })
-        .await?;
-        self.record_profile(key, placement).await
+        let picture = self.hold_profile(key.to_owned(), bytes).await?;
+        self.show_picture(picture).await
     }
 
     pub(super) async fn read_profile(&self, key: &str) -> io::Result<Vec<u8>> {
@@ -382,6 +377,6 @@ fn plain_hashes_to(dir: &Path, sha256_hex: &str) -> io::Result<bool> {
 }
 
 /// A profile banner shares the avatar directory under a `banner-` prefix, which no UUID has.
-fn user_banner_key(user_id: &str) -> String {
+pub(super) fn user_banner_key(user_id: &str) -> String {
     format!("banner-{user_id}")
 }

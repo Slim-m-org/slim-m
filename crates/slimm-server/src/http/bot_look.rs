@@ -5,6 +5,7 @@
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
+use axum::middleware::from_fn;
 use axum::routing::post;
 
 use super::AppState;
@@ -13,20 +14,27 @@ use super::error::ApiError;
 use super::extract::{Bytes, Json, PROFILE_EDIT, UPLOAD, require_human, require_manage_server};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::user_avatars::{remove_avatar, store_avatar};
-use super::user_banners::{remove_banner, store_banner};
-use super::users::{AVATAR_MAX_BYTES, UserDto};
+use super::post_commit::run_to_completion;
+use super::space_owner::turn_to_judge;
+use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept};
+use super::user_banners::{banner_was_cleared, fitted_banner};
+use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
+use crate::hub::Event;
 use crate::ids::UserId;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/bots/{bot_id}/avatar",
-            post(upload_bot_avatar).delete(delete_bot_avatar),
+            post(upload_bot_avatar)
+                .delete(delete_bot_avatar)
+                .layer(from_fn(run_to_completion)),
         )
         .route(
             "/bots/{bot_id}/banner",
-            post(upload_bot_banner).delete(delete_bot_banner),
+            post(upload_bot_banner)
+                .delete(delete_bot_banner)
+                .layer(from_fn(run_to_completion)),
         )
         .layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES as usize))
 }
@@ -45,14 +53,77 @@ async fn managed_bot(state: &AppState, caller: UserId, bot_id: &str) -> Result<U
     Ok(bot_id)
 }
 
+#[derive(Clone, Copy)]
+enum Look {
+    Avatar,
+    Banner,
+}
+
+/// Judged once more in the turn, for reading and fitting the picture took a while. Until then
+/// the bot keeps the one from before.
+async fn set_look(
+    state: &AppState,
+    caller: UserId,
+    bot_id: &str,
+    (look, body): (Look, &[u8]),
+) -> Result<Json<UserDto>, ApiError> {
+    let bot = managed_bot(state, caller, bot_id).await?;
+    let picture = match look {
+        Look::Avatar => fitted_avatar(body).await?,
+        Look::Banner => fitted_banner(body).await?,
+    };
+    let _guard = state.media.profile_guard().await;
+    let account = bot.to_string();
+    let picture = match look {
+        Look::Avatar => state.media.hold_avatar(&account, picture).await,
+        Look::Banner => state.media.hold_user_banner(&account, picture).await,
+    };
+    let picture = picture.map_err(not_kept)?;
+    let (judge, turn) = turn_to_judge(state).await?;
+    managed_bot(&judge, caller, bot_id).await?;
+    let stored = match look {
+        Look::Avatar => judge.store.set_avatar_updated_in(turn, bot).await?,
+        Look::Banner => judge.store.set_banner_updated_in(turn, bot).await?,
+    };
+    let user = stored.ok_or(ApiError::NotFound("no such bot"))?;
+    state.media.show_picture(picture).await.map_err(not_kept)?;
+    state.hub.publish(Event::ProfileChanged(bot));
+    Ok(Json(to_dto(&state.store, user).await?))
+}
+
+async fn clear_look(
+    state: &AppState,
+    caller: UserId,
+    bot_id: &str,
+    look: Look,
+) -> Result<StatusCode, ApiError> {
+    managed_bot(state, caller, bot_id).await?;
+    let _guard = state.media.profile_guard().await;
+    let (judge, turn) = turn_to_judge(state).await?;
+    let bot = managed_bot(&judge, caller, bot_id).await?;
+    let before = judge.store.user_profile(bot).await?;
+    match look {
+        Look::Avatar => {
+            let had_one = before.is_some_and(|user| user.avatar_updated_at.is_some());
+            judge.store.clear_avatar_in(turn, bot).await?;
+            avatar_was_cleared(state, bot, had_one).await;
+        }
+        Look::Banner => {
+            let had_one = before.is_some_and(|user| user.banner_updated_at.is_some());
+            judge.store.clear_banner_in(turn, bot).await?;
+            banner_was_cleared(state, bot, had_one).await;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn upload_bot_avatar(
     Participant(ctx): Participant<UPLOAD>,
     State(state): State<AppState>,
     Path(bot_id): Path<String>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    let bot_id = managed_bot(&state, ctx.user_id, &bot_id).await?;
-    store_avatar(&state, bot_id, &body, ApiError::NotFound("no such bot")).await
+    set_look(&state, ctx.user_id, &bot_id, (Look::Avatar, &body)).await
 }
 
 async fn delete_bot_avatar(
@@ -60,8 +131,7 @@ async fn delete_bot_avatar(
     State(state): State<AppState>,
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    let bot_id = managed_bot(&state, ctx.user_id, &bot_id).await?;
-    remove_avatar(&state, bot_id).await
+    clear_look(&state, ctx.user_id, &bot_id, Look::Avatar).await
 }
 
 async fn upload_bot_banner(
@@ -70,8 +140,7 @@ async fn upload_bot_banner(
     Path(bot_id): Path<String>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    let bot_id = managed_bot(&state, ctx.user_id, &bot_id).await?;
-    store_banner(&state, bot_id, &body, ApiError::NotFound("no such bot")).await
+    set_look(&state, ctx.user_id, &bot_id, (Look::Banner, &body)).await
 }
 
 async fn delete_bot_banner(
@@ -79,6 +148,5 @@ async fn delete_bot_banner(
     State(state): State<AppState>,
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    let bot_id = managed_bot(&state, ctx.user_id, &bot_id).await?;
-    remove_banner(&state, bot_id).await
+    clear_look(&state, ctx.user_id, &bot_id, Look::Banner).await
 }

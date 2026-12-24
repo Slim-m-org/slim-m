@@ -33,13 +33,13 @@ use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce}
 use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::space_owner::turn_to_judge;
-use super::user_avatars::{avatar_was_cleared, fitted_avatar, write_avatar};
+use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept};
 use super::users::AVATAR_MAX_BYTES;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId, WebhookId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{DM_CHANNEL_KIND, User, Webhook};
+use crate::store::{DM_CHANNEL_KIND, Webhook};
 
 /// A create or rename body is a channel id and a short label; nowhere near
 /// the delivery route's own, much larger, body limit.
@@ -307,52 +307,20 @@ async fn set_picture(
         .principal_id;
     let picture = fitted_avatar(&body).await?;
     let _guard = state.media.profile_guard().await;
-    let before = state.media.read_avatar(&account.to_string()).await.ok();
-    write_avatar(&state, account, picture).await?;
-    let webhook = match store_picture(&state, &parts, ctx.user_id, &webhook_id).await {
-        Ok(webhook) => webhook,
-        Err(refused) => {
-            put_back(&state, account, before).await;
-            return Err(refused);
-        }
-    };
+    let shown_as = account.to_string();
+    let picture = state.media.hold_avatar(&shown_as, picture).await;
+    let picture = picture.map_err(not_kept)?;
+    // Judged once more, for reading and fitting the picture took a while.
+    let (judge, turn) = turn_to_judge(&state).await?;
+    let webhook = to_picture(&judge, &parts, ctx.user_id, &webhook_id).await?;
+    let stored = judge.store.set_avatar_updated_in(turn, account).await?;
+    stored.ok_or(ApiError::NotFound("no such webhook"))?;
+    state.media.show_picture(picture).await.map_err(not_kept)?;
     state.hub.publish(Event::ProfileChanged(account));
     changed(&state, &webhook);
     let webhook = state.store.webhook_by_id(webhook.id).await?;
     let webhook = webhook.ok_or(ApiError::NotFound("no such webhook"))?;
     Ok(Json(webhook.into()))
-}
-
-/// Judged once more, for reading and fitting the picture took a while.
-async fn store_picture(
-    state: &AppState,
-    parts: &Parts,
-    user: UserId,
-    webhook_id: &str,
-) -> Result<Webhook, ApiError> {
-    let (judge, turn) = turn_to_judge(state).await?;
-    let webhook = to_picture(&judge, parts, user, webhook_id).await?;
-    let stored = judge
-        .store
-        .set_avatar_updated_in(turn, webhook.principal_id);
-    match stored.await? {
-        Some(_) => Ok(webhook),
-        None => Err(ApiError::NotFound("no such webhook")),
-    }
-}
-
-/// The file as it was, or none if the account shows no picture. The caller holds the guard.
-async fn put_back(state: &AppState, account: UserId, before: Option<Vec<u8>>) {
-    let shown = state.store.user_profile(account).await;
-    let has_one = |user: User| user.avatar_updated_at.is_some();
-    let is_shown = shown.map_or(true, |user| user.is_some_and(has_one));
-    let undone = match before.filter(|_| is_shown) {
-        Some(before) => state.media.write_avatar(&account.to_string(), before).await,
-        None => state.media.delete_avatar(&account.to_string()).await,
-    };
-    if let Err(err) = undone {
-        tracing::warn!(error = %err, "failed to put back a webhook's picture");
-    }
 }
 
 async fn remove_picture(
