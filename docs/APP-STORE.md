@@ -133,9 +133,27 @@ How the homepage goes live is described [below](#the-homepage).
 
 `deploy/site/index.html` is the page for `https://slim-m.space/`, and `deploy/site/home/` has its styles, fonts and pictures.
 The privacy and support pages use the same styles, so they need `home/` as well.
-It is not live yet: `/` still forwards to `/app/`, by a router of its own in Traefik.
-What follows was tried with the nginx config on a local machine, not on the live host.
+It is live.
+A change on main does not reach the host by itself, somebody copies it there.
 
+#### Updating the page
+
+The order keeps the page whole for everyone who opens it in between.
+
+1. Copy the new and changed files of `home/` to `site/html/home/`.
+   Leave the old ones where they are, since a page somebody has open still asks for them.
+2. Copy `privacy/` and `support/` if they changed, and `index.html` last.
+   Nothing needs a restart, nginx reads the files from the folder.
+3. Only if `nginx.conf` changed, copy it to `site/` and restart the container.
+4. Check `/`, `/privacy` and `/support`, and that `/app/` answers as before.
+5. Remove the files of `home/` that no page names any more after a few days.
+
+A picture stays cached for a day, so a picture that changed gets a new file name.
+Styles and the script have the start of their own hash in their address, and `scripts/lib/test_homepage_facts.py` checks it.
+
+#### The first launch
+
+These steps are done, and stay here for a host that starts over.
 The download buttons need a server that has `/get/{system}`, so that release comes first.
 The order below keeps every page whole at each step.
 
