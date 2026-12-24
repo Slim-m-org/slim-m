@@ -12,8 +12,8 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
+import 'call_tile_parts.dart';
 import 'stream_watch_marks.dart';
-import 'stream_watch_sheet.dart';
 import '../providers/video_pause.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/double_click_detector.dart';
@@ -48,25 +48,6 @@ const double _kCallTileAspect = 0.625;
 
 /// Below this a tile has no room for "(you)" beside a name.
 const double _kYouLabelMinWidth = 112;
-
-/// Room the name label and its padding take at the tile's bottom edge.
-const double _kCallTileLabelBand = 36;
-
-/// Room [kBotHearsLabel] takes under the name, and the least width it fits in.
-const double _kCallTileHearsRow = 16;
-const double _kHearsMinWidth = 136;
-
-/// Room the state caption takes at the tile's top edge when it has its own row.
-const double _kCallTileCaptionRow = AppSpacing.s8 + 16;
-
-/// Where things go on a tile's face: [captionInLabel] and [hearsRow] put words
-/// into the name's place, [lift] keeps the watch buttons' line free under it.
-typedef _FacePlan = ({
-  double avatarSize,
-  bool captionInLabel,
-  bool hearsRow,
-  double lift,
-});
 
 /// One participant as a tile: a large avatar with the speaking ring, the
 /// name beneath, and the mute or share state as a small badge - or, once a
@@ -246,16 +227,20 @@ class CallParticipantTile extends StatelessWidget {
     AppTokens tokens, {
     required Color onFace,
     required Color fill,
-    required _FacePlan plan,
+    required CallTileLayout layout,
     required bool feed,
   }) {
-    final (:avatarSize, :captionInLabel, :hearsRow, :lift) = plan;
-    final labelBand =
-        _kCallTileLabelBand + (hearsRow ? _kCallTileHearsRow : 0) + lift;
+    final CallTileLayout(
+      :avatarSize,
+      :captionInLabel,
+      :hearsRow,
+      :lift,
+      :labelBand,
+    ) = layout;
     final caption = _stateCaption(onFace, feed: feed);
     final captionTop = caption == null || captionInLabel
         ? 0.0
-        : _kCallTileCaptionRow;
+        : kCallTileCaptionRow;
     return Stack(
       children: [
         if (_showsCamera)
@@ -307,7 +292,7 @@ class CallParticipantTile extends StatelessWidget {
             faceHeight: _height - labelBand,
             avatarSize: avatarSize,
           ),
-          marks: (
+          state: (
             isBot: isBot,
             hears: _botHears && !hearsRow,
             feed: feed,
@@ -337,16 +322,7 @@ class CallParticipantTile extends StatelessWidget {
     return null;
   }
 
-  /// The rows the watch buttons take as a second line under the name: none at
-  /// touch density, one when they fit side by side, else one each.
-  int _markRows(bool touch) {
-    if (marks.isEmpty || touch) return 0;
-    if (marks.length == 1) return 1;
-    final beside = marks.length * StreamWatchMark.pairedWordRoom;
-    return beside <= width - 2 * AppSpacing.s8 ? 1 : marks.length;
-  }
-
-  Widget _body(AppTokens tokens, _FacePlan plan) {
+  Widget _body(AppTokens tokens, CallTileLayout layout) {
     // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
@@ -356,7 +332,7 @@ class CallParticipantTile extends StatelessWidget {
           tokens,
           onFace: onFace,
           fill: fill,
-          plan: plan,
+          layout: layout,
           feed: feed,
         ),
       ),
@@ -369,43 +345,16 @@ class CallParticipantTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final height = _height;
-    final hasCaption = _presenceCaption != null || _showsCamera;
-    final touch = AppTouchTargets.of(context);
-    final rows = _markRows(touch);
-    final wanted = rows * (StreamWatchMark.height + AppSpacing.s4);
-    final spare = height - _kCallTileLabelBand - AppSpacing.s8 - wanted;
-    final underName = rows > 0 && spare >= AppAvatarSize.s32;
-    final lift = underName ? wanted : 0.0;
-    final roomWithRow =
-        height - _kCallTileLabelBand - _kCallTileCaptionRow - lift;
-    // A tile too short for the caption row above a smallest avatar carries it in the name pill.
-    final captionInLabel = hasCaption && roomWithRow < AppAvatarSize.s32;
-    final room = hasCaption && !captionInLabel
-        ? roomWithRow
-        : height - _kCallTileLabelBand - AppSpacing.s8 - lift;
-    // Without room for the words above a smallest avatar, a badge stands for them.
-    final hearsRow =
-        _botHears &&
-        !_showsCamera &&
-        !captionInLabel &&
-        width >= _kHearsMinWidth &&
-        room - _kCallTileHearsRow >= AppAvatarSize.s32;
-    final avatarSize = AppAvatarSize.largestWithin(
-      hearsRow ? room - _kCallTileHearsRow : room,
+    final layout = CallTileLayout.of(
+      width: width,
+      height: height,
+      hasCaption: _presenceCaption != null || _showsCamera,
+      touch: AppTouchTargets.of(context),
+      marks: marks,
+      hears: _botHears && !_showsCamera,
     );
-    // In the corner a word only goes where it stays clear of the avatar.
-    final cornerRoom = (width - avatarSize) / 2 - AppSpacing.s8;
-    final cornerIcon =
-        touch || marks.length > 1 || cornerRoom < StreamWatchMark.wordRoom;
-    // Two corner buttons that would reach the avatar give way to one that opens the choice.
-    final oneChoice =
-        marks.length > 1 &&
-        AppSpacing.s8 + marks.fold<double>(0, (sum, m) => sum + m.iconWidth) >
-            (width - avatarSize) / 2;
     // This build's own context, so a popover anchors to this tile - see [onTap]'s doc.
     final onTapHere = onTap == null ? null : () => onTap!(context);
-    // The whole tile carries speaking, camera or not, so it reads from across a busy grid.
-    final ringsTile = participant.isSpeaking;
     Widget tile = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -421,83 +370,24 @@ class CallParticipantTile extends StatelessWidget {
                 duration: AppMotion.reducedSize(context, AppMotion.base),
                 curve: AppMotion.entrance,
                 alignment: Alignment.topCenter,
-                child: DecoratedBox(
-                  // Outside the clip below, which would cut the glow off at the tile's edge.
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    boxShadow: ringsTile
-                        ? [
-                            BoxShadow(
-                              color: tokens.accent.withValues(alpha: 0.55),
-                              blurRadius: 16,
-                              spreadRadius: 1,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: ringsTile
-                            ? Border.all(color: tokens.accent, width: 2)
-                            : Border.all(color: tokens.borderSubtle),
-                        borderRadius: BorderRadius.circular(AppRadii.card),
-                      ),
-                      child: SizedBox(
-                        width: width,
-                        height: height,
-                        child: _body(tokens, (
-                          avatarSize: avatarSize,
-                          captionInLabel: captionInLabel,
-                          hearsRow: hearsRow,
-                          lift: lift,
-                        )),
-                      ),
-                    ),
-                  ),
+                child: CallTileFrame(
+                  // The whole tile carries speaking, camera or not, so it reads from across a busy grid.
+                  ringed: participant.isSpeaking,
+                  width: width,
+                  height: height,
+                  child: _body(tokens, layout),
                 ),
               ),
             ),
           ),
         ),
         // Outside the tile's own semantics and tap target, so each is its own button.
-        if (underName)
-          Positioned(
-            left: AppSpacing.s8,
-            right: AppSpacing.s8,
-            bottom: AppSpacing.s8,
-            // Scaled rather than overflowing, for a large text size.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Flex(
-                direction: rows == 1 ? Axis.horizontal : Axis.vertical,
-                mainAxisSize: MainAxisSize.min,
-                spacing: AppSpacing.s4,
-                children: marks,
-              ),
-            ),
-          )
-        else if (marks.isNotEmpty)
-          Positioned(
-            left: AppSpacing.s4,
-            top: poorConnection && !participant.isLocal
-                ? AppSpacing.s8 * 2 + AppSpacing.s24
-                : AppSpacing.s8,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacing.s4,
-              children: [
-                if (oneChoice)
-                  StreamWatchChoice(
-                    identity: participant.identity,
-                    name: participant.name,
-                    own: participant.isLocal,
-                  )
-                else
-                  for (final mark in marks) cornerIcon ? mark.asIcon() : mark,
-              ],
-            ),
+        if (marks.isNotEmpty)
+          CallTileMarks(
+            participant: participant,
+            marks: marks,
+            layout: layout,
+            poorConnection: poorConnection,
           ),
       ],
     );

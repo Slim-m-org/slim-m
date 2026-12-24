@@ -45,6 +45,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("admin_audit_log", "actor_id", Fate::Excluded(STAFF_RECORD)),
     ("app_surfaces", "created_by", Fate::Excluded(BOT_CONFIG)),
     (
+        "blocked_author_canvas_comments",
+        "author_id",
+        Fate::Excluded(KEPT_FOR_BLOCKERS),
+    ),
+    (
         "blocked_author_canvas_objects",
         "author_id",
         Fate::Excluded(KEPT_FOR_BLOCKERS),

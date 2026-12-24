@@ -139,8 +139,11 @@ class OpenapiVersionIsReleaseManagedTest(unittest.TestCase):
 
     def test_a_schema_release_cannot_reach_a_publish_job(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text()
+        # Only the triggers: a reusable workflow call takes an input named `tags` too.
+        triggers = re.search(r"(?ms)^on:\n(.*?)^(?=\S)(?!#)", workflow).group(1)
+        self.assertIn("push:", triggers)
         self.assertNotRegex(
-            workflow,
+            triggers,
             r"(?m)^\s+tags:",
             "a tag push starts a second release run on the commit release-please already published",
         )

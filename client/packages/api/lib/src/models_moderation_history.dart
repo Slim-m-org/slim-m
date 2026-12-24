@@ -174,7 +174,7 @@ enum AuditLogAction {
   /// The actor became the subject, an account copied from Discord, with such a code.
   discordClaim,
 
-  /// A removal revoked invites and webhooks of a bot that keeps its token; the reason has the counts.
+  /// A removal revoked invites and webhooks of a bot but no token of it; the reason has the counts.
   botItemsRevoked,
   unknown;
 

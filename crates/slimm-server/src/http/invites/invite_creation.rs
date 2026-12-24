@@ -9,8 +9,9 @@ use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::extract::{Json, WRITE, require_manage_roles};
 use crate::http::messages::parse_uuid;
-use crate::http::participant::Participant;
+use crate::http::participant::{Participant, require_not_timed_out};
 use crate::http::role_ladder::{Ladder, hand_assignable};
+use crate::http::space_owner::turn_for;
 use crate::hub::Event;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::Permissions;
@@ -94,6 +95,46 @@ async fn seen_channel(state: &AppState, caller: UserId, raw: &str) -> Result<Cha
     Ok(id)
 }
 
+/// Whether `user` may make the invite asked for as things are now: its uses and its expiry, and how
+/// many live ones they may hold.
+async fn limits(
+    state: &AppState,
+    user: UserId,
+    req: &CreateRequest,
+    now: i64,
+) -> Result<(Option<i64>, Option<i64>, i64), ApiError> {
+    if state.store.is_trial_account(user).await? {
+        return Err(ApiError::ForbiddenBecause(
+            "trial accounts cannot create invites",
+        ));
+    }
+    let (access, _) = invite_access(state, user).await?;
+    let member_only = matches!(access, InviteAccess::MemberOnly);
+    if req.allow_trial && (member_only || req.role_grant.is_some()) {
+        return Err(ApiError::Forbidden);
+    }
+    if req.max_uses.is_some_and(|max| max < 1) {
+        return Err(ApiError::BadRequest("max_uses must be at least 1"));
+    }
+    if req.expires_at.is_some_and(|at| at <= now) {
+        return Err(ApiError::BadRequest("expires_at must be in the future"));
+    }
+    if !member_only {
+        return Ok((req.max_uses, req.expires_at, i64::MAX));
+    }
+    if req.role_grant.is_some() {
+        return Err(ApiError::Forbidden);
+    }
+    let max_uses = req.max_uses.unwrap_or(MEMBER_DEFAULT_USES);
+    let expires_at = req.expires_at.unwrap_or(now + MEMBER_DEFAULT_TTL_MS);
+    if max_uses > MEMBER_MAX_USES || expires_at > now + MEMBER_MAX_TTL_MS {
+        return Err(ApiError::BadRequest(
+            "members can make invites of up to 10 uses and 7 days",
+        ));
+    }
+    Ok((Some(max_uses), Some(expires_at), MEMBER_LIVE_INVITE_CAP))
+}
+
 /// Creates an invite. Requires CREATE_INVITE, or any membership while the
 /// space allows members to invite, in which case it is single-use and
 /// short-lived unless the request asks for something within the member caps.
@@ -103,64 +144,31 @@ pub(super) async fn create(
     State(state): State<AppState>,
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<InviteDto>, ApiError> {
-    if state.store.is_trial_account(ctx.user_id).await? {
-        return Err(ApiError::ForbiddenBecause(
-            "trial accounts cannot create invites",
-        ));
-    }
-    let (access, _) = invite_access(&state, ctx.user_id).await?;
-    let member_only = matches!(access, InviteAccess::MemberOnly);
-    if req.allow_trial && (member_only || req.role_grant.is_some()) {
-        return Err(ApiError::Forbidden);
-    }
-    if req.max_uses.is_some_and(|max| max < 1) {
-        return Err(ApiError::BadRequest("max_uses must be at least 1"));
-    }
     let now = now_ms();
-    if req.expires_at.is_some_and(|at| at <= now) {
-        return Err(ApiError::BadRequest("expires_at must be in the future"));
-    }
-    let (max_uses, expires_at) = match access {
-        InviteAccess::Permitted => (req.max_uses, req.expires_at),
-        InviteAccess::MemberOnly => {
-            if req.role_grant.is_some() {
-                return Err(ApiError::Forbidden);
-            }
-            let max_uses = req.max_uses.unwrap_or(MEMBER_DEFAULT_USES);
-            let expires_at = req.expires_at.unwrap_or(now + MEMBER_DEFAULT_TTL_MS);
-            if max_uses > MEMBER_MAX_USES || expires_at > now + MEMBER_MAX_TTL_MS {
-                return Err(ApiError::BadRequest(
-                    "members can make invites of up to 10 uses and 7 days",
-                ));
-            }
-            (Some(max_uses), Some(expires_at))
-        }
-    };
-
-    let role_grant = match req.role_grant.as_deref() {
-        None => None,
-        Some(raw) => Some(resolve_grant(&state, ctx.user_id, raw).await?),
-    };
-
+    // Judged once without the turn, so a refusal never holds it, and again inside.
+    limits(&state, ctx.user_id, &req, now).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require_not_timed_out(&judging, ctx.user_id).await?;
+    let (max_uses, expires_at, cap) = limits(&judging, ctx.user_id, &req, now).await?;
     let terms = InviteTerms {
         max_uses,
         expires_at,
-        role_grant,
+        role_grant: match req.role_grant.as_deref() {
+            Some(raw) => Some(resolve_grant(&judging, ctx.user_id, raw).await?),
+            None => None,
+        },
         allow_trial: req.allow_trial,
         channel_id: match req.channel_id.as_deref() {
-            Some(raw) => Some(seen_channel(&state, ctx.user_id, raw).await?),
+            Some(raw) => Some(seen_channel(&judging, ctx.user_id, raw).await?),
             None => None,
         },
     };
-    let cap = match member_only {
-        true => MEMBER_LIVE_INVITE_CAP,
-        false => i64::MAX,
-    };
-    let made = if req.reuse && role_grant.is_none() && !req.allow_trial {
-        let found = state.store.live_or_new_invite(ctx.user_id, terms, cap);
+    let store = &state.store;
+    let made = if req.reuse && terms.role_grant.is_none() && !req.allow_trial {
+        let found = store.live_or_new_invite_in(turn, ctx.user_id, terms, cap);
         found.await?
     } else {
-        let made = state.store.create_invite_capped(ctx.user_id, terms, cap);
+        let made = store.create_invite_capped_in(turn, ctx.user_id, terms, cap);
         made.await?.map(|made| (made, true))
     };
     let (invite, is_new) = made.ok_or(ApiError::BadRequest(

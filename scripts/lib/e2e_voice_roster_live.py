@@ -14,8 +14,8 @@ import time
 import e2e_audio
 import e2e_browsers
 import e2e_labels as L
-from e2e_voice import (_click_channel_row, _tap_label, channel_row_point,
-                       sfu_participants)
+from e2e_channel_row import _click_channel_row, channel_row_point
+from e2e_voice import _tap_label, sfu_participants
 
 SHOWN_WITHIN_SECONDS = 1.5
 # Past the 60 s backstop poll, so a missed nudge still shows up as a number.

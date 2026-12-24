@@ -16,7 +16,7 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 RELEASE = (WORKFLOWS / "release.yml").read_text()
 REF = re.compile(r"^\s+ref:\s*\$\{\{\s*needs\.release-please\.outputs\.(server|client)_ref\s*\}\}\s*$", re.M)
 VERIFY_NEEDS = re.compile(r"needs:\s*\[[^\]]*verify-(server|client)-ci")
-REUSABLE_PUBLISH = ("web-image.yml", "server-binaries.yml")
+REUSABLE_PUBLISH = ("web-image.yml", "server-binaries.yml", "client-web-release.yml")
 
 
 def code_only(text: str) -> str:

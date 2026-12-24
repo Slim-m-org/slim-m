@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A Space that gets another owner while the one before is still being answered: what they asked
-//! for is refused in the turn that would have written it, however long Discord took before.
+//! for is refused in the turn that would have written it, however long Discord took before. So is
+//! what somebody asked for whose session ended meanwhile.
 
 use std::fmt::Debug;
 use std::time::Duration;
@@ -9,6 +10,7 @@ use slimm_fake_discord::Spec;
 use slimm_fake_discord::rest::TOKEN;
 use slimm_server::discord::import::{Options, Refusal};
 use slimm_server::ids::{ChannelId, UserId};
+use slimm_server::store::{PutOut, SessionContext};
 
 use super::world::{SPACE, Side};
 
@@ -36,6 +38,14 @@ impl Owned {
         given.await.unwrap();
     }
 
+    /// The owner, signed in.
+    async fn session(&self) -> SessionContext {
+        let store = &self.side.state.store;
+        let opened = store.open_session(self.side.admin, "desk").await.unwrap();
+        let session = store.authenticate(&opened.access_token).await.unwrap();
+        session.unwrap()
+    }
+
     /// Holds the write while `asked` runs, and gives the Space away in it.
     async fn refused<T: Debug>(&self, what: &str, asked: impl Future<Output = Result<T, Refusal>>) {
         let mut held = self.side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
@@ -59,7 +69,7 @@ async fn whoever_gave_the_space_away_changes_nothing_of_a_copy() {
     let one = Owned::open().await;
     let (side, state) = (&one.side, &one.side.state);
     let admin = side.admin;
-    let asked = side.imports().asked_by_owner(admin);
+    let asked = side.imports().asked_by_owner(one.session().await);
 
     one.refused("begin", asked.begin(state, admin, TOKEN, (SPACE, None)))
         .await;
@@ -103,7 +113,7 @@ async fn whoever_gave_the_space_away_decides_nothing_about_what_was_copied() {
     let one = Owned::open().await;
     let (side, state) = (&one.side, &one.side.state);
     side.copy(Options::default()).await;
-    let asked = side.imports().asked_by_owner(side.admin);
+    let asked = side.imports().asked_by_owner(one.session().await);
 
     one.refused("the names", asked.show_names(state, false))
         .await;
@@ -156,4 +166,26 @@ async fn a_start_that_comes_second_leaves_the_options_of_the_first() {
     let (said, ()) = tokio::join!(side.imports().start(state, Some(late)), first_runs);
     assert!(matches!(said, Err(Refusal::Conflict(_))), "{said:?}");
     assert!(side.status().await.options.files);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owner_who_was_signed_out_meanwhile_changes_nothing() {
+    let one = Owned::open().await;
+    let (side, state) = (&one.side, &one.side.state);
+    let session = one.session().await;
+    let asked = side.imports().asked_by_owner(session.clone());
+    let mut held = side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let sign_out = async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        sqlx::query("UPDATE sessions SET revoked_at = 1 WHERE id = ?")
+            .bind(session.session_id)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let (said, ()) = tokio::join!(asked.show_names(state, false), sign_out);
+    let is_signed_out = matches!(&said, Err(Refusal::Internal(err)) if err.is::<PutOut>());
+    assert!(is_signed_out, "{said:?}");
+    assert!(side.imports().names_shown(state).await.unwrap());
 }

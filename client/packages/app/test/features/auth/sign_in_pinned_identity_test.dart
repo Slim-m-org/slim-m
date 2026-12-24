@@ -51,6 +51,7 @@ Future<({ProviderContainer container, List<String> logins})> _pinned(
   Future<http.Response> Function(http.Request request) version, {
   Future<http.Response> Function(http.Request request)? proof,
   String pinnedKey = _key,
+  bool provedBefore = false,
 }) async {
   final logins = <String>[];
   final client = MockClient((request) async {
@@ -78,6 +79,9 @@ Future<({ProviderContainer container, List<String> logins})> _pinned(
   });
   final keyStore = InMemoryKeyStore();
   await keyStore.put('server_identity:$_server', pinnedKey);
+  if (provedBefore) {
+    await keyStore.put('server_identity_proved:$_server', pinnedKey);
+  }
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(keyStore),
@@ -159,23 +163,32 @@ void main() {
     expect(rig.container.read(sessionProvider).tokens, isNull);
   });
 
-  for (final (name, status, body) in [
-    ('a 500', 500, ''),
-    ('a 403', 403, '{"error":"no"}'),
+  for (final (name, status, body, onProof) in [
+    ('/version with a 500', 500, '', false),
+    ('/version with a 502', 502, '<html>Bad gateway</html>', false),
+    ('/version with a 403', 403, '{"error":"no"}', false),
+    ('/version with a web page', 200, '<html>Starting</html>', false),
+    ('/identity/proof with a 502', 502, '', true),
   ]) {
-    testWidgets('a pinned address answering /version with $name shows the '
-        'changed-identity step and sends no password', (tester) async {
+    testWidgets('a pinned address answering $name reads as out of reach and '
+        'gets no password', (tester) async {
       final rig = await _pinned(
         tester,
-        (_) async => http.Response(body, status),
+        (_) async => onProof ? _json(_version) : http.Response(body, status),
+        proof: onProof ? (_) async => http.Response(body, status) : null,
+        provedBefore: onProof,
       );
 
       await _submit(tester);
       await waitUntil(
         tester,
-        () => find.textContaining('no longer proves').evaluate().isNotEmpty,
+        () => find
+            .textContaining('Could not reach this Space')
+            .evaluate()
+            .isNotEmpty,
       );
 
+      expect(find.textContaining('no longer proves'), findsNothing);
       expect(rig.logins, isEmpty);
     });
   }

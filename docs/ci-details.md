@@ -113,6 +113,14 @@ The key is the runner OS and arch plus `hashFiles('client/pubspec.lock', 'client
 Only `shared` is cached because the per-hook directories beside it embed absolute pub-cache paths and are cheap to rebuild.
 With `shared` restored and no network, the hook finishes and the tests pass, which is how this was checked locally.
 
+The action also fetches the libraries itself, before the build, with `fetch_sqlite.py`.
+The hook downloads once and fails the job when a file arrives damaged, so the script tries each one up to three times and keeps only a file whose hash matches the list in the pinned package.
+The hook hashes the file again before using it, and a file that only ever arrived with a wrong hash fails the step.
+A download that fails all three times only warns, and the hook tries for itself.
+The web build links none of these libraries, so it passes `sqlite: 'false'`.
+It runs with the cache off too, and resolves the workspace (`flutter pub get --enforce-lockfile`) to find that list, so the action has to come after the Flutter setup.
+No build or test run is retried.
+
 Before this, nothing cached it, so an upstream hiccup failed an unrelated PR with only `Building assets for package:sqlite3 failed` (seen on #1501).
 `native-hooks-diagnose` runs as an `if: failure()` step after the build.
 Flutter does not keep a failed hook's stderr (`stderr.txt` is empty), so the action finds every hook directory with an `input.json` and no `output.json` and re-runs the command recorded in its `stdout.txt`, printing the real cause.
@@ -827,6 +835,8 @@ All three are now regression tests, not just fixed code.
 
 `verify-server-ci` requires `check` (server-ci), `docker-tests` and the two `supervisor image` legs (supervisor-ci, whose paths a server release commit touches through the supervisor's version bump), `hygiene`, `cargo dependency licenses` (licenses) and `breaking-change gate (additive-only, push to main)` (schema-ci).
 `web-image` additionally waits on `verify-web-ci`, a second call on the same commit that requires client-ci's `analyze, format check`, `test and web build` and `logic tests compiled to javascript (chrome)` (a server release bumps `schema/openapi.yaml`, which is in client-ci's path filter), because the web bundle it signs is the client's.
+`client-web-release` (its own file, because `release.yml` is at its line budget) checks the same list on the client release commit, gating only its `client-web-image`; a failure there holds back no other client publish.
+Its build restores no layer cache, and its digest artifacts have their own name (`digest_artifacts`), so one run can release both sides.
 `release-tag-watchdog` re-dispatches a server release only when both verify jobs have passed, so a failed web check no longer reads as "the builds ran".
 Release jobs restore no Actions cache: the apt, native-hook and layer caches carry a `cache` switch the release callers set to false, and the COPR job builds from the tarball `linux-client` uploaded as an artifact rather than downloading the release asset again.
 The `fedora` and `ubuntu` images in release paths and `visqol.Dockerfile` are pinned by digest (`test_release_images_are_pinned.py`), and `server-release-assets` lists the local action it uses in its sparse checkout (`test_sparse_checkout_lists_local_actions.py`).
@@ -1197,6 +1207,7 @@ What it does not trade away is the direction `latest` moves.
 Re-running an older run's failed `server-image` job rebuilds that run's own commit, and without a check it pushed `main` and `latest` back onto it.
 A database that had already applied a later migration then refused to start the older server, the same incident `release-latest-allowed.sh` guards on the release path.
 So the job asks `scripts/main-latest-allowed.sh` first: it reads the commit `latest` holds from the `sha-<commit>` tag on that version in GHCR, compares it with this commit through the compare API (the build checkout is shallow), and tags `main` and `latest` only when this commit is not behind it.
+The web image asks again in its merge job, right before tagging (`scripts/drop-stale-latest-tags.sh`), because the first answer is a whole build old and a re-run of failed jobs reuses it.
 A refused commit still gets its `sha-<commit>` tag, with a `::warning::` saying why.
 It deliberately does not require this commit to be the tip of `main`: a docs-only merge after a server merge triggers no `main-builds` run, and would otherwise strand the server build that is still running.
 If GHCR or the compare API cannot be read it lets the move through, since a refused move is a server change nobody deploys (the failure in the concurrency section) and the stale re-run it exists for would also need the API down.
@@ -1256,7 +1267,7 @@ That is the old behaviour, and it is the safe direction: an extra image costs mi
 `scripts/lib/test_server_image_base.py` pins the decision itself, including the cancelled-then-skipped shape this was built for, and that malformed API output degrades rather than fails.
 
 The web image closed the same hole later, because Watchtower follows it and a cancelled build left the live web client stale for a median of about 1.7 hours and once for 23.
-The `web_undeployed` step runs `scripts/web-image-needed.sh`, which asks the same question of the newest run whose `web-image / merge` job succeeded and reports `web: true` when `client/**`, the web Dockerfiles or `web-image.yml` moved since; the web image calls no local action.
+The `web_undeployed` step runs `scripts/web-image-needed.sh`, which asks the same question of the published `slim-m-web` package (a client release publishes it from `release`, which `main-builds`' history does not show) and reports `web: true` when `client/**`, the web Dockerfiles or `web-image.yml` moved since; the web image calls no local action.
 The listener, backup and voice bridge images ask the same of `scripts/listener-image-needed.sh`, `scripts/backup-image-needed.sh` and `scripts/voice-bridge-image-needed.sh`, and `server-image-needed.sh` also watches the supervisor image's Dockerfile and action, which the release guard's shared path list leaves out.
 Those two are built rarely enough that 25 runs of history can hold no success, as the listener showed (its `latest` was 93 runs old), so they read the base commit from the `sha-<commit>` tag on the GHCR version that holds `latest`, which is why `changes` has `packages: read`.
 When neither GHCR nor the history names a base they count as needed rather than leaving the push diff alone.

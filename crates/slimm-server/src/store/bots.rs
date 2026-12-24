@@ -24,6 +24,7 @@
 //! A third thing lives here now: **a bot's managed role**. See
 //! `docs/decisions/0028-bot-accounts.md`.
 
+use crate::store::Turn;
 use std::collections::HashSet;
 
 use sqlx::{QueryBuilder, Row};
@@ -106,12 +107,13 @@ impl Store {
     }
 
     /// [`Self::create_bot`] with the prefix the admin assigned; `prefix` is already validated.
-    pub async fn create_bot_with_prefix(
+    /// [`Self::create_bot_with_prefix`] in a turn the caller judged under.
+    pub async fn create_bot_with_prefix_in(
         &self,
+        Turn { mut tx, .. }: Turn,
         username: &str,
         display_name: &str,
-        permissions: Permissions,
-        discord_rights: DiscordRights,
+        (permissions, discord_rights): (Permissions, DiscordRights),
         created_by: UserId,
         prefix: Option<&str>,
     ) -> Result<NewBot, CreateBotError> {
@@ -121,8 +123,6 @@ impl Store {
         let token = format!("{BOT_TOKEN_PREFIX}{}", generate_secret());
         let token_hash = hash_secret(&token);
         let now = now_ms();
-
-        let mut tx = self.begin_write().await?;
         let maker = must_be_here(&mut tx, created_by).await;
         maker.map_err(CreateBotError::Internal)?;
         let inserted = sqlx::query!(
@@ -415,13 +415,14 @@ impl Store {
     /// Returns `None` if no bot by that id exists, and otherwise the sessions
     /// it revoked. The caller must publish
     /// [`crate::hub::Event::SessionRevoked`] for each.
-    pub async fn revoke_bot(
+    /// [`Self::revoke_bot`] in a turn the caller judged under.
+    pub async fn revoke_bot_in(
         &self,
+        Turn { mut tx, .. }: Turn,
         bot_user_id: UserId,
         revoked_by: UserId,
     ) -> anyhow::Result<Option<Vec<SessionId>>> {
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         let sessions = sqlx::query!(
             r#"SELECT session_id AS "session_id!: SessionId"
                FROM bot_tokens WHERE bot_user_id = ? AND revoked_at IS NULL"#,

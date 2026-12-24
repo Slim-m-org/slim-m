@@ -20,7 +20,7 @@ const Duration _routeFade = Duration(milliseconds: 300);
 
 /// Shows and takes down one player's fullscreen route.
 class VideoFullscreenRoute {
-  NavigatorState? _navigator;
+  PageRoute<void>? _route;
   bool _on = false;
 
   /// [page] wraps [view] in a page of its own where the player's default will not do; [instant] skips the route's animation.
@@ -33,42 +33,47 @@ class VideoFullscreenRoute {
   }) {
     if (_on) return;
     _on = true;
-    final navigator = _navigator = Navigator.of(context, rootNavigator: true);
+    final route = _route = PageRouteBuilder<void>(
+      opaque: true,
+      transitionDuration: instant ? Duration.zero : _routeFade,
+      reverseTransitionDuration: instant ? Duration.zero : _routeFade,
+      pageBuilder: (_, _, _) =>
+          page?.call(view) ?? _VideoFullscreen(view: view),
+    );
     unawaited(
-      navigator
-          .push(
-            PageRouteBuilder<void>(
-              opaque: true,
-              transitionDuration: instant ? Duration.zero : _routeFade,
-              reverseTransitionDuration: instant ? Duration.zero : _routeFade,
-              pageBuilder: (_, _, _) =>
-                  page?.call(view) ?? _VideoFullscreen(view: view),
-            ),
-          )
-          .then((_) {
-            if (_on) {
-              _on = false;
-              onExit();
-            }
-          }),
+      Navigator.of(context, rootNavigator: true).push(route).then((_) {
+        if (_on) {
+          _on = false;
+          onExit();
+        }
+      }),
     );
   }
 
   void hide() {
     if (!_on) return;
     _on = false;
-    _navigator?.pop();
+    _takeDown(_route);
   }
 
   /// For the owner's dispose, while the tree is locked.
   void dispose() {
     if (!_on) return;
     _on = false;
-    final navigator = _navigator;
+    final route = _route;
     // The tree is locked while the owner disposes, so the route leaves after the frame.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (navigator != null && navigator.mounted) navigator.pop();
-    });
+    SchedulerBinding.instance.addPostFrameCallback((_) => _takeDown(route));
+  }
+
+  /// Takes down [route] itself, whatever lies above it by now.
+  static void _takeDown(PageRoute<void>? route) {
+    final navigator = route?.navigator;
+    if (route == null || navigator == null || !route.isActive) return;
+    if (route.isCurrent) {
+      navigator.pop();
+    } else {
+      navigator.removeRoute(route);
+    }
   }
 }
 

@@ -6,7 +6,7 @@ use rand_core::{OsRng, RngCore};
 use super::Invite;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::store::removals::must_be_here;
-use crate::store::{Store, now_ms};
+use crate::store::{Store, Turn, now_ms};
 
 /// What an invite is good for.
 #[derive(Debug, Clone, Copy, Default)]
@@ -63,9 +63,21 @@ impl Store {
         terms: InviteTerms,
         cap: i64,
     ) -> anyhow::Result<Option<Invite>> {
+        let turn = self.turn().await?;
+        self.create_invite_capped_in(turn, created_by, terms, cap)
+            .await
+    }
+
+    /// [`Self::create_invite_capped`] in a turn the caller judged under.
+    pub async fn create_invite_capped_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        created_by: UserId,
+        terms: InviteTerms,
+        cap: i64,
+    ) -> anyhow::Result<Option<Invite>> {
         let code = generate_code();
         let now = now_ms();
-        let mut tx = self.begin_write().await?;
         must_be_here(&mut tx, created_by).await?;
         let inserted = sqlx::query!(
             "INSERT INTO invites (code, created_by, role_grant, max_uses, expires_at, created_at,

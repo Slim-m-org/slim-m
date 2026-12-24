@@ -15,6 +15,7 @@
 //! that timing somebody out cannot itself be what makes them look junior
 //! enough to time out again.
 
+use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
@@ -120,7 +121,9 @@ async fn apply_timeout(
     Json(req): Json<TimeoutRequest>,
 ) -> Result<Json<TimeoutDto>, ApiError> {
     let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
 
     if req.duration_seconds <= 0 {
         return Err(ApiError::BadRequest("duration must be positive"));
@@ -135,7 +138,8 @@ async fn apply_timeout(
     let reason = validate_reason(req.reason.as_deref(), false)?;
     let applied = state
         .store
-        .apply_member_timeout(
+        .apply_member_timeout_in(
+            turn,
             target,
             until,
             reason.as_deref(),
@@ -169,11 +173,13 @@ async fn lift_timeout(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
 
     if state
         .store
-        .clear_member_timeout(target, ctx.user_id)
+        .clear_member_timeout_in(turn, target, ctx.user_id)
         .await?
     {
         state.hub.publish(Event::MemberTimeoutChanged {
@@ -225,20 +231,24 @@ async fn delete_member_account(
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
     require(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
+    // Made on first use, which is itself a write.
+    state.store.discord_key().await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    require(&judging, ctx.user_id, Permissions::ADMINISTRATOR).await?;
 
     if target == ctx.user_id {
         return Err(ApiError::BadRequest(
             "delete your own account with DELETE /account",
         ));
     }
-    Ladder::of(&state, ctx.user_id)
+    Ladder::of(&judging, ctx.user_id)
         .await?
-        .reach_member(&state, target)
+        .reach_member(&judging, target)
         .await?;
 
     let closed = match state
         .store
-        .close_account_for_deletion(target, Some(ctx.user_id))
+        .close_account_for_deletion_in(turn, target, Some(ctx.user_id))
         .await
     {
         Ok(closed) => closed,

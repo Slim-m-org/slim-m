@@ -60,6 +60,7 @@ enum SignInErrorField {
     SignInErrorField.form,
     'Too many attempts just now. Wait a moment and try again.',
   ),
+  ServerNotAnsweringException() => _unreachable,
   UnavailableException() => (
     SignInErrorField.form,
     'The server is busy. Try again shortly.',

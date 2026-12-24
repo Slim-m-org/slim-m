@@ -99,7 +99,17 @@ pub fn function_around(raw: &str, code: &str, at: usize) -> (String, String, Str
         .chars()
         .take_while(|c| is_ident(*c))
         .collect();
-    let open = start + code[start..].find('{').expect("function body");
+    // A pattern among the parameters has braces too, inside the parentheses.
+    let mut parens = 0usize;
+    let body = code[start..].char_indices().find(|(_, c)| {
+        match c {
+            '(' => parens += 1,
+            ')' => parens -= 1,
+            _ => {}
+        }
+        *c == '{' && parens == 0
+    });
+    let open = start + body.expect("function body").0;
     let mut depth = 0usize;
     let mut end = open;
     for (i, c) in code[open..].char_indices() {

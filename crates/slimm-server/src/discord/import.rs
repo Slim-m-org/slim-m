@@ -61,6 +61,7 @@ pub use status::{Choice, Refusal, Status};
 use crate::config::Config;
 use crate::ids::UserId;
 use crate::state::AppState;
+use crate::store::SessionContext;
 use crate::store::discord_import::{Import, ImportState, NewImport};
 use code::CodePlace;
 use connect::Wanted;
@@ -76,7 +77,7 @@ const RUNNING: Refusal = Refusal::Conflict("the copy is running already");
 pub struct Imports(
     Arc<Inner>,
     /// The owner who asks for what is done with it, if it is not this server itself.
-    Option<UserId>,
+    Option<SessionContext>,
 );
 
 struct Inner {

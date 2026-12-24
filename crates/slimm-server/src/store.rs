@@ -29,6 +29,7 @@ mod bot_commands;
 mod bot_permissions;
 mod bot_prefix;
 mod bot_token;
+mod bot_turns;
 mod bot_ui;
 mod bots;
 mod calls;

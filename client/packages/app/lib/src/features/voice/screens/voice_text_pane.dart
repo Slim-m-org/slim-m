@@ -110,7 +110,6 @@ class VoiceCallWithChatPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final chat = ref.watch(chatOpen ?? voiceChatPaneVisibleProvider);
     // A pane with no details never reads their flag, so a canvas channel leaves it alone.
     final details =
@@ -147,30 +146,57 @@ class VoiceCallWithChatPane extends ConsumerWidget {
             right: 0,
             left: covered ? 0 : null,
             width: covered ? null : kThreadPaneWidth,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: covered
-                    ? null
-                    : Border(left: BorderSide(color: tokens.borderSubtle)),
-              ),
-              child: AppPanelReveal(
-                key: ValueKey(chat ? 'chat' : 'details'),
-                fromLeft: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: chat
-                          ? VoiceTextSurface(channelId: channelId)
-                          : details!,
-                    ),
-                    if (covered) ?underChat,
-                  ],
-                ),
-              ),
+            child: _SidePane(
+              channelId: channelId,
+              chat: chat,
+              details: details,
+              covered: covered,
+              underChat: underChat,
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The slot beside the call, or over it: the chat, else the call's details.
+class _SidePane extends StatelessWidget {
+  const _SidePane({
+    required this.channelId,
+    required this.chat,
+    required this.details,
+    required this.covered,
+    required this.underChat,
+  });
+
+  final String channelId;
+  final bool chat;
+  final Widget? details;
+  final bool covered;
+  final Widget? underChat;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: covered
+            ? null
+            : Border(left: BorderSide(color: tokens.borderSubtle)),
+      ),
+      child: AppPanelReveal(
+        key: ValueKey(chat ? 'chat' : 'details'),
+        fromLeft: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: chat ? VoiceTextSurface(channelId: channelId) : details!,
+            ),
+            if (covered) ?underChat,
+          ],
+        ),
+      ),
     );
   }
 }

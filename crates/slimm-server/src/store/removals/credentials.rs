@@ -59,12 +59,7 @@ async fn revoke_of_bot(
 ) -> Result<Vec<SessionId>, RemoveMemberError> {
     let tokens = sqlx::query!(
         r#"SELECT session_id AS "session_id!: SessionId", created_by AS "created_by: UserId",
-                  created_at, revoked_at,
-                  revoked_at IS NULL AND EXISTS (
-                    SELECT 1 FROM installed_modules m
-                    JOIN connector_host_runs h ON h.module_id = m.id
-                    WHERE m.bot_user_id = bot_tokens.bot_user_id
-                  ) AS "never_left_the_host!: bool"
+                  created_at, revoked_at
            FROM bot_tokens WHERE bot_user_id = ?"#,
         bot
     )
@@ -73,7 +68,7 @@ async fn revoke_of_bot(
     let mut held = Held::default();
     let mut lost = Vec::new();
     for token in tokens {
-        let is_theirs = token.created_by == Some(holder.user_id) && !token.never_left_the_host;
+        let is_theirs = token.created_by == Some(holder.user_id);
         held.add(is_theirs, token.created_at, token.revoked_at);
         if is_theirs && token.revoked_at.is_none() {
             lost.push(token.session_id);
@@ -84,8 +79,9 @@ async fn revoke_of_bot(
     }
     for &session in &lost {
         sqlx::query!(
-            "UPDATE bot_tokens SET revoked_at = ? WHERE session_id = ?",
+            "UPDATE bot_tokens SET revoked_at = ? WHERE bot_user_id = ? AND session_id = ?",
             holder.now,
+            bot,
             session
         )
         .execute(&mut *tx)

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO blocked_author_canvas_comments (comment_id, author_id)\n         SELECT id, author_id FROM canvas_comments\n         WHERE author_id = ? AND EXISTS (SELECT 1 FROM user_blocks WHERE blocked_id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "32fd5a1b2570dab68a8d3d852d98bb81faca2161809860eb1512bc7fe312c450"
+}

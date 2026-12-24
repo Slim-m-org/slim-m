@@ -13,6 +13,7 @@
 //! same transaction as the write, and rolls back rather than commit a state
 //! with zero administrators.
 
+use crate::store::Turn;
 use slimm_discord::ids::Kind;
 use sqlx::{QueryBuilder, SqliteConnection};
 
@@ -184,8 +185,15 @@ impl Store {
         permissions: Permissions,
         is_everyone: bool,
     ) -> Result<CreatedRole, CreateRoleError> {
-        self.insert_role(id, name, permissions, is_everyone, false)
-            .await
+        self.insert_role(
+            self.turn().await?,
+            id,
+            name,
+            permissions,
+            is_everyone,
+            false,
+        )
+        .await
     }
 
     /// [`Store::create_role_with_id`] for an ordinary role whose name no other role may read as,
@@ -196,19 +204,32 @@ impl Store {
         name: &str,
         permissions: Permissions,
     ) -> Result<CreatedRole, CreateRoleError> {
-        self.insert_role(id, name, permissions, false, true).await
+        let turn = self.turn().await?;
+        self.create_distinct_role_in(turn, id, name, permissions)
+            .await
+    }
+
+    /// [`Self::create_distinct_role`] in a turn the caller judged under.
+    pub async fn create_distinct_role_in(
+        &self,
+        turn: Turn,
+        id: RoleId,
+        name: &str,
+        permissions: Permissions,
+    ) -> Result<CreatedRole, CreateRoleError> {
+        self.insert_role(turn, id, name, permissions, false, true)
+            .await
     }
 
     async fn insert_role(
         &self,
+        Turn { mut tx, .. }: Turn,
         id: RoleId,
         name: &str,
         permissions: Permissions,
         is_everyone: bool,
         distinct: bool,
     ) -> Result<CreatedRole, CreateRoleError> {
-        let mut tx = self.begin_write().await?;
-
         let existing = sqlx::query_scalar!(
             r#"SELECT is_everyone AS "is_everyone!: bool" FROM roles WHERE id = ?"#,
             id
@@ -344,8 +365,16 @@ impl Store {
     pub async fn delete_role(&self, role_id: RoleId) -> Result<Option<()>, RoleGuardError> {
         // Reads the role and the administrator count before deciding, so it
         // must hold the write lock from the start; see `Store::begin_write`.
-        let mut tx = self.begin_write().await?;
+        let turn = self.turn().await?;
+        self.delete_role_in(turn, role_id).await
+    }
 
+    /// [`Self::delete_role`] in a turn the caller judged under.
+    pub async fn delete_role_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        role_id: RoleId,
+    ) -> Result<Option<()>, RoleGuardError> {
         let flags = sqlx::query!(
             r#"SELECT is_everyone AS "is_everyone!: bool", is_bots_role AS "is_bots_role!: bool"
                FROM roles WHERE id = ?"#,
@@ -461,7 +490,17 @@ impl Store {
         user_id: UserId,
         role_id: RoleId,
     ) -> Result<bool, RoleGuardError> {
-        let mut tx = self.begin_write().await?;
+        let turn = self.turn().await?;
+        self.unassign_role_in(turn, user_id, role_id).await
+    }
+
+    /// [`Self::unassign_role`] in a turn the caller judged under.
+    pub async fn unassign_role_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        user_id: UserId,
+        role_id: RoleId,
+    ) -> Result<bool, RoleGuardError> {
         let removed = sqlx::query!(
             "DELETE FROM member_roles WHERE user_id = ? AND role_id = ?",
             user_id,

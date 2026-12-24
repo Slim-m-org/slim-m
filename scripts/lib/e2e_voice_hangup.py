@@ -8,8 +8,8 @@ once it stops hearing from the client.
 import time
 
 import e2e_labels as L
-from e2e_voice import (_click_channel_row, _wait_for_empty_room,
-                       participants_with_mics)
+from e2e_channel_row import _click_channel_row
+from e2e_voice import _wait_for_empty_room, participants_with_mics
 
 OFFLINE_SECONDS = 3
 # Well under the SDK's 10 s wait, with room for a slow runner.

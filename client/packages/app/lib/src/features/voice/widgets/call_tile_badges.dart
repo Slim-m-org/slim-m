@@ -244,7 +244,7 @@ class _PoorConnectionBadgeState extends State<PoorConnectionBadge> {
 typedef CallTileRoom = ({double width, double faceHeight, double avatarSize});
 
 /// What is to be said over a tile's face; [hears] is for a badge, not the name row.
-typedef CallTileMarks = ({
+typedef CallTileState = ({
   bool isBot,
   bool hears,
   bool feed,
@@ -257,28 +257,28 @@ typedef CallTileMarks = ({
 List<Widget> callTileBadges(
   VoiceParticipant participant, {
   required CallTileRoom room,
-  required CallTileMarks marks,
+  required CallTileState state,
 }) {
   final (:width, :faceHeight, :avatarSize) = room;
-  final hears = marks.hears;
+  final hears = state.hears;
   final stacked =
-      !marks.feed &&
+      !state.feed &&
       badgesReachAvatar(width, avatarSize, participant, hears: hears);
   // The tag makes a bot's name wide, so on a small tile a column of badges would cover it.
   final hearingLeft =
-      marks.isBot &&
+      state.isBot &&
       stacked &&
       (hears || participant.isDeafened) &&
       badgesReachName(faceHeight, participant, hears: hears);
   return [
     // Top corner, so the name keeps the tile's whole width and its "(you)".
-    if (!marks.pending)
+    if (!state.pending)
       Positioned(
         right: AppSpacing.s8,
         top: AppSpacing.s8,
         child: TileStateBadges(
           participant: participant,
-          shareHidden: marks.shareHidden,
+          shareHidden: state.shareHidden,
           hears: hears,
           showHearing: !hearingLeft,
           stacked: stacked,
@@ -291,7 +291,7 @@ List<Widget> callTileBadges(
         child: TileHearingBadge(deafened: participant.isDeafened),
       ),
     // Last, so the sentence it opens paints over the state badges.
-    if (marks.poorConnection && !participant.isLocal && !marks.pending)
+    if (state.poorConnection && !participant.isLocal && !state.pending)
       Positioned(
         left: AppSpacing.s8,
         top: AppSpacing.s8,

@@ -52,6 +52,7 @@ export 'src/client.dart'
         Webhook,
         SlimmApiAdmin,
         SlimmApiSpaceSetup,
+        AdminChangeFilter,
         SlimmApiAdminAudit,
         SlimmApiDebugLogs,
         AttachmentMeta,

@@ -200,13 +200,15 @@ Two gaps let a bot credential outlast the person who held it.
 
 - **Removal revokes what the member was shown.** Removing a member also revokes every live bot token whose `created_by` is them (the token row records who minted or last reissued it), and deletes every webhook whose current URL they were shown (`webhooks.token_issued_by`, migration `0214`, which follows rotation).
   The bots themselves stay, with their roles and authorship, so an administrator reissues a token rather than rebuilding the integration.
-  A token somebody else reissued since, a webhook somebody else rotated since, a host-run connector's live token (it never left the host) and a removed bot's own token are left alone.
+  A token somebody else reissued since, a webhook somebody else rotated since and a removed bot's own token are left alone.
+  A host-run connector's container token is made in the connector's own name, so it is left alone too.
   Restoring the member does not bring the revoked tokens back.
   With a bot's token go the invites that bot made and the webhook URLs it was shown (amended 2026-12-23, `webhooks.token_issued_at`, migration `0248`), for the time in which a token of that bot was live that this member was shown, whether or not it still is.
   A time for which no token is on record counts as theirs.
   What the bot made while its token was somebody else's stays.
   The moderation log counts them, as the act of whoever removed the member: in the `bot_revoke` entry of a bot that loses its token, and in a `bot_items_revoked` entry for a bot that does not, if there was anything to revoke.
   When a bot is deleted, the webhook URLs it was shown count as shown to the author of the token it had at the time, so a later removal of that person still revokes them.
+  A time for which no token is on record belongs to nobody when a bot is deleted, and to the removed person on a removal.
   This part was decided without the owner and is open for the owner to overrule.
   Deleting an account, by contrast, still leaves a member's bots and webhooks working, as decision 0030 records for webhooks: a voluntary departure is not a lockout.
 - **A credential needs an author who is a member.** Webhooks and their new URLs, invites, bots and bot tokens check in the transaction that stores them that their author is neither removed nor deleted and, for a bot, that its token is live; otherwise the answer is 401 with `token_invalid` (amended 2026-12-23).

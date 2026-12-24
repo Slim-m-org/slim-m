@@ -26,6 +26,7 @@ import 'package:slimm_app/src/features/members/widgets/member_profile_status_lin
 import 'package:slimm_data/data.dart' as data;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../voice/voice_controller_harness.dart' as voice;
 import '../../support/call_header_fixture.dart' show FakePresence;
 import '../../ui_snapshot_support.dart';
 
@@ -75,6 +76,7 @@ data.Channel get _channel => const data.Channel(
 Widget _harness(
   Widget Function(BuildContext) body, {
   bool self = false,
+  bool signedIn = false,
   String? note,
   api.PresenceActivity? activity,
   int channelPermissions = 0,
@@ -106,6 +108,21 @@ Widget _harness(
         (ref, id) async => channelPermissions,
       ),
       if (self) meProvider.overrideWith((ref) async => _me),
+      // Somebody else looking, signed in with their own profile read.
+      if (signedIn) ...[
+        sessionProvider.overrideWithValue(
+          api.SessionStore(tokens: voice.tokens),
+        ),
+        meProvider.overrideWith(
+          (ref) async => api.Me(
+            id: voice.tokens.userId,
+            username: 'mod',
+            displayName: 'mod',
+            createdAt: 0,
+            permissions: 0,
+          ),
+        ),
+      ],
       if (activity != null)
         presenceActivityProvider.overrideWith(
           (ref) => PresenceActivityController()..apply(_other.id, [activity]),
@@ -242,9 +259,11 @@ void main() {
           _harness(
             (_) => _card(channelId: _channelId),
             channelPermissions: Perm.manageRoles,
+            signedIn: true,
           ),
         );
-        // Roles are asked only once the channel grants MANAGE_ROLES, a frame after the card.
+        // The own profile is read, then roles are asked once the channel grants MANAGE_ROLES.
+        await tester.pump();
         await tester.pump();
 
         expect(find.textContaining('IN #'), findsNothing);

@@ -4,7 +4,7 @@
 use super::AppState;
 use crate::hub::Event;
 use crate::ids::UserId;
-use crate::store::{Handoff, Turn};
+use crate::store::{Handoff, PutOut, SessionContext, Turn};
 
 /// The Space owner, handing ownership on first when the stored one is gone.
 pub(in crate::http) async fn settled_owner(state: &AppState) -> anyhow::Result<Option<UserId>> {
@@ -30,12 +30,29 @@ pub(in crate::http) async fn turn_to_judge(state: &AppState) -> anyhow::Result<(
     ))
 }
 
-/// [`turn_to_judge`] for what only the owner of the Space may change; `None` if that is no longer
-/// `user`.
-pub(crate) async fn turn_of_owner(state: &AppState, user: UserId) -> anyhow::Result<Option<Turn>> {
-    let (judge, turn) = turn_to_judge(state).await?;
-    let owner = settled_owner(&judge).await?;
-    Ok((owner == Some(user)).then_some(turn))
+/// [`turn_to_judge`] for the caller's own act: a session ended or a member put out while it
+/// waited is told 401, not 403.
+pub(in crate::http) async fn turn_for(
+    state: &AppState,
+    caller: &SessionContext,
+) -> anyhow::Result<(AppState, Turn)> {
+    let (judging, mut turn) = turn_to_judge(state).await?;
+    if !judging.store.session_is_live(caller.session_id).await? {
+        return Err(PutOut.into());
+    }
+    state.store.still_here(&mut turn, caller.user_id).await?;
+    Ok((judging, turn))
+}
+
+/// [`turn_for`] for what only the owner of the Space may change; `None` if that is no longer the
+/// caller.
+pub(crate) async fn turn_of_owner(
+    state: &AppState,
+    caller: &SessionContext,
+) -> anyhow::Result<Option<Turn>> {
+    let (judging, turn) = turn_for(state, caller).await?;
+    let owner = settled_owner(&judging).await?;
+    Ok((owner == Some(caller.user_id)).then_some(turn))
 }
 
 /// The heir's profile now reads `is_owner`, their permissions moved, and a timeout on them ended.

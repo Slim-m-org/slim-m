@@ -20,6 +20,7 @@
 //! list already removed, which is `canvas_ops_apply`'s validate-all-then-write
 //! rule and the reason the store side runs as a single transaction.
 
+use crate::http::space_owner::turn_for;
 use std::collections::HashSet;
 
 use futures_util::stream::{self, StreamExt};
@@ -100,14 +101,16 @@ async fn bulk_remove(
     Json(req): Json<BulkRemovalRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
-    authorize_all(&state, ctx.user_id, &targets, req.how.needed()).await?;
+    require(&state, ctx.user_id, req.how.needed()).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize_all(&judging, ctx.user_id, &targets, req.how.needed()).await?;
 
     let how = req.how.checked()?;
     let places = how.places(ctx.user_id, &targets)?;
-    let invites = how.invites_lost(&state, &targets).await?;
+    let invites = how.invites_lost(&judging, &targets).await?;
     match state
         .store
-        .bulk_remove_members(&targets, how.by(ctx.user_id))
+        .bulk_remove_members_in(turn, &targets, how.by(ctx.user_id))
         .await
     {
         Ok(revoked) => session_revocation::sessions_revoked_by_id(&state, revoked),
@@ -151,7 +154,9 @@ async fn bulk_timeout(
     Json(req): Json<BulkTimeoutRequest>,
 ) -> Result<StatusCode, ApiError> {
     let targets = parse_targets(&req.user_ids, ctx.user_id)?;
-    authorize_all(&state, ctx.user_id, &targets, Permissions::KICK_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize_all(&judging, ctx.user_id, &targets, Permissions::KICK_MEMBERS).await?;
 
     if req.duration_seconds <= 0 {
         return Err(ApiError::BadRequest("duration must be positive"));
@@ -167,7 +172,7 @@ async fn bulk_timeout(
     let reason = validate_reason(req.reason.as_deref(), false)?;
     let changed = state
         .store
-        .bulk_timeout_members(&targets, until, reason.as_deref(), ctx.user_id)
+        .bulk_timeout_members_in(turn, &targets, until, reason.as_deref(), ctx.user_id)
         .await?;
 
     for target in &changed {

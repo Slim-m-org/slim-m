@@ -33,19 +33,27 @@ class ServerIdentityGate {
 
   /// A gate for one client: its server's identity answer, then any mismatch that stands.
   /// A server nothing comes back from, or one with nothing pinned, lets the session through.
+  /// Once something else has answered for it, only a verdict lets a call through; until then
+  /// each call asks again and fails as unreachable.
   /// A new recheck epoch (a dropped plain-http connection) asks for a fresh answer first.
   api.TrustGate forClient() {
     int? answeredIn;
     return () {
       final epoch = _ref.read(identityRecheckEpochProvider);
-      if (answeredIn == epoch && !_mismatched) return null;
+      if (answeredIn == epoch && !_mismatched && !_change.unconfirmed) {
+        return null;
+      }
       return _hold(() => answeredIn = epoch);
     };
   }
 
   bool get _mismatched => _ref.read(serverIdentityMismatchedProvider);
 
+  ServerIdentityChange get _change =>
+      _ref.read(serverIdentityChangeProvider.notifier);
+
   Future<void> _hold(void Function() markAnswered) async {
+    if (_change.unconfirmed) _change.askAgain();
     try {
       await _ref.read(serverIdentityChangeProvider.future);
     } on Object catch (error, stack) {
@@ -56,10 +64,17 @@ class ServerIdentityGate {
         stack,
       );
     }
-    markAnswered();
     while (_mismatched) {
       await _untilChosen();
     }
+    // Looked at after any choice: trusting a key is no verdict on what answers next.
+    if (_change.unconfirmed) {
+      const reason = 'the server is not reachable';
+      throw _change.foreignForLong
+          ? const api.ForeignAnswerException(reason)
+          : const api.TransportException(reason);
+    }
+    markAnswered();
   }
 
   /// One subscription for every call held at once, so a long wait does not stack listeners.

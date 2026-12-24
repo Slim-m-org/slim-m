@@ -42,7 +42,8 @@ import e2e_board_frame
 import e2e_canvas
 import e2e_labels as L
 import e2e_voice_ui as ui
-from e2e_voice import _click_channel_row, participants_with_mics
+from e2e_channel_row import _click_channel_row
+from e2e_voice import participants_with_mics
 
 # canvas_presence_layer.dart's own `_semanticLabel`; only a live camera or share has a tile (decision 0086).
 ALICE_SELF_LABEL = "Your camera, on this call's canvas"

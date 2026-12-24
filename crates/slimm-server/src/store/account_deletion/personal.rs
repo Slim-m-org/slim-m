@@ -8,6 +8,7 @@ use crate::ids::UserId;
 use crate::store::Store;
 use crate::store::discord_import::{accounts_that_tell, hide_numbers};
 use crate::store::dropped_refresh::{DropCause, keep_dropped_refresh_tokens};
+use crate::store::removals::held::Issued;
 
 /// Everything that could still sign the account in or act as it.
 pub(super) async fn purge_credentials(
@@ -52,17 +53,38 @@ pub(super) async fn purge_credentials(
 /// counts as shown to whoever was shown the bot's token at the time, for a removal of theirs to
 /// find it; afterwards nothing leads from it to them.
 async fn hand_over_webhooks(tx: &mut Transaction<'_, Sqlite>, bot: UserId) -> anyhow::Result<()> {
-    sqlx::query!(
-        "UPDATE webhooks SET token_issued_by = (
-           SELECT t.created_by FROM bot_tokens t
-           WHERE t.bot_user_id = ?1 AND t.created_at <= webhooks.token_issued_at
-             AND (t.revoked_at IS NULL OR webhooks.token_issued_at <= t.revoked_at)
-           ORDER BY t.created_at DESC LIMIT 1)
-         WHERE token_issued_by = ?1 AND EXISTS (SELECT 1 FROM bot_tokens WHERE bot_user_id = ?1)",
+    let tokens = sqlx::query!(
+        r#"SELECT created_at, revoked_at, created_by AS "created_by: UserId"
+           FROM bot_tokens WHERE bot_user_id = ?"#,
         bot
     )
-    .execute(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
+    let issued = Issued::new(
+        tokens
+            .into_iter()
+            .map(|t| (t.created_at, t.revoked_at, t.created_by)),
+    );
+    if issued.is_empty() {
+        return Ok(());
+    }
+    let webhooks = sqlx::query!(
+        r#"SELECT user_id AS "user_id!: UserId", token_issued_at FROM webhooks
+           WHERE token_issued_by = ?"#,
+        bot
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for hook in webhooks {
+        let author = issued.author_at(hook.token_issued_at);
+        sqlx::query!(
+            "UPDATE webhooks SET token_issued_by = ? WHERE user_id = ?",
+            author,
+            hook.user_id
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
     Ok(())
 }
 
@@ -221,12 +243,6 @@ pub(super) async fn purge_personal_data(
         .bind(user_id)
         .execute(&mut **tx)
         .await?;
-    // The role itself stays; it may be shared with a human.
-    exec!(
-        tx,
-        "UPDATE roles SET managed_bot_id = NULL WHERE managed_bot_id = ?",
-        user_id
-    );
     exec!(
         tx,
         "DELETE FROM channel_overwrites WHERE target_type = 'member' AND target_id = ?",

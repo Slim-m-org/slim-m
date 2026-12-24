@@ -143,9 +143,11 @@ impl Store {
         }))
     }
 
-    /// Every live object in `channel_id` that has comments, with the state version it was read at.
+    /// Every live object in `channel_id` that has comments `viewer` can see, with the state
+    /// version it was read at. A comment by someone they block, deleted or not, is left out.
     pub async fn canvas_comment_summary(
         &self,
+        viewer: UserId,
         channel_id: ChannelId,
     ) -> anyhow::Result<(i64, Vec<CommentSummary>)> {
         let mut tx = self.begin_read().await?;
@@ -158,8 +160,14 @@ impl Store {
                FROM canvas_comments c
                JOIN canvas_objects o ON o.id = c.object_id
                WHERE c.channel_id = ? AND c.deleted_at IS NULL AND o.deleted_at IS NULL
+                 AND NOT EXISTS (
+                     SELECT 1 FROM user_blocks b
+                     WHERE b.blocker_id = ? AND b.blocked_id = COALESCE(c.author_id,
+                         (SELECT k.author_id FROM blocked_author_canvas_comments k
+                          WHERE k.comment_id = c.id)))
                GROUP BY c.object_id ORDER BY MIN(c.id)"#,
-            channel_id
+            channel_id,
+            viewer
         )
         .fetch_all(&mut *tx)
         .await?;

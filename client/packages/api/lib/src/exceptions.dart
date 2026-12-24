@@ -35,6 +35,11 @@ class UnreadableFileException extends ApiException {
   const UnreadableFileException(super.message);
 }
 
+/// Something other than the server has answered at its address for a while, so nothing was sent.
+class ForeignAnswerException extends TransportException {
+  const ForeignAnswerException(super.message);
+}
+
 /// The address answered, but not as a slim-m server: no valid `/version`.
 /// Distinct from [TransportException], where nothing answered at all.
 class NotASlimServerException extends ApiException {
@@ -220,6 +225,11 @@ class RateLimitedException extends ApiException {
 /// The server shed the request under load. Retry shortly.
 class UnavailableException extends ApiException {
   const UnavailableException(super.message);
+}
+
+/// Something answered in the server's place: nothing secret was sent, and it is worth trying again.
+class ServerNotAnsweringException extends UnavailableException {
+  const ServerNotAnsweringException(super.message);
 }
 
 /// The deployment does not offer this feature at all, as opposed to offering it

@@ -2,7 +2,7 @@
 //! Reusing a member's live invite, so the invite button hands out one code until it is spent.
 
 use super::invites::{Invite, InviteTerms};
-use super::{Store, now_ms};
+use super::{Store, Turn, now_ms};
 use crate::ids::UserId;
 
 impl Store {
@@ -15,11 +15,25 @@ impl Store {
         terms: InviteTerms,
         cap: i64,
     ) -> anyhow::Result<Option<(Invite, bool)>> {
-        if let Some(found) = self.live_invite_matching(created_by, terms).await? {
+        let turn = self.turn().await?;
+        self.live_or_new_invite_in(turn, created_by, terms, cap)
+            .await
+    }
+
+    /// [`Self::live_or_new_invite`] in a turn the caller judged under.
+    pub async fn live_or_new_invite_in(
+        &self,
+        turn: Turn,
+        created_by: UserId,
+        terms: InviteTerms,
+        cap: i64,
+    ) -> anyhow::Result<Option<(Invite, bool)>> {
+        let found = turn.store().live_invite_matching(created_by, terms);
+        if let Some(found) = found.await? {
             return Ok(Some((found, false)));
         }
-        let made = self.create_invite_capped(created_by, terms, cap).await?;
-        Ok(made.map(|made| (made, true)))
+        let made = self.create_invite_capped_in(turn, created_by, terms, cap);
+        Ok(made.await?.map(|made| (made, true)))
     }
 
     async fn live_invite_matching(

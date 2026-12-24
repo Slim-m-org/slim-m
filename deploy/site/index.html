@@ -22,10 +22,10 @@
 <link rel="apple-touch-icon" href="/home/img/icon-180.png">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css">
-<link rel="stylesheet" href="/home/home.css">
-<link rel="stylesheet" href="/home/wide.css" media="(min-width: 64rem)">
-<script src="/home/os.js"></script>
+<link rel="stylesheet" href="/home/base.css?v=16561fa5">
+<link rel="stylesheet" href="/home/home.css?v=81c60e21">
+<link rel="stylesheet" href="/home/wide.css?v=7d749987" media="(min-width: 64rem)">
+<script src="/home/os.js?v=b0343613"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
@@ -155,7 +155,8 @@ slim-m</a>
 <p>That gets you text chat. Voice and screen sharing are a second compose file, they need one more domain name and some more open ports, and you can add them whenever you want.</p>
 <p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md">self-hosting guide</a> has all of it, also what to do if you can't open ports at home.</p>
 </div>
-<pre class="commands" tabindex="0" role="region" aria-label="Commands to start a server"><code>git clone https://github.com/Slim-m-org/slim-m.git
+<section class="commands" tabindex="0" aria-label="Commands to start a server">
+<pre><code>git clone https://github.com/Slim-m-org/slim-m.git
 cd slim-m
 cp deploy/.env.example .env
 <span class="say"># in .env, fill in these three:
@@ -164,6 +165,7 @@ cp deploy/.env.example .env
 # after the newest server-v on
 # the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a></span>
 docker compose up -d</code></pre>
+</section>
 </div>
 </section>
 

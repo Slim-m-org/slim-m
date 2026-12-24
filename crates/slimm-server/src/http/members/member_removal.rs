@@ -16,6 +16,7 @@ use super::super::messages::parse_uuid;
 use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
+use super::super::space_owner::turn_for;
 use super::removed_messages::{self, AtOnce, Booked};
 use super::{BODY_LIMIT, announce_member_gone, authorize, require};
 use crate::hub::Event;
@@ -182,12 +183,15 @@ async fn remove_member(
         .map(|Extension(at_once)| at_once)
         .unwrap_or_default();
     let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, req.needed()).await?;
+    require(&state, ctx.user_id, req.needed()).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, req.needed()).await?;
 
     let req = req.checked()?;
     let places = req.places(ctx.user_id, &[target])?;
-    let invites = req.invites_lost(&state, &[target]).await?;
-    match state.store.apply_removal(target, req.by(ctx.user_id)).await {
+    let invites = req.invites_lost(&judging, &[target]).await?;
+    let removal = req.by(ctx.user_id);
+    match state.store.apply_removal_in(turn, target, removal).await {
         Ok(Some(revoked)) => session_revocation::sessions_revoked_by_id(&state, revoked),
         // A replay repeats the side effects that may not have finished the first time.
         Ok(None) => {}
@@ -223,9 +227,12 @@ async fn restore_member(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let target = UserId(parse_uuid(&user_id)?);
-    authorize(&state, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
+    require(&state, ctx.user_id, Permissions::BAN_MEMBERS).await?;
+    let (judging, turn) = turn_for(&state, &ctx).await?;
+    authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
 
-    match state.store.lift_removal(target, ctx.user_id).await? {
+    let lifted = state.store.lift_removal_in(turn, target, ctx.user_id);
+    match lifted.await? {
         Some(false) => state.hub.publish(Event::MemberRestored(target)),
         Some(true) => state.hub.publish(Event::MemberJoined(target)),
         None => {}

@@ -5,7 +5,7 @@ use super::bots::Bot;
 use super::discord::rights::{DiscordRights, keep_discord_rights, kept_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::roles::role_bots::set_managed_role;
-use super::{Store, now_ms};
+use super::{Store, Turn, now_ms};
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 
@@ -25,6 +25,12 @@ impl From<sqlx::Error> for UpdateBotPermissionsError {
     }
 }
 
+impl From<anyhow::Error> for UpdateBotPermissionsError {
+    fn from(err: anyhow::Error) -> Self {
+        UpdateBotPermissionsError::Internal(err)
+    }
+}
+
 impl Store {
     /// Changes what a bot's managed role grants; `permissions` is already validated by
     /// `http::bots`, and `discord_rights` is `None` to leave those alone. What `held`, the
@@ -39,7 +45,26 @@ impl Store {
         permissions: Permissions,
         discord_rights: Option<DiscordRights>,
     ) -> Result<Bot, UpdateBotPermissionsError> {
-        let mut tx = self.begin_write().await?;
+        let turn = self.turn().await?;
+        self.update_bot_permissions_in(
+            turn,
+            bot_user_id,
+            (actor_id, held),
+            permissions,
+            discord_rights,
+        )
+        .await
+    }
+
+    /// [`Self::update_bot_permissions`] in a turn the caller judged under.
+    pub async fn update_bot_permissions_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        bot_user_id: UserId,
+        (actor_id, held): (UserId, Permissions),
+        permissions: Permissions,
+        discord_rights: Option<DiscordRights>,
+    ) -> Result<Bot, UpdateBotPermissionsError> {
         let bot = sqlx::query!(
             r#"SELECT u.display_name FROM users u
                WHERE u.id = ? AND u.is_bot = 1 AND u.deleted_at IS NULL

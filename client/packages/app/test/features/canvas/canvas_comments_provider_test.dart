@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/canvas/providers/canvas_comments.dart';
+import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
@@ -90,6 +91,9 @@ class _World {
         ),
         mockApiOverride((request) async {
           requests.add('${request.method} ${request.url.path}');
+          if (request.url.path.endsWith('/blocks')) {
+            return http.Response(jsonEncode(blocked), 200, headers: _json);
+          }
           if (request.url.path.endsWith('/comment-counts')) {
             await gate?.call();
             return http.Response(
@@ -130,6 +134,7 @@ class _World {
   final frames = StreamController<api.ServerEvent>.broadcast();
   final requests = <String>[];
   final posted = <Map<String, dynamic>>[];
+  List<String> blocked = const [];
   List<Map<String, dynamic>> counts = [
     {'object_id': 'o1', 'count': 2, 'resolved': false},
   ];
@@ -170,6 +175,25 @@ void main() {
   }
 
   tearDown(() => world.dispose());
+
+  test("a blocked person's comment is never added to the badge", () async {
+    world = _World()..blocked = ['eve'];
+    await world.container.read(meProvider.future);
+    await world.container.read(serverInfoProvider.future);
+    world.container.listen(canvasCommentCountsProvider(_board), (_, _) {});
+    int reads() =>
+        world.requests.where((r) => r.endsWith('/comment-counts')).length;
+    await _until(
+      () =>
+          world.container.read(blocksProvider).settled &&
+          world.state.isNotEmpty,
+    );
+    final before = reads();
+
+    world.frames.add(_created('k3', version: 11, author: 'eve'));
+    await _until(() => reads() > before);
+    expect(world.state['o1']!.count, 2);
+  });
 
   test('reads the counts, and a frame newer than the read adds one', () async {
     await started();

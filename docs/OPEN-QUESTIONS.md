@@ -495,3 +495,17 @@ A probe for the Secret Service was in the client from 0.138.0, but the bundle li
 - Add a backend: better protection on a desktop with a keyring, at the cost of a D-Bus or libsecret dependency, a grant in the flatpak, a move of the stored secrets, and a rule for a keyring that is locked or gone.
 
 *What the run did instead:* kept the file and corrected the docs that said a keyring was used.
+
+## 26. Should a busy or silent pinned server fail closed too? (2026-12-23)
+
+A pinned address answered by something else (a 5xx, a web page) now gets nothing signed in until a good `/version` with its proof comes back (decision 0036).
+A 429, a 503 or a dropped connection with no such answer before it still lets signed-in calls through, so whoever can drop or refuse just the identity check gets the session as if the server were unchecked.
+
+*Question:* should those fail closed for every pinned address as well?
+
+- Keep as is: a flaky network or a busy server costs nothing extra, and on https the certificate already ties the host to its name.
+- Fail closed: no signed-in request ever goes out without a fresh proof, at the cost of every launch and reconnect depending on two extra requests succeeding, and a loaded server locking its own clients out until it answers both.
+
+*Recommendation:* fail closed for plain-http addresses only, where nothing else ties the address to the host, and keep https as it is.
+
+*What the run did instead:* changed neither.

@@ -87,9 +87,10 @@ def parse_args(argv):
                         "the files it lacks, instead of refusing")
     parser.add_argument("--list", action="store_true",
                         help="list the snapshots with the migration each is at, and restore nothing")
-    parser.add_argument("--before-migration", type=int, default=None, metavar="N",
-                        help="restore the newest snapshot from before migration N, the number in "
-                        "an older server's 'migration N was previously applied but is missing'")
+    parser.add_argument("--before-migration", type=int, default=None, metavar="N", action="append",
+                        help="restore the newest snapshot without migration N, the number in "
+                        "an older server's 'migration N was previously applied but is missing'; "
+                        "give it once for each number the server has named")
     return parser.parse_args(argv)
 
 
@@ -100,19 +101,20 @@ def _list(backup_root, out=None):
 
 def _choose_snapshot(args, backup_root):
     """The snapshot to restore, or None with the reason it is not the one asked for."""
-    limit = args.before_migration
+    limits = args.before_migration
+    named = ", ".join(str(limit) for limit in limits or [])
     if args.db_snapshot:
         snapshot = Path(args.db_snapshot)
         version = snapshot_info.schema_version(snapshot) if snapshot.is_file() else None
-        if limit is not None and (version is None or version >= limit):
+        if limits and not snapshot_info.holds_none(snapshot, limits):
             return None, (f"{snapshot.name} is at {snapshot_info.describe(version)}, "
-                          f"not before migration {limit}")
+                          f"not before migration {named}")
         return snapshot, None
-    if limit is None:
+    if not limits:
         return restore_drill_lib.latest_snapshot(backup_root), None
-    snapshot = snapshot_info.newest_before(backup_root, limit)
+    snapshot = snapshot_info.newest_before(backup_root, limits)
     if snapshot is None:
-        return None, f"no snapshot under {backup_root}/db/ is from before migration {limit}"
+        return None, f"no snapshot under {backup_root}/db/ is from before migration {named}"
     return snapshot, None
 
 
@@ -374,6 +376,10 @@ def _run(args, backup_root):
 
     version = snapshot_info.describe(snapshot_info.schema_version(database))
     print(f"restored {snapshot.name} to {database} ({version})")
+    if args.before_migration:
+        again = " ".join(f"--before-migration {number}" for number in args.before_migration)
+        print("if the older server then names another number, run this again with that one added: "
+              f"{again} --before-migration <number>")
     print(f"media files: {media} copied, {plan.in_place} already in place; "
           f"module data files: {modules} copied")
     _report_kept_and_gaps(plan)

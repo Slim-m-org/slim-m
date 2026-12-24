@@ -93,8 +93,18 @@ _wire({
       channelByIdProvider.overrideWith(
         (ref, id) => Stream.value(_channel(kind, roomOwnerId: roomOwnerId)),
       ),
-      if (selfProfile != null)
-        meProvider.overrideWith((ref) async => selfProfile),
+      // Signed in, the own profile is read; by default from a server with no role ladder.
+      meProvider.overrideWith(
+        (ref) async =>
+            selfProfile ??
+            api.Me(
+              id: tokens.userId,
+              username: 'mod',
+              displayName: 'mod',
+              createdAt: 0,
+              permissions: 0,
+            ),
+      ),
       mockApiOverride((request) async {
         const json = {'content-type': 'application/json'};
         final path = request.url.path;

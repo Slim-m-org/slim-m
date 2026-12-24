@@ -163,7 +163,7 @@ async fn install_package(
         ArtifactSource::Bytes(files),
         &req.request,
         Some(FILE_REPO),
-        ctx.user_id,
+        &ctx,
     )
     .await
     .map(Json)

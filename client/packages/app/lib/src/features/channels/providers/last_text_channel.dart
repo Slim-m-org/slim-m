@@ -27,7 +27,7 @@ final lostChannelsProvider = StateProvider<Map<String, String>>(
   (ref) => const {},
 );
 
-/// The channel the screen went to by itself because the open one went away, until another is opened.
+/// The channel the screen went to by itself because the open one went away, until it is left.
 /// Its composer takes no caret: whoever was still typing would write the rest of it here.
 final forcedChannelProvider = StateProvider<String?>((ref) => null);
 
