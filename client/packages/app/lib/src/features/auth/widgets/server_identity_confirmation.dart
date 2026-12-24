@@ -37,6 +37,15 @@ Future<bool> Function(Uri server) pinnedIdentityCheck(KeyStore keyStore) =>
       }
     };
 
+Future<String?> _pinnedKey(KeyStore keyStore, Uri server) async {
+  try {
+    return await keyStore.read(identityHandleFor(server));
+  } catch (error, stack) {
+    api.reportFailure(api.LogTag.auth, 'read a pinned key', error, stack);
+    return null;
+  }
+}
+
 /// Identity handles of the addresses first met during this run, so the
 /// sign-in that follows does not treat a key saved a moment ago as known.
 final firstContactServersProvider = StateProvider<Set<String>>(
@@ -50,6 +59,8 @@ void endFirstContact(StateController<Set<String>> firstContact, Uri server) {
   firstContact.update((handles) => {...handles}..remove(handle));
 }
 
+const _away = 'the server is not answering';
+
 /// What `/version` and the identity challenge said, read before deciding anything.
 typedef ServerIdentityProbe = IdentityReading;
 
@@ -58,8 +69,8 @@ typedef ServerIdentityProbe = IdentityReading;
 ///
 /// [requireSlimServer] is for a caller about to send a password: an address
 /// that answers without a slim-m `/version` throws
-/// [api.NotASlimServerException], and a pinned one nothing comes back from
-/// rethrows that failure instead of counting as unknown.
+/// [api.NotASlimServerException], and a pinned one that does not answer as
+/// itself throws instead of counting as unknown.
 Future<ServerIdentityProbe> probeServerIdentity(
   WidgetRef ref,
   Uri server, {
@@ -71,40 +82,62 @@ Future<ServerIdentityProbe> probeServerIdentity(
     final api.Version version;
     try {
       version = await client.version();
-    } on api.NotASlimServerException {
-      if (requireSlimServer) rethrow;
-      return (answer: IdentityAnswer.notSlim, identity: null);
     } catch (error, stack) {
-      api.reportFailure(
-        api.LogTag.auth,
-        'confirm the server identity',
-        error,
-        stack,
-      );
+      final notSlim = error is api.NotASlimServerException;
+      if (!notSlim) {
+        api.reportFailure(
+          api.LogTag.auth,
+          'confirm the server identity',
+          error,
+          stack,
+        );
+      }
       if (serverBusy(error)) {
         return (answer: IdentityAnswer.busy, identity: null);
       }
-      if (serverAnswered(error)) {
-        return (answer: IdentityAnswer.notSlim, identity: null);
+      final answered = serverAnswered(error);
+      final pinned = await pinnedIdentityCheck(keyStore)(server);
+      if (requireSlimServer) {
+        if (pinned && answered) {
+          throw const api.ServerNotAnsweringException(_away);
+        }
+        if (pinned || notSlim) {
+          rethrow;
+        }
       }
-      if (requireSlimServer && await pinnedIdentityCheck(keyStore)(server)) {
-        rethrow;
-      }
-      return (answer: IdentityAnswer.unanswered, identity: null);
+      return (
+        answer: answered && !pinned
+            ? IdentityAnswer.notSlim
+            : IdentityAnswer.unanswered,
+        identity: null,
+      );
     }
     final identity = version.identity;
     if (identity == null) {
       return (answer: IdentityAnswer.unproven, identity: null);
     }
-    final answer = await challengeIdentity(client, identity);
-    if (answer == IdentityAnswer.unanswered &&
-        requireSlimServer &&
-        await pinnedIdentityCheck(keyStore)(server)) {
-      throw const api.TransportException(
-        'the server did not answer the identity challenge',
-      );
+    final held = await _pinnedKey(keyStore, server);
+    var answer = await weighAnswer(
+      keyStore,
+      server,
+      identity.publicKey,
+      await challengeIdentity(client, identity),
+    );
+    // Only the pinned key can wait for its proof: another key is judged now, and a first one is pinned.
+    if (answer == IdentityAnswer.foreign && held != identity.publicKey) {
+      answer = IdentityAnswer.unproven;
     }
-    return (answer: answer, identity: identity);
+    final silent =
+        answer == IdentityAnswer.unanswered || answer == IdentityAnswer.foreign;
+    if (requireSlimServer && silent && held != null) {
+      throw const api.ServerNotAnsweringException(_away);
+    }
+    return (
+      answer: answer == IdentityAnswer.foreign
+          ? IdentityAnswer.unanswered
+          : answer,
+      identity: identity,
+    );
   } finally {
     client.close();
   }
@@ -117,10 +150,10 @@ Future<ServerIdentityProbe> probeServerIdentity(
 /// Returns whether it is safe to continue with [server]. An unreachable one is
 /// treated as unknown rather than blocked: sign-in surfaces a real connection
 /// failure with more authority than a probe run during onboarding ever could.
-/// A server that answers without a slim-m `/version`, reports no identity, or
-/// cannot prove it holds its key is unknown only while nothing is pinned for
-/// it; once a key is pinned, each of those is a change, and goes through the
-/// same warning as a different key.
+/// A slim-m server that reports no identity, or cannot prove it holds its key,
+/// is unknown only while nothing is pinned for it; once a key is pinned, each
+/// of those is a change, and goes through the same warning as a different key.
+/// A proxy's error or web page is no answer from the server, pinned or not.
 Future<bool> confirmServerIdentity(
   BuildContext context,
   WidgetRef ref,
