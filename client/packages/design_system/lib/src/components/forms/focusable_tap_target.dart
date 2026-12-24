@@ -134,6 +134,8 @@ class _FocusableTapTargetState extends State<FocusableTapTarget> {
     final hitExtent = minHitExtent(context);
 
     return Semantics(
+      // Merged into the page around it, a switch would read out all of that text.
+      container: widget.toggled != null,
       button: widget.isButton,
       enabled: widget.enabled,
       label: widget.semanticLabel,

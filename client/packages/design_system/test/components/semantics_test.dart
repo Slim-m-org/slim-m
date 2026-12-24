@@ -132,4 +132,22 @@ void main() {
       );
     }
   });
+
+  testWidgets('a switch is not read out with the text around it',
+      (tester) async {
+    await tester.pumpWidget(
+      _host(
+        Column(
+          children: [
+            const Text('A heading'),
+            AppToggle(value: true, onChanged: (_) {}, semanticLabel: 'Names'),
+            const Text('A sentence'),
+          ],
+        ),
+      ),
+    );
+    final node = tester.getSemantics(find.bySemanticsLabel(RegExp('Names')));
+    expect(node.label, 'Names');
+    expect(node, isSemantics(isToggled: true, hasTapAction: true));
+  });
 }
