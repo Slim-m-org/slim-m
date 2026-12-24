@@ -19,7 +19,7 @@ use super::capabilities::CapabilitySurface;
 use super::compiled::{cached_module, compiled_module, shared_engine};
 use super::gate::{self, RunLane};
 use super::limits::{MAX_RESPONSE_BYTES, RunLimits, store_limits};
-use super::sliced::{FuelBudget, call_sliced};
+use super::sliced::{FuelBudget, Reserve, call_sliced};
 use crate::media::to_hex;
 
 /// Why a run did not produce the module's own response bytes. Every variant
@@ -229,6 +229,8 @@ struct HostState {
     limits: StoreLimits,
     surface: CapabilitySurface,
     deadline: Instant,
+    /// What is left of the run's fuel beyond the slice in hand.
+    reserve: Reserve,
     /// Whether the module's `alloc` is making room for an answer right now, see [`host_call`].
     answering: bool,
 }
@@ -252,6 +254,7 @@ fn run_sync(
         }
     }
 
+    let mut budget = FuelBudget::new(limits.fuel);
     let mut store = WasmiStore::new(
         engine,
         HostState {
@@ -259,10 +262,10 @@ fn run_sync(
             surface,
             deadline,
             answering: false,
+            reserve: budget.reserve(),
         },
     );
     store.limiter(|state| &mut state.limits);
-    let mut budget = FuelBudget::new(limits.fuel);
     let result = budget
         .next_slice(&mut store)
         .map_err(|e| RunError::Instantiate(format!("failed to configure fuel: {e}")))
@@ -410,9 +413,11 @@ fn host_call(mut caller: Caller<'_, HostState>, req_ptr: i32, req_len: i32) -> i
         return 0;
     };
     caller.data_mut().answering = true;
-    let allocated = alloc.call(&mut caller, out_len);
+    // The request has been acted on by now, so the answer must not be lost to a nearly spent slice.
+    let reserve = caller.data().reserve.clone();
+    let allocated = reserve.lend(&mut caller, |caller| alloc.call(caller, out_len));
     caller.data_mut().answering = false;
-    let Ok(out_ptr) = allocated else {
+    let Ok(Ok(out_ptr)) = allocated else {
         return 0;
     };
     if memory
