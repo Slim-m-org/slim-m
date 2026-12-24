@@ -5,6 +5,8 @@
 /// width, rows, menus and hints follow the pointer used last.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -12,8 +14,9 @@ enum AppPointerKind { touch, mouse }
 
 /// Watches every pointer event and hands its kind to [AppTouchTargets.of].
 ///
-/// A press is published only once every pointer is up, so nothing grows or
-/// shrinks under a gesture in progress.
+/// A press is published only once every pointer is up and every menu and sheet
+/// is closed, so nothing grows, shrinks or remounts under a gesture or behind
+/// a menu that hangs on a row.
 class AppPointerInput extends StatefulWidget {
   const AppPointerInput({
     super.key,
@@ -47,6 +50,10 @@ class AppPointerInput extends StatefulWidget {
   static AppPointerKind? latestOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_PointerScope>()?.input._latest;
 
+  /// Keeps the settled kind until the returned callback runs; null with no [AppPointerInput] above.
+  static VoidCallback? hold(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PointerScope>()?.input._hold();
+
   @override
   State<AppPointerInput> createState() => _AppPointerInputState();
 }
@@ -55,6 +62,7 @@ class _AppPointerInputState extends State<AppPointerInput> {
   late AppPointerKind _settled = widget.initial;
   late AppPointerKind _latest = widget.initial;
   final Set<int> _down = {};
+  int _holds = 0;
 
   @override
   void initState() {
@@ -91,9 +99,24 @@ class _AppPointerInputState extends State<AppPointerInput> {
         return;
     }
     _latest = _kindOf(event.kind) ?? _latest;
-    if (_down.isEmpty && _latest != _settled) {
+    _settle();
+  }
+
+  void _settle() {
+    if (_down.isEmpty && _holds == 0 && _latest != _settled) {
       setState(() => _settled = _latest);
     }
+  }
+
+  VoidCallback _hold() {
+    _holds++;
+    return () {
+      _holds--;
+      // A menu lets go while the tree is being torn down, where no rebuild may be asked for.
+      scheduleMicrotask(() {
+        if (mounted) _settle();
+      });
+    };
   }
 
   @override

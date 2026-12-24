@@ -49,7 +49,7 @@ class AppTouchTargets extends InheritedWidget {
 
 /// Holds [child] at the density of the pointer that opened it, for a menu or a
 /// sheet: a long press is still down when it appears, and it must not resize
-/// on release.
+/// on release. The page behind keeps its own density while [child] is up.
 class AppDensityAtOpen extends StatefulWidget {
   const AppDensityAtOpen({super.key, required this.child});
 
@@ -61,15 +61,23 @@ class AppDensityAtOpen extends StatefulWidget {
 
 class _AppDensityAtOpenState extends State<AppDensityAtOpen> {
   bool? _touch;
+  VoidCallback? _release;
 
   @override
   void initState() {
     super.initState();
+    _release = AppPointerInput.hold(context);
     if (context.getInheritedWidgetOfExactType<AppTouchTargets>() != null) {
       return;
     }
     final pointer = AppPointerInput.latestOf(context);
     if (pointer != null) _touch = pointer == AppPointerKind.touch;
+  }
+
+  @override
+  void dispose() {
+    _release?.call();
+    super.dispose();
   }
 
   @override

@@ -17,7 +17,7 @@ Platform checks are only ever for capability (push, tray, file pickers), never f
 1. Width decides, and it is re-checked live on resize (panes slide, they do not pop).
 2. Pointer rows are 30-38dp; touch rows are >= 44dp.
    Which of the two is drawn follows how somebody points, never the window's width: a turned phone or a tablet stays at touch size, and a narrow window used with a mouse stays at pointer size.
-   `AppPointerInput` (design system) takes the pointer used last on a device with both, and changes only once every pointer is up; a menu or sheet keeps the size it opened at.
+   `AppPointerInput` (design system) takes the pointer used last on a device with both, and changes only once every pointer is up; a menu or sheet keeps the size it opened at, and the page behind waits until it closes.
    Keyboard hints follow the same signal.
    A control whose drawn size is the design (an avatar) pads its hit area with `AppTouchHitArea` instead of growing.
    An ancestor only passes a press down while it contains it, so the padding needs a parent with room, and a control that cannot get that room (the 22dp author name) is pressable on its drawn text only.

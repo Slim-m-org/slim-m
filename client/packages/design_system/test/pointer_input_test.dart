@@ -98,4 +98,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(_rowHeight(tester), AppSizes.rowTouchMenu);
   });
+
+  testWidgets('moving a pointer rebuilds nothing, changing it rebuilds once',
+      (tester) async {
+    var builds = 0;
+    await _pump(
+      tester,
+      initial: AppPointerKind.touch,
+      child: Builder(builder: (context) {
+        AppTouchTargets.of(context);
+        builds++;
+        return const SizedBox();
+      }),
+    );
+    expect(builds, 1);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    for (var i = 0; i < 100; i++) {
+      await mouse.moveTo(Offset(i.toDouble(), i.toDouble()));
+      await tester.pump();
+    }
+    expect(builds, 2);
+  });
 }
