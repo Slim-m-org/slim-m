@@ -327,6 +327,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'When many new people message you at once, you hear about the first '
         'few and then get one notification for the rest.',
       ),
+      WhatsNewPoint(
+        'On a phone, the member list now fills its whole side of the screen in '
+        'one color.',
+      ),
     ],
   ),
 ];
