@@ -68,7 +68,8 @@ EXPOSE 8080
 VOLUME ["/data"]
 USER nonroot
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+# Long, because the first start after an update copies the database before it answers; a first answer ends it early.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=15m --retries=3 \
     CMD ["/usr/local/bin/slimm-server", "--healthcheck"]
 
 ENTRYPOINT ["/usr/local/bin/slimm-server"]

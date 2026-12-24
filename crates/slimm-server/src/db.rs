@@ -14,6 +14,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 
 use crate::config::Config;
 
+pub mod pre_update;
 mod scratch;
 
 /// How long a request waits for a free connection before it fails, rather than
@@ -65,7 +66,9 @@ pub async fn connect(config: &Config) -> anyhow::Result<SqlitePool> {
         .map_err(|error| scratch::told_when_full(error.into(), &config.database_path))
         .context("opening the SQLite database")?;
 
-    sqlx::migrate!("./migrations")
+    let migrations = sqlx::migrate!("./migrations");
+    pre_update::before_migrations(&pool, config, &migrations).await?;
+    migrations
         .run(&pool)
         .await
         .map_err(|error| scratch::told_when_full(error.into(), &config.database_path))

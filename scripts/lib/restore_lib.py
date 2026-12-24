@@ -8,6 +8,9 @@ the banners, icons and kept originals of backup_side_files.py, and the module
 data files. Files the mirror holds for rows since deleted are left behind.
 restore_plan.py decides which files are copied, already there, or missing.
 
+`--before-migration N` also finds the copy the server itself made before an
+update, in the data directory, and needs no backup for that one.
+
 The server must be stopped. A data directory that already holds a database is
 refused unless --force, which moves the old database aside instead of
 deleting it. docs/OPERATING.md, Backups and restore, has the commands.
@@ -23,6 +26,7 @@ import backup_age
 import restore_drill_lib
 import restore_key
 import restore_plan
+import restore_pre_update
 import restore_sessions
 import snapshot_info
 
@@ -50,7 +54,8 @@ def _owner(raw):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--backup-root", required=True, help="the root scripts/backup.py wrote into")
+    parser.add_argument("--backup-root", default=None,
+                        help="the root scripts/backup.py wrote into; not needed for a copy the server made before an update")
     parser.add_argument("--data-dir", required=True,
                         help="the server's data directory, /data in the compose deployment")
     parser.add_argument("--db-snapshot", default=None,
@@ -301,7 +306,29 @@ def _report_sessions(revoked, dead_bots):
               "environment: " + ", ".join(dead_bots))
 
 
+def _without_backup(args):
+    """What `run` answers from the data directory alone, or None when a backup is needed."""
+    if args.list:
+        for copy in restore_pre_update.copies(args.data_dir):
+            version = snapshot_info.describe(snapshot_info.schema_version(copy))
+            print(f"{copy}  {version}, made before an update")
+    else:
+        copy = restore_pre_update.chosen(args)
+        if copy:
+            return _restore_copy(args, copy)
+    if args.backup_root:
+        return None
+    if args.list:
+        return 0
+    print("the server made no copy that fits, and no --backup-root was given, so nothing was "
+          "restored", file=sys.stderr)
+    return 1
+
+
 def run(args):
+    answered = _without_backup(args)
+    if answered is not None:
+        return answered
     backup_root = Path(args.backup_root)
     refusal = None if args.list else _key_file_refusal(args)
     if refusal:
@@ -326,6 +353,38 @@ def _snapshots_to_open(args):
     if args.before_migration:
         return "all"
     return "newest"
+
+
+def _restore_copy(args, copy):
+    """Puts back the database the server copied before an update; the files beside it never left."""
+    data_dir = Path(args.data_dir)
+    database = data_dir / "slimm.db"
+    refusal = _refusal(args, copy, database)
+    integrity = None if refusal else restore_drill_lib.check_integrity(copy)
+    if refusal or integrity != "ok":
+        print(refusal or f"the copy failed its integrity check ({integrity}), so nothing was restored",
+              file=sys.stderr)
+        return 1
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    partial = data_dir / ".slimm.db.restoring"
+    _copy_whole(copy, partial)
+    # The copy is for its owner alone; the database keeps the mode the backup service reads it with.
+    partial.chmod(database.stat().st_mode & 0o777 if database.exists() else 0o644)
+    moved = _move_aside(database, stamp)
+    if moved:
+        print(f"the database that was here is kept as {', '.join(moved)}")
+    os.replace(partial, database)
+    revoke = args.force if args.revoke_sessions is None else args.revoke_sessions
+    dead_bots = restore_sessions.revoke_all(database) if revoke else []
+    owned = _give_to(args.owner, data_dir)
+    version = snapshot_info.describe(snapshot_info.schema_version(database))
+    print(f"restored {copy.name}, made before an update, to {database} ({version}); "
+          "messages and files were left as they are on disk")
+    _report_owner(args.owner, owned, data_dir)
+    _report_sessions(revoke, dead_bots)
+    print("the database is as it was before that update: anything written since is gone, and any "
+          "account deletions and password changes made since have to be done again")
+    return 0
 
 
 def _run(args, backup_root):

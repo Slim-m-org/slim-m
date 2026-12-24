@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The copy of the database made before an update runs new database steps (decision 0158), so that
+//! there is a way back to the version before.
+//!
+//! It lies in `pre-update/` beside the database, holds everything the database held, and is
+//! deleted after [`Config::pre_update_keep_days`]. It is made and checked on one connection of the
+//! caller's pool, so a database that needs a key to be read needs it for the copy too.
+
+mod folder;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, ensure};
+use sqlx::migrate::Migrator;
+use sqlx::pool::PoolConnection;
+use sqlx::{Sqlite, SqlitePool};
+
+use crate::config::{Config, PreUpdateCopy};
+
+pub use folder::{FOLDER, expire, spawn_expiry};
+
+/// Left free beside the copy and the update itself.
+const SPARE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Holds why the last update ran without a copy, for the admin alert.
+const SKIPPED: &str = "skipped";
+
+/// How long the alert about an update without a copy stays open.
+const SKIPPED_FOR: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+
+/// The database steps that are about to run on a database that has some already.
+struct Update {
+    /// The newest step the database has.
+    from: i64,
+    /// The lowest step it is missing, which is the one the version before will name.
+    first: i64,
+    /// How many steps this version has, which tells its update from any other.
+    steps: usize,
+}
+
+/// Copies the database when `migrations` has steps for it and it is not new.
+pub(super) async fn before_migrations(
+    pool: &SqlitePool,
+    config: &Config,
+    migrations: &Migrator,
+) -> anyhow::Result<()> {
+    let free = |path: &Path| crate::capacity::host::disk_bytes(path).map(|(free, _)| free);
+    run(pool, config, migrations, free).await
+}
+
+async fn run(
+    pool: &SqlitePool,
+    config: &Config,
+    migrations: &Migrator,
+    free: impl Fn(&Path) -> Option<u64>,
+) -> anyhow::Result<()> {
+    let database = Path::new(&config.database_path);
+    let folder = folder::beside(database);
+    folder::expire(&folder, config.pre_update_keep_days.get());
+    let Some(update) = pending(pool, migrations).await? else {
+        return Ok(());
+    };
+    if config.pre_update_copy == PreUpdateCopy::Off {
+        tracing::info!("no copy of the database before this update: SLIMM_PRE_UPDATE_COPY is off");
+        return Ok(());
+    }
+    let Err(error) = take(pool, database, &folder, &update, free).await else {
+        let _ = std::fs::remove_file(folder.join(SKIPPED));
+        return Ok(());
+    };
+    if config.pre_update_copy == PreUpdateCopy::Required {
+        return Err(error.context(
+            "no copy of the database could be made and SLIMM_PRE_UPDATE_COPY is required, so the \
+             update did not run. The database is unchanged: free some space, or start the version \
+             that ran before",
+        ));
+    }
+    let reason = format!("{error:#}");
+    tracing::warn!(
+        error = reason,
+        "UPDATING WITHOUT A COPY of the database: there is no automatic way back to the version \
+         before. Take a backup by hand (docs/OPERATING.md, Updating)"
+    );
+    let told = format!(
+        "The last update ran without a copy of the database ({reason}), so there is no automatic \
+         way back to the version before. Take a backup now (docs/OPERATING.md, Updating)."
+    );
+    if let Err(error) =
+        folder::create(&folder).and_then(|()| std::fs::write(folder.join(SKIPPED), told))
+    {
+        tracing::warn!(%error, "could not keep the note about the missing copy for the admins");
+    }
+    Ok(())
+}
+
+/// The alert's sentence while a recent update had to do without a copy.
+pub fn skipped_problem(database_folder: &Path) -> Option<String> {
+    let note = database_folder.join(FOLDER).join(SKIPPED);
+    let age = std::fs::metadata(&note).ok()?.modified().ok()?.elapsed();
+    if age.is_ok_and(|age| age > SKIPPED_FOR) {
+        return None;
+    }
+    std::fs::read_to_string(note).ok()
+}
+
+/// `None` for a new database, one that is current, and one this version will refuse to touch.
+async fn pending(pool: &SqlitePool, migrations: &Migrator) -> anyhow::Result<Option<Update>> {
+    let recorded: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = '_sqlx_migrations')",
+    )
+    .fetch_one(pool)
+    .await
+    .context("looking for applied migrations")?;
+    if !recorded {
+        return Ok(None);
+    }
+    let applied: Vec<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT version, checksum FROM _sqlx_migrations WHERE success")
+            .fetch_all(pool)
+            .await
+            .context("reading which migrations are applied")?;
+    let Some(from) = applied.iter().map(|(version, _)| *version).max() else {
+        return Ok(None);
+    };
+    let known = |version: i64, checksum: &[u8]| {
+        migrations
+            .iter()
+            .any(|step| step.version == version && *step.checksum == *checksum)
+    };
+    if !applied.iter().all(|(version, sum)| known(*version, sum)) {
+        return Ok(None);
+    }
+    let missing = |version: &i64| applied.iter().all(|(done, _)| done != version);
+    let first = migrations
+        .iter()
+        .map(|step| step.version)
+        .filter(missing)
+        .min();
+    Ok(first.map(|first| Update {
+        from,
+        first,
+        steps: migrations.iter().count(),
+    }))
+}
+
+async fn take(
+    pool: &SqlitePool,
+    database: &Path,
+    folder: &Path,
+    update: &Update,
+    free: impl Fn(&Path) -> Option<u64>,
+) -> anyhow::Result<()> {
+    folder::create(folder).with_context(|| format!("creating {}", folder.display()))?;
+    let _turn = folder::take_turn(folder).await?;
+    folder::remove_unfinished(folder);
+    let earlier = folder::copies(folder);
+    let same_update = |copy: &&folder::Copy| copy.steps == update.steps;
+    if let Some(kept) = earlier
+        .iter()
+        .filter(same_update)
+        .find(|copy| copy.from < update.from)
+    {
+        tracing::info!(
+            path = %kept.path.display(),
+            "this update was begun before; the copy from before it is kept, no second one is made"
+        );
+        return Ok(());
+    }
+
+    let bytes = size_of(database) + size_of(&with_suffix(database, "-wal"));
+    // Once for the copy, once for what the update itself writes.
+    let needed = bytes.saturating_mul(2).saturating_add(SPARE_BYTES);
+    if let Some(free) = free(folder) {
+        ensure!(
+            free >= needed,
+            "not enough room: {} MiB are free beside the database, and the copy and the update \
+             need {}",
+            free / (1024 * 1024),
+            needed.div_ceil(1024 * 1024)
+        );
+    }
+
+    let copy = folder.join(folder::name(update.from, update.steps));
+    let unfinished = with_suffix(&copy, folder::UNFINISHED);
+    tracing::info!(
+        mib = bytes / (1024 * 1024),
+        "copying the database before the update; the server answers when the copy and the update \
+         are done"
+    );
+    let started = Instant::now();
+    let written = write(pool, &unfinished, update.from).await.and_then(|()| {
+        std::fs::rename(&unfinished, &copy)
+            .and_then(|()| std::fs::File::open(folder)?.sync_all())
+            .with_context(|| format!("naming the copy {}", copy.display()))
+    });
+    if let Err(error) = written {
+        folder::remove_unfinished(folder);
+        return Err(error);
+    }
+    for replaced in earlier.iter().filter(same_update) {
+        if replaced.from == update.from && replaced.path != copy {
+            folder::remove(&replaced.path);
+        }
+    }
+    folder::keep_newest(folder);
+    tracing::info!(
+        path = %copy.display(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "copied the database before this update. To go back to the version before, stop the \
+         server and run: docker compose run --rm restore --force --before-migration {} \
+         (docs/OPERATING.md, Updating)",
+        update.first
+    );
+    Ok(())
+}
+
+/// Writes the copy into `unfinished`, puts it on the disk and reads it back.
+async fn write(pool: &SqlitePool, unfinished: &Path, from: i64) -> anyhow::Result<()> {
+    folder::create_private(unfinished)
+        .with_context(|| format!("creating {}", unfinished.display()))?;
+    let name = unfinished.to_str().context("its path is not UTF-8")?;
+    let mut conn = pool.acquire().await.context("opening the database")?;
+    sqlx::query("VACUUM INTO ?")
+        .bind(name)
+        .execute(&mut *conn)
+        .await
+        .context("copying the database")?;
+    std::fs::File::open(unfinished)
+        .and_then(|file| file.sync_all())
+        .context("writing the copy to the disk")?;
+    check(&mut conn, name, from).await.inspect_err(|_| {
+        // The copy may still be attached to it.
+        conn.close_on_drop();
+    })
+}
+
+/// Attached to the connection that wrote it, which reads it with the same key when there is one.
+async fn check(conn: &mut PoolConnection<Sqlite>, copy: &str, from: i64) -> anyhow::Result<()> {
+    sqlx::query("ATTACH DATABASE ? AS pre_update_copy")
+        .bind(copy)
+        .execute(&mut **conn)
+        .await
+        .context("opening the copy")?;
+    // The default cache of 2 MiB makes the check of a large copy several times slower.
+    sqlx::query("PRAGMA pre_update_copy.cache_size = -65536")
+        .execute(&mut **conn)
+        .await
+        .context("sizing the cache for the check")?;
+    let found: Vec<String> = sqlx::query_scalar("PRAGMA pre_update_copy.quick_check(10)")
+        .fetch_all(&mut **conn)
+        .await
+        .context("checking the copy")?;
+    ensure!(found == ["ok"], "the copy is damaged: {}", found.join("; "));
+    let step: Option<i64> = sqlx::query_scalar(
+        "SELECT max(version) FROM pre_update_copy._sqlx_migrations WHERE success",
+    )
+    .fetch_one(&mut **conn)
+    .await
+    .context("reading the step of the copy")?;
+    ensure!(
+        step == Some(from),
+        "the copy is at step {step:?} and the database was at {from}"
+    );
+    sqlx::query("DETACH DATABASE pre_update_copy")
+        .execute(&mut **conn)
+        .await
+        .context("closing the copy")?;
+    Ok(())
+}
+
+fn size_of(path: &Path) -> u64 {
+    std::fs::metadata(path).map_or(0, |meta| meta.len())
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+#[cfg(test)]
+mod tests;

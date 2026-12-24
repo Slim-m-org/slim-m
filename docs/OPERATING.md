@@ -69,6 +69,8 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_MEMORY_LIMIT_BYTES` | the cgroup limit | Overrides the memory ceiling the server refuses new WebSocket connections near. With no limit found, connections are always admitted. | yes |
 | `SLIMM_BACKUP_STATUS_DIR` | unset | Where the backup container writes `status.json`, read-only here. Unset, Storage shows backups as not set up. | yes, `/backup-status` |
 | `SLIMM_ALERT_MIN_DISK_FREE_MB` | `1024` | Free MiB on the data disk under which admins are alerted. `0` turns the alert off. | yes |
+| `SLIMM_PRE_UPDATE_COPY` | `on` | Copy the database before an update changes it ([Updating](#updating)). `required` stops the start when no copy can be made, instead of updating without one. `off` makes none, for a machine whose operator already copies the database before every update. Any other word stops startup. | yes |
+| `SLIMM_PRE_UPDATE_KEEP_DAYS` | `14` | Days before such a copy is deleted. At least 1. | yes |
 | `SLIMM_CRASH_DUMPS` | unset, no dumps | Set to `on` to let a crash leave a dump and a debugger of the server's own user attach. See [Crash dumps](#crash-dumps). | yes |
 | `SLIMM_BUILD_ID` | unset | Identifier `/version` reports, 1 to 12 letters or digits. Read when the server is compiled, so it does nothing on a running one. | not applicable |
 
@@ -110,7 +112,7 @@ A dump written while it is on holds everything above, so delete it once you are 
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
@@ -509,6 +511,36 @@ A deployment that relied on the old `latest` default must now set it once; `late
 Caddy, LiveKit and Litestream are pinned in `docker-compose.yml` and you bump those there.
 Rolling the image back is not enough on its own, because migrations are forward-only; you restore a database from before the upgrade and put `SLIMM_VERSION` back to match.
 [deploy/README.md](../deploy/README.md#upgrading) has the steps.
+
+### The copy made before an update
+
+When a new version has database steps to run on a database that already exists, the server first copies the database into `pre-update/` beside it (`/data/pre-update/` in the compose deployment).
+The copy is checked before it counts, the newest two stay, and each is deleted after `SLIMM_PRE_UPDATE_KEEP_DAYS` days.
+The log says where it lies.
+To go back to the version before:
+
+```bash
+docker compose down
+docker compose run --rm restore --force --before-migration N
+# set SLIMM_VERSION in .env back, check out that release's tag, then
+docker compose up -d
+```
+
+`N` is the number in the older server's `migration N was previously applied but is missing`, and the line the server logged when it made the copy names it too.
+This needs no backup and leaves messages' files where they are; only the database is replaced, the one in place is kept beside it, and everyone signs in again.
+Whatever was written after the update is gone, as are account deletions and password changes made since.
+
+It is not a backup: it lies on the same disk and holds no media files.
+
+- **Room.** The copy is made only when the disk beside the database has room for twice the database (the copy, and what the update itself writes) plus 256 MiB.
+  Without it the log warns, admins get an alert, and the update goes on with no way back; `SLIMM_PRE_UPDATE_COPY=required` stops the start instead, with the database untouched.
+- **Time.** The server answers nothing until the copy and the update are done.
+  On a fast disk with the compose file's limits (2 CPUs, 512 MB) it added about half a minute at 1 GB and 7 minutes at 10 GB, measured on test data; without those limits 6 seconds and 5 minutes.
+  The image's health check gives a starting server 15 minutes before it counts as unhealthy, so `docker compose up -d` waits rather than gives up.
+  If something of your own restarts a container that does not answer (autoheal, a Kubernetes liveness probe), give it the same time: a restart in the middle throws the copy away and begins it again.
+- **Private data.** A copy holds everything the database held, including messages and accounts erased since, until it is deleted.
+  Lower `SLIMM_PRE_UPDATE_KEEP_DAYS` or delete the folder by hand when that matters.
+  A server older than the one that made a copy does not delete it, so delete it yourself if you stay on the older version.
 An update may need free space on the data disk of up to twice the size of the database; with less it stops, says so, and goes on at the next start once there is room.
 If you want to hold clients to a minimum version after an upgrade, set `SLIMM_MIN_CLIENT_VERSION`, and only when an old client genuinely cannot work against the new server.
 

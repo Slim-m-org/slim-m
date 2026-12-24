@@ -624,6 +624,8 @@ Until this is configured and reachable, nothing breaks. The roster (`GET .../voi
 `docker compose ps` is the first line of defense: server, Caddy and LiveKit all carry a real `HEALTHCHECK` now, so a crashlooping service shows `unhealthy` there rather than sitting behind a container that merely started.
 This closes a real incident: LiveKit crashlooped for half an hour on this project's own deployment while the server's `voice enabled` log line stayed exactly as healthy-looking as ever, because that line is only the server's opinion of its own configuration, never a check that the SFU it names is actually answering.
 
+The server's check gives a start 15 minutes, because an update can take that long, so a server still starting reads `health: starting` rather than `unhealthy`.
+
 `GET /metrics` is the deeper answer, for anything that scrapes.
 It is gated on an authenticated session holding `MANAGE_SERVER`, the same bit `/space/analytics` already gates on - there is no separate service-account or API-key concept in this server, so point Prometheus (or a plain `curl -H "Authorization: Bearer <token>"`) at it with an admin account's own access token.
 It answers Prometheus text exposition format with:
@@ -1042,7 +1044,8 @@ Add `COMPOSE_FILE=docker-compose.yml:docker-compose.voice.yml` to `.env` before 
 Migrations run automatically on every start (`sqlx::migrate!` in `crates/slimm-server/src/db.rs`) and they are forward-only by design, with no down path.
 So a newer server has already changed the database by the time you decide you want the older one, and the older one may not recognise what it finds.
 
-Restoring a snapshot is the rollback procedure, not a last resort:
+Restoring a snapshot is the rollback procedure, not a last resort.
+The server makes one itself before an update changes the database, kept in `/data/pre-update/` for 14 days ([docs/OPERATING.md](../docs/OPERATING.md#the-copy-made-before-an-update)); the steps below use it, or a newer backup if there is one:
 
 1. `docker compose down` - stop writing before you copy anything.
 2. Restore a snapshot taken *before* the upgrade, and name it, because the newest one may not be: `docker compose run --rm restore --force --before-migration N`, where `N` is the number in the older server's `migration N was previously applied but is missing`. See [Restoring a backup](#restoring-a-backup). Do this before step 3, since the restore command comes from the newer checkout. If the older server then names another number, run it again with that one added: `--before-migration N --before-migration M`.
