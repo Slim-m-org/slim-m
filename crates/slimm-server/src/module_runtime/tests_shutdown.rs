@@ -18,7 +18,12 @@ struct PosterOutlivingTheRuntime {
 }
 
 impl MessagePoster for PosterOutlivingTheRuntime {
-    fn post(&self, _channel: Option<&str>, _content: &str) -> Result<String, PostRefused> {
+    fn post(
+        &self,
+        _channel: Option<&str>,
+        _content: &str,
+        _remaining: std::time::Duration,
+    ) -> Result<String, PostRefused> {
         self.entered.send(()).unwrap();
         self.runtime_gone.lock().unwrap().recv().unwrap();
         self.handle

@@ -6,11 +6,13 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
+use crate::http::AppState;
 use crate::http::module_compat::incompatibility;
 use crate::http::module_host::effective_capabilities;
 use crate::store::{HookDecl, HookKind, InstalledModule, Store};
 
 use super::super::dock::{INTERCEPTOR_CAPABILITY, PERMISSION_CAPABILITY};
+use super::ledger::{Ledger, STALL_LIMIT};
 
 /// One live hook: the module it belongs to and how the admin set it.
 pub(crate) struct Entry {
@@ -45,6 +47,8 @@ pub struct Registry {
     idle: AtomicBool,
     current: RwLock<Arc<Snapshot>>,
     rebuilding: tokio::sync::Mutex<()>,
+    /// How finished runs went, until it is written down.
+    pub(super) ledger: Ledger,
 }
 
 impl Default for Registry {
@@ -54,6 +58,7 @@ impl Default for Registry {
             idle: AtomicBool::new(true),
             current: RwLock::default(),
             rebuilding: tokio::sync::Mutex::new(()),
+            ledger: Ledger::default(),
         }
     }
 }
@@ -62,6 +67,17 @@ impl Registry {
     /// Whether no module hooks into anything right now.
     pub async fn is_idle(&self, store: &Store) -> bool {
         self.active(store).await.is_none()
+    }
+
+    /// Writes down how the hook runs so far went. The server does this after each message by itself;
+    /// a caller that needs the record to be there waits for this.
+    pub async fn settle(&self, state: &AppState) {
+        self.ledger.settle(state).await;
+    }
+
+    /// Whether `module_id`'s hooks keep being stopped by the clock.
+    pub(crate) fn is_stalled(&self, module_id: &str) -> bool {
+        self.ledger.stalls(module_id) >= STALL_LIMIT
     }
 
     /// The live hooks, or `None` when there are none.

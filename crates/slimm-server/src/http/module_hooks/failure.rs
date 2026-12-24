@@ -3,6 +3,7 @@
 //! run on text its module may not otherwise see, so what it says is never stored.
 
 use crate::http::module_commands::CommandOutcome;
+use crate::module_runtime::RunError;
 use crate::store::HookDecl;
 
 /// A fixed description of why a hook run failed, by kind, never the module's own words.
@@ -18,7 +19,9 @@ pub(crate) fn failure_category(outcome: &CommandOutcome) -> &'static str {
     } else if reason.starts_with("module exceeded its limits") {
         "the hook ran out of fuel or memory"
     } else if reason.starts_with("module timed out") {
-        "the hook ran out of time"
+        "the machine was too busy to finish the hook inside its wall clock limit"
+    } else if reason == RunError::Busy.to_string() {
+        "the machine was too busy to start the hook"
     } else {
         "the hook could not run"
     }
@@ -44,8 +47,10 @@ mod tests {
         assert!(!failure_category(&said).contains("secret"));
         let trap = CommandOutcome::host_failure("module trapped: secret".into());
         assert_eq!(failure_category(&trap), "the hook trapped");
-        let late = CommandOutcome::host_failure("module timed out".into());
-        assert_eq!(failure_category(&late), "the hook ran out of time");
+        let of = |err: RunError| failure_category(&CommandOutcome::host_failure(err.to_string()));
+        assert!(of(RunError::Timeout).contains("wall clock limit"));
+        assert!(of(RunError::Busy).contains("too busy to start"));
+        assert!(of(RunError::ResourceLimited("fuel".into())).contains("out of fuel"));
     }
 
     #[test]
