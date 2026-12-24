@@ -91,7 +91,8 @@ extension SlimmApiEmoji on SlimmApi {
   /// [images] or an existing emoji throws for the whole request and creates
   /// none of it, the same [BadRequestException] or [ConflictException]
   /// [uploadCustomEmoji] would throw for that one image alone. The returned
-  /// list is in the same order as [images].
+  /// list is in the same order as [images], and stops short where the Space's
+  /// emoji limit left the rest out.
   Future<List<CustomEmoji>> bulkUploadCustomEmoji(
     List<EmojiBulkImage> images,
   ) async {

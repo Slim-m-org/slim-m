@@ -228,11 +228,14 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
     for (final chunk in chunkPlannedEmojiUploads(uploads)) {
       String? reason;
       var refused = const <api.ItemRefusal>[];
+      // Short of the chunk when the Space's emoji limit left the rest out.
+      var added = chunk.length;
       try {
-        await client.bulkUploadCustomEmoji([
+        final created = await client.bulkUploadCustomEmoji([
           for (final u in chunk)
             api.EmojiBulkImage(name: u.name, bytes: u.bytes),
         ]);
+        added = created.length;
       } on api.ApiException catch (e, stack) {
         api.reportFailure(
           api.LogTag.media,
@@ -255,7 +258,9 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
         for (var i = 0; i < chunk.length; i++)
           EmojiAddResult(
             upload: chunk[i],
-            reason: reason,
+            reason:
+                reason ??
+                (i < added ? null : 'The Space is at its custom emoji limit.'),
             refusal: byIndex[i],
             named: allNamed,
           ),

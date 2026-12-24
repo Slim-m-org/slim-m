@@ -1701,6 +1701,7 @@
 "test/features/screen_overlay/windows_display_change_test.dart": 1.4,
 "test/features/screen_overlay/windows_overlay_test.dart": 1.1,
 "test/features/screen_overlay/windows_window_share_test.dart": 1.1,
+"test/features/settings/emoji_limit_test.dart": 3.0,
 "test/features/settings/accessibility_preference_wiring_test.dart": 2.4,
 "test/features/settings/account_deletion_proof_test.dart": 2.7,
 "test/features/settings/account_recovery_pane_test.dart": 2.2,

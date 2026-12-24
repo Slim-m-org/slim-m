@@ -79,6 +79,19 @@ pub(super) async fn space_settings_calls(c: &mut Contract, root: &str) {
     )
     .await;
 
+    c.bare("getSpaceEmojiLimit", "GET", "/space/emoji-limit", root)
+        .await;
+    for limit in [5000, 0] {
+        c.json(
+            "updateSpaceEmojiLimit",
+            "PATCH",
+            "/space/emoji-limit",
+            root,
+            json!({"limit": limit}),
+        )
+        .await;
+    }
+
     c.bare("getSpaceAfk", "GET", "/space/afk", root).await;
     c.json(
         "updateSpaceAfk",

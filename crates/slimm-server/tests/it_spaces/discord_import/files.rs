@@ -117,3 +117,14 @@ async fn a_full_server_takes_none_of_the_emoji() {
     assert!(status.problem.unwrap().contains("no room left"));
     assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_emoji_limit_leaves_some_out_and_the_copy_goes_on() {
+    let side = Side::new("import-emoji-limit", Spec::default()).await;
+    side.state.store.set_custom_emoji_limit(1).await.unwrap();
+    let report = side.copy(Options::default()).await;
+    assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 1);
+    let left = about(&report, "emoji_left_out");
+    assert!(!left.is_empty(), "{report:?}");
+    assert_eq!(side.status().await.state, "done");
+}

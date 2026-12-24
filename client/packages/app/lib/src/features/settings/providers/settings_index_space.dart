@@ -200,6 +200,12 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry('emoji', 'Custom emoji', conditional: true),
   SettingsEntry(
+    'emoji',
+    'Custom emoji limit',
+    keywords: ['emoji limit', 'cap', 'maximum'],
+    conditional: true,
+  ),
+  SettingsEntry(
     'soundboard',
     'Soundboard',
     description: 'Short clips members play into a call.',

@@ -69,8 +69,10 @@ pub enum AddError {
     /// The name is a standard unicode emoji's shortcode, which a custom emoji
     /// would shadow.
     BuiltinName,
-    /// The bot's own emoji are at their limit. The Space's have none.
+    /// The bot's own emoji are at their limit.
     Full,
+    /// The Space is at its custom emoji limit.
+    SpaceFull,
     /// The database or the blob directory refused the write. Not a property
     /// of the input: the same call would fail for any emoji.
     Storage(anyhow::Error),
@@ -276,6 +278,7 @@ pub(crate) fn refused(err: CreateEmojiError) -> AddError {
     match err {
         CreateEmojiError::NameTaken => AddError::NameTaken,
         CreateEmojiError::Full => AddError::Full,
+        CreateEmojiError::SpaceFull => AddError::SpaceFull,
     }
 }
 

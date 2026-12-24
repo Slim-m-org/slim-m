@@ -177,11 +177,9 @@ async fn upload(
 /// per-image charge made a large pack unimportable.
 ///
 /// Validated and written as a whole: an unusable image or a name collision
-/// anywhere in the batch refuses the entire request, so a caller can reason
-/// about it as one act rather than a sequence that might stop partway. A
-/// batch too large for one call, or too large to accept in this deployment's
-/// remaining storage, refuses the same way - never truncated to what would
-/// have fit.
+/// anywhere in the batch refuses the entire request, as does a batch too large
+/// for one call or for the remaining storage. The Space's emoji limit is the one
+/// exception: what fits is added in order and the answer lists only those.
 async fn bulk_upload(
     ManagerLimited(ctx): ManagerLimited<UPLOAD>,
     State(state): State<AppState>,
@@ -267,7 +265,7 @@ fn refusal_code(err: &AddError) -> &'static str {
         AddError::TooManyPixels => "too_many_pixels",
         AddError::NameTaken => "name_taken",
         AddError::BuiltinName => "builtin_name",
-        AddError::Full => "full",
+        AddError::Full | AddError::SpaceFull => "full",
         AddError::Storage(_) => "storage",
     }
 }
@@ -296,6 +294,10 @@ fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
             "that name is a standard emoji's shortcode, pick another",
         ),
         AddError::Full => (StatusCode::CONFLICT, "the bot is at its emoji limit"),
+        AddError::SpaceFull => (
+            StatusCode::CONFLICT,
+            "this Space is at its custom emoji limit",
+        ),
         AddError::Storage(err) => {
             tracing::error!(error = %err, "failed to store an emoji");
             return None;

@@ -25,6 +25,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_link.dart';
 import '../providers/message_actions.dart';
+import '../../../providers/providers.dart';
 import '../providers/message_api_actions.dart';
 import '../providers/message_editing.dart';
 import '../providers/message_extras.dart';
@@ -32,7 +33,6 @@ import '../providers/message_selection.dart';
 import '../../app_commands/providers/app_command_runs.dart';
 import '../../app_commands/widgets/app_command_menu.dart';
 import '../../channels/providers/pins_controller.dart';
-import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../channels/providers/threads.dart';
 import '../../../routing/breakpoints.dart';
@@ -130,7 +130,7 @@ Future<void> confirmAndClosePoll(BuildContext context, Message message) async {
   await _reporting(
     context,
     'close the poll',
-    () => container.read(apiProvider).endPoll(message.id),
+    () => container.read(messageApiActionsProvider).endPoll(message.id),
   );
 }
 

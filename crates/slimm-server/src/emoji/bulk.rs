@@ -119,6 +119,14 @@ pub async fn add_emoji_bulk(
     if !refusals.is_empty() {
         return Err(BulkAddError::Items(refusals));
     }
+    // Nothing is written for what will not fit; the transaction below asks again.
+    if let Some(room) = store
+        .custom_emoji_room()
+        .await
+        .map_err(BulkAddError::Storage)?
+    {
+        validated.truncate(usize::try_from(room).unwrap_or(usize::MAX));
+    }
     if validated.is_empty() {
         return Ok(Vec::new());
     }

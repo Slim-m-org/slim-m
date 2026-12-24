@@ -45,6 +45,8 @@ pub enum Outcome {
     NameTaken { name: String },
     /// Not imported, and why.
     Refused { reason: Refusal },
+    /// Not imported because the Space is at its custom emoji limit.
+    AtCapacity,
 }
 
 /// Why a file was refused. Each is a property of that one file, so the rest
@@ -123,11 +125,12 @@ impl fmt::Display for Report {
         }
         writeln!(
             f,
-            "{} imported, {} unchanged, {} skipped, {} refused",
+            "{} imported, {} unchanged, {} skipped, {} refused, {} over the limit",
             self.count(|o| matches!(o, Outcome::Imported { .. })),
             self.count(|o| matches!(o, Outcome::Unchanged { .. })),
             self.count(|o| matches!(o, Outcome::NameTaken { .. })),
             self.count(|o| matches!(o, Outcome::Refused { .. })),
+            self.count(|o| matches!(o, Outcome::AtCapacity)),
         )
     }
 }
@@ -143,6 +146,9 @@ impl fmt::Display for Outcome {
                 write!(f, "skipped, :{name}: already exists with a different image")
             }
             Outcome::Refused { reason } => write!(f, "refused, {reason}"),
+            Outcome::AtCapacity => {
+                write!(f, "not imported, the Space is at its custom emoji limit")
+            }
         }
     }
 }
@@ -189,6 +195,7 @@ impl fmt::Display for Refusal {
 /// where it stopped.
 pub async fn import_directory(store: &Store, media: &Media, dir: &Path) -> anyhow::Result<Report> {
     let mut files = Vec::new();
+
     for path in sorted_entries(dir)? {
         let file = path
             .file_name()
@@ -263,7 +270,8 @@ async fn import_one(store: &Store, media: &Media, path: &Path) -> anyhow::Result
 
     match super::add_emoji(store, media, &name, bytes, None).await {
         Ok(_) => Ok(Outcome::Imported { name }),
-        Err(AddError::Full) => Err(anyhow::anyhow!("only a bot's own emoji have a limit")),
+        Err(AddError::SpaceFull) => Ok(Outcome::AtCapacity),
+        Err(AddError::Full) => Err(anyhow::anyhow!("only a bot's own emoji have that limit")),
         Err(AddError::NameTaken) => Ok(Outcome::NameTaken { name }),
         Err(AddError::UnusableName) => Ok(refused(Refusal::UnusableName)),
         Err(AddError::BuiltinName) => Ok(refused(Refusal::BuiltinName)),

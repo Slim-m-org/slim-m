@@ -8,6 +8,7 @@
 //! its uniqueness are the only things this table adds.
 
 use super::bot_emoji::is_native_name;
+use super::emoji_limit::room_left;
 use super::reaction_moves::{is_being_left, order_rename};
 use super::{BotEmoji, Store, now_ms};
 use crate::ids::{EmojiId, UserId};
@@ -35,8 +36,10 @@ pub struct CustomEmoji {
 pub enum CreateEmojiError {
     /// Another emoji already answers to this name.
     NameTaken,
-    /// The bot's own emoji are at their limit. The Space's have none.
+    /// The bot's own emoji are at their limit.
     Full,
+    /// The Space is at the limit its admin set.
+    SpaceFull,
 }
 
 /// A row of the two reads below, before it is a [`CustomEmoji`].
@@ -136,8 +139,12 @@ impl Store {
         &self,
         name: &str,
     ) -> anyhow::Result<Option<CreateEmojiError>> {
-        let taken = is_taken(&mut *self.pool.acquire().await?, name).await?;
-        Ok(taken.then_some(CreateEmojiError::NameTaken))
+        let mut conn = self.pool.acquire().await?;
+        if is_taken(&mut conn, name).await? {
+            return Ok(Some(CreateEmojiError::NameTaken));
+        }
+        let full = room_left(&mut conn).await? == Some(0);
+        Ok(full.then_some(CreateEmojiError::SpaceFull))
     }
 
     /// Records an emoji against already-written bytes.
@@ -160,6 +167,9 @@ impl Store {
         let now = now_ms();
         if is_taken(&mut tx, name).await? {
             return Ok(Err(CreateEmojiError::NameTaken));
+        }
+        if room_left(&mut tx).await? == Some(0) {
+            return Ok(Err(CreateEmojiError::SpaceFull));
         }
 
         sqlx::query!(
@@ -187,8 +197,8 @@ impl Store {
         }))
     }
 
-    /// Creates every emoji in `rows` as one transaction: either the whole
-    /// batch lands or none of it does.
+    /// Creates `rows` as one transaction, in order, as many as the Space's limit has room for.
+    /// The ones past it are left out; anything else that fails rolls the whole batch back.
     ///
     /// Reuses [`Self::create_custom_emoji`]'s own name check against both the existing
     /// table and the rows already inserted earlier in this same transaction. A taken
@@ -207,6 +217,10 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let now = now_ms();
 
+        let mut rows = rows;
+        if let Some(room) = room_left(&mut tx).await? {
+            rows.truncate(usize::try_from(room).unwrap_or(usize::MAX));
+        }
         let mut animated = Vec::with_capacity(rows.len());
         for (index, (id, name, sha256)) in rows.iter().enumerate() {
             if is_taken(&mut tx, name).await? {

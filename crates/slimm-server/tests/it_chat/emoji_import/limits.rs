@@ -134,3 +134,35 @@ async fn an_import_is_not_stopped_by_how_many_emoji_there_are() {
     assert!(report.is_clean(), "{report}");
     assert_eq!(store.list_custom_emoji().await.expect("list").len(), 502);
 }
+
+/// The admin's limit stops the additions, not the run, and each file left out is named.
+#[tokio::test]
+async fn an_import_adds_what_fits_under_the_limit_and_goes_on() {
+    let (store, _guard) = new_store().await;
+    let (media, _blob_dir, _mediadir) = media_with_blobs();
+    let (dir, _packdir) = pack_dir();
+    write(&dir, "aa.png", &png(b"a"));
+    write(&dir, "bb.png", &png(b"b"));
+    write(&dir, "cc.png", &png(b"c"));
+    store
+        .set_custom_emoji_limit(1)
+        .await
+        .expect("set the limit");
+
+    let report = import_directory(&store, &media, &dir)
+        .await
+        .expect("import");
+
+    let kinds: Vec<_> = outcomes(&report).into_iter().map(|(_, o)| o).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            Outcome::Imported {
+                name: "aa".to_owned()
+            },
+            Outcome::AtCapacity,
+            Outcome::AtCapacity,
+        ]
+    );
+    assert!(report.to_string().contains("2 over the limit"), "{report}");
+}

@@ -62,6 +62,7 @@ pub(crate) mod discord_import;
 mod dms;
 mod dock_sources;
 mod emoji;
+mod emoji_limit;
 mod forward_cascade;
 mod group_dm_delete;
 mod group_dm_limits;

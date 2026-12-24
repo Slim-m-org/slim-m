@@ -202,8 +202,13 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
     Ok(())
 }
 
+const AT_LIMIT: &str = "the Space is at its custom emoji limit";
+
 /// `None` when it is here now, else why it is not.
 async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<String>, Stop> {
+    if job.state.store.custom_emoji_room().await? == Some(0) {
+        return Ok(Some(AT_LIMIT.to_owned()));
+    }
     let sha256 = Sha256::digest(&bytes).to_vec();
     // Two names that differ in case alone, or one the Space has already, get a number.
     for n in 1..100 {
@@ -245,6 +250,10 @@ async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<
                 job.note("emoji_renamed", &emoji.name, &image.name).await?;
             }
             return Ok(None);
+        }
+        // The last place may have gone while this one was being written.
+        if job.state.store.custom_emoji_room().await? == Some(0) {
+            return Ok(Some(AT_LIMIT.to_owned()));
         }
     }
     Ok(Some("every name for it is taken".to_owned()))

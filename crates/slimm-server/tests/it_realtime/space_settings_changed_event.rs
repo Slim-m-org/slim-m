@@ -171,3 +171,14 @@ async fn theme_churn_publishes_the_themes_event_and_defaulting_the_settings_even
     let events = w.published();
     assert_eq!((settings_changed(&events), themes_changed(&events)), (0, 1));
 }
+
+#[tokio::test]
+async fn changing_the_emoji_limit_publishes_once() {
+    let mut w = world().await;
+    for expected in [1, 0] {
+        let body = Some(json!({"limit": 5}));
+        let (status, _) = call_as(&w.router, "PATCH", "/space/emoji-limit", &w.admin, body).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(settings_changed(&w.published()), expected);
+    }
+}

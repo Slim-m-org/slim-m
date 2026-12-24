@@ -128,4 +128,26 @@ void main() {
     expect(find.textContaining('no room left'), findsOneWidget);
     expect(_disabled(tester, 'Create 2 emoji'), isFalse);
   });
+
+  testWidgets('a batch the limit cut short says how many were left out', (
+    tester,
+  ) async {
+    final h = EmojiHarness(
+      picks: [
+        for (final n in ['aaa', 'bbb', 'ccc']) emojiPick('$n.png'),
+      ],
+      onBulk: (r) => emojiJson([emojiRow('aaa')], status: 201),
+    );
+    await h.pump(tester);
+    await h.choose(tester);
+
+    await tester.tap(find.text('Create 3 emoji'));
+    await _settle(tester);
+
+    expect(find.textContaining('Added 1 of 3 emoji.'), findsOneWidget);
+    expect(
+      find.textContaining('2 emoji could not be added: The Space is at its'),
+      findsOneWidget,
+    );
+  });
 }

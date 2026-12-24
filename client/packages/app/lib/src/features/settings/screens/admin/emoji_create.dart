@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../action_labels.dart';
+import '../../providers/emoji_limit.dart';
 import 'emoji_add_dialog.dart';
 import 'emoji_intake.dart';
 
@@ -43,13 +44,18 @@ Future<void> showEmojiAddDialog(
   }
 }
 
-class EmojiCreateButton extends StatelessWidget {
+/// Says why instead of opening when the Space is at its limit.
+class EmojiCreateButton extends ConsumerWidget {
   const EmojiCreateButton({super.key});
 
   @override
-  Widget build(BuildContext context) => AppButton(
-    label: ActionLabels.createEmoji,
-    icon: AppIcons.add,
-    onPressed: () => unawaited(showEmojiAddDialog(context)),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final full = ref.watch(customEmojiFullProvider);
+    return AppButton(
+      label: full ? 'Limit reached' : ActionLabels.createEmoji,
+      icon: AppIcons.add,
+      disabled: full,
+      onPressed: () => unawaited(showEmojiAddDialog(context)),
+    );
+  }
 }

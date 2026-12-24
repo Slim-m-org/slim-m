@@ -14308,6 +14308,59 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /space/emoji-limit:
+    get:
+      operationId: getSpaceEmojiLimit
+      tags: [space]
+      summary: Read the custom emoji limit.
+      description: >
+        Gated on MANAGE_SERVER. 0 means no limit, which is the default.
+      responses:
+        "200":
+          description: The current limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceEmojiLimit"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateSpaceEmojiLimit
+      tags: [space]
+      summary: Change the custom emoji limit.
+      description: >
+        0 clears the limit; a negative value is refused. It only refuses new
+        emoji. A Space holding more than the new limit keeps every one of them,
+        and they can still be used, renamed and deleted. Adding is refused
+        until fewer than the limit are left. Bots' application emoji do not
+        count. The audit log records the old and new value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceEmojiLimit"
+      responses:
+        "200":
+          description: The limit after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceEmojiLimit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /space/media-compression:
     get:
       operationId: getSpaceMediaCompression
@@ -16341,8 +16394,9 @@ paths:
       summary: Every custom emoji in this deployment.
       description: >
         Unpaginated on purpose: a client needs the whole set to render any
-        message containing a `:shortcode:`. There is no limit to how many
-        a Space holds; storage and the upload rate are what bound it.
+        message containing a `:shortcode:`. A Space holds as many as
+        storage and the upload rate allow, unless a manager sets
+        `/space/emoji-limit`.
         Readable by every authenticated member, unlike an attachment, which is
         gated on viewing a channel that references it - an emoji renders inside
         messages a member may already read, and gating it per channel would
@@ -16374,6 +16428,7 @@ paths:
         A name that is a standard unicode emoji's shortcode is refused with
         409, since the custom emoji would shadow it. An image identical to an
         existing emoji's is accepted and names that emoji in `same_image_as`.
+        A Space at its custom emoji limit refuses with 409 and code `full`.
       parameters:
         - name: name
           in: query
@@ -16947,6 +17002,12 @@ paths:
         `item_index` and `item_code` fields of the error body. `items` lists
         every refused image of the request, that one first, so all of them
         can be fixed before trying again.
+
+
+        The Space's custom emoji limit is the exception to the whole: images
+        are added in order while there is room, and the answer lists only the
+        ones added, so a shorter list than was sent says how many were left
+        out. With no room it is empty.
       requestBody:
         required: true
         content:
@@ -20122,6 +20183,15 @@ components:
           type: integer
           format: int64
           description: The operator's ceiling, which max_bytes may not exceed.
+    SpaceEmojiLimit:
+      type: object
+      required: [limit]
+      properties:
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Most custom emoji the Space may hold, or 0 for no limit.
     SpaceMediaCompression:
       type: object
       required:

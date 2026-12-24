@@ -10,6 +10,7 @@ pub const UNROUTED_ACTIONS: &[&str] = &[
     "role.preview",
     "invite.revoke_members",
     "poll.close",
+    "space.emoji_limit",
 ];
 
 /// `(group name, its actions)`.
@@ -107,6 +108,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "space.analytics",
             "space.retention",
             "space.canvas_cap",
+            "space.emoji_limit",
             "space.afk",
             "space.video_limits",
             "space.screen_share",

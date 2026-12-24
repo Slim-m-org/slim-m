@@ -17,6 +17,7 @@ mod dms_personal_space;
 mod emoji_bulk_http;
 mod emoji_http;
 mod emoji_import;
+mod emoji_limit;
 mod emoji_refusal;
 mod ephemeral_messages;
 mod forward_backfill;

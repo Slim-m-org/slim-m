@@ -168,7 +168,10 @@ impl Store {
         .await?;
         let done = sqlx::query(
             "INSERT INTO custom_emoji (id, name, sha256, created_at)
-             VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+             SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM space_settings
+              WHERE id = 1 AND custom_emoji_limit > 0 AND custom_emoji_limit
+                  <= (SELECT COUNT(*) FROM custom_emoji WHERE bot_id IS NULL))
+             ON CONFLICT DO NOTHING",
         )
         .bind(id)
         .bind(name)
