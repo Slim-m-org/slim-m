@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/widgets/screen_source_sheet.dart';
+import 'package:slimm_app/src/features/voice/widgets/video_quality_labels.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 void main() {
@@ -10,7 +12,10 @@ void main() {
   test(
     'Windows with window sources says which fullscreen cannot be shared',
     () {
-      final caption = screenSourceCaption([screen, window], windows: true);
+      final caption = screenSourceCaption([
+        screen,
+        window,
+      ], platform: TargetPlatform.windows);
       expect(caption, contains('fullscreen games cannot be shared'));
       expect(caption.length, lessThan(120));
     },
@@ -25,12 +30,31 @@ void main() {
     );
 
     expect(
-      screenSourceCaption([screen, own], windows: true),
+      screenSourceCaption([screen, own], platform: TargetPlatform.windows),
       contains('slim-m window ends when you minimize it'),
     );
     expect(
-      screenSourceCaption([screen, window], windows: true),
+      screenSourceCaption([screen, window], platform: TargetPlatform.windows),
       isNot(contains('slim-m window')),
+    );
+  });
+
+  test('Linux says that a window share carries the sound of every app', () {
+    expect(
+      screenSourceCaption([screen, window], platform: TargetPlatform.linux),
+      contains('they also hear your other apps'),
+    );
+    expect(
+      screenSourceCaption([screen], platform: TargetPlatform.linux),
+      isNot(contains('other apps')),
+    );
+    expect(
+      shareAudioDescription(platform: TargetPlatform.linux),
+      contains('every app playing sound'),
+    );
+    expect(
+      shareAudioDescription(platform: TargetPlatform.windows),
+      'Includes sound playing on this device.',
     );
   });
 
@@ -41,11 +65,11 @@ void main() {
       isApplication: true,
     );
     expect(
-      screenSourceCaption([screen, app], windows: true),
+      screenSourceCaption([screen, app], platform: TargetPlatform.windows),
       contains('shares all its windows and only its sound'),
     );
     expect(
-      screenSourceCaption([screen, app], windows: false),
+      screenSourceCaption([screen, app], platform: TargetPlatform.macOS),
       isNot(contains('only its sound')),
     );
   });
@@ -72,7 +96,13 @@ void main() {
 
   test('a screens-only list or another platform keeps the plain caption', () {
     const plain = 'Everyone in the call sees it until you stop.';
-    expect(screenSourceCaption([screen], windows: true), plain);
-    expect(screenSourceCaption([screen, window], windows: false), plain);
+    expect(
+      screenSourceCaption([screen], platform: TargetPlatform.windows),
+      plain,
+    );
+    expect(
+      screenSourceCaption([screen, window], platform: TargetPlatform.macOS),
+      plain,
+    );
   });
 }

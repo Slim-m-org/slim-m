@@ -13,11 +13,17 @@ import 'package:slimm_rtc/rtc.dart';
 import 'device_choice_sheet.dart';
 import 'share_source_picture.dart';
 
-/// The line under the title; on Windows it says what an application share sends, which windows cannot be shared and when sharing slim-m's own ends.
-String screenSourceCaption(List<ScreenShareSource> sources, {bool? windows}) {
+/// The line under the title; on Linux it says that a window's share carries every app's sound, on Windows what an application share sends, which windows cannot be shared and when sharing slim-m's own ends.
+String screenSourceCaption(
+  List<ScreenShareSource> sources, {
+  TargetPlatform? platform,
+}) {
   const base = 'Everyone in the call sees it until you stop.';
-  final onWindows = windows ?? defaultTargetPlatform == TargetPlatform.windows;
-  if (!onWindows) return base;
+  final on = platform ?? defaultTargetPlatform;
+  if (on == TargetPlatform.linux && sources.any((s) => s.isWindow)) {
+    return '$base With device audio on, they also hear your other apps.';
+  }
+  if (on != TargetPlatform.windows) return base;
   return [
     base,
     if (sources.any((s) => s.isApplication))
