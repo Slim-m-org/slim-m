@@ -10,6 +10,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart' show ShareSurface;
 
 import '../providers/call_mini_player.dart';
 import '../providers/call_share_memory.dart';
@@ -72,7 +73,15 @@ class ScreenShareStage extends ConsumerStatefulWidget {
     this.personItems,
     this.onStopSharing,
     this.sharerMuted = false,
+    this.surface = ShareSurface.screen,
+    this.voiceRing,
   });
+
+  /// What the share captures, which the caption names.
+  final ShareSurface surface;
+
+  /// Drawn over the picture while the sharer talks.
+  final Widget? voiceRing;
 
   /// Whether the sharer, who has no tile of their own, is muted; viewers have nothing else to tell by.
   final bool sharerMuted;
@@ -204,6 +213,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                 child: ShareZoomView(zoom: _zoom, child: widget.child),
               ),
             ),
+            if (widget.voiceRing case final ring?) Positioned.fill(child: ring),
             if (widget.annotateSharerId != null) _annotate(),
             if (widget.previewMarksOf != null) _preview(widget.previewMarksOf!),
             if (widget.onStopSharing != null ||
@@ -239,7 +249,10 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
         // A stroke or a tap starting on the name is meant for the picture under it.
         caption: widget.showCaption && !widget.isLocal
             ? IgnorePointer(
-                child: _caption(revealed, "${widget.sharerName}'s screen"),
+                child: _caption(
+                  revealed,
+                  remoteShareLabel(widget.sharerName, widget.surface),
+                ),
               )
             : null,
         controls: StreamControlStrip(

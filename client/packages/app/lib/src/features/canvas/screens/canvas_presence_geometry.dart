@@ -7,6 +7,7 @@
 /// own doc for why depth needs two widgets at all.
 library;
 
+import '../../voice/providers/call_share_memory.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -59,7 +60,7 @@ String presenceTileKeyForSlot(String kind, String userId) =>
 
 /// "Your screen" or "the name's screen", the one label for a screen-share tile.
 String presenceScreenLabel(VoiceParticipant participant) =>
-    participant.isLocal ? 'Your screen' : "${participant.name}'s screen";
+    participant.isLocal ? 'Your screen' : participantShareLabel(participant);
 
 /// The participant a tile key names, stripped of its `kind:` prefix.
 String presenceTileIdentity(String key) => key.substring(key.indexOf(':') + 1);

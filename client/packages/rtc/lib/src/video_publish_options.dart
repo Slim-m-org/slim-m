@@ -71,8 +71,10 @@ lk.VideoPublishOptions cameraPublishOptionsFor(
 lk.VideoPublishOptions screenSharePublishOptionsFor(
   ScreenShareQuality quality, {
   VideoCodecDecision? codec,
+  ShareSurface surface = ShareSurface.screen,
 }) =>
     lk.VideoPublishOptions(
+      name: surface.trackName,
       videoCodec: codec?.codec.wire ?? _defaultCodec,
       backupVideoCodec: _backupFor(codec),
       screenShareEncoding: lk.VideoEncoding(
