@@ -94,12 +94,16 @@ This replaces "any error status, a page from something else, an unreadable reply
   A web page in reply to it waits only where the key has proven itself before; elsewhere it is a server without the route.
 - After three minutes of this the app says "Something other than this Space answers at its address." and offers to look again.
 - At sign-in a pinned address that answers this way gets no password and reads as out of reach.
+- A proxy that only ever answers these two routes wrongly would otherwise lock people out, so after the three minutes "Continue anyway" sits next to "Look again", and under the sign-in error.
+  It opens the warning for a server that presents no identity, and only its trust button carries on; going back changes nothing.
+  The choice holds for that address until the app closes, keeps the pin, and a different key still warns.
 - A 429, a 503 or a dropped connection with no such answer before it behaves as before.
 
 What the hold protects against: something in the server's place that answers with errors or pages, such as a proxy, a captive portal or another service that took over the address, never receives the session or a password.
 
 What it does not protect against:
 
+- Someone who chooses "Continue anyway", after which whatever answers there receives the session.
 - A host that drops the connection, or answers 429 or 503, on the identity check from the start, and serves the other routes (see `docs/OPEN-QUESTIONS.md`).
 - The mark is kept in memory, so a relaunch starts without it.
 - On https a session already confirmed is only asked again when sync reaches live.

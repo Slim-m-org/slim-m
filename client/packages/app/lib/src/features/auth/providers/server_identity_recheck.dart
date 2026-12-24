@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
+import 'foreign_answers.dart';
 import 'server_identity_proof.dart';
 import 'server_version_probe.dart';
 
@@ -40,11 +41,6 @@ final serverIdentityChangeProvider =
       ServerIdentityChange.new,
     );
 
-/// How long something else may answer before the app says so rather than plain offline.
-final foreignAnswerPatienceProvider = Provider<Duration>(
-  (ref) => const Duration(minutes: 3),
-);
-
 /// Bumped when a plain-http connection drops, so the gate holds the next call
 /// that carries the session until the server has answered again.
 final identityRecheckEpochProvider = StateProvider<int>((ref) => 0);
@@ -52,30 +48,39 @@ final identityRecheckEpochProvider = StateProvider<int>((ref) => 0);
 class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
   bool _missingAccepted = false;
 
+  /// The address the answers below are about.
+  Uri? _server;
+
   /// Whether something answered in this server's place and no verdict has come since.
-  bool get unconfirmed => _unconfirmedServer != null;
-
-  /// Whether that is still what answers, and has been for [foreignAnswerPatienceProvider].
-  bool get foreignForLong =>
-      _foreignLast &&
-      _unconfirmedFor.elapsed >= ref.read(foreignAnswerPatienceProvider);
-
-  Uri? _unconfirmedServer;
+  bool get unconfirmed => _unconfirmed;
+  bool _unconfirmed = false;
   bool _foreignLast = false;
-  final _unconfirmedFor = Stopwatch();
+
+  ForeignAnswers get _answers => ref.read(foreignAnswersProvider);
+
+  /// Whether that is still what answers, and has been for too long to be a restart.
+  bool get foreignForLong =>
+      _foreignLast && _server != null && _answers.longFor(_server!);
 
   void _foreign(Uri server) {
-    _unconfirmedServer = server;
+    _unconfirmed = true;
     _foreignLast = true;
-    _unconfirmedFor.start();
+    _answers.seen(server);
   }
 
   void _confirmed() {
-    _unconfirmedServer = null;
+    _unconfirmed = false;
     _foreignLast = false;
-    _unconfirmedFor
-      ..stop()
-      ..reset();
+    if (_server case final server?) _answers.gone(server);
+  }
+
+  /// Carries on with this address for the rest of this run, whatever else answers
+  /// there; the pin stays, and another key is still warned about.
+  void useAnyway() {
+    final server = ref.read(serverUrlProvider);
+    _answers.accept(server);
+    ref.invalidate(serverVersionReadProvider);
+    ref.invalidateSelf();
   }
 
   /// Reads the server again, unless a read is already under way.
@@ -88,6 +93,7 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
   /// Carries on without an identity for the rest of this run, keeping the pin.
   void acceptMissingIdentity() {
     _missingAccepted = true;
+    ref.invalidate(serverVersionReadProvider);
     ref.invalidateSelf();
   }
 
@@ -139,19 +145,35 @@ class ServerIdentityChange extends AsyncNotifier<IdentityMismatch?> {
 
     IdentityMismatch? unanswered(String pinned) {
       if (current) _foreignLast = false;
+      // An accepted missing identity is no longer a warning to carry over.
+      if (_missingAccepted && proven?.presented == null) return null;
       return proven?.presented?.publicKey == pinned ? null : proven;
     }
 
     IdentityMismatch? answeredFor(Uri server, String pinned) {
       final kept = unanswered(pinned);
-      if (current) _foreign(server);
+      if (!current) return kept;
+      if (!_answers.accepted(server)) {
+        _foreign(server);
+      } else if (kept == null) {
+        _confirmed();
+      }
       return kept;
     }
 
-    if (!ref.watch(sessionProvider).isSignedIn) return verdict(null);
-
     final server = ref.watch(serverUrlProvider);
-    if (_unconfirmedServer != server) _confirmed();
+    // Nothing decided about one address carries to another.
+    if (_server != server) {
+      _server = server;
+      _missingAccepted = false;
+      _unconfirmed = false;
+      _foreignLast = false;
+    }
+    if (!ref.watch(sessionProvider).isSignedIn) {
+      _unconfirmed = false;
+      return null;
+    }
+
     final keyStore = ref.watch(keyStoreProvider);
     final pinned = await keyStore.read(identityHandleFor(server));
     if (pinned == null) return verdict(null);

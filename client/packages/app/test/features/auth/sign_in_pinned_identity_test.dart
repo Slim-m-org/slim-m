@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/auth/providers/foreign_answers.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -52,6 +53,7 @@ Future<({ProviderContainer container, List<String> logins})> _pinned(
   Future<http.Response> Function(http.Request request)? proof,
   String pinnedKey = _key,
   bool provedBefore = false,
+  Duration? patience,
 }) async {
   final logins = <String>[];
   final client = MockClient((request) async {
@@ -85,6 +87,8 @@ Future<({ProviderContainer container, List<String> logins})> _pinned(
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(keyStore),
+      if (patience != null)
+        foreignAnswerPatienceProvider.overrideWithValue(patience),
       probeApiProvider.overrideWithValue(
         (baseUrl) => SlimmApi(baseUrl: baseUrl, httpClient: client),
       ),
@@ -297,6 +301,56 @@ void main() {
       () => find.textContaining('no longer proves').evaluate().isNotEmpty,
     );
 
+    expect(rig.logins, isEmpty);
+  });
+
+  for (final trust in [true, false]) {
+    testWidgets('a pinned address blocked for long offers a way past, and '
+        '${trust ? 'trusting it signs in' : 'going back sends nothing'}', (
+      tester,
+    ) async {
+      final rig = await _pinned(
+        tester,
+        (_) async => http.Response('<html>Blocked</html>', 502),
+        patience: Duration.zero,
+      );
+
+      await _submit(tester);
+      await waitUntil(
+        tester,
+        () => find.text('Continue anyway').evaluate().isNotEmpty,
+      );
+      expect(rig.logins, isEmpty);
+
+      await tester.ensureVisible(find.text('Continue anyway'));
+      await tester.tap(find.text('Continue anyway'));
+      await pumpFrames(tester, frames: 30);
+      final choice = find.text(trust ? 'Trust the new server' : 'Go back');
+      await tester.ensureVisible(choice);
+      await tester.tap(choice);
+      await pumpFrames(tester, frames: 30);
+
+      if (trust) await waitUntil(tester, () => rig.logins.isNotEmpty);
+      expect(rig.logins, hasLength(trust ? 1 : 0));
+    });
+  }
+
+  testWidgets('a short outage offers no way past at sign-in', (tester) async {
+    final rig = await _pinned(
+      tester,
+      (_) async => http.Response('<html>Restarting</html>', 502),
+    );
+
+    await _submit(tester);
+    await waitUntil(
+      tester,
+      () => find
+          .textContaining('Could not reach this Space')
+          .evaluate()
+          .isNotEmpty,
+    );
+
+    expect(find.text('Continue anyway'), findsNothing);
     expect(rig.logins, isEmpty);
   });
 }
