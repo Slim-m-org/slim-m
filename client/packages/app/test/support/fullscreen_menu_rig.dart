@@ -221,9 +221,13 @@ class MenuMouse {
 
 final anyMenu = find.bySubtype<AppMenu>();
 final captionsChip = find.byTooltip('Captions');
-// The header cuts a title that does not fit into two texts, so it is found by its label.
+// A share's header is a [NameLabel], which cuts into two texts of its own; the YouTube header is one plain text.
 final menuViewHeader = find.byWidgetPredicate(
-  (w) => w is NameLabel && w.label == menuViewTitle,
+  (w) =>
+      (w is NameLabel && w.label == menuViewTitle) ||
+      (w is Text &&
+          w.data == menuViewTitle &&
+          w.textWidthBasis != TextWidthBasis.longestLine),
 );
 final menuDock = find.byKey(FullscreenVideoDock.dockKey);
 
