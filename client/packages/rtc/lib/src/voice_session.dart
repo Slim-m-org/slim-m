@@ -396,6 +396,9 @@ class VoiceSession {
   /// The source id of a share that stopped because its window or screen went away.
   Stream<String> get screenShareSourceLost => _core.share.sourceWatch.lost;
 
+  /// Whether the shared screen has no picture for now, each time that changes.
+  Stream<bool> get screenSharePaused => _core.share.pause.changes;
+
   /// Fires when a share stopped because its encoder sent no picture; starting it again uses another.
   Stream<void> get screenShareSentNothing => _core.share.sentNothing;
 

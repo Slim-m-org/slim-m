@@ -72,6 +72,12 @@ abstract class DesktopSources {
   /// The id of a running capture its platform gave up on, such as a shared
   /// window that was closed. Empty when the platform names no source.
   Stream<String> get captureErrors;
+
+  /// The source id of a shared screen that has no picture for now; reported by the screen capturer.
+  Stream<String> get capturePaused;
+
+  /// The source id of a paused screen whose picture is back.
+  Stream<String> get captureResumed;
 }
 
 /// The plugin's own method channel; `resetDesktopSources` exists only in a
@@ -100,6 +106,16 @@ class WebrtcDesktopSources implements DesktopSources {
   @override
   Stream<String> get captureErrors => required
       ? webrtc.desktopCapturer.onCaptureError.stream
+      : const Stream.empty();
+
+  @override
+  Stream<String> get capturePaused => required
+      ? webrtc.desktopCapturer.onCapturePaused.stream
+      : const Stream.empty();
+
+  @override
+  Stream<String> get captureResumed => required
+      ? webrtc.desktopCapturer.onCaptureResumed.stream
       : const Stream.empty();
 
   /// flutter_webrtc caches the portal session for the life of the process, so

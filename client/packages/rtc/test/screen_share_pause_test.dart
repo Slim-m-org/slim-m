@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_rtc/src/screen_share_pause.dart';
+
+class _Capture {
+  final paused = StreamController<String>.broadcast(sync: true);
+  final resumed = StreamController<String>.broadcast(sync: true);
+  bool sent = false;
+  final changes = <bool>[];
+
+  late final watch = SharePauseWatch(
+    paused: () => paused.stream,
+    resumed: () => resumed.stream,
+    hasSentPicture: () async => sent,
+  );
+
+  /// A running share of [id] that has already shown its picture.
+  void share(String id) {
+    watch.changes.listen(changes.add);
+    watch.watch(id);
+    watch.notePicture();
+  }
+}
+
+const _short = Duration(milliseconds: 900);
+const _long = Duration(seconds: 2);
+
+void main() {
+  void run(void Function(FakeAsync async, _Capture capture) body) =>
+      fakeAsync((async) => body(async, _Capture()));
+
+  test('a short pause shows nothing', () {
+    run((async, capture) {
+      capture.share('1');
+      capture.paused.add('1');
+      async.elapse(_short);
+      capture.resumed.add('1');
+      async.elapse(_long);
+      expect(capture.changes, isEmpty);
+    });
+  });
+
+  test('a long pause shows, and a resume clears it', () {
+    run((async, capture) {
+      capture.share('1');
+      capture.paused.add('1');
+      async.elapse(_long);
+      expect(capture.watch.paused, isTrue);
+      capture.resumed.add('1');
+      async.flushMicrotasks();
+      expect(capture.changes, [true, false]);
+    });
+  });
+
+  test('a share stopped while paused is cleared without a resume', () {
+    run((async, capture) {
+      capture.share('1');
+      capture.paused.add('1');
+      async.elapse(_long);
+      capture.watch.watch(null);
+      async.flushMicrotasks();
+      expect(capture.changes, [true, false]);
+      capture.paused.add('1');
+      async.elapse(_long);
+      expect(capture.watch.paused, isFalse);
+    });
+  });
+
+  test('another source id is ignored', () {
+    run((async, capture) {
+      capture.share('1');
+      capture.paused.add('2');
+      async.elapse(_long);
+      expect(capture.watch.paused, isFalse);
+      capture.paused.add('1');
+      async.elapse(_long);
+      capture.resumed.add('2');
+      expect(capture.watch.paused, isTrue);
+    });
+  });
+
+  test('switching the source clears it, and the second share works', () {
+    run((async, capture) {
+      capture.share('1');
+      capture.paused.add('1');
+      async.elapse(_long);
+      capture.watch.watch('2');
+      expect(capture.watch.paused, isFalse);
+      capture.watch.notePicture();
+      capture.paused.add('2');
+      async.elapse(_long);
+      expect(capture.watch.paused, isTrue);
+    });
+  });
+
+  test('a chooser left open at the start is not a pause', () {
+    run((async, capture) {
+      capture.watch.watch('1');
+      capture.paused.add('1');
+      async.elapse(const Duration(seconds: 40));
+      expect(capture.watch.paused, isFalse);
+      capture.resumed.add('1');
+      capture.paused.add('1');
+      async.elapse(_long);
+      expect(capture.watch.paused, isTrue);
+    });
+  });
+
+  test('frames already sent count as a picture when none was measured', () {
+    run((async, capture) {
+      capture.watch.watch('1');
+      capture.sent = true;
+      capture.paused.add('1');
+      async.elapse(_long);
+      expect(capture.watch.paused, isTrue);
+    });
+  });
+}

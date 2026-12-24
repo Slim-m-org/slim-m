@@ -24,6 +24,7 @@ import 'call_stage_header.dart';
 import 'local_screen_share_banner.dart';
 import 'mic_failure_banner.dart';
 import 'poor_connection_banner.dart';
+import 'share_paused_notice.dart';
 import 'voice_reconnect_banner.dart';
 
 /// The call's header with its notice slot; [isDm] leaves out what only a channel has.
@@ -76,6 +77,7 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
       ?micFailureNotice(ref, _close),
       if (voice.awaitingBroadcast)
         (id: 'broadcast', child: const LocalScreenSharePendingBanner()),
+      ?sharePausedNotice(ref, voice, _close),
       ?micSwitchedNotice(ref),
       if (channelId != null && !widget.isDm)
         ?callAudioEndedNotice(ref, channelId),

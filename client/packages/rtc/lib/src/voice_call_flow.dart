@@ -419,6 +419,7 @@ class VoiceCallFlow {
       final stopped = await _core.videoOrphans.stopUnpublished(local);
       if (stopped.isEmpty || !identical(room, live)) return;
       if (stopped.contains(lk.TrackSource.screenShareVideo)) {
+        _core.share.pause.watch(null);
         await _core.share.control.stopActiveBroadcast();
         await _core.share.control.shareEnded();
       }
@@ -461,7 +462,7 @@ class VoiceCallFlow {
     _setState(VoiceSessionState.failed);
     await _core.share.control.dispose();
     _core.camera.cancelJoin();
-    _core.share.watch.stop();
+    _core.share.stopWatching();
     await _releaseCapture(_core.videoOrphans.takeAll());
     // Nothing else ends it: the call is failed, not left, so no teardown runs.
     await teardownStep(() => _core.audioSession.end(owner: audioOwner));
@@ -511,7 +512,7 @@ class VoiceCallFlow {
     if (cancelEvents != null) await teardownStep(cancelEvents);
     // Not every call-ending path resets it; this one covers all of them.
     _core.camera.switching.resetFacing();
-    _core.share.watch.stop();
+    _core.share.stopWatching();
     // Awaited before the room disconnects below: the SFU has no bearing on iOS.
     if (callEpoch == _callEpoch) {
       await teardownStep(_core.share.control.stopActiveBroadcast);

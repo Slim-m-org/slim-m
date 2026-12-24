@@ -19,6 +19,7 @@ import 'screen_share_audio_mute.dart';
 import 'screen_share_control.dart';
 import 'screen_share_high_fps.dart';
 import 'screen_share_local.dart';
+import 'screen_share_pause.dart';
 import 'screen_share_source_watch.dart';
 import 'screen_share_publish.dart';
 import 'screen_share_source_size.dart';
@@ -96,6 +97,14 @@ class VoiceScreenShare {
         await _apply(false, request);
       },
     );
+    pause = SharePauseWatch(
+      paused: () => desktopSources.capturePaused,
+      resumed: () => desktopSources.captureResumed,
+      hasSentPicture: () async {
+        final sent = await readLocalShare(host.room()?.localParticipant);
+        return (sent?.framesSent ?? 0) > 0;
+      },
+    );
   }
 
   final VoiceScreenShareHost host;
@@ -104,6 +113,7 @@ class VoiceScreenShare {
   final ScreenShareControl control;
   late final ScreenShareWatch watch;
   late final ShareSourceWatch sourceWatch;
+  late final SharePauseWatch pause;
 
   /// Whether the app's window is hidden or minimized, as the host last said.
   bool windowHidden = false;
@@ -144,8 +154,15 @@ class VoiceScreenShare {
 
   void dispose() {
     watch.stop();
+    pause.dispose();
     sourceWatch.dispose();
     unawaited(_sentNothing.close());
+  }
+
+  /// Stops watching a share the call no longer carries.
+  void stopWatching() {
+    watch.stop();
+    pause.watch(null);
   }
 
   Future<List<ScreenShareSource>> sources() async {
@@ -218,6 +235,7 @@ class VoiceScreenShare {
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
     if (!enabled) localShareCapturedSize.value = null;
+    pause.watch(enabled ? sourceId : null);
     final outcome = await control.setEnabled(
       enabled,
       quality: quality,
@@ -241,6 +259,7 @@ class VoiceScreenShare {
         host.refresh();
       },
     );
+    if (outcome != ScreenShareOutcome.started) pause.watch(null);
     host.refresh();
     return outcome;
   }
@@ -271,7 +290,10 @@ class VoiceScreenShare {
     MediaStream stream,
   ) async {
     final size = await measureCapturedSize(stream);
-    if (size != null) localShareCapturedSize.value = size;
+    if (size != null) {
+      localShareCapturedSize.value = size;
+      pause.notePicture();
+    }
     return size;
   }
 

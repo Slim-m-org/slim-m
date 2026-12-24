@@ -371,6 +371,7 @@ It also makes `getDisplayMedia` honour the width and height it is asked for: the
 The branch carrying it is `slimm/v128-audit` (Slim-m-org/flutter-webrtc), pinned at c0ac474; the pin before it was 86f68db.
 The Linux and Windows plugin also builds DeepFilterNet 3 (`third_party/dfn`, Rust through tract, MIT or Apache-2.0) with cargo for the Strongest noise suppression choice, so a desktop build needs a Rust toolchain or falls back to Strong; Cargo.lock pins it and about 28 MB (15 MB gzipped) is added to the plugin.
 On Windows the share's source list is built on a worker thread, so a share can name one of the app's own windows, and the capturer's error is forwarded to Dart, so a closed shared window ends the share.
+It also tells Dart when a shared screen pauses and resumes, such as when its monitor is unplugged, so the sharer can be told that viewers see a still picture.
 The video renderer clears a stale track instead of keeping it, and follows tracks added to or removed from its stream.
 On Windows an unpicked microphone opens the communications default device, and playback stays on the console default.
 The audio session's ducking opt-out is what stops Windows turning every other app down during a call.

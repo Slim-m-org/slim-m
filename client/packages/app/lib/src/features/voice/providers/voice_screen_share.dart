@@ -17,7 +17,13 @@ class VoiceScreenShare {
     this._access,
     this._log, {
     required this.broadcastStartTimeout,
-  });
+  }) {
+    _pauses = _session.screenSharePaused.listen(
+      (paused) => _access.state = _current.copyWith(sharePaused: paused),
+    );
+  }
+
+  late final StreamSubscription<bool> _pauses;
 
   final VoiceSession _session;
   final CallForegroundKeeper _foreground;
@@ -207,6 +213,11 @@ class VoiceScreenShare {
           'Broadcast. If nothing appeared to choose, this build has no screen '
           'recording extension.',
     );
+  }
+
+  void dispose() {
+    cancelBroadcastDeadline();
+    unawaited(_pauses.cancel());
   }
 
   void cancelBroadcastDeadline() {

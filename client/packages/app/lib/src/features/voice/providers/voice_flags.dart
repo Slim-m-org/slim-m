@@ -40,6 +40,7 @@ class VoiceFlags {
     this.cameraEnabled = false,
     this.cameraPending = false,
     this.screenSharing = false,
+    this.sharePaused = false,
     this.awaitingBroadcast = false,
     this.shareAudio = ShareAudio.none,
     this.canPublish = true,
@@ -63,6 +64,7 @@ class VoiceFlags {
     cameraEnabled: state.cameraEnabled,
     cameraPending: state.cameraPending,
     screenSharing: state.screenSharing,
+    sharePaused: state.sharePaused,
     awaitingBroadcast: state.awaitingBroadcast,
     shareAudio: state.shareAudio,
     canPublish: state.canPublish,
@@ -103,6 +105,9 @@ class VoiceFlags {
   /// See [VoiceState.cameraPending].
   final bool cameraPending;
   final bool screenSharing;
+
+  /// See [VoiceState.sharePaused].
+  final bool sharePaused;
   final bool awaitingBroadcast;
   final ShareAudio shareAudio;
   final bool canPublish;
@@ -129,6 +134,7 @@ class VoiceFlags {
       other.cameraEnabled == cameraEnabled &&
       other.cameraPending == cameraPending &&
       other.screenSharing == screenSharing &&
+      other.sharePaused == sharePaused &&
       other.awaitingBroadcast == awaitingBroadcast &&
       other.shareAudio == shareAudio &&
       other.canPublish == canPublish &&
@@ -152,6 +158,7 @@ class VoiceFlags {
     cameraEnabled,
     cameraPending,
     screenSharing,
+    sharePaused,
     awaitingBroadcast,
     shareAudio,
     canPublish,

@@ -528,7 +528,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   @override
   void dispose() {
     _stopWatchingOwnership?.call();
-    share.cancelBroadcastDeadline();
+    share.dispose();
     volumes.dispose();
     _heartbeat.stop();
     _speakingReport.dispose();
