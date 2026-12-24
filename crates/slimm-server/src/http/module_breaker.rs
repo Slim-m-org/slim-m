@@ -10,7 +10,7 @@ use super::AppState;
 use super::module_commands::CommandOutcome;
 use crate::ids::UserId;
 use crate::module_runtime::RunError;
-use crate::store::{InstalledModule, RunResult};
+use crate::store::{InstalledModule, RunResult, RunSource};
 
 /// Consecutive failed background runs that turn a module off.
 pub(crate) const FAILURE_LIMIT: i64 = 5;
@@ -33,7 +33,7 @@ pub(super) fn was_out_of_time(outcome: &CommandOutcome) -> bool {
 pub(super) async fn note_background_run(
     state: &AppState,
     module: &InstalledModule,
-    member: Option<UserId>,
+    member: Option<(UserId, RunSource)>,
     result: &RunResult,
     outcome: Option<&CommandOutcome>,
 ) {
@@ -41,13 +41,14 @@ pub(super) async fn note_background_run(
         return;
     }
     let member = match member {
-        Some(user) => Some(counted_as(state, user).await),
+        Some((user, source)) => Some((counted_as(state, user).await, source)),
         None => None,
     };
     let noted = match result {
         RunResult::Ok => {
-            if let Some(member) = member {
-                state.store.module_senders().succeeded(&module.id, member);
+            if let Some((sender, source)) = member {
+                let senders = state.store.module_senders();
+                senders.succeeded(&module.id, sender, source);
             }
             state.store.record_module_background_ok(&module.id).await
         }
@@ -69,12 +70,12 @@ async fn counted_as(state: &AppState, user: UserId) -> UserId {
 async fn count_failure(
     state: &AppState,
     module: &InstalledModule,
-    member: Option<UserId>,
+    member: Option<(UserId, RunSource)>,
     error: &str,
 ) -> anyhow::Result<()> {
     let senders = state.store.module_senders();
-    if let Some(member) = member {
-        let failed = senders.failed(&module.id, member);
+    if let Some((sender, source)) = member {
+        let failed = senders.failed(&module.id, sender, source);
         if failed.alert {
             raise_failing(state, module).await;
         }
@@ -86,8 +87,8 @@ async fn count_failure(
         .store
         .record_module_background_failure(&module.id)
         .await;
-    if let (Err(_), Some(member)) = (&recorded, member) {
-        senders.not_counted(&module.id, member);
+    if let (Err(_), Some((sender, _))) = (&recorded, member) {
+        senders.not_counted(&module.id, sender);
     }
     let streak = recorded?;
     if member.is_some() && !senders.several(&module.id) {

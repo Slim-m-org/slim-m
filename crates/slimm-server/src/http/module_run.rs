@@ -16,7 +16,7 @@ use super::module_commands::CommandOutcome;
 use super::module_host::effective_capabilities;
 use crate::ids::{ChannelId, UserId};
 use crate::module_runtime::{CapabilitySurface, ModuleHost, RunError, RunLane, RunLimits};
-use crate::store::{InstalledModule, RunResult, RunTiming, now_ms};
+use crate::store::{InstalledModule, RunResult, RunSource, RunTiming, now_ms};
 
 #[derive(Serialize)]
 struct ModuleWireRequest<'a> {
@@ -195,10 +195,14 @@ pub(crate) async fn run_installed(
         tracing::warn!(%err, module = %module.id, "could not record a module run");
     }
     if matches!(request.kind, RunKind::Background | RunKind::Room) {
+        let source = match request.kind {
+            RunKind::Room => RunSource::Room,
+            _ => RunSource::Event,
+        };
         super::module_breaker::note_background_run(
             state,
             module,
-            request.member,
+            request.member.map(|member| (member, source)),
             &result,
             ran.as_ref().ok(),
         )

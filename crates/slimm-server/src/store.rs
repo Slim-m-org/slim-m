@@ -320,6 +320,7 @@ pub use module_permissions::{
 };
 pub use module_stats::{ModuleRunStat, RunResult, RunTiming, StorageUsage};
 pub use modules::hook_runs::{HookRunRecord, HookStreak};
+pub(crate) use modules::module_senders::RunSource;
 pub use modules::{
     ConnectorInstall, DockProvenance, DueTimer, EgressHost, HookChange, HookDecl, HookKind,
     HostRun, HostRunSpec, InstallModuleRequest, InstalledConnector, InstalledModule,

@@ -10,7 +10,7 @@ use crate::admin_alerts::{AlertKind, Notifier};
 use crate::http::AppState;
 use crate::http::module_breaker::{keep_on, raise_failing, trip};
 use crate::ids::UserId;
-use crate::store::{HookRunRecord, HookStreak, InstalledModule, RunResult, RunTiming};
+use crate::store::{HookRunRecord, HookStreak, InstalledModule, RunResult, RunSource, RunTiming};
 
 /// Wall clock stops in a row, across messages, that are worth telling an admin about.
 pub(super) const STALL_LIMIT: u32 = 5;
@@ -177,10 +177,10 @@ async fn count_sender(state: &AppState, report: &mut Report) -> bool {
         Err(err) => tracing::warn!(%err, "could not read whose webhook a hook run was for"),
     }
     if !failed {
-        senders.succeeded(module, report.sender);
+        senders.succeeded(module, report.sender, RunSource::Hook);
         return false;
     }
-    let outcome = senders.failed(module, report.sender);
+    let outcome = senders.failed(module, report.sender, RunSource::Hook);
     report.over_share = !outcome.counts;
     outcome.alert
 }

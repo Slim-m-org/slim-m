@@ -6,14 +6,17 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_server::http::spawn_module_events;
 use slimm_server::ids::{ChannelId, MessageId};
-use slimm_server::store::Store;
+use slimm_server::store::{
+    DockProvenance, InstallModuleRequest, ModulePlatform, ModuleRuntimeLimits, Store,
+};
 
 use crate::support;
 use support::module_events_world::EventModule;
-use support::module_hooks_world::trapping;
+use support::module_hooks_world::{interceptor, trapping};
 use support::module_world::{World, world};
 use support::room_world::{RoomWorld, marker_fails_wasm, room_world};
 use support::wait::wait_for;
+use support::wasm_fixtures::sha256_hex;
 
 async fn enabled(store: &Store, id: &str) -> bool {
     store.installed_module(id).await.unwrap().unwrap().enabled
@@ -177,4 +180,68 @@ async fn an_event_module_that_fails_for_several_members_is_switched_off() {
         (!enabled(&w.store, "crashy").await).then_some(())
     })
     .await;
+}
+
+/// A module whose message check fails while its event runs succeed.
+async fn install_check_and_listener(w: &World) {
+    let next = json!({ "$slim": "room/1", "state": {} });
+    let wasm = marker_fails_wasm("@intercept", &next);
+    let sha256 = sha256_hex(&wasm);
+    let approved = ["interceptors".to_owned(), "events".to_owned()];
+    let platform = ModulePlatform {
+        addon_api: 3,
+        hooks: vec![interceptor("message.pre_send", "reject", &["content"])],
+        subscriptions: vec!["message.created".into()],
+        ..ModulePlatform::default()
+    };
+    w.store
+        .install_module_from_dock(
+            InstallModuleRequest {
+                id: "both",
+                name: "Both",
+                version: "0.1.0",
+                artifact_sha256: &sha256,
+                approved_capabilities: &approved,
+                runtime_limits: &ModuleRuntimeLimits::default(),
+                permissions: &[],
+                extension_points: &[],
+            },
+            &wasm,
+            &DockProvenance {
+                manifest_json: None,
+                host_capabilities: &approved,
+                source_repo: None,
+                network_hosts: &[],
+                local_network_approved: false,
+                schedules: &[],
+                platform: &platform,
+                web_page: None,
+            },
+        )
+        .await
+        .unwrap();
+    w.store.set_module_enabled("both", true).await.unwrap();
+    w.store.ensure_module_bot("both", "Both").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_working_event_run_does_not_end_a_failing_checks_run() {
+    let w = world("slimm-breaker-check-and-event").await;
+    let channel = w.store.create_channel("general", "text").await.unwrap().id;
+    install_check_and_listener(&w).await;
+    let _consumer = spawn_module_events(w.state.clone());
+
+    for sent in 1..=6 {
+        speak(&w, channel, &w.token).await;
+        wait_for("the event run", || async {
+            (w.event_runs("both").await >= sent).then_some(())
+        })
+        .await;
+    }
+
+    wait_for("the alert", || async {
+        (open_alerts(&w.store).await == ["module_failing"]).then_some(())
+    })
+    .await;
+    assert!(enabled(&w.store, "both").await);
 }

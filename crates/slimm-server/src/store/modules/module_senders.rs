@@ -22,11 +22,21 @@ const SENDERS_NEEDED: usize = 3;
 /// How long a sender's run of failures is remembered after its latest one.
 const RUN_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// The kind of run a member's action caused; a success ends only its own kind's run of failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunSource {
+    Hook,
+    Event,
+    Room,
+}
+
+const SOURCES: usize = 3;
+
 struct Sender {
     /// What they added to the module's current streak; any success ends it.
     in_streak: u32,
-    /// Their own failures since a success of their own.
-    in_a_row: u32,
+    /// Their own failures since a success of their own, by [`RunSource`].
+    in_a_row: [u32; SOURCES],
     last_failed: Instant,
 }
 
@@ -57,34 +67,47 @@ impl ModuleSenders {
         self.lock().contains_key(module_id)
     }
 
-    pub(crate) fn succeeded(&self, module_id: &str, sender: UserId) {
+    pub(crate) fn succeeded(&self, module_id: &str, sender: UserId, source: RunSource) {
         let mut all = self.lock();
-        if let Some(senders) = all.get_mut(module_id) {
-            senders.remove(&sender);
-        }
         restart(&mut all, module_id);
+        let Some(senders) = all.get_mut(module_id) else {
+            return;
+        };
+        if let Some(one) = senders.get_mut(&sender) {
+            one.in_a_row[source as usize] = 0;
+            if one.in_a_row == [0; SOURCES] {
+                senders.remove(&sender);
+            }
+        }
     }
 
-    pub(crate) fn failed(&self, module_id: &str, sender: UserId) -> Failed {
-        self.failed_at(module_id, sender, Instant::now())
+    pub(crate) fn failed(&self, module_id: &str, sender: UserId, source: RunSource) -> Failed {
+        self.failed_at(module_id, (sender, source), Instant::now())
     }
 
-    fn failed_at(&self, module_id: &str, sender: UserId, now: Instant) -> Failed {
+    fn failed_at(
+        &self,
+        module_id: &str,
+        (sender, source): (UserId, RunSource),
+        now: Instant,
+    ) -> Failed {
         let mut all = self.lock();
         prune(&mut all, now);
         let senders = all.entry(module_id.to_owned()).or_default();
         let one = senders.entry(sender).or_insert(Sender {
             in_streak: 0,
-            in_a_row: 0,
+            in_a_row: [0; SOURCES],
             last_failed: now,
         });
         one.last_failed = now;
-        one.in_a_row = one.in_a_row.saturating_add(1);
+        let in_a_row = &mut one.in_a_row[source as usize];
+        *in_a_row = in_a_row.saturating_add(1);
+        let in_a_row = *in_a_row;
         let counts = one.in_streak < SHARE;
         one.in_streak += u32::from(counts);
         Failed {
             counts,
-            alert: i64::from(one.in_a_row) % FAILURE_LIMIT == 0,
+            alert: i64::from(in_a_row) % FAILURE_LIMIT == 0,
         }
     }
 
@@ -108,7 +131,8 @@ impl ModuleSenders {
         self.lock().get(module_id).is_some_and(|senders| {
             senders
                 .values()
-                .any(|one| i64::from(one.in_a_row) >= FAILURE_LIMIT)
+                .flat_map(|one| one.in_a_row)
+                .any(|in_a_row| i64::from(in_a_row) >= FAILURE_LIMIT)
         })
     }
 
@@ -182,10 +206,10 @@ mod tests {
         let (old, new) = (UserId(Uuid::now_v7()), UserId(Uuid::now_v7()));
         let now = Instant::now();
         for _ in 0..FAILURE_LIMIT {
-            senders.failed_at("filter", old, now);
+            senders.failed_at("filter", (old, RunSource::Hook), now);
         }
         assert!(senders.lock()["filter"].contains_key(&old));
-        senders.failed_at("filter", new, now + RUN_LIFETIME);
+        senders.failed_at("filter", (new, RunSource::Hook), now + RUN_LIFETIME);
         let left = senders.lock();
         assert_eq!(left["filter"].keys().collect::<Vec<_>>(), [&new]);
     }
