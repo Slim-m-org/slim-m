@@ -6,10 +6,10 @@ use std::time::Duration;
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_fake_discord::rest::TOKEN;
-use slimm_server::discord::import::{self, Options, Refusal, Status};
+use slimm_server::discord::import::{self, Imports, Options, Refusal, SourceConfig, Status};
 use slimm_server::ids::ChannelId;
 
-use super::world::Side;
+use super::world::{SPACE, Side, config};
 
 const NEW: &str = "another.token.for-tests";
 
@@ -320,4 +320,28 @@ async fn a_late_word_about_the_old_token_does_not_cost_the_new_one() {
     let status = side.status().await;
     assert_eq!((status.state, status.problem_code), ("ready", None));
     assert!(side.imports().choices(&side.state).await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_in_that_takes_too_long_makes_room_for_the_next() {
+    let mut side = Side::new("import-token-slow", small()).await;
+    let config = SourceConfig {
+        sign_in_within: Duration::from_secs(1),
+        ..config(&side.base)
+    };
+    side.state.discord_imports = Imports::with(config);
+    side.fake.faults().change(|plan| plan.latency_ms = 60_000);
+    let begin = side
+        .imports()
+        .begin(&side.state, side.admin, TOKEN, (SPACE, None));
+    let refused = tokio::time::timeout(Duration::from_secs(20), begin).await;
+    let Ok(Err(Refusal::Discord(why))) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(why.contains("try again"), "{why}");
+    side.fake.faults().change(|plan| plan.latency_ms = 0);
+    let next = tokio::time::timeout(Duration::from_secs(20), side.begin()).await;
+    assert_eq!(next.unwrap().state, "waiting");
+    side.agree().await;
+    assert_eq!(side.fake.sessions(), 1);
 }

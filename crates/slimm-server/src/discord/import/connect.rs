@@ -15,6 +15,9 @@ use crate::store::discord_import::{Import, ImportState};
 
 const NO_CONTENT: &str = "turn on Message Content Intent for the bot in Discord's developer portal, or every message would be empty";
 
+const NO_ANSWER: &str =
+    "Discord does not answer or asks to wait. Nothing was changed; try again in a few minutes.";
+
 /// Where the owner of a Discord server lets the bot in. As its administrator it sees every channel.
 pub(super) fn invite(application: i64) -> String {
     let id = application as u64;
@@ -79,13 +82,23 @@ impl Imports {
         })
     }
 
+    /// Signs in or looks at the server, but not for ever: nobody else can meanwhile, and a request
+    /// ends after 30 seconds.
+    pub(super) async fn in_time<T>(
+        &self,
+        what: impl Future<Output = Result<T, Refusal>>,
+    ) -> Result<T, Refusal> {
+        let done = tokio::time::timeout(self.0.config.sign_in_within, what).await;
+        done.unwrap_or_else(|_| Err(Refusal::Discord(NO_ANSWER.to_owned())))
+    }
+
     /// Does something at Discord for a copy, but not longer than until somebody cancels it.
     async fn unless_cancelled<T>(
         &self,
         what: impl Future<Output = Result<T, Refusal>>,
     ) -> Result<T, Refusal> {
         tokio::select! {
-            done = what => done,
+            done = self.in_time(what) => done,
             () = self.0.cancelled.notified() => Err(ENDED),
         }
     }

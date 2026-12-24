@@ -71,6 +71,8 @@ pub struct Config {
     /// Without a word over the live line for this long it counts as cut: `/move stop` would not
     /// be heard. Discord answers a heartbeat every 41 seconds.
     pub silent_after: Duration,
+    /// Signing in is given up after this long, so that whoever asked for it gets an answer.
+    pub sign_in_within: Duration,
 }
 
 impl Default for Config {
@@ -86,6 +88,7 @@ impl Default for Config {
             application: None,
             needs_content: false,
             silent_after: Duration::from_secs(5 * 60),
+            sign_in_within: Duration::from_secs(25),
         }
     }
 }
