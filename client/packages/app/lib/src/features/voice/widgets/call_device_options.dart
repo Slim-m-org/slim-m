@@ -33,14 +33,25 @@ String audioDeviceValue(List<AudioDevice> devices, String? selectedId) {
   final resolved = resolveAudioDevice(devices, selectedId);
   if (resolved == null) return 'System default';
   if (resolved.label.isEmpty) return 'Unnamed device';
-  // The row has room for a few words, and a trailing driver name repeats across virtual devices.
-  final short = _withoutDriver(resolved.label);
-  final shared = devices.where((d) => _withoutDriver(d.label) == short).length;
-  return shared > 1 ? resolved.label : short;
+  // The row has room for a few words, so a driver several devices share gives way to what tells them apart.
+  final (short, driver) = _splitDriver(resolved.label);
+  final others = [
+    for (final d in devices)
+      if (d.id != resolved.id) _splitDriver(d.label),
+  ];
+  final repeats = driver != null && others.any((o) => o.$2 == driver);
+  final unique = others.every((o) => o.$1 != short);
+  return repeats && unique ? short : resolved.label;
 }
 
-String _withoutDriver(String label) =>
-    label.replaceFirst(RegExp(r'(?<=\S)\s+\([^()]*(\([^()]*\))?[^()]*\)$'), '');
+/// "Speakers (Realtek)" as its own name and the driver Windows adds in brackets.
+(String, String?) _splitDriver(String label) {
+  final driver = RegExp(
+    r'(?<=\S)\s+\([^()]*(\([^()]*\))?[^()]*\)$',
+  ).firstMatch(label);
+  if (driver == null) return (label, null);
+  return (label.substring(0, driver.start), driver[0]);
+}
 
 /// A pick-one list of audio devices, with the system default first.
 List<ControlOption> audioDeviceOptions({

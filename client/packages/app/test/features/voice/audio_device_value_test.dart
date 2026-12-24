@@ -28,10 +28,16 @@ void main() {
     expect(audioDeviceValue(devices, 'b'), 'Microphone (Realtek Audio)');
   });
 
-  test('a lone device loses its driver too', () {
-    expect(
-      audioDeviceValue([_device('a', 'Speakers (Realtek)')], 'a'),
-      'Speakers',
-    );
-  });
+  test(
+    'a maker no other device shares stays, for it is the name people know',
+    () {
+      final devices = [
+        _device('a', 'Microphone (Blue Yeti)'),
+        _device('b', 'Stereo Mix (Realtek(R) Audio)'),
+        _device('c', 'Line In (Realtek(R) Audio)'),
+      ];
+      expect(audioDeviceValue(devices, 'a'), 'Microphone (Blue Yeti)');
+      expect(audioDeviceValue(devices, 'c'), 'Line In');
+    },
+  );
 }
