@@ -17,7 +17,13 @@ class VoiceScreenShare {
     this._access,
     this._log, {
     required this.broadcastStartTimeout,
-  });
+  }) {
+    _pauses = _session.screenSharePause.listen(
+      (pause) => _access.state = _current.copyWith(sharePause: pause),
+    );
+  }
+
+  late final StreamSubscription<SharePauseState> _pauses;
 
   final VoiceSession _session;
   final CallForegroundKeeper _foreground;
@@ -60,6 +66,9 @@ class VoiceScreenShare {
   int get shares => _shares;
   int _shares = 0;
 
+  /// The latest [setScreenShare]; an earlier one that returns late writes nothing.
+  int _latestCall = 0;
+
   /// Speak was taken away; nothing under way starts a share, even if it is given back.
   void noteSpeakLost() => _asks++;
 
@@ -72,9 +81,10 @@ class VoiceScreenShare {
     ScreenShareSource? source,
     bool restart = false,
   }) async {
-    final ask = ++_asks;
+    final ask = _latestCall = ++_asks;
     if (enabled && !restart) _shares++;
     cancelBroadcastDeadline();
+    if (enabled) dismissNothingShared();
     if (enabled && sourceId != null) lastShareSourceId = sourceId;
     lastShareSource = enabled ? source : null;
     if (enabled && !await _foreground.beforeShare()) {
@@ -95,6 +105,8 @@ class VoiceScreenShare {
       includeAudio: includeAudio && supportsAudio,
       maxHeight: maxHeight,
     );
+    // Not [_asks]: a lost speak grant raises that too, and this call must still settle.
+    if (ask != _latestCall) return;
     _foreground.shareSettled(started: outcome == ScreenShareOutcome.started);
     switch (outcome) {
       case ScreenShareOutcome.started:
@@ -110,7 +122,8 @@ class VoiceScreenShare {
           screenSharing: false,
           awaitingBroadcast: false,
           shareAudio: ShareAudio.none,
-          clearError: true,
+          // A start that ended at once has already said why.
+          clearError: !enabled,
         );
       case ScreenShareOutcome.pendingBroadcast:
         _access.state = _current.copyWith(
@@ -147,10 +160,25 @@ class VoiceScreenShare {
     }
   }
 
-  /// The shared window or screen went away; the session already ended the share.
-  void reportShareSourceLost() {
-    _log('The shared window or screen is gone; sharing stopped');
-    _shareEnded('The window you were sharing closed, so sharing stopped.');
+  /// The capture failed and the session ended the share. With no picture ever
+  /// [shown], a cancelled chooser and a failed start cannot be told apart, and
+  /// neither is an error.
+  void reportShareSourceLost({required bool shown}) {
+    _log('The share source is gone; sharing stopped (shown: $shown)');
+    if (shown) {
+      _shareEnded('The window you were sharing closed, so sharing stopped.');
+      return;
+    }
+    _access.state = _current.copyWith(
+      screenSharing: false,
+      shareAudio: ShareAudio.none,
+      nothingWasShared: true,
+    );
+  }
+
+  void dismissNothingShared() {
+    if (!_current.nothingWasShared) return;
+    _access.state = _current.copyWith(nothingWasShared: false);
   }
 
   /// The encoder sent no picture and the session ended the share; the next one uses another codec.
@@ -213,6 +241,11 @@ class VoiceScreenShare {
           'Broadcast. If nothing appeared to choose, this build has no screen '
           'recording extension.',
     );
+  }
+
+  void dispose() {
+    cancelBroadcastDeadline();
+    unawaited(_pauses.cancel());
   }
 
   void cancelBroadcastDeadline() {

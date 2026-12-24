@@ -9,7 +9,7 @@ import 'package:slimm_rtc/src/screen_share_source_watch.dart';
 void main() {
   late StreamController<String> errors;
   late List<ShareRequest> stopped;
-  late List<String> lost;
+  late List<bool> lost;
   late ShareSourceWatch watch;
   var subscribes = 0;
   const window =
@@ -43,7 +43,7 @@ void main() {
     await pumpEventQueue();
 
     expect(stopped, [window]);
-    expect(lost, ['window:7']);
+    expect(lost, [true]);
   });
 
   test('a failure with no source id still ends the running share', () async {

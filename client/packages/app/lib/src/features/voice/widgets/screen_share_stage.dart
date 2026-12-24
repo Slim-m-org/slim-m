@@ -16,7 +16,9 @@ import '../providers/call_share_memory.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../messages/widgets/media_label.dart';
 import '../providers/popout_window.dart';
+import '../providers/voice_flags.dart';
 import 'call_participant_tiles.dart' show kParticipantMenuWidth;
+import 'share_paused_notice.dart';
 import 'share_stage_controls.dart';
 import 'stream_control_strip.dart';
 import 'stream_controls_reveal.dart';
@@ -227,6 +229,13 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
     );
   }
 
+  /// The caption on our own share; it must not claim what the call notice denies.
+  String _ownLabel(WidgetRef ref) {
+    final stall = ref.watch(voiceFlagsProvider.select(shareStallOf));
+    if (stall != null) return stall.label;
+    return 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}';
+  }
+
   /// The narrowest stage that fits a labelled Stop sharing button.
   static const double _labelledStopFrom = 240;
 
@@ -265,7 +274,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
                     child: MediaLabelChip(
                       icon: AppIcons.screenShare,
                       label: widget.isLocal
-                          ? 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}'
+                          ? _ownLabel(ref)
                           : "${widget.sharerName}'s screen",
                       mutedMark: widget.sharerMuted,
                     ),

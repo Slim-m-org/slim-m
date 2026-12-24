@@ -42,8 +42,9 @@ Future<lk.LocalVideoTrack> fakeCameraTrack(
 class _Published extends Fake
     implements lk.LocalTrackPublication<lk.LocalVideoTrack> {}
 
-class _Me extends Fake implements lk.LocalParticipant {
-  _Me(this.identity, this.videos, this.camera, this.sharing, this.level);
+/// The local participant; a test subclasses it to say what publishing does.
+class SessionMe extends Fake implements lk.LocalParticipant {
+  SessionMe(this.identity, this.videos, this.camera, this.sharing, this.level);
 
   final bool sharing;
   final double level;
@@ -153,7 +154,7 @@ class InstantRoom extends ConnectlessRoom {
 
   @override
   lk.LocalParticipant? get localParticipant =>
-      _Me(me, videos, camera, sharing, localLevel);
+      SessionMe(me, videos, camera, sharing, localLevel);
 }
 
 /// A microphone that counts how often the capture is opened muted.

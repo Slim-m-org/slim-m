@@ -19,6 +19,7 @@ import 'screen_share_audio_mute.dart';
 import 'screen_share_control.dart';
 import 'screen_share_high_fps.dart';
 import 'screen_share_local.dart';
+import 'screen_share_pause.dart';
 import 'screen_share_source_watch.dart';
 import 'screen_share_publish.dart';
 import 'screen_share_size_watch.dart';
@@ -83,6 +84,7 @@ class VoiceScreenShare {
     required ShareAudioIsolation isolation,
     required this.codec,
     @visibleForTesting bool Function()? isWindows,
+    Duration pauseGrace = const Duration(seconds: 1),
   }) : control = ScreenShareControl(broadcast, isolation: isolation) {
     watch = ScreenShareWatch(
       participant: () => host.room()?.localParticipant,
@@ -95,6 +97,21 @@ class VoiceScreenShare {
       stop: (request) async {
         watch.stop();
         await _apply(false, request);
+      },
+      // A source that fails before any picture, such as a cancelled chooser, lost nothing.
+      hadPicture: ({required starting}) =>
+          pause.pictured || !(starting || pause.waitedForFirstPicture),
+    );
+    pause = SharePauseWatch(
+      paused: () => desktopSources.capturePaused,
+      resumed: () => desktopSources.captureResumed,
+      errors: () => desktopSources.captureErrors,
+      // Where the app lists nothing to choose from, the system's own chooser does.
+      systemChooser: () => !desktopSources.sourcePickerUseful,
+      grace: pauseGrace,
+      hasSentPicture: () async {
+        final sent = await readLocalShare(host.room()?.localParticipant);
+        return (sent?.framesSent ?? 0) > 0;
       },
     );
   }
@@ -113,6 +130,7 @@ class VoiceScreenShare {
     },
     size: localShareCapturedSize,
   );
+  late final SharePauseWatch pause;
 
   /// Whether the app's window is hidden or minimized, as the host last said.
   bool windowHidden = false;
@@ -151,9 +169,17 @@ class VoiceScreenShare {
     _sentNothing.add(null);
   }
 
-  /// Ends everything that follows a running share; every way a share or its call ends comes here.
+  /// Stops watching a share the call no longer carries, also one still starting.
   void stopWatching() {
+    _turns++;
+    sourceWatch.running(null);
+    _stopFollowing();
+  }
+
+  /// Ends what follows a share that has a picture. [sourceWatch] keeps its request, for a stop may yet have to end the capture.
+  void _stopFollowing() {
     watch.stop();
+    pause.watch(null);
     _stopSizeWatch();
   }
 
@@ -165,12 +191,14 @@ class VoiceScreenShare {
   /// The share's track is gone without [setEnabled] being asked: the SFU took it or a restart lost it.
   Future<void> ended() async {
     // The unpublish of a start or restart under way belongs to the share before it.
-    if (_starting == 0 && !watch.restarting) stopWatching();
+    if (_starting == 0 && !watch.restarting) _stopFollowing();
     await control.shareEnded();
   }
 
   void dispose() {
-    stopWatching();
+    watch.stop();
+    _stopSizeWatch();
+    pause.dispose();
     sourceWatch.dispose();
     unawaited(_sentNothing.close());
   }
@@ -193,16 +221,31 @@ class VoiceScreenShare {
     }
     watch.stop();
     final revokes = _revokes;
+    final turn = ++_turns;
     if (enabled) {
+      _latestStart = turn;
       _starting++;
       _revoked = false;
+      sourceWatch.starting(request);
     }
     var outcome = await _apply(enabled, request)
         .whenComplete(() => enabled ? _starting-- : null);
     if (enabled && revokes != _revokes) outcome = await _apply(false, request);
-    sourceWatch.running(
+    // A stop overtook this start after its own checks; a newer start would own the share.
+    if (outcome == ScreenShareOutcome.started &&
+        enabled &&
+        turn != _turns &&
+        turn == _latestStart) {
+      await _apply(false, request);
+      return ScreenShareOutcome.stopped;
+    }
+    // A later start or stop owns the watches.
+    if (turn != _turns) return outcome;
+    if (await sourceWatch.started(
       enabled && outcome == ScreenShareOutcome.started ? request : null,
-    );
+    )) {
+      return ScreenShareOutcome.stopped;
+    }
     if (enabled) watch.watch(request, outcome);
     return outcome;
   }
@@ -211,6 +254,10 @@ class VoiceScreenShare {
   int _starting = 0;
   int _revokes = 0;
 
+  /// Raised by every start and stop asked for, and the one of the latest start.
+  int _turns = 0;
+  int _latestStart = 0;
+
   /// A revoke was the last word on sharing; the next start clears it.
   bool _revoked = false;
 
@@ -218,7 +265,7 @@ class VoiceScreenShare {
   Future<void> revoke() async {
     _revokes++;
     _revoked = true;
-    stopWatching();
+    _stopFollowing();
     final request = sourceWatch.request;
     if (request != null ||
         _starting > 0 ||
@@ -249,6 +296,7 @@ class VoiceScreenShare {
     if (!enabled) _stopSizeWatch();
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
+    final watching = pause.watch(enabled ? sourceId : null);
     final outcome = await control.setEnabled(
       enabled,
       quality: quality,
@@ -265,6 +313,7 @@ class VoiceScreenShare {
         measureSource: _measureAndKeep,
         codec: codec,
         endSilentShare: () => endSilentShare(request),
+        sourceSilent: () => pause.sourceSilent,
       ),
       isSharing: () => isSharingScreen(room.localParticipant),
       onSettled: (error) {
@@ -274,6 +323,7 @@ class VoiceScreenShare {
     );
     // The server can take the track before the start returns, which [ended] leaves to here.
     if (enabled && !isSharingScreen(room.localParticipant)) _stopSizeWatch();
+    if (outcome != ScreenShareOutcome.started) pause.release(watching);
     host.refresh();
     return outcome;
   }
@@ -304,7 +354,10 @@ class VoiceScreenShare {
     MediaStream stream,
   ) async {
     final size = await measureCapturedSize(stream);
-    if (size != null) localShareCapturedSize.value = size;
+    if (size != null) {
+      localShareCapturedSize.value = size;
+      pause.notePicture();
+    }
     return size;
   }
 

@@ -39,6 +39,12 @@ class _Bridge implements BroadcastBridge {
 class _Sources extends Fake implements DesktopSources {
   @override
   Stream<String> get captureErrors => const Stream.empty();
+
+  @override
+  Stream<String> get capturePaused => const Stream.empty();
+
+  @override
+  Stream<String> get captureResumed => const Stream.empty();
 }
 
 class _Share extends Fake
