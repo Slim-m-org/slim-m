@@ -4,11 +4,10 @@
 #include "screen_overlay_win_panel.h"
 #include "screen_overlay_win_png.h"
 #include "screen_overlay_win_stamps.h"
+#include "screen_overlay_win_target.h"
 #include "main_window_identity.h"
 
 #include <windows.h>
-
-#include <dwmapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +35,8 @@ constexpr double kNotePad = 8;
 constexpr double kNoteMaxWidth = 260;
 // Adding a monitor sends a burst of changes; Dart hears once the burst is over.
 constexpr UINT kDisplaysSettleMs = 250;
+// An application share looks for its windows this often too.
+constexpr UINT kFollowMs = 100;
 
 // One click-through window over one monitor, with its own surface: the drawing overlay and the call panel are separate so each can sit on its own monitor.
 struct Layer {
@@ -55,8 +56,10 @@ Layer g_panel_layer;
 bool g_class_registered = false;
 std::vector<Shape> g_shapes;
 Panel g_panel;
-// The shared window the drawing overlay follows, or null when it covers a monitor.
-HWND g_target = nullptr;
+// What the drawing overlay follows, and which parts of that another window covers.
+Target g_target;
+std::vector<Box> g_covered;
+UINT_PTR g_follow_timer = 0;
 std::vector<HWINEVENTHOOK> g_hooks;
 std::function<void()> g_displays_changed;
 UINT_PTR g_displays_timer = 0;
@@ -203,6 +206,18 @@ bool EnsureSurface(Layer& layer) {
 
 enum class Content { kShapes, kPanel };
 
+// Leaves out what another window covers, so a mark goes under that window with the shared one.
+void ClipCovered(Gdiplus::Graphics& g) {
+  RECT at = {};
+  if (g_covered.empty() || !GetWindowRect(g_draw.window, &at)) return;
+  for (const Box& b : g_covered) {
+    g.ExcludeClip(Gdiplus::Rect(static_cast<INT>(b.left - at.left),
+                                static_cast<INT>(b.top - at.top),
+                                static_cast<INT>(b.right - b.left),
+                                static_cast<INT>(b.bottom - b.top)));
+  }
+}
+
 // Renders the layer's content straight into its surface and hands it to the layered window.
 void Present(Layer& layer, Content content) {
   if (layer.window == nullptr || layer.width <= 0 || layer.height <= 0) return;
@@ -220,6 +235,7 @@ void Present(Layer& layer, Content content) {
     const double dpi = static_cast<double>(GetDpiForWindow(layer.window));
     const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
     if (content == Content::kShapes) {
+      ClipCovered(g);
       for (const Shape& s : g_shapes) {
         switch (s.kind) {
           case Shape::Kind::kStroke: DrawStroke(g, s, layer.width, layer.height, scale); break;
@@ -344,51 +360,65 @@ size_t MonitorIndex(const std::vector<Monitor>& monitors, int requested) {
              : 0;
 }
 
-// The window as the capturer sees it: the visible frame, without the invisible resize border.
-bool WindowBounds(HWND window, RECT* bounds) {
-  if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, bounds,
-                                   sizeof(RECT))) &&
-      !GetWindowRect(window, bounds)) {
-    return false;
-  }
-  return bounds->right > bounds->left && bounds->bottom > bounds->top;
-}
-
-// Puts the overlay back over the shared window, or hides it while the window is minimized, hidden or gone.
+// Puts the overlay back over what is shared, or hides it while that is minimized, hidden or gone.
 void FollowTarget() {
-  if (g_draw.window == nullptr || g_target == nullptr) return;
-  RECT bounds = {};
-  if (!IsWindow(g_target) || IsIconic(g_target) || !IsWindowVisible(g_target) ||
-      !WindowBounds(g_target, &bounds)) {
+  if (g_draw.window == nullptr || !g_target.set()) return;
+  Placement now = Locate(g_target, !g_shapes.empty());
+  if (now.area.empty()) {
     ShowWindow(g_draw.window, SW_HIDE);
     return;
   }
-  int width = bounds.right - bounds.left;
-  int height = bounds.bottom - bounds.top;
-  bool resized = width != g_draw.width || height != g_draw.height;
+  const int width = static_cast<int>(now.area.right - now.area.left);
+  const int height = static_cast<int>(now.area.bottom - now.area.top);
+  const bool resized = width != g_draw.width || height != g_draw.height;
+  RECT at = {};
+  GetWindowRect(g_draw.window, &at);
+  const bool moved = at.left != now.area.left || at.top != now.area.top;
   if (resized) {
     ReleaseSurface(g_draw);
     g_draw.width = width;
     g_draw.height = height;
   }
-  SetWindowPos(g_draw.window, HWND_TOPMOST, bounds.left, bounds.top, width, height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
-  if (resized) Present(g_draw, Content::kShapes);
+  if (resized || moved || !IsWindowVisible(g_draw.window)) {
+    SetWindowPos(g_draw.window, HWND_TOPMOST, now.area.left, now.area.top, width,
+                 height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+  const bool clip_changed =
+      now.covered != g_covered || (moved && !now.covered.empty());
+  g_covered = std::move(now.covered);
+  if (resized || clip_changed) Present(g_draw, Content::kShapes);
 }
 
 void CALLBACK OnTargetEvent(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG,
                             DWORD, DWORD) {
-  if (window == g_target && object == OBJID_WINDOW) FollowTarget();
+  if (window == g_target.window && object == OBJID_WINDOW) FollowTarget();
+}
+
+void CALLBACK OnFollowTick(HWND, UINT, UINT_PTR, DWORD) { FollowTarget(); }
+
+void StopFollowTimer() {
+  if (g_follow_timer != 0) KillTimer(nullptr, g_follow_timer);
+  g_follow_timer = 0;
+}
+
+// Only while a mark shows: nothing reports a window that comes in front, and an elevated window reports nothing at all.
+void FollowWhileMarksShow() {
+  if (!g_target.set() || g_shapes.empty()) return StopFollowTimer();
+  if (g_follow_timer != 0) return;
+  g_follow_timer = SetTimer(nullptr, 0, kFollowMs, OnFollowTick);
+  FollowTarget();
 }
 
 void StopFollowing() {
   for (HWINEVENTHOOK hook : g_hooks) UnhookWinEvent(hook);
   g_hooks.clear();
-  g_target = nullptr;
+  StopFollowTimer();
+  g_target = Target();
+  g_covered.clear();
 }
 
 void FollowEvents(DWORD first, DWORD last) {
-  DWORD thread = GetWindowThreadProcessId(g_target, nullptr);
+  DWORD thread = GetWindowThreadProcessId(g_target.window, nullptr);
   HWINEVENTHOOK hook = SetWinEventHook(first, last, nullptr, OnTargetEvent, 0,
                                        thread, WINEVENT_OUTOFCONTEXT);
   if (hook != nullptr) g_hooks.push_back(hook);
@@ -414,29 +444,43 @@ bool Show(int monitor_index) {
   return true;
 }
 
-bool ShowOverWindow(int64_t handle) {
+bool ShowOver(const Target& target) {
   Hide();
-  HWND target = reinterpret_cast<HWND>(static_cast<intptr_t>(handle));
-  RECT bounds = {};
-  if (!IsWindow(target) || !WindowBounds(target, &bounds)) return false;
+  Box found = Locate(target, false).area;
+  // Minimized for now: opened all the same, and hidden until the share is back on screen.
+  if (found.empty()) found = Box{0, 0, 1, 1};
   Monitor area;
-  area.x = bounds.left;
-  area.y = bounds.top;
-  area.width = bounds.right - bounds.left;
-  area.height = bounds.bottom - bounds.top;
+  area.x = static_cast<int>(found.left);
+  area.y = static_cast<int>(found.top);
+  area.width = static_cast<int>(found.right - found.left);
+  area.height = static_cast<int>(found.bottom - found.top);
   if (!OpenLayer(g_draw, area, 0)) return false;
   g_shapes.clear();
   g_target = target;
   RevealLayer(g_draw, Content::kShapes);
-  // Destroy through location change covers moves, resizes, shows and hides; the minimize pair is the system's own.
-  FollowEvents(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE);
-  FollowEvents(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND);
   FollowTarget();
   return true;
 }
 
+bool ShowOverWindow(int64_t handle) {
+  Target target;
+  target.window = reinterpret_cast<HWND>(static_cast<intptr_t>(handle));
+  if (!IsWindow(target.window) || !ShowOver(target)) return false;
+  // Destroy through location change covers moves, resizes, shows and hides; the minimize pair is the system's own.
+  FollowEvents(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE);
+  FollowEvents(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND);
+  return true;
+}
+
+bool ShowOverApplication(int64_t process) {
+  Target target;
+  target.process = static_cast<DWORD>(process);
+  return target.set() && ShowOver(target);
+}
+
 void Draw(std::vector<Shape> shapes) {
   g_shapes = std::move(shapes);
+  FollowWhileMarksShow();
   Present(g_draw, Content::kShapes);
 }
 

@@ -21,6 +21,7 @@ import 'screen_share_high_fps.dart';
 import 'screen_share_local.dart';
 import 'screen_share_source_watch.dart';
 import 'screen_share_publish.dart';
+import 'screen_share_size_watch.dart';
 import 'screen_share_source_size.dart';
 import 'screen_share_watch.dart';
 import 'screen_share_view.dart';
@@ -104,6 +105,14 @@ class VoiceScreenShare {
   final ScreenShareControl control;
   late final ScreenShareWatch watch;
   late final ShareSourceWatch sourceWatch;
+  late final ShareSizeWatch _sizeWatch = ShareSizeWatch(
+    read: () => readLocalShare(host.room()?.localParticipant),
+    measure: () async {
+      final stream = localShareStream(host.room()?.localParticipant);
+      return stream == null ? null : measureCapturedSize(stream);
+    },
+    size: localShareCapturedSize,
+  );
 
   /// Whether the app's window is hidden or minimized, as the host last said.
   bool windowHidden = false;
@@ -144,6 +153,7 @@ class VoiceScreenShare {
 
   void dispose() {
     watch.stop();
+    _sizeWatch.stop();
     sourceWatch.dispose();
     unawaited(_sentNothing.close());
   }
@@ -204,9 +214,13 @@ class VoiceScreenShare {
     }
   }
 
-  /// Stops a share that landed though a revoke had ended it.
+  /// Stops a share that landed though a revoke had ended it; any other one has its size followed.
   Future<void> onPublished() async {
-    if (_revoked) await setEnabled(false, _anyShare);
+    if (_revoked) {
+      await setEnabled(false, _anyShare);
+      return;
+    }
+    _sizeWatch.start();
   }
 
   static const _anyShare =
@@ -217,7 +231,10 @@ class VoiceScreenShare {
     final quality = await _allowedQuality(enabled, request.quality);
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
-    if (!enabled) localShareCapturedSize.value = null;
+    if (!enabled) {
+      _sizeWatch.stop();
+      localShareCapturedSize.value = null;
+    }
     final outcome = await control.setEnabled(
       enabled,
       quality: quality,

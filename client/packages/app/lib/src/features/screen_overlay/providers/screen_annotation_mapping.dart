@@ -13,6 +13,7 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show Alignment;
 
 import 'package:slimm_platform/platform.dart' show OverlayMonitor;
+import 'package:slimm_rtc/rtc.dart' show ScreenShareSource;
 
 /// The part of [box] the screen fills when fitted by `contain` at [aspect] (width over height).
 Rect fitContent(Size box, double aspect) {
@@ -123,4 +124,26 @@ int? screenNumberFromLabel(String label) {
 int? windowHandleFromSourceId(String id) {
   final handle = int.tryParse(id.trim());
   return handle == null || handle <= 0 ? null : handle;
+}
+
+/// The process id an application source id (`app:1234`) carries, or null for anything else.
+int? processFromSourceId(String id) {
+  const prefix = 'app:';
+  if (!id.startsWith(prefix)) return null;
+  final process = int.tryParse(id.substring(prefix.length));
+  return process == null || process <= 0 ? null : process;
+}
+
+/// What the Windows overlay follows instead of covering a monitor: one window by its handle, or one program by its process id.
+typedef FollowedShare = ({int? window, int? application});
+
+/// What to follow for [source], or null when it is a whole screen or its id names nothing.
+FollowedShare? followedShareOf(ScreenShareSource? source) {
+  if (source == null || source.isScreen) return null;
+  final window = source.isWindow ? windowHandleFromSourceId(source.id) : null;
+  final application = source.isApplication
+      ? processFromSourceId(source.id)
+      : null;
+  if (window == null && application == null) return null;
+  return (window: window, application: application);
 }

@@ -66,6 +66,7 @@ class RigSync extends NoopSyncController {
 class FakeOverlay implements ScreenOverlay {
   final shown = <List<int>>[];
   final windows = <int?>[];
+  final applications = <int?>[];
   final draws = <List<OverlayShape>>[];
   final panels = <OverlayPanel?>[];
   int? appMonitorIndex;
@@ -86,9 +87,10 @@ class FakeOverlay implements ScreenOverlay {
   @override
   Future<OverlaySupport> support() async => const OverlaySupport.unsupported();
   @override
-  Future<bool> show(List<int> monitors, {int? window}) async {
+  Future<bool> show(List<int> monitors, {int? window, int? application}) async {
     shown.add(monitors);
     windows.add(window);
+    applications.add(application);
     await showHold?.future;
     if (!showWorks) {
       return shown.length > 5 ? Completer<bool>().future : false;
