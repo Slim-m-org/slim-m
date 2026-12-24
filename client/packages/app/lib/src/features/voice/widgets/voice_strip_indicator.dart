@@ -13,8 +13,8 @@
 /// running backwards.
 ///
 /// The whole strip is one button back to the call (`docs/design/desktop-vs-mobile.md`
-/// rule 6, a status banner that is also a way back); mute, deafen and leave are
-/// the only controls that act on their own.
+/// rule 6, a status banner that is also a way back); mute, deafen, leave and,
+/// while the camera is on, turning it off are the controls that act on their own.
 ///
 /// The design's "Open canvas" button is deliberately absent: the Voice Canvas
 /// is Phase 6 and there is nothing to open, and a button that does nothing is
@@ -23,12 +23,10 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
-import 'package:slimm_rtc/rtc.dart';
 
 import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/call_elsewhere_view.dart';
@@ -37,10 +35,9 @@ import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../../../routing/routes.dart';
 import '../screens/dm_call_pane.dart';
-import 'call_duration.dart';
 import 'call_strip_press_area.dart';
 import 'share_paused_notice.dart';
-import '../../members/widgets/user_avatar.dart';
+import 'voice_strip_summary.dart';
 
 const _inCallLabel = 'In a call';
 
@@ -83,12 +80,13 @@ class VoiceStripIndicator extends ConsumerWidget {
         ),
         null => null,
       },
-      summary: _Summary(
+      voice: voice,
+      summary: VoiceStripSummary(
         voice: voice,
-        leading: const _FaceRow(),
+        leading: const VoiceStripFaces(),
         title: CallChannelName(
           channelId: voice.channelId,
-          style: _Summary.titleStyle(tokens),
+          style: VoiceStripSummary.titleStyle(tokens),
         ),
       ),
       controls: _Controls(
@@ -116,14 +114,12 @@ class _CommunityStrip extends StatelessWidget {
       press: _PausedShareHint(
         stall: shareStallOf(call.voice),
         child: CallStripPressArea(
-          semanticLabel: [
-            call.returnLabel,
-            ?shareStallOf(call.voice)?.message,
-          ].join('. '),
+          semanticLabel: voiceStripPressLabel(call.returnLabel, call.voice),
           onPressed: () => unawaited(call.open()),
         ),
       ),
-      summary: _Summary(
+      voice: call.voice,
+      summary: VoiceStripSummary(
         voice: call.voice,
         leading: Padding(
           padding: const EdgeInsets.only(right: 4),
@@ -137,7 +133,7 @@ class _CommunityStrip extends StatelessWidget {
           channel ?? _inCallLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: _Summary.titleStyle(tokens),
+          style: VoiceStripSummary.titleStyle(tokens),
         ),
         community: call.community,
       ),
@@ -152,13 +148,15 @@ class _StripFrame extends StatelessWidget {
   const _StripFrame({
     required this.atTop,
     required this.press,
+    required this.voice,
     required this.summary,
     required this.controls,
   });
 
   final bool atTop;
   final Widget? press;
-  final Widget summary;
+  final VoiceFlags voice;
+  final VoiceStripSummary summary;
   final Widget controls;
 
   @override
@@ -184,11 +182,10 @@ class _StripFrame extends StatelessWidget {
               horizontal: AppSpacing.s12,
               vertical: AppSpacing.s8,
             ),
-            child: Row(
-              children: [
-                Expanded(child: IgnorePointer(child: summary)),
-                controls,
-              ],
+            child: VoiceStripRows(
+              controlCount: voice.cameraEnabled ? 4 : 3,
+              summary: summary,
+              controls: controls,
             ),
           ),
         ],
@@ -224,10 +221,7 @@ class _ReturnToCall extends ConsumerWidget {
     return _PausedShareHint(
       stall: shareStallOf(voice),
       child: CallStripPressArea(
-        semanticLabel: [
-          'Return to call, $name',
-          ?shareStallOf(voice)?.message,
-        ].join('. '),
+        semanticLabel: voiceStripPressLabel('Return to call, $name', voice),
         onPressed: onPressed,
       ),
     );
@@ -250,158 +244,6 @@ class _PausedShareHint extends StatelessWidget {
     ),
     null => child,
   };
-}
-
-/// [leading], the channel name, clock and what the call is; drawn over the
-/// press surface and left out of semantics, which the button's own label covers.
-class _Summary extends StatelessWidget {
-  const _Summary({
-    required this.voice,
-    required this.leading,
-    required this.title,
-    this.community,
-  });
-
-  final VoiceFlags voice;
-  final Widget leading;
-
-  /// The channel's name, in [titleStyle].
-  final Widget title;
-
-  /// Leads the second line when the call is in another community.
-  final String? community;
-
-  static TextStyle titleStyle(AppTokens tokens) => AppText.caption.copyWith(
-    color: tokens.textPrimary,
-    fontWeight: AppWeights.medium,
-  );
-
-  static TextStyle _communityStyle(AppTokens tokens) =>
-      AppText.caption.copyWith(color: tokens.textSecondary);
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final stall = shareStallOf(voice);
-    return ExcludeSemantics(
-      child: Row(
-        children: [
-          leading,
-          const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                title,
-                Row(
-                  children: [
-                    if (community case final name?) ...[
-                      Flexible(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textWidthBasis: TextWidthBasis.longestLine,
-                          style: _communityStyle(tokens),
-                        ),
-                      ),
-                      Text(' · ', style: _communityStyle(tokens)),
-                    ],
-                    // The timer gives its room to a stalled share's words on a narrow strip.
-                    if (voice.connectedAt case final since? when stall == null)
-                      CallDuration(since: since),
-                    Flexible(
-                      child: Text(
-                        // Says what the call is, so no unseen share is a mystery.
-                        _subtitle(
-                          camera: voice.cameraEnabled,
-                          sharing: voice.screenSharing,
-                          stall: stall?.label,
-                          hasTimer: voice.connectedAt != null && stall == null,
-                          reconnecting: voice.rejoining || voice.reconnecting,
-                        ),
-                        // A stalled share's words wrap: a cut one says nothing.
-                        overflow: stall == null ? TextOverflow.ellipsis : null,
-                        style: AppText.micro.copyWith(
-                          color: stall != null
-                              ? tokens.warnText
-                              : voice.screenSharing || voice.cameraEnabled
-                              ? tokens.accent
-                              : tokens.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The first two people in this community's call.
-class _FaceRow extends ConsumerWidget {
-  const _FaceRow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final faces = ref.watch(voiceParticipantsProvider.select(_Faces.of)).people;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (identity, name, speaking) in faces)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: UserAvatar(
-              userId: identity,
-              name: name,
-              size: AppAvatarSize.s20,
-              speaking: speaking,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// The two avatars the strip draws, so only their changes rebuild it.
-class _Faces {
-  _Faces(this.people);
-
-  factory _Faces.of(List<VoiceParticipant> all) =>
-      _Faces([for (final p in all.take(2)) (p.identity, p.name, p.isSpeaking)]);
-
-  final List<(String, String, bool)> people;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Faces && listEquals(other.people, people);
-
-  @override
-  int get hashCode => Object.hashAll(people);
-}
-
-/// The separator only exists to sit after the timer; without one it would lead.
-String _subtitle({
-  required bool camera,
-  required bool sharing,
-  required String? stall,
-  required bool hasTimer,
-  required bool reconnecting,
-}) {
-  if (reconnecting) return hasTimer ? ' - reconnecting' : 'Reconnecting';
-  if (stall != null) return stall;
-  final what = switch ((camera, sharing)) {
-    (true, true) => 'camera and sharing',
-    (true, false) => 'camera on',
-    (false, true) => 'sharing',
-    (false, false) => 'audio only',
-  };
-  return hasTimer ? ' - $what' : '${what[0].toUpperCase()}${what.substring(1)}';
 }
 
 /// The channel a call is in, read from the local store rather than passed in:
@@ -432,7 +274,7 @@ class CallChannelName extends ConsumerWidget {
   }
 }
 
-/// Mic, deafen and leave.
+/// Mic, camera while it is on, deafen and leave.
 ///
 /// Screen share is deliberately not here: the picker it opens needs room the
 /// strip does not have, and the call screen one tap away has the button
@@ -446,6 +288,7 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         AppIconButton(
@@ -454,6 +297,13 @@ class _Controls extends StatelessWidget {
           tooltip: voice.microphoneEnabled ? 'Mute' : 'Unmute',
           onPressed: controller.toggleMicrophone,
         ),
+        if (voice.cameraEnabled)
+          AppIconButton(
+            icon: AppIcons.camera,
+            semanticLabel: 'Turn camera off',
+            tooltip: 'Turn camera off',
+            onPressed: controller.toggleCamera,
+          ),
         AppIconButton(
           icon: voice.deafened ? AppIcons.speakerOff : AppIcons.headphones,
           semanticLabel: voice.deafened ? 'Undeafen' : 'Deafen',

@@ -156,8 +156,8 @@ void main() {
         ],
     ]);
 
-    expect(offscreen['_FaceRow'], isNull);
-    expect(shown['_FaceRow'], greaterThan(0));
+    expect(offscreen['VoiceStripFaces'], isNull);
+    expect(shown['VoiceStripFaces'], greaterThan(0));
     await call.leave();
   });
 

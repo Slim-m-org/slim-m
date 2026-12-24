@@ -64,7 +64,6 @@ class ThemeEditorFooter extends StatelessWidget {
       label: 'Save',
       variant: AppButtonVariant.secondary,
       full: compact,
-      touch: compact ? true : null,
       disabled: busy || blocked,
       onPressed: onSave,
     );
@@ -73,7 +72,6 @@ class ThemeEditorFooter extends StatelessWidget {
       label: 'Save and apply',
       variant: AppButtonVariant.primary,
       full: compact,
-      touch: compact ? true : null,
       disabled: busy || blocked,
       onPressed: onSaveAndApply,
     );

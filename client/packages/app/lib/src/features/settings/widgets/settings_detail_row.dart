@@ -58,6 +58,9 @@ class SettingsBrandTile extends StatelessWidget {
   }
 }
 
+/// The narrowest row, at text scale 1, that keeps one labelled button beside its words.
+const double _labelledTrailingFrom = 280;
+
 /// A card row: tile, title with an optional badge, one detail line, trailing.
 class SettingsDetailRow extends StatelessWidget {
   const SettingsDetailRow({
@@ -182,10 +185,14 @@ class SettingsDetailRow extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
+            // A labelled button would leave the words a column a few letters wide.
+            final from = stackTrailingWhenNarrow
+                ? stackBelowWidth
+                : trailing is AppButton
+                ? _labelledTrailingFrom
+                : 0;
             final stacked =
-                stackTrailingWhenNarrow &&
-                trailing != null &&
-                constraints.maxWidth < stackBelowWidth * textFactor;
+                trailing != null && constraints.maxWidth < from * textFactor;
             final lead = Row(
               spacing: 14,
               children: [
@@ -270,17 +277,30 @@ class SettingsActionRow extends StatelessWidget {
           horizontal: metrics.inset,
           vertical: metrics.vertical + 2,
         ),
-        child: Row(
-          spacing: 14,
-          children: [
-            Expanded(
-              child: Text(
-                message,
-                style: AppText.caption.copyWith(color: tokens.textPrimary),
-              ),
-            ),
-            action,
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final text = Text(
+              message,
+              style: AppText.caption.copyWith(color: tokens.textPrimary),
+            );
+            final size = AppText.caption.fontSize!;
+            final factor = MediaQuery.textScalerOf(context).scale(size) / size;
+            if (box.maxWidth >= _labelledTrailingFrom * factor) {
+              return Row(
+                spacing: 14,
+                children: [
+                  Expanded(child: text),
+                  action,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [text, action],
+            );
+          },
         ),
       ),
     );

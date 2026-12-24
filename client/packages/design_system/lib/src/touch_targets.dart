@@ -5,6 +5,7 @@ library;
 import 'package:flutter/widgets.dart';
 
 import 'app_metrics.dart';
+import 'pointer_input.dart';
 
 /// Whether controls in this subtree should meet [AppSizes.rowTouch] rather
 /// than [AppSizes.rowPointer].
@@ -27,17 +28,16 @@ class AppTouchTargets extends InheritedWidget {
 
   final bool enabled;
 
-  /// An enclosing [AppTouchTargets] if there is one, otherwise the window
-  /// width against [kCompactWidth].
+  /// An enclosing [AppTouchTargets] if there is one, then the pointer
+  /// [AppPointerInput] saw last, and only with neither the window width.
   ///
-  /// Falling back to width rather than to a hardcoded `false` is what makes
-  /// this unforgettable: a control is at touch density on a phone because of
-  /// where it is drawn, not because someone remembered to say so. Width, not
-  /// platform, for the reason `LayoutClass` gives: a phone in landscape, a
-  /// small desktop window and a split-screen tablet are the same problem.
+  /// The width fallback keeps a bare widget tree, with no app around it, at
+  /// touch density on a phone-sized surface.
   static bool of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppTouchTargets>();
     if (scope != null) return scope.enabled;
+    final pointer = AppPointerInput.maybeOf(context);
+    if (pointer != null) return pointer == AppPointerKind.touch;
     final width = MediaQuery.maybeSizeOf(context)?.width;
     return width != null && width < kCompactWidth;
   }
@@ -45,4 +45,44 @@ class AppTouchTargets extends InheritedWidget {
   @override
   bool updateShouldNotify(AppTouchTargets oldWidget) =>
       oldWidget.enabled != enabled;
+}
+
+/// Holds [child] at the density of the pointer that opened it, for a menu or a
+/// sheet: a long press is still down when it appears, and it must not resize
+/// on release. The page behind keeps its own density while [child] is up.
+class AppDensityAtOpen extends StatefulWidget {
+  const AppDensityAtOpen({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<AppDensityAtOpen> createState() => _AppDensityAtOpenState();
+}
+
+class _AppDensityAtOpenState extends State<AppDensityAtOpen> {
+  bool? _touch;
+  VoidCallback? _release;
+
+  @override
+  void initState() {
+    super.initState();
+    _release = AppPointerInput.hold(context);
+    if (context.getInheritedWidgetOfExactType<AppTouchTargets>() != null) {
+      return;
+    }
+    final pointer = AppPointerInput.latestOf(context);
+    if (pointer != null) _touch = pointer == AppPointerKind.touch;
+  }
+
+  @override
+  void dispose() {
+    _release?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_touch) {
+        final touch? => AppTouchTargets(enabled: touch, child: widget.child),
+        null => widget.child,
+      };
 }

@@ -60,7 +60,11 @@ class GridMetrics {
     required this.compact,
   });
 
-  factory GridMetrics.forWidth(double width, {required int columnCount}) {
+  factory GridMetrics.forWidth(
+    double width, {
+    required int columnCount,
+    required bool touch,
+  }) {
     final compact = width < kCompactWidth;
     final labelWidth = compact ? compactLabelWidth : wideLabelWidth;
     final viewport = (width - labelWidth).clamp(0.0, double.infinity);
@@ -73,7 +77,7 @@ class GridMetrics {
       labelWidth: labelWidth,
       cellWidth: cellWidth,
       addWidth: addWidth,
-      rowHeight: compact ? AppSizes.rowTouch : wideRowHeight,
+      rowHeight: compact || touch ? AppSizes.rowTouch : wideRowHeight,
       contentWidth: cellWidth * columnCount + addWidth,
       viewportWidth: viewport,
       compact: compact,

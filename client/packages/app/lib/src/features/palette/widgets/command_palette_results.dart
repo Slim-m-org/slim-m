@@ -65,6 +65,7 @@ class PaletteResultsList extends ConsumerWidget {
       roles: ref.watch(membersProvider.select(knownRoleNamesFrom)),
       emoji: ref.watch(customEmojiIndexProvider),
     );
+    final touch = AppTouchTargets.of(context);
     final empty = sections.isEmpty && !notice.forbidden;
     final Widget body;
     if (empty && notice.failed) {
@@ -91,7 +92,7 @@ class PaletteResultsList extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ..._rows(lookups),
+                ..._rows(lookups, touch),
                 if (notice.forbidden) ..._forbidden(tokens),
                 if (notice.failed && !empty)
                   AppErrorState(
@@ -121,6 +122,7 @@ class PaletteResultsList extends ConsumerWidget {
   List<Widget> _rows(
     ({Set<String> usernames, Set<String> roles, Map<String, String> emoji})
     lookups,
+    bool touch,
   ) {
     final rows = <Widget>[];
     var index = 0;
@@ -148,7 +150,7 @@ class PaletteResultsList extends ConsumerWidget {
                     item: item,
                     query: query,
                     highlighted: at == highlighted,
-                    touch: compact,
+                    touch: touch,
                     onTap: () => onRun(item),
                     knownUsernames: lookups.usernames,
                     knownRoleNames: lookups.roles,

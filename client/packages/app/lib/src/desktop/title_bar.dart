@@ -94,7 +94,7 @@ class _TitleBarState extends ConsumerState<TitleBar> {
     final server = ref.watch(serverInfoProvider);
     final name = server.valueOrNull?.name ?? 'slim-m';
 
-    // Touch density (rule 2, width not platform) grows the bar to the 44 floor.
+    // Touch density (law 2, the pointer) grows the bar to the 44 floor.
     final height = AppTouchTargets.of(context)
         ? AppSizes.rowTouch
         : titleBarHeight;
