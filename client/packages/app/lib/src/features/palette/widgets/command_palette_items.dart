@@ -215,6 +215,7 @@ List<(String, List<PaletteResultItem>)> channelSections(
   String? selfDisplayName,
   Map<String, String> categoryNames = const {},
   String? currentChannelId,
+  Set<String> memberIds = const {},
   VoidCallback? showAll,
 }) {
   List<PaletteResultItem> capped(List<PaletteResultItem> all, String noun) =>
@@ -246,8 +247,50 @@ List<(String, List<PaletteResultItem>)> channelSections(
         'group chats',
       ),
     ),
+    (
+      'Direct messages',
+      capped(
+        buildFormerMemberDmItems(
+          channels,
+          query,
+          memberIds: memberIds,
+          currentChannelId: currentChannelId,
+        ),
+        'direct messages',
+      ),
+    ),
   ];
 }
+
+/// Conversations with someone who has no row under People because they are no
+/// longer a member. Listed only for a typed name, and only once the roster is
+/// known, so a slow load never reads as everybody having left.
+List<PaletteResultItem> buildFormerMemberDmItems(
+  List<Channel> channels,
+  String query, {
+  required Set<String> memberIds,
+  String? currentChannelId,
+}) => query.isEmpty || memberIds.isEmpty
+    ? const []
+    : [
+        for (final channel in channels)
+          if (channel.dmParticipantId case final peer?
+              when !channel.isPersonalSpace &&
+                  !memberIds.contains(peer) &&
+                  channelMatchesQuery(channel, query))
+            _conversationItem(channel, currentChannelId),
+      ];
+
+PaletteResultItem _conversationItem(
+  Channel channel,
+  String? currentChannelId,
+) => PaletteResultItem(
+  label: channel.name,
+  kind: PaletteKind.channel,
+  channel: channel,
+  isCurrent: channel.id == currentChannelId,
+  onSelect: (context, ref) async => context.go(Routes.channel(channel.id)),
+);
 
 /// Group DMs matching [query], by the name the rail lists them under.
 List<PaletteResultItem> buildGroupDmItems(
@@ -261,13 +304,7 @@ List<PaletteResultItem> buildGroupDmItems(
           .where((c) => c.isGroupDm)
           .where((c) => channelMatchesQuery(c, query))
           .take(limit ?? channels.length))
-    PaletteResultItem(
-      label: channel.name,
-      kind: PaletteKind.channel,
-      channel: channel,
-      isCurrent: channel.id == currentChannelId,
-      onSelect: (context, ref) async => context.go(Routes.channel(channel.id)),
-    ),
+    _conversationItem(channel, currentChannelId),
 ];
 
 /// [members] with everyone in [around] ahead of everyone who is not, each
