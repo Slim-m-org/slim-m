@@ -46,6 +46,7 @@ Future<String?> confirmDangerousActionWithReason(
   required String title,
   required String message,
   required String confirmLabel,
+  String? fieldNote,
 }) async {
   var reason = '';
   final answer = await showAppSheet<ConfirmAnswer>(
@@ -56,10 +57,8 @@ Future<String?> confirmDangerousActionWithReason(
       confirm: (label: confirmLabel, key: null),
       cancel: (label: 'Cancel', key: null),
       confirmVariant: AppButtonVariant.danger,
-      field: AppInput(
-        placeholder: 'Reason (optional)',
-        semanticLabel: 'Reason, optional',
-        inputFormatters: [CodePointLengthLimit(api.InputLimits.reportReason)],
+      field: _ReasonField(
+        note: fieldNote,
         onChanged: (value) => reason = value,
       ),
     ),
@@ -132,6 +131,38 @@ Future<bool> confirmChoice(
 }
 
 typedef _Choice = ({String label, Key? key});
+
+class _ReasonField extends StatelessWidget {
+  const _ReasonField({required this.note, required this.onChanged});
+
+  /// Who else gets to read what is typed, where that is not obvious.
+  final String? note;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppInput(
+          placeholder: 'Reason (optional)',
+          semanticLabel: 'Reason, optional',
+          inputFormatters: [CodePointLengthLimit(api.InputLimits.reportReason)],
+          onChanged: onChanged,
+        ),
+        if (note case final note?) ...[
+          const SizedBox(height: AppSpacing.s4),
+          Text(
+            note,
+            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 class _ConfirmSheet extends StatelessWidget {
   const _ConfirmSheet({
