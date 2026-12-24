@@ -256,6 +256,59 @@ void main() {
     }
   });
 
+  /// Holds a start open with its share already published, then ends the hold after [meanwhile].
+  bool followedAfterStart(void Function() meanwhile) {
+    late bool followed;
+    fakeAsync((async) {
+      room.me.gate = Completer<void>();
+      share.setEnabled(true, _request);
+      async.flushMicrotasks();
+      room.me.sharing = true;
+      share.onPublished();
+      localShareCapturedSize.value = (width: 4, height: 3);
+      meanwhile();
+      async.flushMicrotasks();
+      room.me.gate!.complete();
+      async.flushMicrotasks();
+      followed = async.pendingTimers.any((t) =>
+          '${t.creationStackTrace}'.contains('screen_share_size_watch.dart'));
+      share.dispose();
+    });
+    return followed;
+  }
+
+  test('a track taken before its start returned is not followed', () {
+    expect(
+      followedAfterStart(() {
+        room.me.sharing = room.me.starts = false;
+        share.ended();
+      }),
+      isFalse,
+    );
+  });
+
+  test("the last share's late unpublish does not end the one starting", () {
+    expect(
+      followedAfterStart(() {
+        share.ended();
+        expect(localShareCapturedSize.value, (width: 4, height: 3));
+      }),
+      isTrue,
+    );
+  });
+
+  test('a share lost after a silent window restarted is still ended', () async {
+    share.dispose();
+    share = build(windows: true);
+    await share.setEnabled(true, _request);
+    await share.watch.restart();
+    localShareCapturedSize.value = (width: 4, height: 3);
+
+    await share.ended();
+
+    expect(localShareCapturedSize.value, isNull);
+  });
+
   test("a silent window's own restart is not taken for its end", () async {
     share.dispose();
     share = build(windows: true);

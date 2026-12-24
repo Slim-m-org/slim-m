@@ -272,6 +272,8 @@ class VoiceScreenShare {
         host.refresh();
       },
     );
+    // The server can take the track before the start returns, which [ended] leaves to here.
+    if (enabled && !isSharingScreen(room.localParticipant)) _stopSizeWatch();
     host.refresh();
     return outcome;
   }
