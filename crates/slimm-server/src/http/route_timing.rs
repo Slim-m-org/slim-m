@@ -32,6 +32,8 @@ use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::Response;
 
+use super::capability::Probe;
+
 /// Upper bounds of every finite histogram bucket, in seconds. The same
 /// shape the Prometheus client libraries default to, which covers a fast
 /// in-process SQLite read (low milliseconds) up through a request nudging
@@ -153,6 +155,9 @@ pub async fn record(
     req: Request,
     next: Next,
 ) -> Response {
+    if req.extensions().get::<Probe>().is_some() {
+        return next.run(req).await;
+    }
     let method = method_label(req.method());
     let route = req
         .extensions()

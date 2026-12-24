@@ -388,6 +388,21 @@ async fn returns_json_error_shape_on_forbidden_not_a_partial_metrics_body() {
     assert_eq!(parsed, json!({ "error": "insufficient permissions" }));
 }
 
+/// A server asks its own router what it can do, and nobody sent those requests.
+#[tokio::test]
+async fn what_a_server_asks_itself_is_no_request() {
+    let (s, _guard) = store("slimm-metrics-probes").await;
+    let (admin, _member) = deployment(&s).await;
+    let session = s.open_session(admin.id, "laptop").await.unwrap();
+    let router = app(s, VoiceService::disabled());
+
+    let served = slimm_server::http::capability_names(router.clone()).await;
+    assert!(served.contains(&"report"));
+    let scrape = router.oneshot(get("/metrics", &session.access_token));
+    let text = body_text(scrape.await.unwrap()).await;
+    assert!(!text.contains("method=\"OTHER\""), "{text}");
+}
+
 /// Any token is a valid HTTP method, so the latency series must not grow with
 /// the methods a caller invents.
 #[tokio::test]

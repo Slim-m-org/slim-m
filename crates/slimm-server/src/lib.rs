@@ -319,7 +319,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     if let Some(steam) = &steam {
         http::steam_presence::spawn(state.clone(), steam.clone());
     }
-    let mut router = http::router(state)
+    let router = http::router(state.clone());
+    http::learn_capabilities(&state, &router).await;
+    let mut router = router
         .layer(axum::Extension(http::BackupStatusDir(
             config.backup_status_dir.clone(),
         )))
