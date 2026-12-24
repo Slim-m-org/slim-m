@@ -25,13 +25,13 @@ import 'package:flutter/services.dart';
 
 import '../../app_metrics.dart';
 import '../../app_tokens.dart';
-import '../../app_typography.dart';
 import '../../touch_targets.dart';
 import 'focus_ring_input.dart';
 import 'focusable_tap_target.dart';
 import 'slider_detent.dart';
 import 'slider_value_bubble.dart';
 import 'slider_shapes.dart';
+import 'slider_ticks.dart';
 
 /// How much of the accent and of the disabled tone the live and silenced meters keep.
 const activeMeterAlpha = 0.7;
@@ -253,7 +253,12 @@ class _AppSliderState extends State<AppSlider> {
   Widget _withStepActions(Widget slider, double value) {
     final step = widget.keyStep;
     String text(double v) => widget.valueLabel?.call(v) ?? v.round().toString();
-    if (step == null || widget.onChanged == null) return slider;
+    if (step == null || widget.onChanged == null) {
+      // Merged into the slider's own node; a bare label would name whatever surrounds it.
+      return MergeSemantics(
+        child: Semantics(label: widget.semanticLabel, child: slider),
+      );
+    }
     return Semantics(
       container: true,
       excludeSemantics: true,
@@ -300,13 +305,6 @@ class _AppSliderState extends State<AppSlider> {
     super.dispose();
   }
 
-  int get _nearestTick {
-    final span = widget.max - widget.min;
-    if (span <= 0) return 0;
-    final fraction = ((widget.value - widget.min) / span).clamp(0.0, 1.0);
-    return (fraction * (widget.ticks!.length - 1)).round();
-  }
-
   double get _opacity {
     if (widget.muted) return 0.5;
     return widget.onChanged == null ? 0.7 : 1;
@@ -322,23 +320,6 @@ class _AppSliderState extends State<AppSlider> {
     }
     if (widget.muted) return tokens.textSecondary;
     return tokens.textDisabled.withValues(alpha: inactiveMeterAlpha);
-  }
-
-  Widget _tickLabels(AppTokens tokens) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        for (var i = 0; i < widget.ticks!.length; i++)
-          Text(
-            widget.ticks![i],
-            style: AppText.micro.copyWith(
-              color: i == _nearestTick ? tokens.accent : tokens.textSecondary,
-              fontFamily: AppFonts.mono,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-      ],
-    );
   }
 
   @override
@@ -494,22 +475,22 @@ class _AppSliderState extends State<AppSlider> {
             ],
           );
 
-    return Semantics(
-      label: widget.semanticLabel,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          withBubble,
-          if (widget.ticks != null) ...[
-            const SizedBox(height: AppSpacing.s8),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: widget.tickInset),
-              child: _tickLabels(tokens),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        withBubble,
+        if (widget.ticks != null) ...[
+          const SizedBox(height: AppSpacing.s8),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.tickInset),
+            child: SliderTickLabels(
+              ticks: widget.ticks!,
+              fraction: span <= 0 ? 0 : (value - widget.min) / span,
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

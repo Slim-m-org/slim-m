@@ -57,6 +57,17 @@ import '../../members/providers/mention_names.dart' show mentionNamesProvider;
 
 const double _resultsMaxHeight = 420;
 
+/// The card's field, rules and footer, which a short window has to fit beside the results.
+const double _paletteChrome = 160;
+
+double _resultsRoom(BuildContext context) {
+  final left =
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.viewInsetsOf(context).bottom -
+      MediaQuery.textScalerOf(context).scale(_paletteChrome);
+  return left.clamp(AppSizes.rowTouch * 2, _resultsMaxHeight);
+}
+
 /// How many message hits a filtered search fetches at a time.
 const int paletteMessagePage = 25;
 
@@ -361,6 +372,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     final permissions = ref.watch(myPermissionsProvider);
     // Re-read every build, so a resize crossing it while open swaps shells live.
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final touch = AppTouchTargets.of(context);
     final label = _messagesOnly
         ? 'Search messages'
         : 'Search channels, people and messages';
@@ -382,7 +394,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       textInputAction: TextInputAction.search,
       onSubmitted: (_) => _submitted(),
       semanticLabel: label,
-      trailing: compact ? null : PaletteEscKeycap(onTap: _close),
+      trailing: compact || touch ? null : PaletteEscKeycap(onTap: _close),
     );
     final chips = !_filtering
         ? null
@@ -391,7 +403,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
             filters: _field.filters,
             onRemove: _field.remove,
             onExit: _field.focusNode.requestFocus,
-            touch: compact,
+            touch: touch,
           );
 
     final list = storeAsync.when(
@@ -436,7 +448,9 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       input: input,
       chips: chips,
       results: results,
-      footer: PaletteFooter(filtering: _filtering),
+      footer: touch
+          ? const SizedBox.shrink()
+          : PaletteFooter(filtering: _filtering),
       onCancel: _close,
     );
 
@@ -505,7 +519,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       compact: inputs.compact,
       maxHeight: inputs.compact
           ? MediaQuery.sizeOf(context).height * 0.7
-          : _resultsMaxHeight,
+          : _resultsRoom(context),
       onRun: _run,
       menuHandle: _menu,
       notice: (

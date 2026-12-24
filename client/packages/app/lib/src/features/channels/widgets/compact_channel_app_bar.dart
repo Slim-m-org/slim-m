@@ -19,7 +19,6 @@ import '../../../widgets/header_icon_action.dart';
 import '../providers/dm_departure.dart';
 import '../providers/channel_by_id_provider.dart';
 import '../../palette/widgets/conversation_search.dart';
-import '../providers/pins_controller.dart';
 import '../../canvas/widgets/canvas_open_button.dart';
 import '../../voice/widgets/dm_call_button.dart';
 import '../../voice/providers/voice_flags.dart';
@@ -29,8 +28,7 @@ import 'channel_kind_icon.dart' show ChannelGlyphKind;
 import 'channel_title_glyph.dart';
 import 'group_dm_members_sheet.dart';
 import 'channel_topic_text.dart';
-import '../../messages/widgets/pinned_messages_sheet.dart';
-import '../../messages/widgets/threads_sheet.dart';
+import 'header_extra_actions.dart';
 
 /// The compact conversation app bar: back, the channel's name and topic, and
 /// the search, pins and members actions.
@@ -50,6 +48,12 @@ class CompactChannelAppBar extends ConsumerWidget
   final String channelId;
   final VoidCallback onBack;
 
+  /// The back button and the end gap, which no action can use.
+  static const double _leadingAndEnd = 56 + AppSpacing.s8;
+
+  /// The least a name needs beside its picture, at text scale 1.
+  static const double _nameRoom = 96;
+
   /// 48 rather than kToolbarHeight's 56: the bar carries one line and three
   /// icons, and on a phone it sits under a 59pt status inset already.
   static const double height = 48;
@@ -67,11 +71,46 @@ class CompactChannelAppBar extends ConsumerWidget
     final departure = channel != null && channel.kind == 'dm'
         ? ref.watch(dmDepartureProvider(dmPeersOf(channel)))
         : null;
+    final isVoice = channel?.kind == 'voice';
+    final isDm = channel?.kind == 'dm';
+    final voiceChatOpen = ref.watch(voiceChatPaneVisibleProvider);
+    final extras = [
+      if (!isDm && (!isVoice || voiceChatOpen)) HeaderExtra.pins,
+      if (!isVoice) HeaderExtra.threads,
+      if (CanvasOpenButton.shows(
+        context,
+        ref,
+        channelId: channelId,
+        isVoice: isVoice,
+        isDm: isDm,
+      ))
+        HeaderExtra.canvas,
+    ];
+    final alwaysShown = [
+      !isVoice || voiceChatOpen,
+      channel != null &&
+          DmCallButton.shows(
+            isDm: isDm,
+            isPersonalSpace: channel.isPersonalSpace,
+          ),
+      isVoice && inCall && !voiceChatOpen,
+      isVoice,
+      !isDm,
+    ].where((shown) => shown).length;
+    // Law 1: the name keeps its room, and what is used least goes under More.
+    final folded =
+        extras.length > 1 &&
+        MediaQuery.sizeOf(context).width -
+                _leadingAndEnd -
+                AppSizes.rowTouch * (alwaysShown + extras.length) <
+            MediaQuery.textScalerOf(context).scale(_nameRoom);
     return _bar(
       context,
       channel,
       tokens,
-      voiceChatOpen: ref.watch(voiceChatPaneVisibleProvider),
+      voiceChatOpen: voiceChatOpen,
+      extras: extras,
+      folded: folded,
       inCall: inCall,
       departure: departure,
     );
@@ -84,6 +123,8 @@ class CompactChannelAppBar extends ConsumerWidget
     AppTokens tokens, {
     required bool voiceChatOpen,
     required bool inCall,
+    required List<HeaderExtra> extras,
+    required bool folded,
     DmDeparture? departure,
   }) {
     final isVoice = channel?.kind == 'voice';
@@ -126,12 +167,17 @@ class CompactChannelAppBar extends ConsumerWidget
               isDm: isDm,
             ),
           ),
-        // A DM cannot hold pins; the server refuses them there.
-        if (!isDm && (!isVoice || voiceChatOpen))
-          _PinsAction(channelId: channelId),
-        if (!isVoice) _ThreadsAction(channelId: channelId),
         DmCallButton(channelId: channelId),
-        CanvasOpenButton(channelId: channelId, isVoice: isVoice, isDm: isDm),
+        if (folded)
+          HeaderMoreAction(channelId: channelId, extras: extras)
+        else
+          for (final extra in extras)
+            HeaderExtraAction(
+              channelId: channelId,
+              extra: extra,
+              isVoice: isVoice,
+              isDm: isDm,
+            ),
         // Over the call only: with the chat open the bar already holds its search and pins.
         if (isVoice && inCall && !voiceChatOpen)
           CallDetailsAction(channelId: channelId),
@@ -248,46 +294,6 @@ class ChannelSearchAction extends StatelessWidget {
     label: 'Search messages',
     onPressed: () =>
         openConversationSearch(context, channelId: channelId, label: label),
-  );
-}
-
-/// The pill's live count has nowhere to sit in a toolbar, so it goes into the
-/// accessible name instead of being dropped.
-class _PinsAction extends ConsumerWidget {
-  const _PinsAction({required this.channelId});
-
-  final String channelId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pins = ref.watch(pinsControllerProvider(channelId));
-    return HeaderIconAction(
-      icon: AppIcons.pin,
-      label: 'Pinned messages',
-      semanticLabel: pins.pinned == null
-          ? 'Pinned messages, loading'
-          : 'Pinned messages, ${pins.pinned!.length}',
-      touch: true,
-      onPressed: () => showPinnedMessagesSheet(context, channelId),
-    );
-  }
-}
-
-/// Unlike [_PinsAction] this carries no live count in its accessible name:
-/// `threadsListProvider` is only fetched once the sheet actually opens (see
-/// `providers/threads.dart`'s own doc comment on why it is not wired to a
-/// live event), so there is nothing cheap to read here ahead of that.
-class _ThreadsAction extends StatelessWidget {
-  const _ThreadsAction({required this.channelId});
-
-  final String channelId;
-
-  @override
-  Widget build(BuildContext context) => HeaderIconAction(
-    icon: AppIcons.thread,
-    label: 'Threads',
-    touch: true,
-    onPressed: () => showThreadsSheet(context, channelId),
   );
 }
 

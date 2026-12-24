@@ -117,16 +117,16 @@ def slider_percent(client, label):
 def set_slider(client, label, percent, maximum=200, tolerance=4, tries=40):
     """Move the slider until the readout reaches `percent`; returns what it shows.
 
-    A tap lands within a few percent of where it was aimed, and within four of
-    100% it snaps there, so the loop reads the readout back rather than
-    trusting the aim.
+    A tap only lands near where it was aimed (the track's inset differs by
+    slider, and 100% catches), so one tap is followed by arrow keys.
     """
+    tapped = False
     for _ in range(tries):
         shown = slider_percent(client, label)
         if abs(shown - percent) <= tolerance:
             return shown
-        if any(n["t"].startswith(label + "\n") for n in client.nodes()):
-            # A menu's slider has focus when the menu opens, so the arrow keys move it straight away.
+        if tapped or any(n["t"].startswith(label + "\n") for n in client.nodes()):
+            # The tap left the keyboard here; a menu's first slider has it as soon as the menu opens.
             e2e_input.press(client, "ArrowRight" if shown < percent else "ArrowLeft")
             continue
         x, y, w, h = slider_rect(client, label)
@@ -136,6 +136,7 @@ def set_slider(client, label, percent, maximum=200, tolerance=4, tries=40):
             client.mouse_click(aim, y + h / 2)
         finally:
             client.gestures(False)
+        tapped = True
         time.sleep(0.3)
     shown = slider_percent(client, label)
     assert abs(shown - percent) <= tolerance, \

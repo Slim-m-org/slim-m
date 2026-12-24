@@ -200,6 +200,26 @@ class ScreenShareSource {
   bool get isScreen => !isWindow && !isApplication;
 }
 
+/// What a share captures, which travels to viewers as the published track's name.
+enum ShareSurface {
+  screen(null, 'screen'),
+  window('share-window', 'window'),
+  application('share-app', 'app');
+
+  const ShareSurface(this.trackName, this.noun);
+
+  /// Null leaves the name to the SFU, which is what every older build sends.
+  final String? trackName;
+
+  /// The word for it in "Ada's window".
+  final String noun;
+
+  static ShareSurface fromTrackName(String? name) => values.firstWhere(
+        (s) => s.trackName != null && s.trackName == name,
+        orElse: () => ShareSurface.screen,
+      );
+}
+
 /// What asking to share a screen actually did.
 ///
 /// Deliberately not a bool. On iOS "the request went through" and "somebody

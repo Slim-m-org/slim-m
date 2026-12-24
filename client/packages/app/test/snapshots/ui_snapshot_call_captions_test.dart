@@ -124,6 +124,10 @@ void _expectClear(
 }
 
 Future<void> _expectBelowStageAboveDock(WidgetTester tester) async {
+  // The mic cue, the captions and a finger's dock each move the tiles once.
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 350));
+  }
   final captions = tester.getRect(find.byKey(callCaptionsKey));
   expect(find.textContaining('take a minute'), findsOneWidget);
   expect(

@@ -63,7 +63,7 @@ class _State extends ConsumerState<OverwriteTargetPicker> {
   Widget build(BuildContext context) {
     final roles = ref.watch(rolesProvider);
     final members = ref.watch(membersProvider);
-    final touch = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final touch = AppTouchTargets.of(context);
     final maxHeight =
         MediaQuery.sizeOf(context).height * _listMaxHeightFraction;
     final shownRoles = _roles(roles.valueOrNull ?? const []);

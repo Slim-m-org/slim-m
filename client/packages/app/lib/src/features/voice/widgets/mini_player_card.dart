@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/call_share_memory.dart';
 import '../providers/call_mini_player.dart';
 import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
@@ -62,7 +63,10 @@ class MiniPlayerCard extends ConsumerWidget {
           )
         : null;
     final label = switch (feed.kind) {
-      FeedKind.screenShare => "${feed.name}'s screen",
+      FeedKind.screenShare => remoteShareLabel(
+        feed.name,
+        ref.watch(shareSurfaceProvider(feed.identity)),
+      ),
       FeedKind.camera => feed.name,
     };
 
