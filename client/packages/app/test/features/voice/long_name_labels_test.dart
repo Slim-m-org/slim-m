@@ -69,6 +69,21 @@ Future<void> _pump(
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+/// The widest strip the app gives a watcher: the codec mark and the chip with a real reading.
+final _quality = Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    const SizedBox(width: 28, height: 28),
+    AppButton(
+      label: '360p 28',
+      icon: AppIcons.requestLatency,
+      size: AppButtonSize.sm,
+      variant: AppButtonVariant.ghost,
+      onPressed: () {},
+    ),
+  ],
+);
+
 void main() {
   setUpAll(loadRealFonts);
 
@@ -134,7 +149,7 @@ void main() {
                 child: ScreenShareStage(
                   sharerName: sharer,
                   annotateSharerId: 'u-long',
-                  stripQuality: (_) => const SizedBox(width: 90, height: 36),
+                  stripQuality: (_) => _quality,
                   onExpand: () {},
                   child: const ColoredBox(color: Color(0xFF20252B)),
                 ),
@@ -164,6 +179,11 @@ void main() {
             final full = find.byTooltip('Full screen');
             expect(full, at == Offset.zero ? findsNothing : findsOneWidget);
             if (at != Offset.zero) {
+              for (final button in ['Full screen', 'Stream options']) {
+                final rect = tester.getRect(find.byTooltip(button));
+                expect(rect.left, greaterThanOrEqualTo(stage.left + 8));
+                expect(rect.right, lessThanOrEqualTo(stage.right - 8));
+              }
               expect(caption.overlaps(tester.getRect(full)), isFalse);
               expect(
                 caption.overlaps(
