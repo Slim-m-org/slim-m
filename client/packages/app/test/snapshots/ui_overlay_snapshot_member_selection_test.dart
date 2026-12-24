@@ -19,6 +19,7 @@ import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/providers/member_selection.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
+import 'package:slimm_app/src/features/members/widgets/member_pane_drawer.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
@@ -68,12 +69,7 @@ Future<ProviderContainer> _pump(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           home: Scaffold(
             key: scaffoldKey,
-            endDrawer: drawer
-                ? const Drawer(
-                    width: AppMemberPane.width,
-                    child: SafeArea(child: AppMemberPane(channelId: 'c1')),
-                  )
-                : null,
+            endDrawer: drawer ? const MemberPaneDrawer(channelId: 'c1') : null,
             body: drawer
                 ? const Center(child: Text('#general'))
                 : const Align(

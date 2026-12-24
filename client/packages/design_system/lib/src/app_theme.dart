@@ -156,6 +156,11 @@ ThemeData buildTheme(Brightness brightness, AppTokens tokens) {
       elevation: 0,
       modalElevation: 0,
     ),
+    // Every drawer holds a sunken side pane; Material's own shade showed wherever the pane did not reach.
+    drawerTheme: DrawerThemeData(
+      backgroundColor: tokens.surfaceSunken,
+      surfaceTintColor: Colors.transparent,
+    ),
     textTheme: TextTheme(
       headlineSmall: AppText.title.copyWith(color: tokens.textPrimary),
       titleLarge: AppText.heading.copyWith(

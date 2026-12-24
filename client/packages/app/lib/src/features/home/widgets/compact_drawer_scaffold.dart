@@ -24,8 +24,7 @@ import '../../voice/screens/voice_text_pane.dart'
 import '../../channels/widgets/channel_rail_drawer.dart';
 import '../../channels/widgets/compact_channel_app_bar.dart';
 import '../../../widgets/drawer_edge_drag.dart';
-import '../../members/widgets/member_pane.dart';
-import '../../../widgets/covers_page.dart';
+import '../../members/widgets/member_pane_drawer.dart';
 
 class CompactDrawerScaffold extends ConsumerStatefulWidget {
   const CompactDrawerScaffold({
@@ -160,18 +159,7 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
             endDrawerEnableOpenDragGesture: widget.membersByEdgeDrag,
             // The roster slides in from the right: the conversation is the only pane at this width.
             endDrawer: showMembers
-                ? restore(
-                    OpaquePanes(
-                      child: CoversPage(
-                        child: Drawer(
-                          width: AppMemberPane.width,
-                          child: SafeArea(
-                            child: AppMemberPane(channelId: channelId),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
+                ? restore(MemberPaneDrawer(channelId: channelId))
                 : null,
             // No rail here, so the connection bar mounts under the app bar; one SafeArea wraps the whole column, so no child insets itself and opens a gap or a dead band.
             body: CloseDrawerOnBack(
