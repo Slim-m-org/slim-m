@@ -19,6 +19,7 @@ const desktopNotificationMaxRunes = 200;
   required bool isDm,
   String? channelName,
   Map<String, String> mentionNames = const {},
+  Map<String, String> channelNames = const {},
   String? authorName,
 }) {
   final author = authorName ?? message.authorDisplayName;
@@ -40,6 +41,7 @@ const desktopNotificationMaxRunes = 200;
           message.content,
           message.attachments,
           mentionNames: mentionNames,
+          channelNames: channelNames,
         ),
       ),
     ),

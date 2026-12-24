@@ -11,6 +11,7 @@ import '../../../permissions.dart';
 import '../../../providers/providers.dart';
 import '../../app_commands/providers/app_commands.dart';
 import '../../channels/providers/channel_permissions.dart';
+import '../../channels/providers/linkable_channels.dart';
 import '../../emoji/providers/space_emoji_provider.dart';
 import '../../members/providers/bot_commands.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
@@ -33,7 +34,7 @@ class ComposerOffers {
       canLaunch = false;
 
   /// Watched during build, since each source can arrive late.
-  ComposerOffers.watch(WidgetRef ref, this.channelId)
+  ComposerOffers.watch(WidgetRef ref, this.channelId, {bool linking = false})
     : slashCommands = ref.watch(slashCommandProvider).valueOrNull ?? const [],
       apps = ref.watch(appLaunchProvider).valueOrNull ?? const [],
       botCommands =
@@ -42,7 +43,10 @@ class ComposerOffers {
       appCommands = ref.watch(offeredAppCommandsProvider(channelId)),
       canLaunch =
           (ref.watch(appLaunchProvider).valueOrNull?.isNotEmpty ?? false) ||
-          (ref.watch(modulePanelsProvider).valueOrNull?.isNotEmpty ?? false);
+          (ref.watch(modulePanelsProvider).valueOrNull?.isNotEmpty ?? false) {
+    // Held while the text has a `#`, so a send can name channels without waiting.
+    if (linking) ref.watch(linkableChannelsProvider);
+  }
 
   final String channelId;
   final List<SlashCommand> slashCommands;
@@ -65,8 +69,13 @@ class ComposerOffers {
     required bool gifSearch,
   }) {
     if (query == null) return const [];
+    final channel = query.kind == AutocompleteKind.channel;
     return autocompleteSuggestions(
       query: query,
+      channels: channel ? ref.watch(linkableChannelsProvider) : const [],
+      categoryNames: channel
+          ? ref.watch(channelCategoryNamesProvider)
+          : const {},
       custom: ref.watch(spaceEmojiProvider),
       members: ref.watch(membersProvider).valueOrNull ?? const [],
       selfId: ref.watch(meProvider).valueOrNull?.id,

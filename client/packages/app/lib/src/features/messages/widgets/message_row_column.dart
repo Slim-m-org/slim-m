@@ -13,6 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/linkable_channels.dart';
 import '../providers/author_is_bot.dart';
 import '../providers/message_editing.dart' show messageEditProgressProvider;
 import '../providers/message_extras.dart' show MessageExtras;
@@ -251,6 +252,7 @@ class MessageRowColumn extends ConsumerWidget {
     return MessageEditField(
       initialContent: message.content,
       emojiIndex: customEmoji,
+      channels: ref.watch(linkableChannelsProvider),
       onSubmit: callbacks.onSubmitEdit,
       onCancel: callbacks.onCancelEdit,
       saving: progress.saving,

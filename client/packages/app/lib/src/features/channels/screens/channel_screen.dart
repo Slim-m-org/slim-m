@@ -38,6 +38,7 @@ import '../../messages/widgets/message_transcript_widgets.dart' show DmAudience;
 import '../widgets/channel_attachment_drop_zone.dart';
 import '../widgets/channel_header.dart';
 import '../../composer/providers/command_refused.dart';
+import '../../composer/widgets/composer_channel_text.dart';
 import '../../composer/widgets/composer_attachments.dart' show StagedSend;
 import '../../composer/widgets/composer_text_controller.dart';
 import '../../composer/widgets/composer_shortcode_convert.dart'
@@ -282,8 +283,10 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     // A line given by the caller (a spoken /tts) is not the field's text, so the field and draft stay.
     final fromField = line == null;
     final text = (line ?? _composer.text).trim();
+    // Before the trim, so a picked link's offset still holds.
+    final linked = composerWireText(ref, _composer, line: line);
     final sent = canonicalCustomEmojiText(
-      text,
+      linked.trim(),
       ref.read(customEmojiIndexProvider),
     );
     // A staged file is a message on its own, so only a send carrying neither

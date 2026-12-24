@@ -399,7 +399,11 @@ class ChannelMentionChip extends ConsumerWidget {
           onTap: () => GoRouter.of(
             context,
           ).go(Routes.channel(channelId, openChat: true)),
-          child: SelectionContainer.disabled(child: chip),
+          // Still selectable, as a person's chip is, so a copy keeps the name.
+          child: DefaultSelectionStyle.merge(
+            mouseCursor: SystemMouseCursors.click,
+            child: chip,
+          ),
         ),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/linkable_channels.dart';
 import '../../members/providers/mention_names.dart';
 import '../providers/message_extras.dart';
 import 'preview_emoji_text.dart';
@@ -34,6 +35,7 @@ String watchPreviewLine(
     attachments ?? held,
     pollQuestion: question,
     mentionNames: ref.watch(mentionNamesProvider),
+    channelNames: watchChannelNames(ref, content),
   );
 }
 

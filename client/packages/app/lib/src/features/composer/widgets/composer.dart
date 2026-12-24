@@ -29,6 +29,7 @@ import 'composer_autocomplete_strip.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_bot_mention_help.dart';
 import 'composer_bot_mentions.dart';
+import 'composer_channel_text.dart';
 import 'composer_clipboard_image.dart';
 import 'composer_clipboard_paste.dart';
 import 'composer_code_blocks.dart';
@@ -302,7 +303,9 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   void _handleChange() {
-    final stats = ComposerTextStats.of(widget.controller.text);
+    final stats = ComposerTextStats.of(
+      composerWireText(ref, widget.controller),
+    );
     final TextSelection(:isCollapsed, :extentOffset) =
         widget.controller.selection;
     // A range is no caret: its far end may already sit outside the trigger.
@@ -327,22 +330,19 @@ class _ComposerState extends ConsumerState<Composer> {
     });
   }
 
-  void _accept(AutocompleteSuggestion suggestion) => _autocomplete.accept(
-    suggestion,
-    widget.controller,
-    onGif: () => _openGifSearch(''),
-    onAppCommand: _openAppCommand,
-    onInserted: _focus.requestFocus,
-  );
-
   // Only a tap moves browser focus onto the row; a key accept keeps the live input.
-  void _acceptTap(AutocompleteSuggestion suggestion) => _autocomplete.accept(
-    suggestion,
-    widget.controller,
-    onGif: () => _openGifSearch(''),
-    onAppCommand: _openAppCommand,
-    onInserted: () => reattachFieldAfterButtonSend(context, _focus),
-  );
+  void _accept(AutocompleteSuggestion suggestion, {bool tap = false}) {
+    rememberChannelPick(ref, suggestion);
+    _autocomplete.accept(
+      suggestion,
+      widget.controller,
+      onGif: () => _openGifSearch(''),
+      onAppCommand: _openAppCommand,
+      onInserted: tap
+          ? () => reattachFieldAfterButtonSend(context, _focus)
+          : _focus.requestFocus,
+    );
+  }
 
   void _openAppCommand(AppCommand command) => unawaited(
     showAppCommandSheet(context, channelId: widget.channelId, command: command),
@@ -465,7 +465,8 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   Widget build(BuildContext context) {
     final touch = AppTouchTargets.of(context);
-    _offers = ComposerOffers.watch(ref, widget.channelId);
+    final linking = _stats.namesChannel;
+    _offers = ComposerOffers.watch(ref, widget.channelId, linking: linking);
     _autocomplete.setSuggestions(
       _offers.watchSuggestions(
         ref,
@@ -519,7 +520,7 @@ class _ComposerState extends ConsumerState<Composer> {
         kind: _autocomplete.query?.kind,
         suggestions: _autocomplete.suggestions,
         selected: _autocomplete.selected,
-        onPick: _acceptTap,
+        onPick: (suggestion) => _accept(suggestion, tap: true),
         onHover: _autocomplete.select,
       ),
       AppCommandRunLine(channelId: widget.channelId),

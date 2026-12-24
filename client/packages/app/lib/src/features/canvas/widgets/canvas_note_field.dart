@@ -128,6 +128,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
     if (query == null) return null;
     return switch (query.kind) {
       AutocompleteKind.mention || AutocompleteKind.emoji => query,
+      AutocompleteKind.channel ||
       AutocompleteKind.command ||
       AutocompleteKind.botCommand ||
       AutocompleteKind.botOption => null,

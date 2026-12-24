@@ -16,6 +16,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/linkable_channels.dart';
 import '../../emoji/providers/emoji_keys.dart' show withPlainEmojiNames;
 import '../../../message_preview.dart';
 import '../../members/providers/mention_names.dart';
@@ -194,6 +195,7 @@ class ReplyQuote extends ConsumerWidget {
           ? rewriteMentions(message.content, ref.watch(mentionNamesProvider))
           : question ?? '',
       maxRunes: _quoteMaxRunes,
+      channelNames: watchChannelNames(ref, message.content),
     );
   }
 
