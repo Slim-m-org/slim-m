@@ -197,6 +197,7 @@ async fn run_one(
             channel: Some(channel),
             voice_channel: None,
         },
+        member: None,
     };
     match run_installed(state, module, &request, surface).await {
         Ok(outcome) if outcome.ok => {}

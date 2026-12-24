@@ -121,6 +121,8 @@ pub(crate) struct RunRequest<'a> {
     pub(crate) input: &'a str,
     pub(crate) kind: RunKind,
     pub(crate) context: RunContext,
+    /// Whose action caused a run the breaker watches, when one did.
+    pub(crate) member: Option<UserId>,
 }
 
 /// Runs one hook for `caller` with no host calls, and returns the fuel it burned when that could be
@@ -139,6 +141,7 @@ pub(super) async fn run_hook(
         input,
         kind: RunKind::Hook,
         context: RunContext::default(),
+        member: None,
     };
     run_checked(state, module, &request, CapabilitySurface::Disabled).await
 }
@@ -192,7 +195,14 @@ pub(crate) async fn run_installed(
         tracing::warn!(%err, module = %module.id, "could not record a module run");
     }
     if matches!(request.kind, RunKind::Background | RunKind::Room) {
-        super::module_breaker::note_background_run(state, module, &result, ran.as_ref().ok()).await;
+        super::module_breaker::note_background_run(
+            state,
+            module,
+            request.member,
+            &result,
+            ran.as_ref().ok(),
+        )
+        .await;
     }
     ran
 }
@@ -350,6 +360,7 @@ mod tests {
             input: "",
             kind,
             context: RunContext::default(),
+            member: None,
         })
     }
 

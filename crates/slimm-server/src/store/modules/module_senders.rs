@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Whose actions a module's fail-open hooks have been failing on, so that one member alone cannot
-//! turn a module off for everybody. Kept in memory: a restart forgets it, which only delays a trip.
+//! Whose actions a module has been failing on, in its fail-open hooks, rooms and event runs, so
+//! that one member alone cannot turn a module off for everybody. Kept in memory: a restart forgets it, which only delays a trip.
 //!
 //! It lives beside the stored failure count, so that whatever ends or clears that count does the
 //! same here.
@@ -40,9 +40,9 @@ pub(crate) struct Failed {
 type Modules = HashMap<String, HashMap<UserId, Sender>>;
 
 #[derive(Default)]
-pub(crate) struct HookSenders(Mutex<Modules>);
+pub(crate) struct ModuleSenders(Mutex<Modules>);
 
-impl HookSenders {
+impl ModuleSenders {
     fn lock(&self) -> std::sync::MutexGuard<'_, Modules> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -154,13 +154,13 @@ fn restart(all: &mut Modules, module_id: &str) {
 }
 
 impl Store {
-    pub(crate) fn hook_senders(&self) -> &HookSenders {
-        &self.hook_senders
+    pub(crate) fn module_senders(&self) -> &ModuleSenders {
+        &self.module_senders
     }
 
-    /// Who a hook failure on `user`'s action counts as. A webhook counts as whoever holds its
+    /// Who a failure on `user`'s action counts as. A webhook counts as whoever holds its
     /// secret, so that one person's webhooks are not several senders; those nobody holds are one.
-    pub(crate) async fn hook_sender_for(&self, user: UserId) -> anyhow::Result<UserId> {
+    pub(crate) async fn module_sender_for(&self, user: UserId) -> anyhow::Result<UserId> {
         let holder = sqlx::query_scalar!(
             r#"SELECT COALESCE(token_issued_by, created_by) AS "holder: UserId"
                FROM webhooks WHERE user_id = ?"#,
@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn a_run_nothing_was_added_to_for_a_day_is_forgotten() {
-        let senders = HookSenders::default();
+        let senders = ModuleSenders::default();
         let (old, new) = (UserId(Uuid::now_v7()), UserId(Uuid::now_v7()));
         let now = Instant::now();
         for _ in 0..FAILURE_LIMIT {

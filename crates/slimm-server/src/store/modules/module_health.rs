@@ -79,7 +79,7 @@ impl Store {
     pub async fn record_module_background_ok(&self, module_id: &str) -> anyhow::Result<()> {
         let mut conn = self.pool.acquire().await?;
         background_ok_in(&mut conn, module_id).await?;
-        self.hook_senders.restart_streak(module_id);
+        self.module_senders.restart_streak(module_id);
         Ok(())
     }
 
@@ -98,7 +98,7 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let disabled = disable_for_failures_in(&mut tx, module_id, reason).await?;
         tx.commit().await?;
-        self.hook_senders.forget(module_id);
+        self.module_senders.forget(module_id);
         self.touch_modules();
         Ok(disabled)
     }
@@ -129,7 +129,7 @@ impl Store {
             .await?;
         }
         tx.commit().await?;
-        self.hook_senders.forget(module_id);
+        self.module_senders.forget(module_id);
         self.touch_modules();
         Ok(disabled > 0)
     }

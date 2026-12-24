@@ -469,8 +469,8 @@ pub struct Store {
     /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
     attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
     derived_keys: Arc<deployment_identity::DerivedKeys>,
-    /// See [`modules::hook_senders`].
-    hook_senders: Arc<modules::hook_senders::HookSenders>,
+    /// See [`modules::module_senders`].
+    module_senders: Arc<modules::module_senders::ModuleSenders>,
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
 }
@@ -489,7 +489,7 @@ impl Store {
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),
-            hook_senders: Arc::default(),
+            module_senders: Arc::default(),
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
         }

@@ -20,7 +20,6 @@ use crate::permissions::Permissions;
 mod connector_host_run;
 mod connectors;
 pub(super) mod hook_runs;
-pub(super) mod hook_senders;
 pub(super) mod hooks;
 pub(super) mod module_artifacts;
 mod module_call_audio;
@@ -29,6 +28,7 @@ pub(super) mod module_kv;
 mod module_metadata;
 pub(super) mod module_permissions;
 pub(super) mod module_schedule;
+pub(super) mod module_senders;
 pub use module_schedule::ScheduleMove;
 pub(super) mod module_settings;
 pub(super) mod module_stats;
@@ -293,7 +293,7 @@ impl Store {
         insert_module_metadata(&mut tx, &req).await?;
         store_module_artifact_tx(&mut tx, req.id, req.artifact_sha256, artifact).await?;
         tx.commit().await?;
-        self.hook_senders.forget(req.id);
+        self.module_senders.forget(req.id);
         self.touch_modules();
         self.installed_module(req.id)
             .await?
@@ -334,7 +334,7 @@ impl Store {
         write_platform(&mut tx, req.id, provenance.platform).await?;
         module_web_apps::store_web_app_tx(&mut tx, req.id, provenance.web_page.as_ref()).await?;
         tx.commit().await?;
-        self.hook_senders.forget(req.id);
+        self.module_senders.forget(req.id);
         self.touch_modules();
         self.installed_module(req.id)
             .await?
@@ -430,7 +430,7 @@ impl Store {
         if enabled && affected > 0 {
             self.reset_module_breaker(id).await?;
         }
-        self.hook_senders.forget(id);
+        self.module_senders.forget(id);
         self.touch_modules();
         Ok(affected > 0)
     }
@@ -491,7 +491,7 @@ impl Store {
         .execute(&self.pool)
         .await?
         .rows_affected();
-        self.hook_senders.forget(id);
+        self.module_senders.forget(id);
         self.touch_modules();
         Ok(affected > 0)
     }

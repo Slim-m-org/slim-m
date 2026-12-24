@@ -21278,8 +21278,10 @@ components:
           type: integer
           format: int64
           description: >
-            Failed event or scheduled runs in a row. At five the host turns
+            Failed event, scheduled and room runs in a row. At five the host turns
             the module off; a success or an admin enabling it resets the count.
+            One member's actions add at most two, and three or more members are
+            needed when the failures come from members' actions.
         disabled_reason:
           type: string
           description: Why the host turned the module off; absent until it did.

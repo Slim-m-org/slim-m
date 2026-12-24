@@ -59,6 +59,8 @@ pub(super) struct Built {
     pub(super) at_ms: i64,
     /// Whose act this is, for a receiver that blocked them to be spared it.
     pub(super) actor: Option<UserId>,
+    /// Whose action caused it, as far as the event says; the breaker counts a failure for them.
+    pub(super) member: Option<UserId>,
     pub(super) data: EventData,
 }
 
@@ -74,6 +76,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
                 created: Some((message.id, message.author_id)),
                 at_ms: message.created_at,
                 actor: None,
+                member: message.author_id,
                 data: EventData::MessageCreated {
                     message_id: message.id.to_string(),
                     channel_id: message.channel_id.to_string(),
@@ -88,16 +91,20 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             channel_id,
             message_id,
             ..
-        }) => vec![Built {
-            id: format!("message-deleted:{message_id}"),
-            created: None,
-            at_ms: now_ms,
-            actor: None,
-            data: EventData::MessageDeleted {
-                message_id: message_id.to_string(),
-                channel_id: channel_id.to_string(),
-            },
-        }],
+        }) => {
+            let author = author_of(store, *channel_id, *message_id).await;
+            vec![Built {
+                id: format!("message-deleted:{message_id}"),
+                created: None,
+                at_ms: now_ms,
+                actor: None,
+                member: author,
+                data: EventData::MessageDeleted {
+                    message_id: message_id.to_string(),
+                    channel_id: channel_id.to_string(),
+                },
+            }]
+        }
         Event::Message(MessageEvent::ReactionsChanged {
             channel_id,
             message_id,
@@ -117,6 +124,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
                     created: None,
                     at_ms: now_ms,
                     actor: Some(m.user_id),
+                    member: Some(m.user_id),
                     data: EventData::ReactionChanged {
                         message_id: message_id.to_string(),
                         channel_id: channel_id.to_string(),
@@ -142,6 +150,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
                 created: Some((message.id, message.author_id)),
                 at_ms: message.edited_at.unwrap_or(now_ms),
                 actor: None,
+                member: message.author_id,
                 data: EventData::MessageEdited {
                     message_id: message.id.to_string(),
                     channel_id: message.channel_id.to_string(),
@@ -157,6 +166,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             message_id,
             options,
             runoff,
+            cast,
             ended_at: None,
             ..
         }) => vec![Built {
@@ -164,6 +174,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             created: None,
             at_ms: now_ms,
             actor: None,
+            member: cast.as_ref().map(|c| c.user_id),
             data: EventData::PollVoted {
                 message_id: message_id.to_string(),
                 channel_id: channel_id.to_string(),
@@ -223,6 +234,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             created: None,
             at_ms: now_ms,
             actor: None,
+            member: Some(*user_id),
             data: EventData::MemberRoles {
                 user_id: user_id.to_string(),
                 role_id: role_id.to_string(),
@@ -252,6 +264,7 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
             created: None,
             at_ms: *left_at_ms,
             actor: None,
+            member: Some(*user_id),
             data: EventData::VoiceSessionClosed {
                 session_id: *session_id,
                 user_id: user_id.to_string(),
@@ -263,6 +276,12 @@ pub(super) async fn build(store: &Store, event: &Event, now_ms: i64) -> anyhow::
         }],
         _ => Vec::new(),
     })
+}
+
+/// Whose message it was, which a deletion does not say; a failed read counts as nobody's.
+async fn author_of(store: &Store, channel: ChannelId, message: MessageId) -> Option<UserId> {
+    let found = store.message_authors_in(channel, &[message]).await.ok()?;
+    found.first().and_then(|&(_, author)| author)
 }
 
 async fn is_hidden(store: &Store, user: UserId) -> anyhow::Result<bool> {
@@ -285,6 +304,7 @@ async fn voice_event(
         created: None,
         at_ms: now_ms,
         actor: None,
+        member: Some(user),
         data: data(),
     }])
 }
@@ -295,6 +315,7 @@ fn member(prefix: &str, user: UserId, now_ms: i64) -> Built {
         created: None,
         at_ms: now_ms,
         actor: None,
+        member: Some(user),
         data: EventData::Member {
             user_id: user.to_string(),
         },

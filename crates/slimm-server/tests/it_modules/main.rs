@@ -46,6 +46,7 @@ mod embed_caps_shared;
 mod member_permissions_in_channel;
 mod module_addon_api_range;
 mod module_artifact_cache;
+mod module_breaker_members;
 mod module_call_audio_events;
 mod module_caller_mentions;
 mod module_capabilities;

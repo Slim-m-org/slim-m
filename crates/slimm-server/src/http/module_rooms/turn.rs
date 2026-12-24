@@ -82,6 +82,7 @@ pub(crate) async fn take(
             input: &input,
             kind: RunKind::Room,
             context: place.context(),
+            member: Some(sender),
         };
         let surface = surface_for(state, module, sender, None);
         let ran = run_installed(state, module, &request, surface).await?;

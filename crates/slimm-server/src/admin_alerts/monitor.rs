@@ -221,11 +221,11 @@ impl Monitor {
     /// which it also has when it is old, the sender has left or the module changed.
     async fn settle_failing(&mut self) {
         let kind = AlertKind::ModuleFailing;
-        self.store.hook_senders().expire();
+        self.store.module_senders().expire();
         let Ok(subjects) = self.store.open_admin_alert_subjects(kind.as_str()).await else {
             return;
         };
-        let senders = self.store.hook_senders();
+        let senders = self.store.module_senders();
         for module_id in subjects {
             for sender in senders.of(&module_id) {
                 // The nil id stands for webhooks nobody holds, which is no member who could leave.

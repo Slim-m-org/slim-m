@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::admin_alerts::{AlertKind, Notifier};
-use crate::http::module_breaker::{keep_on, trip};
-use crate::http::{AppState, FAILURE_LIMIT};
+use crate::http::AppState;
+use crate::http::module_breaker::{keep_on, raise_failing, trip};
 use crate::ids::UserId;
 use crate::store::{HookRunRecord, HookStreak, InstalledModule, RunResult, RunTiming};
 
@@ -135,7 +135,7 @@ impl Ledger {
             };
             if report.fail_closed {
                 keep_on(state, &report.module, streak).await;
-            } else if state.store.hook_senders().several(module)
+            } else if state.store.module_senders().several(module)
                 && let Err(err) = trip(state, &report.module, streak, why).await
             {
                 tracing::warn!(%err, module, "could not turn a failing module off");
@@ -164,7 +164,7 @@ impl Ledger {
 
 /// Notes `report` against its sender; whether an admin should now hear about them.
 async fn count_sender(state: &AppState, report: &mut Report) -> bool {
-    let senders = state.store.hook_senders();
+    let senders = state.store.module_senders();
     let module = report.module.id.as_str();
     let failed = match report.ended {
         Ended::Failed(_) => true,
@@ -172,7 +172,7 @@ async fn count_sender(state: &AppState, report: &mut Report) -> bool {
         Ended::Ok if senders.tracks(module) => false,
         Ended::Ok | Ended::Stalled(_) | Ended::Skipped(_) => return false,
     };
-    match state.store.hook_sender_for(report.sender).await {
+    match state.store.module_sender_for(report.sender).await {
         Ok(sender) => report.sender = sender,
         Err(err) => tracing::warn!(%err, "could not read whose webhook a hook run was for"),
     }
@@ -195,7 +195,7 @@ fn give_back(state: &AppState, batch: &[Report], stored: &[((&str, HookStreak), 
                 .iter()
                 .any(|(whose, _)| report.counts_toward(whose.0, whose.1))
         {
-            let senders = state.store.hook_senders();
+            let senders = state.store.module_senders();
             senders.not_counted(&report.module.id, report.sender);
         }
     }
@@ -209,15 +209,5 @@ async fn raise_stalled(state: &AppState, module: &InstalledModule) {
     tracing::warn!(module = %module.id, "a module's hooks keep being stopped by the clock");
     Notifier::from_state(state)
         .raise(AlertKind::ModuleStalled, &module.id, &detail)
-        .await;
-}
-
-async fn raise_failing(state: &AppState, module: &InstalledModule) {
-    let detail = format!(
-        "{}'s check failed {FAILURE_LIMIT} times in a row on one member's actions. The module stays on: it is turned off only when it fails for several members.",
-        module.name
-    );
-    Notifier::from_state(state)
-        .raise(AlertKind::ModuleFailing, &module.id, &detail)
         .await;
 }

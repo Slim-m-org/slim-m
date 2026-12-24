@@ -10,18 +10,20 @@ use tokio::sync::Notify;
 
 use super::depths::QueueDepths;
 
-use crate::ids::{ChannelId, MessageId};
+use crate::ids::{ChannelId, MessageId, UserId};
 
 /// Events held per module before the oldest is dropped.
 pub(in crate::http) const QUEUE_CAPACITY: usize = 256;
 
-/// What delivery re-checks before the rendered body is handed over.
+/// What delivery re-checks before the rendered body is handed over, and whose act it was.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Origin {
     /// The channel the module must still be able to view.
     pub(super) channel: Option<ChannelId>,
     /// The message a `message.created` event carries, which must still exist.
     pub(super) created_message: Option<MessageId>,
+    /// Whose action caused the event, for the breaker.
+    pub(super) member: Option<UserId>,
 }
 
 /// One event for one module, already rendered as the run's input text.
