@@ -132,3 +132,28 @@ async fn whoever_gave_the_space_away_decides_nothing_about_what_was_copied() {
         .await;
     assert!(side.imports().removal(state).await.unwrap().is_none());
 }
+
+/// Both read that the copy is ready. Whoever writes second must not leave other options under it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_that_comes_second_leaves_the_options_of_the_first() {
+    let one = Owned::open().await;
+    let (side, state) = (&one.side, &one.side.state);
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 50);
+    let late = Options {
+        files: false,
+        ..Options::default()
+    };
+    let mut held = side.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let first_runs = async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        sqlx::query("UPDATE discord_imports SET state = 'running'")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let (said, ()) = tokio::join!(side.imports().start(state, Some(late)), first_runs);
+    assert!(matches!(said, Err(Refusal::Conflict(_))), "{said:?}");
+    assert!(side.status().await.options.files);
+}

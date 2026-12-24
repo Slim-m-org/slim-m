@@ -325,7 +325,9 @@ impl Imports {
                 state
                     .store
                     .prepare_discord_import(turn, import.id, (&text, looks_again));
-            prepared.await?;
+            if !prepared.await? {
+                return Err(RUNNING);
+            }
         }
         self.woken(state).await?;
         self.work(state, import.id).await?;
@@ -345,16 +347,22 @@ impl Imports {
             .clone()
             .ok_or(Refusal::Conflict("the owner has not agreed yet"))?;
         let store = &state.store;
-        let import = store.discord_import(id).await?.ok_or(ENDED)?;
         let key = store.discord_key().await?;
+        let everyone = store.imported_everyone_role().await?;
+        let turn = self.turn_to_write(state).await?;
+        let Some(options) = store.run_discord_import(turn, id).await? else {
+            // Cancelled a moment ago, it must not run again.
+            *live = None;
+            return Err(ENDED);
+        };
         let job = Arc::new(Job {
             state: state.clone(),
             id,
             guild: Snowflake(source.guild_id()),
             source,
             key,
-            everyone: store.imported_everyone_role().await?,
-            options: serde_json::from_str(&import.options).unwrap_or_default(),
+            everyone,
+            options: serde_json::from_str(&options).unwrap_or_default(),
             book: RwLock::new(book::Book {
                 key,
                 ..book::Book::default()
@@ -365,12 +373,6 @@ impl Imports {
             closed: RwLock::default(),
             unlisted: RwLock::default(),
         });
-        // Cancelled a moment ago, it must not run again.
-        let turn = self.turn_to_write(state).await?;
-        if !store.run_discord_import(turn, id).await? {
-            *live = None;
-            return Err(ENDED);
-        }
         found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
         let source = job.source.clone();

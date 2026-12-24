@@ -231,26 +231,31 @@ impl Store {
         Ok(())
     }
 
-    /// What the first start says to copy, and that a new copy looks at channels again.
+    /// What the first start says to copy, and that a new copy looks at channels again. False once
+    /// the copy began, for its options are settled then.
     pub(crate) async fn prepare_discord_import(
         &self,
         Turn { mut tx, .. }: Turn,
         id: Uuid,
         (options, looks_again): (&str, bool),
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
         let guild: Option<Option<i64>> = sqlx::query_scalar(
-            "UPDATE discord_imports SET options = ?, updated_at = ? WHERE id = ? RETURNING guild_id",
+            "UPDATE discord_imports SET options = ?, updated_at = ?
+              WHERE id = ? AND state = 'ready' RETURNING guild_id",
         )
         .bind(options)
         .bind(now_ms())
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-        if let Some(guild) = guild.flatten() {
+        let Some(guild) = guild else {
+            return Ok(false);
+        };
+        if let Some(guild) = guild {
             reopen(&mut tx, guild, looks_again).await?;
         }
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     /// Forgets a token Discord refused. A copy that ran waits for another; the rest stay where they are.
@@ -311,25 +316,27 @@ impl Store {
         Ok(done.rows_affected() == 1)
     }
 
-    /// Only what is not over can run; false when it is. Files that failed get another chance.
+    /// Only what is not over can run; `None` when it is, or else the options it runs with. Files
+    /// that failed get another chance.
     pub(crate) async fn run_discord_import(
         &self,
         Turn { mut tx, .. }: Turn,
         id: Uuid,
-    ) -> anyhow::Result<bool> {
-        let done = sqlx::query(
+    ) -> anyhow::Result<Option<String>> {
+        let options: Option<String> = sqlx::query_scalar(
             "UPDATE discord_imports SET state = 'running', problem_code = NULL, problem = NULL, updated_at = ?
-              WHERE id = ? AND token IS NOT NULL AND state IN ('ready', 'running', 'paused')",
+              WHERE id = ? AND token IS NOT NULL AND state IN ('ready', 'running', 'paused')
+             RETURNING options",
         )
         .bind(now_ms())
         .bind(id)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if done.rows_affected() == 1 {
+        if options.is_some() {
             retry_files(&mut tx).await?;
         }
         tx.commit().await?;
-        Ok(done.rows_affected() == 1)
+        Ok(options)
     }
 
     /// Pauses a copy that runs, and leaves one alone that says something else by now.
