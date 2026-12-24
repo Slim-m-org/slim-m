@@ -37,6 +37,7 @@ void watchShareEncoder(
   VideoCodecSelector codec,
   VideoCodecDecision decision, {
   required Future<void> Function() endShare,
+  bool Function()? sourceSilent,
 }) {
   var noFrames = false;
   unawaited(
@@ -46,6 +47,7 @@ void watchShareEncoder(
           .getTrackPublicationBySource(lk.TrackSource.screenShareVideo)
           ?.track as lk.LocalVideoTrack?,
       decision: decision,
+      sourceSilent: sourceSilent,
       onNoFrames: (encoder) {
         noFrames = true;
         codec.reportNoFrames(encoder);

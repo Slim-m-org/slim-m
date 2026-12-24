@@ -108,6 +108,9 @@ class VoiceFlags {
 
   /// See [VoiceState.sharePaused].
   final bool sharePaused;
+
+  /// A running share that has no picture for now.
+  bool get showsSharePaused => screenSharing && sharePaused;
   final bool awaitingBroadcast;
   final ShareAudio shareAudio;
   final bool canPublish;

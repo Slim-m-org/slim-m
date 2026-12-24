@@ -252,6 +252,7 @@ class VoiceScreenShare {
         measureSource: _measureAndKeep,
         codec: codec,
         endSilentShare: () => endSilentShare(request),
+        sourceSilent: () => pause.sourceSilent,
       ),
       isSharing: () => isSharingScreen(room.localParticipant),
       onSettled: (error) {

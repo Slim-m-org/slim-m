@@ -22,6 +22,7 @@ import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/widgets/call_dock_button.dart';
 import '../../voice/widgets/call_participant_tiles.dart';
+import '../../voice/widgets/share_paused_notice.dart';
 import 'rail_call_share_button.dart';
 import 'rail_footer_controls.dart';
 import 'rail_footer_press_target.dart';
@@ -111,6 +112,7 @@ class _CallRow extends StatelessWidget {
             channelName: channelName,
             connectedAt: voice.connectedAt,
             screenSharing: voice.screenSharing,
+            sharePaused: voice.showsSharePaused,
             community: community,
             onOpen: onOpen,
           ),
@@ -139,6 +141,7 @@ class RailCallSummary extends StatelessWidget {
     required this.connectedAt,
     required this.screenSharing,
     required this.onOpen,
+    this.sharePaused = false,
     this.community,
   });
 
@@ -146,6 +149,7 @@ class RailCallSummary extends StatelessWidget {
   final String? channelName;
   final DateTime? connectedAt;
   final bool screenSharing;
+  final bool sharePaused;
   final String? community;
   final Future<void> Function() onOpen;
 
@@ -156,12 +160,17 @@ class RailCallSummary extends StatelessWidget {
     final community = this.community;
 
     return RailFooterPressTarget(
-      tooltip: channelName == null ? 'Go to the call' : 'Go to $channelName',
+      tooltip: sharePaused
+          ? sharePausedMessage
+          : channelName == null
+          ? 'Go to the call'
+          : 'Go to $channelName',
       semanticLabel: [
         channelName == null
             ? 'Back to the call'
             : 'Back to the call in $channelName',
         ?community,
+        if (sharePaused) sharePausedMessage,
       ].join(', '),
       onPressed: () => unawaited(onOpen()),
       child: Column(
@@ -182,6 +191,7 @@ class RailCallSummary extends StatelessWidget {
             community: community,
             connectedAt: connectedAt,
             screenSharing: screenSharing,
+            sharePaused: sharePaused,
           ),
         ],
       ),
@@ -190,16 +200,19 @@ class RailCallSummary extends StatelessWidget {
 }
 
 /// The community (when it is not the one on screen), the timer and sharing.
+/// A paused share takes the timer's place, so it is never the part squeezed out.
 class _SecondLine extends StatelessWidget {
   const _SecondLine({
     required this.community,
     required this.connectedAt,
     required this.screenSharing,
+    required this.sharePaused,
   });
 
   final String? community;
   final DateTime? connectedAt;
   final bool screenSharing;
+  final bool sharePaused;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +237,17 @@ class _SecondLine extends StatelessWidget {
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
         ],
-        if (connectedAt case final since?)
+        if (sharePaused)
+          Flexible(
+            flex: 4,
+            child: Text(
+              sharePausedLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.micro.copyWith(color: tokens.warnText),
+            ),
+          )
+        else if (connectedAt case final since?)
           Flexible(
             flex: 2,
             child: FittedBox(
@@ -232,7 +255,7 @@ class _SecondLine extends StatelessWidget {
               child: CallDuration(since: since),
             ),
           ),
-        if (screenSharing)
+        if (screenSharing && !sharePaused)
           Flexible(
             child: _WholeOrAbsent(
               text: ' - sharing',

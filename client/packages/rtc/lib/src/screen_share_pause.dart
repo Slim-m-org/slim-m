@@ -34,6 +34,7 @@ class SharePauseWatch {
   String? _sourceId;
   bool _pictured = false;
   bool _paused = false;
+  bool _silent = false;
 
   /// Bumped whenever a pending answer stops being about the running pause.
   int _generation = 0;
@@ -42,11 +43,15 @@ class SharePauseWatch {
 
   bool get paused => _paused;
 
+  /// The capture has said it has no picture and not yet that it is back; no [grace], no first-picture rule.
+  bool get sourceSilent => _silent;
+
   /// Starts over for the share of [sourceId]; null ends the watch.
   void watch(String? sourceId) {
     _endPause();
     _sourceId = sourceId;
     _pictured = false;
+    _silent = false;
     unawaited(_onPause?.cancel());
     unawaited(_onResume?.cancel());
     _onPause = null;
@@ -60,7 +65,9 @@ class SharePauseWatch {
   void notePicture() => _pictured = true;
 
   void _onPaused(String sourceId) {
-    if (sourceId != _sourceId || _paused || _timer != null) return;
+    if (sourceId != _sourceId) return;
+    _silent = true;
+    if (_paused || _timer != null) return;
     final generation = _generation;
     _timer = Timer(grace, () => unawaited(_confirm(generation)));
   }
@@ -92,6 +99,7 @@ class SharePauseWatch {
   void _resumed(String sourceId) {
     if (sourceId != _sourceId) return;
     _pictured = true;
+    _silent = false;
     _endPause();
   }
 

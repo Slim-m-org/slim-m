@@ -109,6 +109,17 @@ void main() {
     });
   });
 
+  test('the source reads as silent at once, until it resumes', () {
+    run((async, capture) {
+      capture.watch.watch('1');
+      expect(capture.watch.sourceSilent, isFalse);
+      capture.paused.add('1');
+      expect(capture.watch.sourceSilent, isTrue);
+      capture.resumed.add('1');
+      expect(capture.watch.sourceSilent, isFalse);
+    });
+  });
+
   test('frames already sent count as a picture when none was measured', () {
     run((async, capture) {
       capture.watch.watch('1');

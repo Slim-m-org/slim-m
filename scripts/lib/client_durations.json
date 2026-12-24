@@ -2581,6 +2581,7 @@
 "test/snapshots/ui_snapshot_settings_subpages_test.dart": 3.0,
 "test/snapshots/ui_snapshot_settings_test.dart": 11.7,
 "test/snapshots/ui_snapshot_settings_trouble_test.dart": 4.5,
+"test/snapshots/ui_snapshot_share_paused_test.dart": 6.0,
 "test/snapshots/ui_snapshot_sign_in_matrix_test.dart": 6.3,
 "test/snapshots/ui_snapshot_space_config_test.dart": 5.8,
 "test/snapshots/ui_snapshot_space_panes_test.dart": 12.5,

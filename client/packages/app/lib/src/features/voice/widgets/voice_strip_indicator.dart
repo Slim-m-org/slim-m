@@ -39,6 +39,7 @@ import '../../../routing/routes.dart';
 import '../screens/dm_call_pane.dart';
 import 'call_participant_tiles.dart';
 import 'call_strip_press_area.dart';
+import 'share_paused_notice.dart';
 import '../../members/widgets/user_avatar.dart';
 
 const _inCallLabel = 'In a call';
@@ -112,9 +113,15 @@ class _CommunityStrip extends StatelessWidget {
     final channel = call.channelName;
     return _StripFrame(
       atTop: atTop,
-      press: CallStripPressArea(
-        semanticLabel: call.returnLabel,
-        onPressed: () => unawaited(call.open()),
+      press: _PausedShareHint(
+        paused: call.voice.showsSharePaused,
+        child: CallStripPressArea(
+          semanticLabel: [
+            call.returnLabel,
+            if (call.voice.showsSharePaused) sharePausedMessage,
+          ].join('. '),
+          onPressed: () => unawaited(call.open()),
+        ),
       ),
       summary: _Summary(
         voice: call.voice,
@@ -214,11 +221,34 @@ class _ReturnToCall extends ConsumerWidget {
             ? null
             : ref.watch(channelByIdProvider(id)).valueOrNull?.name) ??
         _inCallLabel;
-    return CallStripPressArea(
-      semanticLabel: 'Return to call, $name',
-      onPressed: onPressed,
+    return _PausedShareHint(
+      paused: voice.showsSharePaused,
+      child: CallStripPressArea(
+        semanticLabel: [
+          'Return to call, $name',
+          if (voice.showsSharePaused) sharePausedMessage,
+        ].join('. '),
+        onPressed: onPressed,
+      ),
     );
   }
+}
+
+/// The full sentence a hover or a long press on the strip gives while the share is paused.
+class _PausedShareHint extends StatelessWidget {
+  const _PausedShareHint({required this.paused, required this.child});
+
+  final bool paused;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => paused
+      ? Tooltip(
+          message: sharePausedMessage,
+          excludeFromSemantics: true,
+          child: child,
+        )
+      : child;
 }
 
 /// [leading], the channel name, clock and what the call is; drawn over the
@@ -284,12 +314,15 @@ class _Summary extends StatelessWidget {
                         _subtitle(
                           camera: voice.cameraEnabled,
                           sharing: voice.screenSharing,
+                          sharePaused: voice.showsSharePaused,
                           hasTimer: voice.connectedAt != null,
                           reconnecting: voice.rejoining || voice.reconnecting,
                         ),
                         overflow: TextOverflow.ellipsis,
                         style: AppText.micro.copyWith(
-                          color: voice.screenSharing || voice.cameraEnabled
+                          color: voice.showsSharePaused
+                              ? tokens.warnText
+                              : voice.screenSharing || voice.cameraEnabled
                               ? tokens.accent
                               : tokens.textSecondary,
                         ),
@@ -352,10 +385,14 @@ class _Faces {
 String _subtitle({
   required bool camera,
   required bool sharing,
+  required bool sharePaused,
   required bool hasTimer,
   required bool reconnecting,
 }) {
   if (reconnecting) return hasTimer ? ' - reconnecting' : 'Reconnecting';
+  if (sharePaused) {
+    return hasTimer ? ' - ${sharePausedLabel.toLowerCase()}' : sharePausedLabel;
+  }
   final what = switch ((camera, sharing)) {
     (true, true) => 'camera and sharing',
     (true, false) => 'camera on',

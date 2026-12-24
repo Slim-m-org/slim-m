@@ -99,12 +99,15 @@ class VideoCodecSelector {
 ///
 /// Every outcome logs one line naming [source], the decision and the encoder seen.
 /// Sampling stops at the first verdict, and when the track is gone, replaced or muted.
+/// While [sourceSilent] the encoder has been given nothing to judge, so the whole
+/// window starts again once the capture is back.
 Future<void> checkEncoderFallback({
   required VideoSource source,
   required lk.LocalVideoTrack? Function() track,
   required VideoCodecDecision decision,
   required Future<void> Function(String reason) onFallback,
   void Function(String? encoder)? onNoFrames,
+  bool Function()? sourceSilent,
   Duration interval = const Duration(seconds: 2),
   int attempts = 4,
 }) async {
@@ -114,7 +117,8 @@ Future<void> checkEncoderFallback({
   final published = track();
   String? name;
   var reads = 0;
-  for (var i = 0; i < attempts; i++) {
+  var left = attempts;
+  while (left > 0) {
     await Future<void>.delayed(interval);
     final current = track();
     if (current == null || !identical(current, published)) {
@@ -125,6 +129,12 @@ Future<void> checkEncoderFallback({
       outcome('stopped: the track is muted');
       return;
     }
+    if (sourceSilent?.call() ?? false) {
+      left = attempts;
+      reads = 0;
+      continue;
+    }
+    left--;
     final List<VideoSenderStats> stats;
     try {
       stats = await current.getSenderStats();
