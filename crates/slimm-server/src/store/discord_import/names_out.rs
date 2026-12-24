@@ -11,7 +11,7 @@ use sqlx::{Sqlite, SqliteConnection, Transaction};
 use uuid::Uuid;
 
 use super::blocks::{LeftOut, discord_ids_of, numbers_out};
-use super::mentions::{Who, Words, is_mentioned, without};
+use super::mentions::{Found, Who, Words, without};
 use super::pages::PlacedMessage;
 use super::parts::insert_cards;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -53,9 +53,15 @@ impl Texts {
         let mut is_lost = false;
         let mut change = |sent: &Value, shown: &mut String| -> bool {
             let sent = sent.as_str().unwrap_or("");
-            let new = without(sent, shown, who, Words::Message);
-            is_lost |= new.is_none() && !shown.is_empty() && is_mentioned(sent, who);
-            new.map(|new| *shown = new).is_some()
+            match without(sent, shown, who, Words::Message) {
+                Found::Named(new) => *shown = new,
+                Found::Nothing => return false,
+                Found::Lost => {
+                    is_lost |= !shown.is_empty();
+                    return false;
+                }
+            }
+            true
         };
         let of = |key: &str| kept.get(key).unwrap_or(&Value::Null);
         let mut changed = Changed {
@@ -190,7 +196,7 @@ impl Store {
                 let sent = kept["topic"].as_str().unwrap_or("");
                 let topic = topic.unwrap_or_default();
                 let new = without(sent, &topic, &who, Words::Topic(TOPIC_MAX));
-                if let (Some(channel), Some(new)) = (channel, new) {
+                if let (Some(channel), Found::Named(new)) = (channel, new) {
                     sqlx::query("UPDATE channels SET topic = ? WHERE id = ?")
                         .bind(new)
                         .bind(channel)
@@ -315,7 +321,11 @@ async fn forget_in_message(
     }
     let forwarded = texts.forwarded.filter(|_| changed.forwarded);
     if let (Some(text), Some(origin)) = (forwarded, forward) {
-        // Itself, and what somebody passed on here. Originals that are not here share one id.
+        edited.push(change_forward(tx, (id, channel), &text, now).await?);
+        // Only a forward of something that is here can be passed on, and all others share one id.
+        if origin.0.0.is_nil() {
+            return Ok(changed.is_lost);
+        }
         let copies: Vec<(MessageId, ChannelId)> = sqlx::query_as(
             "SELECT f.message_id, m.channel_id FROM message_forwards f JOIN messages m ON m.id = f.message_id
               WHERE f.origin_message_id = ? AND f.origin_channel_id = ? AND f.origin_created_at = ?
@@ -451,5 +461,28 @@ mod tests {
         assert_eq!(out.cards[0].fields[0].value, new);
         assert_eq!(out.forward.as_ref().unwrap().content, new);
         assert!(!out.extras.as_ref().unwrap().contains(&id.to_string()));
+    }
+
+    #[test]
+    fn only_a_text_that_does_not_fit_counts_as_lost() {
+        let kept = json!({ "text": "ask <@1>", "forwarded_text": "ask <@1>" });
+        let who = Who {
+            is: &|id| id.0 == 1,
+            names: &[],
+        };
+        let texts = |shown: &str| {
+            let mut texts = Texts {
+                content: shown.to_owned(),
+                forwarded: Some(shown.to_owned()),
+                ..Texts::default()
+            };
+            let changed = texts.take_out(kept.as_object().unwrap(), &who);
+            (changed.content && changed.forwarded, changed.is_lost)
+        };
+        assert_eq!(texts("ask \\@Ann"), (true, false));
+        assert_eq!(texts("ask \\@Deleted user"), (false, false), "gone already");
+        assert_eq!(texts("ask @ann"), (false, false), "a member here");
+        assert_eq!(texts(""), (false, false), "edited here");
+        assert_eq!(texts("tell \\@Ann"), (false, true));
     }
 }

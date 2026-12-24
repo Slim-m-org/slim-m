@@ -59,7 +59,7 @@ A message that somebody deletes takes its side rows with it.
 
 | Discord | Goes to | Notes |
 | --- | --- | --- |
-| `name`, `position`, `hoist`, `mentionable` | here | Where two roles share a place, the older one is above, as on Discord. |
+| `name`, `position`, `hoist`, `mentionable` | here | Below the roles the Space had. Where two roles share a place, the older one is above, as on Discord. The role all bots share goes below the copied ones, so that copied administrators can add bots, unless a role that is not a bot's own is below it already. |
 | `color`, `colors` | here | The nearest of the ten role colours. The exact colour stays aside. |
 | `permissions` | here | See Permissions. |
 | `icon`, `unicode_emoji`, `tags`, `flags` | aside | |
