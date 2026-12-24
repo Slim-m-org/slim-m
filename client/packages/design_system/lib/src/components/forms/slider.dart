@@ -60,6 +60,7 @@ class AppSlider extends StatefulWidget {
     this.splitTrack = false,
     this.detent,
     this.sideInset,
+    this.trackDrop = 0,
   }) : assert(
           detent == null || keyStep != null,
           'Material would step a detented slider in pointer positions',
@@ -119,6 +120,9 @@ class AppSlider extends StatefulWidget {
 
   /// How far the track starts in from each side, in place of [trackInset]; the thumb and its halo may paint past it.
   final double? sideInset;
+
+  /// Lowers the track and thumb in an unchanged box, for a title laid over its upper part.
+  final double trackDrop;
 
   /// How far the normal track starts in from each side: the focus ring's gap
   /// and width, then the overlay radius Material insets the track by.
@@ -335,6 +339,7 @@ class _AppSliderState extends State<AppSlider> {
     final span = widget.max - widget.min;
     final sideInset = widget.sideInset;
     final track = TroughTrackShape(
+      drop: widget.trackDrop,
       markFraction:
           detent == null || span <= 0 ? null : (detent.at - widget.min) / span,
       markColor: tokens.textSecondary,

@@ -330,7 +330,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
 
-    final message = find.textContaining('Could not attach the file');
+    final message = find.textContaining('try to attach the file again');
     expect(message, findsOneWidget);
     final paragraph = tester.renderObject<RenderParagraph>(message);
     expect(paragraph.didExceedMaxLines, isFalse);

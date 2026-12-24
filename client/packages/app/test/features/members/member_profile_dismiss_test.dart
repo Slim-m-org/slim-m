@@ -46,6 +46,7 @@ import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
 import 'package:slimm_data/data.dart';
+import 'package:slimm_design_system/design_system.dart' show AppInput;
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/reduced_motion_harness.dart';
@@ -213,7 +214,9 @@ void main() {
     await tester.tap(find.text('Remove, may come back...'));
     await _settleDismiss(tester);
     await tester.enterText(
-      find.bySemanticsLabel('Reason, optional'),
+      find.byWidgetPredicate(
+        (w) => w is AppInput && w.semanticLabel == 'Reason, optional',
+      ),
       ' cool off ',
     );
     await tester.tap(find.text('Remove'));

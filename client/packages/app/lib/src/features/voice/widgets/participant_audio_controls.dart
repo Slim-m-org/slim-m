@@ -126,6 +126,10 @@ const double _catchPercent = 5;
 /// A menu row's own inner padding, so a stacked control's words and track start where the rows' icons do.
 const double _menuRowInset = 10;
 
+/// How far the stacked slider's track sits below the middle of its press area, so the space under it matches the space above.
+const double _touchDrop = AppSpacing.s12;
+const double _pointerDrop = 6;
+
 /// Half the slider thumb's height.
 const double _thumbRadius = 7;
 
@@ -249,7 +253,8 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     final muted = _screen
         ? widget.controller.volumes.isScreenAudioMuted(widget.identity)
         : widget.controller.isLocallyMuted(widget.identity);
-    final slider = AppSlider(
+    final drop = AppTouchTargets.of(context) ? _touchDrop : _pointerDrop;
+    Widget slider({double trackDrop = 0}) => AppSlider(
       value: _volume * 100,
       min: 0,
       max: kMaxParticipantVolume * 100,
@@ -263,6 +268,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
         reach: _catchPercent,
       ),
       sideInset: _menuRowInset,
+      trackDrop: trackDrop,
       valueBubble: false,
       autofocus: widget.autofocus,
       muted: muted,
@@ -287,6 +293,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     );
     Widget stacked() => TitleOverSlider(
       clearance: AppSpacing.s4 + _thumbRadius,
+      trackDrop: drop,
       title: Padding(
         padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
         child: Row(
@@ -297,7 +304,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
           ],
         ),
       ),
-      slider: slider,
+      slider: slider(trackDrop: drop),
     );
     final Widget row;
     if (widget.labelWidth case final labelWidth?) {
@@ -313,7 +320,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
               children: [
                 SizedBox(width: labelWidth, child: title()),
                 // The slider brings its own gap on each side.
-                Expanded(child: slider),
+                Expanded(child: slider()),
                 SizedBox(width: valueWidth, child: value),
               ],
             ),
@@ -326,7 +333,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
       row = Row(
         children: [
           if (widget.showLabel) Flexible(child: title()),
-          Expanded(child: slider),
+          Expanded(child: slider()),
           if (widget.showValue)
             SizedBox(
               width: MediaQuery.textScalerOf(context).scale(_valueWidth),

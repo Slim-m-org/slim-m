@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The draw tools in the call dock over a full screen share, folded and open,
-/// with the longest tool set, on a desktop window and a phone at text scale 1
+/// with the longest tool set, and the dock without them, on a desktop window and a phone at text scale 1
 /// and 2. PNGs are written only under SLIMM_UI_SNAPSHOTS=1.
 library;
 
@@ -39,28 +39,28 @@ const _ada = VoiceParticipant(
   isScreenSharing: true,
 );
 
-ScreenAnnotationFeed _feed() =>
+ScreenAnnotationFeed _feed({required bool allowed}) =>
     ScreenAnnotationFeed(
       selfId: () => 'me',
       callChannelId: () => 'call',
       callMembers: () => const ['me', 'u-ada'],
     )..handle(
-      const api.CanvasScreenAnnotation(
+      api.CanvasScreenAnnotation(
         channelId: 'call',
         userId: 'u-ada',
         targetUserId: 'u-ada',
         kind: 'consent',
         points: [],
         ended: false,
-        allowed: true,
+        allowed: allowed,
         stamps: true,
         aspect: 16 / 9,
       ),
     );
 
-ProviderContainer _container() => ProviderContainer(
+ProviderContainer _container({required bool allowed}) => ProviderContainer(
   overrides: [
-    screenAnnotationFeedProvider.overrideWithValue(_feed()),
+    screenAnnotationFeedProvider.overrideWithValue(_feed(allowed: allowed)),
     voiceParticipantsProvider.overrideWithValue(const [_me, _ada]),
     voiceFlagsProvider.overrideWithValue(const VoiceFlags(channelId: 'call')),
     syncControllerProvider.overrideWith(NoopSyncController.new),
@@ -94,8 +94,8 @@ void main() {
     ('phone', const Size(390, 844)),
   ]) {
     for (final scale in [1.0, 2.0]) {
-      for (final open in [false, true]) {
-        final state = open ? 'open' : 'folded';
+      for (final state in ['folded', 'open', 'no-tools']) {
+        final tools = state != 'no-tools';
         final name = 'dock-draw-tools-$size-x${scale.toInt()}-$state';
         testWidgets(name, (tester) async {
           tester.view.physicalSize = extent;
@@ -103,7 +103,7 @@ void main() {
           addTearDown(tester.view.reset);
           tester.platformDispatcher.textScaleFactorTestValue = scale;
           addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-          final container = _container();
+          final container = _container(allowed: tools);
           addTearDown(container.dispose);
           Widget build(String theme) => UncontrolledProviderScope(
             container: container,
@@ -134,14 +134,19 @@ void main() {
           await tester.tap(find.text('open'));
           await settle();
           // Stamping with stamps allowed is the longest set: five buttons.
-          container.read(screenAnnotateToolProvider.notifier).state =
-              ScreenAnnotateTool.stamp;
-          await settle();
-          if (open) {
+          if (tools) {
+            container.read(screenAnnotateToolProvider.notifier).state =
+                ScreenAnnotateTool.stamp;
+            await settle();
+          }
+          if (state != 'folded') {
             await tester.tap(find.bySemanticsLabel('Show controls'));
             await settle();
           }
-          expect(find.bySemanticsLabel('Choose a stamp'), findsOneWidget);
+          expect(
+            find.bySemanticsLabel('Choose a stamp'),
+            tools ? findsOneWidget : findsNothing,
+          );
           await checkDarkThenLight(tester, build, (theme) async {
             expect(tester.takeException(), isNull);
             await writeSnapshot(tester, '$name-$theme');

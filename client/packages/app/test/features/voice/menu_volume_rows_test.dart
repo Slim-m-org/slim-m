@@ -56,6 +56,11 @@ void main() {
     expect(stream.left, voice.left);
     expect(stream.width, voice.width);
     expect(voice.width, greaterThanOrEqualTo(150));
+    // Nothing is padded under a slider, or the gap to the next row outgrows the one above.
+    expect(
+      tester.getRect(find.bySubtype<MenuVolumeRow>().first).bottom,
+      voice.bottom,
+    );
     for (final label in ['Volume for you', 'Stream volume']) {
       final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
       expect(paragraph.didExceedMaxLines, isFalse, reason: label);

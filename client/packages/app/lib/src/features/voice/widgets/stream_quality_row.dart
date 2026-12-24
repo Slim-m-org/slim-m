@@ -116,21 +116,28 @@ class StreamFactRow extends StatelessWidget {
       container: true,
       excludeSemantics: true,
       child: Container(
-        height: touch ? AppSizes.rowTouchMenu : AppSizes.controlMd,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        constraints: BoxConstraints(
+          minHeight: touch ? AppSizes.rowTouchMenu : AppSizes.controlMd,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: AppSpacing.s4,
+        ),
         child: Row(
           spacing: touch ? AppSpacing.s12 : AppSpacing.s8,
           children: [
             Icon(icon, size: AppSizes.icon16, color: tokens.textSecondary),
+            // The value drops to its own line rather than cut the name short at large text.
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: AppSpacing.s8,
+                children: [
+                  Text(label, style: style),
+                  Text(value, style: style),
+                ],
               ),
             ),
-            Text(value, style: style),
           ],
         ),
       ),

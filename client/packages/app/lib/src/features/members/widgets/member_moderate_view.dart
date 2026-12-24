@@ -229,6 +229,7 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
             label: ActionLabels.removeMayReturn,
             variant: AppButtonVariant.secondary,
             full: true,
+            wrapLabel: true,
             onPressed: widget.onKick,
           ),
         if (widget.canRemove)
@@ -236,6 +237,7 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
             label: ActionLabels.banFromSpace,
             variant: AppButtonVariant.danger,
             full: true,
+            wrapLabel: true,
             onPressed: widget.onRemove,
           ),
       ],

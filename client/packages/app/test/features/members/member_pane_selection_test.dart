@@ -135,7 +135,7 @@ void main() {
 
       expect(container.read(memberSelectionProvider).active, isTrue);
       expect(container.read(memberSelectionProvider).count, 0);
-      expect(find.text('Tap members to remove'), findsOneWidget);
+      expect(find.text('Tap members to ban'), findsOneWidget);
     },
   );
 
@@ -157,7 +157,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel(_selectLabel));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tap members to time out or remove'), findsOneWidget);
+      expect(find.text('Tap members to time out or ban'), findsOneWidget);
     },
   );
 

@@ -26,7 +26,29 @@ class TroughTrackShape extends SliderTrackShape with BaseSliderTrackShape {
     this.hearColor,
     this.markFraction,
     this.markColor,
+    this.drop = 0,
   });
+
+  /// How far below the middle of the slider's box the track and thumb sit.
+  final double drop;
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) =>
+      super
+          .getPreferredRect(
+            parentBox: parentBox,
+            offset: offset,
+            sliderTheme: sliderTheme,
+            isEnabled: isEnabled,
+            isDiscrete: isDiscrete,
+          )
+          .shift(Offset(0, drop));
 
   /// Where a short line across the thin track marks the default, as a share of the track.
   final double? markFraction;

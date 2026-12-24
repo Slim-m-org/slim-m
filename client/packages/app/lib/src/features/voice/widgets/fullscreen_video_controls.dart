@@ -124,8 +124,8 @@ class FullscreenVideoDock extends ConsumerWidget {
                             controller: controller,
                             voice: voice,
                             ownsShortcuts: false,
-                            // A hint over a folded dock points at nothing, and counts as seen.
-                            hints: revealed,
+                            // A hint over a folded dock points at nothing and counts as seen; over the tools it covers the handle.
+                            hints: revealed && !draws,
                           ),
                         ),
                     ],

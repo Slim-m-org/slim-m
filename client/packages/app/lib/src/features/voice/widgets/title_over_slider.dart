@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A slider's title over the empty upper half of the slider's own box, so the
+/// A slider's title over the empty upper part of the slider's own box, so the
 /// pair is shorter than a column of the two and the slider keeps its whole
-/// press area. The title may take any number of lines.
+/// press area. The title sits just above the track and may take any number of
+/// lines.
 library;
 
 import 'dart:math' as math;
@@ -19,6 +20,7 @@ class TitleOverSlider
     required this.title,
     required this.slider,
     required this.clearance,
+    this.trackDrop = 0,
   });
 
   final Widget title;
@@ -26,6 +28,9 @@ class TitleOverSlider
 
   /// The least distance from the title's foot down to the slider's middle.
   final double clearance;
+
+  /// The slider's own [AppSlider.trackDrop].
+  final double trackDrop;
 
   @override
   Iterable<TitleOverSliderSlot> get slots => TitleOverSliderSlot.values;
@@ -38,20 +43,29 @@ class TitleOverSlider
 
   @override
   RenderTitleOverSlider createRenderObject(BuildContext context) =>
-      RenderTitleOverSlider(clearance);
+      RenderTitleOverSlider(clearance, trackDrop);
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderTitleOverSlider renderObject,
-  ) => renderObject.clearance = clearance;
+  ) => renderObject
+    ..clearance = clearance
+    ..trackDrop = trackDrop;
 }
 
 class RenderTitleOverSlider extends RenderBox
     with SlottedContainerRenderObjectMixin<TitleOverSliderSlot, RenderBox> {
-  RenderTitleOverSlider(this._clearance);
+  RenderTitleOverSlider(this._clearance, this._trackDrop);
 
   double _clearance;
+  double _trackDrop;
+
+  set trackDrop(double value) {
+    if (value == _trackDrop) return;
+    _trackDrop = value;
+    markNeedsLayout();
+  }
 
   set clearance(double value) {
     if (value == _clearance) return;
@@ -69,8 +83,11 @@ class RenderTitleOverSlider extends RenderBox
     ?childForSlot(TitleOverSliderSlot.slider),
   ];
 
-  double _drop(double title, double slider) =>
-      math.max(0, title + _clearance - slider / 2);
+  /// Where the title's top and the slider's top go, for their two heights.
+  ({double title, double slider}) _tops(double title, double slider) {
+    final top = slider / 2 + _trackDrop - _clearance - title;
+    return (title: math.max(0, top), slider: math.max(0, -top));
+  }
 
   @override
   double computeMinIntrinsicWidth(double height) => math.max(
@@ -91,7 +108,7 @@ class RenderTitleOverSlider extends RenderBox
   @override
   double computeMaxIntrinsicHeight(double width) {
     final slider = _slider.getMaxIntrinsicHeight(width);
-    return slider + _drop(_title.getMaxIntrinsicHeight(width), slider);
+    return slider + _tops(_title.getMaxIntrinsicHeight(width), slider).slider;
   }
 
   @override
@@ -102,7 +119,7 @@ class RenderTitleOverSlider extends RenderBox
     return constraints.constrain(
       Size(
         constraints.maxWidth,
-        slider.height + _drop(title.height, slider.height),
+        slider.height + _tops(title.height, slider.height).slider,
       ),
     );
   }
@@ -112,11 +129,11 @@ class RenderTitleOverSlider extends RenderBox
     final inner = BoxConstraints.tightFor(width: constraints.maxWidth);
     _title.layout(inner, parentUsesSize: true);
     _slider.layout(inner, parentUsesSize: true);
-    final drop = _drop(_title.size.height, _slider.size.height);
-    (_title.parentData! as BoxParentData).offset = Offset.zero;
-    (_slider.parentData! as BoxParentData).offset = Offset(0, drop);
+    final tops = _tops(_title.size.height, _slider.size.height);
+    (_title.parentData! as BoxParentData).offset = Offset(0, tops.title);
+    (_slider.parentData! as BoxParentData).offset = Offset(0, tops.slider);
     size = constraints.constrain(
-      Size(constraints.maxWidth, _slider.size.height + drop),
+      Size(constraints.maxWidth, _slider.size.height + tops.slider),
     );
   }
 
