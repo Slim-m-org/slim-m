@@ -94,7 +94,8 @@ class HeaderMoreAction extends ConsumerWidget {
                 label: label,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  run();
+                  // Turning the phone while this is open can swap the bar for the wide header.
+                  if (context.mounted) run();
                 },
               ),
           ],
