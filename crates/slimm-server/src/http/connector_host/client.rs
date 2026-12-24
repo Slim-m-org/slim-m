@@ -78,11 +78,46 @@ pub struct Listed {
     pub finished_at: Option<String>,
     #[serde(default)]
     pub image: Option<String>,
+    /// The create body the container was made from, without its tokens.
+    #[serde(default)]
+    pub definition: Option<Value>,
     #[serde(default)]
     pub volume_bytes: Option<u64>,
     /// The supervisor stopped it because its data volume is over the approved ceiling.
     #[serde(default)]
     pub volume_over_limit: bool,
+}
+
+impl Listed {
+    /// Made from something else than `approved`, the body the server would send now. A supervisor
+    /// that reports no definition leaves only the image digest to go by.
+    pub(crate) fn is_outdated(&self, approved: &CreateBody<'_>) -> bool {
+        match &self.definition {
+            Some(made) => {
+                let approved = serde_json::to_value(approved).unwrap_or_default();
+                comparable(made.clone()) != comparable(approved)
+            }
+            None => {
+                let digest = |image: &str| image.split_once("@sha256:").map(|(_, d)| d.to_owned());
+                let running = self.image.as_deref().and_then(digest);
+                running.is_some() && running != digest(approved.image)
+            }
+        }
+    }
+}
+
+/// Without what differs between two creates of the same container.
+fn comparable(mut definition: Value) -> Value {
+    if let Some(env) = definition.get_mut("env").and_then(Value::as_object_mut) {
+        env.retain(|key, _| !key.ends_with("_TOKEN"));
+    }
+    // A decimal need not survive two rounds of JSON to the last bit.
+    if let Some(cpus) = definition.pointer_mut("/limits/cpus")
+        && let Some(share) = cpus.as_f64()
+    {
+        *cpus = ((share * 1000.0).round() as i64).into();
+    }
+    definition
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

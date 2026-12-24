@@ -294,6 +294,7 @@ async fn status(
         started_at: None,
         finished_at: None,
         image: None,
+        definition: None,
         volume_bytes: None,
         volume_over_limit: false,
     });

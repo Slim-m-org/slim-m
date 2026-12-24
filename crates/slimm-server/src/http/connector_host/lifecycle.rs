@@ -53,6 +53,11 @@ impl HostRunner {
         self.client.create(&record.run_id, &body).await
     }
 
+    /// Whether `listed` was made from anything but what `record` asks for now.
+    pub(crate) fn is_outdated(&self, record: &HostRunRecord, listed: &Listed) -> bool {
+        listed.is_outdated(&create_body(&self.api_url, record, String::new()))
+    }
+
     /// Brings an enabled connector to running from whatever state the supervisor reports.
     pub(crate) async fn ensure_running(
         &self,
@@ -60,7 +65,8 @@ impl HostRunner {
         record: &HostRunRecord,
         listed: Option<&Listed>,
     ) -> Result<(), SupervisorError> {
-        match listed.map(|l| l.state.as_str()) {
+        let current = listed.filter(|l| !self.is_outdated(record, l));
+        match current.map(|l| l.state.as_str()) {
             Some("running") => Ok(()),
             Some("created" | "exited") => self.client.start(&record.run_id).await,
             _ => {

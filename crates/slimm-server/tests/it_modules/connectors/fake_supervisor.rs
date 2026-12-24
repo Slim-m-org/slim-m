@@ -150,10 +150,19 @@ async fn list(State(fake): State<Fake>, headers: HeaderMap) -> Response {
         .containers
         .iter()
         .map(|(id, c)| json!({"id": id, "state": c["state"], "exit_code": c["exit_code"], "oom_killed": false,
-                              "started_at": "2026-11-22T10:00:00Z", "finished_at": c["finished_at"], "image": "img",
+                              "started_at": "2026-11-22T10:00:00Z", "finished_at": c["finished_at"], "image": c["definition"]["image"], "definition": c.get("definition"),
                               "volume_bytes": c.get("volume_bytes"), "volume_over_limit": c.get("volume_over_limit").unwrap_or(&json!(false))}))
         .collect();
     axum::Json(json!({"v": 1, "connectors": connectors})).into_response()
+}
+
+/// What the real supervisor labels a container with: the create body without its tokens.
+fn definition(body: &Value) -> Value {
+    let mut definition = body.clone();
+    if let Some(env) = definition["env"].as_object_mut() {
+        env.retain(|key, _| !key.ends_with("_TOKEN"));
+    }
+    definition
 }
 
 async fn logs(
@@ -208,9 +217,10 @@ async fn verb(
             if let Some((code, detail)) = inner.refuse_create.clone() {
                 return error(StatusCode::FORBIDDEN, &code, &detail);
             }
-            inner.containers.entry(id).or_insert_with(
-                || json!({"state": "created", "finished_at": null, "exit_code": null}),
-            );
+            inner.containers.entry(id).or_insert_with(|| {
+                json!({"state": "created", "finished_at": null, "exit_code": null,
+                       "definition": definition(&body)})
+            });
         }
         "start" => match inner.containers.get_mut(&id) {
             Some(c) => c["state"] = json!("running"),

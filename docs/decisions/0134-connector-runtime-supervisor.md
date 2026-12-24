@@ -117,8 +117,11 @@ They change nothing and see only containers the supervisor labelled.
 | Read | Answer |
 | --- | --- |
 | `GET /v1/hello` | `protocol`, `version`, `runtime` (`docker` or `podman`), `rootless`, the ceilings, the registry prefixes, and the count of connectors. |
-| `GET /v1/connectors` | For each labelled connector: `id`, `state` (`created`, `running`, `exited`, `missing`), `exit_code`, `oom_killed`, `started_at`, `finished_at`, `image`. |
+| `GET /v1/connectors` | For each labelled connector: `id`, `state` (`created`, `running`, `exited`, `missing`), `exit_code`, `oom_killed`, `started_at`, `finished_at`, `image`, `definition` (the create body the container was made from, without `env` keys ending `_TOKEN`). |
 | `GET /v1/connectors/{id}/logs?tail=<n>&since=<unix s>` | The container's stdout and stderr, at most 1000 lines and 256 KiB, as `{"lines": [{"ts", "stream", "text"}]}`. |
+
+The server replaces a container whose `definition` is not what it would create now, so an update whose removal failed is finished later.
+A container made by a supervisor that did not report `definition` is compared by image digest alone, until it is next created.
 
 ### What the supervisor fixes itself
 

@@ -238,7 +238,9 @@ fn the_response_fixtures_have_the_fields_the_supervisor_sends() {
     use slimm_supervisor::supervisor::state_of;
     let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     let list: Value = serde_json::from_str(&fixture("list.response.json")).unwrap();
-    let ours = serde_json::to_value(state_of(ID, &json!({"State": {"Status": "exited"}}))).unwrap();
+    let inspected = json!({"State": {"Status": "exited"},
+        "Config": {"Labels": {"org.slim-m.definition": "{}"}}});
+    let ours = serde_json::to_value(state_of(ID, &inspected)).unwrap();
     assert_eq!(keys(&list["connectors"][0]), keys(&ours));
     let logs: Value = serde_json::from_str(&fixture("logs.response.json")).unwrap();
     let line = serde_json::to_value(slimm_supervisor::logs::Line {

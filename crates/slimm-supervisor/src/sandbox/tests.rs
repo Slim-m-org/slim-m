@@ -19,6 +19,7 @@ fn spec(volume: bool) -> Spec {
         egress_private: false,
         volume,
         volume_mib: 256,
+        definition: json!({"image": "x"}),
     }
 }
 
