@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.130.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.129.0...server-v0.130.0) (2026-12-24)
+
+
+### Features
+
+* a cleaner first visit, a read only mode and a NEW line that fits the window ([#2687](https://github.com/Slim-m-org/slim-m/issues/2687)) ([7d4e7f7](https://github.com/Slim-m-org/slim-m/commit/7d4e7f758a17b13a498b38681f7f40865ad43557))
+* pushes that survive a restart, an emoji limit and clearer screen shares ([#2684](https://github.com/Slim-m-org/slim-m/issues/2684)) ([c9fa7c8](https://github.com/Slim-m-org/slim-m/commit/c9fa7c8d7ba9f9cca2d21188ddb13b796e24c72f))
+
 ## [0.129.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.128.0...server-v0.129.0) (2026-12-24)
 
 
