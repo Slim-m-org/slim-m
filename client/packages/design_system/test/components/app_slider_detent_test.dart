@@ -138,7 +138,7 @@ void main() {
     testWidgets('two quick presses return to the mark (${kind.name})', (
       tester,
     ) async {
-      final slider = _Harness();
+      final slider = _Harness()..value = 160;
       await slider.pump(tester, touch: kind == PointerDeviceKind.touch);
       await tester.tapAt(_at(tester, 160), kind: kind);
       await tester.pump(const Duration(milliseconds: 80));
@@ -150,8 +150,25 @@ void main() {
     });
   }
 
+  // 30 is about 30 px of this track: well inside the platform's own double tap slop.
+  for (final (name, start, first, second) in [
+    ('away from the thumb', 100, 160, 160),
+    ('on the thumb and then beside it', 160, 160, 130),
+    ('beside the thumb and then on it', 100, 130, 125),
+  ]) {
+    testWidgets('two quick presses $name only set values', (tester) async {
+      final slider = _Harness()..value = start.toDouble();
+      await slider.pump(tester);
+      await tester.tapAt(_at(tester, first.toDouble()));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(_at(tester, second.toDouble()));
+      await tester.pump(kDoubleTapTimeout);
+      expect(slider.value, isNot(100));
+    });
+  }
+
   testWidgets('two slow presses do not', (tester) async {
-    final slider = _Harness();
+    final slider = _Harness()..value = 160;
     await slider.pump(tester);
     await tester.tapAt(_at(tester, 160));
     await tester.pump(const Duration(milliseconds: 500));
