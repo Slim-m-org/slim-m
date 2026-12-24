@@ -8,8 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:slimm_api/api.dart' show AppCommand;
 
+import 'channel_links.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_autocomplete_query.dart';
+import 'composer_text_controller.dart';
 
 class ComposerAutocompleteController extends ChangeNotifier {
   AutocompleteQuery? _query;
@@ -85,6 +87,12 @@ class ComposerAutocompleteController extends ChangeNotifier {
         offset: query.start + suggestion.insert.length,
       ),
     );
+    final channel = suggestion.channel;
+    if (channel != null && text is ComposerTextController) {
+      text.addChannelLink(
+        ChannelLink(start: query.start, name: channel.name, id: channel.id),
+      );
+    }
     onInserted();
     dismiss();
   }

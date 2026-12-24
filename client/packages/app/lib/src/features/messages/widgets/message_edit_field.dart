@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/linkable_channels.dart';
+import '../../composer/widgets/channel_links.dart';
 import '../../composer/widgets/composer_extras.dart'
     show MessageLengthCounter, messageLengthOverage;
 import '../../composer/widgets/composer_shortcode_convert.dart'
@@ -32,12 +34,16 @@ class MessageEditField extends StatefulWidget {
     this.saving = false,
     this.failure,
     this.emojiIndex = const {},
+    this.channels = const [],
   });
 
   final String initialContent;
 
   /// The deployment's custom emoji by lowercase name, drawn in place and saved as `:name:`.
   final Map<String, String> emojiIndex;
+
+  /// The channels this reader can see, shown as `#name` and saved as they were.
+  final List<LinkableChannel> channels;
   final ValueChanged<String> onSubmit;
   final VoidCallback onCancel;
   final bool saving;
@@ -49,9 +55,14 @@ class MessageEditField extends StatefulWidget {
 
 class _MessageEditFieldState extends State<MessageEditField> {
   late final _controller = ComposerTextController(
-    text: widget.initialContent,
     index: () => widget.emojiIndex,
-  )..selection = TextSelection.collapsed(offset: widget.initialContent.length);
+  )..setFieldText(channelFieldText(widget.initialContent, widget.channels));
+
+  String get _wireText => channelWireText(
+    _controller.text,
+    widget.channels,
+    links: _controller.channelLinks,
+  );
   final _focusNode = FocusNode();
 
   @override
@@ -72,12 +83,12 @@ class _MessageEditFieldState extends State<MessageEditField> {
 
   void _submit() {
     if (widget.saving) return;
-    final text = _controller.text.trim();
+    final text = _wireText.trim();
     // An edit down to nothing is a cancel, not a delete: this field has no
     // way to delete the message, so it must leave the original untouched.
     if (text.isEmpty) {
       widget.onCancel();
-    } else if (messageLengthOverage(_controller.text.runes.length) == null) {
+    } else if (messageLengthOverage(_wireText.runes.length) == null) {
       widget.onSubmit(canonicalCustomEmojiText(text, widget.emojiIndex));
     }
   }
@@ -144,8 +155,8 @@ class _MessageEditFieldState extends State<MessageEditField> {
             const SizedBox(height: AppSpacing.s4),
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: _controller,
-              builder: (context, value, _) => _Footer(
-                length: value.text.runes.length,
+              builder: (context, _, _) => _Footer(
+                length: _wireText.runes.length,
                 saving: widget.saving,
                 onCancel: widget.onCancel,
                 onSave: _submit,

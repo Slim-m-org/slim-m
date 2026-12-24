@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The suggestions for an `@` or `:` trigger as one row of chips above the
+/// The suggestions for an `@`, `#` or `:` trigger as one row of chips above the
 /// field, which a window under [kCompactWidth] gets in place of the list.
 ///
 /// One row because a compact window with the keyboard up has about half a
@@ -26,7 +26,9 @@ const double _maxLabelWidth = 160;
 /// Whether [kind]'s suggestions are drawn as the strip in this window.
 bool autocompleteUsesStrip(BuildContext context, AutocompleteKind? kind) =>
     MediaQuery.sizeOf(context).width < kCompactWidth &&
-    (kind == AutocompleteKind.emoji || kind == AutocompleteKind.mention);
+    (kind == AutocompleteKind.emoji ||
+        kind == AutocompleteKind.mention ||
+        kind == AutocompleteKind.channel);
 
 /// The open trigger's suggestions, as the strip or the list.
 class ComposerSuggestions extends StatelessWidget {

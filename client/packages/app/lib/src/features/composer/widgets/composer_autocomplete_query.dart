@@ -8,6 +8,8 @@
 /// offer commands, and an `@` inside an address must not offer members.
 library;
 
+import 'composer_shortcode_convert.dart' show insideCode;
+
 /// Which vocabulary a trigger opens.
 enum AutocompleteKind {
   /// `:` plus at least [minEmojiChars] characters.
@@ -15,6 +17,9 @@ enum AutocompleteKind {
 
   /// `@`, from the first character.
   mention,
+
+  /// `#`, from the first character.
+  channel,
 
   /// `/`, and only as the very first thing in the message.
   command,
@@ -51,7 +56,8 @@ class AutocompleteQuery {
   final AutocompleteKind kind;
 
   /// What follows the trigger character, lowercased. Empty is legitimate for
-  /// [AutocompleteKind.mention] and [AutocompleteKind.command].
+  /// [AutocompleteKind.mention], [AutocompleteKind.channel] and
+  /// [AutocompleteKind.command].
   final String term;
 
   /// Offsets of the whole trigger including its leading character, so a
@@ -131,6 +137,7 @@ AutocompleteQuery? autocompleteQueryAt(
     final kind = switch (ch) {
       ':' => AutocompleteKind.emoji,
       '@' => AutocompleteKind.mention,
+      '#' => AutocompleteKind.channel,
       '/' => AutocompleteKind.command,
       _ => null,
     };
@@ -201,6 +208,9 @@ AutocompleteQuery? _queryAtTrigger(
 
   // Must start the message or follow whitespace.
   if (i > 0 && !_isSpace(text[i - 1])) return null;
+
+  // Code is full of `#`, none of it a channel.
+  if (kind == AutocompleteKind.channel && insideCode(text, i)) return null;
 
   final term = text.substring(i + 1, caret);
   // A closed shortcode is finished; a space means the caret is past it.

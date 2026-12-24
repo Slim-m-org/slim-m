@@ -205,8 +205,16 @@ class _DesktopMessageNotifier {
       isDm: isDm,
       channelName: channelName,
       mentionNames: mentionNamesFrom(AsyncData(members)),
+      channelNames: showText ? await _channelNames(message) : const {},
       authorName: _authorName(members, message),
     );
+  }
+
+  /// Only for a message that links one, to spare a read for every other.
+  Future<Map<String, String>> _channelNames(api.Message message) async {
+    if (!message.content.contains('<#')) return const {};
+    final store = await _ref.read(storeProvider.future);
+    return {for (final c in await store.allChannels()) c.id: c.name};
   }
 
   Future<String?> _channelName(String channelId) async {

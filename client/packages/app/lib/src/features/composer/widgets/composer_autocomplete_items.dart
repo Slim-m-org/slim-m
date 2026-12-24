@@ -10,9 +10,11 @@ library;
 import 'package:slimm_api/api.dart' as api;
 
 import '../../app_commands/providers/app_commands.dart' show appCommandFor;
+import '../../channels/providers/linkable_channels.dart';
 import '../../modules/entry_kind.dart';
 import '../../modules/module_detail.dart';
 import '../../modules/widgets/entry_kind_style.dart';
+import 'channel_links.dart' show looksLikeNumberOrColour;
 import 'composer_autocomplete_query.dart';
 import 'mention_match.dart';
 import '../../emoji/widgets/emoji_catalog.dart';
@@ -47,6 +49,7 @@ class AutocompleteSuggestion {
     this.offline = false,
     this.entryKind,
     this.appCommand,
+    this.channel,
   });
 
   final String insert;
@@ -92,6 +95,9 @@ class AutocompleteSuggestion {
 
   /// The command behind a `/` row of a bot, whose options a form asks for.
   final api.AppCommand? appCommand;
+
+  /// The channel a `#` row links to.
+  final LinkableChannel? channel;
 }
 
 /// The built-in slash commands: text substitution only, needing nothing from
@@ -125,6 +131,8 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
   List<api.AppCommand> appCommands = const [],
   bool gifSearch = false,
   bool tts = false,
+  List<LinkableChannel> channels = const [],
+  Map<String, String> categoryNames = const {},
 }) => switch (query.kind) {
   AutocompleteKind.emoji => _emoji(query.term, custom),
   AutocompleteKind.mention => _mentions(
@@ -133,6 +141,7 @@ List<AutocompleteSuggestion> autocompleteSuggestions({
     selfId,
     canMentionEveryone: canMentionEveryone,
   ),
+  AutocompleteKind.channel => _channels(query.term, channels, categoryNames),
   AutocompleteKind.command => _commandRows(
     query.term,
     slashCommands,
@@ -224,6 +233,31 @@ List<AutocompleteSuggestion> _emoji(
       ),
     },
 ];
+
+/// Channels whose name matches [term], ranked as people are, ties in the
+/// rail's order. A number or a colour only matches the start of a name, so
+/// `#123` and `#ff8800` are not taken for part of one.
+List<AutocompleteSuggestion> _channels(
+  String term,
+  List<LinkableChannel> channels,
+  Map<String, String> categoryNames,
+) {
+  final worst = looksLikeNumberOrColour(term) ? 1 : 3;
+  final ranked = <(int rank, int order, LinkableChannel channel)>[
+    for (final (i, channel) in channels.indexed)
+      if (nameRank(term, [channel.name]) case final rank? when rank <= worst)
+        (rank, i, channel),
+  ]..sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2);
+  return [
+    for (final (_, _, channel) in ranked.take(maxAutocompleteRows))
+      AutocompleteSuggestion(
+        insert: '#${channel.name} ',
+        label: channel.name,
+        detail: categoryNames[channel.categoryId],
+        channel: channel,
+      ),
+  ];
+}
 
 /// The two reserved mentions `push::recipients::resolved_mentions` treats
 /// specially, offered ahead of any real member: they name the whole channel

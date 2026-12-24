@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/widgets/channel_kind_icon.dart';
 import '../../emoji/widgets/custom_emoji_image.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../modules/widgets/entry_kind_style.dart';
@@ -33,6 +34,13 @@ class AutocompleteLeading extends StatelessWidget {
         emojiId: suggestion.imageEmoji!.id,
         label: suggestion.imageEmoji!.shortcode,
         size: AppSizes.icon16,
+      );
+    }
+    if (suggestion.channel case final channel?) {
+      return ChannelKindIcon(
+        glyph: ChannelGlyphKind.of(channel.kind),
+        restricted: channel.restricted,
+        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
       );
     }
     if (suggestion.userId != null) {

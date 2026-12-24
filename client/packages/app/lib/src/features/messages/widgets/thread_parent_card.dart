@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show Message;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/linkable_channels.dart';
 import '../../../message_preview.dart';
 import '../../channels/providers/threads.dart';
 import '../../settings/providers/display_density.dart';
@@ -156,6 +157,7 @@ class ThreadParentCard extends ConsumerWidget {
             ? rewriteMentions(content, ref.watch(mentionNamesProvider))
             : pollQuestion ?? '',
         maxRunes: _snippetMaxRunes,
+        channelNames: watchChannelNames(ref, content),
       );
       body = Row(
         crossAxisAlignment: CrossAxisAlignment.start,

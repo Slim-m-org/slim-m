@@ -18,16 +18,20 @@ const spoilerPlaceholder = '[spoiler]';
 /// "[code]", inline code loses its backticks, a spoiler becomes
 /// [spoilerPlaceholder] and bold, italic and strikethrough lose their markers.
 /// Of `[words](address)` only the words are left, whoever wrote it: nothing here is a link.
+/// A channel in [channelNames] reads by name; any other as "#channel".
 /// Walks the same parse the transcript renders, so a preview can never show
 /// what the transcript hides. Empty when nothing is left.
-String plainPreview(String content) {
+String plainPreview(
+  String content, {
+  Map<String, String> channelNames = const {},
+}) {
   final drawable = drawableText(content);
   final onlyCode = _codeOnlyPreview(drawable);
   if (onlyCode != null) return onlyCode;
   final text = parseInline(
     _withoutCode(drawable, ' [code] '),
     maskedLinks: true,
-  ).map(_flatten).join();
+  ).map((node) => _flatten(node, channelNames)).join();
   return text.replaceAll(_whitespace, ' ').trim();
 }
 
@@ -66,24 +70,29 @@ String _withoutCode(String text, String mark) {
   return out.toString();
 }
 
-String _flatten(InlineNode node) => switch (node) {
-  InlineText(:final text) => text,
-  InlineCode(:final text) => text,
-  InlineMention(:final raw) => raw,
-  InlineRoleMention(:final name) => '@$name',
-  InlineEmoji(:final raw) => raw,
-  InlineLink(:final url) => url,
-  InlineTime() => describeTime(node),
-  InlineMaskedLink(:final children, :final url, isApart: true) =>
-    '${children.map(_flatten).join()} $url',
-  InlineMaskedLink(:final children) => children.map(_flatten).join(),
-  InlineMessageLink(:final raw) => raw,
-  InlineChannelMention() => '#channel',
-  InlineBold(:final children) ||
-  InlineItalic(:final children) ||
-  InlineStrikethrough(:final children) => children.map(_flatten).join(),
-  InlineSpoiler() => spoilerPlaceholder,
-};
+String _flatten(InlineNode node, Map<String, String> channels) =>
+    switch (node) {
+      InlineText(:final text) => text,
+      InlineCode(:final text) => text,
+      InlineMention(:final raw) => raw,
+      InlineRoleMention(:final name) => '@$name',
+      InlineEmoji(:final raw) => raw,
+      InlineLink(:final url) => url,
+      InlineTime() => describeTime(node),
+      InlineMaskedLink(:final children, :final url, isApart: true) =>
+        '${_flattenAll(children, channels)} $url',
+      InlineMaskedLink(:final children) => _flattenAll(children, channels),
+      InlineMessageLink(:final raw) => raw,
+      InlineChannelMention(:final channelId) =>
+        '#${channels[channelId] ?? 'channel'}',
+      InlineBold(:final children) ||
+      InlineItalic(:final children) ||
+      InlineStrikethrough(:final children) => _flattenAll(children, channels),
+      InlineSpoiler() => spoilerPlaceholder,
+    };
+
+String _flattenAll(List<InlineNode> nodes, Map<String, String> channels) =>
+    nodes.map((node) => _flatten(node, channels)).join();
 
 /// The `:shortcode:` tokens [content]'s parse reads as emoji, so a preview
 /// draws as an image only what the transcript does: one inside inline code,
@@ -114,8 +123,12 @@ void _collectEmoji(InlineNode node, Set<String> into) {
 
 /// [plainPreview] cut to [maxRunes] runes, or "(no text)" when it is empty.
 /// Rune-safe: `String.substring` cuts mid-surrogate outside the BMP.
-String previewSnippet(String content, {required int maxRunes}) {
-  final oneLine = plainPreview(content);
+String previewSnippet(
+  String content, {
+  required int maxRunes,
+  Map<String, String> channelNames = const {},
+}) {
+  final oneLine = plainPreview(content, channelNames: channelNames);
   if (oneLine.isEmpty) return '(no text)';
   final runes = oneLine.runes.toList(growable: false);
   if (runes.length <= maxRunes) return oneLine;

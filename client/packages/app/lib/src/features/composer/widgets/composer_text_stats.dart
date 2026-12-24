@@ -10,6 +10,7 @@ class ComposerTextStats {
     required this.hasSendableText,
     required this.charCount,
     required this.overBy,
+    this.namesChannel = false,
   });
 
   factory ComposerTextStats.of(String text) {
@@ -21,11 +22,15 @@ class ComposerTextStats {
       hasSendableText: text.trim().isNotEmpty,
       charCount: charCount,
       overBy: messageLengthOverage(charCount),
+      namesChannel: text.contains('#'),
     );
   }
 
   final bool hasText;
   final bool hasSendableText;
+
+  /// Whether a send may need the channel list, so it is loaded only then.
+  final bool namesChannel;
 
   /// How long the text is and how far over the limit it sits, if at all.
   final int charCount;
@@ -36,6 +41,7 @@ class ComposerTextStats {
       hasText != before.hasText ||
       hasSendableText != before.hasSendableText ||
       overBy != before.overBy ||
+      namesChannel != before.namesChannel ||
       ((messageCounterVisible(charCount) ||
               messageCounterVisible(before.charCount)) &&
           charCount != before.charCount);

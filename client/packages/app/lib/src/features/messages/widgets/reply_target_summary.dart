@@ -42,11 +42,15 @@ String previewLine(
   String content,
   List<api.Attachment> attachments, {
   Map<String, String> mentionNames = const {},
+  Map<String, String> channelNames = const {},
   String? pollQuestion,
 }) {
-  final text = plainPreview(rewriteMentions(content, mentionNames));
+  final text = plainPreview(
+    rewriteMentions(content, mentionNames),
+    channelNames: channelNames,
+  );
   if (text.isNotEmpty) return text;
-  final question = plainPreview(pollQuestion ?? '');
+  final question = plainPreview(pollQuestion ?? '', channelNames: channelNames);
   if (question.isNotEmpty) return question;
   final kind = attachmentKindLabel(attachments);
   return kind.isEmpty ? '(no text)' : kind;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The inline suggestion list that sits above the composer while a `:`, `@` or
-/// `/` trigger is open.
+/// The inline suggestion list that sits above the composer while a `:`, `@`,
+/// `#` or `/` trigger is open.
 ///
 /// Above rather than below, always: below is where the send row and, on a
 /// phone, the soft keyboard are, and a list that opens under the caret would
