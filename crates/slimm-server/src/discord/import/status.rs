@@ -196,8 +196,8 @@ impl Imports {
         }
     }
 
-    /// The last ended copy that brought something and whose server is still here. A newer one
-    /// that was cancelled before it began says nothing about it. None while a copy goes on.
+    /// The last copy with a report whose server is still here, whatever became of a newer one;
+    /// without any report the last that brought messages. None while a copy goes on.
     pub async fn last_copy(&self, state: &AppState) -> anyhow::Result<Option<Status>> {
         let newest = state.store.latest_discord_import().await?;
         if !newest.is_some_and(|import| import.state.is_over()) {

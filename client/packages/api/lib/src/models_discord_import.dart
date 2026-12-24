@@ -39,8 +39,8 @@ class DiscordImportOverview {
   /// The copy going on, or the last one; null when there never was one.
   final DiscordImport? import;
 
-  /// The last ended copy that brought something which is still here; null while
-  /// one goes on. Not [import] when that one ended before it began.
+  /// The last copy with a report, or else with messages, that is still here;
+  /// null while one goes on. A newer [import] can have been cancelled or failed.
   final DiscordImport? lastCopy;
 
   /// Per member the ids of roles they had on Discord that only an administrator gives.

@@ -16,7 +16,7 @@ pub(super) struct OverviewDto {
     pub names_shown: bool,
     /// The copy going on, or the last one.
     pub import: Option<ImportDto>,
-    /// The last ended copy that brought something which is still here.
+    /// The last copy with a report, or else with messages, whose server is still here.
     pub last_copy: Option<ImportDto>,
     /// Members whose roles from Discord have power over others, which an administrator gives.
     pub held_back: Vec<HeldBackDto>,

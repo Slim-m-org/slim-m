@@ -44,16 +44,16 @@ class _MoveServerHeldBackState extends ConsumerState<MoveServerHeldBack>
   /// it is open.
   Future<void> _giveAll(List<_HeldBackRow> rows) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final holders = <String, int>{};
+    // By name: two roles called alike read as one here.
+    final holders = <String, Set<String>>{};
     for (final row in rows) {
-      holders.update(row.role.id, (n) => n + 1, ifAbsent: () => 1);
+      holders.putIfAbsent(row.role.name, () => {}).add(row.member.id);
     }
-    final names = {for (final row in rows) row.role.id: row.role.name};
     final confirmed = await confirmChoice(
       context,
       title: 'Give these roles back to all?',
       message:
-          '${[for (final MapEntry(:key, :value) in holders.entries) '${names[key]} to ${countOf(value, 'member', 'members')}'].join(', ')}. '
+          '${[for (final MapEntry(:key, :value) in holders.entries) '$key to ${countOf(value.length, 'member', 'members')}'].join(', ')}. '
           'They had these roles on Discord, which hold power over others.',
       confirmLabel: 'Give back to all',
     );
