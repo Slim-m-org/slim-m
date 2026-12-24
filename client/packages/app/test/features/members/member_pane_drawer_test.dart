@@ -29,7 +29,13 @@ const _paneKey = ValueKey('drawer');
 Future<void> _open(WidgetTester tester, Size window, EdgeInsets insets) async {
   tester.view
     ..devicePixelRatio = 1
-    ..physicalSize = window;
+    ..physicalSize = window
+    ..padding = FakeViewPadding(
+      left: insets.left,
+      top: insets.top,
+      right: insets.right,
+      bottom: insets.bottom,
+    );
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
@@ -73,10 +79,6 @@ Future<void> _open(WidgetTester tester, Size window, EdgeInsets insets) async {
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.halloween),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(padding: insets),
-          child: child!,
-        ),
         home: Scaffold(
           key: scaffold,
           endDrawer: const MemberPaneDrawer(key: _paneKey, channelId: 'c1'),
