@@ -81,6 +81,7 @@ impl Thread {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_text")]
     name: Option<String>,
     #[serde(rename = "type")]
     kind: Option<u8>,
@@ -88,6 +89,7 @@ struct Wanted {
     auto_archive_duration: Option<i64>,
     #[serde(deserialize_with = "slimm_discord::loose::cut_number")]
     rate_limit_per_user: Option<i64>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     invitable: Option<bool>,
     message: Option<MessageBody>,
 }

@@ -9,11 +9,13 @@ use crate::ids::Snowflake;
 
 mod input;
 mod loose;
+mod read;
 mod typed;
 mod validate;
 
 pub use input::{Refused, check, literal};
 pub use loose::suggested;
+pub use read::read;
 pub use typed::{Typed, named, split};
 pub use validate::validate;
 
@@ -45,11 +47,17 @@ pub mod option {
 pub struct CommandBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<Snowflake>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_text"
+    )]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localizations: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_text"
+    )]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localizations: Option<Value>,
@@ -76,7 +84,11 @@ pub struct CommandBody {
     pub contexts: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_types: Option<Value>,
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "type",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::loose::maybe_number"
+    )]
     pub kind: Option<u8>,
     #[serde(
         skip_serializing_if = "Option::is_none",

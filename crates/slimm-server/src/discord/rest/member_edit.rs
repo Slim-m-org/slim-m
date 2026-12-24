@@ -37,7 +37,9 @@ struct Change {
     nick: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
     roles: Option<Option<Vec<Snowflake>>>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     mute: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     deaf: Option<bool>,
     #[serde(deserialize_with = "present")]
     channel_id: Option<Option<Snowflake>>,

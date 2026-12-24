@@ -86,9 +86,9 @@ pub(super) async fn category(
 #[derive(Deserialize)]
 struct Asked {
     id: Snowflake,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "slimm_discord::loose::maybe_number")]
     position: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "slimm_discord::loose::maybe_flag")]
     lock_permissions: Option<bool>,
     #[serde(default, deserialize_with = "present")]
     parent_id: Option<Option<Snowflake>>,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Values in another JSON type than their field, read the way Discord reads them (tried
 //! against it on 2026-12-22): text takes whole numbers and booleans, numbers take text that
-//! spells one, booleans take `"true"`. Bots send all of these without noticing.
+//! spells one, booleans take `"true"` and (2026-12-24) 1 and 0. Bots send all of these without noticing.
 
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
@@ -9,7 +9,7 @@ use serde_json::Value;
 
 type Read<T, E> = Result<Option<T>, E>;
 
-pub(crate) fn maybe_text<'de, D: Deserializer<'de>>(from: D) -> Read<String, D::Error> {
+pub fn maybe_text<'de, D: Deserializer<'de>>(from: D) -> Read<String, D::Error> {
     match Value::deserialize(from)? {
         Value::Null => Ok(None),
         Value::String(text) => Ok(Some(text)),
@@ -24,7 +24,7 @@ pub(crate) fn text<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Erro
     maybe_text(from).map(Option::unwrap_or_default)
 }
 
-pub(crate) fn maybe_number<'de, D, T>(from: D) -> Read<T, D::Error>
+pub fn maybe_number<'de, D, T>(from: D) -> Read<T, D::Error>
 where
     D: Deserializer<'de>,
     T: TryFrom<i64>,
@@ -83,12 +83,14 @@ pub(crate) fn whole(value: &Value) -> Option<i64> {
     }
 }
 
-pub(crate) fn maybe_flag<'de, D: Deserializer<'de>>(from: D) -> Read<bool, D::Error> {
+pub fn maybe_flag<'de, D: Deserializer<'de>>(from: D) -> Read<bool, D::Error> {
     match Value::deserialize(from)? {
         Value::Null => Ok(None),
         Value::Bool(flag) => Ok(Some(flag)),
         Value::String(text) if text.eq_ignore_ascii_case("true") => Ok(Some(true)),
         Value::String(text) if text.eq_ignore_ascii_case("false") => Ok(Some(false)),
+        Value::Number(number) if number.as_i64() == Some(1) => Ok(Some(true)),
+        Value::Number(number) if number.as_i64() == Some(0) => Ok(Some(false)),
         other => Err(D::Error::custom(format!(
             "{} is neither yes nor no",
             kind(&other)
@@ -129,6 +131,14 @@ mod tests {
         assert_eq!(embed.fields[1].value, None);
         assert!(read::<Embed>(json!({"title": 1.5})).is_none());
         assert!(read::<Embed>(json!({"color": "red"})).is_none());
+    }
+
+    #[test]
+    fn yes_and_no_may_be_1_and_0_and_no_other_number() {
+        let flag = |sent: Value| super::maybe_flag(sent).ok().flatten();
+        assert_eq!(flag(json!(1)), Some(true));
+        assert_eq!(flag(json!(0)), Some(false));
+        assert_eq!(flag(json!(2)), None);
     }
 
     #[test]

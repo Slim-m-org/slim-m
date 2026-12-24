@@ -112,7 +112,8 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - `@me` may arrive as `%40me`, as discord.js writes it. `rest.rs` puts that right before any route is chosen, so routes only name `@me`.
 - Every embed that goes out says `"type": "rich"` (JDA). Empty objects inside an embed count as absent.
   A field name or value that is empty or holds nothing but invisible characters is a spacer, not a mistake; an absent one is refused.
-- Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` for a boolean.
+- Values may come in another JSON type than their field, because Discord takes them: a whole number or a boolean for text, `"5"` for a number, `"true"` or `1` for a boolean.
+  The type of a command follows that rule, and the type of an option or of a component does not: there text is refused, with the field named.
   JDA, for one, sends the places of a command as `["0"]`.
 - A call that is refused before its body was read is answered once up to 1 MiB of the rest has arrived (`rest/leftover.rs`).
   A connection that closes under an upload hides the reason: discord.py sees only that it could not send.

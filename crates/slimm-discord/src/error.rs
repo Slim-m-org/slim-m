@@ -184,9 +184,16 @@ impl FieldErrors {
 
     /// A value of the wrong type. What the reader says may quote all that was sent.
     pub fn unreadable(path: &str, wrong: &serde_json::Error) -> Self {
+        let mut errors = Self::default();
+        errors.unreadable_at(path, wrong);
+        errors
+    }
+
+    /// The same beside other mistakes.
+    pub fn unreadable_at(&mut self, path: &str, wrong: &serde_json::Error) {
         const SHOWN: usize = 200;
         let said: String = wrong.to_string().chars().take(SHOWN).collect();
-        Self::one(path, "BASE_TYPE_BAD_TYPE", said)
+        self.add(path, "BASE_TYPE_BAD_TYPE", said);
     }
 
     pub fn is_empty(&self) -> bool {

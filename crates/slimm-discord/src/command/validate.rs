@@ -59,7 +59,7 @@ pub fn validate(body: &CommandBody, at: &str, errors: &mut FieldErrors) {
     check_options(options, &place("options"), 0, errors);
 }
 
-fn join(at: &str, field: &str) -> String {
+pub(super) fn join(at: &str, field: &str) -> String {
     if at.is_empty() {
         field.to_owned()
     } else {

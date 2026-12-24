@@ -37,17 +37,22 @@ pub(super) fn routes() -> Router<Discord> {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Wanted {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_text")]
     name: Option<String>,
     permissions: Option<Value>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     color: Option<i64>,
     colors: Option<Colors>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     hoist: Option<bool>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_flag")]
     mentionable: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Colors {
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     primary_color: Option<i64>,
 }
 
@@ -200,6 +205,7 @@ struct Move {
     position: Option<i64>,
 }
 
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
 /// The roles from the top down after the moves. A role that lands on another's place pushes
 /// it down when it came from below, and up when it came from above.
 fn order(roles: &[Role], moves: &[(RoleId, i64)]) -> Vec<RoleId> {

@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use slimm_discord::command::{CHAT, Command, CommandBody, validate};
+use slimm_discord::command::{CHAT, Command, CommandBody, read, validate};
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::{Kind, Snowflake};
 
@@ -98,7 +98,7 @@ impl Shelf {
     }
 
     async fn create(&self, request: Request) -> Answer<(StatusCode, Json<Command>)> {
-        let body = read_json::<CommandBody>(request).await?.loosened();
+        let body = one_body(request).await?.loosened();
         let mut wrong = FieldErrors::default();
         validate(&body, "", &mut wrong);
         wrong.done()?;
@@ -124,9 +124,15 @@ impl Shelf {
     }
 
     async fn replace(&self, request: Request) -> Answer<Json<Vec<Command>>> {
-        let bodies: Vec<CommandBody> = read_json(request).await?;
-        let bodies: Vec<_> = bodies.into_iter().map(CommandBody::loosened).collect();
+        let sent: Vec<Value> = read_json(request).await?;
         let mut wrong = FieldErrors::default();
+        let mut bodies = Vec::with_capacity(sent.len());
+        for (at, sent) in sent.into_iter().enumerate() {
+            let read = read(sent, &at.to_string(), &mut wrong);
+            bodies.extend(read.map(CommandBody::loosened));
+        }
+        // Without one of them the others would be checked at a wrong place.
+        std::mem::take(&mut wrong).done()?;
         let mut names = Vec::new();
         for (at, body) in bodies.iter().enumerate() {
             validate(body, &at.to_string(), &mut wrong);
@@ -151,7 +157,7 @@ impl Shelf {
 
     async fn edit(&self, id: Snowflake, request: Request) -> Answer<Json<Command>> {
         let before = self.find(id).await?;
-        let change: CommandBody = read_json(request).await?;
+        let change = one_body(request).await?;
         let body = merged(&body_of(&before), &change)?.loosened();
         let mut wrong = FieldErrors::default();
         validate(&body, "", &mut wrong);
@@ -178,6 +184,13 @@ impl Shelf {
             .await?;
         Ok(StatusCode::NO_CONTENT)
     }
+}
+
+async fn one_body(request: Request) -> Answer<CommandBody> {
+    let mut wrong = FieldErrors::default();
+    let body = read(read_json(request).await?, "", &mut wrong);
+    wrong.done()?;
+    Ok(body.unwrap_or_default())
 }
 
 fn stored_form(body: &CommandBody) -> Answer<NewCommand> {

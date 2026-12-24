@@ -48,9 +48,11 @@ struct Wanted {
     banner: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
     afk_channel_id: Option<Option<Snowflake>>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     afk_timeout: Option<i64>,
     #[serde(deserialize_with = "present")]
     system_channel_id: Option<Option<Snowflake>>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     system_channel_flags: Option<i64>,
     owner_id: Option<Snowflake>,
     #[serde(flatten)]
