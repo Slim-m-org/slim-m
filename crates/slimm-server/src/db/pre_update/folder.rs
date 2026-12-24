@@ -51,7 +51,11 @@ pub(super) fn create_private(file: &Path) -> io::Result<File> {
 /// Held while a copy is made, so another process neither removes it half made nor makes a second.
 /// Some mounted folders have no such locks, and there it goes on without.
 pub(super) async fn take_turn(folder: &Path) -> anyhow::Result<Option<File>> {
-    let file = File::open(folder).with_context(|| format!("opening {}", folder.display()))?;
+    let file = tokio::fs::File::open(folder)
+        .await
+        .with_context(|| format!("opening {}", folder.display()))?
+        .into_std()
+        .await;
     let locked = tokio::task::spawn_blocking(move || file.lock().map(|()| file)).await?;
     Ok(locked
         .inspect_err(|error| tracing::debug!(%error, "the folder of copies cannot be locked"))
@@ -110,7 +114,7 @@ pub(super) fn remove(path: &Path) {
 /// What a killed or failed copy left, with the journal SQLite may have put beside it.
 pub(super) fn remove_unfinished(folder: &Path) {
     for path in files(folder) {
-        let name = path.file_name().and_then(|name| name.to_str());
+        let name = path.file_name().and_then(std::ffi::OsStr::to_str);
         if name.is_some_and(|name| name.contains(UNFINISHED)) {
             remove(&path);
         }

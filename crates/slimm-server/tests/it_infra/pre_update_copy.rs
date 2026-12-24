@@ -2,7 +2,7 @@
 //! An update copies the database before its new steps, so that the version before can have it back.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use slimm_server::config::Config;
@@ -184,7 +184,7 @@ async fn a_server_killed_while_copying_leaves_nothing_that_counts() {
     .unwrap();
     pool.close().await;
 
-    let mut server = Command::new(env!("CARGO_BIN_EXE_slimm-server"))
+    let mut server = tokio::process::Command::new(env!("CARGO_BIN_EXE_slimm-server"))
         .current_dir(&dir)
         .env("SLIMM_DATABASE_PATH", &config.database_path)
         .env("SLIMM_PORT", "0")
@@ -194,10 +194,9 @@ async fn a_server_killed_while_copying_leaves_nothing_that_counts() {
         .unwrap();
     let began = Instant::now();
     while !unfinished(&dir) && began.elapsed() < Duration::from_secs(60) {
-        std::thread::sleep(Duration::from_millis(1));
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
-    server.kill().unwrap();
-    server.wait().unwrap();
+    server.kill().await.unwrap();
     assert!(
         unfinished(&dir),
         "the server was not stopped in the middle of its copy"

@@ -69,7 +69,7 @@ async fn run(
     }
     let limit = (config.pre_update_copy == PreUpdateCopy::On).then_some(LONGEST);
     let Err(error) = take(pool, database, &folder, &update, limit, free).await else {
-        let _ = std::fs::remove_file(folder.join(SKIPPED));
+        let _ = tokio::fs::remove_file(folder.join(SKIPPED)).await;
         return Ok(());
     };
     if config.pre_update_copy == PreUpdateCopy::Required {
@@ -89,9 +89,11 @@ async fn run(
         "The last update ran without a copy of the database ({reason}), so there is no automatic \
          way back to the version before. Take a backup now (docs/OPERATING.md, Updating)."
     );
-    if let Err(error) =
-        folder::create(&folder).and_then(|()| std::fs::write(folder.join(SKIPPED), told))
-    {
+    let kept = match folder::create(&folder) {
+        Ok(()) => tokio::fs::write(folder.join(SKIPPED), told).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = kept {
         tracing::warn!(%error, "could not keep the note about the missing copy for the admins");
     }
     Ok(())
@@ -202,12 +204,12 @@ async fn take(
     );
     let started = Instant::now();
     let progress = pages::Progress::new(bytes, limit);
-    let written = write(pool, database, &unfinished, progress, update.from)
-        .await
-        .and_then(|()| {
-            std::fs::rename(&unfinished, &copy)
-                .with_context(|| format!("naming the copy {}", copy.display()))
-        });
+    let written = match write(pool, database, &unfinished, progress, update.from).await {
+        Ok(()) => tokio::fs::rename(&unfinished, &copy)
+            .await
+            .with_context(|| format!("naming the copy {}", copy.display())),
+        Err(error) => Err(error),
+    };
     if let Err(error) = written {
         folder::remove_unfinished(folder);
         return Err(error);
@@ -259,8 +261,11 @@ async fn write(
             // The copy may still be attached to it.
             conn.close_on_drop();
         })?;
-    std::fs::File::open(unfinished)
-        .and_then(|file| file.sync_all())
+    let finished = tokio::fs::File::open(unfinished).await;
+    finished
+        .context("opening the finished copy")?
+        .sync_all()
+        .await
         .context("writing the copy to the disk")
 }
 
