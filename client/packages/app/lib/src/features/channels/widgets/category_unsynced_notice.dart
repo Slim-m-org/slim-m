@@ -96,11 +96,12 @@ class _CategoryUnsyncedNoticeState extends ConsumerState<CategoryUnsyncedNotice>
       whatFailed: 'sync the permissions',
       action: () async {
         // Sub-categories first, so a channel then syncs to its sub-category's new rows.
+        final steps = WriteSteps();
         for (final sub in subs) {
-          await actions.syncCategoryOverwrites(sub.id);
+          await steps.run(() => actions.syncCategoryOverwrites(sub.id));
         }
         for (final channel in channels) {
-          await actions.syncChannelOverwrites(channel.id);
+          await steps.run(() => actions.syncChannelOverwrites(channel.id));
         }
       },
     );
