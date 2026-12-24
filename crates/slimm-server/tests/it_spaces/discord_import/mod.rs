@@ -9,6 +9,7 @@ mod claim_codes;
 mod claims;
 mod empty;
 mod erase;
+mod erase_names;
 mod files;
 mod forwards;
 mod found;

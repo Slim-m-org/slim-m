@@ -162,7 +162,8 @@ impl Imports {
         let _turn = self.0.turn.lock().await;
         self.may_begin(state).await?;
         let only = only.map(|id| id.0 as i64);
-        let reader = self.connect(token, only, Wanted::new(None)).await?;
+        let connecting = self.connect(token, only, Wanted::new(None));
+        let reader = self.in_time(connecting).await?;
         // A removal may have begun meanwhile, and takes the same lock.
         let mut live = self.0.live.lock().await;
         self.may_begin(state).await?;

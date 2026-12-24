@@ -3,13 +3,11 @@
 
 use sqlx::{Sqlite, Transaction};
 
+use super::DELETED_PERSON;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::DetachedForward;
 use crate::store::messages::message_ops::insert_message_op;
 use crate::store::{SpaceWelcome, now_ms, render_welcome, welcome_message_id};
-
-/// What the app calls a person whose account is gone.
-const DELETED_PERSON: &str = "Deleted user";
 
 /// Rewrites the joiner's name in their own welcome post and the server's copies of it,
 /// while the username is still on the account. Returns the messages to announce as edited,

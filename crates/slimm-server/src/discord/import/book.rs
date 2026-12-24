@@ -9,6 +9,7 @@ use slimm_discord::time::iso;
 use uuid::Uuid;
 
 use crate::ids::UserId;
+use crate::store::DELETED_PERSON;
 
 #[derive(Debug, Clone)]
 pub(super) struct KnownEmoji {
@@ -37,6 +38,11 @@ impl Book {
             && self
                 .blocked
                 .contains(&crate::store::discord_import::person_tag(&self.key, id))
+    }
+
+    /// Whether this is somebody who was removed: their number is zero where it was kept.
+    fn is_gone(&self, id: Snowflake) -> bool {
+        id.0 == 0 || self.is_blocked(id)
     }
 
     /// Discord's text in slim-m's words. Only a member's name pings-like; a person
@@ -72,7 +78,7 @@ impl Book {
     fn name_of(&self, token: &DiscordToken<'_>, channels: &HashMap<Snowflake, String>) -> String {
         let or = |name: Option<&String>, else_: &str| name.map_or(else_, |n| n.as_str()).to_owned();
         match token {
-            DiscordToken::User(id) if self.is_blocked(*id) => "@somebody".to_owned(),
+            DiscordToken::User(id) if self.is_gone(*id) => format!("@{DELETED_PERSON}"),
             DiscordToken::User(id) => format!("@{}", or(self.people.get(id), "somebody")),
             DiscordToken::Role(id) => format!("@{}", or(self.roles.get(id), "unknown role")),
             DiscordToken::Channel(id) => format!("#{}", or(channels.get(id), "unknown channel")),
@@ -97,8 +103,8 @@ impl Book {
                 if let Some(member) = self.members.get(id) {
                     return Some(format!("@{member}"));
                 }
-                if self.is_blocked(*id) {
-                    return Some("\\@somebody".to_owned());
+                if self.is_gone(*id) {
+                    return Some(format!("\\@{DELETED_PERSON}"));
                 }
                 let name = self.people.get(id).or_else(|| mentioned.get(id))?;
                 Some(format!("\\@{name}"))

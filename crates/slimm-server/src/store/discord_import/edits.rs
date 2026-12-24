@@ -8,6 +8,7 @@ use slimm_discord::ids::Snowflake;
 use sqlx::{QueryBuilder, SqliteConnection};
 use uuid::Uuid;
 
+use super::blocks::LeftOut;
 use super::pages::PlacedMessage;
 use super::parts::{insert_cards, insert_files, insert_reactions, insert_texts, insert_votes};
 use super::{SAID_AT, to_column};
@@ -31,6 +32,8 @@ impl Store {
     ) -> anyhow::Result<()> {
         let key = self.discord_key().await?;
         let mut tx = self.begin_write().await?;
+        let left_out = LeftOut::read(&mut tx, &key).await?;
+        let mut message = left_out.out_of_message(message)?.into_owned();
         let here: Option<ChannelId> = sqlx::query_scalar(
             "UPDATE messages SET content = ?, edited_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING channel_id",
         )
@@ -58,9 +61,8 @@ impl Store {
         ] {
             sqlx::query(sql).bind(message.id).execute(&mut *tx).await?;
         }
-        let mut message = message.clone();
         message.extras = with_own_notes(message.extras.take(), kept)?;
-        insert_texts(&mut tx, &key, &[&message]).await?;
+        insert_texts(&mut tx, &[&message]).await?;
         insert_cards(&mut tx, &[&message]).await?;
         if has_other_files(&mut tx, &message).await? {
             for sql in [

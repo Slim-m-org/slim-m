@@ -5,7 +5,6 @@
 use sqlx::query_builder::Separated;
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
-use super::blocks::LeftOut;
 use super::pages::{PlacedMessage, Target};
 use super::{forwards, to_column};
 use crate::store::now_ms;
@@ -35,7 +34,7 @@ pub(super) async fn insert_parts(
     target: &Target<'_>,
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
-    insert_texts(conn, target.key, messages).await?;
+    insert_texts(conn, messages).await?;
     insert_reactions(conn, messages).await?;
     insert_cards(conn, messages).await?;
     insert_polls(conn, target, messages).await?;
@@ -45,11 +44,10 @@ pub(super) async fn insert_parts(
 
 pub(super) async fn insert_texts(
     conn: &mut SqliteConnection,
-    key: &[u8; 32],
     messages: &[&PlacedMessage],
 ) -> anyhow::Result<()> {
     type Text = fn(&PlacedMessage) -> Option<&String>;
-    let tables: [(&'static str, Text); 3] = [
+    let tables: [(&'static str, Text); 4] = [
         (
             "INSERT INTO webhook_message_usernames (message_id, username) ",
             |m| m.shown_as.as_ref(),
@@ -62,6 +60,10 @@ pub(super) async fn insert_texts(
             "INSERT INTO message_components (message_id, components) ",
             |m| m.components.as_ref(),
         ),
+        (
+            "INSERT INTO imported_message_extras (message_id, body) ",
+            |m| m.extras.as_ref(),
+        ),
     ];
     for (head, text) in tables {
         let rows: Vec<_> = messages
@@ -73,16 +75,6 @@ pub(super) async fn insert_texts(
         })
         .await?;
     }
-    let left_out = LeftOut::read(conn, key).await?;
-    let rows: Vec<_> = messages
-        .iter()
-        .filter_map(|m| Some((m.id, left_out.out_of(m.extras.as_ref()?))))
-        .collect();
-    let head = "INSERT INTO imported_message_extras (message_id, body) ";
-    insert(conn, (head, ""), &rows, |row, (id, text)| {
-        row.push_bind(*id).push_bind(text.as_ref());
-    })
-    .await?;
     let rows: Vec<_> = messages.iter().filter(|m| m.without_previews).collect();
     let head = "INSERT INTO message_link_preview_suppressions (message_id, suppressed_at) ";
     insert(conn, (head, ""), &rows, |row, m| {

@@ -8,7 +8,7 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::reach::Readers;
 use uuid::Uuid;
 
-use super::blocks::blocked_among;
+use super::blocks::{LeftOut, blocked_among};
 use super::pages::{PlacedMessage, Target, attach_thread, link_replies};
 use super::parts::insert_parts;
 use super::{forwards, from_column, to_column};
@@ -46,6 +46,7 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let authors = messages.iter().filter_map(|(message, _)| message.author);
         let blocked = blocked_among(&mut tx, key, authors).await?;
+        let left_out = LeftOut::read(&mut tx, key).await?;
         let mut back = Vec::new();
         let mut taken_for_gone = 0;
         for (message, author) in messages {
@@ -55,6 +56,7 @@ impl Store {
             {
                 continue;
             }
+            let message = left_out.out_of_message(message)?;
             let done = sqlx::query(
                 "UPDATE messages SET deleted_at = NULL, content = ?, edited_at = ?, author_id = COALESCE(?, author_id)
                   WHERE id = ? AND channel_id = ? AND deleted_at IS NOT NULL",
@@ -104,14 +106,15 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
             }
+            let id = crate::ids::MessageId(message.id);
             back.push(PlacedMessage {
                 poll,
-                ..message.clone()
+                ..message.into_owned()
             });
             crate::store::message_ops::insert_message_op(
                 &mut tx,
                 channel_id,
-                crate::ids::MessageId(message.id),
+                id,
                 "edit",
                 None,
                 now_ms(),

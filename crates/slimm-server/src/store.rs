@@ -180,6 +180,7 @@ mod webhook_pictures;
 mod webhooks;
 mod write_refusal;
 
+pub(crate) use account_deletion::DELETED_PERSON;
 pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;

@@ -4,17 +4,19 @@
 
 use std::collections::HashMap;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound::{self, File, From, Message, Person};
 use slimm_discord::inbound_cards::Card;
+use slimm_discord::text::{DiscordToken, scan_discord};
 
 use super::book::Book;
 use crate::components::{Button, ButtonStyle, ComponentRow, MAX_ROWS};
 use crate::http::reaction_key;
 use crate::media::sanitize_display_filename;
 use crate::store::discord_import::{
-    PersonRow, PlacedMessage, WantedFile, WantedForward, imported_name, written_at,
+    CARD_TEXTS, FORWARDED_TEXT, PersonRow, PlacedMessage, TEXT, WantedFile, WantedForward,
+    imported_name, written_at,
 };
 
 const WAVEFORM_POINTS: usize = 64;
@@ -45,13 +47,20 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
     }
     let mentioned = names_in(value);
     let mut keep = message.keep;
+    slimm_discord::people_out::without_people(&mut keep);
     let content = book.text(&message.content, &mentioned);
-    if content != message.content {
-        keep.insert("text".to_owned(), json!(message.content));
+    if is_kept(&message.content, &content) {
+        keep.insert(TEXT.to_owned(), json!(message.content));
     }
     let previews_off = value["flags"].as_i64().unwrap_or(0) & SUPPRESS_EMBEDS != 0;
     let mut files: Vec<WantedFile> = message.files.into_iter().map(wanted).collect();
-    let cards = cards(value, message.cards, book, &mentioned, &mut files);
+    let cards = cards(
+        value,
+        message.cards,
+        (book, &mentioned),
+        &mut files,
+        &mut keep,
+    );
     let mut reactions = Vec::new();
     for reaction in &message.reactions {
         match reaction_of(reaction, book) {
@@ -61,6 +70,18 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
             }
         }
     }
+    let forward = message.forward.map(|f| {
+        let content = book.text(&f.content, &mentioned);
+        if is_kept(&f.content, &content) {
+            keep.insert(FORWARDED_TEXT.to_owned(), json!(f.content));
+        }
+        WantedForward {
+            content,
+            message: f.message,
+            channel: f.channel,
+            written_ms: f.written_ms,
+        }
+    });
     let author = message.author;
     let hook = author.as_ref().filter(|p| p.webhook);
     let placed = PlacedMessage {
@@ -82,12 +103,7 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
         components: rows(&message.links),
         reactions,
         poll: message.poll,
-        forward: message.forward.map(|f| WantedForward {
-            content: book.text(&f.content, &mentioned),
-            message: f.message,
-            channel: f.channel,
-            written_ms: f.written_ms,
-        }),
+        forward,
         without_previews: previews_off,
         extras: (!keep.is_empty()).then(|| Value::Object(keep).to_string()),
     };
@@ -111,6 +127,13 @@ pub(super) fn person_row(person: &Person) -> PersonRow {
         avatar: person.avatar.clone(),
         ..PersonRow::default()
     }
+}
+
+/// Whether a text stays beside the message as Discord sent it. One that mentions somebody does also
+/// when it did not change, because only their number says later whom it means.
+fn is_kept(sent: &str, shown: &str) -> bool {
+    let mut tokens = scan_discord(sent).into_iter();
+    sent != shown || tokens.any(|(_, token)| matches!(token, DiscordToken::User(_)))
 }
 
 /// The names Discord sends along for everybody a message mentions.
@@ -157,9 +180,9 @@ fn squeeze(points: &[u8]) -> Vec<u8> {
 fn cards(
     value: &Value,
     cards: Vec<Card>,
-    book: &Book,
-    mentioned: &HashMap<Snowflake, String>,
+    (book, mentioned): (&Book, &HashMap<Snowflake, String>),
     files: &mut Vec<WantedFile>,
+    keep: &mut Map<String, Value>,
 ) -> Vec<Card> {
     let own = inbound::list(&value["embeds"]);
     let forwarded = inbound::list(&value["message_snapshots"][0]["message"]["embeds"]);
@@ -171,21 +194,45 @@ fn cards(
         .into_iter()
         .zip(kinds)
         .filter(|(_, kind)| *kind == "rich");
-    written
-        .map(|(mut card, _)| {
+    let mut kept = Map::new();
+    let written = written
+        .enumerate()
+        .map(|(n, (mut card, _))| {
             for picture in [&mut card.image, &mut card.thumbnail] {
                 if let Some(file) = picture.as_deref().and_then(uploaded) {
                     files.push(file);
                     *picture = None;
                 }
             }
-            card.description = card.description.map(|text| book.text(&text, mentioned));
-            for field in &mut card.fields {
-                field.value = book.text(&field.value, mentioned);
+            let mut sent = Map::new();
+            if let Some(text) = &mut card.description {
+                let shown = book.text(text, mentioned);
+                if is_kept(text, &shown) {
+                    sent.insert("text".to_owned(), json!(text));
+                }
+                *text = shown;
+            }
+            let mut fields = Map::new();
+            for (n, field) in card.fields.iter_mut().enumerate() {
+                let shown = book.text(&field.value, mentioned);
+                if is_kept(&field.value, &shown) {
+                    fields.insert(n.to_string(), json!(field.value));
+                }
+                field.value = shown;
+            }
+            if !fields.is_empty() {
+                sent.insert("fields".to_owned(), Value::Object(fields));
+            }
+            if !sent.is_empty() {
+                kept.insert(n.to_string(), Value::Object(sent));
             }
             card
         })
-        .collect()
+        .collect();
+    if !kept.is_empty() {
+        keep.insert(CARD_TEXTS.to_owned(), Value::Object(kept));
+    }
+    written
 }
 
 /// The upload behind an address in Discord's own file store.
@@ -358,6 +405,6 @@ mod tests {
             message(json!({ "author": { "id": "8", "username": "x" }, "content": "<@7>" })),
             &book,
         );
-        assert_eq!(mapped.content, "\\@somebody");
+        assert_eq!(mapped.content, "\\@Deleted user");
     }
 }

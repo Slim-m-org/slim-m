@@ -7,13 +7,15 @@ use serde_json::Value;
 use slimm_discord::inbound::{list, says_something};
 use uuid::Uuid;
 
-use super::SAID_AT;
+use super::{CARD_TEXTS, FORWARDED_TEXT, SAID_AT, TEXT};
 use crate::store::Store;
 
 const AT_ONCE: usize = 2000;
 /// Kept beside a message, but its text or its line says it already, or it was about sending it.
-const SAID: [&str; 12] = [
-    "text",
+const SAID: [&str; 14] = [
+    TEXT,
+    CARD_TEXTS,
+    FORWARDED_TEXT,
     "reply_to",
     "type",
     "flags",

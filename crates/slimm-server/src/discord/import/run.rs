@@ -159,6 +159,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     super::sweep(&job.state).await?;
     gone::ask(job).await?;
     report::finish(job).await?;
+    job.state.store.forget_blocked_owners().await?;
     Ok(())
 }
 

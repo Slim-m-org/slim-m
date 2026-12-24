@@ -15,10 +15,9 @@ use crate::limits::MAX_NAME_CHARS;
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
 use crate::store::discord_import::{
-    ChannelRow, ChannelState, NewChannelRow, Note, POWERS, written_at,
+    ChannelRow, ChannelState, NewChannelRow, Note, POWERS, TOPIC_MAX, written_at,
 };
 
-const TOPIC_MAX: usize = 256;
 const MOST_USERS: i64 = 99;
 const LONGEST_SLOW_MODE: i64 = 21_600;
 

@@ -9,7 +9,7 @@ use slimm_discord::inbound_cards::Card;
 use sqlx::{QueryBuilder, Row, SqliteConnection};
 use uuid::Uuid;
 
-use super::blocks::blocked_among;
+use super::blocks::{LeftOut, blocked_among};
 use super::counts::{Uneven, write_uneven};
 use super::jobs::{Note, write_notes};
 use super::numbers::settle_numbers;
@@ -190,6 +190,14 @@ pub(super) async fn insert_messages(
     if placed.is_empty() {
         return Ok(0);
     }
+    let left_out = LeftOut::read(conn, target.key).await?;
+    let cleaned = placed.iter().map(|(_, m, _)| left_out.out_of_message(m));
+    let cleaned: Vec<_> = cleaned.collect::<anyhow::Result<_>>()?;
+    let placed: Vec<_> = placed
+        .iter()
+        .zip(&cleaned)
+        .map(|((seq, _, author), message)| (*seq, message.as_ref(), *author))
+        .collect();
     let mut query = QueryBuilder::new(
         "INSERT INTO messages (id, channel_id, author_id, seq, content, created_at, edited_at) ",
     );
