@@ -216,4 +216,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.161.0',
+    headline: 'Smaller volume rows',
+    points: [
+      WhatsNewPoint(
+        'The volume slider in a call has a mark at 100% that catches a '
+        'little. Double tap it to go back to normal.',
+      ),
+    ],
+  ),
 ];

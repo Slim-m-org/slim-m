@@ -17,9 +17,8 @@
 /// neither is true. Collapsing mute into "volume 0" would mean muting
 /// someone quietly overwrites whatever volume you had them at, so unmuting
 /// them again would need to also guess a volume back rather than simply
-/// resuming whatever was already dialled in - and it would mean the reset-
-/// to-normal button on the slider could no longer tell "muted" from "turned
-/// all the way down" apart. Keeping them independent is also why leaving a
+/// resuming whatever was already dialled in - and the slider could no longer
+/// tell "muted" from "turned all the way down" apart. Keeping them independent is also why leaving a
 /// call clears [LocalAudioState.muted] but not `.volumes` (see that class's
 /// own doc): a mute is a decision about the person for this call, gain is a
 /// decision about how loud they generally are.
@@ -34,6 +33,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/voice_controller.dart';
 import 'menu_volume_row.dart';
+import 'title_over_slider.dart';
 
 /// Names the stream's slider, and sizes the column both sliders start on.
 const streamVolumeLabel = 'Stream volume';
@@ -84,14 +84,11 @@ class _MemberLocalAudioSectionState extends State<MemberLocalAudioSection> {
     final identity = widget.identity;
     final controller = widget.controller;
     final labelWidth = _labelWidth(context);
-    Widget row(LocalAudioChannel channel) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
-      child: ParticipantVolumeControl(
-        identity: identity,
-        controller: controller,
-        channel: channel,
-        labelWidth: labelWidth,
-      ),
+    Widget row(LocalAudioChannel channel) => ParticipantVolumeControl(
+      identity: identity,
+      controller: controller,
+      channel: channel,
+      labelWidth: labelWidth,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -120,14 +117,17 @@ class _MemberLocalAudioSectionState extends State<MemberLocalAudioSection> {
   }
 }
 
-/// How close to normal, as a fraction of it, a drag snaps to normal.
-const double _snapToNormal = 0.04;
-
 /// One arrow-key or screen-reader step, so each press moves 5% while a drag stays fine.
 const int _keyStepPercent = 5;
 
+/// How far a drag travels to each side of normal before the volume leaves it, in percent.
+const double _catchPercent = 5;
+
 /// A menu row's own inner padding, so a stacked control's words and track start where the rows' icons do.
 const double _menuRowInset = 10;
+
+/// Half the slider thumb's height.
+const double _thumbRadius = 7;
 
 /// The shortest slider worth sharing a line with its title.
 const double _minRowSlider = 80;
@@ -135,8 +135,9 @@ const double _minRowSlider = 80;
 /// Wide enough for "200%" in the mono face, so the number never wraps or shifts the slider.
 const double _valueWidth = 40;
 
-/// The slider half alone, on one row: a label, the slider, the percentage and
-/// a reset-to-normal button once it has moved off [kDefaultParticipantVolume].
+/// The slider half alone, on one row: a label, the slider and the percentage.
+/// Normal ([kDefaultParticipantVolume]) is marked on the track and catches a
+/// drag; a double tap or an arrow step brings it back there.
 /// Reusable on its own - a quick-actions menu's "Volume..." row opens a small
 /// popover holding just this, since a bare slider inside the menu itself would
 /// fight that menu's outside-tap-to-dismiss model.
@@ -152,7 +153,6 @@ class ParticipantVolumeControl extends StatefulWidget {
     this.channel = LocalAudioChannel.voice,
     this.autofocus = false,
     this.label,
-    this.bare = false,
     this.showValue = true,
     this.stacked = false,
     this.labelWidth,
@@ -160,9 +160,6 @@ class ParticipantVolumeControl extends StatefulWidget {
 
   final String identity;
   final VoiceController controller;
-
-  /// No reset slot, for a one-row bar over video; normal still snaps into place.
-  final bool bare;
 
   /// Off where the row is too narrow for a percentage beside the slider.
   final bool showValue;
@@ -209,10 +206,6 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
   /// A drag frame is throttled and unsaved; a release or reset is applied and
   /// saved at once.
   void _setVolume(double volume, {bool commit = false}) {
-    // Within a few points of normal snaps to it, so normal is easy to find again by feel.
-    if ((volume - kDefaultParticipantVolume).abs() < _snapToNormal) {
-      volume = kDefaultParticipantVolume;
-    }
     // Whole percents, so the label shows exactly the value that is applied.
     volume = (volume * 100).round() / 100;
     setState(() => _volume = volume);
@@ -250,31 +243,26 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     if (failed != _failed) setState(() => _failed = failed);
   }
 
-  /// The slider insets its own track, so the whole block moves out by the difference.
-  Widget _onMenuEdge(Widget block) => Transform.translate(
-    offset: Offset(
-      (widget.labelWidth == null ? _menuRowInset : 0) - AppSlider.trackInset,
-      0,
-    ),
-    child: block,
-  );
-
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final muted = _screen
         ? widget.controller.volumes.isScreenAudioMuted(widget.identity)
         : widget.controller.isLocallyMuted(widget.identity);
-    final atDefault = _volume == kDefaultParticipantVolume;
-
-    final touch = AppTouchTargets.of(context);
     final slider = AppSlider(
       value: _volume * 100,
       min: 0,
       max: kMaxParticipantVolume * 100,
       keyStep: _keyStepPercent.toDouble(),
       semanticLabel: _label,
-      valueLabel: (v) => '${v.round()}%',
+      valueLabel: (v) => v.round() == kDefaultParticipantVolume * 100
+          ? '${v.round()}%, normal'
+          : '${v.round()}%',
+      detent: const SliderDetent(
+        kDefaultParticipantVolume * 100,
+        reach: _catchPercent,
+      ),
+      sideInset: _menuRowInset,
       valueBubble: false,
       autofocus: widget.autofocus,
       muted: muted,
@@ -291,52 +279,25 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
-    final title = Text(
+    Widget title({int lines = 1}) => Text(
       _label,
-      maxLines: 1,
+      maxLines: lines,
       overflow: TextOverflow.ellipsis,
       style: AppText.caption.copyWith(color: tokens.textSecondary),
     );
-    // The slot is always reserved so the slider does not resize as the reset button comes and goes.
-    final reset = SizedBox(
-      width: AppSizes.controlSm,
-      child: atDefault
-          ? null
-          : AppIconButton(
-              icon: AppIcons.undo,
-              semanticLabel: 'Reset volume to normal',
-              tooltip: 'Reset to normal',
-              size: AppIconButtonSize.sm,
-              iconSize: AppSizes.icon16,
-              touch: touch,
-              onPressed: () =>
-                  _setVolume(kDefaultParticipantVolume, commit: true),
-            ),
-    );
-    Widget stacked() => _onMenuEdge(
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: AppSlider.trackInset),
-            child: Row(
-              children: [
-                Expanded(child: title),
-                const SizedBox(width: AppSpacing.s8),
-                value,
-                const SizedBox(width: AppSizes.controlSm),
-              ],
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(child: slider),
-              reset,
-            ],
-          ),
-        ],
+    Widget stacked() => TitleOverSlider(
+      clearance: AppSpacing.s4 + _thumbRadius,
+      title: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
+        child: Row(
+          children: [
+            Expanded(child: title(lines: 2)),
+            const SizedBox(width: AppSpacing.s8),
+            value,
+          ],
+        ),
       ),
+      slider: slider,
     );
     final Widget row;
     if (widget.labelWidth case final labelWidth?) {
@@ -344,16 +305,18 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
       row = LayoutBuilder(
         builder: (context, box) {
           final left =
-              box.maxWidth - labelWidth - valueWidth - AppSizes.controlSm;
+              box.maxWidth - labelWidth - valueWidth - 2 * _menuRowInset;
           if (left - AppSpacing.s8 < _minRowSlider) return stacked();
-          return Row(
-            children: [
-              SizedBox(width: labelWidth, child: title),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(child: slider),
-              SizedBox(width: valueWidth, child: value),
-              reset,
-            ],
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
+            child: Row(
+              children: [
+                SizedBox(width: labelWidth, child: title()),
+                // The slider brings its own gap on each side.
+                Expanded(child: slider),
+                SizedBox(width: valueWidth, child: value),
+              ],
+            ),
           );
         },
       );
@@ -362,13 +325,13 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
     } else {
       row = Row(
         children: [
-          if (widget.showLabel) ...[
-            Flexible(child: title),
-            const SizedBox(width: AppSpacing.s8),
-          ],
+          if (widget.showLabel) Flexible(child: title()),
           Expanded(child: slider),
-          if (widget.showValue) SizedBox(width: _valueWidth, child: value),
-          if (!widget.bare) reset,
+          if (widget.showValue)
+            SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(_valueWidth),
+              child: value,
+            ),
         ],
       );
     }
@@ -378,9 +341,12 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         row,
-        Text(
-          "Volume can't be changed on this device",
-          style: AppText.caption.copyWith(color: tokens.dangerText),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _menuRowInset),
+          child: Text(
+            "Volume can't be changed on this device",
+            style: AppText.caption.copyWith(color: tokens.dangerText),
+          ),
         ),
       ],
     );

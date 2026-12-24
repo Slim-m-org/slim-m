@@ -2625,6 +2625,7 @@
 "test/snapshots/ui_snapshot_voice_idle_older_test.dart": 1.7,
 "test/snapshots/ui_snapshot_voice_idle_test.dart": 1.6,
 "test/snapshots/ui_snapshot_voice_rail_test.dart": 1.3,
+"test/snapshots/ui_snapshot_volume_row_test.dart": 6.0,
 "test/snapshots/ui_snapshot_web_update_test.dart": 2.1,
 "test/snapshots/ui_snapshot_whats_new_test.dart": 1.7,
 "test/soak/long_session_soak_test.dart": 17.9,

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// [ParticipantVolumeControl]'s reset-to-normal affordance, and
+/// [ParticipantVolumeControl]'s way back to normal, and
 /// [ParticipantMuteForMeMenuItem]'s toggle - the two halves
 /// `MemberLocalAudioSection` composes and a quick-actions menu now reuses
 /// directly.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -27,40 +28,31 @@ Widget _wrap(Widget child) => MaterialApp(
 void main() {
   _registerFailureTests();
 
-  testWidgets(
-    'the reset button is absent at the default volume, appears once moved '
-    'and resets back to 100% on tap',
-    (tester) async {
-      final controller = await _controller(tester);
-      await tester.pumpWidget(
-        _wrap(
-          ParticipantVolumeControl(identity: 'user-1', controller: controller),
-        ),
-      );
+  testWidgets('a double tap returns to normal, with no reset button', (
+    tester,
+  ) async {
+    final controller = await _controller(tester);
+    await tester.pumpWidget(
+      _wrap(
+        ParticipantVolumeControl(identity: 'user-1', controller: controller),
+      ),
+    );
+    final slider = tester.getRect(find.bySubtype<AppSlider>());
+    final low = slider.center - Offset(slider.width / 4, 0);
 
-      expect(
-        find.byTooltip('Reset to normal'),
-        findsNothing,
-        reason:
-            'absent, never disabled, at the default - see the widget\'s own doc',
-      );
-      expect(find.text('100%'), findsOneWidget);
+    await tester.tapAt(low);
+    await tester.pump(kDoubleTapTimeout);
+    expect(controller.volumes.volumeFor('user-1'), lessThan(0.8));
+    expect(find.byTooltip('Reset to normal'), findsNothing);
 
-      tester.widget<AppSlider>(find.byType(AppSlider)).onChanged!(40);
-      await tester.pump();
+    await tester.tapAt(low);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(low);
+    await tester.pump(kDoubleTapTimeout);
 
-      expect(find.text('40%'), findsOneWidget);
-      expect(controller.volumes.volumeFor('user-1'), 0.4);
-      expect(find.byTooltip('Reset to normal'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Reset to normal'));
-      await tester.pump();
-
-      expect(find.text('100%'), findsOneWidget);
-      expect(controller.volumes.volumeFor('user-1'), 1.0);
-      expect(find.byTooltip('Reset to normal'), findsNothing);
-    },
-  );
+    expect(find.text('100%'), findsOneWidget);
+    expect(controller.volumes.volumeFor('user-1'), 1.0);
+  });
 
   testWidgets(
     'moving the slider reaches the controller immediately, not only on '

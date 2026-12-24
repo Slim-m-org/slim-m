@@ -62,7 +62,7 @@ void main() {
       // Words and track share an edge; the slider's own box starts left of its track.
       expect(
         tester.getRect(find.text(label)).left,
-        voice.left + AppSlider.trackInset,
+        voice.left + 10,
         reason: label,
       );
     }

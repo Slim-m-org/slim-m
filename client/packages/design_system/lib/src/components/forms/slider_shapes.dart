@@ -24,7 +24,13 @@ class TroughTrackShape extends SliderTrackShape with BaseSliderTrackShape {
     required this.meterFraction,
     this.quietColor,
     this.hearColor,
+    this.markFraction,
+    this.markColor,
   });
+
+  /// Where a short line across the thin track marks the default, as a share of the track.
+  final double? markFraction;
+  final Color? markColor;
 
   final bool tall;
   final Color trackColor;
@@ -120,6 +126,24 @@ class TroughTrackShape extends SliderTrackShape with BaseSliderTrackShape {
         ..strokeWidth = 1
         ..color = borderColor,
     );
+
+    final mark = markFraction;
+    if (mark != null) {
+      final along = textDirection == TextDirection.rtl ? 1 - mark : mark;
+      // Taller than the track, so it shows on the filled and the empty part alike.
+      final line = Rect.fromCenter(
+        center: Offset(
+          trackRect.left + trackRect.width * along,
+          trackRect.center.dy,
+        ),
+        width: 2,
+        height: 12,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(line, const Radius.circular(1)),
+        Paint()..color = markColor!,
+      );
+    }
   }
 }
 

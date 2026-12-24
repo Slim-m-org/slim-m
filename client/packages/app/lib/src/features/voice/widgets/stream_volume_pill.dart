@@ -52,15 +52,12 @@ class StreamVolumePill extends StatelessWidget {
           size: AppSizes.icon16,
           color: tokens.textSecondary,
         ),
-        // A bare slider's own overlay margin is gap enough.
-        if (!bare) const SizedBox(width: AppSpacing.s8),
         Expanded(
           child: ParticipantVolumeControl(
             identity: identity,
             controller: controller,
             channel: LocalAudioChannel.screen,
             showLabel: false,
-            bare: bare,
             showValue: showValue,
           ),
         ),
