@@ -112,41 +112,4 @@ impl Drop for Waiting {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test(start_paused = true)]
-    async fn a_press_gives_up_after_a_while() {
-        let (surface, member) = (MessageId::generate(), UserId::generate());
-        let first = surface_turn(surface, member).await.ok().unwrap();
-        let begun = tokio::time::Instant::now();
-        let second = surface_turn(surface, member).await;
-        assert!(matches!(second, Err(ApiError::RateLimited { .. })));
-        assert_eq!(begun.elapsed(), LONGEST_WAIT);
-        drop(first);
-        assert!(surface_turn(surface, member).await.is_ok());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn one_member_cannot_queue_without_end_and_leaves_room_for_others() {
-        let (surface, member) = (MessageId::generate(), UserId::generate());
-        let first = surface_turn(surface, member).await.ok().unwrap();
-        let queue = |member, count| -> Vec<_> {
-            let press = move || tokio::spawn(async move { surface_turn(surface, member).await });
-            (0..count).map(|_| press()).collect()
-        };
-        let waiting = queue(member, WAITING_PER_MEMBER);
-        tokio::task::yield_now().await;
-        let begun = tokio::time::Instant::now();
-        assert!(surface_turn(surface, member).await.is_err());
-        assert_eq!(begun.elapsed(), Duration::ZERO);
-
-        let other = queue(UserId::generate(), 1);
-        tokio::task::yield_now().await;
-        drop(first);
-        for press in waiting.into_iter().chain(other) {
-            assert!(press.await.unwrap().is_ok());
-        }
-        assert!(WAITING.lock().unwrap().is_empty());
-    }
-}
+mod tests;

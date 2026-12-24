@@ -15,6 +15,7 @@ use super::manifest::Manifest;
 use super::validate_module_id;
 use super::wire::InstalledModuleDto;
 use crate::http::AppState;
+use crate::http::connector_host::ContainerAction;
 use crate::http::error::ApiError;
 use crate::http::extract::{Bytes, Json, WRITE, require_human, require_manage_server};
 use crate::http::participant::Participant;
@@ -60,6 +61,10 @@ pub(super) async fn install(
             asked,
             req.approved_host_run.as_ref(),
         )?),
+        None => None,
+    };
+    let action = match &host_run {
+        Some((runner, _)) => Some(ContainerAction::begin(runner, &manifest.id)?),
         None => None,
     };
     let installed_before = state.store.installed_module(&manifest.id).await?;
@@ -125,8 +130,14 @@ pub(super) async fn install(
     let role_after = managed_role(state, installed.module.bot_user_id).await?;
     announce_roles_changed(state, role_before.into_iter().chain(role_after));
     if let Some((runner, spec)) = host_run {
-        super::dock_host_run::after_store_install(state, &runner, &manifest.id, &spec, changing)
-            .await?;
+        super::dock_host_run::after_store_install(
+            state,
+            &runner,
+            (&spec, action),
+            &manifest.id,
+            changing,
+        )
+        .await?;
         return Ok(InstalledModuleDto::from(installed.module));
     }
     let switched = super::dock_host_run::no_longer_host_run(state, &manifest.id, actor).await?;

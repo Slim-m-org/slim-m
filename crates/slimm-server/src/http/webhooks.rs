@@ -177,6 +177,7 @@ async fn deliver(
 
     let principal_key = format!("u:{}", context.principal_id);
     state.limiter.admit(Class::Webhook, &principal_key)?;
+    super::finish_writes::belongs_to(&principal_key)?;
     // Delivery checks no permission bit, so a timeout on the principal is applied here.
     super::participant::require_not_timed_out(&state, context.principal_id).await?;
     if !posts_somewhere(&state, context.channel_id).await? {

@@ -197,9 +197,10 @@ It goes by the method alone: a `GET` that writes, such as the return from linkin
 
 - The work may go on for 90 seconds after its answer is given up, and is then cut off with an error in the log.
   Routes of modules get 20 minutes, because a connector's image may have to be fetched first; the container work after an install or enable is a task of its own and is not cut.
-- A change in the admin log is cut off a little earlier, so its row can still say "cut off, outcome unknown".
-- At most 8 writes of one account go on without a caller; one more ends when its caller leaves.
-  Changes in the admin log are not counted.
+- After a cut, a change in the admin log still gets its row, which says "outcome unknown", with a minute of its own for that.
+- Whoever has 8 writes going on without a caller gets a 429 for a new one; one that has begun is never cut for that.
+  They are told apart as the rate limiter does: by account or webhook, otherwise by address.
+  Changes in the admin log are not counted; instead a connector takes one container change and two waiting for it, and answers 409 to more.
 - It takes its place under the in-flight cap before it gets its task, and keeps it until it ends.
 - A body fails once the caller is gone, unless all of it had arrived.
 - A stop waits for this work within the same 8 seconds it gives to open connections.

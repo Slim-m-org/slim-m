@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 
 use super::super::AppState;
+use super::super::connector_host::ContainerAction;
 use super::super::error::ApiError;
 use super::super::extract::require_manage_server;
 use super::super::extract::{Authed, Json, Query, enforce};
@@ -43,6 +44,10 @@ pub(in crate::http) async fn uninstall(
     let module = state.store.installed_module(&id).await?;
     let runner = state.dock.host_run();
     let hosted = state.store.host_run(&id).await?.is_some();
+    let _action = match &runner {
+        Some(runner) if hosted => Some(ContainerAction::begin(runner, &id)?),
+        _ => None,
+    };
     let _no_pass = match &runner {
         Some(runner) if hosted => Some(runner.pause_monitor().await),
         _ => None,
@@ -189,6 +194,7 @@ async fn apply_enabled(
     enabled: bool,
 ) -> Result<Json<InstalledModuleDto>, ApiError> {
     let changing = state.dock.lock_changes().await;
+    let mut action = None;
     if enabled {
         let module = state
             .store
@@ -198,7 +204,7 @@ async fn apply_enabled(
         crate::http::module_compat::require_compatible(&module)?;
         let keywords = keywords::slash_keywords(&module.extension_points);
         ensure_slash_keywords_free(state, id, keywords).await?;
-        super::dock_host_run::before_enable(state, id).await?;
+        action = super::dock_host_run::before_enable(state, id).await?;
     }
     if !state.store.set_module_enabled(id, enabled).await? {
         return Err(ApiError::NotFound("module not installed"));
@@ -211,7 +217,7 @@ async fn apply_enabled(
     }
     // The supervisor wait can be long, and a disable queued behind it must not be.
     drop(changing);
-    super::dock_host_run::after_enabled(state, id, enabled).await?;
+    super::dock_host_run::after_enabled(state, id, (enabled, action)).await?;
     let installed = state
         .store
         .installed_module(id)

@@ -6,7 +6,7 @@
 //! told, and a retry finds nothing left to do. So the handler gets a task of its own.
 //!
 //! That takes the timeout off the work, hence these rules: it has a limit of its own; it keeps
-//! its place under the in-flight cap; only a few per account go on alone; and a body that was not
+//! its place under the in-flight cap; an account with a few going on alone begins no more; and a body that was not
 //! read in full by the time the caller is gone fails, so nothing waits for the rest and no half
 //! of it is taken for the whole. Uploads stay outside: they can be resumed, and what they leave
 //! behind is swept.
@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -30,8 +30,8 @@ use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 
+use super::error::ApiError;
 use super::load_limits::InflightSlot;
-use crate::ids::UserId;
 
 /// How much longer than its answer may take a write may go on.
 const LONGER_THAN_THE_ANSWER: Duration = Duration::from_secs(90);
@@ -41,30 +41,91 @@ const LONGER_THAN_THE_ANSWER: Duration = Duration::from_secs(90);
 const MODULE_LIMIT: Duration = Duration::from_secs(20 * 60);
 const MODULE_ROUTES: &str = "/space/dock/";
 
-/// How many writes of one account go on without their caller. One more ends with its caller;
-/// changes in the admin log are not counted, or somebody could keep one out of the log.
+/// The time after a cut for the row in the admin log: three tries, each of which may wait ten
+/// seconds for a connection, and some to spare.
+const TIME_FOR_THE_ROW: Duration = Duration::from_secs(60);
+
+/// An account with this many writes going on without their caller begins no more until one ends.
+/// Changes in the admin log do not count, since one of those must never be refused for others.
 const ALONE_PER_ACCOUNT: usize = 8;
 
 /// Every write under way, whether or not somebody waits for it.
 static RUNNING: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
 
-/// The writes going on alone, by account; those of nobody share one count.
-static ALONE: LazyLock<Mutex<HashMap<Option<UserId>, usize>>> = LazyLock::new(Mutex::default);
+/// The writes going on alone, by the rate limiter's key of whoever sent them.
+static ALONE: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Mutex::default);
 
 tokio::task_local! {
     static CALLER: Caller;
 }
 
 /// Whoever waits for the write that the current task carries out.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Caller {
     has_left: CancellationToken,
-    account: Arc<OnceLock<UserId>>,
+    is_logged: bool,
+    whose: Arc<Mutex<Whose>>,
 }
 
-/// Says whose write this is, once that is known.
-pub(super) fn belongs_to(account: UserId) {
-    let _ = CALLER.try_with(|caller| caller.account.set(account));
+#[derive(Default)]
+struct Whose {
+    key: Option<String>,
+    alone: Option<Alone>,
+}
+
+impl Caller {
+    fn new(is_logged: bool) -> Self {
+        Self {
+            has_left: CancellationToken::new(),
+            is_logged,
+            whose: Arc::default(),
+        }
+    }
+
+    fn is(&self, key: &str) -> Result<(), ApiError> {
+        let mut whose = self.whose();
+        let is_news = match &whose.key {
+            None => true,
+            // An account says more than an address, and the other way round nothing new.
+            Some(known) => known != key && key.starts_with("u:"),
+        };
+        if self.is_logged || !is_news {
+            return Ok(());
+        }
+        if alone()
+            .get(key)
+            .is_some_and(|count| *count >= ALONE_PER_ACCOUNT)
+        {
+            return Err(ApiError::RateLimited {
+                retry_after_seconds: 5,
+            });
+        }
+        whose.key = Some(key.to_owned());
+        if self.has_left.is_cancelled() {
+            whose.alone = Some(Alone::start(key));
+        }
+        Ok(())
+    }
+
+    /// Counts the write from the moment nobody waits for it.
+    async fn count_once_left(&self) {
+        self.has_left.cancelled().await;
+        let mut whose = self.whose();
+        if !self.is_logged && whose.alone.is_none() {
+            whose.alone = whose.key.as_deref().map(Alone::start);
+        }
+    }
+
+    fn whose(&self) -> MutexGuard<'_, Whose> {
+        self.whose.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Says whose write this is, by their key at the rate limiter, once that is known and before
+/// anything is written. Refused when too many of theirs go on without a caller already.
+pub(super) fn belongs_to(key: &str) -> Result<(), ApiError> {
+    let known = CALLER.try_with(|caller| caller.is(key));
+    known.unwrap_or(Ok(()))
 }
 
 /// Resolves when nobody waits for the answer any more; for a handler that has written nothing yet.
@@ -75,7 +136,7 @@ pub(super) async fn caller_left() {
     }
 }
 
-/// When the handler of a change in the admin log is cut off, so that its row can still be written.
+/// When the handler of a change in the admin log is cut off; its row is written after that.
 #[derive(Clone, Copy)]
 pub(super) struct HandlerEnds(pub(super) Instant);
 
@@ -113,21 +174,29 @@ async fn finish(mut request: Request, next: Next, limit: Duration) -> Response {
         false => limit,
     };
     let is_logged = super::admin_audit::is_audited(request.method(), path_text);
-    let ends = HandlerEnds(Instant::now() + limit - limit / 12);
-    request.extensions_mut().insert(ends);
+    request
+        .extensions_mut()
+        .insert(HandlerEnds(Instant::now() + limit));
+    let limit = match is_logged {
+        true => limit + TIME_FOR_THE_ROW,
+        false => limit,
+    };
     let slot = request.extensions_mut().remove::<InflightSlot>();
 
-    let caller = Caller::default();
+    let caller = Caller::new(is_logged);
     let _until_answered = caller.has_left.clone().drop_guard();
     let request = watched(request, caller.has_left.clone());
     let work = CALLER.scope(caller.clone(), next.run(request));
     let on_its_own = async move {
         let _slot = slot;
         let work = async {
-            match is_logged {
-                true => work.await,
-                false => while_allowed(work, &caller).await,
+            tokio::pin!(work);
+            tokio::select! {
+                biased;
+                response = &mut work => return response,
+                () = caller.count_once_left() => {}
             }
+            work.await
         };
         tokio::time::timeout(limit, work).await.unwrap_or_else(|_| {
             let path = path.as_ref().map_or("", MatchedPath::as_str);
@@ -138,32 +207,13 @@ async fn finish(mut request: Request, next: Next, limit: Duration) -> Response {
     finished(on_its_own).await
 }
 
-/// Drops the work when its caller leaves and too many of the same account go on alone already.
-async fn while_allowed(work: impl Future<Output = Response>, caller: &Caller) -> Response {
-    tokio::pin!(work);
-    tokio::select! {
-        biased;
-        response = &mut work => return response,
-        () = caller.has_left.cancelled() => {}
-    }
-    match Alone::start(caller.account.get().copied()) {
-        Some(_counted) => work.await,
-        None => StatusCode::SERVICE_UNAVAILABLE.into_response(),
-    }
-}
-
 /// One write going on without its caller, counted until dropped.
-struct Alone(Option<UserId>);
+struct Alone(String);
 
 impl Alone {
-    fn start(account: Option<UserId>) -> Option<Self> {
-        let mut counts = alone();
-        let count = counts.entry(account).or_default();
-        if *count >= ALONE_PER_ACCOUNT {
-            return None;
-        }
-        *count += 1;
-        Some(Self(account))
+    fn start(key: &str) -> Self {
+        *alone().entry(key.to_owned()).or_default() += 1;
+        Self(key.to_owned())
     }
 }
 
@@ -179,7 +229,7 @@ impl Drop for Alone {
     }
 }
 
-fn alone() -> MutexGuard<'static, HashMap<Option<UserId>, usize>> {
+fn alone() -> MutexGuard<'static, HashMap<String, usize>> {
     ALONE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

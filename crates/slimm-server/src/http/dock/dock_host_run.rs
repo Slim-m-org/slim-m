@@ -14,7 +14,7 @@ use super::validate_module_id;
 use crate::http::AppState;
 use crate::http::connector_host::client::LogLine;
 use crate::http::connector_host::lifecycle::{self, NOT_SET_UP, UNAVAILABLE};
-use crate::http::connector_host::{Health, HostRun};
+use crate::http::connector_host::{ContainerAction, Health, HostRun};
 use crate::http::error::ApiError;
 use crate::http::extract::{Authed, Json, Query, enforce, require_manage_server};
 use crate::http::finish_writes::finished;
@@ -128,8 +128,8 @@ fn check_against_operator(asked: &HostRunSpec, hello: &Value) -> Result<(), ApiE
 pub(super) async fn after_store_install(
     state: &AppState,
     runner: &HostRun,
+    (spec, action): (&HostRunSpec, Option<ContainerAction>),
     module_id: &str,
-    spec: &HostRunSpec,
     changing: tokio::sync::MutexGuard<'_, ()>,
 ) -> Result<(), ApiError> {
     let record = state.store.upsert_host_run(module_id, spec).await?;
@@ -138,7 +138,11 @@ pub(super) async fn after_store_install(
     runner.forget_crashes(module_id);
     // The change is stored: a cut of the request must not leave the old container running.
     let (state, runner) = (state.clone(), runner.clone());
-    finished(async move { lifecycle::after_install(&state, &runner, &record).await }).await;
+    finished(async move {
+        let _action = action;
+        lifecycle::after_install(&state, &runner, &record).await;
+    })
+    .await;
     Ok(())
 }
 
@@ -353,20 +357,25 @@ async fn logs(
 }
 
 /// Starting a host-run connector needs the supervisor; anything else enables as before.
-pub(super) async fn before_enable(state: &AppState, id: &str) -> Result<(), ApiError> {
+pub(super) async fn before_enable(
+    state: &AppState,
+    id: &str,
+) -> Result<Option<ContainerAction>, ApiError> {
     if state.store.host_run(id).await?.is_none() {
-        return Ok(());
+        return Ok(None);
     }
     let runner = state.dock.host_run().ok_or(NOT_SET_UP)?;
     runner.require_available()?;
-    lifecycle::clear_breaker(state, &runner, id).await
+    let action = ContainerAction::begin(&runner, id)?;
+    lifecycle::clear_breaker(state, &runner, id).await?;
+    Ok(Some(action))
 }
 
 /// Enable starts the container; disable stops it, though the zero ceiling already holds.
 pub(super) async fn after_enabled(
     state: &AppState,
     id: &str,
-    enabled: bool,
+    (enabled, action): (bool, Option<ContainerAction>),
 ) -> Result<(), ApiError> {
     let Some(runner) = state.dock.host_run() else {
         return Ok(());
@@ -376,7 +385,11 @@ pub(super) async fn after_enabled(
     }
     if enabled {
         let (state, id) = (state.clone(), id.to_owned());
-        finished(async move { lifecycle::after_enable(&state, &runner, &id).await }).await
+        finished(async move {
+            let _action = action;
+            lifecycle::after_enable(&state, &runner, &id).await
+        })
+        .await
     } else {
         lifecycle::after_disable(state, &runner, id).await;
         Ok(())

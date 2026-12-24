@@ -66,9 +66,25 @@ async fn read_late(State(gate): State<Gate>, body: Body) -> StatusCode {
     read_all(State(gate), body).await
 }
 
-async fn write_as(State(gate): State<Gate>, Path(who): Path<u128>) -> &'static str {
-    belongs_to(UserId(uuid::Uuid::from_u128(who)));
-    write(State(gate)).await
+async fn write_as(
+    State(gate): State<Gate>,
+    Path(who): Path<String>,
+) -> Result<&'static str, ApiError> {
+    belongs_to(&who)?;
+    Ok(write(State(gate)).await)
+}
+
+/// Counted as begun before it is known whose it is.
+async fn write_as_late(
+    State(gate): State<Gate>,
+    Path(who): Path<String>,
+) -> Result<&'static str, ApiError> {
+    gate.begun.fetch_add(1, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    belongs_to(&who)?;
+    let _ = gate.go_on.acquire().await;
+    gate.done.fetch_add(1, Ordering::SeqCst);
+    Ok("written")
 }
 
 async fn fall() -> StatusCode {
@@ -82,7 +98,6 @@ fn app(gate: &Gate) -> Router {
         .route("/space/dock/modules/{id}/install", post(write))
         .route("/fall", post(fall))
         .route("/late", post(read_late))
-        .route("/mine/{who}", post(write_as))
         .route("/read", get(|| async { "read" }));
     cap_inflight(finish_writes(routes, ANSWERED), 1, Duration::ZERO).with_state(gate.clone())
 }
@@ -132,7 +147,10 @@ async fn its_place_is_taken_until_it_ends() {
 #[tokio::test(start_paused = true)]
 async fn a_write_that_never_ends_is_cut_off_and_one_for_a_module_much_later() {
     let install = "/space/dock/modules/dice/install";
-    let limits = [("/write", 120), (install, MODULE_LIMIT.as_secs())];
+    let limits = [
+        ("/write", 120),
+        (install, (MODULE_LIMIT + TIME_FOR_THE_ROW).as_secs()),
+    ];
     for (path, seconds) in limits {
         let gate = Gate::new();
         let begun = tokio::time::Instant::now();
@@ -192,24 +210,62 @@ async fn a_whole_body_counts_although_its_caller_left_at_once() {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn only_a_few_of_one_account_go_on_alone() {
-    let gate = Gate::new();
-    let routes = Router::new().route("/mine/{who}", post(write_as));
-    let app = finish_writes(routes, ANSWERED).with_state(gate.clone());
-    let calls = std::iter::repeat_n("/mine/1", ALONE_PER_ACCOUNT + 3).chain(["/mine/2"]);
-    let calls: Vec<_> = calls
+/// Begins `calls` together and lets all their callers go.
+async fn all_left(app: &Router, gate: &Gate, calls: &[&'static str]) {
+    let begun = gate.count().0 + calls.len();
+    let waits: Vec<_> = calls
+        .iter()
         .map(|path| tokio::spawn(app.clone().oneshot(request("POST", path, Body::empty()))))
         .collect();
-    let begun = calls.len();
     while gate.count().0 < begun {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
-    calls.iter().for_each(tokio::task::JoinHandle::abort);
+    waits.iter().for_each(tokio::task::JoinHandle::abort);
     tokio::time::sleep(Duration::from_secs(1)).await;
-    gate.go_on.add_permits(begun);
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(gate.count(), (begun, ALONE_PER_ACCOUNT + 1));
+}
+
+/// `/late-mine` learns whose it is, before it writes, only after its caller has left.
+#[tokio::test(start_paused = true)]
+async fn an_account_with_several_going_alone_begins_no_more_and_loses_none() {
+    let begun = ALONE_PER_ACCOUNT + 2;
+    let cases = [
+        ("/mine/u:1", begun),
+        ("/late-mine/u:1", ALONE_PER_ACCOUNT),
+        ("/mine/ip:1", begun),
+    ];
+    for (path, go_on) in cases {
+        let gate = Gate::new();
+        let routes = Router::new()
+            .route("/mine/{who}", post(write_as))
+            .route("/late-mine/{who}", post(write_as_late));
+        let app = finish_writes(routes, ANSWERED).with_state(gate.clone());
+        all_left(&app, &gate, &vec![path; begun]).await;
+
+        let one_more = || app.clone().oneshot(request("POST", path, Body::empty()));
+        let refused = one_more().await.unwrap();
+        assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS, "{path}");
+        assert!(refused.headers().contains_key(header::RETRY_AFTER));
+
+        gate.go_on.add_permits(1);
+        let somebody_else = app
+            .clone()
+            .oneshot(request("POST", "/mine/u:2", Body::empty()));
+        assert_eq!(somebody_else.await.unwrap().status(), StatusCode::OK);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(gate.count().1, go_on + 1, "{path}: one was cut");
+        assert!(alone().is_empty());
+        assert_eq!(one_more().await.unwrap().status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_account_counts_more_than_the_address_it_came_from() {
+    let caller = Caller::new(false);
+    assert!(caller.is("ip:1").is_ok() && caller.is("u:1").is_ok() && caller.is("ip:1").is_ok());
+    caller.has_left.cancel();
+    caller.count_once_left().await;
+    assert_eq!(*alone(), HashMap::from([("u:1".to_owned(), 1)]));
+    drop(caller);
     assert!(alone().is_empty());
 }
 

@@ -62,7 +62,7 @@ impl FromRequestParts<AppState> for Authed {
         if let Some(grant) = ctx.connector {
             super::connector_gate::check(parts, grant)?;
         }
-        super::finish_writes::belongs_to(ctx.user_id);
+        super::finish_writes::belongs_to(&user_limit_key(ctx.user_id))?;
         Ok(Authed(ctx))
     }
 }
@@ -163,7 +163,8 @@ pub(crate) fn enforce(
     class: Class,
 ) -> Result<(), ApiError> {
     let key = limit_key(parts, ctx, &state.limiter);
-    state.limiter.admit(class, &key).map_err(ApiError::from)
+    state.limiter.admit(class, &key)?;
+    super::finish_writes::belongs_to(&key)
 }
 
 /// [`enforce`], charging `cost` tokens: for a request whose weight is only known once its body is read.
