@@ -149,6 +149,7 @@ impl Store {
             tx.commit().await?;
             return Ok(placed);
         }
+        let bots = bots_role_at_the_bottom(&mut tx).await?;
         // They enter at the bottom in their own order, like a new role here.
         sqlx::query("UPDATE roles SET position = position + ? WHERE is_everyone = 0")
             .bind(new.len() as i64)
@@ -170,6 +171,9 @@ impl Store {
             .execute(&mut *tx)
             .await?;
             note_here(&mut tx, ("role_here", guild), role.snowflake, *id).await?;
+        }
+        if let Some(bots) = bots {
+            keep_at_the_bottom(&mut tx, bots).await?;
         }
         let ids: Vec<Uuid> = new.iter().map(|(id, _)| *id).collect();
         settle_numbers(&mut tx, key, Kind::Role, &ids).await?;
@@ -436,5 +440,33 @@ async fn start_counting(
     .bind(now)
     .execute(&mut *conn)
     .await?;
+    Ok(())
+}
+
+/// The role all bots share, when only roles of single bots are below it. Any other one there
+/// says that somebody may have put it higher by hand, and then it stays where it is.
+async fn bots_role_at_the_bottom(conn: &mut SqliteConnection) -> anyhow::Result<Option<RoleId>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM roles b WHERE is_bots_role = 1 AND NOT EXISTS
+           (SELECT 1 FROM roles r WHERE r.position < b.position AND r.is_everyone = 0
+                                    AND r.managed_bot_id IS NULL)",
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Whoever is below the bots' role may add no bot, and administrators that were copied may.
+async fn keep_at_the_bottom(conn: &mut SqliteConnection, role: RoleId) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE roles SET position = position + 1
+          WHERE is_everyone = 0 AND position < (SELECT position FROM roles WHERE id = ?)",
+    )
+    .bind(role)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE roles SET position = 1 WHERE id = ?")
+        .bind(role)
+        .execute(conn)
+        .await?;
     Ok(())
 }

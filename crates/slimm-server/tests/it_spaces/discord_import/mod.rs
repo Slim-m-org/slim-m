@@ -24,6 +24,7 @@ mod readers;
 mod removal;
 mod resume;
 mod rights;
+mod roles;
 mod shown_again;
 mod space;
 mod token;
