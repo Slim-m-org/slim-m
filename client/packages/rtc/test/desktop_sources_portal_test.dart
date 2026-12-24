@@ -180,7 +180,11 @@ void main() {
     () async {
       final calls = _mockPlugin(resetSupported: true);
 
-      final result = await const MediaCapabilities().screenCapture();
+      const probe = RealMediaProbe(
+        sources: WebrtcDesktopSources(isLinux: true, viaPortal: true),
+      );
+      final result =
+          await const MediaCapabilities(probe: probe).screenCapture();
 
       expect(result.supported, isTrue);
       expect(calls, ['resetDesktopSources', 'getDesktopSources']);
