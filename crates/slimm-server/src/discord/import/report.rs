@@ -139,7 +139,7 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
     let report = Report {
         channels: totals.channels,
         messages: totals.copied,
-        people: store.count_imported_people().await?,
+        people: store.count_imported_people(guild).await?,
         seconds: import.map_or(0, |i| i.active_ms / 1000),
         differences,
     };

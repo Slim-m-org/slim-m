@@ -358,3 +358,38 @@ async fn a_later_copy_says_what_it_leaves_as_it_is() {
     let changed = "SELECT COUNT(*) FROM channels WHERE private_under IS NULL AND name != 'ours'";
     assert_eq!(side.count(changed).await, 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_counts_the_people_of_its_own_server() {
+    let spec = Spec {
+        messages: 100,
+        people: 20,
+        ..Spec::default()
+    };
+    let side = Side::new("import-people-of-one", spec).await;
+    side.copy(Options::default()).await;
+    let people = async || side.status().await.report.unwrap().people;
+    let first = people().await;
+    let store = &side.state.store;
+    let other = store.create_user("elsewhere", "Else").await.unwrap().id;
+    let elsewhere =
+        "INSERT INTO imported_people (user_id, snowflake, display_name, username, guilds)
+        VALUES (?, 1, 'Else', 'elsewhere', '[1]')";
+    let done = sqlx::query(elsewhere).bind(other).execute(&side.pool).await;
+    done.unwrap();
+    side.copy(Options::default()).await;
+    assert_eq!(people().await, first);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_space_with_a_name_of_its_own_keeps_it_unless_asked() {
+    for (name, is_offered) in [(None, true), (Some("Ours"), false)] {
+        let side = Side::new("import-own-name", Spec::default()).await;
+        if let Some(name) = name {
+            let store = &side.state.store;
+            store.set_deployment_name(name).await.unwrap();
+        }
+        side.begin_agreed().await;
+        assert_eq!(side.status().await.options.identity, is_offered);
+    }
+}
