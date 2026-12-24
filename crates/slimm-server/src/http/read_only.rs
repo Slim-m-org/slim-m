@@ -15,6 +15,8 @@ use serde_json::json;
 
 use super::error::ApiError;
 use crate::hub::Hub;
+use crate::state::AppState;
+use crate::store::TotpPolicy;
 
 /// The machine-readable reason every refused change carries.
 pub(crate) const CODE: &str = "read_only";
@@ -22,12 +24,14 @@ const MESSAGE: &str = "this Space is read only for now";
 /// Discord's "Missing Permissions", which bot libraries already understand.
 const DISCORD_CODE: u32 = 50_013;
 
-const ALLOWED: [(Method, &str); 13] = [
+const ALLOWED: [(Method, &str); 15] = [
     (Method::POST, "/identity/proof"),
     (Method::POST, "/auth/login"),
     (Method::POST, "/auth/totp/verify"),
     (Method::POST, "/auth/refresh"),
     (Method::POST, "/auth/ws-ticket"),
+    (Method::POST, "/auth/reset"),
+    (Method::POST, "/admin/users/{user_id}/reset-code"),
     (Method::POST, "/auth/logout"),
     (Method::DELETE, "/devices/{device_id}"),
     (Method::DELETE, "/push"),
@@ -38,6 +42,13 @@ const ALLOWED: [(Method, &str); 13] = [
     (Method::POST, "/downloads/links"),
 ];
 
+/// Setting up a second factor, open only while the Space demands one: without it an
+/// administrator under that policy could not issue a reset code or export the Space.
+const ALLOWED_WHEN_FACTOR_DEMANDED: [(Method, &str); 2] = [
+    (Method::POST, "/auth/totp/enrol"),
+    (Method::POST, "/auth/totp/confirm"),
+];
+
 /// Frames that only say what a connection wants to hear, or that it is still there.
 const ALLOWED_FRAMES: [&str; 5] = ["hello", "ping", "active", "viewing", "canvas.watch"];
 
@@ -45,18 +56,20 @@ fn only_reads(method: &Method) -> bool {
     matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
 
-pub(crate) async fn gate(State(hub): State<Hub>, request: Request, next: Next) -> Response {
+pub(crate) async fn gate(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let method = request.method();
-    if !hub.is_read_only() || only_reads(method) {
+    if !state.hub.is_read_only() || only_reads(method) {
         return next.run(request).await;
     }
     let path = request.extensions().get::<MatchedPath>();
-    let listed = path.is_some_and(|path| {
-        ALLOWED
-            .iter()
-            .any(|(allowed, at)| allowed == method && *at == path.as_str())
-    });
-    if listed {
+    let listed = |list: &[(Method, &str)]| {
+        path.is_some_and(|path| {
+            list.iter()
+                .any(|(allowed, at)| allowed == method && *at == path.as_str())
+        })
+    };
+    if listed(&ALLOWED) || (listed(&ALLOWED_WHEN_FACTOR_DEMANDED) && demands_a_factor(&state).await)
+    {
         return next.run(request).await;
     }
     ApiError::Coded {
@@ -65,6 +78,16 @@ pub(crate) async fn gate(State(hub): State<Hub>, request: Request, next: Next) -
         code: CODE,
     }
     .into_response()
+}
+
+async fn demands_a_factor(state: &AppState) -> bool {
+    match state.store.totp_policy().await {
+        Ok(policy) => policy == TotpPolicy::RequiredForElevated,
+        Err(error) => {
+            tracing::warn!(%error, "could not read the two-factor policy");
+            false
+        }
+    }
 }
 
 /// [`gate`] for the routes written for Discord's bot libraries, refused in their shape.

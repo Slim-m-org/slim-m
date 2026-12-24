@@ -4,20 +4,25 @@
 
 use std::path::Path;
 
+use axum::Router;
 use futures_util::SinkExt;
 use serde_json::{Value, json};
+use slimm_server::ids::UserId;
+use slimm_server::store::TotpPolicy;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::support;
 use support::app::call;
 use support::openapi::{Method, extract_router_routes};
 
-const ALLOWED: [(&str, &str); 13] = [
+const ALLOWED: [(&str, &str); 15] = [
     ("POST", "/identity/proof"),
     ("POST", "/auth/login"),
     ("POST", "/auth/totp/verify"),
     ("POST", "/auth/refresh"),
     ("POST", "/auth/ws-ticket"),
+    ("POST", "/auth/reset"),
+    ("POST", "/admin/users/{user_id}/reset-code"),
     ("POST", "/auth/logout"),
     ("DELETE", "/devices/{device_id}"),
     ("DELETE", "/push"),
@@ -129,6 +134,70 @@ async fn a_member_can_still_delete_their_own_account() {
     assert_eq!(status, 204, "{body}");
     let left = store.live_user_id_by_username("bo").await.unwrap();
     assert!(left.is_none());
+}
+
+#[tokio::test]
+async fn a_member_who_lost_their_password_gets_back_in() {
+    let (store, _guard) = support::new_store("slimm-read-only-reset").await;
+    let state = support::app::state(store.clone());
+    let router = slimm_server::http::router(state.clone());
+    let owner = register(&router, "ada", None).await;
+    let invite = store
+        .create_invite(UserId(owner.0.parse().unwrap()), None, None, None)
+        .await
+        .unwrap()
+        .code;
+    let member = register(&router, "bo", Some(invite)).await;
+    state.hub.set_read_only();
+
+    let issue = format!("/admin/users/{}/reset-code", member.0);
+    let password = json!({ "password": PASSWORD });
+    let (status, issued) = call(&router, "POST", &issue, Some(&owner.1), Some(password)).await;
+    assert_eq!(status, 200, "{issued}");
+    let reset = json!({"code": issued["code"], "new_password": "another-long-password"});
+    let (status, body) = call(&router, "POST", "/auth/reset", None, Some(reset)).await;
+    assert_eq!(status, 204, "{body}");
+    let login = json!({"username": "bo", "password": "another-long-password", "device_name": "t"});
+    let (status, body) = call(&router, "POST", "/auth/login", None, Some(login)).await;
+    assert_eq!(status, 200, "{body}");
+}
+
+#[tokio::test]
+async fn a_second_factor_is_set_up_only_while_the_space_demands_one() {
+    let (store, _guard) = support::new_store("slimm-read-only-factor").await;
+    let state = support::app::state(store.clone());
+    let router = slimm_server::http::router(state.clone());
+    let owner = register(&router, "ada", None).await;
+    state.hub.set_read_only();
+    let body = json!({"password": PASSWORD, "code": "000000"});
+    let ask = |path| call(&router, "POST", path, Some(&owner.1), Some(body.clone()));
+
+    for path in ["/auth/totp/enrol", "/auth/totp/confirm"] {
+        let (_, answer) = ask(path).await;
+        assert!(refused(&answer), "{path}: {answer}");
+    }
+    store
+        .set_totp_policy(TotpPolicy::RequiredForElevated)
+        .await
+        .unwrap();
+    let (status, enrolment) = ask("/auth/totp/enrol").await;
+    assert_eq!(status, 200, "{enrolment}");
+    let (_, answer) = ask("/auth/totp/confirm").await;
+    assert!(!refused(&answer), "{answer}");
+}
+
+const PASSWORD: &str = "a-strong-password-123";
+
+/// The new account's id and access token.
+async fn register(router: &Router, name: &str, invite: Option<String>) -> (String, String) {
+    let body = json!({
+        "username": name, "display_name": name, "password": PASSWORD,
+        "device_name": "t", "invite_code": invite,
+    });
+    let (status, body) = call(router, "POST", "/auth/register", None, Some(body)).await;
+    assert!(status.is_success(), "{status} {body}");
+    let of = |key: &str| body[key].as_str().unwrap().to_owned();
+    (of("user_id"), of("access_token"))
 }
 
 #[tokio::test]

@@ -500,7 +500,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(ws::routes())
         // Outermost of the matched routes, so a refused write reaches nothing behind it.
         .route_layer(axum::middleware::from_fn_with_state(
-            state.hub.clone(),
+            state.clone(),
             read_only::gate,
         ));
     let native = guard_panics(app)

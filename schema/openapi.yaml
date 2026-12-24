@@ -57,10 +57,13 @@ info:
     A server started with `SLIMM_READ_ONLY` can be read and not changed. Any
     request but GET, HEAD and OPTIONS then answers 403 with `code`
     `read_only` (the bot API under `/api` adds it as `reason`), except signing
-    in and out, `/sync`, `/identity/proof`, starting an export, making a
-    download link and deleting one's own account. On the socket, a command other than `ping`, `active`,
-    `viewing` and `canvas.watch` is answered with an `error` frame whose
-    `message` is `read_only`.
+    in and out, resetting a password with a code, an administrator issuing
+    that code, `/sync`, `/identity/proof`, starting an export, making a
+    download link and deleting one's own account. Enrolling and confirming a
+    second factor also work while the Space's policy is
+    `required_for_elevated`. On the socket, a command other than `ping`,
+    `active`, `viewing` and `canvas.watch` is answered with an `error` frame
+    whose `message` is `read_only`.
   license:
     name: PolyForm Noncommercial 1.0.0
     identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
