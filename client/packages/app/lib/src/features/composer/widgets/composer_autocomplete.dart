@@ -200,7 +200,8 @@ class _RowState extends State<_Row> {
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => onHover(),
+        // Movement only: a list opening under a resting pointer is no choice.
+        onHover: (_) => onHover(),
         child: GestureDetector(
           onTap: onTap,
           child: Container(

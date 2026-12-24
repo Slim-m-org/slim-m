@@ -152,6 +152,31 @@ void main() {
     });
   });
 
+  test('nothing inside a web address becomes a link', () {
+    for (final text in [
+      'https://x.y/a_#general',
+      'https://x.y/(#general',
+      'https://x.y/a*#general',
+      'https://x.y/~#general',
+      'www.x.y/|#general',
+    ]) {
+      expect(channelWireText(text, _channels), text, reason: text);
+    }
+  });
+
+  test('editing does not link a name the message held as plain words', () {
+    const content = 'our #general rule, see <#$_night>';
+    final field = channelFieldText(content, _channels);
+    expect(channelWireText(field.text, _channels, links: field.links), content);
+  });
+
+  test('a remembered pick does not link a number', () {
+    expect(
+      channelWireText('rule #2024', _channels, picked: {'2024': _issue}),
+      'rule #2024',
+    );
+  });
+
   group('a link in the field', () {
     ComposerTextController field() =>
         ComposerTextController()

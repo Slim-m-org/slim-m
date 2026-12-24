@@ -78,10 +78,24 @@ Widget _app(ProviderContainer container, String channelId) =>
       ),
     );
 
+class _CountingStore extends MessageStore {
+  _CountingStore(super.db);
+
+  int channelWatches = 0;
+
+  @override
+  Stream<List<Channel>> watchChannels() {
+    channelWatches++;
+    return super.watchChannels();
+  }
+}
+
 Future<_Screen> _open(
   WidgetTester tester, {
   String channel = _lounge,
   Size size = const Size(1000, 800),
+  List<String> more = const [],
+  api.Message? last,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -89,7 +103,7 @@ Future<_Screen> _open(
 
   final db = SlimmDatabase(NativeDatabase.memory());
   addTearDown(db.close);
-  final store = MessageStore(db);
+  final store = _CountingStore(db);
   await store.upsertChannels([
     const api.Channel(id: _lounge, name: 'lounge', kind: 'text', createdAt: 0),
     const api.Channel(id: _random, name: 'random', kind: 'text', createdAt: 1),
@@ -100,7 +114,15 @@ Future<_Screen> _open(
       createdAt: 2,
     ),
     const api.Channel(id: _dm, name: 'Ann', kind: 'dm', createdAt: 3),
+    for (final (i, name) in more.indexed)
+      api.Channel(
+        id: '00000000-0000-7000-8000-00000000010$i',
+        name: name,
+        kind: 'text',
+        createdAt: 4 + i,
+      ),
   ]);
+  if (last != null) await store.applyMessage(last);
 
   final posted = <String>[];
   final container = ProviderContainer(
@@ -108,6 +130,15 @@ Future<_Screen> _open(
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       storeProvider.overrideWith((ref) async => store),
+      meProvider.overrideWith(
+        (ref) async => const api.Me(
+          id: 'bob',
+          username: 'bob',
+          displayName: 'Bob',
+          createdAt: 0,
+          permissions: 0,
+        ),
+      ),
       syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
       mockApiOverride((request) async {
         if (request.method == 'POST' &&
@@ -212,6 +243,125 @@ void main() {
     expect(_row(_list, 'random'), findsNothing);
     await screen.press(LogicalKeyboardKey.enter);
     expect(screen.posted, ['see <#$_random> now']);
+    await _close(tester);
+  });
+
+  for (final (typed, name) in const [
+    ('we are #1', '1-rules'),
+    ('press #', 'general'),
+    ('haha #lol', 'trololol'),
+    ('see #general', 'general'),
+    ('paint it #ff8800', 'ff8800-club'),
+  ]) {
+    testWidgets('Enter sends "$typed" beside a channel $name', (tester) async {
+      final screen = await _open(tester, more: [name]);
+      await screen.type(typed);
+      await screen.press(LogicalKeyboardKey.enter);
+      final sent = typed == 'see #general'
+          ? 'see <#00000000-0000-7000-8000-000000000100>'
+          : typed;
+      expect(screen.posted, [sent]);
+      await _close(tester);
+    });
+  }
+
+  testWidgets('Enter takes a row whose name the term begins, or a chosen one', (
+    tester,
+  ) async {
+    final screen = await _open(tester);
+    await screen.type('#rand');
+    await screen.press(LogicalKeyboardKey.enter);
+    expect(screen.text, '#random ');
+
+    await screen.type('#om');
+    await screen.press(LogicalKeyboardKey.arrowDown);
+    await screen.press(LogicalKeyboardKey.enter);
+    expect(screen.text, '#random ');
+
+    await screen.type('#om');
+    await screen.press(LogicalKeyboardKey.tab);
+    expect(screen.text, '#random ');
+    expect(screen.posted, isEmpty);
+    await _close(tester);
+  });
+
+  testWidgets('Enter during a composition is the input method\'s', (
+    tester,
+  ) async {
+    final screen = await _open(tester);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '#rand',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 1, end: 5),
+      ),
+    );
+    await pumpFrames(tester);
+    await screen.press(LogicalKeyboardKey.enter);
+    expect(screen.text, '#rand');
+    expect(screen.posted, isEmpty);
+    await _close(tester);
+  });
+
+  testWidgets('editing with the Up key shows the name, a capital id too', (
+    tester,
+  ) async {
+    final screen = await _open(
+      tester,
+      last: api.Message(
+        id: '00000000-0000-7000-8000-000000000200',
+        channelId: _lounge,
+        authorId: 'bob',
+        authorDisplayName: 'Bob',
+        seq: 1,
+        content: 'in <#${_talk.toUpperCase()}> and <#$_random>',
+        createdAt: 1000,
+        editedAt: null,
+      ),
+    );
+    await screen.press(LogicalKeyboardKey.arrowUp);
+    await pumpFrames(tester, frames: 15);
+    expect(find.text('in #Game Night and #random'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a row tells a screen reader what kind of channel it is', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final screen = await _open(tester);
+    await screen.type('#nig');
+    expect(find.bySemanticsLabel('Game Night, voice channel'), findsOneWidget);
+    semantics.dispose();
+    await _close(tester);
+  });
+
+  testWidgets('a pick of a channel since lost leaves as its id', (
+    tester,
+  ) async {
+    final screen = await _open(tester, more: ['secret']);
+    await screen.type('see #sec');
+    await screen.press(LogicalKeyboardKey.tab);
+    final store = await screen.container.read(storeProvider.future);
+    await tester.runAsync(
+      () => store.removeChannel('00000000-0000-7000-8000-000000000100'),
+    );
+    await pumpFrames(tester);
+    await screen.press(LogicalKeyboardKey.enter);
+    expect(screen.posted, ['see <#00000000-0000-7000-8000-000000000100>']);
+    await _close(tester);
+  });
+
+  testWidgets('typing a text with no # never reads the channel list', (
+    tester,
+  ) async {
+    final screen = await _open(tester);
+    final store = await screen.container.read(storeProvider.future);
+    final before = (store as _CountingStore).channelWatches;
+    for (var i = 1; i <= 8; i++) {
+      await screen.type('a' * i);
+    }
+    expect(store.channelWatches, before);
     await _close(tester);
   });
 

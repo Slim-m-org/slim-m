@@ -77,6 +77,9 @@ double autocompleteRowHeight(BuildContext context) =>
 /// What a screen reader says for [suggestion], the same in the list and the strip.
 String autocompleteSemanticLabel(AutocompleteSuggestion suggestion) => [
   suggestion.label,
+  if (suggestion.channel case final channel?)
+    '${channel.restricted ? 'private ' : ''}'
+        '${ChannelGlyphKind.of(channel.kind).name} channel',
   if (suggestion.entryKind case final kind?)
     if (!(suggestion.detail ?? '').contains(kind.label)) kind.label,
   ?suggestion.detail,

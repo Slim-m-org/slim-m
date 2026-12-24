@@ -25,7 +25,6 @@ import '../providers/dm_departure.dart';
 import '../providers/channel_by_id_provider.dart';
 import '../widgets/dm_departure_notice.dart';
 import '../providers/channel_history.dart';
-import '../providers/linkable_channels.dart';
 import '../../messages/providers/message_actions.dart';
 import '../../messages/providers/message_context_window.dart';
 import '../../messages/providers/message_jump.dart';
@@ -39,7 +38,7 @@ import '../../messages/widgets/message_transcript_widgets.dart' show DmAudience;
 import '../widgets/channel_attachment_drop_zone.dart';
 import '../widgets/channel_header.dart';
 import '../../composer/providers/command_refused.dart';
-import '../../composer/widgets/channel_links.dart';
+import '../../composer/widgets/composer_channel_text.dart';
 import '../../composer/widgets/composer_attachments.dart' show StagedSend;
 import '../../composer/widgets/composer_text_controller.dart';
 import '../../composer/widgets/composer_shortcode_convert.dart'
@@ -285,12 +284,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     final fromField = line == null;
     final text = (line ?? _composer.text).trim();
     // Before the trim, so a picked link's offset still holds.
-    final linked = channelWireText(
-      line ?? _composer.text,
-      ref.read(linkableChannelsProvider),
-      links: fromField ? _composer.channelLinks : const [],
-      picked: ref.read(channelPickMemoryProvider),
-    );
+    final linked = composerWireText(ref, _composer, line: line);
     final sent = canonicalCustomEmojiText(
       linked.trim(),
       ref.read(customEmojiIndexProvider),

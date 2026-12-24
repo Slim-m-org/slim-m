@@ -172,7 +172,7 @@ class _ChipState extends State<_Chip> {
       selected: selected,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => widget.onHover(),
+        onHover: (_) => widget.onHover(),
         child: GestureDetector(
           // The whole row height takes the press, not only the drawn chip.
           behavior: HitTestBehavior.opaque,

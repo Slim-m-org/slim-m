@@ -65,9 +65,25 @@ class _MessageEditFieldState extends State<MessageEditField> {
   );
   final _focusNode = FocusNode();
 
+  /// What the field was last filled with, to tell it from what was typed since.
+  late String _filled;
+
+  /// The list can land after the field opens, as it does from the Up key.
+  @override
+  void didUpdateWidget(MessageEditField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.channels == oldWidget.channels) return;
+    if (_controller.text != _filled) return;
+    _controller.setFieldText(
+      channelFieldText(widget.initialContent, widget.channels),
+    );
+    _filled = _controller.text;
+  }
+
   @override
   void initState() {
     super.initState();
+    _filled = _controller.text;
     // Asked for, not autofocus alone: autofocus yields to the composer when it already holds focus.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();

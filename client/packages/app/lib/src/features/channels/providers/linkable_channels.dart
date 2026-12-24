@@ -52,7 +52,7 @@ final _categoryNamesProvider = StreamProvider.autoDispose<Map<String, String>>((
       .distinct(mapEquals);
 });
 
-/// In the rail's own order; a DM is never one of them.
+/// By position, not grouped by category as the rail draws them; never a DM.
 final linkableChannelsProvider = Provider.autoDispose<List<LinkableChannel>>(
   (ref) => ref.watch(_channelRowsProvider).valueOrNull ?? const [],
 );
