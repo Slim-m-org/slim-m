@@ -53,6 +53,19 @@ Finder get _rule {
   return find.byWidgetPredicate((w) => w is ColoredBox && w.color == colour);
 }
 
+/// The day divider's right-hand rule, the last one in its row.
+Finder get _dayRules {
+  final colour = AppTokens.light.borderSubtle;
+  return find
+      .descendant(
+        of: find.byWidgetPredicate((w) => w is DayDivider),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color == colour,
+        ),
+      )
+      .last;
+}
+
 Future<Color> _pixel(WidgetTester tester, Offset at) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(_boundary),
@@ -116,23 +129,20 @@ void main() {
     }
   }
 
-  for (final (width, style) in const [
-    (360.0, AppText.label),
-    (599.0, AppText.label),
-    (600.0, AppText.caption),
-    (2560.0, AppText.caption),
-  ]) {
-    testWidgets('the word is sized for ${width.toInt()}', (tester) async {
+  for (final width in const [360.0, 514.0, 2560.0]) {
+    testWidgets('the word is caption size at ${width.toInt()}', (tester) async {
       await _pump(tester, width, 1);
 
       expect(
         tester.widget<Text>(find.text('NEW')).style!.fontSize,
-        style.fontSize,
+        AppText.caption.fontSize,
       );
     });
   }
 
-  testWidgets('a real row ends the word at its own column', (tester) async {
+  testWidgets('a real row ends the word and the date rule at its column', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(2560, 400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -142,6 +152,7 @@ void main() {
           message: message(),
           grouped: false,
           showNewDivider: true,
+          dayLabel: 'Today',
           knownUsernames: const {},
           actions: noActions,
           editing: false,
@@ -159,13 +170,42 @@ void main() {
     );
     final avatar = tester.getRect(find.byKey(MessageRowLeading.leadingKey));
 
+    final end = avatar.right + AppSpacing.s12 + kMessageColumnMax;
+
     expect(
       tester.getRect(find.text('NEW')).right,
-      moreOrLessEquals(
-        avatar.right + AppSpacing.s12 + kMessageColumnMax,
-        epsilon: 0.01,
+      moreOrLessEquals(end, epsilon: 0.01),
+    );
+    expect(tester.getRect(_dayRules).right, moreOrLessEquals(end));
+  });
+
+  testWidgets('a narrow pane in a wide window runs both rules to its edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      harness(
+        const Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 514,
+            child: Column(
+              children: [
+                DayDivider(label: 'Today'),
+                NewMessagesDivider(),
+              ],
+            ),
+          ),
+        ),
       ),
     );
+    const end = 514 - AppSizes.paneGutter;
+    final word = tester.getRect(find.text('NEW'));
+
+    expect(word.right, moreOrLessEquals(end, epsilon: 0.01));
+    expect(tester.getRect(_dayRules).right, moreOrLessEquals(end));
   });
 
   testWidgets('nothing is painted behind the word', (tester) async {

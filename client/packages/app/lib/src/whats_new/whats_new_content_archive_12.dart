@@ -305,8 +305,8 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'still have happened.',
       ),
       WhatsNewPoint(
-        'On a wide window the NEW line above unread messages now stops where '
-        'the messages do, and its word is a little bigger.',
+        'The NEW line above unread messages has a bigger word now. On a wide '
+        'window it and the date lines stop where the messages do.',
       ),
     ],
   ),
