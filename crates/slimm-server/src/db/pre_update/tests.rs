@@ -138,47 +138,6 @@ async fn a_copy_past_its_time_is_given_up_and_leaves_nothing() {
     rig.update(total(), PLENTY).await.unwrap();
 }
 
-/// Litestream reads all the time, so the log cannot be emptied before the copy.
-#[tokio::test]
-async fn what_only_the_log_holds_is_in_the_copy_and_search_finds_it_there() {
-    let rig = rig(total() - 1).await;
-    let mut reader = rig.pool.begin().await.unwrap();
-    let count = "SELECT count(*) FROM messages";
-    let none: i64 = sqlx::query_scalar(count)
-        .fetch_one(&mut *reader)
-        .await
-        .unwrap();
-    let mut writer = rig.pool.acquire().await.unwrap();
-    for statement in [
-        "PRAGMA foreign_keys = OFF",
-        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) \
-         INSERT INTO messages (id, channel_id, author_id, seq, content, created_at) \
-         SELECT randomblob(16), x'01', x'02', i, 'word' || i, i FROM n",
-        "DELETE FROM messages WHERE seq % 3 = 0",
-    ] {
-        sqlx::query(statement).execute(&mut *writer).await.unwrap();
-    }
-    drop(writer);
-
-    rig.update(total(), PLENTY).await.unwrap();
-    drop(reader);
-
-    assert_eq!(none, 0);
-    let names = rig.names();
-    assert_eq!(names.len(), 1, "the copy is not one file: {names:?}");
-    let copy = SqliteConnectOptions::new().filename(rig.folder().join(names.first().unwrap()));
-    let copy = SqlitePool::connect_with(copy).await.unwrap();
-    let found = "SELECT m.content FROM messages_fts f JOIN messages m ON m.fts_rowid = f.rowid \
-                 WHERE messages_fts MATCH 'word2999'";
-    let found: Vec<String> = sqlx::query_scalar(found).fetch_all(&copy).await.unwrap();
-    assert_eq!(found, ["word2999"]);
-    let sound: String = sqlx::query_scalar("PRAGMA integrity_check")
-        .fetch_one(&copy)
-        .await
-        .unwrap();
-    assert_eq!(sound, "ok");
-}
-
 /// Without it `restore.py --force` would take a running server for a stopped one.
 #[cfg(target_os = "linux")]
 #[tokio::test]
@@ -187,10 +146,14 @@ async fn the_lock_on_the_database_outlives_the_copy() {
 
     let rig = rig(total() - 1).await;
     let inode = std::fs::metadata(&rig.config.database_path).unwrap().ino();
+    let own = format!(":{inode} ");
+    // Read again and again, since the kernel leaves lines out while other processes lock and unlock.
     let held = || {
-        let locks = std::fs::read_to_string("/proc/locks").unwrap();
-        let own = format!(":{inode} ");
-        locks.lines().any(|line| line.contains(&own))
+        (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(5));
+            let locks = std::fs::read_to_string("/proc/locks").unwrap();
+            locks.lines().any(|line| line.contains(&own))
+        })
     };
     assert!(held());
 

@@ -89,6 +89,56 @@ async fn the_copy_takes_an_updated_server_back_to_the_version_before() {
     assert_eq!(said, "before");
 }
 
+/// Litestream reads all the time, so the log cannot be emptied before the copy.
+#[tokio::test]
+async fn what_only_the_log_holds_is_in_the_copy_and_search_finds_it_there() {
+    let (dir, _guard) = support::TestDirGuard::new("slimm-pre-update-log");
+    let config = database_of_the_old_server(&dir).await;
+    let old = open_plain(Path::new(&config.database_path)).await;
+    let mut reader = old.acquire().await.unwrap();
+    for statement in [
+        "PRAGMA journal_mode = WAL",
+        "BEGIN",
+        "SELECT count(*) FROM messages",
+    ] {
+        sqlx::raw_sql(statement)
+            .execute(&mut *reader)
+            .await
+            .unwrap();
+    }
+    let mut writer = old.acquire().await.unwrap();
+    for statement in [
+        "PRAGMA foreign_keys = OFF",
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) \
+         INSERT INTO messages (id, channel_id, author_id, seq, content, created_at) \
+         SELECT randomblob(16), x'01', x'02', i, 'word' || i, i FROM n",
+        "DELETE FROM messages WHERE seq % 3 = 0",
+    ] {
+        sqlx::raw_sql(statement)
+            .execute(&mut *writer)
+            .await
+            .unwrap();
+    }
+    drop(writer);
+
+    db::connect(&config).await.unwrap().close().await;
+    drop(reader);
+
+    let made = copies(&dir);
+    let beside = std::fs::read_dir(dir.join("pre-update")).unwrap().count();
+    assert_eq!((made.len(), beside), (1, 1), "the copy is not one file");
+    let copy = open_plain(&made[0]).await;
+    let found = "SELECT m.content FROM messages_fts f JOIN messages m ON m.fts_rowid = f.rowid \
+                 WHERE messages_fts MATCH 'word2999'";
+    let found: Vec<String> = sqlx::query_scalar(found).fetch_all(&copy).await.unwrap();
+    assert_eq!(found, ["word2999"]);
+    let sound: String = sqlx::query_scalar("PRAGMA integrity_check")
+        .fetch_one(&copy)
+        .await
+        .unwrap();
+    assert_eq!(sound, "ok");
+}
+
 #[tokio::test]
 async fn a_new_database_and_a_second_start_make_no_copy() {
     let (dir, _guard) = support::TestDirGuard::new("slimm-pre-update-new");
