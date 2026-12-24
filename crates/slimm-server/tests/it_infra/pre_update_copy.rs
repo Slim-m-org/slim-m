@@ -59,7 +59,9 @@ async fn the_copy_takes_an_updated_server_back_to_the_version_before() {
     let (dir, _guard) = support::TestDirGuard::new("slimm-pre-update");
     let config = database_of_the_old_server(&dir).await;
 
+    let (log, logging) = support::log_capture::capture();
     db::connect(&config).await.unwrap().close().await;
+    drop(logging);
 
     let path = Path::new(&config.database_path);
     let pool = open_plain(path).await;
@@ -72,6 +74,8 @@ async fn the_copy_takes_an_updated_server_back_to_the_version_before() {
 
     let made = copies(&dir);
     assert_eq!(made.len(), 1, "no copy to go back with: {made:?}");
+    let way_back = format!("restore --force --db-snapshot {}", made[0].display());
+    assert!(log.text().contains(&way_back), "{}", log.text());
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", config.database_path));
     }

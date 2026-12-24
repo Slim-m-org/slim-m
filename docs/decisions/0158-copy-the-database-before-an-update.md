@@ -11,8 +11,12 @@ Whoever updated without a fresh backup had no way back.
 
 ## Decision
 
-- Before new steps run on a database that is not new, the server writes a copy into `pre-update/` beside it, with `VACUUM INTO` on its own connection, so an encrypted database gives an encrypted copy.
-- The copy is written under a temporary name, synced, checked (`quick_check`, and the step it is at) and only then named.
+- Before new steps run on a database that is not new, the server writes a copy into `pre-update/` beside it, the database file and its log byte for byte while it holds SQLite's write lock, so an encrypted database gives an encrypted copy and no row gets a new number.
+- The log is copied too, because Litestream reads all the time and keeps it from being emptied; SQLite then folds it into the copy.
+- The server never closes its own handle on the database file, because closing one drops every lock the process holds on it.
+- The copy is written under a temporary name, synced, opened once (its size, and the step it is at) and only then named.
+- Every page is checked when somebody goes back, by `restore.py`, not while the server is away.
+- A copy that takes over 5 minutes, or is on its way to, is given up like one without room, unless it is `required`.
 - The newest two stay, and each is deleted after `SLIMM_PRE_UPDATE_KEEP_DAYS` (14), because a copy still holds what was erased since.
 - Without room for the copy and the update together the server warns, alerts the admins and updates anyway; `SLIMM_PRE_UPDATE_COPY=required` stops instead.
 - `off` is for a machine whose operator copies the database already.
@@ -20,7 +24,9 @@ Whoever updated without a fresh backup had no way back.
 
 ## Consequences
 
-- The first start after an update with new steps takes longer, by the time it takes to write the whole database and check the copy.
-  Measured on 2026-12-24 on an NVMe disk with the compose limits: 26 s at 1 GB and 7 minutes at 10 GB.
-- The container's health check has a long start period, so a long first start is not reported as a failure.
+- The first start after an update with new steps takes longer: about a second where the file system shares blocks, else as long as the disk needs to write the database, and never over 5 minutes by default.
+  Measured on 2026-12-24 on an NVMe disk with the compose limits: 3.2 s for 1.2 GB without shared blocks.
+- `VACUUM INTO` with a `quick_check` took 26 s at 1 GB and 7 minutes at 10 GB there, which is why it was dropped.
+- A database damaged before the update gives a copy with the same damage, which shows only when somebody goes back.
+- The container's health check has a start period of 10 minutes, so a long first start is not reported as a failure; a server that hangs is reported that much later, one that crashes is not.
 - The copy is on the same disk as the database and holds no media, so it is no replacement for backups.

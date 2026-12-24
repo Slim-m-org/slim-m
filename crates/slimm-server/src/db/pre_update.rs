@@ -37,8 +37,6 @@ const SKIPPED_FOR: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 struct Update {
     /// The newest step the database has.
     from: i64,
-    /// The lowest step it is missing, which is the one the version before will name.
-    first: i64,
     /// How many steps this version has, which tells its update from any other.
     steps: usize,
 }
@@ -145,17 +143,15 @@ async fn pending(pool: &SqlitePool, migrations: &Migrator) -> anyhow::Result<Opt
     if !applied.iter().all(|(version, sum)| known(*version, sum)) {
         return Ok(None);
     }
-    let missing = |version: &i64| applied.iter().all(|(done, _)| done != version);
-    let first = migrations
-        .iter()
-        .map(|step| step.version)
-        .filter(missing)
-        .min();
-    Ok(first.map(|first| Update {
+    let done = |version: i64| applied.iter().any(|(done, _)| *done == version);
+    let update = Update {
         from,
-        first,
         steps: migrations.iter().count(),
-    }))
+    };
+    Ok(migrations
+        .iter()
+        .any(|step| !done(step.version))
+        .then_some(update))
 }
 
 async fn take(
@@ -223,13 +219,13 @@ async fn take(
         }
     }
     folder::keep_newest(folder);
+    // By its path, since a restore script older than these copies takes that too.
     tracing::info!(
-        path = %copy.display(),
         elapsed_ms = started.elapsed().as_millis(),
         "copied the database before this update. To go back to the version before, stop the \
-         server and run: docker compose run --rm restore --force --before-migration {} \
+         server and run: docker compose run --rm restore --force --db-snapshot {} \
          (docs/OPERATING.md, Updating)",
-        update.first
+        copy.display()
     );
     Ok(())
 }

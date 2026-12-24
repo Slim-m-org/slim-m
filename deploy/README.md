@@ -624,7 +624,7 @@ Until this is configured and reachable, nothing breaks. The roster (`GET .../voi
 `docker compose ps` is the first line of defense: server, Caddy and LiveKit all carry a real `HEALTHCHECK` now, so a crashlooping service shows `unhealthy` there rather than sitting behind a container that merely started.
 This closes a real incident: LiveKit crashlooped for half an hour on this project's own deployment while the server's `voice enabled` log line stayed exactly as healthy-looking as ever, because that line is only the server's opinion of its own configuration, never a check that the SFU it names is actually answering.
 
-The server's check gives a start 15 minutes, because an update can take that long, so a server still starting reads `health: starting` rather than `unhealthy`.
+The server's check gives a start 10 minutes, because an update can take that long, so a server still starting reads `health: starting` rather than `unhealthy`.
 
 `GET /metrics` is the deeper answer, for anything that scrapes.
 It is gated on an authenticated session holding `MANAGE_SERVER`, the same bit `/space/analytics` already gates on - there is no separate service-account or API-key concept in this server, so point Prometheus (or a plain `curl -H "Authorization: Bearer <token>"`) at it with an admin account's own access token.

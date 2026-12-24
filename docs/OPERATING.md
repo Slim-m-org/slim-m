@@ -315,7 +315,7 @@ Once sealed:
   The check also opens the sealed profile pictures the backup holds, and prints what the key cannot open.
   The compose `restore` container has no docker, so it cannot run that check and refuses a sealed restore until you pass `--skip-key-check`, which you do only after running `check-data-key` yourself or from a host with docker.
   `--skip-key-check` also restores past a check that refused the key or could not run, with a warning.
-- Every `slimm.db*` file in the data directory other than the live database, its WAL and its shared memory (`.before-restore-*` copies, `.bak-*` copies) may hold the raw seed from before it was sealed.
+- Every `slimm.db*` file in the data directory other than the live database, its WAL and its shared memory (`.before-restore-*` copies, `.bak-*` copies), and every copy in `pre-update/`, may hold the raw seed from before it was sealed.
   Sealing waits and raises an alert naming them until you delete them, or set `SLIMM_KEEP_DB_COPIES=1` to keep them knowingly.
   Backup snapshots, Litestream generations and volume snapshots taken before sealing keep the raw seed until you expire them.
   The same goes for what a restore moves aside: it warns.
@@ -515,8 +515,8 @@ Rolling the image back is not enough on its own, because migrations are forward-
 ### The copy made before an update
 
 When a new version has database steps to run on a database that already exists, the server first copies the database into `pre-update/` beside it (`/data/pre-update/` in the compose deployment).
-The copy is checked before it counts, the newest two stay, and each is deleted after `SLIMM_PRE_UPDATE_KEEP_DAYS` days.
-The log says where it lies.
+The newest two stay, and each is deleted after `SLIMM_PRE_UPDATE_KEEP_DAYS` days.
+The log says where it lies and the command that goes back with it.
 To go back to the version before:
 
 ```bash
@@ -526,8 +526,11 @@ docker compose run --rm restore --force --before-migration N
 docker compose up -d
 ```
 
-`N` is the number in the older server's `migration N was previously applied but is missing`, and the line the server logged when it made the copy names it too.
-This needs no backup and leaves messages' files where they are; only the database is replaced, the one in place is kept beside it, and everyone signs in again.
+`N` is the number in the older server's `migration N was previously applied but is missing`.
+If your checkout is older than the server's version (Watchtower updates only the image), its restore script does not know these copies and answers that no snapshot is from before migration N.
+Then name the copy, as the server's log line does: `docker compose run --rm restore --force --db-snapshot /data/pre-update/slimm-step....db`.
+Going back needs no backup and leaves messages' files where they are; only the database is replaced, the one in place is kept beside it, and everyone signs in again.
+It checks every page of the copy first, which takes minutes on a large database, and needs room for the database once more.
 Whatever was written after the update is gone, as are account deletions and password changes made since.
 
 It is not a backup: it lies on the same disk and holds no media files.
@@ -535,11 +538,16 @@ It is not a backup: it lies on the same disk and holds no media files.
 - **Room.** The copy is made only when the disk beside the database has room for twice the database (the copy, and what the update itself writes) plus 256 MiB.
   Without it the log warns, admins get an alert, and the update goes on with no way back; `SLIMM_PRE_UPDATE_COPY=required` stops the start instead, with the database untouched.
 - **Time.** The server answers nothing until the copy and the update are done.
-  On a fast disk with the compose file's limits (2 CPUs, 512 MB) it added about half a minute at 1 GB and 7 minutes at 10 GB, measured on test data; without those limits 6 seconds and 5 minutes.
-  The image's health check gives a starting server 15 minutes before it counts as unhealthy, so `docker compose up -d` waits rather than gives up.
+  On btrfs, XFS and others that can share blocks the copy takes about a second whatever the size.
+  Elsewhere it is the disk's own speed: about 3 seconds for each GB on a fast disk with the compose file's limits (2 CPUs, 512 MB), and in proportion on a slower one.
+  After 5 minutes, or as soon as it is clear that it would take longer, the copy is given up, with the same warning and alert as without room; `SLIMM_PRE_UPDATE_COPY=required` waits as long as it takes.
+  The log tells how far it is every 10 seconds or so.
+  The image's health check gives a starting server 10 minutes before it counts as unhealthy, so `docker compose up -d` waits rather than gives up.
+  A server that crashes at its start still fails `up -d` at once; one that hangs is reported after about 11 minutes.
   If something of your own restarts a container that does not answer (autoheal, a Kubernetes liveness probe), give it the same time: a restart in the middle throws the copy away and begins it again.
 - **Private data.** A copy holds everything the database held, including messages and accounts erased since, until it is deleted.
   Lower `SLIMM_PRE_UPDATE_KEEP_DAYS` or delete the folder by hand when that matters.
+  A copy made before the server identity was sealed holds the raw seed, so sealing waits for it to go ([The data key](#the-data-key)).
   A server older than the one that made a copy does not delete it, so delete it yourself if you stay on the older version.
 An update may need free space on the data disk of up to twice the size of the database; with less it stops, says so, and goes on at the next start once there is room.
 If you want to hold clients to a minimum version after an upgrade, set `SLIMM_MIN_CLIENT_VERSION`, and only when an old client genuinely cannot work against the new server.
