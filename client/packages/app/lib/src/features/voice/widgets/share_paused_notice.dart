@@ -5,7 +5,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -13,26 +12,35 @@ import '../../../widgets/status_pill.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import 'call_notice.dart';
-import 'call_stage_header.dart' show kCallNoticeBesideFrom;
 
 const sharePausedLabel = 'Share paused';
 
 const sharePausedMessage =
     "Your screen share is paused. The monitor you're sharing isn't available.";
 
-/// Null unless a running share is paused; viewers keep seeing its last picture.
+const nothingSharedMessage =
+    'Nothing is being shared yet. Choose a screen or window, or stop sharing.';
+
+/// Null unless a running share has no picture to send.
 CallNotice? sharePausedNotice(
   WidgetRef ref,
   VoiceFlags voice,
   CloseCallNotice close,
 ) {
-  if (!voice.showsSharePaused) return null;
+  final (id, message) = voice.showsSharePaused
+      ? ('share-paused', sharePausedMessage)
+      : voice.showsNothingShared
+      ? ('share-nothing-yet', nothingSharedMessage)
+      : (null, null);
+  if (id == null || message == null) return null;
   return (
-    id: 'share-paused',
+    id: id,
     child: StatusPill(
       severity: BannerSeverity.warning,
-      message: sharePausedMessage,
-      action: _StopSharing(
+      message: message,
+      action: StatusAction(
+        label: 'Stop sharing',
+        icon: AppIcons.screenShareStop,
         onPressed: () => unawaited(
           ref
               .read(voiceControllerProvider.notifier)
@@ -40,33 +48,7 @@ CallNotice? sharePausedNotice(
               .setScreenShare(false),
         ),
       ),
-      onDismiss: close('share-paused'),
+      onDismiss: close(id),
     ),
   );
-}
-
-/// An icon where the notice has the header to itself, so the sentence is not cut.
-class _StopSharing extends StatelessWidget {
-  const _StopSharing({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    const label = 'Stop sharing';
-    return MediaQuery.sizeOf(context).width < kCallNoticeBesideFrom
-        ? AppIconButton(
-            icon: AppIcons.screenShareStop,
-            semanticLabel: label,
-            tooltip: label,
-            size: AppIconButtonSize.sm,
-            onPressed: onPressed,
-          )
-        : AppButton(
-            label: label,
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.sm,
-            onPressed: onPressed,
-          );
-  }
 }

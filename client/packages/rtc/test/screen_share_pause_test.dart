@@ -8,12 +8,14 @@ import 'package:slimm_rtc/src/screen_share_pause.dart';
 class _Capture {
   final paused = StreamController<String>.broadcast(sync: true);
   final resumed = StreamController<String>.broadcast(sync: true);
+  final errors = StreamController<String>.broadcast(sync: true);
   bool sent = false;
-  final changes = <bool>[];
+  final changes = <SharePauseState>[];
 
   late final watch = SharePauseWatch(
     paused: () => paused.stream,
     resumed: () => resumed.stream,
+    errors: () => errors.stream,
     hasSentPicture: () async => sent,
   );
 
@@ -48,10 +50,10 @@ void main() {
       capture.share('1');
       capture.paused.add('1');
       async.elapse(_long);
-      expect(capture.watch.paused, isTrue);
+      expect(capture.watch.state, SharePauseState.paused);
       capture.resumed.add('1');
       async.flushMicrotasks();
-      expect(capture.changes, [true, false]);
+      expect(capture.changes, [SharePauseState.paused, SharePauseState.none]);
     });
   });
 
@@ -62,10 +64,10 @@ void main() {
       async.elapse(_long);
       capture.watch.watch(null);
       async.flushMicrotasks();
-      expect(capture.changes, [true, false]);
+      expect(capture.changes, [SharePauseState.paused, SharePauseState.none]);
       capture.paused.add('1');
       async.elapse(_long);
-      expect(capture.watch.paused, isFalse);
+      expect(capture.watch.state, SharePauseState.none);
     });
   });
 
@@ -74,11 +76,11 @@ void main() {
       capture.share('1');
       capture.paused.add('2');
       async.elapse(_long);
-      expect(capture.watch.paused, isFalse);
+      expect(capture.watch.state, SharePauseState.none);
       capture.paused.add('1');
       async.elapse(_long);
       capture.resumed.add('2');
-      expect(capture.watch.paused, isTrue);
+      expect(capture.watch.state, SharePauseState.paused);
     });
   });
 
@@ -88,11 +90,11 @@ void main() {
       capture.paused.add('1');
       async.elapse(_long);
       capture.watch.watch('2');
-      expect(capture.watch.paused, isFalse);
+      expect(capture.watch.state, SharePauseState.none);
       capture.watch.notePicture();
       capture.paused.add('2');
       async.elapse(_long);
-      expect(capture.watch.paused, isTrue);
+      expect(capture.watch.state, SharePauseState.paused);
     });
   });
 
@@ -101,11 +103,64 @@ void main() {
       capture.watch.watch('1');
       capture.paused.add('1');
       async.elapse(const Duration(seconds: 40));
-      expect(capture.watch.paused, isFalse);
+      expect(capture.watch.state, SharePauseState.none);
       capture.resumed.add('1');
       capture.paused.add('1');
       async.elapse(_long);
-      expect(capture.watch.paused, isTrue);
+      expect(capture.watch.state, SharePauseState.paused);
+    });
+  });
+
+  test('no first picture for 45 s is said, until one comes', () {
+    run((async, capture) {
+      capture.watch.changes.listen(capture.changes.add);
+      capture.watch.watch('1');
+      capture.paused.add('1');
+      async.elapse(const Duration(seconds: 44));
+      expect(capture.changes, isEmpty);
+      async.elapse(_long);
+      expect(capture.watch.state, SharePauseState.noPicture);
+      expect(capture.watch.sourceSilent, isTrue);
+      capture.resumed.add('1');
+      async.flushMicrotasks();
+      expect(capture.changes, [
+        SharePauseState.noPicture,
+        SharePauseState.none,
+      ]);
+    });
+  });
+
+  test('a platform that sends no events is never waited on', () {
+    run((async, capture) {
+      capture.watch.watch('1');
+      async.elapse(const Duration(minutes: 5));
+      expect(capture.watch.state, SharePauseState.none);
+      expect(async.pendingTimers, isEmpty);
+    });
+  });
+
+  test('a capture error ends the wait, for its own source only', () {
+    run((async, capture) {
+      capture.watch.watch('1');
+      capture.paused.add('1');
+      capture.errors.add('2');
+      expect(capture.watch.sourceSilent, isTrue);
+      capture.errors.add('1');
+      expect(capture.watch.sourceSilent, isFalse);
+      async.elapse(const Duration(minutes: 1));
+      expect(capture.watch.state, SharePauseState.none);
+    });
+  });
+
+  test('an older share cannot release a newer one', () {
+    run((async, capture) {
+      final older = capture.watch.watch('1');
+      capture.watch.watch('2');
+      capture.watch.release(older);
+      capture.watch.notePicture();
+      capture.paused.add('2');
+      async.elapse(_long);
+      expect(capture.watch.state, SharePauseState.paused);
     });
   });
 
@@ -126,7 +181,7 @@ void main() {
       capture.sent = true;
       capture.paused.add('1');
       async.elapse(_long);
-      expect(capture.watch.paused, isTrue);
+      expect(capture.watch.state, SharePauseState.paused);
     });
   });
 }

@@ -100,6 +100,7 @@ class VoiceScreenShare {
     pause = SharePauseWatch(
       paused: () => desktopSources.capturePaused,
       resumed: () => desktopSources.captureResumed,
+      errors: () => desktopSources.captureErrors,
       hasSentPicture: () async {
         final sent = await readLocalShare(host.room()?.localParticipant);
         return (sent?.framesSent ?? 0) > 0;
@@ -161,7 +162,9 @@ class VoiceScreenShare {
 
   /// Stops watching a share the call no longer carries.
   void stopWatching() {
+    _stops++;
     watch.stop();
+    sourceWatch.running(null);
     pause.watch(null);
   }
 
@@ -183,16 +186,23 @@ class VoiceScreenShare {
     }
     watch.stop();
     final revokes = _revokes;
+    if (!enabled) _stops++;
+    final stops = _stops;
     if (enabled) {
       _starting++;
       _revoked = false;
+      sourceWatch.starting(request);
     }
     var outcome = await _apply(enabled, request)
         .whenComplete(() => enabled ? _starting-- : null);
     if (enabled && revokes != _revokes) outcome = await _apply(false, request);
-    sourceWatch.running(
+    // A stop asked meanwhile owns the watches, and so does a share started after it.
+    if (stops != _stops) return outcome;
+    if (await sourceWatch.started(
       enabled && outcome == ScreenShareOutcome.started ? request : null,
-    );
+    )) {
+      return ScreenShareOutcome.stopped;
+    }
     if (enabled) watch.watch(request, outcome);
     return outcome;
   }
@@ -200,6 +210,7 @@ class VoiceScreenShare {
   /// How many starts are running, and how many revokes there were, so a start one overtook is undone.
   int _starting = 0;
   int _revokes = 0;
+  int _stops = 0;
 
   /// A revoke was the last word on sharing; the next start clears it.
   bool _revoked = false;
@@ -235,7 +246,7 @@ class VoiceScreenShare {
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
     if (!enabled) localShareCapturedSize.value = null;
-    pause.watch(enabled ? sourceId : null);
+    final watching = pause.watch(enabled ? sourceId : null);
     final outcome = await control.setEnabled(
       enabled,
       quality: quality,
@@ -260,7 +271,7 @@ class VoiceScreenShare {
         host.refresh();
       },
     );
-    if (outcome != ScreenShareOutcome.started) pause.watch(null);
+    if (outcome != ScreenShareOutcome.started) pause.release(watching);
     host.refresh();
     return outcome;
   }

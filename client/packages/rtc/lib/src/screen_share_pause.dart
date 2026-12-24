@@ -9,77 +9,125 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'read_timeout.dart';
 
+enum SharePauseState {
+  none,
+
+  /// The share had a picture and has none for now; viewers see the last one.
+  paused,
+
+  /// The share has never had a picture and has waited too long for one.
+  noPicture,
+}
+
 /// Short capture errors are normal and end in a resume, so a pause counts only
-/// after [grace]. A share that has sent no picture yet is never paused: on
-/// Wayland it stays in that state while the system's chooser is open.
+/// after [grace]. A share that has sent no picture yet is not paused: on Wayland
+/// it stays in that state while the system's chooser is open, so only after
+/// [noPictureLimit] is the sharer told that nothing is shared. A platform that
+/// sends no pause events, such as macOS, is never waited on.
 class SharePauseWatch {
   SharePauseWatch({
     required Stream<String> Function() paused,
     required Stream<String> Function() resumed,
+    required Stream<String> Function() errors,
     required Future<bool> Function() hasSentPicture,
     this.grace = const Duration(seconds: 1),
+    this.noPictureLimit = const Duration(seconds: 45),
   })  : _pausedEvents = paused,
         _resumedEvents = resumed,
+        _errorEvents = errors,
         _hasSentPicture = hasSentPicture;
 
   final Stream<String> Function() _pausedEvents;
   final Stream<String> Function() _resumedEvents;
+  final Stream<String> Function() _errorEvents;
   final Future<bool> Function() _hasSentPicture;
   final Duration grace;
+  final Duration noPictureLimit;
 
-  final _changes = StreamController<bool>.broadcast();
+  final _changes = StreamController<SharePauseState>.broadcast();
   StreamSubscription<String>? _onPause;
   StreamSubscription<String>? _onResume;
+  StreamSubscription<String>? _onFailure;
   Timer? _timer;
+  Timer? _noPictureTimer;
   String? _sourceId;
   bool _pictured = false;
-  bool _paused = false;
+  SharePauseState _state = SharePauseState.none;
   bool _silent = false;
 
   /// Bumped whenever a pending answer stops being about the running pause.
   int _generation = 0;
+  int _watches = 0;
 
-  Stream<bool> get changes => _changes.stream;
+  Stream<SharePauseState> get changes => _changes.stream;
 
-  bool get paused => _paused;
+  SharePauseState get state => _state;
 
   /// The capture has said it has no picture and not yet that it is back; no [grace], no first-picture rule.
   bool get sourceSilent => _silent;
 
-  /// Starts over for the share of [sourceId]; null ends the watch.
-  void watch(String? sourceId) {
+  /// Starts over for the share of [sourceId]; null ends the watch. The answer is for [release].
+  int watch(String? sourceId) {
     _endPause();
     _sourceId = sourceId;
     _pictured = false;
     _silent = false;
     unawaited(_onPause?.cancel());
     unawaited(_onResume?.cancel());
+    unawaited(_onFailure?.cancel());
     _onPause = null;
     _onResume = null;
-    if (sourceId == null) return;
-    _onPause = _pausedEvents().listen(_onPaused);
-    _onResume = _resumedEvents().listen(_resumed);
+    _onFailure = null;
+    if (sourceId != null) {
+      _onPause = _pausedEvents().listen(_onPaused);
+      _onResume = _resumedEvents().listen(_resumed);
+      _onFailure = _errorEvents().listen(_failed);
+    }
+    return ++_watches;
+  }
+
+  /// Ends the watch that [watch] answered with [token], unless a later share has its own by now.
+  void release(int token) {
+    if (token == _watches) watch(null);
   }
 
   /// The capture has delivered a picture.
-  void notePicture() => _pictured = true;
+  void notePicture() {
+    _pictured = true;
+    _noPictureTimer?.cancel();
+    _noPictureTimer = null;
+    if (_state == SharePauseState.noPicture) _set(SharePauseState.none);
+  }
 
   void _onPaused(String sourceId) {
     if (sourceId != _sourceId) return;
     _silent = true;
-    if (_paused || _timer != null) return;
+    if (_state != SharePauseState.none) return;
     final generation = _generation;
-    _timer = Timer(grace, () => unawaited(_confirm(generation)));
+    _timer ??= Timer(grace, () => unawaited(_confirm(generation)));
+    if (!_pictured) {
+      _noPictureTimer ??=
+          Timer(noPictureLimit, () => unawaited(_giveUp(generation)));
+    }
   }
 
   Future<void> _confirm(int generation) async {
-    if (!_pictured && !await _readPicture()) {
-      if (generation == _generation) _timer = null;
-      return;
-    }
+    final pictured = _pictured || await _readPicture();
     if (generation != _generation) return;
     _timer = null;
-    _set(true);
+    if (pictured) _set(SharePauseState.paused);
+  }
+
+  Future<void> _giveUp(int generation) async {
+    final sent = await _readPicture();
+    if (generation != _generation) return;
+    _noPictureTimer = null;
+    if (_pictured || sent) {
+      _pictured = true;
+      _set(SharePauseState.paused);
+    } else {
+      _set(SharePauseState.noPicture);
+    }
   }
 
   Future<bool> _readPicture() async {
@@ -103,21 +151,34 @@ class SharePauseWatch {
     _endPause();
   }
 
+  // The capture is over, so there is nothing left to wait for; an empty id names no other source.
+  void _failed(String sourceId) {
+    if (sourceId.isNotEmpty && sourceId != _sourceId) return;
+    _silent = false;
+    _endPause();
+  }
+
   void _endPause() {
     _generation++;
     _timer?.cancel();
     _timer = null;
-    _set(false);
+    _noPictureTimer?.cancel();
+    _noPictureTimer = null;
+    _set(SharePauseState.none);
   }
 
-  void _set(bool paused) {
-    if (_paused == paused || _changes.isClosed) return;
-    _paused = paused;
+  void _set(SharePauseState state) {
+    if (_state == state || _changes.isClosed) return;
+    _state = state;
     AppLog.info(
       LogTag.voice,
-      paused ? 'The shared screen is paused' : 'The shared screen is back',
+      switch (state) {
+        SharePauseState.none => 'The shared screen is no longer waited for',
+        SharePauseState.paused => 'The shared screen is paused',
+        SharePauseState.noPicture => 'The screen share still has no picture',
+      },
     );
-    _changes.add(paused);
+    _changes.add(state);
   }
 
   void dispose() {

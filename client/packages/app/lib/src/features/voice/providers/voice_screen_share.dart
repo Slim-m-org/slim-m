@@ -18,12 +18,12 @@ class VoiceScreenShare {
     this._log, {
     required this.broadcastStartTimeout,
   }) {
-    _pauses = _session.screenSharePaused.listen(
-      (paused) => _access.state = _current.copyWith(sharePaused: paused),
+    _pauses = _session.screenSharePause.listen(
+      (pause) => _access.state = _current.copyWith(sharePause: pause),
     );
   }
 
-  late final StreamSubscription<bool> _pauses;
+  late final StreamSubscription<SharePauseState> _pauses;
 
   final VoiceSession _session;
   final CallForegroundKeeper _foreground;
@@ -110,7 +110,8 @@ class VoiceScreenShare {
           screenSharing: false,
           awaitingBroadcast: false,
           shareAudio: ShareAudio.none,
-          clearError: true,
+          // A start that ended at once has already said why.
+          clearError: !enabled,
         );
       case ScreenShareOutcome.pendingBroadcast:
         _access.state = _current.copyWith(

@@ -41,6 +41,7 @@ import 'pulse_audio.dart';
 import 'screen_share.dart';
 import 'screen_share_audio.dart' as rtc_share_audio;
 import 'screen_share_local.dart';
+import 'screen_share_pause.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
 import 'video_codec_policy.dart'
@@ -397,7 +398,7 @@ class VoiceSession {
   Stream<String> get screenShareSourceLost => _core.share.sourceWatch.lost;
 
   /// Whether the shared screen has no picture for now, each time that changes.
-  Stream<bool> get screenSharePaused => _core.share.pause.changes;
+  Stream<SharePauseState> get screenSharePause => _core.share.pause.changes;
 
   /// Fires when a share stopped because its encoder sent no picture; starting it again uses another.
   Stream<void> get screenShareSentNothing => _core.share.sentNothing;

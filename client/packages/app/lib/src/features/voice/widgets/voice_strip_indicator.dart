@@ -306,7 +306,9 @@ class _Summary extends StatelessWidget {
                       ),
                       Text(' · ', style: _communityStyle(tokens)),
                     ],
-                    if (voice.connectedAt case final since?)
+                    // The timer gives its room to "share paused" on a narrow strip.
+                    if (voice.connectedAt case final since?
+                        when !voice.showsSharePaused)
                       CallDuration(since: since),
                     Flexible(
                       child: Text(
@@ -315,7 +317,9 @@ class _Summary extends StatelessWidget {
                           camera: voice.cameraEnabled,
                           sharing: voice.screenSharing,
                           sharePaused: voice.showsSharePaused,
-                          hasTimer: voice.connectedAt != null,
+                          hasTimer:
+                              voice.connectedAt != null &&
+                              !voice.showsSharePaused,
                           reconnecting: voice.rejoining || voice.reconnecting,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -390,9 +394,7 @@ String _subtitle({
   required bool reconnecting,
 }) {
   if (reconnecting) return hasTimer ? ' - reconnecting' : 'Reconnecting';
-  if (sharePaused) {
-    return hasTimer ? ' - ${sharePausedLabel.toLowerCase()}' : sharePausedLabel;
-  }
+  if (sharePaused) return sharePausedLabel;
   final what = switch ((camera, sharing)) {
     (true, true) => 'camera and sharing',
     (true, false) => 'camera on',

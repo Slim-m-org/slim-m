@@ -40,7 +40,7 @@ class VoiceFlags {
     this.cameraEnabled = false,
     this.cameraPending = false,
     this.screenSharing = false,
-    this.sharePaused = false,
+    this.sharePause = SharePauseState.none,
     this.awaitingBroadcast = false,
     this.shareAudio = ShareAudio.none,
     this.canPublish = true,
@@ -64,7 +64,7 @@ class VoiceFlags {
     cameraEnabled: state.cameraEnabled,
     cameraPending: state.cameraPending,
     screenSharing: state.screenSharing,
-    sharePaused: state.sharePaused,
+    sharePause: state.sharePause,
     awaitingBroadcast: state.awaitingBroadcast,
     shareAudio: state.shareAudio,
     canPublish: state.canPublish,
@@ -106,11 +106,16 @@ class VoiceFlags {
   final bool cameraPending;
   final bool screenSharing;
 
-  /// See [VoiceState.sharePaused].
-  final bool sharePaused;
+  /// See [VoiceState.sharePause].
+  final SharePauseState sharePause;
 
   /// A running share that has no picture for now.
-  bool get showsSharePaused => screenSharing && sharePaused;
+  bool get showsSharePaused =>
+      screenSharing && sharePause == SharePauseState.paused;
+
+  /// A running share that never had a picture and has waited too long for one.
+  bool get showsNothingShared =>
+      screenSharing && sharePause == SharePauseState.noPicture;
   final bool awaitingBroadcast;
   final ShareAudio shareAudio;
   final bool canPublish;
@@ -137,7 +142,7 @@ class VoiceFlags {
       other.cameraEnabled == cameraEnabled &&
       other.cameraPending == cameraPending &&
       other.screenSharing == screenSharing &&
-      other.sharePaused == sharePaused &&
+      other.sharePause == sharePause &&
       other.awaitingBroadcast == awaitingBroadcast &&
       other.shareAudio == shareAudio &&
       other.canPublish == canPublish &&
@@ -161,7 +166,7 @@ class VoiceFlags {
     cameraEnabled,
     cameraPending,
     screenSharing,
-    sharePaused,
+    sharePause,
     awaitingBroadcast,
     shareAudio,
     canPublish,

@@ -41,6 +41,7 @@ Future<void> _capture(
   required Size size,
   required String name,
   required Finder shows,
+  SharePauseState pause = SharePauseState.paused,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -55,7 +56,7 @@ Future<void> _capture(
             state: VoiceSessionState.connected,
             participants: _people,
             screenSharing: true,
-            sharePaused: true,
+            sharePause: pause,
             connectedAt: DateTime.now().subtract(const Duration(minutes: 12)),
           ),
         ),
@@ -103,6 +104,19 @@ void main() {
         size: size,
         name: 'share-paused-notice-$label',
         shows: find.text(sharePausedMessage),
+      );
+    });
+
+    testWidgets('the notice for a share with no picture yet at $label', (
+      tester,
+    ) async {
+      await _capture(
+        tester,
+        route: '/channels/c-main',
+        size: size,
+        name: 'share-nothing-notice-$label',
+        shows: find.text(nothingSharedMessage),
+        pause: SharePauseState.noPicture,
       );
     });
 
