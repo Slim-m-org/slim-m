@@ -28,6 +28,8 @@ pub struct Agreement {
     pub owner: u64,
     pub space: String,
     pub agreed_at_ms: i64,
+    /// What the server was called when its owner agreed.
+    pub name: String,
 }
 
 type Tag = [u8; 32];
@@ -92,6 +94,11 @@ impl Consents {
         answered
     }
 
+    /// No code that was shown before is answered any more.
+    pub fn withdraw(&self) {
+        self.state().offers.clear();
+    }
+
     /// The owner typed a code: the Space it is for, whether its address is settled, and what
     /// the button has to send back.
     pub fn ask(&self, code: &str, guild: u64, user: u64) -> Option<((String, bool), Uuid)> {
@@ -106,7 +113,7 @@ impl Consents {
     }
 
     /// The owner pressed the button. A code answers once.
-    pub fn agree(&self, button: Uuid, guild: u64, user: u64) -> Option<Agreement> {
+    pub fn agree(&self, button: Uuid, (guild, name): (u64, &str), user: u64) -> Option<Agreement> {
         let mut state = self.state();
         state.drop_old();
         let asked = state.asked.get(&button)?;
@@ -123,6 +130,7 @@ impl Consents {
             owner: user,
             space: open.space,
             agreed_at_ms: since.as_millis() as i64,
+            name: name.to_owned(),
         };
         open.answer.send(agreement.clone()).ok()?;
         Some(agreement)

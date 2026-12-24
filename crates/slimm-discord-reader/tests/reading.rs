@@ -27,6 +27,7 @@ async fn open(limits: Limits, link_seconds: u64) -> (Fake, Arc<dyn Source>) {
         owner: fake.owner(),
         space: "https://space.example".into(),
         agreed_at_ms: 0,
+        name: String::new(),
     };
     let source = reader.open(&agreement).await.unwrap();
     (fake, source)

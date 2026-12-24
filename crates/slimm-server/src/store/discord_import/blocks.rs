@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! People who do not want to be here: a mark that recognises them without naming them.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use hmac::{Hmac, Mac};
@@ -12,6 +13,9 @@ use super::claim_codes::forget_codes;
 use super::from_column;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Store, now_ms};
+
+/// Numbers of people are as long as this at least: Discord began in 2015.
+const SHORTEST_ID: usize = 15;
 
 /// Recognises an id again without keeping it.
 pub(crate) fn person_tag(key: &[u8; 32], id: Snowflake) -> Vec<u8> {
@@ -39,6 +43,47 @@ pub(super) async fn blocked_among(
     query.push(")");
     let found: Vec<Vec<u8>> = query.build_query_scalar().fetch_all(&mut *conn).await?;
     Ok(found.iter().filter_map(|tag| by_tag.remove(tag)).collect())
+}
+
+/// Everybody who asked to be left out, known by a keyed hash alone.
+pub(super) struct LeftOut<'a> {
+    key: &'a [u8; 32],
+    tags: HashSet<Vec<u8>>,
+}
+
+impl<'a> LeftOut<'a> {
+    pub async fn read(conn: &mut SqliteConnection, key: &'a [u8; 32]) -> anyhow::Result<Self> {
+        let tags: Vec<Vec<u8>> = sqlx::query_scalar("SELECT tag FROM imported_people_blocked")
+            .fetch_all(conn)
+            .await?;
+        let tags = tags.into_iter().collect();
+        Ok(Self { key, tags })
+    }
+
+    /// Something Discord sent, with their numbers made zero wherever they stand.
+    pub fn out_of<'t>(&self, text: &'t str) -> Cow<'t, str> {
+        if self.tags.is_empty() {
+            return Cow::Borrowed(text);
+        }
+        let mut out = String::new();
+        let mut copied = 0;
+        let mut at = 0;
+        for run in text.split(|c: char| !c.is_ascii_digit()) {
+            let id = Some(run).filter(|run| run.len() >= SHORTEST_ID);
+            let id = id.and_then(|run| run.parse().ok()).map(Snowflake);
+            if id.is_some_and(|id| self.tags.contains(&person_tag(self.key, id))) {
+                out.push_str(&text[copied..at]);
+                out.push('0');
+                copied = at + run.len();
+            }
+            at += run.len();
+            at += text[at..].chars().next().map_or(0, char::len_utf8);
+        }
+        match copied {
+            0 => Cow::Borrowed(text),
+            _ => Cow::Owned(out + &text[copied..]),
+        }
+    }
 }
 
 /// Everybody on Discord an account stands for: who it was made for, or who linked theirs.
@@ -150,27 +195,33 @@ impl Store {
         let ids = discord_ids_of(&mut conn, user).await?;
         drop(conn);
         for id in ids {
-            for mention in [format!("<@{id}>"), format!("<@!{id}>")] {
-                loop {
-                    let found: Vec<MessageId> = sqlx::query_scalar(
-                        "SELECT message_id FROM imported_message_extras WHERE instr(body, ?) > 0 LIMIT 200",
-                    )
-                    .bind(&mention)
-                    .fetch_all(&self.pool)
-                    .await?;
-                    if found.is_empty() {
-                        break;
-                    }
-                    let mut tx = self.begin_write().await?;
-                    for message in found {
-                        sqlx::query("UPDATE imported_message_extras SET body = replace(body, ?, '<@0>') WHERE message_id = ?")
-                            .bind(&mention)
-                            .bind(message)
-                            .execute(&mut *tx)
-                            .await?;
-                    }
-                    tx.commit().await?;
+            let id = id.to_string();
+            // Topics name people, and a channel says who opened it and who may see it.
+            sqlx::query(
+                "UPDATE discord_channels SET raw = replace(raw, ?1, '0') WHERE instr(raw, ?1) > 0",
+            )
+            .bind(&id)
+            .execute(&self.pool)
+            .await?;
+            loop {
+                let found: Vec<MessageId> = sqlx::query_scalar(
+                    "SELECT message_id FROM imported_message_extras WHERE instr(body, ?) > 0 LIMIT 200",
+                )
+                .bind(&id)
+                .fetch_all(&self.pool)
+                .await?;
+                if found.is_empty() {
+                    break;
                 }
+                let mut tx = self.begin_write().await?;
+                for message in found {
+                    sqlx::query("UPDATE imported_message_extras SET body = replace(body, ?, '0') WHERE message_id = ?")
+                        .bind(&id)
+                        .bind(message)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                tx.commit().await?;
             }
         }
         Ok(())

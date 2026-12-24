@@ -3,6 +3,7 @@
 
 mod again;
 mod api;
+mod cancelling;
 mod changes;
 mod claim_codes;
 mod claims;

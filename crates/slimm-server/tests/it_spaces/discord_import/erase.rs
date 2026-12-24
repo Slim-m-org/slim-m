@@ -135,8 +135,19 @@ async fn the_texts_of_others_do_not_keep_the_number() {
         count.fetch_one(&side.pool).await.unwrap()
     };
     assert_eq!(named("<@0>".to_owned()).await, 0);
+    let topic = "UPDATE discord_channels SET raw = json_set(raw, '$.topic', ?)
+        WHERE snowflake = (SELECT MIN(snowflake) FROM discord_channels)";
+    let topic = sqlx::query(topic).bind(format!("ask <@{number}>"));
+    topic.execute(&side.pool).await.unwrap();
     erased(&side, who).await;
     assert_eq!(named(format!("<@{number}>")).await, 0);
+    let channels = "SELECT COUNT(*) FROM discord_channels WHERE instr(raw, ?) > 0";
+    let left: i64 = sqlx::query_scalar(channels)
+        .bind(number.to_string())
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "a channel still tells who they are");
     assert!(named("<@0>".to_owned()).await > 0);
 }
 
@@ -162,5 +173,37 @@ async fn two_sweeps_at_once_count_each_message_once() {
     for swept in [a, b, c] {
         swept.unwrap();
     }
+    // The sweep that `erase` left in the background may be counting its last one.
+    for _ in 0..100 {
+        if side.count(all).await == before - wrote {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     assert_eq!(side.count(all).await, before - wrote);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_copy_does_not_bring_the_number_back() {
+    let side = copied("import-erase-again").await;
+    let world = side.fake.world();
+    // The topics name this one.
+    let id = world.people.id(3);
+    let who = UserId(side.id(Kind::User, id).await);
+    let kept = async || {
+        let sql = "SELECT (SELECT COUNT(*) FROM discord_channels WHERE instr(raw, ?1) > 0),
+                          (SELECT COUNT(*) FROM imported_message_extras WHERE instr(body, ?1) > 0)";
+        let kept = sqlx::query_as::<_, (i64, i64)>(sql).bind(id.to_string());
+        kept.fetch_one(&side.pool).await.unwrap()
+    };
+    assert_ne!(kept().await, (0, 0));
+    erased(&side, who).await;
+    assert_eq!(kept().await, (0, 0));
+    let channel = world.channels[7].id;
+    let said = side
+        .fake
+        .say(channel, 4, &format!("ask <@{id}> or <@!{id}>"));
+    side.copy(Options::default()).await;
+    assert!(side.held(channel).await.contains(&said));
+    assert_eq!(kept().await, (0, 0));
 }

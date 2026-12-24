@@ -36,6 +36,9 @@ Discord's refusal of a token is noticed when something is asked of it: at once w
 Ask `GET /discord-import` every two or three seconds while a state can change by itself: `waiting` and `running`.
 There is no live event for it.
 
+While `problem_code` is `token_refused` the bot is not signed in, so nobody hears `/move stop` at Discord: the copy waits paused until it gets a token or is cancelled in the Space.
+If the server changed hands or the bot was removed meanwhile, the new token ends the copy instead of going on.
+
 ## Before the token
 
 The owner of the Space makes a bot in Discord's developer portal and invites it to the server.
@@ -63,6 +66,7 @@ Discord still takes it after that, so every screen of a copy that is over says: 
 
 The first `GET /discord-import/channels` may take up to ten seconds, because Discord counts slowly.
 The counting goes on after that, the largest channels first: while a channel has `counting`, ask again every few seconds.
+It stops when the copy starts.
 Without `counting`, a missing `messages` is a number Discord did not say.
 When something was copied from this server before, `options` in `GET /discord-import` holds what to choose at first: the channels copied before, and neither the name and picture nor the rights of everyone.
 `is_new` marks channels that were not there then.
@@ -158,7 +162,7 @@ Emptied channels are named at the end of a copy only. When more than a hundred m
 ## People
 
 - `is_imported` on a profile draws the badge "From Discord". The badge is built. The profile card should offer no direct message, call or moderation, because nobody is behind the account.
-- `GET /imported-people?q=` finds somebody by a part of the name, for a filter such as "from". The member list leaves these people out. While their names are hidden it is empty.
+- `GET /imported-people?q=` finds somebody by a part of the name, for a filter such as "from". It finds only people with a message here, also when the caller cannot read that message, as the member list does; whoever can view no channel gets an empty list. It takes at most 100 characters (400 for more) and may know a new name half a minute late. The member list leaves these people out. While their names are hidden it is empty.
 - A person claims their messages by linking Discord in their account settings. Say so on the profile card of an imported person, and on the screen for linked accounts.
 - Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts an hour, stops working when a role it gives is moved above whoever made it, and a member has eight tries for both, then one every five minutes.
 - The screen that makes a code says before it: "Whoever uses this code gets every message of this person for good. It cannot be taken back once it is used."

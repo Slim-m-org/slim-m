@@ -10,6 +10,7 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::middleware::from_fn;
 use axum::routing::{delete, get, post, put};
 use serde::Deserialize;
 
@@ -18,6 +19,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_base_permission};
 use super::invite_page::request_origin;
 use super::messages::parse_uuid;
+use super::post_commit::run_to_completion;
 use crate::discord::import::{self, Options, Refusal};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -28,17 +30,22 @@ const BODY_LIMIT: usize = 128 * 1024;
 const TOKEN_MAX: usize = 200;
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/discord-import", get(show).post(begin).delete(cancel))
+    // Each changes something, and half of it would leave a bot signed in or a copy at work.
+    let changes = Router::new()
+        .route("/discord-import", post(begin).delete(cancel))
         .route("/discord-import/code", post(renew_code))
         .route("/discord-import/token", post(give_token))
-        .route("/discord-import/channels", get(channels))
         .route("/discord-import/start", post(start))
         .route("/discord-import/pause", post(pause))
         .route("/discord-import/removal", post(remove))
         .route("/discord-import/gone/{channel_id}", post(answer_gone))
         .route("/discord-import/names", put(show_names))
         .route("/discord-import/people/{user_id}", delete(erase))
+        .layer(from_fn(run_to_completion));
+    Router::new()
+        .route("/discord-import", get(show))
+        .route("/discord-import/channels", get(channels))
+        .merge(changes)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

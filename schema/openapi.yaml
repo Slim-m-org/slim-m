@@ -1000,14 +1000,18 @@ paths:
       tags: [users]
       summary: Find somebody copied from Discord by name.
       description: >
-        People without an account here, whom the member list leaves out. Names that begin with `q`
-        come first. Empty for everybody while an administrator hides their names.
+        People without an account here, whom the member list leaves out, and only those with a
+        message here. As with the member list it does not matter who can read that message, but
+        somebody who can view no channel gets an empty list. Names that begin with `q` come first.
+        It can take half a minute until a new name is found. Empty for everybody while an
+        administrator hides their names. 403 for a connector that was not approved VIEW_CHANNEL.
       parameters:
         - name: q
           in: query
           description: A part of the display name or username. Empty for the first names.
           schema:
             type: string
+            maxLength: 100
         - name: limit
           in: query
           schema:
@@ -1034,6 +1038,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 

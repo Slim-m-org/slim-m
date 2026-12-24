@@ -14,6 +14,7 @@ use super::Imports;
 use super::connect::invite;
 use super::counts::{Counts, Seen};
 use super::job::Options;
+use super::live::{ENDED, Live};
 use super::privates;
 use super::report::{self, Progress, Report};
 use crate::state::AppState;
@@ -95,14 +96,20 @@ impl Imports {
                 "the owner of the Discord server has not agreed yet",
             ));
         }
-        let mut live = self.0.live.lock().await;
-        self.woken(state, &mut live, &import).await?;
-        let source = live.as_ref().and_then(|live| live.source.clone());
-        let source = source.ok_or(Refusal::Conflict("there is no copy going on"))?;
+        let import = self.woken(state).await?;
+        let source = {
+            let live = self.0.live.lock().await;
+            live.as_ref().and_then(|live| live.source.clone())
+        };
+        let source = source.ok_or(ENDED)?;
         if let Err(err) = source.confirm().await {
-            return Err(self.lost(state, &mut live, import.id, err).await?);
+            let is_by = |live: &Live| {
+                live.source
+                    .as_ref()
+                    .is_some_and(|s| Arc::ptr_eq(s, &source))
+            };
+            return Err(self.lost(state, import.id, err, is_by).await?);
         }
-        drop(live);
         let guild = source.guild().await?;
         let reach = Guild::read(&guild).map(|guild| Reach::of(&guild));
         let mut channels: Vec<Channel> = source
@@ -155,17 +162,16 @@ impl Imports {
     ) -> Result<Seen, Refusal> {
         let mut live = self.0.live.lock().await;
         let live = live.as_mut().filter(|live| live.id == id);
-        let live = live.ok_or(Refusal::Conflict("there is no copy going on"))?;
+        let live = live.ok_or(ENDED)?;
+        // It asks Discord for the same numbers, and reading matters more.
+        if live.is_working() {
+            return Ok(Seen::nothing());
+        }
         if live.counts.as_ref().is_none_or(Counts::is_old) {
             live.counts = None;
         }
         let begin = || Counts::begin(source.clone(), channels, before);
         Ok(live.counts.get_or_insert_with(begin).seen())
-    }
-
-    pub(super) async fn is_working(&self, id: Uuid) -> bool {
-        let live = self.0.live.lock().await;
-        live.as_ref().is_some_and(|l| l.id == id && l.is_working())
     }
 
     /// Whether imported people appear under their own names and pictures.
