@@ -95,7 +95,7 @@ impl Listed {
         match &self.definition {
             Some(made) => {
                 let approved = serde_json::to_value(approved).unwrap_or_default();
-                comparable(made.clone()) != comparable(approved)
+                compared(made) != compared(&approved)
             }
             None => {
                 let digest = |image: &str| image.split_once("@sha256:").map(|(_, d)| d.to_owned());
@@ -106,18 +106,33 @@ impl Listed {
     }
 }
 
-/// Without what differs between two creates of the same container.
-fn comparable(mut definition: Value) -> Value {
-    if let Some(env) = definition.get_mut("env").and_then(Value::as_object_mut) {
-        env.retain(|key, _| !key.ends_with("_TOKEN"));
-    }
+/// The `env` keys of a create body that are the same from one create to the next.
+const COMPARED_ENV: [&str; 3] = ["SLIMM_API_URL", "SLIMM_URL", "SLIMM_CONNECTOR"];
+
+/// What this server itself puts in a create body; anything more a supervisor reports is its own.
+fn compared(definition: &Value) -> Value {
+    let limits = &definition["limits"];
     // A decimal need not survive two rounds of JSON to the last bit.
-    if let Some(cpus) = definition.pointer_mut("/limits/cpus")
-        && let Some(share) = cpus.as_f64()
-    {
-        *cpus = ((share * 1000.0).round() as i64).into();
-    }
-    definition
+    let cpus = limits["cpus"]
+        .as_f64()
+        .map(|share| (share * 1000.0).round());
+    let egress: Vec<_> = definition["egress"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|pair| (&pair["host"], &pair["port"]))
+        .collect();
+    serde_json::json!([
+        definition["image"],
+        egress,
+        definition["egress_private"],
+        definition["volume"],
+        limits["memory_mib"],
+        cpus,
+        limits["pids"],
+        limits["volume_mib"],
+        COMPARED_ENV.map(|key| &definition["env"][key]),
+    ])
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

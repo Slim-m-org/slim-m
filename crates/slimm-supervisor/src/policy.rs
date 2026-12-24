@@ -20,6 +20,8 @@ pub const DEFAULT_VOLUME_MIB: u64 = 256;
 pub const MAX_EGRESS: usize = 32;
 pub const MAX_ENV_VALUE: usize = 4 * 1024;
 pub const MAX_ENV_TOTAL: usize = 16 * 1024;
+/// The `env` keys whose values may be read back; any other may hold a secret.
+pub const REPORTED_ENV: [&str; 3] = ["SLIMM_API_URL", "SLIMM_URL", "SLIMM_CONNECTOR"];
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -51,11 +53,12 @@ pub struct LimitsRequest {
 }
 
 impl CreateRequest {
-    /// The body as it was sent, without its tokens: what `list` reports a container was made with.
+    /// The body as it was sent, with only the [`REPORTED_ENV`] values: what `list` reports a
+    /// container was made with.
     pub fn definition(&self) -> Value {
         let mut definition = serde_json::to_value(self).unwrap_or_default();
         if let Some(env) = definition.get_mut("env").and_then(Value::as_object_mut) {
-            env.retain(|key, _| !key.ends_with("_TOKEN"));
+            env.retain(|key, _| REPORTED_ENV.contains(&key.as_str()));
         }
         definition
     }

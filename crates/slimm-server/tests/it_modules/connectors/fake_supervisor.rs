@@ -29,6 +29,8 @@ pub struct Inner {
     /// Answers every `list` with a runtime error.
     pub fail_list: bool,
     pub hello: Option<Value>,
+    /// Changes every definition `list` reports, as a supervisor of another version might.
+    pub redefine: Option<fn(&mut Value)>,
     /// The `X-Slimm-Deployment` every verb call named.
     pub deployments: Vec<String>,
 }
@@ -149,9 +151,15 @@ async fn list(State(fake): State<Fake>, headers: HeaderMap) -> Response {
     let connectors: Vec<Value> = inner
         .containers
         .iter()
-        .map(|(id, c)| json!({"id": id, "state": c["state"], "exit_code": c["exit_code"], "oom_killed": false,
-                              "started_at": "2026-11-22T10:00:00Z", "finished_at": c["finished_at"], "image": c["definition"]["image"], "definition": c.get("definition"),
-                              "volume_bytes": c.get("volume_bytes"), "volume_over_limit": c.get("volume_over_limit").unwrap_or(&json!(false))}))
+        .map(|(id, c)| {
+            let mut definition = c.get("definition").cloned().unwrap_or(Value::Null);
+            if let Some(redefine) = inner.redefine {
+                redefine(&mut definition);
+            }
+            json!({"id": id, "state": c["state"], "exit_code": c["exit_code"], "oom_killed": false,
+                              "started_at": "2026-11-22T10:00:00Z", "finished_at": c["finished_at"], "image": c["definition"]["image"], "definition": definition,
+                              "volume_bytes": c.get("volume_bytes"), "volume_over_limit": c.get("volume_over_limit").unwrap_or(&json!(false))})
+        })
         .collect();
     axum::Json(json!({"v": 1, "connectors": connectors})).into_response()
 }
@@ -160,7 +168,8 @@ async fn list(State(fake): State<Fake>, headers: HeaderMap) -> Response {
 fn definition(body: &Value) -> Value {
     let mut definition = body.clone();
     if let Some(env) = definition["env"].as_object_mut() {
-        env.retain(|key, _| !key.ends_with("_TOKEN"));
+        let reported = ["SLIMM_API_URL", "SLIMM_URL", "SLIMM_CONNECTOR"];
+        env.retain(|key, _| reported.contains(&key.as_str()));
     }
     definition
 }

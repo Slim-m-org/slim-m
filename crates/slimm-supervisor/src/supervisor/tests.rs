@@ -39,9 +39,9 @@ fn the_gateway_is_rebuilt_from_the_connector_labels() {
 }
 
 #[test]
-fn a_container_reports_the_body_it_was_made_from_without_the_tokens() {
+fn a_container_reports_the_body_it_was_made_from_without_its_secrets() {
     let body = br#"{"image":"ghcr.io/slim-m-org/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        "env":{"SLIMM_API_URL":"http://server:8080","SLIMM_TOKEN":"a","SLIMM_BOT_TOKEN":"a"},
+        "env":{"SLIMM_API_URL":"http://server:8080","SLIMM_TOKEN":"a","SLIMM_BOT_TOKEN":"a","SLIMM_API_KEY":"a"},
         "limits":{"cpus":0.25},"egress":[{"host":"api.example.com","port":443}]}"#;
     let request: policy::CreateRequest = policy::parse_body(body).unwrap();
     let ceilings = crate::config::Ceilings::default();

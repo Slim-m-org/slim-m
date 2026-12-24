@@ -66,3 +66,46 @@ async fn an_update_of_only_a_limit_replaces_a_container_that_stayed() {
     .await;
     assert_eq!(create["limits"]["memory_mib"], json!(96));
 }
+
+/// Ticks twice a minute apart and answers how many containers were created.
+async fn created_over_two_ticks(w: &HostWorld) -> usize {
+    let before = w.fake.calls("create").len();
+    for _ in 0..2 {
+        w.advance(60_000);
+        w.tick().await;
+    }
+    w.fake.calls("create").len() - before
+}
+
+#[tokio::test]
+async fn what_a_later_supervisor_adds_to_a_definition_replaces_nothing() {
+    let w = host_world("slimm-hostrun-replace-unknown", true, true).await;
+    w.running().await;
+    w.fake.with(|f| {
+        f.redefine = Some(|definition| {
+            definition["a_later_default"] = json!(true);
+            definition["limits"]["a_later_limit"] = json!(5);
+            definition["env"]["A_LATER_VALUE"] = json!("x");
+        });
+    });
+
+    assert_eq!(created_over_two_ticks(&w).await, 0);
+}
+
+#[tokio::test]
+async fn a_container_that_differs_as_soon_as_it_is_made_waits_before_the_next() {
+    let w = host_world("slimm-hostrun-replace-wait", true, true).await;
+    w.running().await;
+    w.fake
+        .with(|f| f.redefine = Some(|definition| definition["egress"] = json!([])));
+    let before = w.fake.calls("create").len();
+
+    w.tick().await;
+    assert_eq!(w.fake.calls("create").len(), before + 1);
+    w.tick().await;
+    assert_eq!(w.fake.calls("create").len(), before + 1, "it waits");
+    assert!(w.status().await["last_error"].is_string());
+    w.advance(1_100);
+    w.tick().await;
+    assert_eq!(w.fake.calls("create").len(), before + 2);
+}
