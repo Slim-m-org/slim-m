@@ -42,7 +42,11 @@ class DmCallActivityController extends StateNotifier<Map<String, bool>> {
   DmCallActivityController(this._ref) : super(const {}) {
     _sub = _ref.read(liveEventsProvider).listen((event) {
       if (event case api.VoiceActivityChanged(channelId: final id)) {
-        if (_tracked.contains(id)) _enqueue(id);
+        if (_tracked.contains(id)) {
+          _enqueue(id);
+        } else {
+          unawaited(_trackIfDm(id));
+        }
       }
     });
   }
@@ -64,6 +68,25 @@ class DmCallActivityController extends StateNotifier<Map<String, bool>> {
 
   /// Bumped by [clear], so a lookup from before it never lands after it.
   int _epoch = 0;
+
+  /// A call starting in a conversation whose row was never built.
+  Future<void> _trackIfDm(String channelId) async {
+    final epoch = _epoch;
+    try {
+      final store = await _ref.read(storeProvider.future);
+      final row = await store.channelRow(channelId);
+      if (mounted && epoch == _epoch && row?.kind == 'dm') {
+        ensureTracked(channelId);
+      }
+    } catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.voice,
+        'Could not tell whether a call started in a direct message',
+        error,
+        stack,
+      );
+    }
+  }
 
   /// Learns [channelId]'s current call state if not already known or
   /// already queued. Safe to call from every row's build: idempotent past

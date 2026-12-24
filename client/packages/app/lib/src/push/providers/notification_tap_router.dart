@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../../features/accounts/providers/account_host.dart';
@@ -41,7 +42,15 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 /// the call - mic state and all - for someone who only meant to read.
 String? channelRouteForTap(String? channelId) {
   if (channelId == null || channelId.isEmpty) return null;
+  if (channelId == allMessagesTarget) return Routes.directMessages;
   return Routes.channel(channelId, openChat: true);
+}
+
+/// All messages goes over the current screen, so its back returns there.
+void _show(GoRouter router, String route) {
+  if (route != Routes.directMessages) return router.go(route);
+  final shown = router.routerDelegate.currentConfiguration.uri.path;
+  if (shown != route) unawaited(router.push(route));
 }
 
 /// Opens [channelId] on the account it belongs to, switching to it first.
@@ -65,7 +74,7 @@ Future<void> openChannelOnOwner(
   if (target != host.active && account != null) {
     await host.switchTo(account.origin);
   }
-  target.container.read(routerProvider).go(route);
+  _show(target.container.read(routerProvider), route);
 }
 
 Future<AccountRuntime?> _ownerOf(AccountHost host, String channelId) async {
@@ -110,7 +119,7 @@ final notificationTapRouterProvider = Provider<void>((ref) {
     if (route == null) return;
     final host = ref.read(accountHostProvider);
     if (host == null) {
-      ref.read(routerProvider).go(route);
+      _show(ref.read(routerProvider), route);
       return;
     }
     unawaited(openChannelOnOwner(host, channelId!, origin: origin));

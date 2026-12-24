@@ -374,13 +374,15 @@ class LocalNotifications {
   /// Shows [text] on [channel], replacing whatever this app last showed under
   /// the same id, so a burst reads as its latest line. [id] defaults to the
   /// channel's own; a message preview passes one per conversation. [title]
-  /// defaults to the app's name.
+  /// defaults to the app's name. [quiet] updates one already posted without
+  /// popping or sounding again.
   Future<void> show(
     String text, {
     required LocalAlertChannel channel,
     String? title,
     String? payload,
     int? id,
+    bool quiet = false,
   }) async {
     if (kIsWeb) {
       return _showInBrowser(
@@ -395,7 +397,7 @@ class LocalNotifications {
     if (_isLinux || _isWindows) {
       final shownId = id ?? channel.notificationId;
       final repeat = !_postedOnDesktop.add(shownId);
-      if (_isLinux && repeat) await _closeBeforeRepost(shownId);
+      if (_isLinux && repeat && !quiet) await _closeBeforeRepost(shownId);
     }
     await _plugin.show(
       id ?? channel.notificationId,
@@ -407,9 +409,11 @@ class LocalNotifications {
           channel.name,
           importance: Importance.high,
           priority: Priority.high,
+          onlyAlertOnce: quiet,
         ),
         // Linux takes no channel; a repeated id is closed and reposted so it pops again and still leaves one banner per id.
         linux: LinuxNotificationDetails(
+          suppressSound: quiet,
           urgency: channel.critical
               ? LinuxNotificationUrgency.critical
               : LinuxNotificationUrgency.normal,
@@ -424,6 +428,7 @@ class LocalNotifications {
         windows: WindowsNotificationDetails(
           scenario:
               channel.critical ? WindowsNotificationScenario.urgent : null,
+          audio: quiet ? WindowsNotificationAudio.silent() : null,
         ),
       ),
       payload: payload,

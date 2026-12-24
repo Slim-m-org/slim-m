@@ -42,6 +42,7 @@ class _FakeNotifications implements LocalNotifications {
     String? title,
     String? payload,
     int? id,
+    bool quiet = false,
   }) async {
     shown.add(channel);
     titles.add(title);

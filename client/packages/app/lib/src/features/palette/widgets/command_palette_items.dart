@@ -406,6 +406,12 @@ List<PaletteResultItem> buildActionItems(
         onSelect: (context, ref) async => context.push(Routes.spaceSettings),
       ),
     PaletteResultItem(
+      label: 'All messages',
+      kind: PaletteKind.action,
+      leading: AppIcons.chat,
+      onSelect: (context, ref) async => context.push(Routes.directMessages),
+    ),
+    PaletteResultItem(
       label: 'New group message',
       kind: PaletteKind.action,
       leading: AppIcons.members,

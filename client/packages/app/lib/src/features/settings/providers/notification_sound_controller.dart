@@ -41,6 +41,7 @@ import '../../../audio/sound_output_router.dart';
 import '../../voice/providers/dm_call_ring_controller.dart';
 import '../../../providers/live_events.dart';
 import '../../messages/providers/message_alert_policy.dart';
+import '../../messages/providers/new_conversation_bundler.dart';
 import 'notification_sound_rules.dart';
 import 'notification_sound_settings.dart';
 import 'ui_sound_settings.dart';
@@ -150,6 +151,13 @@ class NotificationSoundController {
   Future<void> _onMessageCreated(api.Message message) async {
     final alert = await _ref.read(messageAlertPolicyProvider).evaluate(message);
     if (alert == null) return;
+    if (alert.isDm) {
+      final shared = await _ref
+          .read(newConversationBundlerProvider)
+          .alertFor(message);
+      // A wave of new people sounds once for all past the first few.
+      if (shared is NoAlert || (shared is SharedAlert && !shared.opens)) return;
+    }
     if (_isInView(message.channelId) && !alert.mentionsSelf && _uiSounds) {
       await _player.play(NotificationSound.messageReceivedInView);
       return;
