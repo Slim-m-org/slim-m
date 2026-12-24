@@ -67,12 +67,11 @@ abstract final class AppRadii {
   static const double full = 999;
 }
 
-/// The width below which one pane fits at a time and a finger, not a pointer,
-/// is the likely input.
+/// The width below which one pane fits at a time.
 ///
-/// Named here rather than in the app because `AppTouchTargets` falls back to
-/// it; the app's `LayoutClass.compact` reads this same value, so the layout
-/// and the hit targets cannot drift apart.
+/// Named here rather than in the app because the design system's own sheets
+/// and menus branch on it; the app's `LayoutClass.compact` reads this value.
+/// Density does not follow it: see `AppPointerInput`.
 const double kCompactWidth = 600;
 
 /// The window height below which vertical chrome has to give way to content,

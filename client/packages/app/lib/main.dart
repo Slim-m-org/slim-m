@@ -4,8 +4,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show TokenPair;
 import 'package:slimm_design_system/design_system.dart';
@@ -15,8 +15,8 @@ import 'package:slimm_rtc/rtc.dart'
 
 export 'src/desktop/startup_state.dart';
 
+import 'src/app_chrome.dart';
 import 'src/features/composer/widgets/picker_temp_files.dart';
-import 'src/api_failure.dart' show loadFailureRetries;
 import 'src/default_server.dart';
 import 'src/audio/sound_backend_warmup.dart';
 import 'src/features/settings/providers/resolved_theme.dart';
@@ -25,8 +25,6 @@ import 'src/features/settings/providers/theme_store.dart';
 import 'src/deep_links.dart';
 import 'src/features/share/providers/share_intake.dart';
 import 'src/features/accounts/providers/account_host_factory.dart';
-import 'src/features/accounts/widgets/account_call_pill.dart';
-import 'src/features/composer/widgets/upload_activity_pill.dart';
 import 'src/features/accounts/widgets/account_root.dart';
 import 'src/features/accounts/providers/account_providers.dart';
 import 'src/features/accounts/providers/account_restore.dart';
@@ -37,14 +35,10 @@ import 'src/providers/web_session.dart';
 import 'src/providers/active_account_mount.dart';
 import 'src/providers/app_badge_sync.dart';
 import 'src/providers/notification_read_sync.dart';
-import 'src/widgets/enter_activates_buttons.dart';
-import 'src/widgets/hidden_window_rest.dart';
-import 'src/widgets/system_bars.dart';
 import 'src/desktop/self_update/self_update_controller.dart';
 import 'src/desktop/startup_updates.dart';
 import 'src/providers/app_lock_controller.dart';
 import 'src/desktop/close_behavior.dart';
-import 'src/desktop/desktop_chrome.dart';
 import 'src/desktop/desktop_quit_shortcut.dart';
 import 'src/desktop/desktop_window_shell.dart';
 import 'src/desktop/graphics_adapters.dart';
@@ -58,10 +52,8 @@ import 'src/desktop/startup_state.dart';
 import 'src/diagnostics/debug_log.dart';
 import 'src/diagnostics/voice_harness.dart';
 import 'src/features/settings/providers/autostart_setting.dart';
-import 'src/features/settings/providers/display_density.dart';
 import 'src/features/settings/providers/display_preferences.dart';
 import 'src/push/providers/notification_tap_router.dart';
-import 'src/providers/phone_landscape.dart';
 import 'src/providers/providers.dart';
 import 'src/providers/sync_controller.dart'
     show hasFailedSinceLiveProvider, initialSyncCompleteProvider;
@@ -71,22 +63,9 @@ import 'src/providers/startup_restores.dart';
 import 'src/routing/router.dart';
 import 'src/web_update/web_page.dart'
     show reloadOnAddress, reloadPage, rewriteAddress;
-import 'src/web_update/web_update_pill.dart';
-import 'src/widgets/app_lock_gate.dart';
-import 'src/widgets/ui_scale_frame.dart';
-import 'src/features/auth/widgets/client_too_old_gate.dart';
-import 'src/features/auth/widgets/server_identity_change_gate.dart';
-import 'src/features/voice/providers/voice_settings_controller.dart';
-import 'src/features/voice/widgets/call_audio_prompt.dart';
-import 'src/features/voice/widgets/spoken_confirm_prompt.dart';
 import 'src/features/voice/widgets/second_clock.dart';
-import 'src/features/voice/widgets/incoming_call_back_guard.dart';
-import 'src/features/voice/widgets/incoming_call_overlay.dart';
-import 'src/features/voice/widgets/picture_in_picture_gate.dart';
-import 'src/features/voice/widgets/popout_host.dart';
-import 'src/features/members/widgets/moderation_error_host.dart';
-import 'src/features/modules/widgets/game_window_layer.dart';
-import 'src/widgets/toast_overlay.dart';
+
+export 'src/app_chrome.dart' show appChromeBuilder;
 
 /// Entry point.
 ///
@@ -157,7 +136,12 @@ Future<void> main([List<String> args = const []]) async {
     ),
   );
 
-  runApp(AccountRoot(host: host, app: const SlimMApp()));
+  runApp(
+    AppPointerInput(
+      initial: AppPointerInput.initialFor(defaultTargetPlatform),
+      child: AccountRoot(host: host, app: const SlimMApp()),
+    ),
+  );
   final harnessTarget = kVoiceHarness ? harnessChannel(args) : null;
   if (harnessTarget != null) {
     unawaited(
@@ -457,104 +441,3 @@ class _SlimMAppState extends ConsumerState<SlimMApp> {
     );
   }
 }
-
-/// The one wrapper every top-level `MaterialApp` in this app must apply.
-///
-/// Pulled out of [SlimMApp.build] so the UI snapshot test harness can import
-/// and reuse this exact function rather than rebuilding its own copy: a copy
-/// is what previously let the harness render every desktop settings and
-/// admin screen at touch density, silently, because it had drifted from what
-/// this file actually wraps the router in.
-///
-/// This is also where [MotionPreferenceController]'s choice reaches
-/// [AppMotion.isReduced]: a [Consumer] wrapping the whole routed tree in a
-/// [MediaQuery] carrying [overrideMotion]'s answer, rather than a change to
-/// [AppMotion] itself, which stays a pure read of whatever `MediaQuery` it is
-/// given - the same choke point every animated widget already asks.
-///
-/// [DesktopChrome] is the outermost layer: the frameless title bar and the
-/// first-run tray notice, both no-ops unless [DesktopWindowShell.active] -
-/// never true in a plain `flutter test` run, which is what keeps this from
-/// changing the tree shape of every other test in this package.
-Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
-  builder: (context, ref, _) {
-    final densityWrapped = ListTileTheme.merge(
-      dense: !AppTouchTargets.of(context),
-      child: child ?? const SizedBox.shrink(),
-    );
-    final motionChoice = ref.watch(motionPreferenceControllerProvider);
-    final lockedPhone = ref.watch(portraitLockedPhoneProvider);
-    final scale = uiScaleFactor(ref.watch(uiScaleControllerProvider));
-    final mirrored = MirrorSelfViewScope(
-      mirror: ref.watch(
-        voiceSettingsControllerProvider.select((s) => s.mirrorSelfView),
-      ),
-      child: PopOutHost(
-        child: HiddenWindowRest(
-          child: DesktopChrome(
-            child: MediaQuery(
-              data: scaleMediaQuery(
-                keepPortraitShell(
-                  overrideMotion(MediaQuery.of(context), motionChoice),
-                  lockedPhone: lockedPhone,
-                ),
-                scale,
-              ),
-              // Above the routed tree, its dialogs, toasts and the call overlay: a locked screen covers all of them and takes them out of focus and semantics.
-              child: UiScaleFrame(
-                scale: scale,
-                child: AppLockGate(
-                  child: IncomingCallBackGuard(
-                    child: Stack(
-                      children: [
-                        // Outside everything routed: a client the server refuses has nothing useful behind this. Fail-open.
-                        ThemeBackdrop(
-                          child: ModerationErrorHost(
-                            child: ClientTooOldGate(
-                              child: ServerIdentityChangeGate(
-                                child: PictureInPictureGate(
-                                  child: densityWrapped,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        // Hidden while the OS floats the call's video: nothing here can be tapped away there.
-                        const Positioned.fill(
-                          child: HiddenInPictureInPicture(
-                            child: Stack(
-                              children: [
-                                // Above the router, so a running game outlives its route.
-                                Positioned.fill(child: GameWindowLayer()),
-                                Positioned.fill(child: ToastOverlay()),
-                                Positioned.fill(child: WebUpdatePill()),
-                                Positioned.fill(child: AccountCallPill()),
-                                Positioned.fill(child: UploadActivityPill()),
-                                Positioned.fill(child: IncomingCallOverlay()),
-                                Positioned.fill(child: CallAudioPrompt()),
-                                Positioned.fill(child: SpokenConfirmPrompt()),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: systemBarsFor(Theme.of(context).brightness),
-      child: EnterActivatesButtons(
-        child: AppLoadRetryPolicy(
-          retries: loadFailureRetries,
-          child: OnScreenKeyboardWatch(child: mirrored),
-        ),
-      ),
-    );
-  },
-);

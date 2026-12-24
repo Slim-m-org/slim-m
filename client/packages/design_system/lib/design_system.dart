@@ -28,6 +28,7 @@ export 'src/fade_switcher_layout.dart';
 export 'src/high_contrast.dart';
 export 'src/mention_colours.dart';
 export 'src/on_screen_keyboard.dart';
+export 'src/pointer_input.dart';
 export 'src/row_hover.dart';
 export 'src/theme_backdrop.dart';
 export 'src/stable_index.dart';
