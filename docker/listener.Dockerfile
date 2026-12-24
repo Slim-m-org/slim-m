@@ -52,6 +52,9 @@ RUN ldconfig
 COPY --from=builder /build/target/release/slimm-listener /usr/local/bin/slimm-listener
 COPY docker/listener-entrypoint.sh /usr/local/bin/listener-entrypoint
 # Pinned to a commit of the model repository, so a moved tag cannot change what is fetched.
+# Without the fixed threshold glibc keeps what Parakeet's model frees: 740 MB stay behind instead of 76.
+ENV MALLOC_MMAP_THRESHOLD_=262144 \
+    MALLOC_TRIM_THRESHOLD_=262144
 ENV LISTENER_ENGINE=auto \
     PARAKEET_MODEL=/models/parakeet-unified-en-0.6b \
     PARAKEET_MODEL_URL=https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7 \
