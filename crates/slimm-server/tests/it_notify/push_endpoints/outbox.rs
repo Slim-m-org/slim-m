@@ -150,6 +150,23 @@ impl World {
             .collect()
     }
 
+    /// Every device asks for the words themselves.
+    pub(super) async fn wants_text(&self) {
+        for wants_text in ["users", "devices"] {
+            let sql = format!("UPDATE {wants_text} SET push_include_content = 1");
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+    }
+
+    /// What Bob's phone reads in a push.
+    pub(super) fn opened(&self, pushed: &Value) -> Value {
+        let sealed = BASE64.decode(pushed["payload"].as_str().unwrap()).unwrap();
+        serde_json::from_slice(&self.bobs_key.unseal(&sealed).unwrap()).unwrap()
+    }
+
     pub(super) async fn sql(&self, sql: &'static str) {
         sqlx::query(sql).execute(&self.pool).await.unwrap();
     }
@@ -255,23 +272,14 @@ async fn only_the_device_the_relay_did_not_take_is_tried_again() {
 #[tokio::test]
 async fn it_says_what_the_message_says_by_then() {
     let world = world().await;
-    for wants_text in ["users", "devices"] {
-        let sql = format!("UPDATE {wants_text} SET push_include_content = 1");
-        sqlx::query(sqlx::AssertSqlSafe(sql))
-            .execute(&world.pool)
-            .await
-            .unwrap();
-    }
+    world.wants_text().await;
     let id = world.left("Secret", Wake::by(world.alice.1)).await;
     let edited = world.store().edit_message(id, "Tea?", world.alice.1);
     edited.await.unwrap();
     world.wake_up().await;
     world.settles().await;
     let pushed = world.relay.all_messages().remove(0);
-    let sealed = BASE64.decode(pushed["payload"].as_str().unwrap()).unwrap();
-    let plain = world.bobs_key.unseal(&sealed).unwrap();
-    let plain: Value = serde_json::from_slice(&plain).unwrap();
-    assert_eq!(plain["body"], "Tea?");
+    assert_eq!(world.opened(&pushed)["body"], "Tea?");
 }
 
 #[tokio::test]

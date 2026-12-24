@@ -46,6 +46,7 @@ mod attention;
 mod call_end;
 mod call_ring;
 mod channel_label;
+mod compose;
 mod debounce;
 mod deliver;
 mod dispatch;
@@ -57,6 +58,7 @@ mod read_clear;
 // pub(crate): crate::mentions reuses resolved_mentions directly rather than reimplementing it.
 pub(crate) mod recipients;
 mod relay;
+mod resend;
 mod sealing;
 mod security;
 mod send_id;
@@ -402,6 +404,7 @@ impl PushSender {
 /// form the relay can read: a preview only ever exists inside the sealed box,
 /// which is why this is a per-device choice at all rather than a deployment
 /// one. See [`envelope`]'s module docs.
+#[derive(Clone)]
 pub struct SentMessage {
     pub channel_id: ChannelId,
     pub author_id: UserId,

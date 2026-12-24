@@ -2,6 +2,8 @@
 //! Messages whose push the relay has not answered yet. The row is written with the message, so a
 //! server that is killed in between still finds it; see [`crate::push`].
 
+use std::collections::HashSet;
+
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
@@ -216,6 +218,13 @@ impl Store {
             },
             only: read(row.waiting, DeviceId),
         })))
+    }
+
+    /// Who `@here` means in a message whose push is under way, when it said so as it was written.
+    pub async fn here_of_push(&self, id: MessageId) -> anyhow::Result<Option<HashSet<UserId>>> {
+        let here = sqlx::query_scalar("SELECT here FROM push_outbox WHERE message_id = ?");
+        let here: Option<Option<Vec<u8>>> = here.bind(id).fetch_optional(&self.pool).await?;
+        Ok(read(here.flatten(), UserId).map(|here| here.into_iter().collect()))
     }
 
     /// Nothing is left to do for these.

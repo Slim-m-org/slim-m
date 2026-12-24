@@ -17,8 +17,8 @@ use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
 use super::debounce::{Asking, Covering, Debounce, Opened, Trigger};
 use super::outbox::Outcome;
 use super::read_clear::ReadClearGate;
-use super::recipients::{MentionReach, message_audience};
-use super::{Enabled, SentMessage, dispatch, envelope};
+use super::resend::{self, Resend};
+use super::{Enabled, SentMessage, compose};
 
 /// How long a device's `foreground` report counts as still current, the same
 /// window a websocket viewing report gets. Past this
@@ -121,63 +121,29 @@ async fn deliver_inner(
     (sent, again): (SentMessage, Again),
     skips: &mut SkipSummary,
 ) -> Outcome {
-    let SentMessage {
-        channel_id,
-        author_id,
-        message_id,
-        seq,
-        content,
-        presence,
-        reply_ping,
-        mass_authority,
-        mention_only,
-    } = sent;
-    let (mut recipients, mut mentioned) = match message_audience(
-        &store,
-        channel_id,
-        author_id,
-        &content,
-        &presence,
-        MentionReach {
-            reply_ping,
-            mass_authority,
-            only: mention_only,
-            here: again.here,
-        },
-    )
-    .await
-    {
+    let (channel_id, message_id) = (sent.channel_id, sent.message_id);
+    let (recipients, mentioned) = match compose::audience(&store, &sent, again.here.clone()).await {
         Ok(audience) => audience,
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to resolve recipients");
             return Outcome::NOT_TRIED;
         }
     };
-    match store.repost_author(message_id).await {
-        Ok(Some(reposted)) => match store.blockers_of(reposted).await {
-            Ok(blockers) => {
-                recipients.retain(|user_id| !blockers.contains(user_id));
-                mentioned.retain(|user_id| !blockers.contains(user_id));
-            }
-            Err(err) => {
-                tracing::warn!(error = %err, %channel_id, "push: failed to read blocks");
-                return Outcome::NOT_TRIED;
-            }
-        },
-        Ok(None) => {}
+    let narrowed = match narrow_with_reasons(
+        &store,
+        channel_id,
+        sent.seq,
+        &sent.presence.viewing(),
+        recipients,
+    )
+    .await
+    {
+        Ok(narrowed) => narrowed,
         Err(err) => {
-            tracing::warn!(error = %err, %channel_id, "push: failed to read repost author");
+            tracing::warn!(error = %err, %channel_id, "push: failed to read attention state");
             return Outcome::NOT_TRIED;
         }
-    }
-    let narrowed =
-        match narrow_with_reasons(&store, channel_id, seq, &presence.viewing(), recipients).await {
-            Ok(narrowed) => narrowed,
-            Err(err) => {
-                tracing::warn!(error = %err, %channel_id, "push: failed to read attention state");
-                return Outcome::NOT_TRIED;
-            }
-        };
+    };
     for (user_id, reasons) in &narrowed.skipped {
         skips.note(*user_id, reasons);
         log_skip_detail(channel_id, *user_id, reasons);
@@ -201,7 +167,7 @@ async fn deliver_inner(
     }
 
     let now = now_ms();
-    let (foreground, targets): (Vec<_>, Vec<_>) = targets
+    let (foreground, mut targets): (Vec<_>, Vec<_>) = targets
         .into_iter()
         .partition(|target| is_foreground_and_recent(target, now));
     let still_targeted: HashSet<UserId> = targets.iter().map(|t| t.user_id).collect();
@@ -230,10 +196,7 @@ async fn deliver_inner(
             Trigger::Covered(by) => covered.push((user_id, device_id, by)),
         }
     }
-    let targets: Vec<_> = targets
-        .into_iter()
-        .filter(|target| opened.contains_key(&target.device_id))
-        .collect();
+    targets.retain(|target| opened.contains_key(&target.device_id));
     let fired: HashSet<UserId> = targets.iter().map(|t| t.user_id).collect();
     let covered_people: HashSet<UserId> = covered.iter().map(|(user_id, ..)| *user_id).collect();
     for &user_id in covered_people.difference(&fired) {
@@ -243,28 +206,7 @@ async fn deliver_inner(
         return Outcome::of(left_by_others(message_id, covered).await, true);
     }
 
-    let targets = hide_blocked_forward(&store, message_id, &content, targets).await;
-
-    // Only when a device actually asked, so nobody opting in costs nothing.
-    let preview = if targets.iter().any(|target| target.include_content) {
-        let text =
-            super::preview_text::preview_with_names(&store, message_id, author_id, &content).await;
-        message_preview(&store, channel_id, author_id, &text).await
-    } else {
-        None
-    };
-
-    // Read fresh here, not reused from the `now` above: sealing is what this timestamp defends.
-    let sent_at = now_ms();
-    let mut messages = envelope::seal_for_message(
-        channel_id,
-        message_id,
-        seq,
-        sent_at,
-        preview.as_ref(),
-        &targets,
-        &mentioned,
-    );
+    let messages = compose::sealed(&store, &sent, &mut targets, &mentioned).await;
 
     let mut release = |device_id: DeviceId| {
         if let Some(window) = opened.remove(&device_id) {
@@ -281,18 +223,19 @@ async fn deliver_inner(
     if messages.is_empty() {
         return Outcome::of(left_by_others(message_id, covered).await, true);
     }
-    match store.push_send_id_key().await {
-        Ok(key) => super::send_id::name_all(&key, message_id, &mut messages),
-        Err(err) => tracing::warn!(error = %err, "push: sending without ids"),
-    }
 
     for user_id in messages.iter().map(|m| m.user_id).collect::<HashSet<_>>() {
         read_clear.notified(user_id, channel_id);
     }
 
     // Only a Delivered device counts as a wake; see this function's doc.
-    let sent = dispatch::send_and_prune(&enabled, &store, &messages, "message").await;
-    // A resent push can land after a read push went out; re-arm so the next read takes it down.
+    let resend = Resend {
+        store: &store,
+        sent: &sent,
+        here: again.here,
+    };
+    let sent = resend::send(&enabled, messages, &resend).await;
+    // It can land after a read push went out; re-arm so the next read takes it down.
     for &user_id in &sent.delivered {
         read_clear.notified(user_id, channel_id);
     }
@@ -324,92 +267,6 @@ async fn left_by_others(
         }
     }
     left
-}
-
-/// A note-less forward previews the original's words, so anyone who blocked its author gets the
-/// content-free envelope instead; a failed lookup withholds the words from everybody.
-async fn hide_blocked_forward(
-    store: &Store,
-    message_id: MessageId,
-    content: &str,
-    mut targets: Vec<crate::store::PushTarget>,
-) -> Vec<crate::store::PushTarget> {
-    if !content.trim().is_empty() || !targets.iter().any(|t| t.include_content) {
-        return targets;
-    }
-    let origin = match store.forwards_for_messages(&[message_id]).await {
-        Ok(found) => found
-            .into_iter()
-            .next()
-            .and_then(|(_, f)| f.origin.author_id),
-        Err(err) => {
-            tracing::warn!(error = %err, "push: failed to read a forward's origin");
-            targets.iter_mut().for_each(|t| t.include_content = false);
-            return targets;
-        }
-    };
-    let Some(origin) = origin else {
-        return targets;
-    };
-    match store.blockers_of(origin).await {
-        Ok(blockers) => {
-            for target in targets.iter_mut().filter(|t| blockers.contains(&t.user_id)) {
-                target.include_content = false;
-            }
-        }
-        Err(err) => {
-            tracing::warn!(error = %err, "push: failed to read blocks for a forward");
-            targets.iter_mut().for_each(|t| t.include_content = false);
-        }
-    }
-    targets
-}
-
-/// The sender and channel names a content-carrying envelope needs, resolved
-/// once for the whole batch.
-///
-/// One preview serves every recipient because none of it is per-viewer:
-/// blocking is already settled further up ([`super::message_recipients`] drops a
-/// blocked author's recipients outright rather than filtering their
-/// notification afterwards), and a display name and channel name are the same
-/// for everybody who can see the message at all.
-///
-/// `None` on any failure, and on an author or channel that no longer resolves:
-/// the envelope simply goes out content-free, which is exactly what every
-/// device got before this existed. A preview is a nicety, and it must never be
-/// the reason somebody is not woken at all.
-async fn message_preview(
-    store: &Store,
-    channel_id: ChannelId,
-    author_id: UserId,
-    content: &str,
-) -> Option<envelope::MessagePreview> {
-    let author = match store.user_profile(author_id).await {
-        Ok(Some(author)) => author,
-        Ok(None) => return None,
-        Err(err) => {
-            tracing::warn!(error = %err, "push: failed to resolve the author for a preview");
-            return None;
-        }
-    };
-    // A DM's channel row carries an empty name by design; a thread is labelled by its parent.
-    let channel_name = match super::channel_label::resolve(store, channel_id).await {
-        Ok(label) => label.unwrap_or_default(),
-        Err(err) => {
-            tracing::warn!(error = %err, "push: failed to resolve the channel for a preview");
-            return None;
-        }
-    };
-    let nickname = store
-        .nicknames_for(&[author_id])
-        .await
-        .ok()
-        .and_then(|mut found| found.remove(&author_id));
-    Some(envelope::MessagePreview::new(
-        nickname.as_deref().unwrap_or(&author.display_name),
-        &channel_name,
-        content,
-    ))
 }
 
 /// True if a device's most recent lifecycle report says foreground and that

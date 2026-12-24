@@ -99,7 +99,7 @@ pub(super) struct Sent {
 }
 
 impl Sent {
-    fn and(&mut self, other: Self) {
+    pub(super) fn and(&mut self, other: Self) {
         self.delivered.extend(other.delivered);
         self.reached.extend(other.reached);
         self.waiting.extend(other.waiting);
@@ -152,7 +152,7 @@ pub(super) async fn send_and_prune(
 }
 
 /// How many times a message the relay could not take is sent again.
-const MAX_RESENDS: usize = 2;
+pub(super) const MAX_RESENDS: usize = 2;
 
 /// The wait before the first resend; it doubles for the next one.
 const RESEND_BACKOFF: Duration = Duration::from_millis(250);
@@ -163,7 +163,7 @@ const MAX_RESEND_WAIT: Duration = Duration::from_secs(5);
 /// A ring is worthless once it has stopped ringing, so resends of one stop after this long.
 const RING_RESEND_BUDGET: Duration = Duration::from_secs(10);
 
-fn resend_wait(attempt: usize, retry_after: Option<Duration>) -> Duration {
+pub(super) fn resend_wait(attempt: usize, retry_after: Option<Duration>) -> Duration {
     let backoff = RESEND_BACKOFF * 2u32.pow(attempt as u32);
     retry_after
         .unwrap_or_default()
@@ -177,13 +177,13 @@ fn is_ring(message: &SealedMessage) -> bool {
 
 /// What one request round learned.
 #[derive(Default)]
-struct Round<'a> {
-    sent: Sent,
+pub(super) struct Round<'a> {
+    pub(super) sent: Sent,
     refused: Vec<&'a SealedMessage>,
-    resendable: Vec<&'a SealedMessage>,
+    pub(super) resendable: Vec<&'a SealedMessage>,
     /// Timed out, and of a kind that nothing sends again later.
-    last_chance: Vec<&'a SealedMessage>,
-    retry_after: Option<Duration>,
+    pub(super) last_chance: Vec<&'a SealedMessage>,
+    pub(super) retry_after: Option<Duration>,
 }
 
 impl<'a> Round<'a> {
@@ -206,7 +206,7 @@ impl<'a> Round<'a> {
 }
 
 /// One send, and the messages the relay answered `error` for. Messages the relay could not take
-/// right now are sent again a couple of times.
+/// right now are sent again a couple of times. A message's own push goes through [`super::resend`].
 async fn send_once<'a>(
     enabled: &Enabled,
     store: &Store,
@@ -230,11 +230,7 @@ async fn send_once<'a>(
         sent.and(round.sent);
         refused.extend(round.refused);
         pending = round.resendable;
-        if had_last_chance {
-            // A message whose ids could not be made has a row all the same.
-            let timed_out_again = round.last_chance.iter().map(|m| m.device_id);
-            sent.waiting.extend(timed_out_again);
-        } else if !round.last_chance.is_empty() {
+        if !had_last_chance && !round.last_chance.is_empty() {
             had_last_chance = true;
             pending.extend(round.last_chance);
         }
@@ -270,7 +266,7 @@ fn untried_first<'a>(
     untried.iter().chain(tried).copied()
 }
 
-async fn send_round<'a>(
+pub(super) async fn send_round<'a>(
     enabled: &Enabled,
     store: &Store,
     messages: &[&'a SealedMessage],

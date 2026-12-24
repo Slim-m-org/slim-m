@@ -672,6 +672,8 @@ So a server that is killed in between, or a relay that cannot be reached, delays
 
 - The row holds no text, only what the message does not say itself about whom it wakes, and after a failed try the devices still open.
   The push is made again from the message as it is then, under all rules of that later moment: read, muted, in front, edited, deleted.
+- The two quick repeats, for which the relay asks within seconds, are made again in the same way, so no repeat carries a text that was edited or deleted meanwhile.
+  Only the first send uses what its caller handed over.
 - `@here` means who was connected when it was written, which the row keeps for a message that says it.
 - Tried again after 30 seconds, 2 minutes and 5 minutes with a random part on top; no try begins later than 10 minutes after the message.
   Each try is counted before it begins, so a message that ends the server cannot do so for ever.
