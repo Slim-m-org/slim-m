@@ -128,8 +128,12 @@ class XcodebuildStepsSayWhyTheyFailedTest(unittest.TestCase):
 
 
 class NothingWaitsOnASimulatorShutdownTest(unittest.TestCase):
-    def test_no_step_shuts_a_simulator_down(self):
-        self.assertEqual(step_scripts(r"\bsimctl\s+shutdown\b"), {})
+    def test_no_step_waits_on_a_simulator_shutdown_without_a_limit(self):
+        for name, script in step_scripts(r"\bsimctl\s+shutdown\b").items():
+            for line in strip_comments(script).splitlines():
+                if re.search(r"\bsimctl\s+shutdown\b", line):
+                    with self.subTest(step=name):
+                        self.assertRegex(line, r"^\s*limited \S+ xcrun ")
 
     def test_the_device_build_runs_before_the_simulator_boots(self):
         names = list(step_scripts(r"simctl\s+bootstatus|flutter build ios --release --no-codesign"))
