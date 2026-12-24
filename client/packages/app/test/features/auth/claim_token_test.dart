@@ -26,7 +26,13 @@ const _locked =
 
 Map<String, dynamic>? _sent;
 
-Future<void> _pump(WidgetTester tester, {String? token}) async {
+Future<void> _pump(
+  WidgetTester tester, {
+  String? token,
+  Uri? server,
+  bool required = true,
+}) async {
+  final chosen = server ?? _page;
   _sent = null;
   final client = MockClient((request) async {
     if (request.url.path == '/auth/register') {
@@ -40,7 +46,7 @@ Future<void> _pump(WidgetTester tester, {String? token}) async {
           'version': '1.0.0',
           'protocol': 1,
           'claimed': false,
-          'claim_token_required': true,
+          'claim_token_required': required,
           'push_enabled': true,
           'capabilities': ['report', 'block'],
         }),
@@ -53,11 +59,11 @@ Future<void> _pump(WidgetTester tester, {String? token}) async {
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-      serverUrlProvider.overrideWith((ref) => _page),
+      serverUrlProvider.overrideWith((ref) => chosen),
       webPageProvider.overrideWithValue(_page),
       claimTokenProvider.overrideWith((ref) => token),
       probeApiProvider.overrideWithValue(api),
-      apiProvider.overrideWith((ref) => api(_page)),
+      apiProvider.overrideWith((ref) => api(chosen)),
     ],
   );
   addTearDown(container.dispose);
@@ -78,6 +84,24 @@ Future<void> _frames(WidgetTester tester) async {
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 200));
   }
+}
+
+Future<void> _createAccount(WidgetTester tester) async {
+  await tester.enterText(find.bySemanticsLabel('Username').last, 'ada');
+  await tester.enterText(
+    find.bySemanticsLabel('Password').last,
+    'correct horse battery',
+  );
+  await tester.enterText(
+    find.bySemanticsLabel('Confirm password').last,
+    'correct horse battery',
+  );
+  await tester.ensureVisible(find.text('Create account').last);
+  await tester.tap(find.text('Create account').last);
+  await _frames(tester);
+  // The first account is told it becomes the administrator.
+  await tester.tap(find.text('Continue').last);
+  await _frames(tester);
 }
 
 void main() {
@@ -106,6 +130,17 @@ void main() {
     expect(rewritten, isFalse);
   });
 
+  test('an address with an escape that is not UTF-8 still opens', () {
+    Uri? left;
+    Uri page(String query) => Uri.parse('https://chat.example/?$query');
+    expect(takeClaimToken(page('x=%FF'), (at) => left = at), isNull);
+    expect(left, isNull);
+    expect(takeClaimToken(page('x=%FF&claim=a%2Bb'), (at) => left = at), 'a+b');
+    expect(left.toString(), 'https://chat.example/?x=%FF');
+    expect(takeClaimToken(page('claim=%FF'), (at) => left = at), isNull);
+    expect(left.toString(), 'https://chat.example/');
+  });
+
   testWidgets('without the link there is no form, only why', (tester) async {
     await _pump(tester);
     expect(find.text(_locked), findsOneWidget);
@@ -118,20 +153,19 @@ void main() {
   ) async {
     await _pump(tester, token: 'abc');
     expect(find.text(_locked), findsNothing);
-    await tester.enterText(find.bySemanticsLabel('Username').last, 'ada');
-    await tester.enterText(
-      find.bySemanticsLabel('Password').last,
-      'correct horse battery',
-    );
-    await tester.enterText(
-      find.bySemanticsLabel('Confirm password').last,
-      'correct horse battery',
-    );
-    await tester.tap(find.text('Create account').last);
-    await _frames(tester);
-    // The first account is told it becomes the administrator.
-    await tester.tap(find.text('Continue').last);
-    await _frames(tester);
+    await _createAccount(tester);
     expect(_sent?['claim_token'], 'abc');
+  });
+
+  testWidgets('the token never goes to another Space', (tester) async {
+    await _pump(
+      tester,
+      token: 'abc',
+      server: Uri.parse('https://other.example/'),
+      required: false,
+    );
+    await _createAccount(tester);
+    expect(_sent, isNotNull);
+    expect(_sent, isNot(contains('claim_token')));
   });
 }
