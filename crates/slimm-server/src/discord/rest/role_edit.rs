@@ -205,7 +205,7 @@ async fn delete(caller: Caller, At((guild, role)): At<Place>) -> Answer<StatusCo
 #[derive(Deserialize)]
 struct Move {
     id: Option<Snowflake>,
-    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
+    #[serde(default, deserialize_with = "slimm_discord::loose::maybe_number")]
     position: Option<i64>,
 }
 
