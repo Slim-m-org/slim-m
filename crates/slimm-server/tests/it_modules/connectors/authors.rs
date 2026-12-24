@@ -121,6 +121,8 @@ async fn what_a_connector_made_before_the_host_ran_it_goes_with_the_member_who_h
     }
     let hosts = w.store.reissue_connector_token(ID, principal).await;
     let (hosts, _) = hosts.unwrap().unwrap();
+    // An invite of the very millisecond the token changed hands counts as the member's.
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     let since = invite().await;
 
     let removed = w.store.remove_from_space(ops.id, w.owner.id, None).await;
