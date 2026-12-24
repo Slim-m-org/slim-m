@@ -225,6 +225,18 @@ void main() {
     expect(fit.people.length - 1 + fit.peopleOverflow, 30);
   });
 
+  test('a turned phone with captions keeps the chips beside the tiles', () {
+    const box = Size(571, 61);
+    for (final people in [1, 2, 9]) {
+      final fit = _fit(box, [..._shares(1), ..._cams(2)], people);
+      _expectInside(fit, box);
+      _expectClear(fit);
+      expect(fit.items['s0']!.height, greaterThan(50));
+      final hidden = fit.peopleOverflow == 0 ? 0 : fit.peopleOverflow - 1;
+      expect(fit.people.length + hidden, people);
+    }
+  });
+
   test('with no content the people use the whole box, uncapped', () {
     final fit = _fit(_w1920, <StageItem>[], 2);
     expect(fit.shape, StageShape.peopleGrid);

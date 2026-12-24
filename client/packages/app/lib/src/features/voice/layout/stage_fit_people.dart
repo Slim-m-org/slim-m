@@ -102,7 +102,11 @@ PeoplePlan planPeople(int people, ContentFits fits, Rect box, double gap) {
   if (column != null && (best == null || column.$1 > best.$1 * 1.15)) {
     best = column;
   }
-  return best?.$2 ?? _chips(people, box, gap);
+  if (best != null) return best.$2;
+  // On a turned phone a row of chips below would take most of the height.
+  return box.height < 3 * (stageChipHeight + gap) && box.width >= 4 * _chipWidth
+      ? _sideChips(people, box, gap)
+      : _chips(people, box, gap);
 }
 
 (double, PeoplePlan)? _best(
@@ -219,6 +223,27 @@ PeoplePlan _chips(int people, Rect box, double gap) {
           stageChipHeight,
         ),
     ],
+    collapsed: true,
+    overflow: people > shown ? people - (shown - 1) : 0,
+  );
+}
+
+/// The chips in columns at the right of a short, wide [box], over at most half its width.
+PeoplePlan _sideChips(int people, Rect box, double gap) {
+  final perColumn = math.max(
+    1,
+    ((box.height + gap) / (stageChipHeight + gap)).floor(),
+  );
+  final cols = math.min(
+    (people / perColumn).ceil(),
+    (box.width / 2 / (_chipWidth + gap)).floor(),
+  );
+  final shown = math.min(people, perColumn * cols);
+  final width = cols * _chipWidth + (cols - 1) * gap;
+  final region = Rect.fromLTWH(box.right - width, box.top, width, box.height);
+  return PeoplePlan(
+    Rect.fromLTRB(box.left, box.top, region.left - gap, box.bottom),
+    _tiles(shown, cols, _chipWidth, stageChipHeight, region, gap),
     collapsed: true,
     overflow: people > shown ? people - (shown - 1) : 0,
   );
