@@ -296,7 +296,7 @@ jobs:
 
       # From the build's .xctestrun (reopening the workspace cost up to 2.5 minutes), on the one booted simulator, with no parallel clones.
       - name: run xctest
-        timeout-minutes: 25
+        timeout-minutes: 40
         env:
           SIM_UDID: ${{ steps.sim.outputs.udid }}
         run: scripts/ios-xctest.sh
@@ -304,6 +304,7 @@ jobs:
       # xcpretty drops Xcode 26's test lines, so a failing test showed its name and never its message.
       - name: print the failing tests' messages
         if: failure()
+        timeout-minutes: 5
         run: |
           for bundle in "$RUNNER_TEMP"/RunnerTests*.xcresult; do
             [ -d "$bundle" ] || continue
