@@ -32,8 +32,15 @@ const callMenuWidth = 324.0;
 String audioDeviceValue(List<AudioDevice> devices, String? selectedId) {
   final resolved = resolveAudioDevice(devices, selectedId);
   if (resolved == null) return 'System default';
-  return resolved.label.isEmpty ? 'Unnamed device' : resolved.label;
+  if (resolved.label.isEmpty) return 'Unnamed device';
+  // The row has room for a few words, and a trailing driver name repeats across virtual devices.
+  final short = _withoutDriver(resolved.label);
+  final shared = devices.where((d) => _withoutDriver(d.label) == short).length;
+  return shared > 1 ? resolved.label : short;
 }
+
+String _withoutDriver(String label) =>
+    label.replaceFirst(RegExp(r'(?<=\S)\s+\([^()]*(\([^()]*\))?[^()]*\)$'), '');
 
 /// A pick-one list of audio devices, with the system default first.
 List<ControlOption> audioDeviceOptions({
