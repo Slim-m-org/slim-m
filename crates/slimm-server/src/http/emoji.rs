@@ -37,7 +37,6 @@ use super::manager_limited::ManagerLimited;
 use super::storage_room::{Incoming, reserve_room};
 use crate::emoji::bulk::{self, BulkAddError};
 use crate::emoji::{self, AddError};
-use crate::hub::Event;
 use crate::ids::EmojiId;
 use crate::media;
 use crate::ratelimit::Class;
@@ -157,7 +156,7 @@ async fn upload(
     )
     .await
     .map_err(refusal)?;
-    state.hub.publish(Event::EmojiChanged { in_space: true });
+    state.hub.emoji_changed(true);
     let same_image_as = state
         .store
         .other_emoji_with_image(&created.sha256, &created.id)
@@ -212,7 +211,7 @@ async fn bulk_upload(
     let created = bulk::add_emoji_bulk(&state.store, &state.media, items, Some(ctx.user_id))
         .await
         .map_err(|err| bulk_refusal(err, &names))?;
-    state.hub.publish(Event::EmojiChanged { in_space: true });
+    state.hub.emoji_changed(true);
 
     Ok((
         StatusCode::CREATED,
@@ -330,7 +329,7 @@ async fn remove(
 
     let id = parse_id(&emoji_id)?;
     if let Some(in_space) = state.store.delete_custom_emoji(id).await? {
-        state.hub.publish(Event::EmojiChanged { in_space });
+        state.hub.emoji_changed(in_space);
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -345,7 +344,7 @@ async fn rename(
     let renamed = emoji::rename_emoji(&state.store, parse_id(&emoji_id)?, &req.name).await;
     let emoji = renamed.map_err(refusal)?;
     let emoji = emoji.ok_or(ApiError::NotFound("emoji not found"))?;
-    state.hub.publish(Event::EmojiChanged { in_space: true });
+    state.hub.emoji_changed(true);
     Ok(Json(emoji.into()))
 }
 

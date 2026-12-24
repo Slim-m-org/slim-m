@@ -3,6 +3,8 @@
 
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::Options;
+use slimm_server::hub::Event;
+use std::time::Duration;
 
 use super::world::{Side, about};
 
@@ -127,4 +129,22 @@ async fn the_emoji_limit_leaves_some_out_and_the_copy_goes_on() {
     let left = about(&report, "emoji_left_out");
     assert!(!left.is_empty(), "{report:?}");
     assert_eq!(side.status().await.state, "done");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_tells_everybody_of_its_emoji_once() {
+    let side = Side::new("import-emoji-told", Spec::default()).await;
+    let mut heard = side.state.hub.subscribe();
+    let (tells, mut told) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(event) = heard.recv().await {
+            if let Event::EmojiChanged { in_space } = event {
+                tells.send(in_space).ok();
+            }
+        }
+    });
+    side.copy(Options::default()).await;
+    let first = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
+    assert_eq!(first.ok().flatten(), Some(true));
+    assert!(told.try_recv().is_err());
 }

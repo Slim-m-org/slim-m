@@ -320,4 +320,51 @@ void main() {
       expect(requests, 1, reason: 'a refusal would only fail the same way');
     });
   }
+
+  test('one rate limit holds back every picture still to be fetched', () async {
+    final saved = emojiImageRetryDelay;
+    emojiImageRetryDelay = const Duration(milliseconds: 400);
+    addTearDown(() => emojiImageRetryDelay = saved);
+    final asked = <String>[];
+    final container = _container(
+      cache: _FakeCache(),
+      httpClient: MockClient((request) async {
+        asked.add(request.url.path);
+        return asked.length == 1
+            ? http.Response('{"error":"slow down"}', 429)
+            : http.Response.bytes(_png, 200);
+      }),
+    );
+    addTearDown(container.dispose);
+
+    final first = container.read(customEmojiImageProvider('e-1').future);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final second = container.read(customEmojiImageProvider('e-2').future);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(asked, hasLength(1), reason: 'the second waits with the first');
+
+    await Future.wait([first, second]);
+    expect(asked, hasLength(3));
+  });
+
+  test('a picture scrolled past at once is never asked for', () async {
+    final saved = emojiImageSettleDelay;
+    emojiImageSettleDelay = const Duration(milliseconds: 100);
+    addTearDown(() => emojiImageSettleDelay = saved);
+    var requests = 0;
+    final container = _container(
+      cache: _FakeCache(),
+      httpClient: MockClient((request) async {
+        requests++;
+        return http.Response.bytes(_png, 200);
+      }),
+    );
+    addTearDown(container.dispose);
+
+    final passed = container.listen(customEmojiImageProvider('e-1'), (_, _) {});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    passed.close();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(requests, 0);
+  });
 }

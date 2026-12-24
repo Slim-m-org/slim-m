@@ -23,6 +23,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../features/channels/providers/channel_permissions.dart';
 import '../permissions.dart';
+import 'emoji_news.dart';
 import '../role_ladder.dart';
 import '../features/settings/providers/join_gate_providers.dart';
 import 'live_events.dart';
@@ -282,11 +283,10 @@ final customEmojiProvider = FutureProvider.autoDispose<List<api.CustomEmoji>>((
 ) {
   ref.watch(syncResyncProvider);
   // Another manager or a bot can change the set at any time.
-  final changes = ref.read(liveEventsProvider).listen((event) {
-    if (event is api.EmojiChanged) ref.invalidateSelf();
-  });
-  ref.onDispose(changes.cancel);
-  return ref.watch(apiProvider).listCustomEmoji();
+  ref.watch(emojiNewsProvider);
+  final read = ref.watch(apiProvider).listCustomEmoji();
+  ref.read(emojiNewsProvider.notifier).reading(read);
+  return read;
 });
 
 /// The Space usage analytics toggle and, while it is on, its stats. Off by

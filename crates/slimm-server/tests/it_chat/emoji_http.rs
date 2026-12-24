@@ -21,6 +21,7 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use slimm_server::hub::Event;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -285,4 +286,32 @@ async fn an_emoji_past_the_storage_ceiling_is_refused() {
 
     let refused = upload(&app, &admin, "party_parrot", png()).await;
     assert_eq!(refused.status(), StatusCode::INSUFFICIENT_STORAGE);
+}
+
+/// Everybody who hears of a change loads the whole list, so a run of them is told of together.
+#[tokio::test]
+async fn a_run_of_uploads_and_deletions_is_told_of_once_at_once() {
+    let (store, _guard) = support::new_store("slimm-emoji-news").await;
+    let state = support::app::state(store.clone());
+    let app = slimm_server::http::router(state.clone());
+    let admin = register(&store, "admin").await;
+    let mut heard = state.hub.subscribe();
+
+    let mut ids = Vec::new();
+    for name in ["one_aa", "two_bb", "three_cc"] {
+        let created = upload(&app, &admin, name, png()).await;
+        ids.push(json_body(created).await["id"].as_str().unwrap().to_owned());
+    }
+    for id in ids {
+        let asked = request_plain("DELETE", &format!("/emoji/{id}"), &admin);
+        let gone = app.clone().oneshot(asked).await.unwrap();
+        assert_eq!(gone.status(), StatusCode::NO_CONTENT);
+    }
+
+    let mut told = 0;
+    let wait = std::time::Duration::from_millis(500);
+    while let Ok(Ok(event)) = tokio::time::timeout(wait, heard.recv()).await {
+        told += u32::from(matches!(event, Event::EmojiChanged { in_space: true }));
+    }
+    assert_eq!(told, 1);
 }

@@ -189,14 +189,19 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
             (picture(job, &path, MAX_IMAGE_BYTES).await, emoji)
         })
         .buffered(AT_ONCE);
+    let mut added = false;
     while let Some((fetched, emoji)) = pictures.next().await {
         let left_out = match fetched? {
             Ok(bytes) => place_emoji(job, &emoji, bytes).await?,
             Err(why) => Some(why),
         };
-        if let Some(why) = left_out {
-            job.note("emoji_left_out", &emoji.name, &why).await?;
+        match left_out {
+            Some(why) => job.note("emoji_left_out", &emoji.name, &why).await?,
+            None => added = true,
         }
+    }
+    if added {
+        job.state.hub.emoji_changed(true);
     }
     refresh_book(job).await?;
     Ok(())
