@@ -74,8 +74,10 @@ fn run_starts_every_background_task_the_crate_defines() {
     let mut run = support::function_body(&lib, "async fn serve(");
     // The jobs that rest while the Space is read only are started from their own module.
     let jobs = std::fs::read_to_string(src.join("jobs.rs")).expect("read jobs.rs");
-    let resting = support::function_body(&jobs, "fn spawn_unless_read_only(");
-    run.push_str(&support::code_only(&resting));
+    for function in ["fn spawn_promised_deletions(", "fn spawn_unless_read_only("] {
+        let started = support::function_body(&jobs, function);
+        run.push_str(&support::code_only(&started));
+    }
     let missing: Vec<String> = defined
         .iter()
         .filter(|(name, files)| calls_of(&run, name) < **files)
@@ -86,6 +88,38 @@ fn run_starts_every_background_task_the_crate_defines() {
         "`run` does not start these background tasks, so they never run:\n  {}",
         missing.join("\n  ")
     );
+}
+
+#[test]
+fn a_read_only_space_still_deletes_what_it_promised_to() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let jobs = std::fs::read_to_string(src.join("jobs.rs")).expect("read jobs.rs");
+    let body = |function| support::code_only(&support::function_body(&jobs, function));
+    let promised = body("fn spawn_promised_deletions(");
+    let resting = body("fn spawn_unless_read_only(");
+    assert!(!promised.contains("read_only"), "nothing may stop these");
+    for name in [
+        "spawn_message_retention_sweep",
+        "spawn_attachment_sweep",
+        "spawn_canvas_op_sweep",
+        "spawn_transcript_retention_sweep",
+        "spawn_retention_sweep",
+        "spawn_call_history_sweep",
+        "spawn_purge_sweep",
+    ] {
+        assert_eq!(calls_of(&promised, name), 1, "{name}");
+        assert_eq!(calls_of(&resting, name), 0, "{name}");
+    }
+    for name in [
+        "spawn_poll_end_sweep",
+        "spawn_waiting_pushes",
+        "spawn_resume",
+        "spawn_monitor",
+        "spawn_module_events",
+    ] {
+        assert_eq!(calls_of(&promised, name), 0, "{name}");
+        assert_eq!(calls_of(&resting, name), 1, "{name}");
+    }
 }
 
 #[test]

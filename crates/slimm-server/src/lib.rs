@@ -306,6 +306,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         client_downloads: http::get_app::ClientDownloads::new(),
     };
     http::module_compat::disable_incompatible(&state).await;
+    jobs::spawn_promised_deletions(&state);
     let _module_events = jobs::spawn_unless_read_only(&state, &config);
     private_files::spawn_release(state.clone());
     if let Some(runner) = state.dock.host_run() {
