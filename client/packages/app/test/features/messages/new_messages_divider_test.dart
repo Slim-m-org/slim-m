@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Where the "new messages" line and its word land, and that nothing is
-/// painted behind the word on a pane of another colour.
+/// Where the "new messages" line and its word land, how big the word is, and
+/// that nothing is painted behind it on a pane of another colour.
 library;
 
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_row_identity.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_parts.dart';
+import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import 'message_row_harness.dart';
 
 const _boundary = Key('boundary');
 
 // The docked thread pane's surface, which is not the transcript's.
 final _pane = AppTokens.dark.surfaceRaised;
 
-Future<void> _pump(WidgetTester tester, double width, double textScale) async {
+Future<void> _pump(
+  WidgetTester tester,
+  double width,
+  double textScale, {
+  Widget child = const NewMessagesDivider(),
+}) async {
   tester.view.physicalSize = Size(width, 200);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -29,10 +41,7 @@ Future<void> _pump(WidgetTester tester, double width, double textScale) async {
         key: _boundary,
         child: ColoredBox(
           color: _pane,
-          child: const Align(
-            alignment: Alignment.topCenter,
-            child: NewMessagesDivider(),
-          ),
+          child: Align(alignment: Alignment.topCenter, child: child),
         ),
       ),
     ),
@@ -63,7 +72,7 @@ void main() {
   for (final (width, gutter) in const [
     (320.0, AppSizes.paneGutterCompact),
     (514.0, AppSizes.paneGutterCompact),
-    (1920.0, AppSizes.paneGutter),
+    (768.0, AppSizes.paneGutter),
   ]) {
     for (final scale in const [1.0, 2.0]) {
       testWidgets('rule and word at ${width.toInt()}, text x$scale', (
@@ -80,6 +89,84 @@ void main() {
       });
     }
   }
+
+  for (final density in AppDensity.values) {
+    for (final width in const [1024.0, 2560.0]) {
+      testWidgets('ends with the message column at ${width.toInt()}, '
+          '${density.name}', (tester) async {
+        await _pump(
+          tester,
+          width,
+          1,
+          child: NewMessagesDivider(density: density),
+        );
+        final column =
+            AppSizes.paneGutter +
+            density.avatarSize +
+            AppSpacing.s12 +
+            kMessageColumnMax;
+        final end = math.min(column, width - AppSizes.paneGutter);
+
+        expect(tester.getRect(_rule).left, AppSizes.paneGutter);
+        expect(
+          tester.getRect(find.text('NEW')).right,
+          moreOrLessEquals(end, epsilon: 0.01),
+        );
+      });
+    }
+  }
+
+  for (final (width, style) in const [
+    (360.0, AppText.label),
+    (599.0, AppText.label),
+    (600.0, AppText.caption),
+    (2560.0, AppText.caption),
+  ]) {
+    testWidgets('the word is sized for ${width.toInt()}', (tester) async {
+      await _pump(tester, width, 1);
+
+      expect(
+        tester.widget<Text>(find.text('NEW')).style!.fontSize,
+        style.fontSize,
+      );
+    });
+  }
+
+  testWidgets('a real row ends the word at its own column', (tester) async {
+    tester.view.physicalSize = const Size(2560, 400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      harness(
+        MessageRow(
+          message: message(),
+          grouped: false,
+          showNewDivider: true,
+          knownUsernames: const {},
+          actions: noActions,
+          editing: false,
+          callbacks: MessageRowCallbacks(
+            onRetry: noop,
+            onDiscard: noop,
+            onPickReaction: (_) {},
+            onReactionTap: (_) {},
+            onVote: (_) {},
+            onSubmitEdit: (_) {},
+            onCancelEdit: noop,
+          ),
+        ),
+      ),
+    );
+    final avatar = tester.getRect(find.byKey(MessageRowLeading.leadingKey));
+
+    expect(
+      tester.getRect(find.text('NEW')).right,
+      moreOrLessEquals(
+        avatar.right + AppSpacing.s12 + kMessageColumnMax,
+        epsilon: 0.01,
+      ),
+    );
+  });
 
   testWidgets('nothing is painted behind the word', (tester) async {
     await _pump(tester, 514, 1);

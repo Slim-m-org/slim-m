@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../settings/providers/display_density.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../../../routing/breakpoints.dart';
 
@@ -320,14 +321,23 @@ class FailedRow extends StatelessWidget {
 
 /// The row that marks where a channel's unread messages begin, placed
 /// directly above the first one past the read marker.
+///
+/// It ends where the message column ends, so on a wide window the word stays
+/// by the messages rather than at the far edge of the pane.
 class NewMessagesDivider extends StatelessWidget {
-  const NewMessagesDivider({super.key});
+  const NewMessagesDivider({super.key, this.density = AppDensity.normal});
+
+  /// The row's own density, which sets how wide its avatar column is.
+  final AppDensity density;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // The rows' own gutter, or the divider sits 10dp right of them on phones.
     final gutter = paneGutterOf(context);
+    final size = LayoutClass.of(context) == LayoutClass.compact
+        ? AppText.label.fontSize!
+        : AppText.caption.fontSize!;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         gutter,
@@ -335,18 +345,33 @@ class NewMessagesDivider extends StatelessWidget {
         gutter,
         AppRhythm.headingBottom,
       ),
-      // A Row, so no painted box: a box shows as a patch on any pane that is not surfaceBase.
-      child: Row(
-        spacing: AppSpacing.s8,
-        children: [
-          Expanded(
-            child: Container(
-              height: 1,
-              color: tokens.accentFill.withValues(alpha: 0.5),
-            ),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: density.avatarSize + AppSpacing.s12 + kMessageColumnMax,
           ),
-          Text('NEW', style: AppText.label.copyWith(color: tokens.accent)),
-        ],
+          // A Row, so no painted box: a box shows as a patch on any pane that is not surfaceBase.
+          child: Row(
+            spacing: AppSpacing.s8,
+            children: [
+              Expanded(
+                child: Container(
+                  height: 1,
+                  color: tokens.accentFill.withValues(alpha: 0.5),
+                ),
+              ),
+              Text(
+                'NEW',
+                style: AppText.label.copyWith(
+                  color: tokens.accent,
+                  fontSize: size,
+                  letterSpacing: size * AppTracking.label,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
