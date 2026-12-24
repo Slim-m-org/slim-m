@@ -22,7 +22,7 @@ use super::overwrites::{
     parse_target, reach_target, refuse_ungrantable, require_member_target, require_writable_here,
 };
 use super::role_ladder::Ladder;
-use super::space_owner::turn_to_judge;
+use super::space_owner::turn_for;
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -101,7 +101,7 @@ async fn batch_set(
     Json(req): Json<BatchSetRequest>,
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     require_manage_roles(&state, ctx.user_id).await?;
-    let (state, turn) = turn_to_judge(&state).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let id = live_category(&state, &category_id).await?.id;
     let caller = manager_in(&state, ctx.user_id, id).await?;
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -195,7 +195,7 @@ async fn sync_category(
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_manage_roles(&state, ctx.user_id).await?;
-    let (state, turn) = turn_to_judge(&state).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let category = live_category(&state, &category_id).await?;
     let own_reach = manager_in(&state, ctx.user_id, category.id).await?;
     let parent_id = category.parent_id.ok_or(ApiError::Conflict(
@@ -232,7 +232,7 @@ async fn sync(
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let (state, turn) = turn_to_judge(&state).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let category = state
         .store

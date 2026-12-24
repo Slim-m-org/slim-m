@@ -20,7 +20,7 @@ use super::extract::{Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::post_commit::run_to_completion;
-use super::space_owner::turn_to_judge;
+use super::space_owner::turn_for;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -86,7 +86,7 @@ async fn start(
         invitable: req.invitable,
     };
     let in_order = state.hub.channel_news().await;
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     may_start(&judge, ctx.user_id, under).await?;
     let made = match judge.store.start_private_thread(turn, new).await {
         Ok(made) => made,

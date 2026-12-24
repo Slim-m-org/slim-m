@@ -15,12 +15,13 @@ use super::extract::{Bytes, Json, PROFILE_EDIT, UPLOAD, require_human, require_m
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::post_commit::run_to_completion;
-use super::space_owner::turn_to_judge;
+use super::space_owner::turn_for;
 use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::user_banners::{banner_was_cleared, fitted_banner};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
 use crate::ids::UserId;
+use crate::store::SessionContext;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -65,11 +66,11 @@ enum Look {
 /// the bot keeps the one from before.
 async fn set_look(
     state: &AppState,
-    caller: UserId,
+    caller: &SessionContext,
     bot_id: &str,
     (look, body): (Look, &[u8]),
 ) -> Result<Json<UserDto>, ApiError> {
-    let bot = managed_bot(state, caller, bot_id).await?;
+    let bot = managed_bot(state, caller.user_id, bot_id).await?;
     let picture = match look {
         Look::Avatar => fitted_avatar(body).await?,
         Look::Banner => fitted_banner(body).await?,
@@ -81,8 +82,8 @@ async fn set_look(
         Look::Banner => state.media.hold_user_banner(&account, picture).await,
     };
     let picture = picture.map_err(not_kept)?;
-    let (judge, mut turn) = turn_to_judge(state).await?;
-    managed_bot(&judge, caller, bot_id).await?;
+    let (judge, mut turn) = turn_for(state, caller).await?;
+    managed_bot(&judge, caller.user_id, bot_id).await?;
     let stamped = match look {
         Look::Avatar => judge.store.stamp_avatar(&mut turn, bot).await?,
         Look::Banner => judge.store.stamp_banner(&mut turn, bot).await?,
@@ -98,14 +99,14 @@ async fn set_look(
 
 async fn clear_look(
     state: &AppState,
-    caller: UserId,
+    caller: &SessionContext,
     bot_id: &str,
     look: Look,
 ) -> Result<StatusCode, ApiError> {
-    managed_bot(state, caller, bot_id).await?;
+    managed_bot(state, caller.user_id, bot_id).await?;
     let _guard = state.media.profile_guard().await;
-    let (judge, turn) = turn_to_judge(state).await?;
-    let bot = managed_bot(&judge, caller, bot_id).await?;
+    let (judge, turn) = turn_for(state, caller).await?;
+    let bot = managed_bot(&judge, caller.user_id, bot_id).await?;
     let before = judge.store.user_profile(bot).await?;
     match look {
         Look::Avatar => {
@@ -128,7 +129,7 @@ async fn upload_bot_avatar(
     Path(bot_id): Path<String>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    set_look(&state, ctx.user_id, &bot_id, (Look::Avatar, &body)).await
+    set_look(&state, &ctx, &bot_id, (Look::Avatar, &body)).await
 }
 
 async fn delete_bot_avatar(
@@ -136,7 +137,7 @@ async fn delete_bot_avatar(
     State(state): State<AppState>,
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    clear_look(&state, ctx.user_id, &bot_id, Look::Avatar).await
+    clear_look(&state, &ctx, &bot_id, Look::Avatar).await
 }
 
 async fn upload_bot_banner(
@@ -145,7 +146,7 @@ async fn upload_bot_banner(
     Path(bot_id): Path<String>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
-    set_look(&state, ctx.user_id, &bot_id, (Look::Banner, &body)).await
+    set_look(&state, &ctx, &bot_id, (Look::Banner, &body)).await
 }
 
 async fn delete_bot_banner(
@@ -153,5 +154,5 @@ async fn delete_bot_banner(
     State(state): State<AppState>,
     Path(bot_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    clear_look(&state, ctx.user_id, &bot_id, Look::Banner).await
+    clear_look(&state, &ctx, &bot_id, Look::Banner).await
 }

@@ -43,7 +43,7 @@ use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::overwrite_changes::{publish_changed, visible_before};
 use super::role_ladder::{LADDER_CODE, Ladder};
-use super::space_owner::turn_to_judge;
+use super::space_owner::turn_for;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -280,7 +280,7 @@ async fn set(
     Json(req): Json<SetOverwriteRequest>,
 ) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let (state, turn) = turn_to_judge(&state).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
 
@@ -378,7 +378,7 @@ async fn batch_set(
     Json(req): Json<BatchSetRequest>,
 ) -> Result<(Extension<PermissionChanges>, Json<OverwritesDto>), ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let (state, turn) = turn_to_judge(&state).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
 
     if req.overwrites.len() > MAX_BATCH_ENTRIES {
@@ -484,7 +484,7 @@ async fn clear(
 ) -> Result<(Extension<PermissionChanges>, StatusCode), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let (state, turn) = turn_to_judge(&state).await?;
+    let (state, turn) = turn_for(&state, &ctx).await?;
     let caller_permissions = require_writable_here(&state, ctx.user_id, channel_id).await?;
     let target = parse_target(&kind, &id)?;
 

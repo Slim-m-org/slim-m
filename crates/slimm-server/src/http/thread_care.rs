@@ -23,7 +23,7 @@ use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::post_commit::run_to_completion;
 use super::private_threads::too_many;
-use super::space_owner::turn_to_judge;
+use super::space_owner::{turn_for, turn_to_judge};
 use crate::hub::Event;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -190,7 +190,7 @@ async fn lock(
         invitable: req.invitable,
         ..ThreadPatch::default()
     };
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     may_lock(&judge, &parts, ctx.user_id, channel, &req).await?;
     let stored = judge.store.edit_thread(turn, channel, patch).await?;
     if stored.map_err(too_many)? {
@@ -247,7 +247,7 @@ async fn add(
     let channel = ChannelId(parse_uuid(&channel_id)?);
     let user = UserId(parse_uuid(&user_id)?);
     may_let_in(&state, ctx.user_id, channel, user).await?;
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     let thread = may_let_in(&judge, ctx.user_id, channel, user).await?;
     let before = judge.store.viewers_among(channel, &[user]).await?;
     match judge.store.join_thread(turn, channel, user).await? {
@@ -380,7 +380,7 @@ async fn remove(
     if may_take_out(&state, &parts, who, channel).await?.is_none() {
         return Ok(StatusCode::NO_CONTENT);
     }
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     let Some(thread) = may_take_out(&judge, &parts, who, channel).await? else {
         return Ok(StatusCode::NO_CONTENT);
     };

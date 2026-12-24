@@ -28,7 +28,7 @@ use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::post_commit::run_to_completion;
 use super::reaction_emoji::canonical;
-use super::space_owner::turn_to_judge;
+use super::space_owner::turn_for;
 use super::viewable_message::viewable_message;
 use crate::hub::{Event, MessageEvent, ReactionChange, ReactionMoved};
 use crate::ids::{MessageId, UserId};
@@ -179,7 +179,7 @@ async fn clear(
     let user_id = user_id.map(UserId);
     may_clear(&state, ctx.user_id, message_id).await?;
     let emoji = params.emoji.map(|emoji| canonical(&emoji).into_owned());
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     let message = may_clear(&judge, ctx.user_id, message_id).await?;
     let gone = judge
         .store

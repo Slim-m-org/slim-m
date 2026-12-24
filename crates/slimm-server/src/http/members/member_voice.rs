@@ -18,7 +18,7 @@ use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
 use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
-use super::super::space_owner::turn_to_judge;
+use super::super::space_owner::turn_for;
 use super::{BODY_LIMIT, authorize};
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -54,7 +54,7 @@ async fn set(
         muted: req.muted,
         deafened: req.deafened,
     };
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     may_silence(&judge, ctx.user_id, target).await?;
     let changed = judge
         .store

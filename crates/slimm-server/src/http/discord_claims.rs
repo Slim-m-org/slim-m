@@ -15,7 +15,7 @@ use super::messages::parse_uuid;
 use super::post_commit::run_to_completion;
 use super::recovery::ResetCodeIssued;
 use super::role_ladder::Ladder;
-use super::space_owner::turn_to_judge;
+use super::space_owner::turn_for;
 use crate::discord::import;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
@@ -79,7 +79,7 @@ async fn issue(
     let person = UserId(parse_uuid(&user_id)?);
     may_issue(&state, ctx.user_id, person).await?;
     super::reauth::require_admin_password(&state, ctx.user_id, &body).await?;
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     may_issue(&judge, ctx.user_id, person).await?;
     let issued = judge
         .store
@@ -165,7 +165,7 @@ async fn claim(
 ) -> Result<Json<ClaimDto>, ApiError> {
     let code = body.checked()?;
     look_up(&state, ctx.user_id, code).await?;
-    let (judge, turn) = turn_to_judge(&state).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
     look_up(&judge, ctx.user_id, code).await?;
     let done = judge.store.claim_with_code(turn, ctx.user_id, code);
     let (person, claim) = done.await?;
