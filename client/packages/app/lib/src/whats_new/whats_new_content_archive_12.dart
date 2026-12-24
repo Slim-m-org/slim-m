@@ -310,4 +310,23 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.162.0',
+    headline: 'Lots of direct messages',
+    points: [
+      WhatsNewPoint(
+        'The list of direct messages now shows your unread ones and the newest '
+        'few, so your channels stay in reach. All messages has the rest, with '
+        'search.',
+      ),
+      WhatsNewPoint(
+        'A long list of direct messages opens faster, and search finds your '
+        'conversations with people who have left.',
+      ),
+      WhatsNewPoint(
+        'When many new people message you at once, you hear about the first '
+        'few and then get one notification for the rest.',
+      ),
+    ],
+  ),
 ];

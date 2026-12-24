@@ -47,6 +47,20 @@ List<DeploymentEmoji> _catalog() => [
     ),
 ];
 
+/// Waits, in real time, until no mounted cell's picture is still loading.
+Future<void> _everyFetchAnswered(ProviderContainer container) async {
+  final watch = Stopwatch()..start();
+  bool loading(String id) =>
+      container.exists(customEmojiImageProvider(id)) &&
+      container.read(customEmojiImageProvider(id)).isLoading;
+  while ([for (var i = 0; i < _emojiCount; i++) 'e-$i'].any(loading)) {
+    if (watch.elapsed > const Duration(seconds: 30)) {
+      fail('a mounted cell never got an answer');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   testWidgets(
     'never lets more than emojiImageFetchConcurrencyCap image fetches run '
@@ -102,8 +116,8 @@ void main() {
           ),
         );
         await tester.pump();
-        // Real time for every mounted cell's fetch to clear the real MockClient delay above.
-        await Future<void>.delayed(const Duration(milliseconds: 500));
+        // A fetch still queued when the test ends throws into the next one, however slow the machine was.
+        await _everyFetchAnswered(container);
       });
       // Every fetch already cleared in real time above; this just flushes it into the tree.
       await tester.pump();

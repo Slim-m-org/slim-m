@@ -48,6 +48,9 @@ abstract final class Routes {
 
   /// Every channel with something new, read through in one place; see `UnreadsScreen`.
   static const unreads = '/unreads';
+
+  /// Every direct message, past the few the rail lists; see `AllMessagesScreen`.
+  static const directMessages = '/messages';
   static const personalSettings = '/settings';
 
   /// [personalSettings] opened on one pane; see [settingsPaneQuery].

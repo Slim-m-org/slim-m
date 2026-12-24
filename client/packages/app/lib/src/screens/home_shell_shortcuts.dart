@@ -12,6 +12,7 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../features/accounts/widgets/account_shortcuts.dart';
+import '../features/channels/providers/dm_list.dart';
 import '../features/channels/widgets/channel_grouping.dart';
 import '../features/channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../features/channels/widgets/rail_notes_button.dart';
@@ -104,12 +105,16 @@ Future<void> _cycleChannel(
   if (store == null) return;
   final container = ProviderScope.containerOf(context, listen: false);
   // A lobby opens a room of its own when visited, so cycling steps over it.
-  final ordered = orderedChannels(
-    await store.allChannels(),
-    await store.allCategories(),
-  ).where((c) => c.createsRooms != true).toList();
-  if (ordered.isEmpty || !context.mounted) return;
+  final channels = await store.allChannels();
+  final categories = await store.allCategories();
+  if (!context.mounted) return;
   final current = selectedChannelId(context);
+  final ordered = orderedChannels(
+    channels,
+    categories,
+    directMessages: railDmsNow(container, channels, openId: current),
+  ).where((c) => c.createsRooms != true).toList();
+  if (ordered.isEmpty) return;
   final index = ordered.indexWhere((c) => c.id == current);
   // From a channel the rail does not list (Notes), next starts at the top and previous at the bottom.
   final target = index == -1

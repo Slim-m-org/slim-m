@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/channels/screens/all_messages_screen.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -113,7 +114,9 @@ Future<({ProviderContainer container, SlimmDatabase db})> fixtureContainer({
 /// A thread is pushed the same way, over the parent channel, from the
 /// message context menu.
 bool isModalFixtureRoute(String location) =>
-    location.startsWith('/settings') || location.startsWith('/thread/');
+    location.startsWith('/settings') ||
+    location.startsWith('/thread/') ||
+    location == '/messages';
 
 /// The shell, on the real routes, at [location].
 ///
@@ -137,6 +140,11 @@ GoRouter fixtureRouter(String location) => GoRouter(
       builder: (context, state) => const SignInScreen(),
     ),
     GoRoute(path: '/settings', pageBuilder: personalSettingsPage),
+    GoRoute(
+      path: '/messages',
+      pageBuilder: (context, state) =>
+          modalPage(context, const AllMessagesScreen()),
+    ),
     GoRoute(path: '/settings/space', pageBuilder: spaceSettingsPage),
     GoRoute(
       path: '/settings/reports',

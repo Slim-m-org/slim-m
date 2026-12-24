@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
@@ -55,6 +56,18 @@ class ChannelDraftsController {
   final Ref _ref;
   final api.SessionStore _session;
   final Map<String, String> _drafts = {};
+
+  /// The channels holding unsent words, for the rail to keep them listed.
+  final drafted = ValueNotifier<Set<String>>(const {});
+
+  void _publishDrafted() {
+    final next = {
+      for (final entry in _drafts.entries)
+        if (entry.value.trim().isNotEmpty) entry.key,
+    };
+    if (!setEquals(next, drafted.value)) drafted.value = next;
+  }
+
   final Map<String, List<_OpenComposer>> _composers = {};
   final Map<String, ({String channelId, String text})> _held = {};
   late final StreamSubscription<api.TokenPair?> _sub;
@@ -120,6 +133,7 @@ class ChannelDraftsController {
           entry.value,
         );
       }
+      _publishDrafted();
       return true;
     } catch (error, stack) {
       api.AppLog.swallowed(
@@ -216,6 +230,7 @@ class ChannelDraftsController {
     } else {
       _drafts[channelId] = text;
     }
+    _publishDrafted();
     unawaited(_persist(channelId, text));
   }
 
@@ -224,6 +239,7 @@ class ChannelDraftsController {
   void clear(String channelId) {
     if (_account == null) return;
     _drafts.remove(channelId);
+    _publishDrafted();
     unawaited(_persist(channelId, ''));
   }
 
@@ -270,12 +286,14 @@ class ChannelDraftsController {
     _turn++;
     _restoring = null;
     _drafts.clear();
+    _publishDrafted();
     unawaited(restored);
     for (final open in [for (final list in _composers.values) ...list]) {
       open.onUserChanged?.call(typedByThem: coldStart);
     }
   }
 
+  // [drafted] stays usable: a composer saves its words while the tree is torn down.
   void dispose() => unawaited(_sub.cancel());
 }
 
@@ -286,6 +304,14 @@ final channelDraftsProvider = Provider<ChannelDraftsController>((ref) {
   final controller = ChannelDraftsController(ref);
   ref.onDispose(controller.dispose);
   return controller;
+});
+
+/// [ChannelDraftsController.drafted] as a provider.
+final draftedChannelIdsProvider = Provider<Set<String>>((ref) {
+  final drafted = ref.watch(channelDraftsProvider).drafted;
+  drafted.addListener(ref.invalidateSelf);
+  ref.onDispose(() => drafted.removeListener(ref.invalidateSelf));
+  return drafted.value;
 });
 
 typedef _OpenComposer = ({

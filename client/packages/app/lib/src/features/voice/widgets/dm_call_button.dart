@@ -13,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/header_icon_action.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../providers/dm_call_activity.dart';
 import '../providers/dm_call_start.dart';
 import '../screens/dm_call_pane.dart';
 
@@ -35,6 +36,8 @@ class DmCallButton extends ConsumerWidget {
         )) {
       return const SizedBox.shrink();
     }
+    // The rail only asks about rows it shows, and this DM's may not be one.
+    ref.read(dmCallActivityProvider.notifier).ensureTracked(channelId);
     final open = ref.watch(dmCallOpenProvider) == channelId;
     return HeaderIconAction(
       icon: AppIcons.startCall,

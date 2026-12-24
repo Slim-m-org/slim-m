@@ -48,7 +48,7 @@ void main() {
 
     test('has every entry from the asset and the compiled files', () {
       // Bump alongside every new entry; a move across the archive split must never change this on its own.
-      expect(allWhatsNewEntries().length, 136);
+      expect(allWhatsNewEntries().length, 137);
     });
 
     test('keeps everything from 0.150.0 on compiled, and nothing older', () {

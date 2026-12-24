@@ -101,6 +101,10 @@ Future<List<String>> _mount(
             'edited_at': null,
           });
         }
+        // The DM header's call button asks whether a call is already on.
+        if (path.endsWith('/voice/roster')) {
+          return _json({'participants': <Object>[]});
+        }
         return _json([]);
       }),
     ],

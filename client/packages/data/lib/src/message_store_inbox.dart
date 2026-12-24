@@ -19,6 +19,38 @@ extension MessageStoreInbox on MessageStore {
     return row?.toDto();
   }
 
+  /// When each direct message was last active, by the server's own rule for
+  /// `GET /dms`: the newest message still held, else when it was opened.
+  Stream<Map<String, int>> watchDmActivity() {
+    return db
+        .customSelect(
+          'SELECT c.id AS id, COALESCE((SELECT m.created_at FROM messages m '
+          'WHERE m.channel_id = c.id AND m.seq > 0 ORDER BY m.seq DESC LIMIT 1), '
+          "c.created_at) AS active_at FROM channels c WHERE c.kind = 'dm'",
+          readsFrom: {db.channels, db.messages},
+        )
+        .watch()
+        .map(
+          (rows) => {
+            for (final row in rows)
+              row.read<String>('id'): row.read<int>('active_at'),
+          },
+        )
+        .distinct(mapEquals);
+  }
+
+  /// Whether [channelId] holds a message sent before [createdAt].
+  Future<bool> hasMessageBefore(String channelId, int createdAt) async {
+    final query = db.select(db.messages)
+      ..where(
+        (m) =>
+            m.channelId.equals(channelId) &
+            m.createdAt.isSmallerThanValue(createdAt),
+      )
+      ..limit(1);
+    return (await query.get()).isNotEmpty;
+  }
+
   /// Every channel's standing seq (see [StandingChannel]), by id, read off the
   /// small channels table so a consumer never queries the transcript per
   /// channel. Emits only when one moves, not on every other write to a row.
