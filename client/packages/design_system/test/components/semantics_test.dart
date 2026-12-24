@@ -137,12 +137,16 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       _host(
-        Column(
-          children: [
-            const Text('A heading'),
-            AppToggle(value: true, onChanged: (_) {}, semanticLabel: 'Names'),
-            const Text('A sentence'),
-          ],
+        // One node for the page, as the panes of the app have.
+        Semantics(
+          container: true,
+          child: Column(
+            children: [
+              const Text('A heading'),
+              AppToggle(value: true, onChanged: (_) {}, semanticLabel: 'Names'),
+              const Text('A sentence'),
+            ],
+          ),
         ),
       ),
     );
