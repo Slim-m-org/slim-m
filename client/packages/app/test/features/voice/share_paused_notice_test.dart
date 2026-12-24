@@ -112,7 +112,7 @@ void main() {
             channelName: 'lounge',
             connectedAt: null,
             screenSharing: true,
-            sharePaused: true,
+            stall: pausedStall,
             onOpen: () async {},
           ),
         ),
@@ -167,13 +167,58 @@ void main() {
     await _leave(tester);
   });
 
-  testWidgets('a share that never had a picture is said so', (tester) async {
+  testWidgets('the rail row says that nothing is shared yet, with no timer', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: RailCallSummary(
+            channelName: 'lounge',
+            connectedAt: DateTime.now(),
+            screenSharing: true,
+            stall: nothingSharedStall,
+            onOpen: () async {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text(nothingSharedLabel), findsOneWidget);
+    expect(find.byTooltip(nothingSharedMessage), findsOneWidget);
+    expect(find.text(' - sharing'), findsNothing);
+    expect(find.textContaining(':'), findsNothing);
+  });
+
+  testWidgets('a screen that gives no picture yet asks for no choice', (
+    tester,
+  ) async {
     final session = await _sharing(tester);
 
     await _say(tester, session, SharePauseState.noPicture);
+    expect(find.text(noPictureMessage), findsOneWidget);
+    expect(find.text(nothingSharedMessage), findsNothing);
+    expect(find.text(noPictureLabel), findsWidgets);
+    await _leave(tester);
+  });
+
+  testWidgets('a share that never had a picture is said so', (tester) async {
+    final session = await _sharing(tester);
+
+    await _say(tester, session, SharePauseState.nothingChosen);
     expect(find.text(nothingSharedMessage), findsOneWidget);
     expect(find.text(sharePausedMessage), findsNothing);
     expect(find.textContaining('You are sharing'), findsNothing);
+    final strip = find.byKey(voiceStripKey);
+    expect(
+      find.descendant(of: strip, matching: find.text(nothingSharedLabel)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: strip, matching: find.textContaining(':')),
+      findsNothing,
+    );
     await _leave(tester);
   });
 

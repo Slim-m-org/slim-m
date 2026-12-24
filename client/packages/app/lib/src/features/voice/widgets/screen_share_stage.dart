@@ -223,13 +223,8 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
 
   /// The caption on our own share; it must not claim what the call notice denies.
   String _ownLabel(WidgetRef ref) {
-    final (paused, nothing) = ref.watch(
-      voiceFlagsProvider.select(
-        (v) => (v.showsSharePaused, v.showsNothingShared),
-      ),
-    );
-    if (paused) return sharePausedLabel;
-    if (nothing) return 'Nothing shared yet';
+    final stall = ref.watch(voiceFlagsProvider.select(shareStallOf));
+    if (stall != null) return stall.label;
     return 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}';
   }
 

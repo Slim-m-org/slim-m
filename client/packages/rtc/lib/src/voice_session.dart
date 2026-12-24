@@ -86,6 +86,7 @@ class VoiceSession {
     JoinTimings? joinTimings,
     ShareAudioIsolation? shareAudioIsolation,
     Duration cameraJoinTimeout = kJoinCameraTimeout,
+    Duration sharePauseGrace = const Duration(seconds: 1),
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
@@ -109,6 +110,7 @@ class VoiceSession {
           joinTimings: joinTimings,
           shareAudioIsolation: shareAudioIsolation,
           cameraJoinTimeout: cameraJoinTimeout,
+          sharePauseGrace: sharePauseGrace,
           signalOpen: signalOpen,
           audioSession: audioSession,
           mayConfigureInputGate: mayConfigureInputGate,
@@ -395,7 +397,7 @@ class VoiceSession {
       );
 
   /// The source id of a share that stopped because its window or screen went away.
-  Stream<String> get screenShareSourceLost => _core.share.sourceWatch.lost;
+  Stream<bool> get screenShareSourceLost => _core.share.sourceWatch.lost;
 
   /// Whether the shared screen has no picture for now, each time that changes.
   Stream<SharePauseState> get screenSharePause => _core.share.pause.changes;

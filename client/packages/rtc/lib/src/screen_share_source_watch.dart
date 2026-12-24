@@ -10,19 +10,22 @@ class ShareSourceWatch {
   ShareSourceWatch({
     required Stream<String> Function() captureErrors,
     required Future<void> Function(ShareRequest request) stop,
+    bool Function({required bool starting})? hadPicture,
   })  : _captureErrors = captureErrors,
-        _stop = stop;
+        _stop = stop,
+        _hadPicture = hadPicture;
 
   final Stream<String> Function() _captureErrors;
   final Future<void> Function(ShareRequest request) _stop;
-  final _lost = StreamController<String>.broadcast();
+  final bool Function({required bool starting})? _hadPicture;
+  final _lost = StreamController<bool>.broadcast();
   StreamSubscription<String>? _subscription;
   ShareRequest? _running;
   String? _startingSource;
   bool _failedStarting = false;
 
-  /// The source id of a share that ended because its source went away.
-  Stream<String> get lost => _lost.stream;
+  /// A share ended because its source failed; false when it never showed a picture.
+  Stream<bool> get lost => _lost.stream;
 
   /// The share this watch believes is running, or null.
   ShareRequest? get request => _running;
@@ -40,7 +43,7 @@ class ShareSourceWatch {
     final failed = _failedStarting;
     running(request);
     if (!failed || request == null) return false;
-    await _lose(request);
+    await _lose(request, starting: true);
     return true;
   }
 
@@ -75,11 +78,12 @@ class ShareSourceWatch {
     if (request != null && names(request.sourceId)) await _lose(request);
   }
 
-  Future<void> _lose(ShareRequest request) async {
+  Future<void> _lose(ShareRequest request, {bool starting = false}) async {
+    // Read before the stop, which forgets what the share showed.
+    final shown = _hadPicture?.call(starting: starting) ?? true;
     running(null);
     await _stop(request);
-    final shared = request.sourceId;
-    if (shared != null && !_lost.isClosed) _lost.add(shared);
+    if (request.sourceId != null && !_lost.isClosed) _lost.add(shown);
   }
 
   void dispose() {

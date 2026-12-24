@@ -18,7 +18,7 @@ void main() {
     await controller.share.setScreenShare(true, sourceId: 'window:7');
     expect(controller.state.screenSharing, isTrue);
 
-    session.sourceLost.add('window:7');
+    session.sourceLost.add(true);
     await Future<void>.delayed(Duration.zero);
 
     expect(controller.state.screenSharing, isFalse);

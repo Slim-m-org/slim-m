@@ -116,7 +116,7 @@ void main() {
         size: size,
         name: 'share-nothing-notice-$label',
         shows: find.text(nothingSharedMessage),
-        pause: SharePauseState.noPicture,
+        pause: SharePauseState.nothingChosen,
       );
     });
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Saying that our own shared screen has no picture for now: the call stage's
-/// notice, and the words the call strip and the rail's call row share.
+/// Saying that our own shared screen has no picture: the call stage's notice,
+/// and the words the share's tile, the call strip and the rail's row use.
 library;
 
 import 'dart:async';
@@ -18,8 +18,45 @@ const sharePausedLabel = 'Share paused';
 const sharePausedMessage =
     "Your screen share is paused. The monitor you're sharing isn't available.";
 
+const nothingSharedLabel = 'Nothing shared yet';
+
 const nothingSharedMessage =
     'Nothing is being shared yet. Choose a screen or window, or stop sharing.';
+
+const noPictureLabel = 'No picture yet';
+
+const noPictureMessage =
+    'The screen gives no picture yet. Wait for it, or stop sharing.';
+
+/// The short and the whole way to say why our share has no picture.
+typedef ShareStall = ({String id, String label, String message});
+
+const pausedStall = (
+  id: 'share-paused',
+  label: sharePausedLabel,
+  message: sharePausedMessage,
+);
+
+const nothingSharedStall = (
+  id: 'share-nothing-yet',
+  label: nothingSharedLabel,
+  message: nothingSharedMessage,
+);
+
+const noPictureStall = (
+  id: 'share-no-picture',
+  label: noPictureLabel,
+  message: noPictureMessage,
+);
+
+/// Null while a share has its picture, or none runs.
+ShareStall? shareStallOf(VoiceFlags voice) => voice.showsSharePaused
+    ? pausedStall
+    : voice.showsNothingShared
+    ? nothingSharedStall
+    : voice.showsNoPictureYet
+    ? noPictureStall
+    : null;
 
 /// Null unless a running share has no picture to send.
 CallNotice? sharePausedNotice(
@@ -27,17 +64,13 @@ CallNotice? sharePausedNotice(
   VoiceFlags voice,
   CloseCallNotice close,
 ) {
-  final (id, message) = voice.showsSharePaused
-      ? ('share-paused', sharePausedMessage)
-      : voice.showsNothingShared
-      ? ('share-nothing-yet', nothingSharedMessage)
-      : (null, null);
-  if (id == null || message == null) return null;
+  final stall = shareStallOf(voice);
+  if (stall == null) return null;
   return (
-    id: id,
+    id: stall.id,
     child: StatusPill(
       severity: BannerSeverity.warning,
-      message: message,
+      message: stall.message,
       action: StatusAction(
         label: 'Stop sharing',
         icon: AppIcons.screenShareStop,
@@ -48,7 +81,7 @@ CallNotice? sharePausedNotice(
               .setScreenShare(false),
         ),
       ),
-      onDismiss: close(id),
+      onDismiss: close(stall.id),
     ),
   );
 }

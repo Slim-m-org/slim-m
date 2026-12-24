@@ -48,6 +48,7 @@ void watchShareEncoder(
           ?.track as lk.LocalVideoTrack?,
       decision: decision,
       sourceSilent: sourceSilent,
+      interval: codec.encoderCheckInterval,
       onNoFrames: (encoder) {
         noFrames = true;
         codec.reportNoFrames(encoder);

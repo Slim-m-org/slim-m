@@ -15,14 +15,17 @@ enum SharePauseState {
   /// The share had a picture and has none for now; viewers see the last one.
   paused,
 
-  /// The share has never had a picture and has waited too long for one.
+  /// The share has never had a picture and its screen has given none for too long.
   noPicture,
+
+  /// The same, where the system's chooser may still be waiting for a choice.
+  nothingChosen,
 }
 
 /// Short capture errors are normal and end in a resume, so a pause counts only
 /// after [grace]. A share that has sent no picture yet is not paused: on Wayland
 /// it stays in that state while the system's chooser is open, so only after
-/// [noPictureLimit] is the sharer told that nothing is shared. A platform that
+/// [noPictureLimit] is the sharer told that there is no picture. A platform that
 /// sends no pause events, such as macOS, is never waited on.
 class SharePauseWatch {
   SharePauseWatch({
@@ -30,17 +33,20 @@ class SharePauseWatch {
     required Stream<String> Function() resumed,
     required Stream<String> Function() errors,
     required Future<bool> Function() hasSentPicture,
+    bool Function()? systemChooser,
     this.grace = const Duration(seconds: 1),
     this.noPictureLimit = const Duration(seconds: 45),
   })  : _pausedEvents = paused,
         _resumedEvents = resumed,
         _errorEvents = errors,
+        _systemChooser = systemChooser,
         _hasSentPicture = hasSentPicture;
 
   final Stream<String> Function() _pausedEvents;
   final Stream<String> Function() _resumedEvents;
   final Stream<String> Function() _errorEvents;
   final Future<bool> Function() _hasSentPicture;
+  final bool Function()? _systemChooser;
   final Duration grace;
   final Duration noPictureLimit;
 
@@ -52,6 +58,7 @@ class SharePauseWatch {
   Timer? _noPictureTimer;
   String? _sourceId;
   bool _pictured = false;
+  bool _waited = false;
   SharePauseState _state = SharePauseState.none;
   bool _silent = false;
 
@@ -63,6 +70,12 @@ class SharePauseWatch {
 
   SharePauseState get state => _state;
 
+  /// Whether this share has had a picture.
+  bool get pictured => _pictured;
+
+  /// Whether the capture said it had no picture before it ever had one.
+  bool get waitedForFirstPicture => _waited;
+
   /// The capture has said it has no picture and not yet that it is back; no [grace], no first-picture rule.
   bool get sourceSilent => _silent;
 
@@ -71,6 +84,7 @@ class SharePauseWatch {
     _endPause();
     _sourceId = sourceId;
     _pictured = false;
+    _waited = false;
     _silent = false;
     unawaited(_onPause?.cancel());
     unawaited(_onResume?.cancel());
@@ -96,7 +110,7 @@ class SharePauseWatch {
     _pictured = true;
     _noPictureTimer?.cancel();
     _noPictureTimer = null;
-    if (_state == SharePauseState.noPicture) _set(SharePauseState.none);
+    if (_state != SharePauseState.paused) _set(SharePauseState.none);
   }
 
   void _onPaused(String sourceId) {
@@ -106,6 +120,7 @@ class SharePauseWatch {
     final generation = _generation;
     _timer ??= Timer(grace, () => unawaited(_confirm(generation)));
     if (!_pictured) {
+      _waited = true;
       _noPictureTimer ??=
           Timer(noPictureLimit, () => unawaited(_giveUp(generation)));
     }
@@ -126,7 +141,9 @@ class SharePauseWatch {
       _pictured = true;
       _set(SharePauseState.paused);
     } else {
-      _set(SharePauseState.noPicture);
+      _set((_systemChooser?.call() ?? false)
+          ? SharePauseState.nothingChosen
+          : SharePauseState.noPicture);
     }
   }
 
@@ -175,7 +192,9 @@ class SharePauseWatch {
       switch (state) {
         SharePauseState.none => 'The shared screen is no longer waited for',
         SharePauseState.paused => 'The shared screen is paused',
-        SharePauseState.noPicture => 'The screen share still has no picture',
+        SharePauseState.noPicture ||
+        SharePauseState.nothingChosen =>
+          'The screen share still has no picture',
       },
     );
     _changes.add(state);

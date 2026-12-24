@@ -113,8 +113,12 @@ class VoiceFlags {
   bool get showsSharePaused =>
       screenSharing && sharePause == SharePauseState.paused;
 
-  /// A running share that never had a picture and has waited too long for one.
+  /// A running share the system's chooser has yet to give a source.
   bool get showsNothingShared =>
+      screenSharing && sharePause == SharePauseState.nothingChosen;
+
+  /// A running share whose screen has given no picture yet.
+  bool get showsNoPictureYet =>
       screenSharing && sharePause == SharePauseState.noPicture;
   final bool awaitingBroadcast;
   final ShareAudio shareAudio;

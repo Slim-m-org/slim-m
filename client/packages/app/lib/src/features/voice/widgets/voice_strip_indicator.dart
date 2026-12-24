@@ -114,11 +114,11 @@ class _CommunityStrip extends StatelessWidget {
     return _StripFrame(
       atTop: atTop,
       press: _PausedShareHint(
-        paused: call.voice.showsSharePaused,
+        stall: shareStallOf(call.voice),
         child: CallStripPressArea(
           semanticLabel: [
             call.returnLabel,
-            if (call.voice.showsSharePaused) sharePausedMessage,
+            ?shareStallOf(call.voice)?.message,
           ].join('. '),
           onPressed: () => unawaited(call.open()),
         ),
@@ -222,11 +222,11 @@ class _ReturnToCall extends ConsumerWidget {
             : ref.watch(channelByIdProvider(id)).valueOrNull?.name) ??
         _inCallLabel;
     return _PausedShareHint(
-      paused: voice.showsSharePaused,
+      stall: shareStallOf(voice),
       child: CallStripPressArea(
         semanticLabel: [
           'Return to call, $name',
-          if (voice.showsSharePaused) sharePausedMessage,
+          ?shareStallOf(voice)?.message,
         ].join('. '),
         onPressed: onPressed,
       ),
@@ -234,21 +234,22 @@ class _ReturnToCall extends ConsumerWidget {
   }
 }
 
-/// The full sentence a hover or a long press on the strip gives while the share is paused.
+/// The full sentence a hover or a long press on the strip gives while the share has no picture.
 class _PausedShareHint extends StatelessWidget {
-  const _PausedShareHint({required this.paused, required this.child});
+  const _PausedShareHint({required this.stall, required this.child});
 
-  final bool paused;
+  final ShareStall? stall;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => paused
-      ? Tooltip(
-          message: sharePausedMessage,
-          excludeFromSemantics: true,
-          child: child,
-        )
-      : child;
+  Widget build(BuildContext context) => switch (stall) {
+    final stall? => Tooltip(
+      message: stall.message,
+      excludeFromSemantics: true,
+      child: child,
+    ),
+    null => child,
+  };
 }
 
 /// [leading], the channel name, clock and what the call is; drawn over the
@@ -281,6 +282,7 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final stall = shareStallOf(voice);
     return ExcludeSemantics(
       child: Row(
         children: [
@@ -306,9 +308,8 @@ class _Summary extends StatelessWidget {
                       ),
                       Text(' · ', style: _communityStyle(tokens)),
                     ],
-                    // The timer gives its room to "share paused" on a narrow strip.
-                    if (voice.connectedAt case final since?
-                        when !voice.showsSharePaused)
+                    // The timer gives its room to a stalled share's words on a narrow strip.
+                    if (voice.connectedAt case final since? when stall == null)
                       CallDuration(since: since),
                     Flexible(
                       child: Text(
@@ -316,15 +317,13 @@ class _Summary extends StatelessWidget {
                         _subtitle(
                           camera: voice.cameraEnabled,
                           sharing: voice.screenSharing,
-                          sharePaused: voice.showsSharePaused,
-                          hasTimer:
-                              voice.connectedAt != null &&
-                              !voice.showsSharePaused,
+                          stall: stall?.label,
+                          hasTimer: voice.connectedAt != null && stall == null,
                           reconnecting: voice.rejoining || voice.reconnecting,
                         ),
                         overflow: TextOverflow.ellipsis,
                         style: AppText.micro.copyWith(
-                          color: voice.showsSharePaused
+                          color: stall != null
                               ? tokens.warnText
                               : voice.screenSharing || voice.cameraEnabled
                               ? tokens.accent
@@ -389,12 +388,12 @@ class _Faces {
 String _subtitle({
   required bool camera,
   required bool sharing,
-  required bool sharePaused,
+  required String? stall,
   required bool hasTimer,
   required bool reconnecting,
 }) {
   if (reconnecting) return hasTimer ? ' - reconnecting' : 'Reconnecting';
-  if (sharePaused) return sharePausedLabel;
+  if (stall != null) return stall;
   final what = switch ((camera, sharing)) {
     (true, true) => 'camera and sharing',
     (true, false) => 'camera on',

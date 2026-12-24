@@ -26,11 +26,17 @@ VideoPlatform currentVideoPlatform() {
 }
 
 class VideoCodecSelector {
-  VideoCodecSelector({HardwareEncoderProbe? probe, VideoPlatform? platform})
-      : _probe = probe ?? sharedHardwareEncoderProbe,
+  VideoCodecSelector({
+    HardwareEncoderProbe? probe,
+    VideoPlatform? platform,
+    this.encoderCheckInterval = const Duration(seconds: 2),
+  })  : _probe = probe ?? sharedHardwareEncoderProbe,
         _platform = platform ?? currentVideoPlatform() {
     warm = _probe.probe().then((r) => _known = r, onError: (Object _) {});
   }
+
+  /// How often a fresh share's encoder is sampled.
+  final Duration encoderCheckInterval;
 
   /// Completes when the probe answered; a publish before that sees unknown.
   late final Future<void> warm;

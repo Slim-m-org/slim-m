@@ -148,10 +148,15 @@ class VoiceScreenShare {
     }
   }
 
-  /// The shared window or screen went away; the session already ended the share.
-  void reportShareSourceLost() {
-    _log('The shared window or screen is gone; sharing stopped');
-    _shareEnded('The window you were sharing closed, so sharing stopped.');
+  /// The capture failed and the session ended the share. With no picture ever
+  /// [shown], a cancelled chooser and a failed start cannot be told apart.
+  void reportShareSourceLost({required bool shown}) {
+    _log('The share source is gone; sharing stopped (shown: $shown)');
+    _shareEnded(
+      shown
+          ? 'The window you were sharing closed, so sharing stopped.'
+          : 'Nothing was shared.',
+    );
   }
 
   /// The encoder sent no picture and the session ended the share; the next one uses another codec.

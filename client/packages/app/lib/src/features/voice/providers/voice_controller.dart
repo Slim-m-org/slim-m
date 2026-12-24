@@ -175,7 +175,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     );
     _publishPermission = _sfu.watchPublishPermission();
     _shareSourceLost = _session.screenShareSourceLost.listen(
-      (_) => share.reportShareSourceLost(),
+      (shown) => share.reportShareSourceLost(shown: shown),
     );
     _shareSentNothing = _session.screenShareSentNothing.listen(
       (_) => share.reportShareSentNothing(),
@@ -246,7 +246,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   late final StreamSubscription<void> _transportRestarts;
   late final StreamSubscription<bool> _publishPermission;
   late final StreamSubscription<List<VoiceParticipant>> _participants;
-  late final StreamSubscription<String> _shareSourceLost;
+  late final StreamSubscription<bool> _shareSourceLost;
   late final StreamSubscription<void> _shareSentNothing;
   late final StreamSubscription<CameraJoinOpen> _cameraJoinOpens;
   late final StreamSubscription<void> _endCallRequests;

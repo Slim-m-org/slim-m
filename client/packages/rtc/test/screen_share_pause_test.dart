@@ -10,12 +10,14 @@ class _Capture {
   final resumed = StreamController<String>.broadcast(sync: true);
   final errors = StreamController<String>.broadcast(sync: true);
   bool sent = false;
+  bool chooser = false;
   final changes = <SharePauseState>[];
 
   late final watch = SharePauseWatch(
     paused: () => paused.stream,
     resumed: () => resumed.stream,
     errors: () => errors.stream,
+    systemChooser: () => chooser,
     hasSentPicture: () async => sent,
   );
 
@@ -127,6 +129,18 @@ void main() {
         SharePauseState.noPicture,
         SharePauseState.none,
       ]);
+    });
+  });
+
+  test('a system chooser still waiting is told apart', () {
+    fakeAsync((async) {
+      final capture = _Capture()..chooser = true;
+      capture.watch.watch('1');
+      capture.paused.add('1');
+      async.elapse(const Duration(seconds: 46));
+      expect(capture.watch.state, SharePauseState.nothingChosen);
+      capture.watch.notePicture();
+      expect(capture.watch.state, SharePauseState.none);
     });
   });
 
