@@ -290,7 +290,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'permanent one is now called Ban from Space.',
       ),
       WhatsNewPoint(
-        'A ban made from a report now keeps the reason from the report.',
+        'When you ban somebody from a report, you can now type a reason.',
       ),
       WhatsNewPoint(
         'When the server does not answer, the app now says the change may '

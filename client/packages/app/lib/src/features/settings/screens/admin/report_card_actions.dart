@@ -151,9 +151,8 @@ Future<void> removeReportedAuthor(
   required String userId,
   required String name,
   required String reportId,
-  required String reason,
 }) async {
-  final confirmed = await confirmDangerousAction(
+  final reason = await confirmDangerousActionWithReason(
     context,
     title: 'Ban $name from this Space?',
     // "cannot sign in again" is about this account, not this person.
@@ -164,8 +163,9 @@ Future<void> removeReportedAuthor(
         'This does not stop them making a new account and rejoining, '
         'especially if this Space is open to anyone with a link.',
     confirmLabel: 'Ban',
+    fieldNote: 'Others who can ban, and bots, can read this reason.',
   );
-  if (!confirmed || !context.mounted) return;
+  if (reason == null || !context.mounted) return;
   await _actThenClose(
     container,
     guard,
@@ -173,9 +173,6 @@ Future<void> removeReportedAuthor(
     whatFailed: 'ban $name',
     action: () => container
         .read(apiProvider)
-        .removeMember(
-          userId: userId,
-          reason: reason.trim().isEmpty ? null : reason,
-        ),
+        .removeMember(userId: userId, reason: reason.isEmpty ? null : reason),
   );
 }
