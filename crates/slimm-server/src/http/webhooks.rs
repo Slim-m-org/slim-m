@@ -31,7 +31,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use serde::{Deserialize, Serialize};
@@ -44,12 +43,12 @@ use super::error::ApiError;
 use super::extract::{Json, Query, RateLimited, WEBHOOK};
 use super::messages::{parse_uuid, validate_content};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
-use super::post_commit::{after_commit, run_to_completion};
+use super::post_commit::after_commit;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{MessageId, UserId, WebhookId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{DM_CHANNEL_KIND, NewMessage, WebhookContext};
+use crate::store::{DM_CHANNEL_KIND, NewMessage, SendRules, Wake, WebhookContext};
 
 /// Same ceiling as an ordinary send's body limit
 /// (`messages::MESSAGE_BODY_LIMIT`); a Discord-shaped payload with an
@@ -59,10 +58,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/webhooks/{webhook_id}/{token}",
-            post(deliver).layer(from_fn(run_to_completion)),
-        )
+        .route("/webhooks/{webhook_id}/{token}", post(deliver))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -235,6 +231,7 @@ async fn deliver(
 
     let principal_key = format!("u:{}", context.principal_id);
     state.limiter.admit(Class::Webhook, &principal_key)?;
+    super::finish_writes::belongs_to(&principal_key)?;
     require_may_deliver(&state, &context).await?;
 
     let flags = body.flags.as_ref().and_then(serde_json::Value::as_u64);
@@ -305,16 +302,26 @@ async fn deliver(
         }
     };
     let intercepted = guard_write(&state, &draft, &mut fields, still_may).await?;
+    let mention_only = body.allowed_mentions.as_ref().and_then(only_mentioned);
+    let content = intercepted.text(content);
+    let wake = Wake {
+        mention_only: mention_only.clone(),
+        ..Wake::by(context.principal_id)
+    };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
-        .send_message_with_slow_mode(
-            NewMessage::plain(
-                channel_id,
-                context.principal_id,
-                id,
-                intercepted.text(content),
-            ),
-            slow_mode_window_ms,
+        .send_message_with(
+            NewMessage::plain(channel_id, context.principal_id, id, content),
+            SendRules {
+                slow_mode_window_ms,
+                hides_previews: false,
+                wake,
+            },
         )
         .await?;
     if sent.fresh {
@@ -343,7 +350,6 @@ async fn deliver(
         "its embeds",
         embeds::store_and_reload(&state, sent.message.id, sent.fresh, &embeds).await,
     );
-    let mention_only = body.allowed_mentions.as_ref().and_then(only_mentioned);
     after_commit(
         "its mentions",
         super::message_mentions::resolve_and_store_under(

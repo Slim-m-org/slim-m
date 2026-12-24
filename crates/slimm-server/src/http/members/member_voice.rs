@@ -8,7 +8,6 @@
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::routing::put;
 use serde::Deserialize;
 
@@ -16,7 +15,6 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
-use super::super::post_commit::run_to_completion;
 use super::super::safety::validate_reason;
 use super::super::space_owner::turn_for;
 use super::{BODY_LIMIT, authorize};
@@ -27,10 +25,7 @@ use crate::store::VoiceSilence;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/members/{user_id}/voice-silence",
-            put(set).layer(from_fn(run_to_completion)),
-        )
+        .route("/members/{user_id}/voice-silence", put(set))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

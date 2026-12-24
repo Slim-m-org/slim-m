@@ -11,7 +11,6 @@ use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use serde::{Deserialize, Serialize};
@@ -20,7 +19,6 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Bytes, Json, PASSWORD, RateLimited, TOTP, WRITE};
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::reauth::require_password;
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -49,14 +47,8 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/totp/confirm", post(confirm))
         .route("/auth/totp/recovery-codes", post(reissue_recovery_codes))
         .route("/auth/totp/disable", post(disable))
-        .route(
-            "/auth/totp/verify",
-            post(verify).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/admin/users/{user_id}/totp",
-            delete(admin_clear).layer(from_fn(run_to_completion)),
-        )
+        .route("/auth/totp/verify", post(verify))
+        .route("/admin/users/{user_id}/totp", delete(admin_clear))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

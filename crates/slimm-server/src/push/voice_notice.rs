@@ -100,9 +100,8 @@ pub(super) async fn deliver(
     for message in &messages {
         read_clear.notified(message.user_id, notice.channel_id);
     }
-    let delivered = dispatch::send_and_prune(&enabled, &store, &messages, "voice notice")
-        .await
-        .unwrap_or_default();
+    let sent = dispatch::send_and_prune(&enabled, &store, &messages, "voice notice").await;
+    let delivered = sent.delivered;
     // A resent push can land after a read push went out; re-arm so the next read takes it down.
     for &user_id in &delivered {
         read_clear.notified(user_id, notice.channel_id);

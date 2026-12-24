@@ -12,9 +12,9 @@ use axum::Router;
 use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::{FromRequestParts, MatchedPath, Query, RawPathParams, Request, State};
 use axum::http::request::Parts;
-use axum::http::{Method, header};
+use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -22,7 +22,8 @@ use serde_json::{Map, Value};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, enforce, require_manage_server};
-use crate::ids::{ChannelId, UserId};
+use super::finish_writes::HandlerEnds;
+use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::AdminAuditEntry;
 
@@ -34,8 +35,10 @@ mod permission_changes;
 mod redaction;
 mod replay;
 mod search;
+mod thread_edits;
 
 use body_tap::{BodyTap, Seen};
+pub(crate) use thread_edits::thread_was_edited;
 
 pub use audited_routes::{AUDITED_ROUTES, AuditedRoute};
 pub use groups::{GROUPS, UNROUTED_ACTIONS};
@@ -61,6 +64,31 @@ fn audited(method: &Method, path: &str) -> Option<&'static AuditedRoute> {
         .find(|route| route.method == method && route.path == path)
 }
 
+pub(super) fn is_audited(method: &Method, path: &str) -> bool {
+    audited(method, path).is_some()
+}
+
+/// Marks the answer for a handler that was cut off, which may have made its change.
+#[derive(Clone, Copy)]
+struct CutOff;
+
+/// The handler's answer, or a timeout once it has taken as long as it may.
+async fn answer_in_time(route: &AuditedRoute, request: Request, next: Next) -> Response {
+    let Some(&HandlerEnds(at)) = request.extensions().get() else {
+        return next.run(request).await;
+    };
+    let answer = tokio::time::timeout_at(at, next.run(request)).await;
+    answer.unwrap_or_else(|_| {
+        tracing::error!(
+            action = route.action,
+            "an admin change took too long and was cut off"
+        );
+        let mut response = StatusCode::GATEWAY_TIMEOUT.into_response();
+        response.extensions_mut().insert(CutOff);
+        response
+    })
+}
+
 /// Records the change after the handler succeeds. A failed write to the log
 /// is logged and never turns a completed change into an error.
 pub async fn record(State(state): State<AppState>, request: Request, next: Next) -> Response {
@@ -76,19 +104,16 @@ pub async fn record(State(state): State<AppState>, request: Request, next: Next)
     let params = path_params(&mut parts, &state).await;
     let (body, tap, declared_large) = inspect_json(&parts.headers, body);
     let request = Request::from_parts(parts, body);
-    // One task owns the handler and its row, so a dropped request cannot commit a change unlogged.
-    super::post_commit::to_completion(async move {
-        let response = next.run(request).await;
-        let seen = tap.map(BodyTap::finish);
-        log_change(
-            &state,
-            route,
-            actor,
-            (params, declared_large, seen),
-            response,
-        )
-        .await
-    })
+    // `finish_writes` is around this, so a dropped request cannot commit a change unlogged.
+    let response = answer_in_time(route, request, next).await;
+    let seen = tap.map(BodyTap::finish);
+    log_change(
+        &state,
+        route,
+        actor,
+        (params, declared_large, seen),
+        response,
+    )
     .await
 }
 
@@ -103,7 +128,8 @@ async fn log_change(
     let Some(Authed(ctx)) = actor else {
         return response;
     };
-    if !response.status().is_success() {
+    let was_cut_off = response.extensions().get::<CutOff>().is_some();
+    if !response.status().is_success() && !was_cut_off {
         return response;
     }
     let (request_json, uninspected) = match seen {
@@ -121,7 +147,10 @@ async fn log_change(
     let params_key = Value::Object(params.clone()).to_string();
     let mut detail = detail(route, params, request_json.as_ref());
     if uninspected {
-        detail = with_uninspected(&detail);
+        detail = marked(&detail, "uninspected", Value::Bool(true));
+    }
+    if was_cut_off {
+        detail = marked(&detail, "cut_off", Value::from("outcome unknown"));
     }
     let changed = response.extensions().get::<PermissionChanges>();
     let written = changed.map_or_else(|| detail.clone(), |c| with_changes(&detail, c));
@@ -213,37 +242,12 @@ fn forget_installed_module(install: &replay::Write<'_>) {
     .forget();
 }
 
-/// Writes down what a bot changed of a thread, which through the Discord-compatible API it does
-/// without a route of this server's. Never fails the change.
-pub(crate) async fn thread_was_edited(
-    state: &AppState,
-    (actor, thread): (UserId, ChannelId),
-    action: &'static str,
-    (name, fields): (Option<&str>, Vec<&str>),
-) {
-    if fields.is_empty() {
-        return;
-    }
-    let mut detail = Map::new();
-    detail.insert("fields".into(), Value::from(fields));
-    if let Some(name) = name {
-        detail.insert("name".into(), Value::from(clip(name)));
-    }
-    let (target, detail) = (thread.to_string(), bounded(detail));
-    let stored = state
-        .store
-        .record_admin_change(actor, action, Some(&target), &detail);
-    if let Err(error) = stored.await {
-        tracing::error!(%error, action, "could not record an admin change");
-    }
-}
-
-fn with_uninspected(detail: &str) -> String {
+fn marked(detail: &str, name: &str, value: Value) -> String {
     let mut object = match serde_json::from_str(detail) {
         Ok(Value::Object(object)) => object,
         _ => Map::new(),
     };
-    object.insert("uninspected".into(), Value::Bool(true));
+    object.insert(name.into(), value);
     Value::Object(object).to_string()
 }
 

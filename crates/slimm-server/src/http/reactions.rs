@@ -17,7 +17,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{delete, get, put};
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +25,6 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::post_commit::run_to_completion;
 use super::reaction_emoji::canonical;
 use super::space_owner::turn_for;
 use super::viewable_message::viewable_message;
@@ -43,12 +41,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/messages/{message_id}/reactions/{emoji}",
-            get(list_reactors).merge(put(add).delete(remove).layer(from_fn(run_to_completion))),
+            get(list_reactors).merge(put(add).delete(remove)),
         )
-        .route(
-            "/messages/{message_id}/reactions",
-            delete(clear).layer(from_fn(run_to_completion)),
-        )
+        .route("/messages/{message_id}/reactions", delete(clear))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

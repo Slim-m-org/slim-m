@@ -62,6 +62,7 @@ impl Store {
             content: "",
             reply_to_id: None,
             now,
+            wake: None,
         };
         let message = insert_message_row(&mut tx, &row).await?;
         sqlx::query("UPDATE messages SET deleted_at = ? WHERE id = ?")

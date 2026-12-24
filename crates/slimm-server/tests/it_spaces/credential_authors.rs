@@ -6,7 +6,9 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, RoleId, UserId, WebhookId};
 use slimm_server::permissions::Permissions;
-use slimm_server::store::{CreateBotError, InviteTerms, PutOut, ReissueError, Removal};
+use slimm_server::store::{
+    CreateBotError, InviteTerms, PutOut, ReissueError, ReissuedToken, Removal,
+};
 
 use crate::support;
 use support::app::{Account, TestApp, register_account, while_removed};
@@ -56,6 +58,17 @@ impl World {
         let body = json!({"content": "ping"});
         let (status, _) = self.app.call("POST", &uri, "", Some(body)).await;
         status.is_success()
+    }
+
+    /// What is made in the very millisecond of a new token still counts as the old one's.
+    async fn reissue(&self, bot: UserId, to: UserId) -> Result<ReissuedToken, ReissueError> {
+        let reissued = self
+            .app
+            .store
+            .reissue_bot_token(bot, (to, Permissions::ALL))
+            .await;
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        reissued
     }
 
     async fn signs_in(&self, bot: &Account) -> bool {
@@ -190,9 +203,7 @@ async fn a_deleted_account_and_a_bot_without_a_token_are_no_authors_either() {
     assert!(is_put_out(
         store.create_webhook(world.channel, "Late", bot.id).await
     ));
-    let again = store
-        .reissue_bot_token(bot.id, (owner, Permissions::ALL))
-        .await;
+    let again = world.reissue(bot.id, owner).await;
     assert!(again.is_ok(), "somebody else gives it a new one");
     assert!(store.create_invite(bot.id, None, None, None).await.is_ok());
 
@@ -223,9 +234,7 @@ async fn what_a_bot_made_under_the_members_token_goes_with_it() {
     let before = (invite(bot.id).await, world.hook(bot.id).await);
     let renewed = world.hook(bot.id).await;
     world.a_minute_later().await;
-    let reissued = store
-        .reissue_bot_token(bot.id, (world.manager.id, Permissions::ALL))
-        .await;
+    let reissued = world.reissue(bot.id, world.manager.id).await;
     assert!(reissued.is_ok());
     let since = (invite(bot.id).await, world.hook(bot.id).await);
     let renewed = rotated(renewed.0).await;
@@ -267,9 +276,7 @@ async fn replacing_the_token_oneself_keeps_nothing() {
             let invite = store.create_invite(bot.id, None, None, None).await;
             made.push((invite.unwrap().code, world.hook(bot.id).await));
             world.a_minute_later().await;
-            let replaced = store
-                .reissue_bot_token(bot.id, (manager, Permissions::ALL))
-                .await;
+            let replaced = world.reissue(bot.id, manager).await;
             assert!(replaced.is_ok());
         }
         if !is_known {
@@ -302,12 +309,7 @@ async fn it_goes_too_once_the_bot_has_another_token_or_none() {
             made.push((invite.unwrap().code, world.hook(bot.id).await));
             world.a_minute_later().await;
             if let Some(next) = next {
-                assert!(
-                    store
-                        .reissue_bot_token(bot.id, (next, Permissions::ALL))
-                        .await
-                        .is_ok()
-                );
+                assert!(world.reissue(bot.id, next).await.is_ok());
             }
         }
         let theirs = if is_replaced {
@@ -349,11 +351,7 @@ async fn nothing_is_logged_for_a_bot_that_loses_nothing() {
     let bot = world.bot("helper", world.manager.id).await;
     world.a_minute_later().await;
     let owner = world.app.admin.id;
-    let theirs = world
-        .app
-        .store
-        .reissue_bot_token(bot.id, (owner, Permissions::ALL))
-        .await;
+    let theirs = world.reissue(bot.id, owner).await;
     assert!(theirs.is_ok());
     let hook = world.hook(bot.id).await;
     world.remove_manager().await;
@@ -370,12 +368,7 @@ async fn a_webhook_of_a_deleted_bot_goes_with_whoever_held_its_token() {
     let bot = world.bot("helper", world.manager.id).await;
     let theirs = world.hook(bot.id).await;
     world.a_minute_later().await;
-    assert!(
-        store
-            .reissue_bot_token(bot.id, (owner, Permissions::ALL))
-            .await
-            .is_ok()
-    );
+    assert!(world.reissue(bot.id, owner).await.is_ok());
     let other = world.hook(bot.id).await;
     assert!(store.delete_account(bot.id).await.is_ok());
     for hook in [&theirs, &other] {

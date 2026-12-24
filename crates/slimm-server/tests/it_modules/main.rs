@@ -107,6 +107,7 @@ mod module_slot_lane;
 mod module_slots;
 mod module_timer_channels;
 mod module_timers;
+mod push_rows;
 mod web_app_host;
 mod web_app_messages;
 mod web_app_saves;

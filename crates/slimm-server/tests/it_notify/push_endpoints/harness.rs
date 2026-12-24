@@ -159,6 +159,8 @@ where
 #[derive(Default)]
 struct RelayState {
     calls: Vec<Value>,
+    /// The `X-Slimm-Send-Ids` of each of `calls`.
+    send_ids: Vec<Option<String>>,
     auth_headers: Vec<Option<String>>,
     status_overrides: HashMap<String, String>,
     /// Every POST increments this, whether or not it goes on to succeed, so a
@@ -173,6 +175,8 @@ struct RelayState {
     queued_statuses: HashMap<String, Vec<String>>,
     /// The next calls refused with this HTTP status and `Retry-After` seconds.
     refuse_next_with: Vec<(u16, Option<u64>)>,
+    /// How long every call waits for its answer.
+    delay: Duration,
 }
 
 #[derive(Clone)]
@@ -201,6 +205,10 @@ impl MockRelay {
             .iter()
             .flat_map(|call| call["messages"].as_array().cloned().unwrap_or_default())
             .collect()
+    }
+
+    pub(crate) fn send_ids(&self) -> Vec<Option<String>> {
+        self.state.lock().unwrap().send_ids.clone()
     }
 
     pub(crate) fn set_status(&self, token: &str, status: &str) {
@@ -247,6 +255,10 @@ impl MockRelay {
         self.state.lock().unwrap().fail_next_calls += count;
     }
 
+    pub(crate) fn answer_after(&self, delay: Duration) {
+        self.state.lock().unwrap().delay = delay;
+    }
+
     pub(crate) fn saw_bearer(&self, key: &str) -> bool {
         let expected = format!("Bearer {key}");
         self.state
@@ -264,13 +276,16 @@ async fn handle_send(
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, axum::response::Response> {
     use axum::response::IntoResponse;
-    let auth_header = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
+    let header = |name| headers.get(name)?.to_str().ok().map(str::to_owned);
+    let (auth_header, send_ids) = (header("authorization"), header("x-slimm-send-ids"));
 
+    let delay = {
+        let mut state = mock.state.lock().unwrap();
+        state.attempts += 1;
+        state.delay
+    };
+    tokio::time::sleep(delay).await;
     let mut state = mock.state.lock().unwrap();
-    state.attempts += 1;
     if state.fail_next_calls > 0 {
         state.fail_next_calls -= 1;
         return Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response());
@@ -316,6 +331,7 @@ async fn handle_send(
     }
     state.calls.push(body);
     state.auth_headers.push(auth_header);
+    state.send_ids.push(send_ids);
     Ok(Json(json!({ "results": results })))
 }
 

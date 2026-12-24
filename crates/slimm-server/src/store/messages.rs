@@ -31,7 +31,7 @@ use super::attachments::{LinkError, release_message_attachments};
 use super::moderation_audit::{
     ModerationAction, ModerationAudit, Whereabouts, record_moderation_audit_at,
 };
-use super::{Message, Store, now_ms};
+use super::{Message, Store, Wake, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 mod mention_directness;
@@ -184,12 +184,25 @@ pub struct NewMessage<'a> {
 }
 
 /// What a send is held to and stored with, beside the message itself.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone)]
 pub struct SendRules {
     /// Refuses a fresh send inside this many milliseconds of the author's last message here.
     pub slow_mode_window_ms: Option<i64>,
     /// Stores the message with its link previews already removed.
     pub hides_previews: bool,
+    /// Set while push is switched on and the caller goes on to push the message.
+    pub wake: Option<Wake>,
+}
+
+/// An ordinary send in slow mode, which wakes nobody.
+impl From<Option<i64>> for SendRules {
+    fn from(slow_mode_window_ms: Option<i64>) -> Self {
+        Self {
+            slow_mode_window_ms,
+            hides_previews: false,
+            wake: None,
+        }
+    }
 }
 
 impl<'a> NewMessage<'a> {

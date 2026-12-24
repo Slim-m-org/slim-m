@@ -68,7 +68,7 @@ pub mod push;
 pub mod ratelimit;
 mod read_announce;
 pub mod room_cleanup;
-mod serve;
+pub mod serve;
 mod sidecar_url;
 pub mod state;
 pub mod store;
@@ -310,6 +310,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     http::web_app_messages::spawn_sweep(state.clone());
     http::trial_accounts::spawn_sweep(state.clone());
     private_files::spawn_release(state.clone());
+    push::outbox::spawn_waiting_pushes(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client
@@ -325,6 +326,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     if let Some(steam) = &steam {
         http::steam_presence::spawn(state.clone(), steam.clone());
     }
+    let push = state.push.clone();
     let router = http::router(state.clone());
     http::learn_capabilities(&state, &router).await;
     let mut router = router
@@ -350,7 +352,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let max_connections = fd_limit.map_or(serve::MAX_CONNECTIONS, |limit| {
         limit.connection_cap(serve::MAX_CONNECTIONS)
     });
-    serve::serve(listener, app, shutdown_signal(), max_connections).await?;
+    let stop = (shutdown_signal(), push.finish_up());
+    serve::serve(listener, app, stop, max_connections).await?;
     Ok(())
 }
 

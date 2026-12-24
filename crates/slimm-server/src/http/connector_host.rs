@@ -4,10 +4,12 @@
 //! `SLIMM_CONNECTOR_SUPERVISOR_SOCKET` and `SLIMM_SUPERVISOR_SECRET`; unset, nothing here runs.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use serde_json::Value;
 use tokio::sync::Notify;
+
+use super::error::ApiError;
 
 pub mod client;
 pub(crate) mod crashes;
@@ -40,11 +42,53 @@ pub struct HostRunner {
     down: Mutex<HashSet<String>>,
     pub(crate) wake: Notify,
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
+    /// Installs, starts and removals asked for and not done, by module id.
+    actions: Mutex<HashMap<String, usize>>,
     /// Held by a monitor pass, and by an uninstall that must not meet one halfway.
     pass_gate: tokio::sync::Mutex<()>,
 }
 
 pub type HostRun = Arc<HostRunner>;
+
+/// One under way and two waiting for it; each can take minutes and holds a request's place.
+const ACTIONS_PER_MODULE: usize = 3;
+
+/// What an admin asked of one connector's container, counted until dropped.
+pub(crate) struct ContainerAction {
+    runner: HostRun,
+    module_id: String,
+}
+
+impl ContainerAction {
+    /// For before anything is stored, so a refusal changes nothing. Turning a connector off
+    /// needs none: that must always be possible.
+    pub(crate) fn begin(runner: &HostRun, module_id: &str) -> Result<Self, ApiError> {
+        let mut actions = runner.actions();
+        let count = actions.entry(module_id.to_owned()).or_default();
+        if *count >= ACTIONS_PER_MODULE {
+            return Err(ApiError::Conflict(
+                "this connector is still busy with earlier changes; try again in a few minutes",
+            ));
+        }
+        *count += 1;
+        Ok(Self {
+            runner: Arc::clone(runner),
+            module_id: module_id.to_owned(),
+        })
+    }
+}
+
+impl Drop for ContainerAction {
+    fn drop(&mut self) {
+        let mut actions = self.runner.actions();
+        if let Some(count) = actions.get_mut(&self.module_id) {
+            *count -= 1;
+            if *count == 0 {
+                actions.remove(&self.module_id);
+            }
+        }
+    }
+}
 
 impl HostRunner {
     pub fn new(client: SupervisorClient, api_url: String) -> HostRun {
@@ -72,6 +116,7 @@ impl HostRunner {
             retries: Mutex::default(),
             down: Mutex::default(),
             wake: Notify::new(),
+            actions: Mutex::default(),
             pass_gate: tokio::sync::Mutex::new(()),
             clock: Box::new(crate::store::now_ms),
         }
@@ -124,6 +169,10 @@ impl HostRunner {
     /// Waits for a running monitor pass to finish and keeps the next from starting until dropped.
     pub async fn pause_monitor(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.pass_gate.lock().await
+    }
+
+    fn actions(&self) -> MutexGuard<'_, HashMap<String, usize>> {
+        self.actions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Asks the monitor to reconcile now instead of at its next tick.

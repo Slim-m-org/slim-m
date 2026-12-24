@@ -10,7 +10,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{delete, get, post, put};
 use serde::Deserialize;
 
@@ -19,7 +18,6 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_base_permission};
 use super::invite_page::request_origin;
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::space_owner::turn_for;
 use crate::discord::import::{self, Imports, Options, Refusal};
 use crate::ids::{ChannelId, UserId};
@@ -43,8 +41,7 @@ pub fn routes() -> Router<AppState> {
         .route("/discord-import/removal", post(remove))
         .route("/discord-import/gone/{channel_id}", post(answer_gone))
         .route("/discord-import/names", put(show_names))
-        .route("/discord-import/people/{user_id}", delete(erase))
-        .layer(from_fn(run_to_completion));
+        .route("/discord-import/people/{user_id}", delete(erase));
     Router::new()
         .route("/discord-import", get(show))
         .route("/discord-import/channels", get(channels))

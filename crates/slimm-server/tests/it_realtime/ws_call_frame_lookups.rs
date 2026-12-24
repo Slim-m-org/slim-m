@@ -119,7 +119,7 @@ async fn a_call_frame_costs_no_call_lookup_per_subscriber() {
     }
 
     let (sent, record) = store
-        .record_call(channel.id, caller.id, "timed_out", None)
+        .record_call(channel.id, caller.id, "timed_out", None, None)
         .await
         .unwrap();
     let before = counts.call_records.load(Ordering::Relaxed);

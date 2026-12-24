@@ -72,7 +72,7 @@ pub async fn mentioned_viewers_under(
         mass_authority,
         content,
         &audience,
-        presence,
+        &|user_id| presence.is_connected(user_id),
     )
     .await?
     .into_iter()

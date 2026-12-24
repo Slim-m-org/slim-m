@@ -33,7 +33,7 @@ impl Store {
     /// `busy_timeout`, because waiting could deadlock. Taking the write lock
     /// up front makes concurrent sends queue instead.
     pub async fn send_message(&self, msg: NewMessage<'_>) -> Result<Sent, SendError> {
-        self.send_message_with(msg, SendRules::default()).await
+        self.send_message_with(msg, SendRules::from(None)).await
     }
 
     /// [`Store::send_message`] that also refuses a fresh send inside `slow_mode_window_ms`
@@ -44,11 +44,8 @@ impl Store {
         msg: NewMessage<'_>,
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, SendError> {
-        let rules = SendRules {
-            slow_mode_window_ms,
-            ..SendRules::default()
-        };
-        self.send_message_with(msg, rules).await
+        self.send_message_with(msg, SendRules::from(slow_mode_window_ms))
+            .await
     }
 
     /// [`Store::send_message`] under these rules.
@@ -69,7 +66,7 @@ impl Store {
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), SendRules::default())
+        self.send_message_stamped(msg, Some(stamp), SendRules::from(None))
             .await
     }
 
@@ -79,13 +76,10 @@ impl Store {
         &self,
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
-        slow_mode_window_ms: Option<i64>,
+        rules: impl Into<SendRules>,
     ) -> Result<Sent, SendError> {
-        let rules = SendRules {
-            slow_mode_window_ms,
-            ..SendRules::default()
-        };
-        self.send_message_stamped(msg, Some(stamp), rules).await
+        self.send_message_stamped(msg, Some(stamp), rules.into())
+            .await
     }
 
     async fn send_message_stamped(
@@ -94,6 +88,11 @@ impl Store {
         stamp: Option<&ModuleStamp<'_>>,
         rules: SendRules,
     ) -> Result<Sent, SendError> {
+        let SendRules {
+            slow_mode_window_ms,
+            hides_previews,
+            wake,
+        } = rules;
         let NewMessage {
             channel_id,
             author_id,
@@ -131,7 +130,7 @@ impl Store {
         }
 
         let now = now_ms();
-        if let Some(window_ms) = rules.slow_mode_window_ms
+        if let Some(window_ms) = slow_mode_window_ms
             && let Some(retry_after_seconds) = crate::store::channel_slow_mode::retry_after_in_tx(
                 &mut tx, channel_id, author_id, window_ms, now,
             )
@@ -165,6 +164,7 @@ impl Store {
                 content,
                 reply_to_id,
                 now,
+                wake: wake.as_ref(),
             },
         )
         .await?;
@@ -199,7 +199,7 @@ impl Store {
             .await?;
         }
 
-        if rules.hides_previews {
+        if hides_previews {
             hide_new_previews(&mut tx, id, now).await?;
         }
 

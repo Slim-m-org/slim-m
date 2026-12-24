@@ -20,7 +20,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
 use serde::Deserialize;
 use tokio::sync::OwnedMutexGuard;
@@ -43,7 +42,6 @@ use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::first_overwrites;
 use super::messages::parse_uuid;
 use super::overwrites::BatchOverwriteEntry;
-use super::post_commit::run_to_completion;
 use super::private_threads::made_private_thread;
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId};
@@ -72,10 +70,7 @@ const CHANNEL_BODY_LIMIT: usize = 16 * 1024;
 /// The channel routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/channels",
-            get(list).merge(post(create).layer(from_fn(run_to_completion))),
-        )
+        .route("/channels", get(list).merge(post(create)))
         .route("/channels/{channel_id}", patch(update).delete(delete))
         .layer(DefaultBodyLimit::max(CHANNEL_BODY_LIMIT))
 }

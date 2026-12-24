@@ -6,12 +6,14 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, MessageId};
+use slimm_server::permissions::Permissions;
 use slimm_server::store::{
-    DockProvenance, HookDecl, HookKind, InstallModuleRequest, ModulePlatform, ModuleRuntimeLimits,
+    DockProvenance, HookDecl, HookKind, InstallModuleRequest, ModuleExtensionPointSpec,
+    ModulePermissionSpec, ModulePlatform, ModuleRuntimeLimits,
 };
 
 use super::module_world::World;
-use super::wasm_fixtures::{canned_raw_wasm, sha256_hex};
+use super::wasm_fixtures::{canned_ok_wasm, canned_raw_wasm, sha256_hex};
 
 /// A module whose every hook answers with `reply`, as the module's `output` text.
 pub fn answering(reply: &Value) -> Vec<u8> {
@@ -342,4 +344,49 @@ impl World {
                 .sum()
         })
     }
+}
+
+/// Installs `widget`, an app nia may launch.
+pub async fn install_surface_app(w: &World) {
+    let wasm = canned_ok_wasm("done");
+    let sha256 = sha256_hex(&wasm);
+    let point = |kind, command| ModuleExtensionPointSpec {
+        kind,
+        name: "surf",
+        description: None,
+        permission: Some("play"),
+        command,
+        language: None,
+    };
+    w.store
+        .install_module_with_artifact(
+            InstallModuleRequest {
+                id: "widget",
+                name: "Widget",
+                version: "0.1.0",
+                artifact_sha256: &sha256,
+                approved_capabilities: &[],
+                runtime_limits: &ModuleRuntimeLimits::default(),
+                permissions: &[ModulePermissionSpec {
+                    key: "play",
+                    name: "Play",
+                    description: "launch it",
+                }],
+                extension_points: &[point("command", None), point("app", Some("surf"))],
+            },
+            &wasm,
+        )
+        .await
+        .unwrap();
+    w.store.set_module_enabled("widget", true).await.unwrap();
+    let role = w
+        .store
+        .create_role("players", Permissions::NONE, false)
+        .await
+        .unwrap();
+    w.store.assign_role(w.user.id, role).await.unwrap();
+    w.store
+        .grant_module_permission(role, "widget", "play")
+        .await
+        .unwrap();
 }

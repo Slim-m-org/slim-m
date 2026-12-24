@@ -257,6 +257,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ),
     ("poll_votes", "user_id", Fate::Exported("poll_votes.jsonl")),
     ("polls", "created_by", Fate::Excluded(BOT_CONFIG)),
+    (
+        "push_outbox",
+        "mass_authority_user_id",
+        Fate::Excluded(DERIVED),
+    ),
     ("reactions", "user_id", Fate::Exported("reactions.jsonl")),
     ("read_states", "user_id", Fate::Excluded(DERIVED)),
     ("reports", "reporter_id", Fate::Excluded(STAFF_RECORD)),

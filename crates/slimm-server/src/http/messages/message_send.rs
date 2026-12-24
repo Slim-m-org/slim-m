@@ -27,7 +27,7 @@ use crate::components::layout::covered_files;
 use crate::hub::{CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{ForwardSource, Interaction, InteractionKind, NewMessage, SendRules};
+use crate::store::{ForwardSource, Interaction, InteractionKind, NewMessage, SendRules, Wake};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -186,6 +186,15 @@ pub(super) async fn send(
             return Ok(Json(taken));
         }
     }
+    let wake = Wake {
+        mention_reply,
+        ..Wake::by(ctx.user_id)
+    };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
         .send_message_with(
@@ -202,6 +211,7 @@ pub(super) async fn send(
             SendRules {
                 slow_mode_window_ms,
                 hides_previews: sent_as.hides_previews,
+                wake,
             },
         )
         .await?;

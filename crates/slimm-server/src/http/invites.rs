@@ -21,7 +21,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +30,6 @@ use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, INVITE_CHECK, Json, Query, RateLimited, WRITE, enforce,
     require_manage_roles,
 };
-use super::post_commit::run_to_completion;
 use super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{RoleId, UserId};
@@ -47,10 +45,7 @@ pub fn routes() -> Router<AppState> {
         .route("/invites", get(list).post(invite_creation::create))
         .route("/invites/{code}", axum::routing::delete(revoke))
         .route("/invites/{code}/check", get(check))
-        .route(
-            "/invites/{code}/redeem",
-            post(redeem).layer(from_fn(run_to_completion)),
-        )
+        .route("/invites/{code}/redeem", post(redeem))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

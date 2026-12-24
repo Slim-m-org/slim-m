@@ -54,5 +54,6 @@ pub(super) fn seal_to(
         kind: kind.wire_str(),
         payload: BASE64.encode(ciphertext),
         ring_id: None,
+        send_id: None,
     })
 }

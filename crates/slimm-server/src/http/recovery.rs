@@ -16,7 +16,6 @@ use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::routing::post;
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +24,6 @@ use super::auth::validate_password;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Bytes, Json, PASSWORD, RateLimited};
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::session_revocation::account_sessions_revoked;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
@@ -37,11 +35,8 @@ const BODY_LIMIT: usize = 4 * 1024;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/users/{user_id}/reset-code", post(issue))
-        .route("/auth/reset", post(reset).layer(from_fn(run_to_completion)))
-        .route(
-            "/auth/password",
-            post(change_password).layer(from_fn(run_to_completion)),
-        )
+        .route("/auth/reset", post(reset))
+        .route("/auth/password", post(change_password))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

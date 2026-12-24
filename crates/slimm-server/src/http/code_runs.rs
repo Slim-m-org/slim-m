@@ -48,7 +48,7 @@ use super::module_commands::{
     CODE_RUNNER_MODULE_ID, CommandOutcome, execute_code_runner, execute_command,
 };
 use super::participant::Participant;
-use super::surface_lock::lock_surface;
+use super::surface_lock::surface_turn;
 use super::surface_state::with_held_state;
 use super::viewable_message::viewable_message;
 use crate::code_fences::code_block;
@@ -137,7 +137,7 @@ async fn run(
     let on_surface = surface.is_some();
     // One press at a time, so each starts from the frame the last one stored.
     let _turn = if on_surface {
-        Some(lock_surface(message_id).await)
+        Some(surface_turn(message_id, ctx.user_id).await?)
     } else {
         None
     };

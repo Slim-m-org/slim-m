@@ -4,7 +4,6 @@
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::middleware::from_fn;
 use axum::routing::post;
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +11,6 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Bytes, CLAIM_CODE, Json, PASSWORD, require_base_permission};
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::recovery::ResetCodeIssued;
 use super::role_ladder::Ladder;
 use super::space_owner::turn_for;
@@ -30,10 +28,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/discord-import/people/{user_id}/claim-code", post(issue))
         .route("/me/discord-claim/preview", post(preview))
-        .route(
-            "/me/discord-claim",
-            post(claim).layer(from_fn(run_to_completion)),
-        )
+        .route("/me/discord-claim", post(claim))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

@@ -109,7 +109,7 @@ pub(super) async fn install_manifest(
     repo: Option<&str>,
     caller: &crate::store::SessionContext,
 ) -> Result<InstalledModuleDto, ApiError> {
-    let changing = state.dock.lock_changes().await;
+    let changing = state.dock.changes.turn().await?;
     let id = manifest.id.as_str();
     if manifest.version != req.version {
         return Err(ApiError::Conflict(

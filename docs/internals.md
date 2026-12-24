@@ -188,6 +188,27 @@ A `?w=` preview request that cannot derive or read its preview right now (an I/O
 It used to carry the year-long immutable caching of a real preview, so a client kept the full original as that URL's answer.
 An original that is the preview for good (a small, animated or undecodable picture) keeps the immutable caching.
 
+## Writes outlive their caller
+
+A closed connection and the request timeout both drop a handler wherever it is waiting.
+For a write that can be between its commit and its live event, so it would be stored and nobody told.
+Every request whose method is not `GET`, `HEAD`, `OPTIONS` or `TRACE` therefore runs in a task of its own (`http/finish_writes.rs`), one layer around all routes, so a route needs nothing for it.
+It goes by the method alone: a `GET` that writes, such as the return from linking a Discord or Steam account, still ends with its caller.
+
+- The work may go on for 90 seconds after its answer is given up, and is then cut off with an error in the log.
+  Routes of modules get 20 minutes, because a connector's image may have to be fetched first; the container work after an install or enable is a task of its own and is not cut.
+- After a cut, a change in the admin log still gets its row, which says "outcome unknown", with a minute of its own for that.
+- Whoever has 8 writes going on without a caller gets a 429 for a new one; one that has begun is never cut for that.
+  They are told apart as the rate limiter does: by account or webhook, otherwise by address.
+  Changes in the admin log are not counted; instead a connector takes one container change and two waiting for it, and answers 409 to more.
+- It takes its place under the in-flight cap before it gets its task, and keeps it until it ends.
+- A body fails once the caller is gone, unless all of it had arrived.
+- A stop gives open connections, this work and then the pushes under way 8 seconds together, the pushes at most one of them.
+- Uploads stay outside: they can be taken up again, and what they leave behind is swept.
+
+A handler that calls out must still have a time limit of its own for that call.
+A handler that waits for a turn before it writes anything needs a limit too, and gives up when `caller_left` says so (`http/surface_lock.rs`).
+
 ## Code runner broker
 
 `crates/slimm-server/src/code_runner.rs`
@@ -237,7 +258,7 @@ Invalidating as each event arrives leaves the pre-revocation answer serving that
 - **[`TTL`], as the outer backstop.** The epoch only moves for events that are published; it says nothing about a route that writes permissions and publishes nothing, which is the failure this codebase actually had - the 2026-07-30 audit found `roles.rs`, `overwrites.rs` and `channels.rs` publishing nothing at all, and invite redemption still grants a role with no event. Expiry turns "a permanent leak" into "at most [`TTL`] of one".
 
 The residual is the gap between a handler's commit and its `publish` call.
-A handler can still await between the two, so the routes that write permissions run to completion (`http/post_commit.rs`) and a dropped request still publishes, and a role or bot permission update reads what it announces inside its own write.
+A handler can still await between the two, so every write runs to its end (`http/finish_writes.rs`) and a dropped request still publishes, and a role or bot permission update reads what it announces inside its own write.
 
 An error is deliberately never cached: a transient read failure fails closed for its own event and leaves nothing behind, so one blip cannot silence a channel for the rest of the window.
 
@@ -643,6 +664,33 @@ Known gaps, none of them fixed here:
 - Reactions, poll tallies and thread counts are not sequenced; a reconnect refetches the open channels' pages for them (see `open_channel_rehydrate.dart`).
   Pins are not sequenced either and are not on a message page, so the same reconnect rereads each open channel's pin list (`sync_live_refresh.dart`).
 - A send that reached the server, whose answer was lost, and which was then deleted elsewhere is answered as sent when it is retried, because the id still matches the deleted row.
+
+## Pushes outlive the process
+
+A message is stored together with a row in `push_outbox`, in one transaction, and the row goes once the relay has answered.
+So a server that is killed in between, or a relay that cannot be reached, delays a push instead of losing it.
+
+- The row holds no text, only what the message does not say itself about whom it wakes, and after a failed try the devices still open.
+  The push is made again from the message as it is then, under all rules of that later moment: read, muted, in front, edited, deleted.
+- The two quick repeats, for which the relay asks within seconds, are made again in the same way, so no repeat carries a text that was edited or deleted meanwhile.
+  Only the first send uses what its caller handed over.
+- `@here` means who was connected when it was written, which the row keeps for a message that says it.
+- Tried again after 30 seconds, 2 minutes and 5 minutes with a random part on top; no try begins later than 10 minutes after the message.
+  Each try is counted before it begins, so a message that ends the server cannot do so for ever.
+- A relay that refuses a whole request, or does not answer in 25 seconds, is asked again only on this slow schedule: it may have done its work.
+  What it says about a single device is final, except for "retry" and "not attempted".
+- A message that a burst has covered keeps its row until the push that stands for it was delivered.
+- After a timeout the devices that were not asked yet come first the next time.
+- A stopping server first lets its connections and writes end, and may begin a waiting push until then.
+  After that it begins none and gives those under way one more second, within its 8 seconds altogether; what that cuts off keeps its row, which names only the devices still open.
+- Rows that are answered within 100 ms are taken out in one commit.
+- What is given up is logged as a count.
+- With push switched off nothing is written, and a start empties the table.
+- Rings, "call ended", read notices, voice notices, security notices and admin alerts have no row: most are worth nothing seconds later.
+
+Every push has an id made from the message and the device with a secret of the server.
+They go along in the header `X-Slimm-Send-Ids`, in the order of the messages, so that a relay can drop one it already sent.
+A relay that does not know the header ignores it.
 
 ## Account scopes
 
