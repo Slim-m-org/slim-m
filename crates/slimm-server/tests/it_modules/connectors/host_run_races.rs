@@ -200,7 +200,7 @@ async fn an_update_whose_old_container_would_not_go_is_finished_by_the_monitor()
     let runs = |image: &str| {
         w.fake.state(&run_id).as_deref() == Some("running")
             && w.fake
-                .with(|f| f.containers[&run_id]["image"] == json!(image))
+                .with(|f| f.containers[&run_id]["definition"]["image"] == json!(image))
     };
     assert!(runs(IMAGE), "the old one is still there");
 
