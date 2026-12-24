@@ -232,10 +232,11 @@ void main() {
       final strokes = sync.frames.where((f) => f.kind == 'stroke').toList();
       expect(strokes.last.ended, isTrue);
       // Past the bar, as far right as the pen went, in the sharer's own 0 to 1.
-      expect(
-        strokes.expand((f) => f.points).reduce(math.max),
-        greaterThan(bar.right / 1400),
-      );
+      final across = [
+        for (final f in strokes)
+          for (var i = 0; i < f.points.length; i += 2) f.points[i],
+      ];
+      expect(across.reduce(math.max), greaterThan(bar.right / 1400));
       await tester.pump(const Duration(seconds: 6));
     });
   }
