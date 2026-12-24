@@ -202,6 +202,17 @@ void main() {
     expect(find.byIcon(AppIcons.hash), findsNothing);
   });
 
+  testWidgets('a turned phone keeps the name a finger target', (tester) async {
+    final rig = UnreadsRig();
+    await tester.runAsync(rig.seed);
+    await rig.openRouted(tester, const Size(956, 440), touch: true);
+    final target = find.ancestor(
+      of: find.text('#dev'),
+      matching: find.byWidgetPredicate((w) => w is InkWell),
+    );
+    expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
+  });
+
   testWidgets('a message from an earlier day carries its day', (tester) async {
     final rig = UnreadsRig();
     final now = DateTime.now();
