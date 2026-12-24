@@ -21,6 +21,7 @@ mod reads;
 use self::reads::fetch_ballots;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
 use super::poll_runoff::{Runoff, instant_runoff};
+use super::read_state::mark_read_by_author;
 use super::{Sent, Store, now_ms};
 use crate::hidden_chars::draws_nothing;
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -200,6 +201,7 @@ impl Store {
                 return Ok(Sent {
                     message,
                     fresh: false,
+                    author_read: None,
                 });
             }
             IdProbe::Conflict => {
@@ -260,10 +262,12 @@ impl Store {
             .await?;
         }
 
+        let author_read = mark_read_by_author(&mut tx, author_id, &message).await;
         tx.commit().await?;
         Ok(Sent {
             message,
             fresh: true,
+            author_read,
         })
     }
 

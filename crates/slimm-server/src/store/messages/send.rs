@@ -4,9 +4,10 @@
 
 use super::message_forwards::ForwardSource;
 use super::row::{IdProbe, NewRow, insert_message_row, probe_id};
-use super::{ModuleStamp, NewMessage, SendError, Sent};
+use super::{ModuleStamp, NewMessage, SendError, SendRules, Sent};
 use crate::ids::{ChannelId, MessageId};
 use crate::store::attachments::link_attachments;
+use crate::store::read_state::mark_read_by_author;
 use crate::store::{Store, now_ms};
 
 impl Store {
@@ -32,7 +33,7 @@ impl Store {
     /// `busy_timeout`, because waiting could deadlock. Taking the write lock
     /// up front makes concurrent sends queue instead.
     pub async fn send_message(&self, msg: NewMessage<'_>) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, None, None).await
+        self.send_message_with(msg, SendRules::default()).await
     }
 
     /// [`Store::send_message`] that also refuses a fresh send inside `slow_mode_window_ms`
@@ -43,8 +44,20 @@ impl Store {
         msg: NewMessage<'_>,
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, None, slow_mode_window_ms)
-            .await
+        let rules = SendRules {
+            slow_mode_window_ms,
+            ..SendRules::default()
+        };
+        self.send_message_with(msg, rules).await
+    }
+
+    /// [`Store::send_message`] under `rules`.
+    pub async fn send_message_with(
+        &self,
+        msg: NewMessage<'_>,
+        rules: SendRules,
+    ) -> Result<Sent, SendError> {
+        self.send_message_stamped(msg, None, rules).await
     }
 
     /// [`Store::send_message`] for a message a module posted: the origin row
@@ -56,26 +69,30 @@ impl Store {
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), None).await
+        self.send_message_stamped(msg, Some(stamp), SendRules::default())
+            .await
     }
 
     /// [`Store::send_module_message`] with the in-transaction slow-mode check of
-    /// [`Store::send_message_with_slow_mode`].
+    /// [`Store::send_message_with_slow_mode`], which also reads the message for the author.
     pub async fn send_module_message_with_slow_mode(
         &self,
         msg: NewMessage<'_>,
         stamp: &ModuleStamp<'_>,
         slow_mode_window_ms: Option<i64>,
     ) -> Result<Sent, SendError> {
-        self.send_message_stamped(msg, Some(stamp), slow_mode_window_ms)
-            .await
+        let rules = SendRules {
+            slow_mode_window_ms,
+            read_by_author: true,
+        };
+        self.send_message_stamped(msg, Some(stamp), rules).await
     }
 
     async fn send_message_stamped(
         &self,
         msg: NewMessage<'_>,
         stamp: Option<&ModuleStamp<'_>>,
-        slow_mode_window_ms: Option<i64>,
+        rules: SendRules,
     ) -> Result<Sent, SendError> {
         let NewMessage {
             channel_id,
@@ -105,6 +122,7 @@ impl Store {
                 return Ok(Sent {
                     message,
                     fresh: false,
+                    author_read: None,
                 });
             }
             IdProbe::Conflict => {
@@ -114,7 +132,7 @@ impl Store {
         }
 
         let now = now_ms();
-        if let Some(window_ms) = slow_mode_window_ms
+        if let Some(window_ms) = rules.slow_mode_window_ms
             && let Some(retry_after_seconds) = crate::store::channel_slow_mode::retry_after_in_tx(
                 &mut tx, channel_id, author_id, window_ms, now,
             )
@@ -191,6 +209,11 @@ impl Store {
             .await?;
         }
 
+        let author_read = match rules.read_by_author {
+            true => mark_read_by_author(&mut tx, author_id, &message).await,
+            false => None,
+        };
+
         tx.commit().await?;
         if !attachment_ids.is_empty() {
             self.touch_attachment_links();
@@ -198,6 +221,7 @@ impl Store {
         Ok(Sent {
             message,
             fresh: true,
+            author_read,
         })
     }
 }

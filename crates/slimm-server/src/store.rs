@@ -279,7 +279,7 @@ pub use message_ops::{MessageOpEntry, MessageOpKind, MessageOpsPage};
 pub use message_retention::{MAX_MESSAGE_RETENTION_DAYS, PrunedMessage, SweptMessageRetention};
 pub use message_search::{FtsQuery, SearchError};
 pub use message_search_filters::{HasKind, MessageSearchFilters};
-pub use messages::{Edited, MessageDeletion, NewMessage, SendError, Sent};
+pub use messages::{Edited, MessageDeletion, NewMessage, SendError, SendRules, Sent};
 pub use messages_bulk::{BulkDeleteError, BulkDeletion, DeletedMessage};
 pub(crate) use models::{
     CANVAS_CHANNEL_KIND, CANVAS_OPEN_SQL, DM_CHANNEL_KIND, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,

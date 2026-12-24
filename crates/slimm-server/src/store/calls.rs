@@ -26,6 +26,7 @@ use sqlx::QueryBuilder;
 use super::messages::message_ops::insert_message_op;
 use super::messages::message_reads::fetch_message;
 use super::messages::row::{NewRow, insert_message_row};
+use super::read_state::mark_read_by_author;
 use super::{Message, Sent, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -142,6 +143,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
 
+        let author_read = mark_read_by_author(&mut tx, caller_id, &message).await;
         tx.commit().await?;
         let record = CallRecord {
             caller_id: Some(caller_id),
@@ -152,6 +154,7 @@ impl Store {
         let sent = Sent {
             message,
             fresh: true,
+            author_read,
         };
         Ok((sent, record))
     }

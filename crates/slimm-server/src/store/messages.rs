@@ -60,6 +60,8 @@ pub struct Sent {
     /// for every connected client, and pushing again would wake every idle
     /// recipient a second time for a message they were already told about.
     pub fresh: bool,
+    /// Where this send moved the author's own read marker, if it did.
+    pub author_read: Option<i64>,
 }
 
 /// Why a message send failed.
@@ -175,6 +177,15 @@ pub struct NewMessage<'a> {
     /// the named message's channel. The store writes what it is handed here,
     /// so authorizing it is the caller's job and cannot be skipped.
     pub forward: Option<ForwardSource>,
+}
+
+/// What a send is held to and stored with, beside the message itself.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SendRules {
+    /// Refuses a fresh send inside this many milliseconds of the author's last message here.
+    pub slow_mode_window_ms: Option<i64>,
+    /// Moves the author's own read marker past the message, for a send a person made.
+    pub read_by_author: bool,
 }
 
 impl<'a> NewMessage<'a> {

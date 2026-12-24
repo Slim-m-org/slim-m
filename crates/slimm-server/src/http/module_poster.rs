@@ -140,8 +140,7 @@ impl ChannelPoster {
         intercepted.save_annotations(state, id).await;
         // Committed with its attribution; nothing below may fail the call, or a retry duplicates it.
         let mass_authority = self.mass_authority_in(self.channel).await;
-        self.fan_out(&sent.message, &checked.tokened, mass_authority)
-            .await;
+        self.fan_out(&sent, &checked.tokened, mass_authority).await;
         Ok(id)
     }
 
@@ -242,11 +241,12 @@ impl ChannelPoster {
     /// Best-effort delivery of a message that is already stored and attributed.
     async fn fan_out(
         &self,
-        message: &crate::store::Message,
+        sent: &crate::store::Sent,
         tokened: &[UserId],
         mass_authority: Option<UserId>,
     ) {
         let state = &self.state;
+        let message = &sent.message;
         let id = message.id;
         let embeds = match state.store.embeds_for_messages(&[id]).await {
             Ok(rows) => rows.into_iter().next().map(|(_, e)| e).unwrap_or_default(),
@@ -268,7 +268,7 @@ impl ChannelPoster {
         {
             tracing::warn!(%err, "module post: mention resolution failed");
         }
-        super::read_sync::advance_for_author(state, self.user_id, message).await;
+        crate::read_announce::announce_author_read(&state.hub, self.user_id, sent);
         state.hub.publish(Event::Message(MessageEvent::Created {
             message: Arc::new(message.clone()),
             attachments: Arc::new(Vec::new()),

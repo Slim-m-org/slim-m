@@ -19,7 +19,7 @@ use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
 use crate::permissions::Permissions;
-use crate::store::NewMessage;
+use crate::store::{NewMessage, SendRules};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -124,7 +124,7 @@ pub(super) async fn send(
     let content = intercepted.text(content);
     let sent = state
         .store
-        .send_message_with_slow_mode(
+        .send_message_with(
             NewMessage {
                 channel_id,
                 author_id: ctx.user_id,
@@ -135,7 +135,10 @@ pub(super) async fn send(
                 reply_to_id,
                 forward,
             },
-            slow_mode_window_ms,
+            SendRules {
+                slow_mode_window_ms,
+                read_by_author: true,
+            },
         )
         .await?;
 
@@ -198,7 +201,7 @@ pub(super) async fn send(
 
     // An idempotent retry must not fan out or push again; see this function's note.
     if sent.fresh {
-        super::super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
+        crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
         state.hub.publish(Event::Message(MessageEvent::Created {
             message: Arc::new(sent.message.clone()),

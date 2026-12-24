@@ -364,7 +364,7 @@ async fn create(
             )
             .await,
         );
-        super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
+        crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
         // Nobody can have voted before this, the poll's own creation.
         let poll_for_event = poll.map(|mut poll| {

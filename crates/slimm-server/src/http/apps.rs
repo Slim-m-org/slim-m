@@ -229,7 +229,7 @@ async fn create(
             )
             .await,
         );
-        super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
+        crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
         // A run can race this send, so block 0 may already exist by now.
         let block_zero = after_commit(

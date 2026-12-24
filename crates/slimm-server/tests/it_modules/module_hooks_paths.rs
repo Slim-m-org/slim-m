@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 
 use crate::support;
 /// The store calls that write a message's words, and the http helpers that store embeds and buttons for their caller.
-const WRITES: [&str; 14] = [
+const WRITES: [&str; 15] = [
     ".send_message(",
+    ".send_message_with(",
     ".send_message_with_slow_mode(",
     ".send_module_message(",
     ".send_module_message_with_slow_mode(",
