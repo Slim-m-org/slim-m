@@ -425,6 +425,7 @@ void main() {
     await _pastGrace();
     expect(sharing.pause.state, SharePauseState.paused);
 
+    me.published = null;
     await sharing.ended();
     expect(sharing.pause.state, SharePauseState.none);
     sources.paused.add('1');
