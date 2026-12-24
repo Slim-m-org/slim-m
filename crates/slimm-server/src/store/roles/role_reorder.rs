@@ -68,7 +68,7 @@ async fn live_non_everyone_roles(
     Ok(rows.into_iter().map(|r| (r.id, r.position)).collect())
 }
 
-/// The position a new role takes: the bottom, just above `@everyone`.
+/// The position of the bottom slot, just above `@everyone`.
 pub(in crate::store) const BOTTOM_POSITION: i64 = 1;
 
 /// Lifts every role one step so a new one fits at [`BOTTOM_POSITION`] without tying another.
@@ -77,6 +77,72 @@ pub(in crate::store) async fn open_bottom_slot(conn: &mut SqliteConnection) -> s
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// The role all bots share, when only roles of single bots are below it. Any other one there
+/// says that somebody may have put it higher by hand, and then it stays where it is.
+pub(in crate::store) async fn bots_role_at_the_bottom(
+    conn: &mut SqliteConnection,
+) -> sqlx::Result<Option<RoleId>> {
+    sqlx::query_scalar!(
+        r#"SELECT id AS "id!: RoleId" FROM roles b WHERE is_bots_role = 1 AND NOT EXISTS
+             (SELECT 1 FROM roles r WHERE r.position < b.position AND r.is_everyone = 0
+                                      AND r.managed_bot_id IS NULL)"#
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Puts the bots' role under the bots' own ones; whoever is below it may add no bot.
+pub(in crate::store) async fn keep_at_the_bottom(
+    conn: &mut SqliteConnection,
+    role: RoleId,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE roles SET position = position + 1
+          WHERE is_everyone = 0 AND position < (SELECT position FROM roles WHERE id = ?)",
+        role
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("UPDATE roles SET position = 1 WHERE id = ?", role)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Whether `user` holds `role` and no other.
+async fn holds_only(conn: &mut SqliteConnection, user: UserId, role: RoleId) -> sqlx::Result<bool> {
+    let found = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: i64" FROM member_roles WHERE user_id = ?1 AND role_id = ?2
+             AND NOT EXISTS (SELECT 1 FROM member_roles o WHERE o.user_id = ?1 AND o.role_id <> ?2)"#,
+        user,
+        role
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(found > 0)
+}
+
+/// Opens the slot a new ordinary role takes and says where it is: above a Bots role that is still
+/// at the bottom, and below the bots' own roles, so a bot that manages roles still reaches it.
+/// A `maker` who holds that Bots role and no other gets the new one below it, or could not manage it.
+pub(in crate::store) async fn open_new_role_slot(
+    conn: &mut SqliteConnection,
+    maker: Option<UserId>,
+) -> sqlx::Result<i64> {
+    let mut bots = bots_role_at_the_bottom(&mut *conn).await?;
+    if let (Some(role), Some(maker)) = (bots, maker)
+        && holds_only(&mut *conn, maker, role).await?
+    {
+        bots = None;
+    }
+    open_bottom_slot(&mut *conn).await?;
+    let Some(bots) = bots else {
+        return Ok(BOTTOM_POSITION);
+    };
+    keep_at_the_bottom(conn, bots).await?;
+    Ok(BOTTOM_POSITION + 1)
 }
 
 /// The live non-`@everyone` order, top first, as [`Store::list_roles`] lists it.

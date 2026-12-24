@@ -53,7 +53,8 @@ pub struct Role {
     /// Hierarchy order: higher sorts first in [`Store::list_roles`] and is
     /// what `http::role_ladder` compares a caller's own highest role against.
     /// `@everyone` stays at 0 forever; every other role is at 1 or above and
-    /// no two share a position: a new one enters at the bottom (1) and lifts the rest.
+    /// no two share a position: a new one enters at the bottom (1), or at 2
+    /// with a Bots role still at the bottom put under it, and lifts the rest above it.
     pub position: i64,
     /// Whether the member pane gives this role's members their own section.
     pub hoist: bool,
@@ -191,7 +192,7 @@ impl Store {
             name,
             permissions,
             is_everyone,
-            false,
+            (false, None),
         )
         .await
     }
@@ -205,19 +206,20 @@ impl Store {
         permissions: Permissions,
     ) -> Result<CreatedRole, CreateRoleError> {
         let turn = self.turn().await?;
-        self.create_distinct_role_in(turn, id, name, permissions)
+        self.create_distinct_role_in(turn, id, name, (permissions, None))
             .await
     }
 
-    /// [`Self::create_distinct_role`] in a turn the caller judged under.
+    /// [`Self::create_distinct_role`] in a turn the caller judged under, `maker` being the member
+    /// who has to be able to manage the role once it exists.
     pub async fn create_distinct_role_in(
         &self,
         turn: Turn,
         id: RoleId,
         name: &str,
-        permissions: Permissions,
+        (permissions, maker): (Permissions, Option<UserId>),
     ) -> Result<CreatedRole, CreateRoleError> {
-        self.insert_role(turn, id, name, permissions, false, true)
+        self.insert_role(turn, id, name, permissions, false, (true, maker))
             .await
     }
 
@@ -228,7 +230,7 @@ impl Store {
         name: &str,
         permissions: Permissions,
         is_everyone: bool,
-        distinct: bool,
+        (distinct, maker): (bool, Option<UserId>),
     ) -> Result<CreatedRole, CreateRoleError> {
         let existing = sqlx::query_scalar!(
             r#"SELECT is_everyone AS "is_everyone!: bool" FROM roles WHERE id = ?"#,
@@ -252,8 +254,7 @@ impl Store {
         let position = if is_everyone {
             0
         } else {
-            role_reorder::open_bottom_slot(&mut tx).await?;
-            role_reorder::BOTTOM_POSITION
+            role_reorder::open_new_role_slot(&mut tx, maker).await?
         };
         let is_everyone = i64::from(is_everyone);
         let result = sqlx::query!(

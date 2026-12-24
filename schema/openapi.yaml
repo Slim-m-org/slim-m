@@ -4316,8 +4316,12 @@ paths:
         Idempotent by the optional client-supplied `id`: a retry with the
         same id returns the role already stored under it. An id already used
         by the `@everyone` role is a conflict rather than a wrong-typed 200.
-        A new role enters at the bottom, position 1 just above `@everyone`,
-        and every other role moves up one, so no two roles share a position.
+        A new role enters at the bottom, position 1 just above `@everyone`, and
+        the roles above it move up, so no two roles share a position. While the
+        shared Bots role is still at the bottom (only bots' own roles below it),
+        that role goes to position 1 and the new one to position 2, under the
+        bots' own roles. A caller who holds the Bots role and no other role
+        gets the new one below it, at position 1, so that they can manage it.
         The role ladder refuses a caller who holds no role of their own,
         unless they are the Space owner (403, `code` `role_hierarchy`).
       requestBody:
