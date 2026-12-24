@@ -71,6 +71,7 @@ List<Widget> railVoiceToggleButtons({
   required VoiceFlags voice,
   required VoiceController voiceController,
   MicStatus micStatus = MicStatus.ok,
+  bool deafen = true,
 }) {
   if (!voice.callLive) return const [];
   final trouble = voice.microphoneEnabled ? micStatus.trouble : null;
@@ -85,37 +86,39 @@ List<Widget> railVoiceToggleButtons({
       stuck: stuck,
       voiceController: voiceController,
     ),
-    AppIconButton(
-      icon: voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,
-      semanticLabel: deafenLabel,
-      tooltip: labelWithShortcut(deafenLabel, AppAction.toggleDeafenCall),
-      variant: voice.deafened
-          ? AppIconButtonVariant.dangerGhost
-          : AppIconButtonVariant.ghost,
-      onPressed: voiceController.toggleDeafen,
-    ),
+    if (deafen)
+      AppIconButton(
+        icon: voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,
+        semanticLabel: deafenLabel,
+        tooltip: labelWithShortcut(deafenLabel, AppAction.toggleDeafenCall),
+        variant: voice.deafened
+            ? AppIconButtonVariant.dangerGhost
+            : AppIconButtonVariant.ghost,
+        onPressed: voiceController.toggleDeafen,
+      ),
   ];
 }
 
 /// [railVoiceToggleButtons] for the live call: this account's, or the one
 /// [otherAccount] holds while another community is on screen.
 class RailVoiceToggles extends StatelessWidget {
-  const RailVoiceToggles({super.key, this.otherAccount});
+  const RailVoiceToggles({super.key, this.otherAccount, this.deafen = true});
 
   final ProviderContainer? otherAccount;
 
-  static Widget _row(
-    VoiceFlags voice,
-    VoiceController controller,
-    MicStatus? mic,
-  ) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: railVoiceToggleButtons(
-      voice: voice,
-      voiceController: controller,
-      micStatus: mic ?? MicStatus.ok,
-    ),
-  );
+  /// Off where the bar has no room for it; the call itself still has it.
+  final bool deafen;
+
+  Widget _row(VoiceFlags voice, VoiceController controller, MicStatus? mic) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: railVoiceToggleButtons(
+          voice: voice,
+          voiceController: controller,
+          micStatus: mic ?? MicStatus.ok,
+          deafen: deafen,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {

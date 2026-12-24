@@ -283,4 +283,30 @@ void main() {
       });
     });
   }
+
+  // 181 is a turned phone's 240 rail less a 59 notch.
+  for (final (width, shown) in [
+    (181.0, ['Mute', 'Leave call']),
+    (240.0, ['Mute', 'Deafen', 'Leave call']),
+  ]) {
+    testWidgets('a finger keeps the way back and Leave in a $width rail', (
+      tester,
+    ) async {
+      await withRail(tester, _live, width: width, touch: true, (_, _) async {
+        expect(tester.takeException(), isNull);
+        final row = tester.getRect(callRow);
+        expect(
+          tester.getSize(find.byKey(railCallSummaryKey)).width,
+          greaterThanOrEqualTo(48),
+        );
+        for (final label in ['Mute', 'Deafen', 'Share screen', 'Leave call']) {
+          final button = find.bySemanticsLabel(label);
+          expect(button.evaluate().isNotEmpty, shown.contains(label));
+          if (shown.contains(label)) {
+            expect(tester.getRect(button).right, lessThanOrEqualTo(row.right));
+          }
+        }
+      });
+    });
+  }
 }

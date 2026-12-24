@@ -73,3 +73,4 @@ Every control in the footer carries a tooltip, the shortcut included where there
 Footer tooltips open upward, and the bar's open above the call row, so none covers Leave.
 
 The phone gets the same bar and the same call row at 44dp touch targets, on the full-screen channel list and in the drawer (desktop-vs-mobile.md law 2).
+Where a finger's buttons do not all fit beside the channel name, as on a turned phone with a notch, the call row leaves out share first and then deafen; Mute and Leave always stay.
