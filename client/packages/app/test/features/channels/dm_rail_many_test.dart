@@ -246,6 +246,27 @@ void main() {
     });
   });
 
+  testWidgets('a row with its menu open is not pushed out of the rail', (
+    tester,
+  ) async {
+    final fixture = await _pumpShell(
+      tester,
+      size: const Size(390, 844),
+      route: '/channels',
+    );
+    await withFixtureTeardown(tester, fixture, () async {
+      await tester.longPress(_row(_newest - 7));
+      await _frames(tester);
+      expect(find.text('Close DM'), findsOneWidget);
+      for (var i = 0; i < 8; i++) {
+        await _say(fixture.container, i);
+      }
+      await _frames(tester);
+      expect(_inRail(_name(_newest - 6)), findsNothing);
+      expect(_inRail(_name(_newest - 7)), findsOneWidget);
+    });
+  });
+
   testWidgets('a finger holds the order until it lifts', (tester) async {
     final fixture = await _pumpShell(
       tester,

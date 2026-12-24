@@ -2557,6 +2557,7 @@
 "test/shared/page_transitions_replace_test.dart": 1.6,
 "test/shared/page_transitions_test.dart": 1.8,
 "test/shared/picker_defaults_test.dart": 0.5,
+"test/shared/pointer_hold_test.dart": 0.5,
 "test/shared/preference_load_race_test.dart": 1.1,
 "test/shared/role_ladder_test.dart": 1.2,
 "test/shared/router_recovery_test.dart": 3.0,

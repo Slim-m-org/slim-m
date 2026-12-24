@@ -64,6 +64,9 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
   /// Its row stays listed while it holds the keyboard.
   String? _focused;
 
+  /// Its row stays listed while its menu is open, which would go with it.
+  String? _menuOpen;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -123,6 +126,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
     final pinned = {
       ?widget.selectedId,
       ?_focused,
+      ?_menuOpen,
       ...ref.watch(draftedChannelIdsProvider),
       ...calls.split(','),
     };
@@ -216,7 +220,17 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
       },
       child: SelectionMarkerTarget(
         selected: selected,
-        child: DmRow(channel: channel, selected: selected),
+        child: DmRow(
+          channel: channel,
+          selected: selected,
+          onMenuVisible: (visible) {
+            if (visible) {
+              _menuOpen = channel.id;
+            } else if (_menuOpen == channel.id) {
+              _menuOpen = null;
+            }
+          },
+        ),
       ),
     );
   }

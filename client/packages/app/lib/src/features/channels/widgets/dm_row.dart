@@ -56,10 +56,18 @@ import 'channel_notifications_menu.dart';
 /// footer's `RailNotesButton`, not a row, and a self-conversation has no
 /// other participant to report or block.
 class DmRow extends ConsumerWidget {
-  const DmRow({super.key, required this.channel, required this.selected});
+  const DmRow({
+    super.key,
+    required this.channel,
+    required this.selected,
+    this.onMenuVisible,
+  });
 
   final Channel channel;
   final bool selected;
+
+  /// Told when this row's menu opens and closes.
+  final ValueChanged<bool>? onMenuVisible;
 
   AppMenuItem _groupItem(
     BuildContext context,
@@ -213,6 +221,7 @@ class DmRow extends ConsumerWidget {
             _menuItems(menuContext, ref, close),
         // AppListRow is already its own tab stop; see ContextMenuFocus.ownsFocusNode.
         ownsFocusNode: false,
+        onVisibilityChanged: onMenuVisible,
         menuWidth: 240,
         child: _departureTooltip(
           departure,
