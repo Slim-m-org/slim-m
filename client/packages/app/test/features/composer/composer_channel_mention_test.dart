@@ -146,8 +146,10 @@ Future<_Screen> _open(
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           posted.add(body['content'] as String);
         }
+        // The DM header's call button asks whether a call is already on.
+        final roster = request.url.path.endsWith('/voice/roster');
         return http.Response(
-          jsonEncode([]),
+          jsonEncode(roster ? {'participants': <Object>[]} : <Object>[]),
           200,
           headers: {'content-type': 'application/json'},
         );

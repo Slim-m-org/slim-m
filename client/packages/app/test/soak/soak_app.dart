@@ -181,6 +181,7 @@ class _CountedNotifications implements LocalNotifications {
     String? title,
     String? payload,
     int? id,
+    bool quiet = false,
   }) async => shown++;
 
   @override

@@ -69,6 +69,48 @@ void main() {
     });
   });
 
+  group('a conversation with someone who is not a member', () {
+    const gone = Channel(
+      id: 'd-gone',
+      name: 'Gone Person',
+      kind: 'dm',
+      createdAt: 0,
+      position: 0,
+      cursor: 0,
+      lastReadSeq: 0,
+      mentionedSeq: 0,
+      slowModeSeconds: 0,
+      joinMuted: false,
+      isPersonalSpace: false,
+      dmParticipantId: 'u-gone',
+    );
+    List<String> found(String query, Set<String> members) => [
+      for (final (label, items) in channelSections(
+        [gone],
+        query,
+        memberIds: members,
+      ))
+        if (label == 'Direct messages')
+          for (final item in items) item.label,
+    ];
+
+    test('is found by name, since People has no row for them', () {
+      expect(found('gone', {'u-here'}), ['Gone Person']);
+    });
+
+    test('is not listed before anything is typed', () {
+      expect(found('', {'u-here'}), isEmpty);
+    });
+
+    test('is left to People while they are a member', () {
+      expect(found('gone', {'u-gone'}), isEmpty);
+    });
+
+    test('is not assumed while the roster is unknown', () {
+      expect(found('gone', const {}), isEmpty);
+    });
+  });
+
   group('buildMemberItems', () {
     test('drops the caller themselves', () {
       final members = [_member('me'), _member('ana'), _member('bo')];

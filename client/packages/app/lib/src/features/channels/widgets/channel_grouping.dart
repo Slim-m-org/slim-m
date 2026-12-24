@@ -68,23 +68,24 @@ List<Channel> _roomsUnderLobbies(List<Channel> bucket) {
   ];
 }
 
-/// [channels] grouped and ordered the way the rail renders them: direct
-/// messages in listing order, then every non-DM channel bucketed by category -
+/// [channels] grouped and ordered the way the rail renders them: the rail's
+/// [directMessages] (every one, in listing order, when not given), then every non-DM channel bucketed by category -
 /// uncategorised first, then each of [categories] in tree order (a parent's
 /// own channels before its sub-categories') - mixed kind within a bucket,
 /// ordered by the channel's own position. Notes is not a row, so cycling
 /// never lands on it.
 List<Channel> orderedChannels(
   List<Channel> channels,
-  List<ChannelCategoryRow> categories,
-) {
+  List<ChannelCategoryRow> categories, {
+  List<Channel>? directMessages,
+}) {
   final byCategory = channelsByCategory(
     channels
         .where((c) => c.kind != dmChannelKind && c.parentMessageId == null)
         .toList(),
   );
   return [
-    ...railDirectMessages(channels),
+    ...directMessages ?? railDirectMessages(channels),
     ...byCategory[null] ?? const [],
     for (final category in CategoryTree(categories).ordered)
       ...byCategory[category.id] ?? const [],

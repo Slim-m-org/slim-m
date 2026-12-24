@@ -12,7 +12,8 @@
 /// Each conversation files under its own notification id, so a burst in one
 /// collapses and a second conversation keeps its banner. What a reconnect's
 /// catch-up stored never came as a live frame, so its DMs and mentions get one
-/// summary banner per conversation.
+/// summary banner per conversation. Many first messages from new people share
+/// one banner (`new_conversation_bundler.dart`).
 ///
 /// Also flashes the Windows taskbar button until the window is focused.
 ///
@@ -57,6 +58,7 @@ import '../../features/members/providers/member_presence.dart'
 import '../../features/members/providers/mention_names.dart'
     show mentionNamesFrom;
 import '../../features/messages/providers/message_alert_policy.dart';
+import '../../features/messages/providers/new_conversation_bundler.dart';
 import '../../features/messages/providers/posted_as.dart';
 import '../../providers/providers.dart';
 import '../../push/android_push_messages.dart' show previewNotificationId;
@@ -127,9 +129,40 @@ class _DesktopMessageNotifier {
     if (alert == null || disposed) return;
     // A thread has no rail row, so a focused window only has it on screen while its panel is open.
     if (_watching && !alert.isThread) return;
+    if (alert.isDm && await _presentedAsShared(message)) return;
     final text = await _textFor(message, isDm: alert.isDm);
     if (disposed) return;
     _present(text, message.channelId, mentionsSelf: alert.mentionsSelf);
+  }
+
+  /// Whether [message] is covered by the one banner a wave of new people shares.
+  Future<bool> _presentedAsShared(api.Message message) async {
+    final alert = await _ref
+        .read(newConversationBundlerProvider)
+        .alertFor(message);
+    if (disposed) return true;
+    switch (alert) {
+      case OwnAlert():
+        return false;
+      case NoAlert():
+        return true;
+      case SharedAlert(:final count, :final window, :final opens):
+        _show(
+          (
+            title: null,
+            body: count == 1
+                ? '1 new conversation'
+                : '$count new conversations',
+          ),
+          target: allMessagesTarget,
+          id: previewNotificationId(
+            'new-conversations-${window.millisecondsSinceEpoch}',
+          ),
+          channel: LocalAlertChannel.messages,
+          quiet: !opens,
+        );
+        return true;
+    }
   }
 
   /// Whether [channelId] may be a thread whose panel is closed, so nothing on screen shows its reply.
@@ -164,6 +197,7 @@ class _DesktopMessageNotifier {
     }
     for (final MapEntry(key: channelId, value: held) in missed.entries) {
       final mentionsSelf = mentioned.contains(channelId);
+      if (!mentionsSelf && await _presentedAsShared(held.first)) continue;
       final text = await _textFor(held.last, isDm: !mentionsSelf);
       if (disposed) return;
       _present(
@@ -239,18 +273,30 @@ class _DesktopMessageNotifier {
     ({String? title, String body}) text,
     String channelId, {
     required bool mentionsSelf,
+  }) => _show(
+    text,
+    target: channelId,
+    id: previewNotificationId(channelId),
+    // The per-kind OS control only reaches a banner filed under the kind it is; see LocalAlertChannel.
+    channel: mentionsSelf
+        ? LocalAlertChannel.mentions
+        : LocalAlertChannel.messages,
+  );
+
+  void _show(
+    ({String? title, String body}) text, {
+    required String target,
+    required int id,
+    required LocalAlertChannel channel,
+    bool quiet = false,
   }) {
     final origin = _ref.read(accountSlotProvider)?.account?.origin;
     final payload = origin == null
         ? null
-        : NotificationTarget(origin: origin, channelId: channelId).encode();
-    if (isDesktopHost && !_ref.read(appFocusedProvider)) {
+        : NotificationTarget(origin: origin, channelId: target).encode();
+    if (!quiet && isDesktopHost && !_ref.read(appFocusedProvider)) {
       unawaited(_ref.read(taskbarAttentionProvider).flash());
     }
-    // The per-kind OS control only reaches a banner filed under the kind it is; see LocalAlertChannel.
-    final alertChannel = mentionsSelf
-        ? LocalAlertChannel.mentions
-        : LocalAlertChannel.messages;
     // Fire-and-forget behind a catch: a failed notification must never break event handling.
     unawaited(
       _guarded(
@@ -259,10 +305,11 @@ class _DesktopMessageNotifier {
             .read(localNotificationsProvider)
             .show(
               text.body,
-              channel: alertChannel,
+              channel: channel,
               title: text.title,
               payload: payload,
-              id: previewNotificationId(channelId),
+              id: id,
+              quiet: quiet,
             ),
       ),
     );

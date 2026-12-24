@@ -24,6 +24,7 @@ class FakeNotifications implements LocalNotifications {
   final channels = <LocalAlertChannel>[];
   final payloads = <String?>[];
   final ids = <int?>[];
+  final quiet = <bool>[];
   Object? failWith;
 
   @override
@@ -33,9 +34,11 @@ class FakeNotifications implements LocalNotifications {
     String? title,
     String? payload,
     int? id,
+    bool quiet = false,
   }) async {
     if (failWith case final error?) throw error;
     ids.add(id);
+    this.quiet.add(quiet);
     shown.add(title == null ? text : '$title: $text');
     payloads.add(payload);
     channels.add(channel);

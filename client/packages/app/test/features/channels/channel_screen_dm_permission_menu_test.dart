@@ -109,6 +109,14 @@ void main() {
                 headers: {'content-type': 'application/json'},
               );
             }
+            // The header's call button asks whether a call is already on.
+            if (request.url.path.endsWith('/voice/roster')) {
+              return http.Response(
+                jsonEncode({'participants': <Object>[]}),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }
             return _emptyJsonList();
           }),
         ],

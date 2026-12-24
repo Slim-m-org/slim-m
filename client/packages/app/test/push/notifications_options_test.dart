@@ -30,6 +30,7 @@ class _FakeNotifications implements LocalNotifications {
     String? title,
     String? payload,
     int? id,
+    bool quiet = false,
   }) async {
     if (broken) throw StateError('no notification daemon');
     shown.add(text);

@@ -69,6 +69,7 @@ List<PaletteSection> buildPaletteSections(PaletteBuildInputs b) {
       selfDisplayName: inputs.me?.displayName,
       categoryNames: inputs.categoryNames,
       currentChannelId: b.currentChannelId,
+      memberIds: {for (final m in inputs.members) m.id},
       showAll: everything ? () => b.scopeTo('#') : null,
     ),
     people: buildMemberItems(
