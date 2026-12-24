@@ -6,7 +6,7 @@ use serde_json::json;
 use slimm_discord::ids::Kind;
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::Options;
-use slimm_server::ids::RoleId;
+use slimm_server::ids::{RoleId, UserId};
 use slimm_server::permissions::Permissions;
 
 use super::api::ask;
@@ -27,6 +27,29 @@ async fn order(side: &Side) -> Vec<String> {
     let roles = side.state.store.list_roles().await.unwrap();
     let own = roles.into_iter().filter(|role| !role.is_everyone);
     own.map(|role| role.name).collect()
+}
+
+/// Somebody signed in whose one role is an administrator's that was copied.
+async fn copied_admin(side: &Side) -> String {
+    let store = &side.state.store;
+    let mut admin = None;
+    for role in &side.fake.world().roles {
+        let id = side.id(Kind::Role, *role).await;
+        let is_admin = "SELECT id FROM roles WHERE id = ? AND permissions & 1";
+        let found: Option<RoleId> = sqlx::query_scalar(is_admin)
+            .bind(id)
+            .fetch_optional(&side.pool)
+            .await
+            .unwrap();
+        admin = admin.or(found);
+    }
+    let member = store.create_user("robin", "Robin").await.unwrap().id;
+    store.assign_role(member, admin.unwrap()).await.unwrap();
+    store
+        .open_session(member, "cli")
+        .await
+        .unwrap()
+        .access_token
 }
 
 /// A Space with two roles and a bot that has a role of its own.
@@ -57,21 +80,8 @@ async fn a_copied_administrator_adds_a_bot_where_one_was_before() {
     assert!(roles.len() > 10);
 
     let store = &side.state.store;
-    let mut admin = None;
-    for role in &side.fake.world().roles {
-        let id = side.id(Kind::Role, *role).await;
-        let is_admin = "SELECT id FROM roles WHERE id = ? AND permissions & 1";
-        let found: Option<RoleId> = sqlx::query_scalar(is_admin)
-            .bind(id)
-            .fetch_optional(&side.pool)
-            .await
-            .unwrap();
-        admin = admin.or(found);
-    }
-    let member = store.create_user("robin", "Robin").await.unwrap().id;
-    store.assign_role(member, admin.unwrap()).await.unwrap();
-    let session = store.open_session(member, "cli").await.unwrap();
-    let made = add_bot(&side, &session.access_token, "robot", Permissions::NONE).await;
+    let admin = copied_admin(&side).await;
+    let made = add_bot(&side, &admin, "robot", Permissions::NONE).await;
     assert_eq!(made, StatusCode::CREATED);
 
     // Put above the copied ones by hand, it stays there when Discord has a new role.
@@ -111,4 +121,25 @@ async fn a_bots_role_that_was_put_higher_by_hand_stays_there() {
         order(&side).await[..4],
         ["keeper", "Bots", "second", "helper"]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_of_its_own_keeps_a_bot_above_copied_administrators() {
+    let side = with_a_bot("import-roles-own").await;
+    let made = add_bot(&side, &token(&side).await, "plain", Permissions::NONE).await;
+    assert_eq!(made, StatusCode::CREATED);
+    side.copy(Options::default()).await;
+    let admin = copied_admin(&side).await;
+    for (name, renewed, revoked) in [
+        ("helper", StatusCode::FORBIDDEN, StatusCode::FORBIDDEN),
+        ("plain", StatusCode::OK, StatusCode::NO_CONTENT),
+    ] {
+        let bot = sqlx::query_scalar("SELECT id FROM users WHERE username = ?").bind(name);
+        let bot: UserId = bot.fetch_one(&side.pool).await.unwrap();
+        for (what, expected) in [("token", renewed), ("revoke", revoked)] {
+            let path = format!("/bots/{bot}/{what}");
+            let (status, said) = ask(&side, &admin, ("POST", &path), json!({})).await;
+            assert_eq!(status, expected, "{name} {what}: {said}");
+        }
+    }
 }
