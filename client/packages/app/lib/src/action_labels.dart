@@ -18,10 +18,15 @@ abstract final class ActionLabels {
   static const addReaction = 'Add reaction';
 
   static const removeMembers = 'Remove members';
-  static const removeFromSpace = 'Remove from Space...';
+
+  /// Out until they sign in again, which Remove members allows.
+  static const removeMayReturn = 'Remove, may come back...';
+
+  /// Out for good, which Ban members allows.
+  static const banFromSpace = 'Ban from Space...';
 
   /// The confirm button of that dialog, without the ellipsis.
-  static const confirmRemoveFromSpace = 'Remove from Space';
+  static const confirmBanFromSpace = 'Ban from Space';
 
   /// Disconnects from a call, nothing lasting; [channelName] where the viewer is not in that call.
   static String ejectFromCall(String? channelName) => channelName == null

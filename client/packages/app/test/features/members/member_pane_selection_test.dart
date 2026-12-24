@@ -198,7 +198,7 @@ void main() {
 
     expect(container.read(memberSelectionProvider).contains('1'), isTrue);
     // The profile sheet would have put the member's own name in a heading.
-    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
+    expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
   });
 
   testWidgets('the affordance goes away while the mode is already running', (

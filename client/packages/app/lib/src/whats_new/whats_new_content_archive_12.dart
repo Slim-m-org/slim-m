@@ -232,6 +232,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'When the server does not answer, the app now says the change may '
         'still have happened.',
       ),
+      WhatsNewPoint(
+        'With Remove members you can now remove somebody who may come back. '
+        'The permanent one is now called Ban from Space.',
+      ),
     ],
   ),
 ];

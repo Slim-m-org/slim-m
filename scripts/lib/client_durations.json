@@ -2591,6 +2591,7 @@
 "test/snapshots/ui_snapshot_image_menu_test.dart": 2.0,
 "test/snapshots/ui_snapshot_input_gate_test.dart": 2.5,
 "test/snapshots/ui_snapshot_ios_audio_rows_test.dart": 1.6,
+"test/snapshots/ui_snapshot_member_removal_test.dart": 6.0,
 "test/snapshots/ui_snapshot_member_drawer_badges_test.dart": 2.5,
 "test/snapshots/ui_snapshot_member_roster_test.dart": 2.0,
 "test/snapshots/ui_snapshot_member_row_badges_test.dart": 1.2,

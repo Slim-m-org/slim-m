@@ -145,7 +145,7 @@ void main() {
     );
     expect(scroll, findsOneWidget, reason: 'one scroll view for the sheet');
 
-    final remove = find.widgetWithText(AppButton, ActionLabels.removeFromSpace);
+    final remove = find.widgetWithText(AppButton, ActionLabels.banFromSpace);
     await tester.scrollUntilVisible(remove, 200, scrollable: scroll);
     final rect = tester.getRect(remove);
     expect(rect.bottom, lessThanOrEqualTo(viewport.height));
@@ -156,7 +156,7 @@ void main() {
     tester,
   ) async {
     await _openSheet(tester);
-    for (final label in ['5m', ActionLabels.removeFromSpace]) {
+    for (final label in ['5m', ActionLabels.banFromSpace]) {
       final finder = find.text(label);
       expect(finder, findsOneWidget);
       final rect = tester.getRect(finder);
@@ -190,7 +190,7 @@ void main() {
     );
     final position = tester.state<ScrollableState>(scroll).position;
     expect(position.maxScrollExtent, greaterThan(0));
-    final remove = find.widgetWithText(AppButton, ActionLabels.removeFromSpace);
+    final remove = find.widgetWithText(AppButton, ActionLabels.banFromSpace);
     await tester.scrollUntilVisible(remove, 200, scrollable: scroll);
     expect(tester.getRect(remove).bottom, lessThanOrEqualTo(viewport.height));
   });
@@ -204,12 +204,12 @@ void main() {
 
   testWidgets('Remove confirms, then calls the remove route', (tester) async {
     final rig = await _openSheet(tester);
-    await tester.tap(find.text(ActionLabels.removeFromSpace));
+    await tester.tap(find.text(ActionLabels.banFromSpace));
     await tester.pumpAndSettle();
     expect(rig.calls, isEmpty, reason: 'nothing happens before the confirm');
-    expect(find.text('Remove maya from this Space?'), findsOneWidget);
+    expect(find.text('Ban maya from this Space?'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(AppButton, 'Remove').last);
+    await tester.tap(find.widgetWithText(AppButton, 'Ban').last);
     await tester.pumpAndSettle();
     expect(rig.calls, ['PUT /members/user-maya/removal']);
   });
@@ -217,13 +217,13 @@ void main() {
   testWidgets('without the ban right there is no Remove', (tester) async {
     await _openSheet(tester, permissions: Perm.kickMembers | Perm.sendMessages);
     expect(find.text('5m'), findsOneWidget);
-    expect(find.text(ActionLabels.removeFromSpace), findsNothing);
+    expect(find.text(ActionLabels.banFromSpace), findsNothing);
   });
 
   testWidgets('dark theme keeps Remove inside the viewport', (tester) async {
     await _openSheet(tester, brightness: Brightness.dark);
     expect(
-      tester.getRect(find.text(ActionLabels.removeFromSpace)).bottom,
+      tester.getRect(find.text(ActionLabels.banFromSpace)).bottom,
       lessThanOrEqualTo(viewport.height),
     );
   });

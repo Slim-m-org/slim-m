@@ -116,12 +116,12 @@ void main() {
     container.read(memberSelectionProvider.notifier).enter();
     await tester.pumpAndSettle();
 
-    expect(find.text(ActionLabels.removeFromSpace), findsNothing);
+    expect(find.text(ActionLabels.banFromSpace), findsNothing);
     expect(find.text('Cancel'), findsOneWidget);
 
     container.read(memberSelectionProvider.notifier).toggle('u1');
     await tester.pumpAndSettle();
-    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
+    expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
   });
 
   testWidgets('a moderator holding only KICK_MEMBERS is offered no remove', (
@@ -132,7 +132,7 @@ void main() {
     selection.toggle('u1');
     await tester.pumpAndSettle();
 
-    expect(find.text(ActionLabels.removeFromSpace), findsNothing);
+    expect(find.text(ActionLabels.banFromSpace), findsNothing);
     // The timeout chips are still there, so the bar is not simply empty.
     expect(find.text('5m'), findsOneWidget);
   });
@@ -146,7 +146,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('5m'), findsNothing);
-    expect(find.text(ActionLabels.removeFromSpace), findsOneWidget);
+    expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
   });
 
   testWidgets('cancel leaves the mode', (tester) async {
@@ -189,7 +189,7 @@ void main() {
     selection.toggle('u3');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text(ActionLabels.removeFromSpace));
+    await tester.tap(find.text(ActionLabels.banFromSpace));
     await tester.pumpAndSettle();
 
     expect(removes, 1);
@@ -256,7 +256,7 @@ void main() {
       await phone(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('5m'), findsNothing);
-      expect(find.text(ActionLabels.removeFromSpace), findsNothing);
+      expect(find.text(ActionLabels.banFromSpace), findsNothing);
       expect(
         tester.getSize(find.byType(MemberSelectionBar)).height,
         lessThan(110),
@@ -297,11 +297,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final gap =
-          tester.getTopLeft(find.text(ActionLabels.removeFromSpace)).dy -
+          tester.getTopLeft(find.text(ActionLabels.banFromSpace)).dy -
           tester.getBottomLeft(find.text('24h')).dy;
       expect(gap, greaterThan(32), reason: 'divider plus padding between');
 
-      await tester.tap(find.text(ActionLabels.removeFromSpace));
+      await tester.tap(find.text(ActionLabels.banFromSpace));
       await tester.pumpAndSettle();
       expect(removes, 1);
     });

@@ -46,6 +46,8 @@ class MemberModerateView extends ConsumerStatefulWidget {
     required this.canRename,
     required this.canIssueReset,
     required this.canRemove,
+    required this.canKick,
+    required this.onKick,
     required this.onBack,
     required this.onTimeOut,
     required this.onRemove,
@@ -67,6 +69,8 @@ class MemberModerateView extends ConsumerStatefulWidget {
   final bool canRename;
   final bool canIssueReset;
   final bool canRemove;
+  final bool canKick;
+  final VoidCallback onKick;
 
   final VoidCallback onBack;
   final void Function(Duration) onTimeOut;
@@ -124,8 +128,9 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
           onDone: widget.onDone,
         ),
         if (actionError != null) _actionError(),
-        if (widget.compact && widget.canRemove) const AppMenuDivider(),
-        if (widget.canRemove) _removeButton(),
+        if (widget.compact && (widget.canRemove || widget.canKick))
+          const AppMenuDivider(),
+        if (widget.canRemove || widget.canKick) _removalButtons(),
       ],
     );
   }
@@ -208,18 +213,32 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
     child: AppErrorState(message: actionError!, onDismiss: clearActionError),
   );
 
-  Widget _removeButton() => Padding(
+  Widget _removalButtons() => Padding(
     padding: const EdgeInsets.fromLTRB(
       AppSpacing.s12,
       AppSpacing.s8,
       AppSpacing.s12,
       AppSpacing.s12,
     ),
-    child: AppButton(
-      label: ActionLabels.removeFromSpace,
-      variant: AppButtonVariant.danger,
-      full: true,
-      onPressed: widget.onRemove,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s8,
+      children: [
+        if (widget.canKick)
+          AppButton(
+            label: ActionLabels.removeMayReturn,
+            variant: AppButtonVariant.secondary,
+            full: true,
+            onPressed: widget.onKick,
+          ),
+        if (widget.canRemove)
+          AppButton(
+            label: ActionLabels.banFromSpace,
+            variant: AppButtonVariant.danger,
+            full: true,
+            onPressed: widget.onRemove,
+          ),
+      ],
     ),
   );
 

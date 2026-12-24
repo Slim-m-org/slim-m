@@ -94,6 +94,7 @@ http.Response _json(Object body) => http.Response(
       rolesProvider.overrideWith((ref) async => const <api.Role>[]),
       mockApiOverride((request) async {
         requests.add('${request.method} ${request.url.path}');
+        if (request.url.path.endsWith('/removal')) requests.add(request.body);
         if (request.url.path == '/blocks') return _json(blocked);
         if (request.url.path == '/reports') {
           return _json({'id': 'report-1'});
@@ -181,7 +182,7 @@ void main() {
     expect(wired.requests, contains('POST /dms/user-maya'));
   });
 
-  testWidgets('Remove reaches the API rather than throwing past the dismiss', (
+  testWidgets('Ban reaches the API rather than throwing past the dismiss', (
     tester,
   ) async {
     final wired = _wire(permissions: Perm.banMembers);
@@ -189,13 +190,37 @@ void main() {
 
     await tester.tap(find.text('Moderate...'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove from Space...'));
+    expect(find.text('Remove, may come back...'), findsNothing);
+    await tester.tap(find.text('Ban from Space...'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Ban'));
     await _settleDismiss(tester);
 
     expect(tester.takeException(), isNull);
     expect(wired.requests, contains('PUT /members/user-maya/removal'));
+    expect(wired.requests, isNot(contains(contains('may_return'))));
+  });
+
+  testWidgets('a removal with a way back sends it and the reason', (
+    tester,
+  ) async {
+    final wired = _wire(permissions: Perm.kickMembers);
+    await _open(tester, wired.container);
+
+    await tester.tap(find.text('Moderate...'));
+    await _settleDismiss(tester);
+    expect(find.text('Ban from Space...'), findsNothing);
+    await tester.tap(find.text('Remove, may come back...'));
+    await _settleDismiss(tester);
+    await tester.enterText(
+      find.bySemanticsLabel('Reason, optional'),
+      ' cool off ',
+    );
+    await tester.tap(find.text('Remove'));
+    await _settleDismiss(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(wired.requests, contains('{"reason":"cool off","may_return":true}'));
   });
 
   testWidgets('Report reaches the API rather than throwing past the dismiss', (

@@ -71,7 +71,7 @@ class ReportQuickActions extends StatelessWidget {
               ),
             if (onRemove case final onRemove?)
               AppButton(
-                label: ActionLabels.removeFromSpace,
+                label: ActionLabels.banFromSpace,
                 icon: AppIcons.signOut,
                 variant: AppButtonVariant.danger,
                 disabled: busy,

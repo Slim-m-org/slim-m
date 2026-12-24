@@ -154,7 +154,7 @@ Future<void> removeReportedAuthor(
 }) async {
   final confirmed = await confirmDangerousAction(
     context,
-    title: 'Remove $name from this Space?',
+    title: 'Ban $name from this Space?',
     // "cannot sign in again" is about this account, not this person.
     message:
         'They will be signed out and cannot sign in again, and any '
@@ -162,14 +162,14 @@ Future<void> removeReportedAuthor(
         'still shown as theirs. You can let them back in later. '
         'This does not stop them making a new account and rejoining, '
         'especially if this Space is open to anyone with a link.',
-    confirmLabel: 'Remove',
+    confirmLabel: 'Ban',
   );
   if (!confirmed || !context.mounted) return;
   await _actThenClose(
     container,
     guard,
     reportId,
-    whatFailed: 'remove $name',
+    whatFailed: 'ban $name',
     action: () => container.read(apiProvider).removeMember(userId: userId),
   );
 }
