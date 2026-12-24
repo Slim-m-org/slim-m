@@ -31,6 +31,9 @@ const LET_THE_RELAY_BE: Duration = Duration::from_secs(30);
 const SETTLE_TOGETHER: Duration = Duration::from_millis(100);
 /// The wait before a removal that failed is tried again; it doubles up to [`LOOK_EVERY`].
 const REMOVE_AGAIN: Duration = Duration::from_secs(1);
+/// How long a stop waits for the relay once every request and write has ended: enough for one that
+/// answers, and what it cuts off has its row.
+const STOP_WAITS: Duration = Duration::from_secs(1);
 /// How much later than planned a new try may start, so servers do not all come back at once.
 const LATE_PERCENT: u64 = 25;
 
@@ -115,9 +118,20 @@ impl Outbox {
     }
 
     /// For a stop: nothing that waits is begun any more, and this ends with the last push under
-    /// way. One that is cut off before keeps its row for the next start.
+    /// way or after [`STOP_WAITS`]. One that is cut off keeps its row for the next start.
     pub(super) async fn finish_up(&self) {
         self.is_stopping.store(true, Ordering::Relaxed);
+        let ended = tokio::time::timeout(STOP_WAITS, self.all_ended()).await;
+        if ended.is_err() {
+            let left = lock(&self.in_flight).len();
+            tracing::info!(
+                left,
+                "push: the next start sends what the relay did not take"
+            );
+        }
+    }
+
+    async fn all_ended(&self) {
         loop {
             let has_ended_all = self.has_ended_all.notified();
             tokio::pin!(has_ended_all);

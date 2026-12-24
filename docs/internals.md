@@ -203,7 +203,7 @@ It goes by the method alone: a `GET` that writes, such as the return from linkin
   Changes in the admin log are not counted; instead a connector takes one container change and two waiting for it, and answers 409 to more.
 - It takes its place under the in-flight cap before it gets its task, and keeps it until it ends.
 - A body fails once the caller is gone, unless all of it had arrived.
-- A stop gives open connections, this work and then the pushes under way 8 seconds together.
+- A stop gives open connections, this work and then the pushes under way 8 seconds together, the pushes at most one of them.
 - Uploads stay outside: they can be taken up again, and what they leave behind is swept.
 
 A handler that calls out must still have a time limit of its own for that call.
@@ -680,7 +680,7 @@ So a server that is killed in between, or a relay that cannot be reached, delays
 - A message that a burst has covered keeps its row until the push that stands for it was delivered.
 - After a timeout the devices that were not asked yet come first the next time.
 - A stopping server first lets its connections and writes end, and may begin a waiting push until then.
-  After that it begins none, and what the end of its 8 seconds cuts off keeps its row.
+  After that it begins none and gives those under way one more second, within its 8 seconds altogether; what that cuts off keeps its row.
 - Rows that are answered within 100 ms are taken out in one commit.
 - What is given up is logged as a count.
 - With push switched off nothing is written, and a start empties the table.
