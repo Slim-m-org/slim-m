@@ -278,8 +278,15 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'is a screen.',
       ),
       WhatsNewPoint(
+        'The name on a shared screen now sits at its top, so the drawing bar '
+        'stays at the bottom.',
+      ),
+      WhatsNewPoint(
         'With Remove members you can now pick "Remove, may come back". The '
         'permanent one is now called Ban from Space.',
+      ),
+      WhatsNewPoint(
+        'A ban made from a report now keeps the reason from the report.',
       ),
       WhatsNewPoint(
         'When the server does not answer, the app now says the change may '
