@@ -13,18 +13,19 @@
 <meta property="og:url" content="https://slim-m.space/">
 <meta property="og:title" content="slim-m - chat, calls and a shared canvas">
 <meta property="og:description" content="A group chat with voice channels, screen sharing and a canvas the whole call can draw on. You can run the server yourself.">
-<meta property="og:image" content="https://slim-m.space/home/img/share.png">
+<meta property="og:image" content="https://slim-m.space/home/img/share-board.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The slim-m mark beside a call in the app, where a game level is sketched on the shared canvas.">
+<meta property="og:image:alt" content="A call in slim-m with its canvas open: a diagram, a shared screen with a small game, a sketched level and pictures of a teapot walking.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/home/img/icon-180.png">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/home/base.css?v=16561fa5">
-<link rel="stylesheet" href="/home/home.css?v=81c60e21">
-<link rel="stylesheet" href="/home/wide.css?v=7d749987" media="(min-width: 64rem)">
+<link rel="stylesheet" href="/home/home.css?v=b4c2124a">
+<link rel="stylesheet" href="/home/sections.css?v=12f30471">
+<link rel="stylesheet" href="/home/wide.css?v=dfa57ba1" media="(min-width: 64rem)">
 <script src="/home/os.js?v=b0343613"></script>
 </head>
 <body>
@@ -45,19 +46,10 @@ slim-m</a>
 
 <main id="main">
 <section class="hero">
-<div class="mark" aria-hidden="true">
-<span class="person">T</span><span class="person">M</span><span class="person">P</span>
-<span class="thing"><svg viewBox="0 0 540 540">
-<path pathLength="1" d="M160 153C199 169 341 169 380 153C427 135 458 165 470 220C484 282 498 333 480 369C462 404 419 392 390 351C374 326 352 310 313 309"/>
-<path pathLength="1" d="M160 153C113 135 82 165 70 220C56 282 42 333 60 369C78 404 121 392 150 351C166 326 188 310 313 309"/>
-<path pathLength="1" d="M174 200L175 267"/>
-<path pathLength="1" d="M140 234L209 233"/>
-<path pathLength="1" d="M328 253a15 15 0 1 0 31 0a15 15 0 1 0 -31 0M371 214a15 15 0 1 0 31 0a15 15 0 1 0 -31 0"/>
-</svg></span>
-</div>
 <div class="wrap">
 <div class="pitch">
 <h1>Chat, calls and a shared canvas for your group</h1>
+<div class="start">
 <p class="lead">slim-m is basically a group chat with voice channels. You can share your screen in a call, and there's a canvas next to it that everyone can draw on. You can also run the server yourself.</p>
 <div class="actions">
 <a class="btn own windows" href="/get/windows"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
@@ -77,13 +69,14 @@ slim-m</a>
 <li class="ios"><a href="https://apps.apple.com/app/id6794496135">iPhone and iPad</a></li>
 </ul>
 </div>
+</div>
 <div class="shot main">
 <picture>
-<source media="(min-width: 40rem) and (prefers-color-scheme: dark)" type="image/webp" width="1280" height="800" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/canvas-wide-dark-1280.webp 1280w, /home/img/canvas-wide-dark-1600.webp 1600w, /home/img/canvas-wide-dark-2560.webp 2560w">
-<source media="(min-width: 40rem)" type="image/webp" width="1280" height="800" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/canvas-wide-light-1280.webp 1280w, /home/img/canvas-wide-light-1600.webp 1600w, /home/img/canvas-wide-light-2560.webp 2560w">
-<source media="(prefers-color-scheme: dark)" type="image/webp" width="390" height="760" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/canvas-phone-dark-780.webp 780w, /home/img/canvas-phone-dark-1170.webp 1170w">
-<source type="image/webp" width="390" height="760" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/canvas-phone-light-780.webp 780w, /home/img/canvas-phone-light-1170.webp 1170w">
-<img src="/home/img/canvas-wide.png" width="1280" height="800" alt="A call in slim-m with its canvas open. Three people are in the voice channel called workshop. On the canvas there's a sketch of a game level, where a teapot has to jump over a gap, with notes beside it. Somebody's shared screen shows the same level in the running game.">
+<source media="(min-width: 34rem) and (prefers-color-scheme: dark)" type="image/webp" width="1440" height="786" sizes="(min-width: 110rem) calc(50vw + 3rem), (min-width: 90rem) calc(66.6vw + 6.7rem), (min-width: 75rem) calc(74.9vw + 7.5rem), (min-width: 72rem) calc(149.7vw - 48.7rem), (min-width: 52rem) 95vw, 146vw" srcset="/home/img/hero-dark-1280.webp 1280w, /home/img/hero-dark-1600.webp 1600w, /home/img/hero-dark-2560.webp 2560w">
+<source media="(min-width: 34rem)" type="image/webp" width="1440" height="786" sizes="(min-width: 110rem) calc(50vw + 3rem), (min-width: 90rem) calc(66.6vw + 6.7rem), (min-width: 75rem) calc(74.9vw + 7.5rem), (min-width: 72rem) calc(149.7vw - 48.7rem), (min-width: 52rem) 95vw, 146vw" srcset="/home/img/hero-light-1280.webp 1280w, /home/img/hero-light-1600.webp 1600w, /home/img/hero-light-2560.webp 2560w">
+<source media="(prefers-color-scheme: dark)" type="image/webp" width="390" height="844" sizes="109vw" srcset="/home/img/board-phone-dark-780.webp 780w, /home/img/board-phone-dark-1170.webp 1170w">
+<source type="image/webp" width="390" height="844" sizes="109vw" srcset="/home/img/board-phone-light-780.webp 780w, /home/img/board-phone-light-1170.webp 1170w">
+<img src="/home/img/hero.png" width="1440" height="786" alt="A voice channel called workshop in slim-m with its canvas open. On the board are a small diagram of how a teapot stands, jumps, falls and breaks, the running game on somebody's shared screen, and a level drawn by hand with notes on it. The names of the people in the call are at their mouse pointers.">
 </picture>
 </div>
 </div>
@@ -97,7 +90,7 @@ slim-m</a>
 <li>
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
 <div><h3>Text channels</h3>
-<p>You write in channels, threads and direct messages. You can reply, react, pin things and start a poll, and search finds the old stuff again.</p></div>
+<p>You write in channels, threads and direct messages. You can reply, react and start a poll, and search finds the old stuff again.</p></div>
 </li>
 <li>
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>
@@ -112,16 +105,127 @@ slim-m</a>
 <li>
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13M8 6l2-2M18 16l2-2M17 11l4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/></svg>
 <div><h3>The Voice Canvas</h3>
-<p>It's like a whiteboard the whole call stands around. You draw on it, leave notes and drop in pictures, and the shared screens sit on it as tiles you can move. What you put there is still there after the call.</p></div>
+<p>It's like a whiteboard the whole call stands around. You draw on it, leave notes, drop in pictures and join things up with arrows, and the shared screens sit on it as tiles you can move. What you put there is still there after the call.</p></div>
 </li>
 </ul>
 </div>
 <div class="shot">
 <picture>
-<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 25rem) 22rem, 92vw" srcset="/home/img/chat-phone-dark-780.webp 780w, /home/img/chat-phone-dark-1170.webp 1170w">
-<source type="image/webp" sizes="(min-width: 25rem) 22rem, 92vw" srcset="/home/img/chat-phone-light-780.webp 780w, /home/img/chat-phone-light-1170.webp 1170w">
-<img src="/home/img/chat-phone.png" width="390" height="844" loading="lazy" alt="A text channel in slim-m on a phone. A few friends talk about the game they're making, with a reaction, a reply, a block of test results and a poll about when to play it.">
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 25rem) 22rem, 92vw" srcset="/home/img/talk-phone-dark-780.webp 780w, /home/img/talk-phone-dark-1170.webp 1170w">
+<source type="image/webp" sizes="(min-width: 25rem) 22rem, 92vw" srcset="/home/img/talk-phone-light-780.webp 780w, /home/img/talk-phone-light-1170.webp 1170w">
+<img src="/home/img/talk-phone.png" width="390" height="844" loading="lazy" alt="A text channel in slim-m on a phone. A few friends talk about the game they're making, with a reaction, a reply, a block of test results and a poll about when to play it.">
 </picture>
+</div>
+</div>
+</section>
+
+<section class="closer">
+<div class="wrap">
+<h2>The whole board, and a bit closer</h2>
+<div class="shot wide">
+<picture>
+<source media="(min-width: 40rem) and (prefers-color-scheme: dark)" type="image/webp" width="1280" height="800" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/board-wide-dark-1280.webp 1280w, /home/img/board-wide-dark-1600.webp 1600w, /home/img/board-wide-dark-2560.webp 2560w">
+<source media="(min-width: 40rem)" type="image/webp" width="1280" height="800" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/board-wide-light-1280.webp 1280w, /home/img/board-wide-light-1600.webp 1600w, /home/img/board-wide-light-2560.webp 2560w">
+<source media="(prefers-color-scheme: dark)" type="image/webp" width="390" height="844" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/board-phone-dark-780.webp 780w, /home/img/board-phone-dark-1170.webp 1170w">
+<source type="image/webp" width="390" height="844" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/board-phone-light-780.webp 780w, /home/img/board-phone-light-1170.webp 1170w">
+<img src="/home/img/board-wide.png" width="1280" height="800" loading="lazy" alt="The whole board of the same call. Next to the diagram, the shared screen and the drawn level there are four drawings of the teapot walking, a tower of sugar cubes, a list of who does what until Friday, and a teapot that a bot painted. The bar with the tools and the call buttons is at the bottom.">
+</picture>
+</div>
+<ul class="details">
+<li>
+<picture>
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 75rem) 22rem, (min-width: 48rem) 30vw, 92vw" srcset="/home/img/detail-frame-dark-560.webp 560w, /home/img/detail-frame-dark-1120.webp 1120w">
+<source type="image/webp" sizes="(min-width: 75rem) 22rem, (min-width: 48rem) 30vw, 92vw" srcset="/home/img/detail-frame-light-560.webp 560w, /home/img/detail-frame-light-1120.webp 1120w">
+<img src="/home/img/detail-frame.png" width="560" height="420" loading="lazy" alt="Four notes in a frame called How the teapot moves: Standing, Jumping, Falling and Broken. Arrows with labels lead from one to the next and back.">
+</picture>
+<h3>Frames and arrows</h3>
+<p>A frame holds a group of things under a title, and when you move the frame, everything in it comes along. The arrows stay stuck to the notes too.</p>
+</li>
+<li>
+<picture>
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 75rem) 22rem, (min-width: 48rem) 30vw, 92vw" srcset="/home/img/detail-ink-dark-560.webp 560w, /home/img/detail-ink-dark-1120.webp 1120w">
+<source type="image/webp" sizes="(min-width: 75rem) 22rem, (min-width: 48rem) 30vw, 92vw" srcset="/home/img/detail-ink-light-560.webp 560w, /home/img/detail-ink-light-1120.webp 1120w">
+<img src="/home/img/detail-ink.png" width="560" height="420" loading="lazy" alt="Part of a hand-drawn game level: a ladder up to a platform with three sugar cubes, and a door in a pink circle with a note that says This one, again.">
+</picture>
+<h3>Drawing, notes and pictures</h3>
+<p>Everyone draws at the same time, and you see where the others are pointing. It works with a mouse, a pen or a finger.</p>
+</li>
+<li>
+<picture>
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 75rem) 22rem, (min-width: 48rem) 30vw, 92vw" srcset="/home/img/detail-bot-dark-560.webp 560w, /home/img/detail-bot-dark-1120.webp 1120w">
+<source type="image/webp" sizes="(min-width: 75rem) 22rem, (min-width: 48rem) 30vw, 92vw" srcset="/home/img/detail-bot-light-560.webp 560w, /home/img/detail-bot-light-1120.webp 1120w">
+<img src="/home/img/detail-bot.png" width="560" height="420" loading="lazy" alt="A painted red teapot with a face, made of short coloured strokes, with a note below it that says !draw color, by the bot.">
+</picture>
+<h3>Something a bot drew</h3>
+<p>Somebody sent a picture with !draw color, and the bot painted it on the board, stroke by stroke. You run that bot next to the server if you want it.</p>
+</li>
+</ul>
+</div>
+</section>
+
+<section class="calls">
+<div class="wrap">
+<div class="split">
+<h2>What a call can take</h2>
+<div>
+<p>You pick which shares you watch, and those, the cameras and the people fill the window on their own, sort of like a bento box. If you watch two of them, both get about the same room, and you click one if you want it bigger.</p>
+<p>You can also draw on somebody's shared screen if they allow it. The marks show up on their side as well and fade after a few seconds, so it's more for pointing at things.</p>
+</div>
+</div>
+<div class="shot wide">
+<picture>
+<source media="(max-width: 39.99rem) and (prefers-color-scheme: dark)" type="image/webp" width="390" height="844" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/call-phone-dark-780.webp 780w, /home/img/call-phone-dark-1170.webp 1170w">
+<source media="(max-width: 39.99rem)" type="image/webp" width="390" height="844" sizes="(min-width: 28rem) 26rem, 92vw" srcset="/home/img/call-phone-light-780.webp 780w, /home/img/call-phone-light-1170.webp 1170w">
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/call-dark-1280.webp 1280w, /home/img/call-dark-1600.webp 1600w, /home/img/call-dark-2560.webp 2560w">
+<source type="image/webp" sizes="(min-width: 75rem) 72rem, 95vw" srcset="/home/img/call-light-1280.webp 1280w, /home/img/call-light-1600.webp 1600w, /home/img/call-light-2560.webp 2560w">
+<img src="/home/img/call.png" width="1280" height="720" loading="lazy" alt="A call with six people in slim-m. Two shared screens and two cameras have tiles of the same size, and two people without a camera sit beside them. One screen shows a game, the other the program its teapot is drawn in. On the game somebody circled a door in pink, with a note that says: opens twice.">
+</picture>
+</div>
+<table class="limits">
+<caption>The limits, and what they depend on</caption>
+<tbody>
+<tr><th scope="row">Shared screen</th><td>720p, 1080p, 1440p or 2160p</td><td>It goes up to the size of your own display. Whoever runs the Space can set a lower maximum.</td></tr>
+<tr><th scope="row">Frame rate</th><td>15, 30, 60 or 120 fps</td><td>120 needs the desktop app and a hardware video encoder on the computer that shares.</td></tr>
+<tr><th scope="row">Upload for a share</th><td>Up to 12 Mbit/s for 1080p at 60 fps, up to 50 for 2160p at 60</td><td>It sends less if your line can't keep up. The server passes the stream on to every viewer, so it needs the upload for that too.</td></tr>
+<tr><th scope="row">One file</th><td>1 GB</td><td>That's the default, whoever runs the server can change it.</td></tr>
+<tr><th scope="row">All files together</th><td>As much as the server has room for</td><td>The example settings stop at 2 GB, you raise that or take it out.</td></tr>
+<tr><th scope="row">Your own emoji</th><td>500 in each Space</td><td>Animated ones work too.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="mods">
+<div class="wrap split">
+<div>
+<h2>What's built in, and what you add</h2>
+<p>The app itself stays fairly small. Most things that not every group needs are modules, and each Space adds the ones it wants.</p>
+<dl>
+<dt>Built in</dt>
+<dd>Text and voice channels, direct messages, screen sharing, the canvas, polls, search, roles and moderation. These are part of every Space, only calls and screen sharing need the extra calls part on the server.</dd>
+<dt>Modules</dt>
+<dd>Smaller things like charts, dice, reminders, a word filter or XP for time in calls, and games like Inkwell, Poly Arena and Freedoom. There are about 40 so far. A new Space has none of them, an admin picks one in the settings, sees what it asks for and decides.</dd>
+<dt>Bots</dt>
+<dd>A bot is more like another member. It's a program somebody runs next to the server, it has an account and roles, and it can talk to other services, like the ones for music or jellyfin.</dd>
+</dl>
+<p>A module runs closed off from the rest. The part on the server has a limit on time and memory, and a game is a page that runs on your own device and can only talk to this server. If a module wants more, like posting messages or reaching a website, an admin has to allow it first.</p>
+<p>You can look through <a href="https://github.com/Slim-m-org/slim-addons">the modules</a> and <a href="https://github.com/Slim-m-org/slim-bots">the bots</a>, and there's a guide for <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/modules/building-modules.md">building a module</a> yourself.</p>
+</div>
+<div class="pair">
+<div class="shot">
+<picture>
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 25rem) 20rem, 92vw" srcset="/home/img/module-phone-dark-780.webp 780w, /home/img/module-phone-dark-1170.webp 1170w">
+<source type="image/webp" sizes="(min-width: 25rem) 20rem, 92vw" srcset="/home/img/module-phone-light-780.webp 780w, /home/img/module-phone-light-1170.webp 1170w">
+<img src="/home/img/module-phone.png" width="390" height="1190" loading="lazy" alt="A text channel in slim-m on a phone. One message has a bar chart in it, drawn by the Plot module, and below it is a game of Minesweeper that anyone in the channel can join.">
+</picture>
+</div>
+<div class="shot second">
+<picture>
+<source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(min-width: 25rem) 20rem, 92vw" srcset="/home/img/dock-phone-dark-780.webp 780w, /home/img/dock-phone-dark-1170.webp 1170w">
+<source type="image/webp" sizes="(min-width: 25rem) 20rem, 92vw" srcset="/home/img/dock-phone-light-780.webp 780w, /home/img/dock-phone-light-1170.webp 1170w">
+<img src="/home/img/dock-phone.png" width="390" height="1190" loading="lazy" alt="The Modules page in the settings of a Space, on a phone. It lists modules with a sentence about each one.">
+</picture>
+</div>
 </div>
 </div>
 </section>
@@ -155,6 +259,7 @@ slim-m</a>
 <p>That gets you text chat. Voice and screen sharing are a second compose file, they need one more domain name and some more open ports, and you can add them whenever you want.</p>
 <p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md">self-hosting guide</a> has all of it, also what to do if you can't open ports at home.</p>
 </div>
+<div>
 <section class="commands" tabindex="0" aria-label="Commands to start a server">
 <pre><code>git clone https://github.com/Slim-m-org/slim-m.git
 cd slim-m
@@ -166,6 +271,9 @@ cp deploy/.env.example .env
 # the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a></span>
 docker compose up -d</code></pre>
 </section>
+<h3>What it's made of</h3>
+<p>The server is one program in Rust with a sqlite database, the app is made with flutter, and calls go through livekit, which runs on your machine as well. With nobody connected the server takes about 36 MB of memory, measured on version 0.128.0 without the calls part. The API is <a href="https://github.com/Slim-m-org/slim-m/blob/main/schema/openapi.yaml">written down in one file</a>, if you want to build something on it.</p>
+</div>
 </div>
 </section>
 
