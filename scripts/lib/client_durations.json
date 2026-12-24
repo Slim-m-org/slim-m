@@ -2720,6 +2720,7 @@
 "test/whats_new/whats_new_freshness_test.dart": 0.8,
 "test/whats_new/whats_new_scroll_affordance_test.dart": 2.0,
 "test/widgets/context_menu_hidden_keyboard_test.dart": 1.0,
+"test/widgets/floating_dock_card_test.dart": 0.8,
 "test/widgets/dropped_item_kind_test.dart": 0.6,
 "test/widgets/link_destination_test.dart": 1.1,
 "test/widgets/load_error_block_test.dart": 1.3,
