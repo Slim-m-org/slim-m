@@ -19942,7 +19942,7 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `module_stalled`, `push_relay`, `plain_http` or `data_key`. A client
+            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http` or `data_key`. A client
             shows an unknown kind by its `detail`.
         subject:
           type: string

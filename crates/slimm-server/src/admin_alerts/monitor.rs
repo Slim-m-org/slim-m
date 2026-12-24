@@ -111,6 +111,7 @@ impl Monitor {
 
         self.settle_modules().await;
         self.settle_stalled().await;
+        self.settle_failing().await;
         self.settle_data_key().await;
     }
 
@@ -207,7 +208,32 @@ impl Monitor {
             return;
         };
         for module_id in subjects {
+            if matches!(self.store.installed_module(&module_id).await, Ok(None)) {
+                self.dock.hooks().forget_stalls(&module_id);
+            }
             if !self.dock.hooks().is_stalled(&module_id) {
+                self.notifier.resolve(kind, &module_id).await;
+            }
+        }
+    }
+
+    /// Raised where the sender's failures are counted; closes once their run of them has ended,
+    /// which it also has when it is old, the sender has left or the module changed.
+    async fn settle_failing(&mut self) {
+        let kind = AlertKind::ModuleFailing;
+        self.store.hook_senders().expire();
+        let Ok(subjects) = self.store.open_admin_alert_subjects(kind.as_str()).await else {
+            return;
+        };
+        let senders = self.store.hook_senders();
+        for module_id in subjects {
+            for sender in senders.of(&module_id) {
+                // The nil id stands for webhooks nobody holds, which is no member who could leave.
+                if !sender.0.is_nil() && matches!(self.store.is_member(sender).await, Ok(false)) {
+                    senders.drop_sender(&module_id, sender);
+                }
+            }
+            if !senders.keeps_failing(&module_id) {
                 self.notifier.resolve(kind, &module_id).await;
             }
         }

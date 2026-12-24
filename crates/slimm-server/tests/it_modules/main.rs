@@ -75,6 +75,7 @@ mod module_hooks_latency;
 mod module_hooks_load;
 mod module_hooks_paths;
 mod module_hooks_recheck;
+mod module_hooks_senders;
 mod module_hooks_share;
 mod module_hooks_write_paths;
 mod module_host_bounds;

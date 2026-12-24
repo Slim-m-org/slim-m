@@ -80,6 +80,11 @@ impl Registry {
         self.ledger.stalls(module_id) >= STALL_LIMIT
     }
 
+    /// Drops what is remembered about a module that is gone.
+    pub(crate) fn forget_stalls(&self, module_id: &str) {
+        self.ledger.forget_stalls(module_id);
+    }
+
     /// The live hooks, or `None` when there are none.
     pub(crate) async fn active(&self, store: &Store) -> Option<Arc<Snapshot>> {
         if self.seen.load(Ordering::Acquire) != store.module_epoch() {
