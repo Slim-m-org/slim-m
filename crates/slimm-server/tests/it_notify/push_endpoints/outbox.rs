@@ -26,6 +26,7 @@ pub(super) struct World {
     pub(super) state: AppState,
     pub(super) pool: SqlitePool,
     pub(super) relay: MockRelay,
+    relay_url: String,
     pub(super) channel: ChannelId,
     pub(super) alice: (String, UserId),
     pub(super) bob: (String, UserId),
@@ -44,10 +45,10 @@ pub(super) async fn world() -> World {
 pub(super) async fn world_with_bursts_of(window_ms: i64) -> World {
     let (relay, url) = spawn_mock_relay().await;
     let push = PushSender::with_debounce_window_ms(&push_config(&url), window_ms).unwrap();
-    world_with(relay, push).await
+    world_with((relay, url), push).await
 }
 
-async fn world_with(relay: MockRelay, push: PushSender) -> World {
+async fn world_with((relay, relay_url): (MockRelay, String), push: PushSender) -> World {
     let (store, pool, guard) = crate::support::new_store_with_pool("slimm-push-outbox-test").await;
     let everybody = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     let role = store.create_role("everyone", everybody, true).await;
@@ -62,6 +63,7 @@ async fn world_with(relay: MockRelay, push: PushSender) -> World {
         state,
         pool,
         relay,
+        relay_url,
         channel,
         alice,
         bob,
@@ -105,6 +107,15 @@ impl World {
     /// What a server does that starts now.
     pub(super) async fn wake_up(&self) {
         outbox::pass(&self.state, now_ms() + 1).await.unwrap();
+    }
+
+    /// A server of its own on the same database, which knows nothing of the first one's pushes.
+    pub(super) fn next_server(&self) -> AppState {
+        let push = push_config(&self.relay_url);
+        AppState {
+            push: PushSender::with_debounce_window_ms(&push, SHORT_DEBOUNCE_MS).unwrap(),
+            ..self.state.clone()
+        }
     }
 
     pub(super) async fn waiting(&self) -> i64 {
@@ -332,7 +343,7 @@ async fn a_webhook_that_names_nobody_still_names_nobody_later() {
 #[tokio::test]
 async fn without_a_relay_nothing_is_written() {
     let (relay, _) = spawn_mock_relay().await;
-    let world = world_with(relay, PushSender::disabled()).await;
+    let world = world_with((relay, String::new()), PushSender::disabled()).await;
     world.send("Tea?").await;
     assert_eq!(world.waiting().await, 0);
 }

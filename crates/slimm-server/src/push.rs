@@ -288,6 +288,11 @@ impl PushSender {
         });
     }
 
+    /// For the end of a stop; see [`outbox`]. The caller limits how long.
+    pub async fn finish_up(&self) {
+        self.outbox.finish_up().await;
+    }
+
     /// Considers pushing a wake for a DM call ring that was just started.
     ///
     /// The same synchronous-and-cheap shape [`Self::notify_message`] already

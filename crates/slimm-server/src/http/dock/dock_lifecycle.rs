@@ -193,7 +193,7 @@ async fn apply_enabled(
     id: &str,
     enabled: bool,
 ) -> Result<Json<InstalledModuleDto>, ApiError> {
-    let changing = state.dock.lock_changes().await;
+    let changing = state.dock.changes.turn_to_switch(enabled).await?;
     let mut action = None;
     if enabled {
         let module = state

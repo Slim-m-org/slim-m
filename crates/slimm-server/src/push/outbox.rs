@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::future::Future;
 use std::hash::{BuildHasher, RandomState};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -84,6 +85,8 @@ pub(super) struct Outbox {
     in_flight: Mutex<HashSet<MessageId>>,
     settled: Mutex<Vec<MessageId>>,
     has_postponed: Notify,
+    has_ended_all: Notify,
+    is_stopping: AtomicBool,
     /// One delay for all of a channel, so what waited together is one burst again.
     spread: RandomState,
 }
@@ -104,7 +107,27 @@ impl Outbox {
     }
 
     fn end(&self, id: MessageId) {
-        lock(&self.in_flight).remove(&id);
+        let mut in_flight = lock(&self.in_flight);
+        in_flight.remove(&id);
+        if in_flight.is_empty() {
+            self.has_ended_all.notify_waiters();
+        }
+    }
+
+    /// For a stop: nothing that waits is begun any more, and this ends with the last push under
+    /// way. One that is cut off before keeps its row for the next start.
+    pub(super) async fn finish_up(&self) {
+        self.is_stopping.store(true, Ordering::Relaxed);
+        loop {
+            let has_ended_all = self.has_ended_all.notified();
+            tokio::pin!(has_ended_all);
+            // Before the look, so that an end in between is not missed.
+            has_ended_all.as_mut().enable();
+            if lock(&self.in_flight).is_empty() {
+                return;
+            }
+            has_ended_all.await;
+        }
     }
 
     pub(super) async fn finish(self: Arc<Self>, store: Store, id: MessageId, outcome: Outcome) {
@@ -210,6 +233,9 @@ pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<bool> {
     }
     let outbox = &state.push.outbox;
     for id in state.store.due_pushes(now_ms(), started_at).await? {
+        if outbox.is_stopping.load(Ordering::Relaxed) {
+            break;
+        }
         // Claimed before it is read: one that was answered a moment ago has no row any more.
         if !outbox.begin(id) {
             continue;
@@ -280,7 +306,7 @@ async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
     } = state.push.clone();
     let gates = (debounce, read_clear);
     let again = deliver::Again {
-        only: only.map(|devices| devices.into_iter().collect()),
+        only: only.map(|devices| devices.into_iter().zip(0..).collect()),
         here: Some(wake.here.unwrap_or_default().into_iter().collect()),
     };
     let delivery = deliver::deliver(enabled, gates, state.store.clone(), sent, again);

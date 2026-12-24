@@ -91,7 +91,8 @@ pub(super) struct Sent {
     pub(super) delivered: HashSet<UserId>,
     /// The devices the relay took it for.
     pub(super) reached: HashSet<DeviceId>,
-    /// The devices the relay did not take it for and did not refuse for good.
+    /// The devices the relay did not take it for and did not refuse for good, in the order for the
+    /// next try.
     pub(super) waiting: Vec<DeviceId>,
     /// Whether the relay answered at all.
     pub(super) was_answered: bool,
@@ -229,7 +230,11 @@ async fn send_once<'a>(
         sent.and(round.sent);
         refused.extend(round.refused);
         pending = round.resendable;
-        if !round.last_chance.is_empty() && !had_last_chance {
+        if had_last_chance {
+            // A message whose ids could not be made has a row all the same.
+            let timed_out_again = round.last_chance.iter().map(|m| m.device_id);
+            sent.waiting.extend(timed_out_again);
+        } else if !round.last_chance.is_empty() {
             had_last_chance = true;
             pending.extend(round.last_chance);
         }
@@ -255,6 +260,16 @@ async fn send_once<'a>(
     (sent, refused)
 }
 
+/// The last `not_sent` go to the front, or a chunk that hangs every time would keep them waiting
+/// for ever.
+fn untried_first<'a>(
+    messages: &[&'a SealedMessage],
+    not_sent: usize,
+) -> impl Iterator<Item = &'a SealedMessage> {
+    let (tried, untried) = messages.split_at(messages.len() - not_sent);
+    untried.iter().chain(tried).copied()
+}
+
 async fn send_round<'a>(
     enabled: &Enabled,
     store: &Store,
@@ -265,13 +280,15 @@ async fn send_round<'a>(
         results,
         may_ask_at_once,
         timed_out,
+        not_sent,
     } = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await {
         Ok(answer) => answer,
         Err(err) => {
             tracing::warn!(error = %err, what, "push: relay send failed");
             enabled.relay_failures.fetch_add(1, Ordering::Relaxed);
             let mut round = Round::default();
-            round.leave(messages.iter().copied(), (err.retryable, err.timed_out));
+            let next = untried_first(messages, err.not_sent);
+            round.leave(next, (err.retryable, err.timed_out));
             round.retry_after = err.retry_after;
             return round;
         }
@@ -283,9 +300,8 @@ async fn send_round<'a>(
     }
     log_triage(enabled, &triage, what);
     let answered: HashSet<&str> = results.iter().map(|r| r.token.as_str()).collect();
-    let unanswered = messages
-        .iter()
-        .filter(|m| !answered.contains(m.token.as_str()));
+    let unanswered =
+        untried_first(messages, not_sent).filter(|m| !answered.contains(m.token.as_str()));
     let mut round = Round {
         sent: Sent {
             delivered: triage.delivered.iter().map(|m| m.user_id).collect(),
@@ -298,7 +314,7 @@ async fn send_round<'a>(
         last_chance: Vec::new(),
         retry_after: None,
     };
-    round.leave(unanswered.copied(), (may_ask_at_once, timed_out));
+    round.leave(unanswered, (may_ask_at_once, timed_out));
     round
 }
 
@@ -348,6 +364,9 @@ pub(super) async fn clear_dead(store: &Store, message: &SealedMessage) {
         tracing::warn!(error = %err, "push: failed to clear a dead registration");
     }
 }
+
+#[cfg(test)]
+mod timeout_tests;
 
 #[cfg(test)]
 mod tests {

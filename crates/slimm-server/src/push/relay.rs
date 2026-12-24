@@ -117,6 +117,8 @@ pub(super) struct RelayFailure {
     pub(super) timed_out: bool,
     /// What a 429 or 503 asked for through `Retry-After` in whole seconds.
     pub(super) retry_after: Option<Duration>,
+    /// As in [`Answer`].
+    pub(super) not_sent: usize,
     reason: String,
 }
 
@@ -126,6 +128,7 @@ impl RelayFailure {
             retryable: false,
             timed_out: false,
             retry_after: None,
+            not_sent: 0,
             reason: reason.into(),
         }
     }
@@ -136,6 +139,7 @@ impl RelayFailure {
             retryable: !timed_out,
             timed_out,
             retry_after: None,
+            not_sent: 0,
             reason: err.without_url().to_string(),
         }
     }
@@ -156,6 +160,8 @@ pub(super) struct Answer {
     pub(super) may_ask_at_once: bool,
     /// Whether one of them timed out, which also keeps the ones after it from being sent.
     pub(super) timed_out: bool,
+    /// How many at the end were not sent at all for that reason.
+    pub(super) not_sent: usize,
 }
 
 /// Posts `messages` to the relay's `/v1/send` in chunks of [`MAX_BATCH`] and returns the
@@ -174,9 +180,11 @@ pub(super) async fn send<M: Borrow<SealedMessage>>(
     let mut answered_chunks = 0usize;
     let mut may_ask_at_once = true;
     let mut timed_out = false;
+    let mut not_sent = messages.len();
     let chunks = messages.chunks(MAX_BATCH);
     let total_chunks = chunks.len();
     for chunk in chunks {
+        not_sent -= chunk.len();
         match send_chunk(http, send_url, key, chunk).await {
             Ok(chunk_results) => {
                 answered_chunks += 1;
@@ -197,6 +205,7 @@ pub(super) async fn send<M: Borrow<SealedMessage>>(
             return Err(RelayFailure {
                 retryable: may_ask_at_once,
                 timed_out,
+                not_sent,
                 ..err
             });
         }
@@ -206,6 +215,7 @@ pub(super) async fn send<M: Borrow<SealedMessage>>(
         results,
         may_ask_at_once,
         timed_out,
+        not_sent,
     })
 }
 
@@ -240,6 +250,7 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
             retryable: status.as_u16() == 429 || status.is_server_error(),
             timed_out: false,
             retry_after: retry_after(&response),
+            not_sent: 0,
             reason: format!("relay answered {status}"),
         });
     }

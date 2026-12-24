@@ -159,7 +159,7 @@ async fn after_a_timeout_the_rest_is_not_sent() {
     let answer = send(&impatient.build().unwrap(), &url, "key", &messages).await;
     let failure = answer.err().expect("nothing was answered");
     assert!(failure.timed_out && !failure.retryable, "{failure}");
-    assert_eq!(seen.len(), 1);
+    assert_eq!((seen.len(), failure.not_sent), (1, MAX_BATCH * 2));
 }
 
 #[tokio::test]

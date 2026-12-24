@@ -6,10 +6,10 @@
 //! told, and a retry finds nothing left to do. So the handler gets a task of its own.
 //!
 //! That takes the timeout off the work, hence these rules: it has a limit of its own; it keeps
-//! its place under the in-flight cap; an account with a few going on alone begins no more; and a body that was not
-//! read in full by the time the caller is gone fails, so nothing waits for the rest and no half
-//! of it is taken for the whole. Uploads stay outside: they can be resumed, and what they leave
-//! behind is swept.
+//! its place under the in-flight cap; an account with a few going on alone begins no more; and a
+//! body that was not read in full by the time the caller is gone fails, so nothing waits for the
+//! rest and no half of it is taken for the whole. Uploads stay outside: they can be resumed, and
+//! what they leave behind is swept.
 
 use std::collections::HashMap;
 use std::future::Future;

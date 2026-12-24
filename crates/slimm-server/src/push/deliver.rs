@@ -30,8 +30,8 @@ const FOREGROUND_FRESHNESS_MS: i64 = crate::viewing::FOREGROUND_FRESHNESS.as_mil
 /// What a try knows from the one before it; nothing for the first.
 #[derive(Default)]
 pub(super) struct Again {
-    /// The devices still to be woken.
-    pub(super) only: Option<HashSet<DeviceId>>,
+    /// The devices still to be woken, and which place each has among them.
+    pub(super) only: Option<HashMap<DeviceId, usize>>,
     /// Who was connected when the message was written.
     pub(super) here: Option<HashSet<UserId>>,
 }
@@ -196,7 +196,8 @@ async fn deliver_inner(
     };
 
     if let Some(only) = &again.only {
-        targets.retain(|target| only.contains(&target.device_id));
+        targets.retain(|target| only.contains_key(&target.device_id));
+        targets.sort_by_key(|target| only[&target.device_id]);
     }
 
     let now = now_ms();

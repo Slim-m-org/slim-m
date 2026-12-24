@@ -87,6 +87,17 @@ async fn write_as_late(
     Ok("written")
 }
 
+/// As a webhook does: first the address, and the principal once the token is known.
+async fn write_as_webhook(State(gate): State<Gate>) -> Result<&'static str, ApiError> {
+    belongs_to("ip:1")?;
+    gate.begun.fetch_add(1, Ordering::SeqCst);
+    let _ = gate.go_on.acquire().await;
+    belongs_to("u:hook")?;
+    let _ = gate.go_on.acquire_many(2).await;
+    gate.done.fetch_add(1, Ordering::SeqCst);
+    Ok("written")
+}
+
 async fn fall() -> StatusCode {
     panic!("on purpose")
 }
@@ -192,7 +203,8 @@ async fn send_and_close(app: Router, declared: usize, body: &str) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = app.layer(from_fn(crate::http::upload_drain::drain_unread_body));
-    let server = crate::serve::serve(listener, app, std::future::pending(), 8);
+    let never = (std::future::pending(), std::future::ready(()));
+    let server = crate::serve::serve(listener, app, never, 8);
     tokio::spawn(async move { server.await.unwrap() });
     let mut caller = tokio::net::TcpStream::connect(addr).await.unwrap();
     let request =
@@ -266,6 +278,24 @@ async fn an_account_counts_more_than_the_address_it_came_from() {
     caller.count_once_left().await;
     assert_eq!(*alone(), HashMap::from([("u:1".to_owned(), 1)]));
     drop(caller);
+    assert!(alone().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_webhook_left_alone_moves_from_its_address_to_its_principal() {
+    let gate = Gate::new();
+    let routes = Router::new().route("/hook", post(write_as_webhook));
+    let app = finish_writes(routes, ANSWERED).with_state(gate.clone());
+    all_left(&app, &gate, &["/hook"]).await;
+    assert_eq!(*alone(), HashMap::from([("ip:1".to_owned(), 1)]));
+
+    gate.go_on.add_permits(1);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(*alone(), HashMap::from([("u:hook".to_owned(), 1)]));
+
+    gate.go_on.add_permits(1);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(gate.count(), (1, 1));
     assert!(alone().is_empty());
 }
 

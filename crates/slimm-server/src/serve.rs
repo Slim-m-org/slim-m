@@ -54,17 +54,18 @@ const UNSENT_BYTES: u32 = 128 * 1024;
 /// Response bytes hyper buffers ahead of the socket; its default is about 400 KiB.
 const BUFFERED_BYTES: usize = 64 * 1024;
 
-/// Serves `app` on `listener` until `shutdown` resolves, then lets open requests finish.
+/// Serves `app` on `listener` until `shutdown` resolves, then lets open requests finish and after
+/// them `last`, both within one [`DRAIN_TIMEOUT`].
 pub async fn serve(
     listener: TcpListener,
     app: Router,
-    shutdown: impl Future<Output = ()>,
+    (shutdown, last): (impl Future<Output = ()>, impl Future<Output = ()>),
     max_connections: usize,
 ) -> std::io::Result<()> {
     serve_with_limits(
         listener,
         app,
-        shutdown,
+        (shutdown, last),
         Limits {
             header_timeout: HEADER_READ_TIMEOUT,
             write_timeout: WRITE_STALL_TIMEOUT,
@@ -77,17 +78,18 @@ pub async fn serve(
 
 /// The timeouts and connection cap one accept loop runs under.
 #[derive(Clone, Copy)]
-pub(crate) struct Limits {
-    pub(crate) header_timeout: Duration,
-    pub(crate) write_timeout: Duration,
-    pub(crate) max_connections: usize,
-    pub(crate) drain_timeout: Duration,
+pub struct Limits {
+    pub header_timeout: Duration,
+    pub write_timeout: Duration,
+    pub max_connections: usize,
+    pub drain_timeout: Duration,
 }
 
-pub(crate) async fn serve_with_limits(
+/// [`serve`] with the limits spelled out.
+pub async fn serve_with_limits(
     listener: TcpListener,
     app: Router,
-    shutdown: impl Future<Output = ()>,
+    (shutdown, last): (impl Future<Output = ()>, impl Future<Output = ()>),
     limits: Limits,
 ) -> std::io::Result<()> {
     let Limits {
@@ -133,9 +135,11 @@ pub(crate) async fn serve_with_limits(
         // Every connection task holds one slot until it ends.
         let _ = slots.acquire_many(max_connections as u32).await;
         crate::http::finish_writes::all_finished().await;
+        // Only now, since each of those may have made something of it.
+        last.await;
     };
     if tokio::time::timeout(drain_timeout, drained).await.is_err() {
-        tracing::warn!("open requests were still running at the shutdown deadline");
+        tracing::warn!("open requests or pushes were still running at the shutdown deadline");
     }
     Ok(())
 }
@@ -222,7 +226,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            let never = std::future::pending::<()>();
+            let never = (std::future::pending(), std::future::ready(()));
             let _ = serve_with_limits(listener, app, never, limits).await;
         });
         addr
@@ -357,9 +361,12 @@ mod tests {
         let server = tokio::spawn(serve_with_limits(
             listener,
             app,
-            async move {
-                let _ = stopped.await;
-            },
+            (
+                async move {
+                    let _ = stopped.await;
+                },
+                std::future::ready(()),
+            ),
             limits,
         ));
         let mut held = TcpStream::connect(addr).await.unwrap();
@@ -402,7 +409,12 @@ mod tests {
         let stopped = async move {
             let _ = stopped.await;
         };
-        let server = tokio::spawn(serve_with_limits(listener, app, stopped, limits));
+        let server = tokio::spawn(serve_with_limits(
+            listener,
+            app,
+            (stopped, std::future::ready(())),
+            limits,
+        ));
         let mut caller = TcpStream::connect(addr).await.unwrap();
         let post = b"POST /write HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
         caller.write_all(post).await.unwrap();
