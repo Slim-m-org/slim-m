@@ -133,6 +133,8 @@ How the homepage goes live is described [below](#the-homepage).
 
 `deploy/site/index.html` is the page for `https://slim-m.space/`, and `deploy/site/home/` has its styles, fonts and pictures.
 The privacy and support pages use the same styles, so they need `home/` as well.
+`host/` and `move/` are the two guide pages, and the router on the host has to send `/host` and `/move` to the site container before the homepage links to them work.
+`scripts/lib/test_guide_facts.py` checks their commands, names and numbers against the files in this repo.
 It is live.
 A change on main does not reach the host by itself, somebody copies it there.
 
@@ -142,10 +144,10 @@ The order keeps the page whole for everyone who opens it in between.
 
 1. Copy the new and changed files of `home/` to `site/html/home/`.
    Leave the old ones where they are, since a page somebody has open still asks for them.
-2. Copy `privacy/` and `support/` if they changed, and `index.html` last.
+2. Copy `privacy/`, `support/`, `host/` and `move/` if they changed, and `index.html` last.
    Nothing needs a restart, nginx reads the files from the folder.
 3. Only if `nginx.conf` changed, copy it to `site/` and restart the container.
-4. Check `/`, `/privacy` and `/support`, and that `/app/` answers as before.
+4. Check `/`, `/host/`, `/move/`, `/privacy` and `/support`, and that `/app/` answers as before.
 5. Remove the files of `home/` that no page names any more after a few days.
 
 A picture stays cached for a day, so a picture that changed gets a new file name.

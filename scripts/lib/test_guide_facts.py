@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""Every command, name and number in the two guide pages is one the shipped files have.
+
+`deploy/site/host/` and `deploy/site/move/` are copied from a terminal by somebody who cannot tell
+a stale line from a wrong one. A command box must be pasted whole, so its commands are chained:
+`docker compose run` reads whatever was pasted after it.
+"""
+import html
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def squeeze(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\\\n", " ", text)).strip()
+
+
+HOST = read("deploy/site/host/index.html")
+MOVE = read("deploy/site/move/index.html")
+COMPOSE = read("docker-compose.yml") + read("docker-compose.voice.yml")
+ENV = read("deploy/.env.example")
+README = squeeze(read("deploy/README.md"))
+DOCKERFILE = read("docker/server.Dockerfile")
+
+IMAGE = "ghcr.io/slim-m-org/slim-m-server"
+BACKUP = ("docker compose run --rm --no-deps backup python3 /scripts/backup.py "
+          "--backup-root /backup --database-path /data/slimm.db --media-dir /data/media --modules-dir /data/modules")
+KEY = 'SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore'
+# Commands the operator notes do not have word for word; what each one names is checked below.
+OWN = {
+    "sudo apt update",
+    "sudo apt install -y docker.io docker-compose-v2 git",
+    "sudo usermod -aG docker $USER",
+    "git clone https://github.com/Slim-m-org/slim-m.git",
+    "cd slim-m",
+    "cp deploy/.env.example .env",
+    "nano .env",
+    "git pull",
+    "sudo mkdir -p /srv/slimm-backups",
+    "chmod 600 data-key.b64",
+    "sudo tar czf ~/slimm-backup.tar.gz -C /srv slimm-backups",
+    "sudo tar xzf ~/slimm-backup.tar.gz -C /srv",
+    "sudo chown $USER ~/slimm-backup.tar.gz",
+    "docker compose ps",
+    "docker compose down",
+    "docker compose stop server",
+    "docker compose up -d",
+    "docker compose up -d --remove-orphans",
+    "docker compose exec -T server slimm-server export-data-key > data-key.b64",
+    f"{KEY} --force --data-key-file /key --skip-key-check",
+    f"{KEY} --data-key-file /key --skip-key-check",
+    "docker rm -f slimm-try",
+    "docker volume rm slimm_try",
+}
+OWN_PATTERNS = (
+    r"ssh root@203\.0\.113\.10",
+    r"scp root@chat\.example\.com:(slimm-backup\.tar\.gz \.|slim-m/\.env slimm\.env|slim-m/data-key\.b64 \.)",
+    r"scp (slimm-backup\.tar\.gz root@203\.0\.113\.20:|slimm\.env root@203\.0\.113\.20:slim-m/\.env"
+    r"|data-key\.b64 root@203\.0\.113\.20:slim-m/)",
+    rf"docker run -d --name slimm-try -p 127\.0\.0\.1:8080:8080 -v slimm_try:/data {re.escape(IMAGE)}:[\d.]+",
+)
+
+
+def boxes(page: str) -> list[str]:
+    found = re.findall(r"<pre[^>]*><code>(.*?)</code></pre>", page, re.S)
+    return [html.unescape(re.sub(r"<[^>]+>", "", box)).strip() for box in found]
+
+
+def commands(box: str) -> tuple[list[str], list[str]]:
+    """The commands of a box, and the lines of its heredoc."""
+    body: list[str] = []
+    heredoc = re.search(r"<<EOF\n(.*?)\nEOF$", box, re.S)
+    if heredoc:
+        body = heredoc.group(1).splitlines()
+        box = box[: heredoc.start()].strip()
+        box = re.sub(r" cat >> \.env$|^cat >> \.env$", "", box).removesuffix("&&")
+    joined = re.sub(r"\\\n\s*", " ", box)
+    return [squeeze(part) for part in re.split(r"&&|\n", joined) if part.strip()], body
+
+
+def env_names(text: str) -> set[str]:
+    return set(re.findall(r"^#? ?([A-Z][A-Z0-9_]+)=", text, re.M))
+
+
+class GuideCommands(unittest.TestCase):
+    def test_every_command_is_in_the_shipped_files(self) -> None:
+        seen = 0
+        for box in boxes(HOST):
+            if re.fullmatch(r"([A-Z_]+=\S+\n?)+", box):
+                self.assertLessEqual(env_names(box), env_names(ENV), box)
+                continue
+            found, body = commands(box)
+            for command in found:
+                seen += 1
+                known = (command in OWN or command in README or command == BACKUP
+                         or any(re.fullmatch(pattern, command) for pattern in OWN_PATTERNS))
+                self.assertTrue(known, f"not in the shipped files: {command}")
+            names = env_names("\n".join(body))
+            self.assertLessEqual(names, env_names(ENV) | {"COMPOSE_FILE", "COMPOSE_PROFILES"}, box)
+        self.assertGreater(seen, 30)
+
+    def test_a_box_survives_being_pasted_whole(self) -> None:
+        for box in boxes(HOST):
+            if re.fullmatch(r"([A-Z_]+=\S+\n?)+", box):
+                continue
+            outside = re.sub(r"<<EOF\n.*?\nEOF$", "", box, flags=re.S)
+            for line in outside.splitlines()[:-1]:
+                self.assertRegex(line, r"(\\|&&)$", f"a pasted box would lose what follows: {line}")
+
+    def test_what_the_commands_name_exists(self) -> None:
+        for service in ("server", "caddy", "livekit", "backup", "restore"):
+            self.assertRegex(COMPOSE, rf"(?m)^  {service}:$")
+        for script in ("backup.py", "restore-drill.py"):
+            self.assertIn("./scripts:/scripts:ro", COMPOSE)
+            self.assertTrue((ROOT / "scripts" / script).is_file(), script)
+        for flag in ("--force", "--skip-key-check", "--data-key-file"):
+            self.assertIn(flag, read("scripts/lib/restore_lib.py"))
+        self.assertIn("export-data-key", read("crates/slimm-server/src/main.rs"))
+        self.assertIn(f"{IMAGE}:", COMPOSE)
+        self.assertRegex(DOCKERFILE, r"SLIMM_PORT=8080")
+        self.assertRegex(DOCKERFILE, r'VOLUME \["/data"\]')
+
+    def test_the_ports_are_the_ones_opened(self) -> None:
+        def setting(name: str) -> str:
+            return re.search(rf"(?m)^#? ?{name}=(\d+)", ENV).group(1)
+
+        cells = re.findall(r"<tr><t[dh][^>]*>(\d[^<]*)<", HOST)
+        self.assertEqual(cells, [
+            "80 tcp",
+            "443 tcp and udp",
+            f"{setting('LIVEKIT_TCP_PORT')} tcp",
+            f"{setting('LIVEKIT_TURN_UDP_PORT')} udp",
+            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} udp",
+            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} udp",
+        ])
+
+
+class MoveFacts(unittest.TestCase):
+    def test_the_words_it_quotes_are_the_ones_on_screen(self) -> None:
+        app = "".join(
+            path.read_text(encoding="utf-8")
+            for path in (ROOT / "client/packages/app/lib").rglob("*.dart")
+        )
+        for words in ("Move from Discord", "Space settings", "Open Discord", "Check the bot", "Bot token",
+                      "Add the bot", "Start copying", "Rights of everyone", "New code",
+                      "Claim an old account", "Connections", "For a bot written for Discord"):
+            self.assertIn(words, MOVE)
+            self.assertIn(words, app, words)
+        reader = read("crates/slimm-discord-reader/src/command.rs")
+        self.assertIn("Copy this server", reader)
+
+    def test_the_numbers_are_the_ones_in_the_docs(self) -> None:
+        mapping = squeeze(read("docs/discord-compat/mapping.md"))
+        for number in ("5000", "4000", "64", "256"):
+            self.assertIn(number, MOVE)
+            self.assertIn(number, mapping.replace(",", ""))
+        notes = squeeze(read("docs/discord-compat/guide.md"))
+        for measured in ("33,600", "116", "334,568", "4,102", "2,050"):
+            self.assertIn(measured, MOVE)
+            self.assertIn(measured, notes)
+        self.assertIn("LASTS: Duration = Duration::from_secs(15 * 60)",
+                      read("crates/slimm-server/src/discord/import/code.rs"))
+        self.assertIn("RESTS_AT_MOST: i64 = 14 * DAY_MS",
+                      read("crates/slimm-server/src/discord/import/expire.rs"))
+
+    def test_the_pages_it_points_into_have_that_heading(self) -> None:
+        links = re.findall(r'blob/main/([\w/.-]+\.md)(?:#([\w-]+))?"', HOST + MOVE)
+        self.assertGreater(len(links), 2)
+        for path, anchor in links:
+            headings = re.findall(r"(?m)^#+ (.+)$", read(path))
+            slugs = {re.sub(r"[^\w\s-]", "", h.lower()).replace(" ", "-") for h in headings}
+            if anchor:
+                self.assertIn(anchor, slugs, path)
+
+
+if __name__ == "__main__":
+    unittest.main()
