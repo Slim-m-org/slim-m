@@ -65,8 +65,9 @@ class _AppDensityAtOpenState extends State<AppDensityAtOpen> {
   @override
   void initState() {
     super.initState();
-    if (context.getInheritedWidgetOfExactType<AppTouchTargets>() != null)
+    if (context.getInheritedWidgetOfExactType<AppTouchTargets>() != null) {
       return;
+    }
     final pointer = AppPointerInput.latestOf(context);
     if (pointer != null) _touch = pointer == AppPointerKind.touch;
   }
