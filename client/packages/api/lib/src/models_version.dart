@@ -233,6 +233,9 @@ class Version {
   bool get supportsAuditLogFilters =>
       capabilities?.contains('audit_log_filters') ?? false;
 
+  /// Whether a removal can let the member come back. An older server ignores the field and bans, so never send it there.
+  bool get supportsMemberKick => capabilities?.contains('member_kick') ?? false;
+
   /// Whether `POST /auth/username/check` exists. False on older servers.
   bool get usernameCheck => capabilities?.contains('username_check') ?? false;
 

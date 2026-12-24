@@ -158,7 +158,8 @@ Future<void> banMemberFromSpace(
     title: 'Ban $name from this Space?',
     message:
         'They will be signed out and cannot sign in again, and any '
-        'invites they handed out stop working. Everything they wrote stays, '
+        'invites they handed out stop working. They lose their private '
+        'threads. Everything they wrote stays, '
         'still shown as theirs. You can let them back in later. '
         'This does not stop them making a new account and rejoining, '
         'especially if this Space is open to anyone with a link.',
@@ -186,10 +187,10 @@ Future<void> removeMemberMayReturn(
     title: 'Remove $name from this Space?',
     message: profile.isBot
         ? 'The bot stays out until somebody who can ban members lets it back '
-              'in. What it wrote stays.'
-        : 'They will be signed out and lose their roles. They can come back '
-              'by signing in again, unless new members are paused. What they '
-              'wrote stays.',
+              'in. It loses its private threads. What it wrote stays.'
+        : 'They will be signed out and lose their roles and private threads. '
+              'They can come back by signing in again, unless new members are '
+              'paused. What they wrote stays.',
     confirmLabel: 'Remove',
   );
   if (reason == null) return;

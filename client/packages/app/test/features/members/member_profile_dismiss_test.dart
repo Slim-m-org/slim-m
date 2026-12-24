@@ -80,6 +80,7 @@ http.Response _json(Object body) => http.Response(
 ({ProviderContainer container, List<String> requests}) _wire({
   int permissions = 0,
   List<String> blocked = const [],
+  bool serverKicks = true,
 }) {
   final requests = <String>[];
   final db = SlimmDatabase(NativeDatabase.memory());
@@ -96,6 +97,14 @@ http.Response _json(Object body) => http.Response(
       mockApiOverride((request) async {
         requests.add('${request.method} ${request.url.path}');
         if (request.url.path.endsWith('/removal')) requests.add(request.body);
+        if (request.url.path == '/version') {
+          return _json({
+            'name': 'slimm',
+            'version': '1.0.0',
+            'protocol': 1,
+            'capabilities': [if (serverKicks) 'member_kick'],
+          });
+        }
         if (request.url.path == '/blocks') return _json(blocked);
         if (request.url.path == '/reports') {
           return _json({'id': 'report-1'});
@@ -224,6 +233,28 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(wired.requests, contains('{"reason":"cool off","may_return":true}'));
+  });
+
+  testWidgets('a server that would read it as a ban is not offered it', (
+    tester,
+  ) async {
+    final wired = _wire(
+      permissions: Perm.banMembers | Perm.kickMembers,
+      serverKicks: false,
+    );
+    await _open(tester, wired.container);
+
+    await tester.tap(find.text('Moderate...'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove, may come back...'), findsNothing);
+    expect(wired.requests, contains('GET /version'));
+    expect(wired.requests, isNot(contains(contains('/removal'))));
+
+    await tester.tap(find.text('Ban from Space...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ban'));
+    await _settleDismiss(tester);
+    expect(wired.requests, isNot(contains(contains('may_return'))));
   });
 
   testWidgets('Report reaches the API rather than throwing past the dismiss', (
