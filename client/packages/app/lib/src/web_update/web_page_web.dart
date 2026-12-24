@@ -7,6 +7,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:js_interop';
 
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
@@ -37,6 +38,20 @@ Future<String?> fetchLiveWebBuild() async {
 }
 
 void reloadPage() => web.window.location.reload();
+
+/// Starts the page over on a same-page address change that [wanted] picks, which no load would otherwise read.
+void reloadOnAddress(
+  bool Function(Uri address) wanted,
+) => web.window.addEventListener(
+  'hashchange',
+  (web.HashChangeEvent event) {
+    final address = Uri.tryParse(event.newURL);
+    if (address == null || !wanted(address)) return;
+    // The router may have rewritten the address by now, so it is put back before the load.
+    rewriteAddress(address);
+    reloadPage();
+  }.toJS,
+);
 
 /// Replaces the current history entry's address, leaving its state as it was.
 void rewriteAddress(Uri address) => web.window.history.replaceState(

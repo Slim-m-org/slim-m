@@ -288,7 +288,7 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub backup_status_dir: Option<String>,
 
-    /// What the first registration must bring (`?claim=` on the web app's address). Blank reads as unset.
+    /// What the first registration must bring (`#claim=` on the web app's address). Blank reads as unset.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub claim_token: Option<String>,
 

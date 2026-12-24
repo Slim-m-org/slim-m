@@ -123,6 +123,33 @@ void main() {
     expect(left.toString(), 'https://chat.example/');
   });
 
+  test('the token is read from the fragment, where no server sees it', () {
+    Uri? left;
+    final page = Uri.parse('https://chat.example/app/#claim=a%2Bb%3D');
+    expect(isClaimLink(page), isTrue);
+    expect(takeClaimToken(page, (at) => left = at), 'a+b=');
+    expect(left.toString(), 'https://chat.example/app/');
+
+    final both = Uri.parse('https://chat.example/?claim=old#claim=new&x=1');
+    expect(takeClaimToken(both, (at) => left = at), 'new');
+    expect(left.toString(), 'https://chat.example/#x=1');
+  });
+
+  test('a route of the app is not taken for a claim link', () {
+    var rewritten = false;
+    for (final address in [
+      'https://chat.example/app/#/channels/c1?claim=x',
+      'https://chat.example/app/#/sign-in',
+      'https://chat.example/app/',
+      'https://chat.example/app/#',
+    ]) {
+      final page = Uri.parse(address);
+      expect(isClaimLink(page), isFalse, reason: address);
+      expect(takeClaimToken(page, (_) => rewritten = true), isNull);
+    }
+    expect(rewritten, isFalse);
+  });
+
   test('an address without one is left alone', () {
     var rewritten = false;
     expect(takeClaimToken(_page, (_) => rewritten = true), isNull);

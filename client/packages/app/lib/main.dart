@@ -69,7 +69,8 @@ import 'src/widgets/launch_cover.dart';
 import 'src/widgets/mobile_boot_gate.dart';
 import 'src/providers/startup_restores.dart';
 import 'src/routing/router.dart';
-import 'src/web_update/web_page.dart' show reloadPage, rewriteAddress;
+import 'src/web_update/web_page.dart'
+    show reloadOnAddress, reloadPage, rewriteAddress;
 import 'src/web_update/web_update_pill.dart';
 import 'src/widgets/app_lock_gate.dart';
 import 'src/widgets/ui_scale_frame.dart';
@@ -130,6 +131,8 @@ Future<void> main([List<String> args = const []]) async {
     container.read(webPageProvider),
     rewriteAddress,
   );
+  // A claim link typed into an open tab only changes the fragment, which loads nothing by itself.
+  reloadOnAddress(isClaimLink);
   // Before anything that can throw, so startup failures land in the log too.
   installDiagnostics(container);
   // Before anything reaches the plugin: libwebrtc says why it turned a GPU encoder down only while starting.

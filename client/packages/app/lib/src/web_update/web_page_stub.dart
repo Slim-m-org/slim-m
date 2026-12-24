@@ -6,4 +6,6 @@ Future<String?> fetchLiveWebBuild() async => null;
 
 void reloadPage() {}
 
+void reloadOnAddress(bool Function(Uri address) wanted) {}
+
 void rewriteAddress(Uri address) {}
