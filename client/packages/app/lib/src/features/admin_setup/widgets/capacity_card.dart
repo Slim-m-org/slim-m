@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../external_link.dart';
+import '../../../providers/server_info.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../../widgets/load_error_block.dart';
@@ -22,6 +23,7 @@ class CapacityCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(managedServerProvider)) return const SizedBox.shrink();
     final setup = ref.watch(spaceSetupProvider);
     return setup.when(
       loading: () => const SizedBox.shrink(),
@@ -112,7 +114,9 @@ class SetupTipsCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final capacity = ref.watch(spaceSetupProvider).valueOrNull?.capacity;
-    if (capacity == null) return const SizedBox.shrink();
+    if (ref.watch(managedServerProvider) || capacity == null) {
+      return const SizedBox.shrink();
+    }
     final tips = setupTips(capacity);
     if (tips.isEmpty) return const SizedBox.shrink();
     return SettingsSectionCard(

@@ -77,6 +77,7 @@ mod post_commit_failures;
 mod private_surface;
 mod profile_file_ledger;
 mod rate_limit_coverage;
+mod read_only;
 mod refresh_token_index_plan;
 mod request_log_noise;
 mod request_query_costs;

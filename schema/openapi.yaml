@@ -53,6 +53,17 @@ info:
     exchanged at `/auth/refresh`, which rotates the refresh token. Opening a
     WebSocket uses a single-use ticket from `/auth/ws-ticket`, because an
     upgrade request cannot reliably carry an Authorization header.
+
+    A server started with `SLIMM_READ_ONLY` can be read and not changed. Any
+    request but GET, HEAD and OPTIONS then answers 403 with `code`
+    `read_only` (the bot API under `/api` adds it as `reason`), except signing
+    in and out, resetting a password with a code, an administrator issuing
+    that code, `/sync`, `/identity/proof`, starting an export, making a
+    download link and deleting one's own account. Enrolling and confirming a
+    second factor also work while the Space's policy is
+    `required_for_elevated`. On the socket, a command other than `ping`,
+    `active`, `viewing` and `canvas.watch` is answered with an `error` frame
+    whose `message` is `read_only`.
   license:
     name: PolyForm Noncommercial 1.0.0
     identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
@@ -254,7 +265,8 @@ paths:
       description: >
         The first account to register on an unclaimed deployment also claims it,
         seeding the @everyone role, an admin role granted to that account, and a
-        general channel.
+        general channel. While `/version` says `claim_token_required`, that
+        first registration must send `claim_token`.
 
 
         After that claim, joining is by invitation: `invite_code` is required,
@@ -276,7 +288,10 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
-          description: Raid mode is on, so the Space is taking no new members.
+          description: >
+            Raid mode is on, so the Space is taking no new members, or the server
+            has no owner yet and `claim_token` is missing or wrong
+            (`code` `claim_token_required`).
           content:
             application/json:
               schema:
@@ -18481,6 +18496,23 @@ components:
           description: >
             Whether module sections show on profile cards, for everyone. On
             by default; absent on older servers, read as true.
+        claim_token_required:
+          type: boolean
+          description: >
+            Whether registering here needs `claim_token`: the operator set
+            `SLIMM_CLAIM_TOKEN` and nobody owns the server yet. Absent on older
+            servers, read as false.
+        managed:
+          type: boolean
+          description: >
+            Whether somebody else runs this machine (`SLIMM_MANAGED`), so a
+            client leaves out hints only an operator can act on. Absent on older
+            servers, read as false.
+        read_only:
+          type: boolean
+          description: >
+            Whether everything can be read and nothing changed for now
+            (`SLIMM_READ_ONLY`). Absent on older servers, read as false.
         transcribe_voice_messages:
           type: boolean
           description: >
@@ -18722,6 +18754,12 @@ components:
       type: object
       required: [username, password, device_name]
       properties:
+        claim_token:
+          type: string
+          maxLength: 1024
+          description: >
+            The operator's `SLIMM_CLAIM_TOKEN`, read only while the server has
+            no owner and the variable is set.
         username:
           type: string
           minLength: 1

@@ -31,10 +31,14 @@ class SignInAlternatives extends StatelessWidget {
     required this.onToggleCreating,
     required this.onUseDifferentSpace,
     this.onFullAccount,
+    this.canCreate = true,
   });
 
   final bool creatingAccount;
   final bool busy;
+
+  /// False on a read only Space, which takes no new account.
+  final bool canCreate;
   final VoidCallback onToggleCreating;
 
   /// Once a Space is remembered this is the only way back to invite redemption.
@@ -49,7 +53,7 @@ class SignInAlternatives extends StatelessWidget {
     spacing: AppSpacing.s8,
     runSpacing: AppSpacing.s4,
     children: [
-      if (onFullAccount != null)
+      if (canCreate && onFullAccount != null)
         AppButton(
           label: 'Create a full account',
           variant: AppButtonVariant.ghost,
@@ -57,15 +61,16 @@ class SignInAlternatives extends StatelessWidget {
           disabled: busy,
           onPressed: onFullAccount,
         ),
-      AppButton(
-        label: creatingAccount
-            ? 'I already have an account'
-            : 'Create an account instead',
-        variant: AppButtonVariant.ghost,
-        wrapLabel: true,
-        disabled: busy,
-        onPressed: onToggleCreating,
-      ),
+      if (canCreate)
+        AppButton(
+          label: creatingAccount
+              ? 'I already have an account'
+              : 'Create an account instead',
+          variant: AppButtonVariant.ghost,
+          wrapLabel: true,
+          disabled: busy,
+          onPressed: onToggleCreating,
+        ),
       AppButton(
         label: 'Use a different Space',
         variant: AppButtonVariant.ghost,
