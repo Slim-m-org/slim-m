@@ -39,6 +39,7 @@ slim-m</a>
 <nav aria-label="Page">
 <a href="#get">Get the app</a>
 <a href="#host">Host your own</a>
+<a href="#move">Move from discord</a>
 <a href="https://github.com/Slim-m-org/slim-m">Source</a>
 </nav>
 </div>
@@ -273,6 +274,22 @@ docker compose up -d</code></pre>
 </section>
 <h3>What it's made of</h3>
 <p>The server is one program in Rust with a sqlite database, the app is made with flutter, and calls go through livekit, which runs on your machine as well. With nobody connected the server takes about 36 MB of memory, measured on version 0.128.0 without the calls part. The API is <a href="https://github.com/Slim-m-org/slim-m/blob/main/schema/openapi.yaml">written down in one file</a>, if you want to build something on it.</p>
+</div>
+</div>
+</section>
+
+<section class="host" id="move">
+<div class="wrap split">
+<div>
+<h2>Bring your community over from discord</h2>
+<p>If your group is on discord already, you don't have to start from an empty Space. You make a bot at discord, let it into your server and choose the channels you want. The owner of the discord server has to agree with one command first, nobody else can, not even an admin.</p>
+<p>It then copies the channels, roles, emoji, files and old messages into your Space. How long that takes depends mostly on how much you wrote over the years, and you can keep using both while it runs.</p>
+</div>
+<div>
+<h3>What about the people</h3>
+<p>Old messages keep the name and picture of whoever wrote them. If your Space has discord sign-in set up, people link their account and their old messages become theirs again. If not, an admin can give them a code for it.</p>
+<h3>What about the bots</h3>
+<p>In the tests most bots only needed a new address and a new token, their code stayed the same. Some things work differently here, so try yours out before you tell everybody to move.</p>
 </div>
 </div>
 </section>
