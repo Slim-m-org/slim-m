@@ -29,6 +29,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../whats_new_content.dart';
 import '../../providers/providers.dart';
+import 'older_whats_new_provider.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// The `SharedPreferences` key the last version a what's-new sheet was shown
@@ -79,6 +80,7 @@ class WhatsNewController extends StateNotifier<List<WhatsNewEntry>> {
       final pending = pendingWhatsNewEntries(
         lastSeen: lastSeen,
         currentVersion: version,
+        entries: await _entriesSince(lastSeen),
       );
       if (!mounted || pending.isEmpty) return;
       state = pending;
@@ -89,6 +91,26 @@ class WhatsNewController extends StateNotifier<List<WhatsNewEntry>> {
         error,
         stack,
       );
+    }
+  }
+
+  /// The older entries are loaded only for someone who last saw a version before the compiled ones.
+  Future<List<WhatsNewEntry>> _entriesSince(String? lastSeen) async {
+    final oldest = recentWhatsNewEntries.first.version;
+    if (lastSeen != null && compareVersions(lastSeen, oldest) >= 0) {
+      return recentWhatsNewEntries;
+    }
+    try {
+      final older = await _ref.read(olderWhatsNewProvider.future);
+      return [...older, ...recentWhatsNewEntries];
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.ui,
+        'Showing only the newer release notes',
+        error,
+        stack,
+      );
+      return recentWhatsNewEntries;
     }
   }
 

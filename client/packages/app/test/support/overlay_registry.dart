@@ -108,7 +108,7 @@ final overlays = <String, FutureOr<void> Function(BuildContext, WidgetRef)>{
   'create-role-sheet': (context, ref) => showCreateRoleSheet(context),
   'avatar-crop-sheet': (context, ref) => showAvatarCropSheet(context, _png),
   'whats-new-sheet': (context, ref) =>
-      showWhatsNewSheet(context, whatsNewEntries),
+      showWhatsNewSheet(context, recentWhatsNewEntries),
   'member-profile-popover': (context, ref) =>
       showMemberProfile(context, profile: _adaProfile),
   'command-palette': (context, ref) => openCommandPalette(context),

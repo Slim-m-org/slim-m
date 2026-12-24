@@ -29,7 +29,7 @@ Future<Size> _bodySizeAt(WidgetTester tester, Size window) async {
       theme: buildTheme(Brightness.light, AppTokens.light),
       home: Builder(
         builder: (context) => TextButton(
-          onPressed: () => showWhatsNewSheet(context, whatsNewEntries),
+          onPressed: () => showWhatsNewSheet(context, recentWhatsNewEntries),
           child: const Text('open'),
         ),
       ),

@@ -25,7 +25,7 @@ void main() {
   final openers = <String, Future<void> Function(BuildContext)>{
     'whats-new': (context) => showWhatsNewSheet(
       context,
-      whatsNewEntries.sublist(whatsNewEntries.length - 3),
+      recentWhatsNewEntries.sublist(recentWhatsNewEntries.length - 3),
     ),
     'release-notes': showReleaseNotesSheet,
   };

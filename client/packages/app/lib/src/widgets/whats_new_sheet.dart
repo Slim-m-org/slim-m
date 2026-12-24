@@ -9,8 +9,10 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../whats_new/providers/older_whats_new_provider.dart';
 import '../whats_new/whats_new_content.dart';
 import 'release_notes_entry.dart';
 
@@ -61,13 +63,33 @@ Future<void> showReleaseNotesSheet(BuildContext context) {
   return showAppSheet<void>(
     context,
     scrolls: true,
-    builder: (context) => _NotesSheet(
+    builder: (context) => const _ReleaseNotes(),
+  );
+}
+
+/// The compiled entries at once, the older ones below as soon as they load.
+class _ReleaseNotes extends ConsumerWidget {
+  const _ReleaseNotes();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final older = ref.watch(olderWhatsNewProvider);
+    return _NotesSheet(
       title: 'Release notes',
       buttonLabel: 'Close',
-      entries: whatsNewEntries.reversed.toList(growable: false),
+      entries: [
+        ...recentWhatsNewEntries.reversed,
+        ...?older.valueOrNull?.reversed,
+      ],
       collapsible: true,
-    ),
-  );
+      footer: older.hasError
+          ? AppErrorState(
+              message: 'Could not load the older release notes.',
+              onRetry: () => ref.invalidate(olderWhatsNewProvider),
+            )
+          : null,
+    );
+  }
 }
 
 class _NotesSheet extends StatelessWidget {
@@ -76,12 +98,14 @@ class _NotesSheet extends StatelessWidget {
     required this.buttonLabel,
     required this.entries,
     required this.collapsible,
+    this.footer,
   });
 
   final String title;
   final String buttonLabel;
   final List<WhatsNewEntry> entries;
   final bool collapsible;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +156,10 @@ class _NotesSheet extends StatelessWidget {
                               initiallyOpen: i == 0,
                             )
                           : _OpenEntry(entry: entries[i]),
+                    ],
+                    if (footer != null) ...[
+                      const SizedBox(height: AppSpacing.s12),
+                      footer!,
                     ],
                   ],
                 ),
