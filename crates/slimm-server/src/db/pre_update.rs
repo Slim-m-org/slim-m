@@ -3,10 +3,11 @@
 //! there is a way back to the version before.
 //!
 //! It lies in `pre-update/` beside the database, holds everything the database held, and is
-//! deleted after [`Config::pre_update_keep_days`]. It is made and checked on one connection of the
-//! caller's pool, so a database that needs a key to be read needs it for the copy too.
+//! deleted after [`Config::pre_update_keep_days`]. It has the database's own pages ([`pages`]), and is
+//! opened on a connection of the caller's pool, so a database that needs a key needs it here too.
 
 mod folder;
+mod pages;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, ensure};
 use sqlx::migrate::Migrator;
 use sqlx::pool::PoolConnection;
-use sqlx::{Sqlite, SqlitePool};
+use sqlx::{Connection, Sqlite, SqlitePool};
 
 use crate::config::{Config, PreUpdateCopy};
 
@@ -22,6 +23,9 @@ pub use folder::{FOLDER, expire, spawn_expiry};
 
 /// Left free beside the copy and the update itself.
 const SPARE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The longest a copy may keep the server away, unless the copy is required.
+const LONGEST: Duration = Duration::from_secs(5 * 60);
 
 /// Holds why the last update ran without a copy, for the admin alert.
 const SKIPPED: &str = "skipped";
@@ -65,7 +69,8 @@ async fn run(
         tracing::info!("no copy of the database before this update: SLIMM_PRE_UPDATE_COPY is off");
         return Ok(());
     }
-    let Err(error) = take(pool, database, &folder, &update, free).await else {
+    let limit = (config.pre_update_copy == PreUpdateCopy::On).then_some(LONGEST);
+    let Err(error) = take(pool, database, &folder, &update, limit, free).await else {
         let _ = std::fs::remove_file(folder.join(SKIPPED));
         return Ok(());
     };
@@ -92,6 +97,15 @@ async fn run(
         tracing::warn!(%error, "could not keep the note about the missing copy for the admins");
     }
     Ok(())
+}
+
+/// The finished copies of `database`, by their path from its folder.
+pub fn copies_beside(database: &Path) -> Vec<String> {
+    folder::copies(&folder::beside(database))
+        .iter()
+        .filter_map(|copy| copy.path.file_name()?.to_str())
+        .map(|name| format!("{FOLDER}/{name}"))
+        .collect()
 }
 
 /// The alert's sentence while a recent update had to do without a copy.
@@ -149,6 +163,7 @@ async fn take(
     database: &Path,
     folder: &Path,
     update: &Update,
+    limit: Option<Duration>,
     free: impl Fn(&Path) -> Option<u64>,
 ) -> anyhow::Result<()> {
     folder::create(folder).with_context(|| format!("creating {}", folder.display()))?;
@@ -156,10 +171,11 @@ async fn take(
     folder::remove_unfinished(folder);
     let earlier = folder::copies(folder);
     let same_update = |copy: &&folder::Copy| copy.steps == update.steps;
+    // Only the newest: an older one is from before somebody went back, and misses what came since.
     if let Some(kept) = earlier
-        .iter()
+        .first()
         .filter(same_update)
-        .find(|copy| copy.from < update.from)
+        .filter(|copy| copy.from < update.from)
     {
         tracing::info!(
             path = %kept.path.display(),
@@ -189,15 +205,18 @@ async fn take(
          are done"
     );
     let started = Instant::now();
-    let written = write(pool, &unfinished, update.from).await.and_then(|()| {
-        std::fs::rename(&unfinished, &copy)
-            .and_then(|()| std::fs::File::open(folder)?.sync_all())
-            .with_context(|| format!("naming the copy {}", copy.display()))
-    });
+    let progress = pages::Progress::new(bytes, limit);
+    let written = write(pool, database, &unfinished, progress, update.from)
+        .await
+        .and_then(|()| {
+            std::fs::rename(&unfinished, &copy)
+                .with_context(|| format!("naming the copy {}", copy.display()))
+        });
     if let Err(error) = written {
         folder::remove_unfinished(folder);
         return Err(error);
     }
+    folder::sync(folder);
     for replaced in earlier.iter().filter(same_update) {
         if replaced.from == update.from && replaced.path != copy {
             folder::remove(&replaced.path);
@@ -215,43 +234,66 @@ async fn take(
     Ok(())
 }
 
-/// Writes the copy into `unfinished`, puts it on the disk and reads it back.
-async fn write(pool: &SqlitePool, unfinished: &Path, from: i64) -> anyhow::Result<()> {
-    folder::create_private(unfinished)
-        .with_context(|| format!("creating {}", unfinished.display()))?;
+/// Writes the copy into `unfinished`, puts it on the disk and opens it once.
+async fn write(
+    pool: &SqlitePool,
+    database: &Path,
+    unfinished: &Path,
+    progress: pages::Progress,
+    from: i64,
+) -> anyhow::Result<()> {
     let name = unfinished.to_str().context("its path is not UTF-8")?;
     let mut conn = pool.acquire().await.context("opening the database")?;
-    sqlx::query("VACUUM INTO ?")
-        .bind(name)
-        .execute(&mut *conn)
+    let mut turn = conn
+        .begin_with("BEGIN IMMEDIATE")
         .await
-        .context("copying the database")?;
+        .context("waiting for whoever else writes to the database")?;
+    let pages: i64 = sqlx::query_scalar("PRAGMA main.page_count")
+        .fetch_one(&mut *turn)
+        .await
+        .context("reading the size of the database")?;
+    let (source, copy) = (database.to_owned(), unfinished.to_owned());
+    tokio::task::spawn_blocking(move || pages::copy(&source, &copy, progress)).await??;
+    turn.rollback()
+        .await
+        .context("letting go of the database")?;
+    settle(&mut conn, name, pages, from)
+        .await
+        .inspect_err(|_| {
+            // The copy may still be attached to it.
+            conn.close_on_drop();
+        })?;
     std::fs::File::open(unfinished)
         .and_then(|file| file.sync_all())
-        .context("writing the copy to the disk")?;
-    check(&mut conn, name, from).await.inspect_err(|_| {
-        // The copy may still be attached to it.
-        conn.close_on_drop();
-    })
+        .context("writing the copy to the disk")
 }
 
-/// Attached to the connection that wrote it, which reads it with the same key when there is one.
-async fn check(conn: &mut PoolConnection<Sqlite>, copy: &str, from: i64) -> anyhow::Result<()> {
+/// Makes the copy one file without a log, and reads which step it is at. Whether every page is
+/// sound is asked when somebody goes back, since that takes minutes on a large database.
+async fn settle(
+    conn: &mut PoolConnection<Sqlite>,
+    copy: &str,
+    pages: i64,
+    from: i64,
+) -> anyhow::Result<()> {
     sqlx::query("ATTACH DATABASE ? AS pre_update_copy")
         .bind(copy)
         .execute(&mut **conn)
         .await
         .context("opening the copy")?;
-    // The default cache of 2 MiB makes the check of a large copy several times slower.
-    sqlx::query("PRAGMA pre_update_copy.cache_size = -65536")
-        .execute(&mut **conn)
+    let mode: String = sqlx::query_scalar("PRAGMA pre_update_copy.journal_mode = DELETE")
+        .fetch_one(&mut **conn)
         .await
-        .context("sizing the cache for the check")?;
-    let found: Vec<String> = sqlx::query_scalar("PRAGMA pre_update_copy.quick_check(10)")
-        .fetch_all(&mut **conn)
+        .context("putting the log into the copy")?;
+    ensure!(mode == "delete", "the log of the copy stayed beside it");
+    let copied: i64 = sqlx::query_scalar("PRAGMA pre_update_copy.page_count")
+        .fetch_one(&mut **conn)
         .await
-        .context("checking the copy")?;
-    ensure!(found == ["ok"], "the copy is damaged: {}", found.join("; "));
+        .context("reading the size of the copy")?;
+    ensure!(
+        copied == pages,
+        "the copy has {copied} pages and the database {pages}"
+    );
     let step: Option<i64> = sqlx::query_scalar(
         "SELECT max(version) FROM pre_update_copy._sqlx_migrations WHERE success",
     )

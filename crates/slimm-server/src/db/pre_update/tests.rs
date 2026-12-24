@@ -124,6 +124,85 @@ async fn switched_off_there_is_no_copy() {
 }
 
 #[tokio::test]
+async fn a_copy_past_its_time_is_given_up_and_leaves_nothing() {
+    let rig = rig(total() - 1).await;
+    let update = pending(&rig.pool, &steps(total())).await.unwrap().unwrap();
+    let database = Path::new(&rig.config.database_path);
+    let limit = Some(Duration::ZERO);
+
+    let gave_up = take(&rig.pool, database, &rig.folder(), &update, limit, PLENTY).await;
+
+    let said = format!("{:#}", gave_up.unwrap_err());
+    assert!(said.contains("too slow"), "{said}");
+    assert_eq!(rig.names(), BTreeSet::new());
+    rig.update(total(), PLENTY).await.unwrap();
+}
+
+/// Litestream reads all the time, so the log cannot be emptied before the copy.
+#[tokio::test]
+async fn what_only_the_log_holds_is_in_the_copy_and_search_finds_it_there() {
+    let rig = rig(total() - 1).await;
+    let mut reader = rig.pool.begin().await.unwrap();
+    let count = "SELECT count(*) FROM messages";
+    let none: i64 = sqlx::query_scalar(count)
+        .fetch_one(&mut *reader)
+        .await
+        .unwrap();
+    let mut writer = rig.pool.acquire().await.unwrap();
+    for statement in [
+        "PRAGMA foreign_keys = OFF",
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) \
+         INSERT INTO messages (id, channel_id, author_id, seq, content, created_at) \
+         SELECT randomblob(16), x'01', x'02', i, 'word' || i, i FROM n",
+        "DELETE FROM messages WHERE seq % 3 = 0",
+    ] {
+        sqlx::query(statement).execute(&mut *writer).await.unwrap();
+    }
+    drop(writer);
+
+    rig.update(total(), PLENTY).await.unwrap();
+    drop(reader);
+
+    assert_eq!(none, 0);
+    let names = rig.names();
+    assert_eq!(names.len(), 1, "the copy is not one file: {names:?}");
+    let copy = SqliteConnectOptions::new().filename(rig.folder().join(names.first().unwrap()));
+    let copy = SqlitePool::connect_with(copy).await.unwrap();
+    let found = "SELECT m.content FROM messages_fts f JOIN messages m ON m.fts_rowid = f.rowid \
+                 WHERE messages_fts MATCH 'word2999'";
+    let found: Vec<String> = sqlx::query_scalar(found).fetch_all(&copy).await.unwrap();
+    assert_eq!(found, ["word2999"]);
+    let sound: String = sqlx::query_scalar("PRAGMA integrity_check")
+        .fetch_one(&copy)
+        .await
+        .unwrap();
+    assert_eq!(sound, "ok");
+}
+
+/// Without it `restore.py --force` would take a running server for a stopped one.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_lock_on_the_database_outlives_the_copy() {
+    use std::os::unix::fs::MetadataExt;
+
+    let rig = rig(total() - 1).await;
+    let inode = std::fs::metadata(&rig.config.database_path).unwrap().ino();
+    let held = || {
+        let locks = std::fs::read_to_string("/proc/locks").unwrap();
+        let own = format!(":{inode} ");
+        locks.lines().any(|line| line.contains(&own))
+    };
+    assert!(held());
+
+    run(&rig.pool, &rig.config, &steps(total()), PLENTY)
+        .await
+        .unwrap();
+
+    assert_eq!(rig.names().len(), 1);
+    assert!(held());
+}
+
+#[tokio::test]
 async fn only_the_newest_two_stay() {
     let rig = rig(total() - 3).await;
     for upto in [total() - 2, total() - 1, total()] {
@@ -169,6 +248,33 @@ async fn going_back_and_updating_again_takes_a_fresh_copy_in_place_of_the_old_on
 
     let names = rig.names();
     assert!(names.len() == 1 && !names.contains(&stale), "{names:?}");
+}
+
+#[tokio::test]
+async fn a_copy_from_before_somebody_went_back_does_not_stand_in_for_a_new_one() {
+    let rig = rig(total() - 1).await;
+    let hours_ago = |hours: i64| {
+        let then = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(hours);
+        then.strftime("%Y%m%dT%H%M%SZ")
+    };
+    let last = total();
+    rig.put(&format!("slimm-step0001-for{last}-{}.db", hours_ago(48)));
+    rig.put(&format!(
+        "slimm-step0001-for{}-{}.db",
+        last - 1,
+        hours_ago(24)
+    ));
+
+    run(&rig.pool, &rig.config, &steps(total()), PLENTY)
+        .await
+        .unwrap();
+
+    let fresh = |copy: &folder::Copy| copy.from > 1 && copy.steps == total();
+    assert!(
+        folder::copies(&rig.folder()).iter().any(fresh),
+        "{:?}",
+        rig.names()
+    );
 }
 
 #[tokio::test]

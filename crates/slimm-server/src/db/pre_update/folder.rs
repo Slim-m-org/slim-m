@@ -4,7 +4,7 @@
 //! A copy is named `slimm-step<from>-for<steps>-<UTC time>.db`, which `scripts/lib` reads too.
 //! Only a finished copy has that shape; an unfinished one ends in [`UNFINISHED`].
 
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -43,21 +43,26 @@ pub(super) fn create(folder: &Path) -> io::Result<()> {
         .create(folder)
 }
 
-pub(super) fn create_private(file: &Path) -> io::Result<()> {
+pub(super) fn create_private(file: &Path) -> io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
-    options
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(file)?;
-    Ok(())
+    options.write(true).create_new(true).mode(0o600).open(file)
 }
 
 /// Held while a copy is made, so another process neither removes it half made nor makes a second.
-pub(super) async fn take_turn(folder: &Path) -> anyhow::Result<File> {
+/// Some mounted folders have no such locks, and there it goes on without.
+pub(super) async fn take_turn(folder: &Path) -> anyhow::Result<Option<File>> {
     let file = File::open(folder).with_context(|| format!("opening {}", folder.display()))?;
     let locked = tokio::task::spawn_blocking(move || file.lock().map(|()| file)).await?;
-    locked.context("locking the folder of copies")
+    Ok(locked
+        .inspect_err(|error| tracing::debug!(%error, "the folder of copies cannot be locked"))
+        .ok())
+}
+
+/// Puts the names in the folder on the disk, where the file system knows how to.
+pub(super) fn sync(folder: &Path) {
+    if let Err(error) = File::open(folder).and_then(|folder| folder.sync_all()) {
+        tracing::debug!(%error, "the folder of copies cannot be synced");
+    }
 }
 
 pub(super) fn name(from: i64, steps: usize) -> String {
@@ -123,7 +128,7 @@ pub fn expire(folder: &Path, keep_days: u32) {
     let Ok(turn) = File::open(folder) else {
         return;
     };
-    if turn.try_lock().is_err() {
+    if matches!(turn.try_lock(), Err(TryLockError::WouldBlock)) {
         return;
     }
     remove_unfinished(folder);
