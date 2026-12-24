@@ -453,11 +453,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 : identityStatus,
             error: _addressExpanded ? null : serverError,
           ),
-          if ((probeTarget(_server.text), serverError) case (final server?, _?))
-            ForeignAnswerWayOut(
-              server: server,
-              onAccepted: () => unawaited(_submit()),
-            ),
           SignInReasonNotices(server: probeTarget(_server.text)),
           if (_addressExpanded)
             SignInServerField(
@@ -465,6 +460,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               focusNode: _probe.focusNode,
               error: serverError,
               onChanged: _onServerEdited,
+            ),
+          if ((probeTarget(_server.text), serverError) case (final server?, _?))
+            ForeignAnswerWayOut(
+              server: server,
+              onAccepted: () => unawaited(_submit()),
             ),
           SignInNotices(
             probed: _probe.probed,
