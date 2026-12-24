@@ -10,8 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show TokenPair;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
-import 'package:slimm_rtc/rtc.dart'
-    show MirrorSelfViewScope, forwardNativeWebrtcLogs;
+import 'package:slimm_rtc/rtc.dart' show forwardNativeWebrtcLogs;
 
 export 'src/desktop/startup_state.dart';
 
