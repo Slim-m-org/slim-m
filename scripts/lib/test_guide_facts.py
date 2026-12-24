@@ -113,6 +113,12 @@ class GuideCommands(unittest.TestCase):
             for line in outside.splitlines()[:-1]:
                 self.assertRegex(line, r"(\\|&&)$", f"a pasted box would lose what follows: {line}")
 
+    def test_the_proxy_leaves_user_at_host_alone(self) -> None:
+        """Cloudflare rewrites anything like an address in a command unless the page switches that off."""
+        for page in (HOST, MOVE):
+            open_part = re.sub(r"<!--email_off-->.*?<!--/email_off-->", "", page, flags=re.S)
+            self.assertEqual(re.findall(r"[\w.-]+@[\w.-]+", open_part), [])
+
     def test_what_the_commands_name_exists(self) -> None:
         for service in ("server", "caddy", "livekit", "backup", "restore"):
             self.assertRegex(COMPOSE, rf"(?m)^  {service}:$")
