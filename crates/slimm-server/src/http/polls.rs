@@ -352,11 +352,15 @@ async fn create(
             },
             SendRules {
                 slow_mode_window_ms,
+                read_by_author: true,
                 hides_previews: sent_as.hides_previews,
                 wake,
             },
         )
         .await?;
+
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
     let poll = after_commit(
         "its poll",
@@ -400,7 +404,6 @@ async fn create(
             )
             .await,
         );
-        super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
 
         // Nobody can have voted before this, the poll's own creation.
         let poll_for_event = poll.map(|mut poll| {

@@ -33,6 +33,7 @@ mod link_preview_image;
 mod link_preview_removal;
 mod mark_channels_read;
 mod mark_unread;
+mod marker_with_message;
 mod message_bulk_delete;
 mod message_bulk_delete_window;
 mod message_delete;

@@ -319,6 +319,7 @@ async fn deliver(
             NewMessage::plain(channel_id, context.principal_id, id, content),
             SendRules {
                 slow_mode_window_ms,
+                read_by_author: false,
                 hides_previews: false,
                 wake,
             },

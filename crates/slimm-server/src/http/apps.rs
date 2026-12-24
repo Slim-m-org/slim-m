@@ -196,6 +196,7 @@ async fn create(
             },
             SendRules {
                 slow_mode_window_ms,
+                read_by_author: true,
                 hides_previews: false,
                 wake,
             },
@@ -215,6 +216,9 @@ async fn create(
         }
         Err(CreateAppSurfaceError::Internal(e)) => return Err(e.into()),
     };
+
+    // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+    crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
     let surface = after_commit(
         "its app surface",
@@ -240,7 +244,6 @@ async fn create(
             )
             .await,
         );
-        super::read_sync::advance_for_author(&state, ctx.user_id, &sent.message).await;
 
         // A run can race this send, so block 0 may already exist by now.
         let block_zero = after_commit(

@@ -42,7 +42,11 @@ impl Store {
             IdProbe::Free => {}
             IdProbe::Replay(message) => {
                 let fresh = false;
-                return Ok(Sent { message, fresh });
+                return Ok(Sent {
+                    message,
+                    fresh,
+                    author_read: None,
+                });
             }
             IdProbe::Conflict => return Err(SendError::IdConflict),
         }
@@ -75,7 +79,11 @@ impl Store {
         }
         tx.commit().await?;
         let fresh = true;
-        Ok(Sent { message, fresh })
+        Ok(Sent {
+            message,
+            fresh,
+            author_read: None,
+        })
     }
 
     /// Whether the command typed as message `id` was stored and never reached its bot.

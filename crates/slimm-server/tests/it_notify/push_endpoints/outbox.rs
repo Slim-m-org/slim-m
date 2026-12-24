@@ -97,6 +97,7 @@ impl World {
         let owed = self.state.push.owed(wake, said, (self.store(), &presence));
         let rules = SendRules {
             slow_mode_window_ms: None,
+            read_by_author: false,
             hides_previews: false,
             wake: owed.await,
         };
@@ -322,6 +323,7 @@ async fn who_is_mentioned_survives_too() {
     };
     let rules = SendRules {
         slow_mode_window_ms: None,
+        read_by_author: false,
         hides_previews: false,
         wake: Some(wake),
     };

@@ -18,6 +18,7 @@ use sqlx::QueryBuilder;
 
 use super::messages::message_link_previews::hide_new_previews;
 use super::messages::row::{IdProbe, NewRow, insert_message_row, probe_id};
+use super::read_state::mark_read_by_author;
 use super::{SendRules, Sent, Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -80,6 +81,7 @@ impl Store {
     ) -> Result<Sent, CreateAppSurfaceError> {
         let SendRules {
             slow_mode_window_ms,
+            read_by_author,
             hides_previews,
             wake,
         } = rules.into();
@@ -95,6 +97,7 @@ impl Store {
                 return Ok(Sent {
                     message,
                     fresh: false,
+                    author_read: None,
                 });
             }
             IdProbe::Conflict => {
@@ -146,10 +149,15 @@ impl Store {
             hide_new_previews(&mut tx, id, now).await?;
         }
 
+        let author_read = match read_by_author {
+            true => mark_read_by_author(&mut tx, author_id, &message).await,
+            false => None,
+        };
         tx.commit().await?;
         Ok(Sent {
             message,
             fresh: true,
+            author_read,
         })
     }
 

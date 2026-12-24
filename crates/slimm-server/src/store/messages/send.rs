@@ -8,6 +8,7 @@ use super::row::{IdProbe, NewRow, insert_message_row, may_answer, probe_id};
 use super::{ModuleStamp, NewMessage, SendError, SendRules, Sent};
 use crate::ids::MessageId;
 use crate::store::attachments::link_attachments;
+use crate::store::read_state::mark_read_by_author;
 use crate::store::{Store, now_ms};
 
 impl Store {
@@ -71,7 +72,7 @@ impl Store {
     }
 
     /// [`Store::send_module_message`] with the in-transaction slow-mode check of
-    /// [`Store::send_message_with_slow_mode`].
+    /// [`Store::send_message_with_slow_mode`], or under other rules.
     pub async fn send_module_message_with_slow_mode(
         &self,
         msg: NewMessage<'_>,
@@ -90,6 +91,7 @@ impl Store {
     ) -> Result<Sent, SendError> {
         let SendRules {
             slow_mode_window_ms,
+            read_by_author,
             hides_previews,
             wake,
         } = rules;
@@ -121,6 +123,7 @@ impl Store {
                 return Ok(Sent {
                     message,
                     fresh: false,
+                    author_read: None,
                 });
             }
             IdProbe::Conflict => {
@@ -203,6 +206,11 @@ impl Store {
             hide_new_previews(&mut tx, id, now).await?;
         }
 
+        let author_read = match read_by_author {
+            true => mark_read_by_author(&mut tx, author_id, &message).await,
+            false => None,
+        };
+
         tx.commit().await?;
         if !attachment_ids.is_empty() {
             self.touch_attachment_links();
@@ -210,6 +218,7 @@ impl Store {
         Ok(Sent {
             message,
             fresh: true,
+            author_read,
         })
     }
 }
