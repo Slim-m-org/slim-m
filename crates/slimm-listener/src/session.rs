@@ -16,6 +16,7 @@ use crate::endpoint::{Endpointer, SAMPLE_RATE};
 use crate::protocol::Report;
 use crate::room::{RoomEvent, RoomSource, TrackRef};
 use crate::stt::{Done, Meta, Pool, Work, is_noise_marker};
+use crate::voice::Cutter;
 
 /// What the control connection can tell a running session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +50,7 @@ pub struct Params {
     pub id: String,
     pub include: HashSet<String>,
     pub language: Option<String>,
+    pub cutter: Cutter,
 }
 
 /// How often limits are checked.
@@ -64,6 +66,7 @@ struct Session<R> {
     id: String,
     include: HashSet<String>,
     language: Option<String>,
+    cutter: Cutter,
     room: R,
     pool: Arc<Pool>,
     reports: UnboundedSender<Report>,
@@ -108,10 +111,12 @@ pub async fn run<R: RoomSource>(
     reports: UnboundedSender<Report>,
 ) -> Ending {
     let (results, mut done) = unbounded_channel();
+    let _model = pool.in_call();
     let mut session = Session {
         id: params.id,
         include: params.include,
         language: params.language,
+        cutter: params.cutter,
         room,
         pool,
         reports,
@@ -263,7 +268,7 @@ impl<R: RoomSource> Session<R> {
         let endpoint = self
             .endpoints
             .entry(identity.to_owned())
-            .or_insert_with(|| Endpointer::new(origin));
+            .or_insert_with(|| self.cutter.endpointer(origin));
         let utterances = endpoint.push_at(samples, origin);
         let too_short = endpoint.too_short();
         self.note_heard(identity, samples, utterances.len(), too_short);

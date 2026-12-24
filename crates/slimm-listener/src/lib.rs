@@ -7,6 +7,8 @@ pub mod config;
 pub mod control;
 pub mod endpoint;
 pub mod launch;
+#[cfg(feature = "parakeet")]
+pub mod parakeet;
 pub mod piper;
 pub mod protocol;
 pub mod room;
@@ -15,3 +17,6 @@ pub mod speak;
 pub mod stage;
 pub mod stt;
 pub mod transcribe;
+pub mod voice;
+#[cfg(feature = "whisper")]
+pub mod whisper;

@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Runs recordings through the shipped endpointer and whisper, one phrase at a time, and writes what came out and what it cost.
+//! Runs recordings through the shipped cutter and engine, one phrase at a time, and writes what came out and what it cost.
 //!
-//! `bench <model> <threads> <manifest.json> <out.jsonl> [cuts dir]`; docs/research/listener-benchmark-2026-12-24.md says how to use it.
+//! `bench <model> <threads> <manifest.json> <out.jsonl> [cuts dir]`, where the model is a whisper file, `none`,
+//! or `<parakeet folder>,<silero file>`; docs/research/listener-benchmark-2026-12-24.md says how to use it.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use slimm_listener::endpoint::{Endpointer, SAMPLE_RATE, Utterance};
-use slimm_listener::stt::{Transcriber, WhisperTranscriber};
+use slimm_listener::endpoint::{SAMPLE_RATE, Utterance};
+use slimm_listener::parakeet::ParakeetTranscriber;
+use slimm_listener::stt::Transcriber;
+use slimm_listener::voice::Cutter;
+use slimm_listener::whisper::WhisperTranscriber;
 use whisper_rs::{WhisperContext, WhisperContextParameters};
 
 const FRAME: usize = SAMPLE_RATE / 100;
@@ -60,11 +64,11 @@ fn peak_rss_mb() -> u64 {
         / 1024
 }
 
-fn cut(pcm: &[i16], prime_ms: usize) -> Vec<Utterance> {
+fn cut(pcm: &[i16], prime_ms: usize, cutter: &Cutter) -> Vec<Utterance> {
     // A call's noise floor is learnt long before anyone speaks; the clip's own lead-in stands in for it.
     let lead_in = &pcm[..(prime_ms * SAMPLE_RATE / 1000).min(pcm.len())];
     let rounds = 120_000 / prime_ms.max(1) * usize::from(prime_ms > 0);
-    let mut endpoint = Endpointer::new(-i64::try_from(rounds * prime_ms).unwrap());
+    let mut endpoint = cutter.endpointer(-i64::try_from(rounds * prime_ms).unwrap());
     for _ in 0..rounds {
         endpoint.push(lead_in);
     }
@@ -109,6 +113,18 @@ fn phases(model: &str, threads: usize, pcm: &[i16]) {
     }
 }
 
+fn load(model: &str, threads: usize) -> (Option<Box<dyn Transcriber>>, Cutter) {
+    if let Some((folder, detector)) = model.split_once(',') {
+        let engine = ParakeetTranscriber::load(Path::new(folder)).unwrap();
+        return (Some(Box::new(engine)), Cutter::Silero(detector.into()));
+    }
+    let whisper = (model != "none").then(|| {
+        let engine = WhisperTranscriber::load(Path::new(model)).unwrap();
+        Box::new(engine.with_threads(threads)) as Box<dyn Transcriber>
+    });
+    (whisper, Cutter::Loudness)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [model, threads, manifest, out, cuts @ ..] = args.as_slice() else {
@@ -123,17 +139,13 @@ fn main() {
         let pcm = read_wav(&dir.join(clips[0]["file"].as_str().unwrap()));
         return phases(model, threads, &pcm[..pcm.len().min(5 * SAMPLE_RATE)]);
     }
-    let engine = (model != "none").then(|| {
-        WhisperTranscriber::load(Path::new(model))
-            .unwrap()
-            .with_threads(threads)
-    });
+    let (engine, cutter) = load(model, threads);
     let mut out = std::fs::File::create(out).unwrap();
     for clip in clips {
         let file = clip["file"].as_str().unwrap();
         let pcm = read_wav(&dir.join(file));
         let prime = usize::try_from(clip["prime_ms"].as_u64().unwrap_or(0)).unwrap();
-        for (n, utterance) in cut(&pcm, prime).into_iter().enumerate() {
+        for (n, utterance) in cut(&pcm, prime, &cutter).into_iter().enumerate() {
             if let Some(cuts) = cuts.first() {
                 let name = format!("{}.{n}.wav", file.replace('/', "_"));
                 write_wav(&Path::new(cuts).join(name), &utterance.pcm);

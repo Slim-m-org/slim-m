@@ -27,6 +27,7 @@ use crate::protocol::{self, Command, DecodeError, Report};
 use crate::session::SessionCommand;
 use crate::speak::Speaker;
 use crate::stt::Pool;
+use crate::voice::Cutter;
 
 /// No frame from the server for this long means it is gone.
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(5);
@@ -44,6 +45,7 @@ pub struct Launch {
     pub language: Option<String>,
     pub reports: UnboundedSender<Report>,
     pub pool: Arc<Pool>,
+    pub cutter: Cutter,
 }
 
 pub struct Running {
@@ -343,6 +345,7 @@ async fn handle(
                 language: language.or_else(|| control.config.language.clone()),
                 reports: reports.clone(),
                 pool: Arc::clone(&control.pool),
+                cutter: control.config.engine.cutter(),
             });
             sessions.running.insert(session, launched);
         }

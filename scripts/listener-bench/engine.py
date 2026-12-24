@@ -73,9 +73,19 @@ def online(engine, pcm):
     return engine.get_result(stream), first
 
 
+def growing(engine, pcm):
+    """Live captions from a model that cannot stream: the phrase so far, decoded again after every second of it."""
+    first = None
+    for end in range(RATE, len(pcm), RATE):
+        if offline(engine, pcm[:end])[0].strip() and first is None:
+            first = end / RATE
+    return offline(engine, pcm)[0], first
+
+
 kind, folder, threads, phrases, cuts, out = sys.argv[1:]
-engine = load(kind, folder, int(threads))
-run = online if kind == "stream" else offline
+again = kind.endswith("-live")
+engine = load(kind.removesuffix("-live"), folder, int(threads))
+run = growing if again else online if kind == "stream" else offline
 run(engine, np.zeros(RATE, np.float32))
 with open(out, "w") as rows:
     for line in Path(phrases).read_text().splitlines():

@@ -28,7 +28,8 @@ use sha2::Sha256;
 use slimm_listener::protocol::Report;
 use slimm_listener::room::{LiveKitRoom, RoomEvent as Seen, RoomSource, TrackRef};
 use slimm_listener::session::{Params, SessionCommand, run};
-use slimm_listener::stt::{Pool, WhisperTranscriber};
+use slimm_listener::stt::Pool;
+use slimm_listener::whisper::WhisperTranscriber;
 use tokio::sync::mpsc::unbounded_channel;
 
 const KEY: &str = "devkey";
@@ -165,6 +166,7 @@ async fn audio_frames_come_only_from_included_identities() {
         id: "real".into(),
         include: ["alice".to_owned()].into(),
         language: Some("en".into()),
+        cutter: slimm_listener::voice::Cutter::Loudness,
     };
     let session = tokio::spawn(run(params, spy, feed, pool, reports));
 
@@ -254,6 +256,7 @@ async fn speech_comes_back_as_words(who: &str, publishes: Publishes) {
         id: who.into(),
         include: [who.to_owned()].into(),
         language: Some("en".into()),
+        cutter: slimm_listener::voice::Cutter::Loudness,
     };
     let session = tokio::spawn(run(params, spy, feed, pool, reports));
 

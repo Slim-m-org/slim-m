@@ -18,6 +18,9 @@ RUN apt-get update \
 ENV CC=clang-21 CXX=clang++-21 LIBCLANG_PATH=/usr/lib/llvm-21/lib
 # A portable x86-64-v3 whisper.cpp, not one tuned to the build runner's CPU, which the host may lack (arm64 ignores the x86 flags).
 ENV GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
+COPY docker/listener-sherpa.sh /usr/local/bin/listener-sherpa
+RUN listener-sherpa /sherpa
+ENV SHERPA_ONNX_ARCHIVE_DIR=/sherpa
 WORKDIR /build
 COPY crates/slimm-listener/ .
 RUN cargo build --locked --release --bin slimm-listener
@@ -39,10 +42,21 @@ RUN case "$TARGETARCH" in \
     && echo "$sum  /tmp/piper.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/piper.tar.gz -C /opt \
     && rm /tmp/piper.tar.gz
+# The voice detector is small enough to ship; the speech models are not.
+RUN curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --create-dirs -o /opt/silero/silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx \
+    && echo "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  /opt/silero/silero_vad.onnx" | sha256sum -c -
+COPY LICENSES/NVIDIA-Open-Model-License.txt LICENSES/onnxruntime-MIT.txt LICENSES/sherpa-onnx-Apache-2.0.txt LICENSES/silero-vad-MIT.txt /usr/share/licenses/slimm-listener/
+COPY docker/listener-notice.txt /usr/share/licenses/slimm-listener/Notice.txt
+COPY --from=builder /build/target/release/libonnxruntime.so /build/target/release/libsherpa-onnx-c-api.so /usr/local/lib/
+RUN ldconfig
 COPY --from=builder /build/target/release/slimm-listener /usr/local/bin/slimm-listener
 COPY docker/listener-entrypoint.sh /usr/local/bin/listener-entrypoint
 # Pinned to a commit of the model repository, so a moved tag cannot change what is fetched.
-ENV WHISPER_MODEL=/models/ggml-base.bin \
+ENV LISTENER_ENGINE=auto \
+    PARAKEET_MODEL=/models/parakeet-unified-en-0.6b \
+    PARAKEET_MODEL_URL=https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7 \
+    SILERO_MODEL=/opt/silero/silero_vad.onnx \
+    WHISPER_MODEL=/models/ggml-base.bin \
     WHISPER_MODEL_URL=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin \
     WHISPER_MODEL_SHA256=60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe \
     LISTENER_ADDR=0.0.0.0:9400 \
