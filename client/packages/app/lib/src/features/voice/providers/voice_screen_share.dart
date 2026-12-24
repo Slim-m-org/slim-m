@@ -181,11 +181,7 @@ class VoiceScreenShare {
   void reportShareSourceLost({required bool shown}) {
     _log('The share source is gone; sharing stopped (shown: $shown)');
     if (shown) {
-      _shareEnded(
-        lastShareSource?.isScreen ?? false
-            ? 'Sharing was stopped outside slim-m.'
-            : 'The window you were sharing closed, so sharing stopped.',
-      );
+      _shareEnded(_lostWhy);
       return;
     }
     _access.state = _current.copyWith(
@@ -193,6 +189,16 @@ class VoiceScreenShare {
       shareAudio: ShareAudio.none,
       nothingWasShared: true,
     );
+  }
+
+  /// The portal ends a closed window and a stop from the desktop's own indicator alike.
+  String get _lostWhy {
+    if (lastShareSource?.isScreen ?? false) {
+      return 'Sharing was stopped outside slim-m.';
+    }
+    return _session.screenShareSourcePickerUseful
+        ? 'The window you were sharing closed, so sharing stopped.'
+        : 'Sharing stopped: the window closed, or it was stopped outside slim-m.';
   }
 
   void dismissNothingShared() {

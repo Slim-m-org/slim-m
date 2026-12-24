@@ -72,8 +72,11 @@ void main() {
     final harness = VoiceHarness();
     tearDown(harness.dispose);
 
-    Future<String?> endedFor(ShareSurface picked) async {
-      final session = FakeSession();
+    Future<String?> endedFor(
+      ShareSurface picked, {
+      bool ownPicker = false,
+    }) async {
+      final session = FakeSession(sourcePickerUseful: ownPicker);
       final controller = harness.controllerWith(session, voiceApi());
       await controller.join('channel-1');
       await controller.share.setScreenShare(
@@ -88,9 +91,16 @@ void main() {
       return controller.state.error;
     }
 
-    test('names the window that closed', () async {
+    test('names both ways the portal ends a window', () async {
       expect(
         await endedFor(ShareSurface.window),
+        'Sharing stopped: the window closed, or it was stopped outside slim-m.',
+      );
+    });
+
+    test('names the window that closed where the app listed it', () async {
+      expect(
+        await endedFor(ShareSurface.window, ownPicker: true),
         'The window you were sharing closed, so sharing stopped.',
       );
     });
