@@ -5,6 +5,7 @@ use std::fmt;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use futures_util::future::BoxFuture;
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot};
 
@@ -106,11 +107,16 @@ pub struct Bot {
 /// Message Content Intent, for a verified bot and for one in few servers.
 const READS_CONTENT: u64 = 1 << 18 | 1 << 19;
 
+/// Writes down that the owner of a server stopped its move, given its id and whether an agreement
+/// is known here. Says whether one was written down; `None` when it could not be ended for good.
+pub type OnStop = Box<dyn Fn(u64, bool) -> BoxFuture<'static, Option<bool>> + Send + Sync>;
+
 pub struct Reader {
     pub(crate) http: Http,
     pub(crate) files: Files,
     pub(crate) config: Config,
     pub(crate) consents: Consents,
+    pub(crate) on_stop: OnStop,
     pub(crate) events: broadcast::Sender<Arc<Event>>,
     bot: Bot,
     heard: std::sync::Mutex<Instant>,
@@ -122,8 +128,18 @@ pub(crate) fn id_of(value: &Value) -> Option<u64> {
 }
 
 impl Reader {
-    /// Signs the bot in, offers its `/move` command and starts listening.
+    /// For whoever writes no agreement down.
     pub async fn connect(token: Token, config: Config) -> Result<Arc<Self>, ReadError> {
+        let on_stop: OnStop = Box::new(|_, was_known| Box::pin(async move { Some(was_known) }));
+        Self::connect_with(token, config, on_stop).await
+    }
+
+    /// Signs the bot in, offers its `/move` command and starts listening.
+    pub async fn connect_with(
+        token: Token,
+        config: Config,
+        on_stop: OnStop,
+    ) -> Result<Arc<Self>, ReadError> {
         let http = Http::new(token, &config)?;
         let me = http.get(FIRST, "/users/@me").await?;
         let about = http.get(FIRST, "/applications/@me").await?;
@@ -149,6 +165,7 @@ impl Reader {
             files: Files::new(&config.file_origins)?,
             http,
             consents: Consents::default(),
+            on_stop,
             events: broadcast::channel(4096).0,
             bot,
             config,

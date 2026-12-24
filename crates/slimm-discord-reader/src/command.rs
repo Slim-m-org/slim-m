@@ -17,8 +17,8 @@ const REPLY: u8 = 4;
 const UPDATE: u8 = 7;
 const AGREE: &str = "move:agree:";
 const DECLINE: &str = "move:decline:";
-/// Another Space may use the same bot and know the code, so its answer goes first.
-const UNKNOWN_CODE_PAUSE: Duration = Duration::from_millis(1500);
+/// Another Space may use the same bot and know the code or the copy, so its answer goes first.
+const NOT_MINE_PAUSE: Duration = Duration::from_millis(1500);
 
 const NOT_OWNER: &str = "Only the owner of this server can move it. Administrators cannot.";
 const UNKNOWN_CODE: &str =
@@ -27,6 +27,8 @@ const UNKNOWN_CODE: &str =
 const UNSETTLED: &str =
     "\n**Check that address yourself:** the server behind it has not confirmed that it is its own.";
 const FAILED: &str = "Discord did not say who owns this server. Try again in a moment.";
+const STOPPED: &str = "Stopped. Nothing more is read from this server.";
+const NOT_STOPPED: &str = "The copy could not be stopped for good. Please try again in a moment.";
 
 pub async fn register(reader: &Arc<Reader>) -> Result<(), ReadError> {
     let command = json!({
@@ -118,7 +120,7 @@ async fn decide(reader: &Arc<Reader>, event: &Value) -> Option<Said> {
             };
             match sub["name"].as_str()? {
                 "start" => Some(start(reader, guild, user, &owner, sub).await),
-                "stop" => Some(stop(reader, guild)),
+                "stop" => Some(stop(reader, guild).await),
                 _ => None,
             }
         }
@@ -138,7 +140,7 @@ async fn decide(reader: &Arc<Reader>, event: &Value) -> Option<Said> {
 async fn start(reader: &Arc<Reader>, guild: u64, user: u64, server: &Value, sub: &Value) -> Said {
     let code = sub["options"][0]["value"].as_str().unwrap_or_default();
     let Some(((space, is_settled), button)) = reader.consents.ask(code, guild, user) else {
-        tokio::time::sleep(UNKNOWN_CODE_PAUSE).await;
+        tokio::time::sleep(NOT_MINE_PAUSE).await;
         return Said::new(REPLY, UNKNOWN_CODE);
     };
     let name = server["name"]
@@ -177,11 +179,16 @@ async fn pressed(reader: &Arc<Reader>, guild: u64, user: u64, button: Uuid) -> S
     }
 }
 
-fn stop(reader: &Arc<Reader>, guild: u64) -> Said {
-    let text = if reader.consents.end(guild, End::Stopped) {
-        "Stopped. Nothing more is read from this server."
-    } else {
-        "No copy is running for this server."
+/// Reading ends at once. The answer waits until that is written down, or a restart would undo it.
+async fn stop(reader: &Arc<Reader>, guild: u64) -> Said {
+    let was_known = reader.consents.end(guild, End::Stopped);
+    let text = match (reader.on_stop)(guild, was_known).await {
+        Some(was_written) if was_written || was_known => STOPPED,
+        Some(_) => {
+            tokio::time::sleep(NOT_MINE_PAUSE).await;
+            "No copy is running for this server."
+        }
+        None => NOT_STOPPED,
     };
     Said::new(REPLY, text)
 }

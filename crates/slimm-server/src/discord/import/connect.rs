@@ -64,6 +64,7 @@ impl Imports {
     /// Signs the bot in.
     pub(super) async fn connect(
         &self,
+        state: &AppState,
         token: &str,
         only: Option<i64>,
         wanted: Wanted,
@@ -74,7 +75,7 @@ impl Imports {
             needs_content: wanted.needs_content,
             ..self.0.config.clone()
         };
-        let connected = Reader::connect(Token::new(token), config).await;
+        let connected = Reader::connect_with(Token::new(token), config, self.on_stop(state)).await;
         connected.map_err(|err| match err {
             ReadError::NoContent => Refusal::Discord(NO_CONTENT.to_owned()),
             ReadError::OtherBot => Refusal::Conflict("that token belongs to another bot"),
@@ -131,7 +132,9 @@ impl Imports {
             needs_content: false,
         };
         let connecting = async {
-            let reader = self.connect(&token, import.only_guild, wanted).await?;
+            let reader = self
+                .connect(state, &token, import.only_guild, wanted)
+                .await?;
             Ok(self.attach(state, import, reader).await?)
         };
         let new = self.unless_cancelled(connecting).await?;
@@ -220,7 +223,9 @@ impl Imports {
         let application = application.ok_or(Refusal::Conflict("it is not known whose token"))?;
         let connecting = async {
             let wanted = Wanted::new(Some(application));
-            let reader = self.connect(token, import.only_guild, wanted).await?;
+            let reader = self
+                .connect(state, token, import.only_guild, wanted)
+                .await?;
             Ok(self.attach(state, &import, reader).await?)
         };
         let mut new = match self.unless_cancelled(connecting).await {
