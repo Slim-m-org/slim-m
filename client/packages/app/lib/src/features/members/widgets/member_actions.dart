@@ -8,7 +8,7 @@
 /// `providers/member_presence.dart` needs at all.
 ///
 /// The actions themselves live in `safety_actions.dart` and are shared with the
-/// message context menu; these two are the member row's names for them.
+/// message context menu; these are the member row's names for them.
 library;
 
 import 'package:flutter/material.dart';
@@ -141,41 +141,89 @@ Future<void> toggleNotificationScheduleAllowedUser(
   );
 }
 
-/// Removes a member from the Space, from the row's context menu.
+/// Bans a member from the Space, from their card.
 ///
 /// [container] must be captured before the popover is dismissed: this awaits
 /// a confirmation dialog first, and by the time it answers a `ref` would be
 /// tied to a disposed element - exactly the bug `member_profile.dart` exists
 /// to avoid.
-Future<void> removeMemberFromSpace(
+Future<void> banMemberFromSpace(
   BuildContext host,
   ProviderContainer container,
   api.UserProfile profile,
 ) async {
   final name = profile.displayName;
-  final confirmed = await confirmDangerousAction(
+  final reason = await confirmDangerousActionWithReason(
     host,
-    title: 'Remove $name from this Space?',
-    // Says what it does and does not do; "remove" misleads in both directions.
+    title: 'Ban $name from this Space?',
     message:
         'They will be signed out and cannot sign in again, and any '
-        'invites they handed out stop working. Everything they wrote stays, '
+        'invites they handed out stop working. They lose their private '
+        'threads. Everything they wrote stays, '
         'still shown as theirs. You can let them back in later. '
         'This does not stop them making a new account and rejoining, '
         'especially if this Space is open to anyone with a link.',
+    confirmLabel: 'Ban',
+  );
+  if (reason == null) return;
+  await _putOut(
+    container,
+    profile,
+    whatFailed: 'ban $name',
+    reason: reason,
+    mayReturn: false,
+  );
+}
+
+/// Removes a member who may come back, from their card.
+Future<void> removeMemberMayReturn(
+  BuildContext host,
+  ProviderContainer container,
+  api.UserProfile profile,
+) async {
+  final name = profile.displayName;
+  final reason = await confirmDangerousActionWithReason(
+    host,
+    title: 'Remove $name from this Space?',
+    message: profile.isBot
+        ? 'The bot stays out until somebody who can ban members lets it back '
+              'in. It loses its private threads. What it wrote stays.'
+        : 'They will be signed out and lose their roles and private threads. '
+              'They can come back by signing in again, unless new members are '
+              'paused. What they wrote stays.',
     confirmLabel: 'Remove',
   );
-  if (!confirmed) return;
-  container.read(memberModerationErrorProvider.notifier).state = null;
-  await runGuarded(
+  if (reason == null) return;
+  await _putOut(
+    container,
+    profile,
     whatFailed: 'remove $name',
-    action: () =>
-        container.read(memberActionsProvider).removeMember(userId: profile.id),
-  ).then((failure) {
-    if (failure == null) {
-      refreshRostersAfterModeration(container);
-    } else {
-      container.read(memberModerationErrorProvider.notifier).state = failure;
-    }
-  });
+    reason: reason,
+    mayReturn: true,
+  );
+}
+
+Future<void> _putOut(
+  ProviderContainer container,
+  api.UserProfile profile, {
+  required String whatFailed,
+  required String reason,
+  required bool mayReturn,
+}) async {
+  container.read(memberModerationErrorProvider.notifier).state = null;
+  final failure = await runGuarded(
+    whatFailed: whatFailed,
+    action: () => container
+        .read(memberActionsProvider)
+        .removeMember(
+          userId: profile.id,
+          reason: reason.isEmpty ? null : reason,
+          mayReturn: mayReturn,
+        ),
+  );
+  if (failure == null) {
+    refreshRostersAfterModeration(container);
+  } else {
+    container.read(memberModerationErrorProvider.notifier).state = failure;
+  }
 }

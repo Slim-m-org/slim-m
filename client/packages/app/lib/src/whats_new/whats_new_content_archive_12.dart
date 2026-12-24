@@ -252,4 +252,50 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.161.0',
+    headline: 'Clearer screen shares, easier drawing',
+    points: [
+      WhatsNewPoint(
+        'On Windows, a shared monitor that has HDR on now shows its real '
+        'colours to the others.',
+      ),
+      WhatsNewPoint(
+        'When you share an application on Windows, what others draw on it now '
+        'shows on your screen.',
+      ),
+      WhatsNewPoint(
+        'Over a full screen share, the drawing tools are now part of the call '
+        'controls, also while those are folded away. On a turned phone they '
+        'stay at the bottom of the screen.',
+      ),
+      WhatsNewPoint(
+        'If the screen you share has no picture for a while, such as when its '
+        'monitor is unplugged, the app tells you.',
+      ),
+      WhatsNewPoint(
+        'The volume slider in a call has a mark at 100% that catches a '
+        'little. Press its handle twice to go back to 100%.',
+      ),
+      WhatsNewPoint(
+        'A long name on a share is cut short, so you can still read that it '
+        'is a screen.',
+      ),
+      WhatsNewPoint(
+        'The name on a shared screen now sits at its top, so the drawing bar '
+        'stays at the bottom.',
+      ),
+      WhatsNewPoint(
+        'With Remove members you can now pick "Remove, may come back". The '
+        'permanent one is now called Ban from Space.',
+      ),
+      WhatsNewPoint(
+        'A ban made from a report now keeps the reason from the report.',
+      ),
+      WhatsNewPoint(
+        'When the server does not answer, the app now says the change may '
+        'still have happened.',
+      ),
+    ],
+  ),
 ];

@@ -82,6 +82,9 @@ bool Show(int monitor);
 // Opens the drawing overlay over the window [handle] and follows it; false when it is gone or cannot be hidden from capture.
 bool ShowOverWindow(int64_t handle);
 
+// The same over every window an application share shows of the process [process]; false when it cannot be hidden from capture.
+bool ShowOverApplication(int64_t process);
+
 void Draw(std::vector<Shape> shapes);
 
 // Closes the drawing overlay.

@@ -2,6 +2,7 @@
 /// What [ShareRecovery] needs from the room: the running share's sender stats and its mute switch.
 library;
 
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'call_stats.dart';
@@ -31,6 +32,10 @@ lk.LocalTrackPublication<lk.LocalVideoTrack>? _sharePublication(
   );
   return pub is lk.LocalTrackPublication<lk.LocalVideoTrack> ? pub : null;
 }
+
+/// The running share's own media, or null when nothing is shared.
+rtc.MediaStream? localShareStream(lk.LocalParticipant? participant) =>
+    _sharePublication(participant)?.track?.mediaStream;
 
 /// Folds the sender's outbound-rtp entries, one per simulcast layer, into one reading.
 ShareReading shareReadingOf(List<StatsEntry> entries) {

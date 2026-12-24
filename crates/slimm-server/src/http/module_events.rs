@@ -136,6 +136,7 @@ async fn enqueue(
         let origin = Origin {
             channel: kind.channel,
             created_message: built.created.map(|(message, _)| message),
+            member: built.member,
         };
         for (module_id, bot) in &receivers {
             let own = built

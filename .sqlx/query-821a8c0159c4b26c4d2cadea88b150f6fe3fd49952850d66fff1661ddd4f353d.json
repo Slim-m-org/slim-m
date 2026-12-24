@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE roles SET position = position + 1\n          WHERE is_everyone = 0 AND position < (SELECT position FROM roles WHERE id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "821a8c0159c4b26c4d2cadea88b150f6fe3fd49952850d66fff1661ddd4f353d"
+}

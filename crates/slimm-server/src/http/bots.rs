@@ -325,7 +325,7 @@ async fn reach_new_bot(state: &AppState, caller: UserId) -> Result<Permissions, 
     // The new bot holds the shared Bots role, and its own role starts at the bottom.
     Ladder::of(state, caller)
         .await?
-        .reach_role(shared.as_ref().map_or(0, |role| role.position.max(0)))?;
+        .reach_bots_role(shared.as_ref())?;
     let shared_grant = shared.map_or(Permissions::NONE, |role| role.permissions);
     escalation_guard(caller_granted(state, caller).await?, shared_grant)?;
     Ok(shared_grant)

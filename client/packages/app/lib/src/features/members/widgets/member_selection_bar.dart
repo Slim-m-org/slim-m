@@ -95,7 +95,7 @@ class MemberSelectionBar extends ConsumerWidget {
               if (any && canRemove) ...[
                 const SizedBox(height: AppSpacing.s8),
                 AppButton(
-                  label: ActionLabels.removeFromSpace,
+                  label: ActionLabels.banFromSpace,
                   variant: AppButtonVariant.danger,
                   icon: AppIcons.revoke,
                   onPressed: onRemove,
@@ -182,7 +182,7 @@ class MemberSelectionBar extends ConsumerWidget {
   }
 
   String _verb({required bool canTimeOut, required bool canRemove}) {
-    if (canTimeOut && canRemove) return 'time out or remove';
-    return canTimeOut ? 'time out' : 'remove';
+    if (canTimeOut && canRemove) return 'time out or ban';
+    return canTimeOut ? 'time out' : 'ban';
   }
 }

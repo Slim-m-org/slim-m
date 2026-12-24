@@ -16,8 +16,13 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 /// A process-wide notifier rather than a `VoiceSession` member, so the many test doubles that implement `VoiceSession` stay valid.
 final localShareCapturedSize = ValueNotifier<({int width, int height})?>(null);
 
-/// The width and height of [stream]'s first video frame, or null when none
-/// arrives within [timeout].
+/// How long after the size a frame's rotation may be told: iOS and Android send it as a second event.
+const _rotationWait = Duration(milliseconds: 30);
+
+/// The width and height of [stream]'s first video frame as it is seen, or null
+/// when none arrives within [timeout].
+///
+/// A phone's capture may hand over frames lying on their side with a rotation beside them.
 Future<({int width, int height})?> measureCapturedSize(
   rtc.MediaStream stream, {
   Duration timeout = const Duration(seconds: 3),
@@ -29,7 +34,11 @@ Future<({int width, int height})?> measureCapturedSize(
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       if (renderer.videoWidth > 0 && renderer.videoHeight > 0) {
-        return (width: renderer.videoWidth, height: renderer.videoHeight);
+        await Future<void>.delayed(_rotationWait);
+        final width = renderer.videoWidth, height = renderer.videoHeight;
+        return renderer.value.rotation % 180 == 0
+            ? (width: width, height: height)
+            : (width: height, height: width);
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }

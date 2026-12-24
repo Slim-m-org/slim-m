@@ -937,6 +937,7 @@ The host currently unpacks a hand-built tarball into an nginx container through 
 Every service runs with a read-only root filesystem, all Linux capabilities dropped and `no-new-privileges`, set once in the `x-hardened` block at the top of `docker-compose.yml`.
 What must be written is a volume or a tmpfs: the server writes under `/data`, Caddy under `/data` and `/config`, and the server, Caddy and the web image get a small `/tmp`.
 Caddy keeps only `NET_BIND_SERVICE`.
+Every service also has a core limit of 1, so a crash leaves no copy of its memory on the host ([Crash dumps](../docs/OPERATING.md#crash-dumps)).
 Litestream runs as uid 65532, the user the server image runs as, because the database files belong to that user and root without capabilities cannot write beside them.
 Its config and health script are the two files in `deploy/litestream/`, mounted read-only.
 If you add a service or an overlay of your own, merge the same block in (`<<: *hardened`) and give it the volume or tmpfs it writes to.

@@ -45,7 +45,10 @@ extension CanvasOpsControllerEdit on CanvasOpsController {
   }) async {
     final edited = await _sendObjectOp(objectId, (id) {
       if (stopped?.call() ?? false) {
-        throw const api.TransportException('the account signed out');
+        throw const api.TransportException(
+          'the account signed out',
+          fate: api.RequestFate.neverSent,
+        );
       }
       return client.submitCanvasOp(
         channelId,

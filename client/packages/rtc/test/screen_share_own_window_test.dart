@@ -82,7 +82,7 @@ void main() {
 
   group('ending a share on purpose', () {
     late List<ShareRequest> stopped;
-    late List<String> lost;
+    late List<bool> lost;
     late ShareSourceWatch watch;
 
     setUp(() {

@@ -36,7 +36,10 @@ const _allowedMinorLag = 2;
 /// has not bumped the pubspec yet. Past that it is a typo, and a typo here is
 /// worse than a missing entry: an entry dated past anything that will ship is
 /// never shown by [pendingWhatsNewEntries] and silences this gate forever.
-const _allowedMinorLead = 1;
+///
+/// Two while 0.160.0 waits for its release and 0.161.0 is built on top of it;
+/// back to one once 0.160.0 is out.
+const _allowedMinorLead = 2;
 
 void main() {
   test('the newest entry keeps pace with the version this app reports', () {

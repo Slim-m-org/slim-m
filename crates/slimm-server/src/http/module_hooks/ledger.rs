@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::admin_alerts::{AlertKind, Notifier};
 use crate::http::AppState;
-use crate::http::module_breaker::{keep_on, trip};
-use crate::store::{HookRunRecord, HookStreak, InstalledModule, RunResult, RunTiming};
+use crate::http::module_breaker::{keep_on, raise_failing, trip};
+use crate::ids::UserId;
+use crate::store::{HookRunRecord, HookStreak, InstalledModule, RunResult, RunSource, RunTiming};
 
 /// Wall clock stops in a row, across messages, that are worth telling an admin about.
 pub(super) const STALL_LIMIT: u32 = 5;
@@ -31,6 +32,10 @@ pub(super) struct Report {
     pub(super) module: Arc<InstalledModule>,
     pub(super) stats_key: String,
     pub(super) fail_closed: bool,
+    /// Whose action the hook was asked about.
+    pub(super) sender: UserId,
+    /// Set when this sender's failures no longer add to the module's streak.
+    pub(super) over_share: bool,
     pub(super) ended: Ended,
     pub(super) timing: RunTiming,
 }
@@ -40,6 +45,7 @@ impl Report {
         match (self.ended, self.fail_closed) {
             (Ended::Stalled(_) | Ended::Skipped(_), _) => HookStreak::Neither,
             (_, true) => HookStreak::KeptOn,
+            (_, false) if self.over_share => HookStreak::Neither,
             (_, false) => HookStreak::Breaker,
         }
     }
@@ -87,10 +93,16 @@ impl Ledger {
         stalls.get(module_id).copied().unwrap_or(0)
     }
 
+    /// The module is gone, so its stops in a row go with it.
+    pub(super) fn forget_stalls(&self, module_id: &str) {
+        let mut stalls = self.stalls.lock().unwrap_or_else(PoisonError::into_inner);
+        stalls.remove(module_id);
+    }
+
     /// Writes down every report so far, those of other messages included, in one go.
     pub(super) async fn settle(&self, state: &AppState) {
         let _turn = self.writing.lock().await;
-        let batch =
+        let mut batch =
             std::mem::take(&mut *self.pending.lock().unwrap_or_else(PoisonError::into_inner));
         if batch.is_empty() {
             return;
@@ -98,14 +110,21 @@ impl Ledger {
         for module in batch.iter().filter_map(|report| self.count_stall(report)) {
             raise_stalled(state, module).await;
         }
+        for report in batch.iter_mut().filter(|report| !report.fail_closed) {
+            if count_sender(state, report).await {
+                raise_failing(state, &report.module).await;
+            }
+        }
         let records: Vec<_> = batch.iter().map(Report::record).collect();
         let streaks = match state.store.record_hook_runs(&records).await {
             Ok(streaks) => streaks,
             Err(err) => {
+                give_back(state, &batch, &[]);
                 tracing::warn!(%err, runs = batch.len(), "could not record hook runs");
                 return;
             }
         };
+        give_back(state, &batch, &streaks);
         for ((module, kind), streak) in streaks {
             let last = batch.iter().rev().find_map(|report| match report.ended {
                 Ended::Failed(why) if report.counts_toward(module, kind) => Some((report, why)),
@@ -116,7 +135,9 @@ impl Ledger {
             };
             if report.fail_closed {
                 keep_on(state, &report.module, streak).await;
-            } else if let Err(err) = trip(state, &report.module, streak, why).await {
+            } else if state.store.module_senders().several(module)
+                && let Err(err) = trip(state, &report.module, streak, why).await
+            {
                 tracing::warn!(%err, module, "could not turn a failing module off");
             }
         }
@@ -137,6 +158,45 @@ impl Ledger {
                 *count = count.saturating_add(1);
                 count.is_multiple_of(STALL_LIMIT).then_some(&*report.module)
             }
+        }
+    }
+}
+
+/// Notes `report` against its sender; whether an admin should now hear about them.
+async fn count_sender(state: &AppState, report: &mut Report) -> bool {
+    let senders = state.store.module_senders();
+    let module = report.module.id.as_str();
+    let failed = match report.ended {
+        Ended::Failed(_) => true,
+        // Only a module with something remembered needs to hear of a success.
+        Ended::Ok if senders.tracks(module) => false,
+        Ended::Ok | Ended::Stalled(_) | Ended::Skipped(_) => return false,
+    };
+    match state.store.module_sender_for(report.sender).await {
+        Ok(sender) => report.sender = sender,
+        Err(err) => tracing::warn!(%err, "could not read whose webhook a hook run was for"),
+    }
+    if !failed {
+        senders.succeeded(module, report.sender, RunSource::Hook);
+        return false;
+    }
+    let outcome = senders.failed(module, report.sender, RunSource::Hook);
+    report.over_share = !outcome.counts;
+    outcome.alert
+}
+
+/// Frees the shares used by failures whose module is not among `stored`.
+fn give_back(state: &AppState, batch: &[Report], stored: &[((&str, HookStreak), i64)]) {
+    for report in batch {
+        let counted =
+            report.streak() == HookStreak::Breaker && matches!(report.ended, Ended::Failed(_));
+        if counted
+            && !stored
+                .iter()
+                .any(|(whose, _)| report.counts_toward(whose.0, whose.1))
+        {
+            let senders = state.store.module_senders();
+            senders.not_counted(&report.module.id, report.sender);
         }
     }
 }

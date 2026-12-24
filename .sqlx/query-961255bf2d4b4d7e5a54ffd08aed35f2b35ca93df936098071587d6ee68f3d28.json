@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(token_issued_by, created_by) AS \"holder: UserId\"\n               FROM webhooks WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "holder: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "961255bf2d4b4d7e5a54ffd08aed35f2b35ca93df936098071587d6ee68f3d28"
+}

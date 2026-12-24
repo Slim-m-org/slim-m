@@ -44,8 +44,8 @@ void main() {
 
       expect(
         container.read(provider).requireValue.error,
-        'Could not change the calls it can hear: the server could not be '
-        'reached. Nothing was changed.',
+        'No answer from the server. It may still have worked, so check before '
+        'you try to change the calls it can hear again.',
       );
     },
   );

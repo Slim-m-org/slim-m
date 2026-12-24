@@ -50,11 +50,13 @@ pub enum Capability {
     HistoryCopy,
     /// Whether `GET /space/audit-log` takes filters and records what a permission write changed.
     AuditLogFilters,
+    /// Whether a removal can let the member come back (`may_return`); an older server drops the field and bans.
+    MemberKick,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 13] = [
+    pub const ALL: [Capability; 14] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -68,6 +70,7 @@ impl Capability {
         Capability::DiscordClaimCodes,
         Capability::HistoryCopy,
         Capability::AuditLogFilters,
+        Capability::MemberKick,
     ];
 
     /// The name this goes over the wire under.
@@ -86,6 +89,7 @@ impl Capability {
             Capability::DiscordClaimCodes => "discord_claim_codes",
             Capability::HistoryCopy => "history_copy",
             Capability::AuditLogFilters => "audit_log_filters",
+            Capability::MemberKick => "member_kick",
         }
     }
 
@@ -126,6 +130,10 @@ impl Capability {
                 "/channels/00000000-0000-0000-0000-000000000000/history-copy",
             ),
             Capability::AuditLogFilters => (Method::GET, "/space/audit-log"),
+            Capability::MemberKick => (
+                Method::PUT,
+                "/members/00000000-0000-0000-0000-000000000000/removal",
+            ),
         }
     }
 }

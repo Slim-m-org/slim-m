@@ -269,6 +269,7 @@ async fn execute_gated(
         input,
         kind: super::module_run::RunKind::Command,
         context,
+        member: None,
     };
     super::module_run::run_installed(state, &module, &request, surface).await
 }

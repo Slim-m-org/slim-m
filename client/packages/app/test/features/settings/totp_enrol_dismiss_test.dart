@@ -153,6 +153,7 @@ void main() {
   group('a request that never arrived', () {
     const dropped = api.ConnectionDroppedException(
       'POST /auth/totp/confirm failed: ClientException uri=https://host/x',
+      fate: api.RequestFate.neverSent,
     );
 
     test('is not told as the transport string by the code failure', () {

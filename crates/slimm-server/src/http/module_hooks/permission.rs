@@ -37,17 +37,28 @@ impl Action {
 
 /// Asks every module hooked on `action` whether `member` may go ahead. Call it
 /// only once the core permission check has said yes.
-pub(crate) async fn check_permission(
+///
+/// Hooks can hold the action for seconds, so when any applies `recheck` is awaited last: the
+/// caller's own checks again, for a member removed, timed out or stripped of a permission
+/// meanwhile. Its answer is returned, `None` when no hook applied.
+pub(crate) async fn check_permission<T>(
     state: &AppState,
     member: UserId,
     (action, channel): (Action, Option<ChannelId>),
-) -> Result<(), ApiError> {
+    recheck: impl Future<Output = Result<T, ApiError>>,
+) -> Result<Option<T>, ApiError> {
     let Some(snapshot) = state.dock.hooks().active(&state.store).await else {
-        return Ok(());
+        return Ok(None);
     };
     let runs = hooked(&snapshot, action).map(|e| (e.module.id.as_str(), 1));
     let mut round = Round::open(state, (member, HOOK_QUEUE_WAIT), runs).await?;
-    ask(&mut round, &snapshot, member, (action, channel)).await
+    ask(&mut round, &snapshot, member, (action, channel)).await?;
+    let hooked = round.hooked();
+    drop(round);
+    match hooked {
+        true => recheck.await.map(Some),
+        false => Ok(None),
+    }
 }
 
 /// The hooks that stand in front of `action`.

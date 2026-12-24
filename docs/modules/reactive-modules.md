@@ -100,6 +100,8 @@ How delivery behaves:
   Scheduled runs count toward the same streak.
   Slot runs never do, because a member viewing a profile must not be able to turn a module off.
   A run the host turned away because it was busy does not count.
+  A run caused by a member's action (an event or a room input) counts for that member: one member adds at most two to the count, and the module is only turned off when three or more members are among the failures.
+  Five failures in a row on one member's actions alert the admins and leave the module on.
 
 **Treat a push as a trigger, not as the data.**
 Delivery is best-effort: events can be missed across a server restart, dropped from a full queue, or never sent while the module was disabled.
@@ -460,7 +462,7 @@ Levels only add; the changelog is [api-changelog.md](api-changelog.md).
 - Reply to an `annotate` phase with `{"annotations":{"key":"text"}}`: at most 8 keys, text of 256 characters. Your own `message.created` event carries them back as `data.annotations`.
 - Reply to a `rewrite` phase with `{"content":"..."}`; the text goes through the same checks as a member's, and leaving `content` out changes nothing.
 - Phases run reject, annotate, rewrite. Within a phase the admin's priority orders modules, lowest first. A rewrite is what the next module sees; a reject stops the chain.
-- Each run gets 10 million fuel, and a message's budget is bounded. An admin who needs strict checks sets the hook to refuse. Fuel counts only the module's own work; time spent waiting for the server is not charged, and `wall_ms` does not apply to a hook. A trap, running out of fuel, `ok:false` or a reply that does not fit is a failure: the message goes through unchanged and the failure is counted, unless the admin set that hook to refuse. Five failures in a row turn the module off.
+- Each run gets 10 million fuel, and a message's budget is bounded. An admin who needs strict checks sets the hook to refuse. Fuel counts only the module's own work; time spent waiting for the server is not charged, and `wall_ms` does not apply to a hook. A trap, running out of fuel, `ok:false` or a reply that does not fit is a failure: the message goes through unchanged and the failure is counted, unless the admin set that hook to refuse. Five failures in a row, from three or more members, turn the module off.
 - It covers sends and edits, polls, app launches, embeds, button labels, bots and webhooks, and a module's own `message.post` (not by that same module). Each text is its own run, but one run may be given several texts of a message joined by line breaks. It does not cover the welcome post, calls or the text of a forwarded message.
 - A run over joined texts says so: the input has `"joined": <how many>` beside `phase`, and one text has no such field. Joined texts can be longer than any single message, so do not refuse them for their length and do not assume a limit. A rewrite of them cannot be put back, so it refuses the message.
 

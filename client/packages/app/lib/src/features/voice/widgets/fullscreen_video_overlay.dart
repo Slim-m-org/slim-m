@@ -41,6 +41,7 @@ import 'stream_volume_pill.dart';
 import 'stream_controls_reveal.dart';
 import 'watch_player_body.dart' show playerMaxWidth;
 import '../../../widgets/covers_page.dart';
+import '../../../widgets/name_label.dart';
 
 /// How far above the foot the share's own controls sit: the call dock and its margin, plus a gap.
 const double _aboveDock = defaultDockClearance + AppSpacing.s20;
@@ -249,9 +250,7 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               controller.volumes.hasScreenAudio(p.identity),
         );
     final annotated = widget.kind == FullscreenVideoKind.screenShare
-        ? participants
-              .where((p) => p.identity == widget.identity && !p.isLocal)
-              .firstOrNull
+        ? participants.where((p) => p.identity == widget.identity).firstOrNull
         : null;
     // A touch shows the controls for a few seconds, a pointer while it is over the video.
     final Widget stage = StreamControlsReveal(
@@ -279,8 +278,8 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
             FullscreenShareAnnotate(
               sharerId: annotated.identity,
               sharerName: annotated.name,
+              isLocal: annotated.isLocal,
               zoom: _zoom,
-              toolbarBottom: aboveDock + inset.bottom,
             ),
           // Keyed: the pill comes and goes beside the dock, which must not be rebuilt for it.
           Positioned(
@@ -327,6 +326,9 @@ class _FullscreenVideoViewState extends ConsumerState<FullscreenVideoView>
               top: false,
               child: FullscreenVideoDock(
                 identity: widget.identity,
+                annotateName: live && annotated?.isLocal == false
+                    ? annotated?.name
+                    : null,
                 awake: shown,
                 onHold: hold,
                 onHeight: _onDockHeight,
@@ -381,22 +383,24 @@ class _VideoHeader extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xB3000000), Color(0x00000000)],
+          colors: [Color(0xE6000000), Color(0xCC000000), Color(0x00000000)],
+          // Dark behind all of the line, however white the picture under it.
+          stops: [0, 0.7, 1],
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.s8,
-          vertical: AppSpacing.s4,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s8,
+          AppSpacing.s4,
+          AppSpacing.s8,
+          AppSpacing.s16,
         ),
         child: Row(
           children: [
             Expanded(
               child: FullscreenHeaderTitle(
-                title: Text(
+                title: NameLabel(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: AppText.ui.copyWith(color: tokens.textSecondary),
                 ),
               ),

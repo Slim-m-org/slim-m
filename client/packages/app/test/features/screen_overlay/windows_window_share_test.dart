@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// On Windows a window share opens the overlay over that window (decision 0117).
+/// On Windows a window or application share opens the overlay over it (decision 0117).
 library;
 
 import 'package:fake_async/fake_async.dart';
@@ -11,6 +11,12 @@ import 'package:slimm_rtc/rtc.dart';
 import 'overlay_rig.dart';
 
 const _editor = ScreenShareSource(id: '263428', name: 'Editor', isWindow: true);
+
+const _game = ScreenShareSource(
+  id: 'app:4120',
+  name: 'Game (2 windows)',
+  isApplication: true,
+);
 
 void _settle(FakeAsync async) {
   async.flushMicrotasks();
@@ -30,6 +36,44 @@ void main() {
       expect(windowHandleFromSourceId('0'), isNull);
       expect(windowHandleFromSourceId('-5'), isNull);
       expect(windowHandleFromSourceId(''), isNull);
+    });
+  });
+
+  test('processFromSourceId reads only an application id', () {
+    expect(processFromSourceId('app:4120'), 4120);
+    for (final id in ['4120', 'app:', 'app:0', 'app:-3', 'app:x', '']) {
+      expect(processFromSourceId(id), isNull, reason: id);
+    }
+  });
+
+  test('an application share on Windows is followed by the overlay', () {
+    fakeAsync((async) {
+      final rig = OverlayRig(windows: true, source: _game);
+      async.flushMicrotasks();
+      expect(rig.active, isTrue);
+      expect(rig.overlay.applications, [4120]);
+      expect(rig.overlay.windows, [null]);
+    });
+  });
+
+  test('a mark on a shared application is painted over it', () {
+    fakeAsync((async) {
+      final rig = OverlayRig(windows: true, source: _game);
+      async.flushMicrotasks();
+      rig.stamp();
+      async.elapse(const Duration(milliseconds: 100));
+      expect(rig.overlay.draws.any((shapes) => shapes.isNotEmpty), isTrue);
+    });
+  });
+
+  test('an application follows its windows as they change shape', () {
+    fakeAsync((async) {
+      final rig = OverlayRig(windows: true, source: _game);
+      addTearDown(() => localShareCapturedSize.value = null);
+      async.flushMicrotasks();
+      localShareCapturedSize.value = (width: 1600, height: 800);
+      async.flushMicrotasks();
+      expect(rig.sync.sent.last.aspect, 2.0);
     });
   });
 

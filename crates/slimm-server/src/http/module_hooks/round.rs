@@ -192,6 +192,8 @@ impl<'a> Round<'a> {
             module: entry.module.clone(),
             stats_key,
             fail_closed: entry.fail_closed,
+            sender: self.member,
+            over_share: false,
             ended,
             timing: RunTiming {
                 at: now_ms(),

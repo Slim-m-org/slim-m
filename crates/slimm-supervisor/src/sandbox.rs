@@ -17,6 +17,7 @@ pub const EGRESS: &str = "org.slim-m.egress";
 pub const EGRESS_PRIVATE: &str = "org.slim-m.egress-private";
 pub const VOLUME: &str = "org.slim-m.volume";
 pub const VOLUME_MIB: &str = "org.slim-m.volume-mib";
+pub const DEFINITION: &str = "org.slim-m.definition";
 
 pub const CONNECTOR_USER: &str = "65532:65532";
 pub const GATEWAY_ALIAS: &str = "slimm-gateway";
@@ -101,6 +102,7 @@ fn hardened_host_config(network_mode: &str, memory_bytes: i64, nano_cpus: i64, p
         "NanoCpus": nano_cpus,
         "PidsLimit": pids,
         "OomKillDisable": false,
+        "Ulimits": [{"Name": "core", "Soft": 1, "Hard": 1}],
         "RestartPolicy": {"Name": "no"},
         "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "3"}},
     })
@@ -146,6 +148,7 @@ pub fn connector_container(names: &Names, spec: &Spec) -> Value {
     );
     labels.insert(VOLUME.into(), if spec.volume { "1" } else { "0" }.into());
     labels.insert(VOLUME_MIB.into(), spec.volume_mib.to_string().into());
+    labels.insert(DEFINITION.into(), spec.definition.to_string().into());
     json!({
         "Image": spec.image,
         "User": CONNECTOR_USER,

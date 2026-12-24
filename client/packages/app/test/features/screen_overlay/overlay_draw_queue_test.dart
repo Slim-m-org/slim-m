@@ -33,7 +33,11 @@ class _SlowOverlay implements ScreenOverlay {
   @override
   Future<OverlaySupport> support() async => const OverlaySupport.unsupported();
   @override
-  Future<bool> show(List<int> monitors, {int? window}) async => true;
+  Future<bool> show(
+    List<int> monitors, {
+    int? window,
+    int? application,
+  }) async => true;
   @override
   Future<void> hide() async {}
   @override

@@ -320,6 +320,7 @@ pub use module_permissions::{
 };
 pub use module_stats::{ModuleRunStat, RunResult, RunTiming, StorageUsage};
 pub use modules::hook_runs::{HookRunRecord, HookStreak};
+pub(crate) use modules::module_senders::RunSource;
 pub use modules::{
     ConnectorInstall, DockProvenance, DueTimer, EgressHost, HookChange, HookDecl, HookKind,
     HostRun, HostRunSpec, InstallModuleRequest, InstalledConnector, InstalledModule,
@@ -469,6 +470,8 @@ pub struct Store {
     /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
     attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
     derived_keys: Arc<deployment_identity::DerivedKeys>,
+    /// See [`modules::module_senders`].
+    module_senders: Arc<modules::module_senders::ModuleSenders>,
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
 }
@@ -487,6 +490,7 @@ impl Store {
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
             derived_keys: Arc::default(),
+            module_senders: Arc::default(),
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
         }

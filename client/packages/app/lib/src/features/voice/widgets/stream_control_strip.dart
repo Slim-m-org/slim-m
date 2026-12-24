@@ -29,6 +29,7 @@ class StreamControlStrip extends StatelessWidget {
     this.volume,
     this.quality,
     this.onFullscreen,
+    this.hugs = false,
   }) : assert(
          (onMore == null) == (menuGroup == null),
          'onMore and menuGroup come together',
@@ -44,6 +45,9 @@ class StreamControlStrip extends StatelessWidget {
   final Widget? volume;
   final Widget? quality;
   final VoidCallback? onFullscreen;
+
+  /// Takes only its buttons' width, where something else shares the line.
+  final bool hugs;
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
@@ -63,6 +67,7 @@ class StreamControlStrip extends StatelessWidget {
     return LayoutBuilder(
       key: const ValueKey('on'),
       builder: (context, constraints) => Row(
+        mainAxisSize: hugs ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.end,
         spacing: AppSpacing.s8,
         children: [

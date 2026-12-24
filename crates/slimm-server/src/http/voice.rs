@@ -149,6 +149,26 @@ async fn callable_channel(state: &AppState, channel_id: ChannelId) -> Result<Cha
         .ok_or(ApiError::BadRequest("that channel has no voice room"))
 }
 
+/// What a token for this room may carry, refused unless the caller may join it.
+async fn join_rights(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+) -> Result<(Permissions, Channel), ApiError> {
+    let permissions = voice_held::to_enter(state, user_id, channel_id).await?;
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
+    if !permissions.contains(needed) {
+        return Err(ApiError::Forbidden);
+    }
+    let channel = callable_channel(state, channel_id).await?;
+    // The draw grant follows the board, so a closed one hands out no data channel.
+    let permissions = match channel.canvas_open() {
+        true => permissions,
+        false => permissions.remove(Permissions::USE_CANVAS),
+    };
+    Ok((permissions, channel))
+}
+
 /// Mints a short-lived join token for this channel's voice room.
 ///
 /// `CONNECT` is the gate. `SPEAK` and `USE_CANVAS` are not checked here as
@@ -175,26 +195,24 @@ async fn token(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let device = TabParams { tab: params.tab }.device(ctx.device_id)?;
 
-    let permissions = voice_held::to_enter(&state, ctx.user_id, channel_id).await?;
-    let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
-    if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
-    }
-
-    let channel = callable_channel(&state, channel_id).await?;
-    // The draw grant follows the board, so a closed one hands out no data channel.
-    let permissions = match channel.canvas_open() {
-        true => permissions,
-        false => permissions.remove(Permissions::USE_CANVAS),
-    };
-    let grants = voice_grants::allowed(&state, ctx.user_id, channel_id, permissions).await;
+    let (permissions, channel) = join_rights(&state, ctx.user_id, channel_id).await?;
     self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
-    super::module_hooks::check_permission(
+    let now = super::module_hooks::check_permission(
         &state,
         ctx.user_id,
         (super::module_hooks::Action::VoiceJoin, Some(channel_id)),
+        join_rights(&state, ctx.user_id, channel_id),
     )
     .await?;
+    // The token carries what the caller holds now, not what they held before the hook.
+    let permissions = match now {
+        Some((held, channel)) => {
+            self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
+            held
+        }
+        None => permissions,
+    };
+    let grants = voice_grants::allowed(&state, ctx.user_id, channel_id, permissions).await;
 
     if params.automatic {
         voice_one_call::check_comeback(&state, ctx.user_id, channel_id, &device).await?;

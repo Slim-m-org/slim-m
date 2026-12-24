@@ -66,6 +66,7 @@ class RigSync extends NoopSyncController {
 class FakeOverlay implements ScreenOverlay {
   final shown = <List<int>>[];
   final windows = <int?>[];
+  final applications = <int?>[];
   final draws = <List<OverlayShape>>[];
   final panels = <OverlayPanel?>[];
   int? appMonitorIndex;
@@ -86,9 +87,10 @@ class FakeOverlay implements ScreenOverlay {
   @override
   Future<OverlaySupport> support() async => const OverlaySupport.unsupported();
   @override
-  Future<bool> show(List<int> monitors, {int? window}) async {
+  Future<bool> show(List<int> monitors, {int? window, int? application}) async {
     shown.add(monitors);
     windows.add(window);
+    applications.add(application);
     await showHold?.future;
     if (!showWorks) {
       return shown.length > 5 ? Completer<bool>().future : false;
@@ -211,7 +213,10 @@ class OverlayRig {
     bool windows = false,
     Set<String>? blocked,
     this.monitors = rigMonitors,
+    this.supportHold,
     StampImageCache? stampImages,
+    VoiceSession? session,
+    List<Override> overrides = const [],
   }) {
     SharedPreferences.setMockInitialValues({
       'slimm.voice.screen_share_allow_annotations': allow,
@@ -230,16 +235,19 @@ class OverlayRig {
             OverlayAvatar(key: 'v$version', png: Uint8List.fromList([version])),
           );
         }),
-        screenOverlaySupportProvider.overrideWith(
-          (ref) async => supported
+        screenOverlaySupportProvider.overrideWith((ref) async {
+          await supportHold?.future;
+          return supported
               ? OverlaySupport(supported: true, monitors: monitors)
-              : const OverlaySupport.unsupported(),
-        ),
+              : const OverlaySupport.unsupported();
+        }),
         voiceControllerProvider.overrideWith(
-          (ref) => voice = FixedVoiceController(ref, initial ?? rigSharing),
+          (ref) =>
+              voice = FixedVoiceController(ref, initial ?? rigSharing, session),
         ),
         syncControllerProvider.overrideWith((ref) => sync = RigSync(ref)),
         stampImageCacheProvider.overrideWithValue(stampImages ?? stamps),
+        ...overrides,
         if (blocked != null)
           blocksProvider.overrideWith(
             (ref) => FixedBlocksController(ref, BlocksState(ids: blocked)),
@@ -258,6 +266,9 @@ class OverlayRig {
 
   /// What the desktop reports when asked; a test changes it to plug in a monitor.
   List<OverlayMonitor> monitors;
+
+  /// While set, the desktop answers what it supports only once this completes.
+  final Completer<void>? supportHold;
   late final ProviderContainer container;
   late final FixedVoiceController voice;
   late final RigSync sync;

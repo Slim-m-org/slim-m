@@ -95,6 +95,8 @@ class FloatingDockCard extends StatelessWidget {
           boxShadow: AppShadows.canvasTile,
         ),
         child: AnimatedSize(
+          // The last row is the one a hand is on, so rows come and go above it.
+          alignment: Alignment.bottomCenter,
           duration: AppMotion.reducedSize(context, AppMotion.base),
           curve: AppMotion.entrance,
           child: hugsWidth ? IntrinsicWidth(child: column) : column,

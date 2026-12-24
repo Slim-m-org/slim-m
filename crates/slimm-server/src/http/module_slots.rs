@@ -271,6 +271,7 @@ async fn run_slot(
         input: &input,
         kind: RunKind::Slot,
         context: RunContext::default(),
+        member: None,
     };
     let outcome = match run_installed(state, module, &request, surface).await {
         Ok(outcome) if super::module_breaker::was_turned_away(&outcome) => return None,

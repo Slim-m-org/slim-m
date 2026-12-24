@@ -30,7 +30,7 @@ class MenuVolumeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
+      padding: const EdgeInsets.only(top: AppSpacing.s4),
       child: ParticipantVolumeControl(
         identity: identity,
         controller: controller,

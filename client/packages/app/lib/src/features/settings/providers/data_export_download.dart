@@ -221,7 +221,10 @@ class ExportSaves extends Notifier<Map<String, ExportSave>> {
     try {
       while (await chunks.moveNext().timeout(
         stall,
-        onTimeout: () => throw const api.TransportException('download stalled'),
+        onTimeout: () => throw const api.TransportException(
+          'download stalled',
+          fate: api.RequestFate.readOnly,
+        ),
       )) {
         await run.target.write(chunks.current);
         received += chunks.current.length;

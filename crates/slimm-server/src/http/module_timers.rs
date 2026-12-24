@@ -209,6 +209,7 @@ async fn run_claimed(state: &AppState, timer: &DueTimer) -> anyhow::Result<bool>
             channel: timer.channel_id,
             voice_channel: None,
         },
+        member: None,
     };
     match run_installed(state, &module, &request, surface).await {
         Ok(outcome) if outcome.ok => {}

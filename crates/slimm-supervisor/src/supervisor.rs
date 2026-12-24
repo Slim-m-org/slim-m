@@ -15,7 +15,8 @@ use crate::net::HostPort;
 use crate::policy::{self, CreateRequest, Spec};
 use crate::runtime::{Runtime, encode, label_filter};
 use crate::sandbox::{
-    self, EGRESS, EGRESS_PRIVATE, INSTANCE, MANAGED_BY, MANAGED_BY_VALUE, Names, ROLE, SPEC, VOLUME,
+    self, DEFINITION, EGRESS, EGRESS_PRIVATE, INSTANCE, MANAGED_BY, MANAGED_BY_VALUE, Names, ROLE,
+    SPEC, VOLUME,
 };
 
 mod gateway_plan;
@@ -51,6 +52,9 @@ pub struct ConnectorState {
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub image: Option<String>,
+    /// The create body the container was made from, without its tokens; absent on an older one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Value>,
     /// The data volume's size at the last measurement, when it has one.
     pub volume_bytes: Option<u64>,
     /// The supervisor stopped it, or refuses to start it, because its volume is over the ceiling.
@@ -352,6 +356,7 @@ fn missing(id: &str) -> ConnectorState {
         started_at: None,
         finished_at: None,
         image: None,
+        definition: None,
         volume_bytes: None,
         volume_over_limit: false,
     }
@@ -392,6 +397,7 @@ pub fn state_of(id: &str, inspected: &Value) -> ConnectorState {
             .pointer("/Config/Image")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        definition: label(inspected, DEFINITION).and_then(|raw| serde_json::from_str(raw).ok()),
         volume_bytes: None,
         volume_over_limit: false,
     }

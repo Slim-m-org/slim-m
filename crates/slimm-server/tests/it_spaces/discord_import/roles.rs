@@ -108,6 +108,18 @@ async fn a_copied_administrator_adds_a_bot_where_one_was_before() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_role_made_after_a_copy_leaves_the_copied_order_alone() {
+    let side = with_a_bot("import-roles-after").await;
+    side.copy(Options::default()).await;
+    let mut expected = order(&side).await;
+    let view = Permissions::VIEW_CHANNEL;
+    let store = &side.state.store;
+    store.create_role("later", view, false).await.unwrap();
+    expected.insert(expected.len() - 1, "later".to_owned());
+    assert_eq!(order(&side).await, expected);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_bots_role_that_was_put_higher_by_hand_stays_there() {
     let side = with_a_bot("import-roles-by-hand").await;
     let store = &side.state.store;

@@ -37,18 +37,18 @@ Future<void> confirmAndRemoveSelectedMembers(BuildContext context) async {
   final confirmed = await confirmDangerousAction(
     context,
     title: ids.length == 1
-        ? 'Remove member from Space?'
-        : 'Remove ${ids.length} members from Space?',
+        ? 'Ban member from Space?'
+        : 'Ban ${ids.length} members from Space?',
     message:
         'They lose access and their invites are revoked. Everything they '
         'wrote stays, still attributed to them.',
-    confirmLabel: ActionLabels.confirmRemoveFromSpace,
+    confirmLabel: ActionLabels.confirmBanFromSpace,
   );
   if (!confirmed || !context.mounted) return;
 
   container.read(memberModerationErrorProvider.notifier).state = null;
   final failure = await runGuarded(
-    whatFailed: ids.length == 1 ? 'remove the member' : 'remove the members',
+    whatFailed: ids.length == 1 ? 'ban the member' : 'ban the members',
     action: () =>
         container.read(memberActionsProvider).bulkRemoveMembers(userIds: ids),
   );

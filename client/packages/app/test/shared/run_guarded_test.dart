@@ -65,6 +65,7 @@ void main() {
       whatFailed: 'revoke the invite',
       action: () async => throw const api.TransportException(
         'POST /invites/x/revoke failed: SocketException: refused',
+        fate: api.RequestFate.neverSent,
       ),
     );
     expect(failure, isNotNull);

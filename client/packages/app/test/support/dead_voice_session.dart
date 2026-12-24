@@ -62,7 +62,9 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
   @override
   bool get screenShareSourcePickerUseful => false;
   @override
-  Stream<String> get screenShareSourceLost => const Stream.empty();
+  Stream<bool> get screenShareSourceLost => const Stream.empty();
+  @override
+  Stream<SharePauseState> get screenSharePause => const Stream.empty();
   @override
   Stream<void> get screenShareSentNothing => const Stream.empty();
   @override

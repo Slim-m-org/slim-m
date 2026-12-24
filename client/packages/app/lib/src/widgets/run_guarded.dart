@@ -39,6 +39,21 @@ Future<String?> runGuarded({
   }
 }
 
+/// The writes of one action: once one has landed, a later one that never left cannot promise nothing changed.
+class WriteSteps {
+  bool _landed = false;
+
+  Future<void> run(Future<void> Function() write) async {
+    try {
+      await write();
+      _landed = true;
+    } on api.TransportException catch (e, stack) {
+      if (!_landed || e.fate != api.RequestFate.neverSent) rethrow;
+      Error.throwWithStackTrace(api.TransportException(e.message), stack);
+    }
+  }
+}
+
 /// The shape of [GuardedActionState.guard], for a helper that needs to run a
 /// request but has no state of its own to hold the failure in - the caller's
 /// mixin is what ends up rendering it.

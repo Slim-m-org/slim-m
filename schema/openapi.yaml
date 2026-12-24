@@ -4316,8 +4316,12 @@ paths:
         Idempotent by the optional client-supplied `id`: a retry with the
         same id returns the role already stored under it. An id already used
         by the `@everyone` role is a conflict rather than a wrong-typed 200.
-        A new role enters at the bottom, position 1 just above `@everyone`,
-        and every other role moves up one, so no two roles share a position.
+        A new role enters at the bottom, position 1 just above `@everyone`, and
+        the roles above it move up, so no two roles share a position. While the
+        shared Bots role is still at the bottom (only bots' own roles below it),
+        that role goes to position 1 and the new one to position 2, under the
+        bots' own roles. A caller who holds the Bots role and no other role
+        gets the new one below it, at position 1, so that they can manage it.
         The role ladder refuses a caller who holds no role of their own,
         unless they are the Space owner (403, `code` `role_hierarchy`).
       requestBody:
@@ -18489,7 +18493,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, history_copy, audit_log_filters]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, history_copy, audit_log_filters, member_kick]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -18513,6 +18517,8 @@ components:
             says whether its older messages are still being copied in
             (`getChannelHistoryCopy`).
             `audit_log_filters` means `listAdminAuditLog` takes its filters.
+            `member_kick` means `removeMember` takes `may_return`; a server
+            without it ignores the field and bans, so a client must not send it.
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -19938,7 +19944,7 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `module_stalled`, `push_relay`, `plain_http` or `data_key`. A client
+            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http` or `data_key`. A client
             shows an unknown kind by its `detail`.
         subject:
           type: string
@@ -21272,8 +21278,10 @@ components:
           type: integer
           format: int64
           description: >
-            Failed event or scheduled runs in a row. At five the host turns
+            Failed event, scheduled and room runs in a row. At five the host turns
             the module off; a success or an admin enabling it resets the count.
+            One member's actions add at most two, and three or more members are
+            needed when the failures come from members' actions.
         disabled_reason:
           type: string
           description: Why the host turned the module off; absent until it did.

@@ -49,6 +49,9 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
   Timer? _timer;
   DockHint? _hint;
   DockHint? _shown;
+
+  /// Measured after a frame: during a build the render objects above may not be laid out yet.
+  double _liftBy = 0;
   bool _touch = false;
   bool _started = false;
   int _generation = 0;
@@ -98,6 +101,7 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
         if (_portal.isShowing) _portal.hide();
         return;
       }
+      _measureLift();
       if (!_portal.isShowing) _portal.show();
     });
     if (wanted != null) {
@@ -141,6 +145,11 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     return control.localToGlobal(Offset.zero).dy - cardTop;
   }
 
+  void _measureLift() {
+    final lift = _lift();
+    if (lift != _liftBy) setState(() => _liftBy = lift);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(dockHintEpochProvider, (_, _) => unawaited(_resolve()));
@@ -151,19 +160,24 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     final left = widget.target == DockHintTarget.mic;
     return OverlayPortal(
       controller: _portal,
-      overlayChildBuilder: (context) => CompositedTransformFollower(
-        link: _link,
-        targetAnchor: left ? Alignment.topLeft : Alignment.topRight,
-        followerAnchor: left ? Alignment.bottomLeft : Alignment.bottomRight,
-        offset: Offset(0, -(_lift() + AppSpacing.s8)),
-        child: Align(
-          alignment: left ? Alignment.bottomLeft : Alignment.bottomRight,
-          child: DockHeightReporter(
-            onHeight: (height) => _claim(height + AppSpacing.s8),
-            child: _Bubble(text: _shown?.text ?? ''),
+      overlayChildBuilder: (context) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _measureLift();
+        });
+        return CompositedTransformFollower(
+          link: _link,
+          targetAnchor: left ? Alignment.topLeft : Alignment.topRight,
+          followerAnchor: left ? Alignment.bottomLeft : Alignment.bottomRight,
+          offset: Offset(0, -(_liftBy + AppSpacing.s8)),
+          child: Align(
+            alignment: left ? Alignment.bottomLeft : Alignment.bottomRight,
+            child: DockHeightReporter(
+              onHeight: (height) => _claim(height + AppSpacing.s8),
+              child: _Bubble(text: _shown?.text ?? ''),
+            ),
           ),
-        ),
-      ),
+        );
+      },
       child: CompositedTransformTarget(link: _link, child: widget.child),
     );
   }

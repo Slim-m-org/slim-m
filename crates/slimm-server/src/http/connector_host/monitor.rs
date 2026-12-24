@@ -103,6 +103,7 @@ async fn reconcile_one(
 ) {
     let should_run = record.enabled && !record.refused && record.crash_disabled_at.is_none();
     let running = listed.is_some_and(|l| l.state == "running");
+    let outdated = listed.is_some_and(|l| runner.is_outdated(record, l));
     runner.set_running(&record.module_id, running);
     if !should_run {
         if running && let Err(err) = runner.client.stop(&record.run_id).await {
@@ -110,10 +111,10 @@ async fn reconcile_one(
         }
         return;
     }
-    if let Some(full) = listed.filter(|l| l.volume_over_limit) {
+    if let Some(full) = listed.filter(|l| l.volume_over_limit && !outdated) {
         return disable_for_volume(state, runner, record, full).await;
     }
-    if let Some(exited) = listed.filter(|l| l.state == "exited") {
+    if let Some(exited) = listed.filter(|l| l.state == "exited" && !outdated) {
         let finished = exited.finished_at.clone().unwrap_or_default();
         let decision = runner
             .crashes
@@ -133,7 +134,7 @@ async fn reconcile_one(
         }
     }
     let now = runner.now();
-    if running || !runner.retry_due(&record.module_id, now) {
+    if (running && !outdated) || !runner.retry_due(&record.module_id, now) {
         return;
     }
     let result = runner.ensure_running(state, record, listed).await;

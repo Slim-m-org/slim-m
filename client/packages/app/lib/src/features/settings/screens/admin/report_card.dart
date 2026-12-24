@@ -301,6 +301,7 @@ class _ReportCardState extends ConsumerState<ReportCard>
                   userId: targetUserId!,
                   name: facts.targetName,
                   reportId: report.id,
+                  reason: report.reason,
                 ),
               ),
             )

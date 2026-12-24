@@ -16,8 +16,11 @@ import '../providers/call_share_memory.dart';
 import '../../../widgets/double_click_detector.dart';
 import '../../messages/widgets/media_label.dart';
 import '../providers/popout_window.dart';
+import '../providers/voice_flags.dart';
 import 'call_participant_tiles.dart' show kParticipantMenuWidth;
+import 'share_paused_notice.dart';
 import 'share_stage_controls.dart';
+import 'share_stage_header.dart';
 import 'stream_control_strip.dart';
 import 'stream_controls_reveal.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -183,40 +186,89 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
     ),
   );
 
-  Widget _video(BuildContext context, AppTokens tokens) {
+  Widget _video(BuildContext context, AppTokens tokens, bool revealed) {
     return DoubleClickDetector(
       onDoubleClick: _doubleClick,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.card),
-        child: PointerRevealed(
-          builder: (context, revealed) => Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF000000),
-                    border: Border.all(color: tokens.borderSubtle),
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                  ),
-                  child: ShareZoomView(zoom: _zoom, child: widget.child),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF000000),
+                  border: Border.all(color: tokens.borderSubtle),
+                  borderRadius: BorderRadius.circular(AppRadii.card),
                 ),
+                child: ShareZoomView(zoom: _zoom, child: widget.child),
               ),
-              if (widget.annotateSharerId != null) _annotate(),
-              if (widget.previewMarksOf != null)
-                _preview(widget.previewMarksOf!),
-              if (widget.showCaption || widget.onStopSharing != null)
-                Positioned(
-                  left: 6,
-                  bottom: 6,
-                  right: 6,
-                  child: _footer(revealed),
-                ),
-            ],
-          ),
+            ),
+            if (widget.annotateSharerId != null) _annotate(),
+            if (widget.previewMarksOf != null) _preview(widget.previewMarksOf!),
+            if (widget.onStopSharing != null ||
+                (widget.showCaption && widget.isLocal))
+              Positioned(
+                left: 6,
+                bottom: 6,
+                right: 6,
+                child: _footer(revealed),
+              ),
+          ],
         ),
       ),
     );
+  }
+
+  /// The room the pen bar takes at the lower edge, which the header stays out of.
+  static const double _penBarRoom = AppSizes.rowTouch + AppSpacing.s16;
+
+  Widget _header({
+    required bool revealed,
+    required bool shown,
+    required ValueChanged<bool> hold,
+  }) => Positioned.fill(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.s8,
+        AppSpacing.s8,
+        AppSpacing.s8,
+        widget.annotateSharerId == null ? AppSpacing.s8 : _penBarRoom,
+      ),
+      child: ShareStageHeader(
+        // A stroke or a tap starting on the name is meant for the picture under it.
+        caption: widget.showCaption && !widget.isLocal
+            ? IgnorePointer(
+                child: _caption(revealed, "${widget.sharerName}'s screen"),
+              )
+            : null,
+        controls: StreamControlStrip(
+          hugs: true,
+          shown: shown,
+          menuGroup: _menuGroup,
+          onMore: _toggleMenu,
+          onFullscreen: widget.onExpand,
+          volume: widget.stripVolume?.call(hold),
+          quality: widget.stripQuality?.call(hold),
+        ),
+      ),
+    ),
+  );
+
+  Widget _caption(bool revealed, String label) => RevealFade(
+    revealed: revealed || widget.isLocal || widget.sharerMuted,
+    child: MediaLabelChip(
+      icon: AppIcons.screenShare,
+      label: label,
+      mutedMark: widget.sharerMuted,
+    ),
+  );
+
+  /// The caption on our own share; it must not claim what the call notice denies.
+  String _ownLabel(WidgetRef ref) {
+    final stall = ref.watch(voiceFlagsProvider.select(shareStallOf));
+    if (stall != null) return stall.label;
+    return 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}';
   }
 
   /// The narrowest stage that fits a labelled Stop sharing button.
@@ -234,6 +286,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
           MediaQuery.textScalerOf(context).scale(_labelledStopFrom),
       caption:
           widget.showCaption &&
+          widget.isLocal &&
           (widget.onStopSharing == null ||
               box.maxWidth >= _captionBesideStopFrom),
     ),
@@ -252,16 +305,7 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
           child: Align(
             alignment: Alignment.bottomLeft,
             child: caption
-                ? RevealFade(
-                    revealed: revealed || widget.isLocal || widget.sharerMuted,
-                    child: MediaLabelChip(
-                      icon: AppIcons.screenShare,
-                      label: widget.isLocal
-                          ? 'You are sharing ${localShareSubject(ref.watch(localShareSourceProvider))}'
-                          : "${widget.sharerName}'s screen",
-                      mutedMark: widget.sharerMuted,
-                    ),
-                  )
+                ? _caption(revealed, _ownLabel(ref))
                 : const SizedBox.shrink(),
           ),
         ),
@@ -312,24 +356,14 @@ class _ScreenShareStageState extends ConsumerState<ScreenShareStage> {
             ),
           ),
         ],
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _video(context, tokens),
-            Positioned(
-              top: AppSpacing.s8,
-              left: AppSpacing.s8,
-              right: AppSpacing.s8,
-              child: StreamControlStrip(
-                shown: shown,
-                menuGroup: _menuGroup,
-                onMore: _toggleMenu,
-                onFullscreen: widget.onExpand,
-                volume: widget.stripVolume?.call(hold),
-                quality: widget.stripQuality?.call(hold),
-              ),
-            ),
-          ],
+        child: PointerRevealed(
+          builder: (context, revealed) => Stack(
+            fit: StackFit.expand,
+            children: [
+              _video(context, tokens, revealed),
+              _header(revealed: revealed, shown: shown, hold: hold),
+            ],
+          ),
         ),
       ),
     );
