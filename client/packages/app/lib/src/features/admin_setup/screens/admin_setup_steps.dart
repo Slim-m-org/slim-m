@@ -16,6 +16,7 @@ import '../../settings/screens/admin/screen_share_cap_section.dart';
 import '../../settings/widgets/join_gate_section.dart';
 import '../../settings/widgets/join_policy_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../../../providers/server_info.dart';
 import '../providers/admin_setup_controller.dart';
 import '../providers/capacity_guidance.dart';
 import '../widgets/capacity_card.dart';
@@ -41,7 +42,9 @@ class AdminSetupStepBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final capacity = ref.watch(spaceSetupProvider).valueOrNull?.capacity;
+    final capacity = ref.watch(managedServerProvider)
+        ? null
+        : ref.watch(spaceSetupProvider).valueOrNull?.capacity;
     List<Widget> tips(SetupTipTarget target) => [
       if (capacity != null)
         for (final tip in tipsFor(target, capacity)) SetupTipNote(tip: tip),

@@ -76,6 +76,7 @@ impl Deployment {
                 data_dir: std::env::temp_dir(),
                 backup_status_dir: Some(self.status.to_string_lossy().into_owned()),
                 min_disk_free_mb: 0,
+                managed: false,
             },
         )
     }

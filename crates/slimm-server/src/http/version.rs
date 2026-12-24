@@ -13,6 +13,10 @@ use super::extract::{Json, READ, RateLimited};
 use super::{AppState, PROTOCOL_VERSION, build_id, capability, router};
 use crate::store::JoinPolicy;
 
+/// Layered on the router when `SLIMM_MANAGED` is set.
+#[derive(Clone, Copy)]
+pub struct Managed;
+
 #[derive(Serialize)]
 pub(super) struct Version {
     /// The product, always "slim-m"; [`Self::space_name`] is what an admin names it.
@@ -39,6 +43,8 @@ pub(super) struct Version {
     /// deployment on owner-claim wording; `invite_required` alone cannot, as
     /// it reads true before anyone has joined.
     claimed: bool,
+    /// Whether registering here needs `SLIMM_CLAIM_TOKEN`: it is set and nobody owns the server yet.
+    claim_token_required: bool,
     /// Whether this deployment can search and attach GIFs at all (both
     /// `SLIMM_GIF_PROVIDER` and `SLIMM_GIF_API_KEY` are set). The same
     /// two-state shape as `push_enabled`: absent is meaningless here since
@@ -59,6 +65,10 @@ pub(super) struct Version {
     /// Whether members can link Steam here (`SLIMM_STEAM_API_KEY` and
     /// `SLIMM_STEAM_REDIRECT_URI` are set), so a client can hide the option.
     steam_link_enabled: bool,
+    /// Whether somebody else runs this machine (`SLIMM_MANAGED`), so a client leaves out hints only an operator can act on.
+    managed: bool,
+    /// Everything can be read and nothing changed; see `SLIMM_READ_ONLY`.
+    read_only: bool,
     /// The tallest resolution a screen share may publish at. Enforcement is
     /// entirely client-side (see `client/packages/rtc/lib/src/screen_share_control.dart`),
     /// so every client - not only one with MANAGE_SERVER, which is all
@@ -206,11 +216,14 @@ pub(super) async fn version(
     State(state): State<AppState>,
     discord: Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
+    managed: Option<axum::Extension<Managed>>,
+    claim: Option<axum::Extension<super::ClaimToken>>,
 ) -> Result<Json<Version>, ApiError> {
     let identity = state.store.server_identity().await?;
     let landing = state.store.space_landing().await?;
     let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
+    let claimed = state.store.is_bootstrapped().await?;
     Ok(Json(Version {
         name: "slim-m",
         space_name: state.store.deployment_name().await?,
@@ -221,12 +234,15 @@ pub(super) async fn version(
         addon_api: crate::module_runtime::ADDON_API,
         push_enabled: state.push.is_enabled(),
         invite_required: state.store.join_policy().await? == JoinPolicy::Invite,
-        claimed: state.store.is_bootstrapped().await?,
+        claimed,
+        claim_token_required: claim.is_some() && !claimed,
         gif_search_enabled: state.gifs.is_enabled(),
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
         discord_link_enabled: discord.is_some(),
         steam_link_enabled: steam.is_some(),
+        managed: managed.is_some(),
+        read_only: state.hub.is_read_only(),
         screen_share_max_height: state.store.screen_share_max_height().await?,
         video_codec_preference: video_limits.codec.as_str(),
         video_max_bitrate_kbps: video_limits.max_bitrate_kbps,

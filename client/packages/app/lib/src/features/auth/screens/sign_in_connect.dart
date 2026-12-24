@@ -14,7 +14,10 @@ import '../../first_run/providers/first_run_controller.dart'
     show firstRunInviterProvider;
 import '../../../providers/providers.dart';
 import '../../../push/providers/push_controller.dart';
+import '../providers/claim_token.dart';
+import '../providers/own_server.dart';
 import '../providers/sign_in_identity.dart';
+import '../../../providers/web_session.dart';
 import '../../../server_address_reduction.dart';
 import '../../../whats_new/providers/whats_new_controller.dart';
 import '../widgets/server_identity_confirmation.dart';
@@ -83,6 +86,10 @@ Future<ConnectResult> connectAndSignIn(
   final push = ref.read(pushControllerProvider.notifier);
   final firstContact = ref.read(firstContactServersProvider.notifier);
   final reduced = reduceServerAddress(address);
+  // The claim link belongs to the page's own server and goes nowhere else.
+  final claimToken = isPageServer(reduced, ref.read(webPageProvider))
+      ? ref.read(claimTokenProvider)
+      : null;
   if (!await confirmServerIdentity(
     context,
     ref,
@@ -118,6 +125,7 @@ Future<ConnectResult> connectAndSignIn(
         inviter: inviter,
         credentials: credentials,
         invite: invite,
+        claimToken: claimToken,
       );
     } on ConflictException catch (taken) {
       // Not a new account after all, so it gets no first-run welcome.

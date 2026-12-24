@@ -31,6 +31,9 @@ import 'src/features/accounts/widgets/account_root.dart';
 import 'src/features/accounts/providers/account_providers.dart';
 import 'src/features/accounts/providers/account_restore.dart';
 import 'src/features/accounts/providers/account_services.dart';
+import 'src/features/auth/providers/claim_token.dart';
+import 'src/features/auth/providers/own_server.dart';
+import 'src/providers/web_session.dart';
 import 'src/providers/active_account_mount.dart';
 import 'src/providers/app_badge_sync.dart';
 import 'src/providers/notification_read_sync.dart';
@@ -66,7 +69,8 @@ import 'src/widgets/launch_cover.dart';
 import 'src/widgets/mobile_boot_gate.dart';
 import 'src/providers/startup_restores.dart';
 import 'src/routing/router.dart';
-import 'src/web_update/web_page.dart' show reloadPage;
+import 'src/web_update/web_page.dart'
+    show reloadOnAddress, reloadPage, rewriteAddress;
 import 'src/web_update/web_update_pill.dart';
 import 'src/widgets/app_lock_gate.dart';
 import 'src/widgets/ui_scale_frame.dart';
@@ -122,6 +126,13 @@ Future<void> main([List<String> args = const []]) async {
 
   final host = createAccountHost(shell, await resolveOfficialServer());
   final container = host.createFirst();
+  // Before the router or anything else reads the address, so the owner's claim link is gone from it at once.
+  container.read(claimTokenProvider.notifier).state = takeClaimToken(
+    container.read(webPageProvider),
+    rewriteAddress,
+  );
+  // A claim link typed into an open tab only changes the fragment, which loads nothing by itself.
+  reloadOnAddress(isClaimLink);
   // Before anything that can throw, so startup failures land in the log too.
   installDiagnostics(container);
   // Before anything reaches the plugin: libwebrtc says why it turned a GPU encoder down only while starting.
@@ -261,6 +272,7 @@ Future<void> _runBootstrapSequence(
   if (!await wipeKeychainOnFreshInstall(container)) {
     await container.read(accountHostProvider)!.start();
   }
+  await adoptPageServer(container);
 
   container.read(startupStatusProvider.notifier).state = 'Loading preferences';
   // Independent restores off one cached SharedPreferences future: concurrent rather than an event-loop turn apiece, paid on every launch.

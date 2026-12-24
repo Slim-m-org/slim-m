@@ -146,15 +146,13 @@ void main() {
       expect(_notice, findsNothing);
     });
 
-    testWidgets('and comes when another Space is typed', (tester) async {
+    testWidgets('and the page\'s own Space has no address field to type in', (
+      tester,
+    ) async {
       await _signIn(tester, const Size(1400, 880), 'https://chat.other');
       expect(_notice, findsNothing);
-
-      await _typeServer(tester, 'chat.example');
-      expect(_notice, findsOneWidget);
-
-      await _typeServer(tester, '');
-      expect(_notice, findsNothing, reason: 'back to the chosen Space');
+      expect(find.text('Server'), findsNothing);
+      expect(find.text('Use a different Space'), findsOneWidget);
     });
 
     for (final size in const [Size(390, 844), Size(1280, 800)]) {

@@ -15,9 +15,11 @@
 use std::sync::Arc;
 
 use axum::Router;
+use axum::middleware::from_fn_with_state;
 
 use crate::http::guard_panics;
 use crate::http::load_limits::{INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_inflight};
+use crate::http::read_only;
 use crate::state::AppState;
 
 pub(crate) mod cdn;
@@ -80,6 +82,8 @@ pub(crate) fn mount(native: Router, app: AppState) -> Router {
         .merge(gateway::router(&discord))
         .merge(voice::router(&discord));
     let others = cap_inflight(others, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
+    let gate = from_fn_with_state(discord.0.app.hub.clone(), read_only::gate_discord);
+    let rest = rest.route_layer(gate);
     // Behind the others and not merged with them, which would copy every native route.
     guard_panics(rest.merge(others)).fallback_service(native)
 }

@@ -57,6 +57,7 @@ impl Rig {
             data_dir: std::env::temp_dir(),
             backup_status_dir: Some(dir.to_string_lossy().into_owned()),
             min_disk_free_mb: 0,
+            managed: false,
         };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

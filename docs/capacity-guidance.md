@@ -29,7 +29,8 @@ The people range is then taken from that limit:
 - High end: 75% of it, one device per person.
 - Low end: 50% of it, 1.5 devices per person.
 
-Both are rounded to ten.
+Both are rounded to ten, except a figure under ten, which is given as it is so a small machine is never said to hold nobody.
+A client says nothing about a number when the figure really is nothing.
 
 ## Assumptions, and why they lean pessimistic
 

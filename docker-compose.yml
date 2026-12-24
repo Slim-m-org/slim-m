@@ -95,6 +95,10 @@ services:
       # Off by default: unfurling makes the server fetch member-supplied URLs
       # (behind the SSRF guard, decision 0019). Set true to show link previews.
       SLIMM_LINK_PREVIEWS: ${SLIMM_LINK_PREVIEWS:-false}
+      SLIMM_CLAIM_TOKEN: ${SLIMM_CLAIM_TOKEN:-}
+      SLIMM_MANAGED: ${SLIMM_MANAGED:-}
+      SLIMM_READ_ONLY: ${SLIMM_READ_ONLY:-}
+      SLIMM_SPACE_NAME: ${SLIMM_SPACE_NAME:-}
       # Call audio (decision 0105): blank leaves it off. The listener profile below runs the service.
       SLIMM_LISTENER_URL: ${SLIMM_LISTENER_URL:-}
       SLIMM_LISTENER_SECRET: ${SLIMM_LISTENER_SECRET:-}

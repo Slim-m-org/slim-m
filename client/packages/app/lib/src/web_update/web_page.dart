@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The two things the web-update pill needs from the browser, behind one
+/// What the app does to the browser page itself, behind one
 /// conditional export so nothing else in the app imports `package:web`.
 library;
 

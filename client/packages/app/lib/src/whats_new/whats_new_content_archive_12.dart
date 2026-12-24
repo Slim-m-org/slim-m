@@ -305,8 +305,8 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'still have happened.',
       ),
       WhatsNewPoint(
-        'A long list of direct messages now opens faster, and search finds '
-        'your conversation with someone who has left the Space.',
+        'The NEW line above unread messages has a bigger word now. On a wide '
+        'window it and the date lines stop where the messages do.',
       ),
     ],
   ),

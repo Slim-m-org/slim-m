@@ -74,7 +74,8 @@ class SignInNotices extends StatelessWidget {
         InviteRequiredNotice(version: version),
       if (noAccountNamed case final name? when creatingAccount)
         NoAccountNotice(username: name, space: probed?.displayName),
-      if (probed?.pushEnabled == false)
+      // Somebody else runs a managed server, so nothing about push is anyone's to act on here.
+      if (probed?.pushEnabled == false && probed?.managed != true)
         const ServerNotice(
           icon: AppIcons.notificationsOff,
           message:

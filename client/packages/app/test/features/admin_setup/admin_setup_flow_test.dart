@@ -44,6 +44,21 @@ void main() {
       );
     });
 
+    testWidgets('a managed machine starts at the name, with nothing about '
+        'the hardware', (tester) async {
+      await pumpAdminSetup(
+        tester,
+        setup: SetupFacts(managed: true, diskFree: gib, cores: 1),
+      );
+      expect(find.text('Name your Space'), findsOneWidget);
+      expect(find.text('Your server'), findsNothing);
+      expect(find.textContaining('Disk is low'), findsNothing);
+
+      await _toStep(tester, 2);
+      expect(find.text('Uploads'), findsOneWidget);
+      expect(find.textContaining('Disk is low'), findsNothing);
+    });
+
     testWidgets('a member never sees it and never asks the server', (
       tester,
     ) async {
@@ -66,6 +81,13 @@ void main() {
 
     testWidgets('a finished setup is not offered again', (tester) async {
       await pumpAdminSetup(tester, setup: SetupFacts(completed: true));
+      expect(find.text('Skip setup'), findsNothing);
+      expect(find.text('shell'), findsOneWidget);
+    });
+
+    testWidgets('a read only Space does not hold its owner in a setup that '
+        'cannot be saved', (tester) async {
+      await pumpAdminSetup(tester, setup: SetupFacts(readOnly: true));
       expect(find.text('Skip setup'), findsNothing);
       expect(find.text('shell'), findsOneWidget);
     });

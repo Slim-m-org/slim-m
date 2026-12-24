@@ -325,3 +325,18 @@ fn blob_sealing_is_off_unless_asked_for() {
     let config: Config = envy::from_iter(env).expect("a boolean parses");
     assert!(config.blob_sealing);
 }
+
+#[test]
+fn managed_is_off_unless_it_is_said_and_a_typo_stops_the_start() {
+    let read = |said: &str| {
+        let said = [("SLIMM_MANAGED".to_owned(), said.to_owned())];
+        envy::prefixed("SLIMM_")
+            .from_iter::<_, Config>(said)
+            .map(|config| config.managed)
+    };
+    assert!(!Config::default().managed);
+    assert!(!read("").unwrap());
+    assert!(read("1").unwrap());
+    assert!(!read("off").unwrap());
+    assert!(read("yes please").is_err());
+}

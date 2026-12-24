@@ -69,10 +69,16 @@ String machineSummary(api.SpaceCapacity capacity) {
   return parts.join(', ');
 }
 
+/// "about 40 to 80", "up to about 10" when the low end is nothing, or null when both are.
+String? _peopleRange(int low, int high) {
+  if (high <= 0) return null;
+  if (low <= 0) return 'up to about $high';
+  return low == high ? 'about $high' : 'about $low to $high';
+}
+
 String membersSummary(api.SpaceCapacityEstimate estimate) {
-  final range = estimate.membersMin == estimate.membersMax
-      ? 'about ${estimate.membersMax}'
-      : 'about ${estimate.membersMin} to ${estimate.membersMax}';
+  final range = _peopleRange(estimate.membersMin, estimate.membersMax);
+  if (range == null) return 'This machine is too small for an estimate.';
   return 'Comfortable for $range people connected at once.';
 }
 
@@ -94,10 +100,13 @@ String voiceSummary(api.SpaceCapacity capacity) {
   if (!capacity.voiceConfigured || low == null || high == null) {
     return 'Voice is not set up on this server.';
   }
-  final range = low == high ? 'about $high' : 'about $low to $high';
-  return 'Voice runs through LiveKit, which may be on another machine. '
-      'If it shares this one, $range people in one call. Otherwise it '
-      "depends on that machine's memory, roughly 60 people per 512 MB.";
+  final range = _peopleRange(low, high);
+  final here = range == null
+      ? 'If it shares this one, memory is short for calls.'
+      : 'If it shares this one, $range people in one call.';
+  return 'Voice runs through LiveKit, which may be on another machine. $here '
+      "Otherwise it depends on that machine's memory, roughly 60 people per "
+      '512 MB.';
 }
 
 bool _diskIsLow(api.SpaceCapacity capacity) {

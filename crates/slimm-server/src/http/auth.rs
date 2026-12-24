@@ -5,15 +5,16 @@
 //! module is the thin REST skin over them, plus input validation, the bearer
 //! extractor, and the error-to-status mapping.
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, post};
+use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::claim_token::ClaimToken;
 use super::device_client_info::validate_client_info;
 use super::error::ApiError;
 use super::extract::{
@@ -67,6 +68,9 @@ struct RegisterRequest {
     /// to have issued a code yet.
     #[serde(default)]
     invite_code: Option<String>,
+    /// `SLIMM_CLAIM_TOKEN`, needed only while the server has no owner and the variable is set.
+    #[serde(default)]
+    claim_token: Option<String>,
     /// Coarse client kind ("ios"/"android"/"desktop"/"web") and app version,
     /// for the devices list; both absent on a client older than this field.
     #[serde(default)]
@@ -215,6 +219,7 @@ async fn register(
     _limited: RateLimited<PASSWORD>,
     State(state): State<AppState>,
     headers: HeaderMap,
+    claim: Option<Extension<ClaimToken>>,
     Json(req): Json<RegisterRequest>,
 ) -> Result<Response, ApiError> {
     validate_username(&req.username)?;
@@ -234,6 +239,12 @@ async fn register(
         .as_deref()
         .map(invite_code_key)
         .filter(|c| !c.is_empty());
+    // Asked before the claim can happen; a claimed server never goes back to unclaimed.
+    if let Some(Extension(claim)) = claim
+        && !state.store.is_bootstrapped().await?
+    {
+        claim.require(req.claim_token.as_deref())?;
+    }
     // Answered before hashing so a doomed request costs no Argon2id run. The
     // store re-checks both inside its transaction, which is what settles a
     // claim or a policy change racing this.

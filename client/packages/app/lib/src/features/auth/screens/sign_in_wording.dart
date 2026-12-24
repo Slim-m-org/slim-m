@@ -29,6 +29,7 @@ String signInAction({required bool creating, required bool firstContact}) =>
 /// unclaimed Space, and a server too old to say who exists is told by an invite.
 bool opensOnCreating(Version? version, {required bool invited}) =>
     version != null &&
+    !version.readOnly &&
     (version.claimed == false || (invited && !version.usernameCheck));
 
 /// Says the typed name has no account before one is made, which is where a
