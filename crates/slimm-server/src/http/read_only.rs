@@ -2,7 +2,7 @@
 //! `SLIMM_READ_ONLY`: everything can be read, and nothing else changes.
 //!
 //! A request passes if it only reads, or if it is on [`ALLOWED`]: signing in and out, and taking
-//! one's own data away. A new writing route is therefore refused until somebody adds it here.
+//! one's own data away or having it deleted. A new writing route is therefore refused until somebody adds it here.
 //! The bot API has no list at all, and the socket has [`ALLOWED_FRAMES`].
 
 use axum::Json;
@@ -22,7 +22,7 @@ const MESSAGE: &str = "this Space is read only for now";
 /// Discord's "Missing Permissions", which bot libraries already understand.
 const DISCORD_CODE: u32 = 50_013;
 
-const ALLOWED: [(Method, &str); 12] = [
+const ALLOWED: [(Method, &str); 13] = [
     (Method::POST, "/identity/proof"),
     (Method::POST, "/auth/login"),
     (Method::POST, "/auth/totp/verify"),
@@ -31,6 +31,7 @@ const ALLOWED: [(Method, &str); 12] = [
     (Method::POST, "/auth/logout"),
     (Method::DELETE, "/devices/{device_id}"),
     (Method::DELETE, "/push"),
+    (Method::DELETE, "/account"),
     (Method::POST, "/sync"),
     (Method::POST, "/exports/member"),
     (Method::POST, "/exports/space"),

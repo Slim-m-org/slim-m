@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `SLIMM_READ_ONLY`: every writing route the server registers is walked and refused, unless it is
-//! one of the few that sign in or out or take data away.
+//! one of the few that sign in or out, take data away or delete one's own account.
 
 use std::path::Path;
 
@@ -12,7 +12,7 @@ use crate::support;
 use support::app::call;
 use support::openapi::{Method, extract_router_routes};
 
-const ALLOWED: [(&str, &str); 12] = [
+const ALLOWED: [(&str, &str); 13] = [
     ("POST", "/identity/proof"),
     ("POST", "/auth/login"),
     ("POST", "/auth/totp/verify"),
@@ -21,6 +21,7 @@ const ALLOWED: [(&str, &str); 12] = [
     ("POST", "/auth/logout"),
     ("DELETE", "/devices/{device_id}"),
     ("DELETE", "/push"),
+    ("DELETE", "/account"),
     ("POST", "/sync"),
     ("POST", "/exports/member"),
     ("POST", "/exports/space"),
@@ -105,6 +106,29 @@ async fn reading_signing_in_and_exporting_still_work() {
     )
     .await;
     assert!(!refused(&body), "{status} {body}");
+}
+
+#[tokio::test]
+async fn a_member_can_still_delete_their_own_account() {
+    let (store, _guard) = support::new_store("slimm-read-only-leave").await;
+    support::app::register_account(&store, "ada").await;
+    let state = support::app::state(store.clone());
+    let password = "a-strong-password-123";
+    let hash = state.auth.hash_password(password.to_owned()).await.unwrap();
+    let member = store.create_account("bo", "bo", &hash).await.unwrap();
+    let token = store
+        .open_session(member.id, "cli")
+        .await
+        .unwrap()
+        .access_token;
+    state.hub.set_read_only();
+    let router = slimm_server::http::router(state);
+
+    let body = Some(json!({"password": password}));
+    let (status, body) = call(&router, "DELETE", "/account", Some(&token), body).await;
+    assert_eq!(status, 204, "{body}");
+    let left = store.live_user_id_by_username("bo").await.unwrap();
+    assert!(left.is_none());
 }
 
 #[tokio::test]

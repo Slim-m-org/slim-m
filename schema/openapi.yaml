@@ -57,8 +57,8 @@ info:
     A server started with `SLIMM_READ_ONLY` can be read and not changed. Any
     request but GET, HEAD and OPTIONS then answers 403 with `code`
     `read_only` (the bot API under `/api` adds it as `reason`), except signing
-    in and out, `/sync`, `/identity/proof`, starting an export and making a
-    download link. On the socket, a command other than `ping`, `active`,
+    in and out, `/sync`, `/identity/proof`, starting an export, making a
+    download link and deleting one's own account. On the socket, a command other than `ping`, `active`,
     `viewing` and `canvas.watch` is answered with an `error` frame whose
     `message` is `read_only`.
   license:
