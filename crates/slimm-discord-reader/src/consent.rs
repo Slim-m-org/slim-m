@@ -2,7 +2,7 @@
 //! Who agreed to what. An offer is a one-time code a Space shows; an agreement
 //! is one server's owner answering it for that one Space.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -56,6 +56,11 @@ struct State {
     asked: HashMap<Uuid, Asked>,
     /// Running moves of a server, each with the owner who agreed.
     running: HashMap<u64, Vec<Running>>,
+    /// Servers whose owner agreed just now, until a move takes that up.
+    fresh: HashSet<u64>,
+    /// Why a server's agreements ended, which holds for one that is taken up later as well,
+    /// until the owner agrees again.
+    ended: HashMap<u64, End>,
 }
 
 #[derive(Default)]
@@ -133,6 +138,8 @@ impl Consents {
             name: name.to_owned(),
         };
         open.answer.send(agreement.clone()).ok()?;
+        state.ended.remove(&guild);
+        state.fresh.insert(guild);
         Some(agreement)
     }
 
@@ -140,20 +147,25 @@ impl Consents {
         self.state().asked.remove(&button);
     }
 
-    /// Follows an agreement for as long as the returned receiver lives.
+    /// Follows an agreement for as long as the returned receiver lives. One that ended already
+    /// is over from the start.
     pub fn hold(&self, agreement: &Agreement) -> watch::Receiver<Option<End>> {
-        let (end, ended) = watch::channel(None);
         let mut state = self.state();
+        state.fresh.remove(&agreement.guild);
+        let (end, ended) = watch::channel(state.ended.get(&agreement.guild).copied());
         let running = state.running.entry(agreement.guild).or_default();
         running.retain(|(_, end)| !end.is_closed());
         running.push((agreement.owner, end));
         ended
     }
 
-    /// Ends every move of a server and says whether there was one.
+    /// Ends every move of a server, also one that is not taken up yet, and says whether there
+    /// was one.
     pub fn end(&self, guild: u64, why: End) -> bool {
-        let running = self.state().running.remove(&guild).unwrap_or_default();
-        let mut any = false;
+        let mut state = self.state();
+        state.ended.insert(guild, why);
+        let mut any = state.fresh.remove(&guild);
+        let running = state.running.remove(&guild).unwrap_or_default();
         for (_, end) in running {
             any |= end.send(Some(why)).is_ok();
         }

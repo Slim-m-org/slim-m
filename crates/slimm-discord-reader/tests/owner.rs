@@ -205,6 +205,33 @@ async fn the_owner_stops_it() {
     assert_eq!(agreement.space, SPACE);
 }
 
+/// Between the button and the moment the Space takes the agreement up, and after a restart.
+#[tokio::test]
+async fn a_stop_before_anybody_follows_the_agreement_is_not_lost() {
+    let (base, fake) = discord().await;
+    let first = reader(&base).await;
+    let answered = first.offer(offer(CODE));
+    let asked = start(&fake, fake.owner(), CODE).await;
+    let pressed = button(&asked).unwrap();
+    fake.press(fake.owner(), &pressed).await.unwrap();
+    let agreement = answered.await.unwrap();
+    let ended = Some(ReadError::Ended(End::Stopped));
+    let said = fake.command(fake.owner(), "stop", None).await.unwrap();
+    assert!(text(&said).starts_with("Stopped"), "{said}");
+    assert_eq!(first.open(&agreement).await.err(), ended);
+
+    // Agreeing again counts.
+    let (agreement, source) = agreed(&fake, &first).await;
+    assert!(read_one(&source, &fake).await.is_ok());
+    drop((source, first));
+
+    let second = reader(&base).await;
+    // The bot listens a moment after it signed in.
+    start(&fake, fake.owner(), CODE).await;
+    fake.command(fake.owner(), "stop", None).await.unwrap();
+    assert_eq!(second.open(&agreement).await.err(), ended);
+}
+
 #[tokio::test]
 async fn a_new_owner_ends_it_in_the_middle() {
     let (base, fake) = discord().await;
