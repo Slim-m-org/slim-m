@@ -122,10 +122,18 @@ async function settleVideo(title = 'end of test'): Promise<void> {
   if (apps.length) await apps[0].page.waitForTimeout(LINGER_MS);
 }
 
-export async function signIn(app: FlutterApp, stack: Stack, username: UserName): Promise<void> {
+/** A web app served by its own Space opens on the sign-in form; any other one asks for a Space first. */
+async function openSignInForm(app: FlutterApp, stack: Stack): Promise<void> {
+  const connect = app.text('Connect to a Space').first();
+  await connect.or(app.text('Forgot password?').first()).first().waitFor({ state: 'attached' });
+  if (!(await connect.count())) return;
   await app.click('Connect to a Space');
   await app.type('Server address', stack.api);
   await app.click('Continue');
+}
+
+export async function signIn(app: FlutterApp, stack: Stack, username: UserName): Promise<void> {
+  await openSignInForm(app, stack);
   await app.type('Username', username);
   await app.type('Password', stack.secret);
   // A Space first met this run has one form for signing in and creating, so its button is Continue.

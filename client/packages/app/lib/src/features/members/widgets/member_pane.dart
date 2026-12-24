@@ -47,7 +47,11 @@ bool memberPaneWanted(WidgetRef ref, Size size) =>
 
 /// 236px, `--surface-sunken`, a left hairline: the design's right member pane.
 class AppMemberPane extends ConsumerWidget {
-  const AppMemberPane({super.key, required this.channelId});
+  const AppMemberPane({
+    super.key,
+    required this.channelId,
+    this.edgeToEdge = false,
+  });
 
   /// The channel this pane sits beside. The roster is narrowed to who can
   /// view it, so a channel an overwrite closes off does not list the people
@@ -57,12 +61,17 @@ class AppMemberPane extends ConsumerWidget {
   /// narrow to; the deployment roster stands in rather than an empty pane.
   final String? channelId;
 
+  /// Whether this pane reaches the edges of the screen itself and so keeps its
+  /// content clear of the system bars. A docked pane is inset by its parent.
+  final bool edgeToEdge;
+
   static const double width = 236;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final channelId = this.channelId;
+    final insets = edgeToEdge ? MediaQuery.paddingOf(context) : EdgeInsets.zero;
     final membersAsync = channelId == null
         ? ref.watch(membersProvider)
         : ref.watch(channelMembersProvider(channelId));
@@ -87,7 +96,8 @@ class AppMemberPane extends ConsumerWidget {
     });
 
     return Container(
-      width: width,
+      width: width + insets.right,
+      padding: EdgeInsets.only(top: insets.top, right: insets.right),
       decoration: BoxDecoration(
         color: AppBackgroundScope.paneColor(context, tokens.surfaceSunken),
         border: Border(left: BorderSide(color: tokens.borderSubtle)),
@@ -118,7 +128,11 @@ class AppMemberPane extends ConsumerWidget {
                     ? ref.invalidate(membersProvider)
                     : ref.invalidate(channelMembersProvider(channelId)),
               ),
-              data: (_) => _RosterList(channelId: channelId),
+              data: (_) => _RosterList(
+                channelId: channelId,
+                // The selection bar below the list takes this inset itself.
+                bottomInset: selecting ? 0 : insets.bottom,
+              ),
             ),
           ),
           // Outside the async branches on purpose: a roster refetch that fails
@@ -159,9 +173,10 @@ class _MembersError extends StatelessWidget {
 }
 
 class _RosterList extends ConsumerWidget {
-  const _RosterList({required this.channelId});
+  const _RosterList({required this.channelId, required this.bottomInset});
 
   final String? channelId;
+  final double bottomInset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -169,9 +184,11 @@ class _RosterList extends ConsumerWidget {
     final entries = ref.watch(rosterEntriesProvider(channelId));
     // Lazy, so a large roster builds only the rows on screen.
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s8,
-        vertical: AppSpacing.s8,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.s8,
+        AppSpacing.s8,
+        AppSpacing.s8,
+        AppSpacing.s8 + bottomInset,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) => switch (entries[index]) {
