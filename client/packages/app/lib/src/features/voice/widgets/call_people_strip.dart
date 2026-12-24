@@ -17,7 +17,7 @@ import 'call_arrivals_notice.dart';
 const double _size = AppAvatarSize.s24;
 const double _gap = AppSpacing.s8;
 
-/// Room kept beside a long title, enough for a few pictures.
+/// The most room kept beside a long title, enough for a few pictures.
 const double _stripReserve = 128;
 const int _most = 10;
 
@@ -46,6 +46,15 @@ class FullscreenHeaderTitle extends ConsumerWidget {
             (a) => a.joined.isNotEmpty || a.left.isNotEmpty,
           ),
         );
+    final pictures = ref.watch(
+      voiceSilentRosterProvider.select(
+        (roster) => roster.where((p) => !p.isSpeechSynth).length,
+      ),
+    );
+    // A call of two needs no more than two pictures' room, and the title gets the rest.
+    final reserve = speaking
+        ? _stripReserve
+        : math.min(_stripReserve, pictures * (_size + _gap) - _gap);
     return LayoutBuilder(
       builder: (context, box) {
         // Too narrow for both, the title steps aside for the few seconds the notice is up.
@@ -54,7 +63,10 @@ class FullscreenHeaderTitle extends ConsumerWidget {
             ? 0.0
             : math.min(
                 box.maxWidth - AppSpacing.s12,
-                math.max(box.maxWidth - _stripReserve, box.maxWidth * 0.6),
+                math.max(
+                  box.maxWidth - reserve - AppSpacing.s12,
+                  box.maxWidth * 0.6,
+                ),
               );
         const strip = CallPeopleStrip();
         return Row(

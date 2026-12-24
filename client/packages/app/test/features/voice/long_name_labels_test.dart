@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/voice/widgets/call_people_strip.dart';
 import 'package:slimm_app/src/features/messages/widgets/media_label.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/screen_annotation_feed.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
@@ -14,6 +15,7 @@ import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/widgets/name_label.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/fake_sync.dart';
 import '../../ui_snapshot_fonts.dart' show loadRealFonts;
@@ -69,6 +71,50 @@ Future<void> _pump(
 
 void main() {
   setUpAll(loadRealFonts);
+
+  testWidgets('a long full screen title takes the room two pictures leave', (
+    tester,
+  ) async {
+    final people = [
+      const VoiceParticipant(
+        identity: 'me',
+        name: 'Me',
+        isSpeaking: false,
+        isMuted: false,
+        isLocal: true,
+        isScreenSharing: false,
+      ),
+      VoiceParticipant(
+        identity: 'u-long',
+        name: _name,
+        isSpeaking: false,
+        isMuted: false,
+        isLocal: false,
+        isScreenSharing: true,
+      ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [voiceSilentRosterProvider.overrideWithValue(people)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: const Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 330,
+                child: FullscreenHeaderTitle(
+                  title: SizedBox(key: Key('title'), width: 900, height: 20),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Two pictures and the gaps beside and between them.
+    expect(tester.getSize(find.byKey(const Key('title'))).width, 330 - 68);
+  });
 
   for (final (name, screen, tile) in [
     // The tile sizes the app really gives a share on these screens.
