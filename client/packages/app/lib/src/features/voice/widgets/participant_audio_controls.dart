@@ -35,6 +35,9 @@ import 'package:slimm_rtc/rtc.dart';
 import '../providers/voice_controller.dart';
 import 'menu_volume_row.dart';
 
+/// Names the stream's slider, and sizes the column both sliders start on.
+const streamVolumeLabel = 'Stream volume';
+
 /// Both halves together, in the shape the full member card wants them: the
 /// slider (when supported) above the mute toggle.
 class MemberLocalAudioSection extends StatefulWidget {
@@ -64,7 +67,7 @@ class _MemberLocalAudioSectionState extends State<MemberLocalAudioSection> {
       textScaler: MediaQuery.textScalerOf(context),
     );
     var widest = 0.0;
-    for (final label in const ['Volume for you', 'Stream volume']) {
+    for (final label in const ['Volume for you', streamVolumeLabel]) {
       painter.text = TextSpan(
         text: label,
         style: DefaultTextStyle.of(context).style.merge(AppText.caption),
@@ -191,7 +194,7 @@ class _ParticipantVolumeControlState extends State<ParticipantVolumeControl> {
   bool get _screen => widget.channel == LocalAudioChannel.screen;
 
   String get _label =>
-      widget.label ?? (_screen ? 'Stream volume' : 'Volume for you');
+      widget.label ?? (_screen ? streamVolumeLabel : 'Volume for you');
 
   /// The slider owns its position while it is being dragged. Reading it back
   /// from the session on every frame would make the drag depend on a round
@@ -416,7 +419,7 @@ class _ParticipantScreenAudioSectionState
       children: [
         widget.slider ??
             MenuVolumeRow(
-              label: 'Stream volume',
+              label: streamVolumeLabel,
               identity: widget.identity,
               controller: widget.controller,
               channel: LocalAudioChannel.screen,

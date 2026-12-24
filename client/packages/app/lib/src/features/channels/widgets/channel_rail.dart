@@ -23,6 +23,7 @@ import '../../../routing/routes.dart';
 import '../../accounts/providers/account_services.dart' show signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
 import 'channel_rail_failure.dart';
+import 'channel_rail_foreign_notice.dart';
 import 'channel_rail_frame.dart';
 import 'channel_rail_selection_marker.dart';
 import 'channel_rail_sections.dart';
@@ -195,6 +196,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                 ),
               ),
             ),
+            const ForeignAnswerNotice(),
             Expanded(
               child: Stack(
                 children: [

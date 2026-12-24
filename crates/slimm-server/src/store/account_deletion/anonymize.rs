@@ -29,6 +29,14 @@ pub(super) async fn anonymize_authored_content(
     );
     exec!(
         tx,
+        "INSERT OR IGNORE INTO blocked_author_canvas_comments (comment_id, author_id)
+         SELECT id, author_id FROM canvas_comments
+         WHERE author_id = ? AND EXISTS (SELECT 1 FROM user_blocks WHERE blocked_id = ?)",
+        user_id,
+        user_id
+    );
+    exec!(
+        tx,
         "UPDATE canvas_comments SET author_id = NULL WHERE author_id = ?",
         user_id
     );
@@ -198,12 +206,19 @@ async fn neutralize_logged_room_names(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: UserId,
 ) -> Result<(), sqlx::Error> {
-    let names = sqlx::query_scalar!(
-        "SELECT DISTINCT name FROM channels WHERE room_owner_id = ? AND name GLOB '*''s room'",
+    let rooms = sqlx::query!(
+        r#"SELECT id AS "id!: ChannelId", name FROM channels
+           WHERE room_owner_id = ? AND name GLOB '*''s room'"#,
         user_id
     )
     .fetch_all(&mut **tx)
     .await?;
+    // A manager's own change to a room sends its name back, so the admin log holds it too.
+    for room in &rooms {
+        let id = room.id.to_string();
+        super::bot_role::forget_in_admin_log(tx, "channel.*", &id, &room.name).await?;
+    }
+    let names: std::collections::BTreeSet<String> = rooms.into_iter().map(|r| r.name).collect();
     for name in names {
         sqlx::query!(
             "UPDATE moderation_audit_log SET reason = ?1

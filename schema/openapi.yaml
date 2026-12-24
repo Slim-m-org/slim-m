@@ -9356,8 +9356,10 @@ paths:
       description: >
         Requires `VIEW_CHANNEL`, the same gate as the viewport read. Lists
         live objects that have at least one live comment, so a client can draw
-        a badge without reading every thread. No pagination: it is bounded by
-        the board's object cap.
+        a badge without reading every thread. Comments by someone the caller
+        blocks are not counted, including after that account is deleted, and an
+        object with only such comments is not listed. No pagination: it is
+        bounded by the board's object cap.
       responses:
         "200":
           description: One entry per commented object.
@@ -11438,6 +11440,7 @@ paths:
         holding the requested `permissions` (default none). Refused for a
         caller that is itself a bot, so one compromised credential cannot
         mint another that survives revoking it.
+        A 409 also answers a Bots role that changed while the request ran.
 
         The bot is assigned a command prefix: the `prefix` sent, else a free
         one the server picks. Two bots may share a prefix, but the server
@@ -11548,6 +11551,7 @@ paths:
         first). Recorded in the moderation history as `bot_token_reissue`.
         The caller must hold every bit the bot's roles grant and rank strictly above the bot on the role ladder, since its token acts with all of it; refused as a 403, with `code` `role_hierarchy` for the ladder.
         For a bot that holds ADMINISTRATOR the caller must also send their own password.
+        A 409 also answers a bot whose permissions changed while the request ran; send it again.
       requestBody:
         required: false
         content:
@@ -14285,6 +14289,7 @@ paths:
         Revokes the connector's token, closes its sockets and mints a new one,
         shown only in this answer (decision 0090). A bot is refused. For a
         connector that holds ADMINISTRATOR the caller must also send their own password.
+        A 409 also answers a connector whose permissions changed while the request ran.
       requestBody:
         required: false
         content:
@@ -16623,6 +16628,8 @@ components:
         `Retry-After` header (whole seconds, at least 1) computed from the
         class's own refill rate: the time until the caller's bucket holds one
         more token. The same number is in the body's `retry_after_seconds`.
+        Also answered to a member whose earlier actions a module is still
+        checking, once the next one has waited for them.
       headers:
         Retry-After:
           description: Seconds to wait before retrying.
@@ -18568,8 +18575,8 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `push_relay`, `plain_http` or `data_key`. A client shows an unknown kind
-            by its `detail`.
+            `module_breaker`, `module_stalled`, `push_relay`, `plain_http` or `data_key`. A client
+            shows an unknown kind by its `detail`.
         subject:
           type: string
           description: What the kind applies to, such as a module id or sweep name; empty otherwise.
@@ -20799,7 +20806,7 @@ components:
             member's message, which is the subject; `webhook_rename`'s
             reason is the new label. `bot_items_revoked` is a removal that
             revoked what the subject, a bot, made while the removed member
-            held a token of it; the bot keeps the token it has now, and the
+            held a token of it; no token was revoked by this, and the
             reason has the counts. `nickname_set`'s reason is the new name,
             and is null once the subject's account is deleted. `voice_kick`'s reason is the name of the
             channel whose call the subject was disconnected from. For a

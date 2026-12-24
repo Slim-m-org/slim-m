@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE admin_audit_log SET detail = json_remove(detail, '$.name')\n         WHERE target_id = ? AND json_extract(detail, '$.name') IS NOT NULL\n           AND json_extract(detail, '$.name') = ? AND action GLOB ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "ea2e6e5ad54849a53a89691c800a1ee58887793b5bfd4641ce576fd41ec42864"
+}

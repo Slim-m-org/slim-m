@@ -19,6 +19,7 @@ use crate::permissions::Permissions;
 
 mod connector_host_run;
 mod connectors;
+pub(super) mod hook_runs;
 pub(super) mod hooks;
 pub(super) mod module_artifacts;
 mod module_call_audio;

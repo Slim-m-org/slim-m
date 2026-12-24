@@ -42,8 +42,8 @@ const EXEMPT: [(&str, Option<&str>, &str); 3] = [
         "it stores what its callers already guarded, and every caller is checked here",
     ),
     (
-        "http/module_host.rs",
-        Some("intercept("),
+        "http/module_poster.rs",
+        Some("guard_module_post("),
         "a module's post skips its own interceptors, and only a person's run asks the message.send hook",
     ),
 ];
@@ -117,7 +117,10 @@ fn the_gate_can_fail() {
         "a comment naming the guard must not satisfy the gate"
     );
     assert_eq!(required_call("http/polls.rs"), Some(GUARD));
-    assert_eq!(required_call("http/module_host.rs"), Some("intercept("));
+    assert_eq!(
+        required_call("http/module_poster.rs"),
+        Some("guard_module_post(")
+    );
     let honest =
         "fn go() { guard_write(&s, &d, &mut f).await?; embeds::after_edit(&s, c, m, r).await; }";
     let honest = support::code_only(honest);

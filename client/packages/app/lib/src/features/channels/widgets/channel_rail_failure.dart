@@ -72,7 +72,8 @@ RailFailure localStoreRailFailure(Object error) => RailFailure(
 /// indicator for it is the duplication `RailConnectionBar` was retired from
 /// the wide rail to remove.
 RailFailure? emptyRailFailure(SyncFailure? failure) => switch (failure) {
-  null => null,
+  // ForeignAnswerNotice says it above the list, cached channels or none.
+  null || SyncFailure.foreign => null,
   SyncFailure.unreachable => const RailFailure(
     message: 'No channels yet: this device cannot reach the server.',
     retryable: true,

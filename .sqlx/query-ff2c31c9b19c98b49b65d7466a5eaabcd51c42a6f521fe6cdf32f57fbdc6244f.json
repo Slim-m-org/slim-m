@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM blocked_author_canvas_comments WHERE author_id = ?\n           AND NOT EXISTS (SELECT 1 FROM user_blocks WHERE blocked_id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "ff2c31c9b19c98b49b65d7466a5eaabcd51c42a6f521fe6cdf32f57fbdc6244f"
+}

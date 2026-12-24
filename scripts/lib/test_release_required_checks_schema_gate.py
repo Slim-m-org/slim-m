@@ -243,6 +243,10 @@ class ServerReleaseRequiresItsImageSuitesTest(unittest.TestCase):
         for name in ("docker-tests", "supervisor image (ubuntu-24.04)", "supervisor image (ubuntu-24.04-arm)"):
             self.assertIn(name, checks)
 
+    def test_the_client_web_image_waits_on_the_same_suites(self):
+        client = _required_checks((WORKFLOWS / "client-web-release.yml").read_text())
+        self.assertEqual([c.split("|") for c in client], [self._checks_of("verify-web-ci")])
+
     def test_the_web_image_waits_on_the_client_web_suites(self):
         checks = self._checks_of("verify-web-ci")
         for name in ("test and web build", "logic tests compiled to javascript (chrome)"):

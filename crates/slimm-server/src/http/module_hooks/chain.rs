@@ -2,14 +2,13 @@
 //! The interceptor chain on a message before it is stored: reject, then
 //! annotate, then rewrite, each phase ordered by the admin's priority.
 
-use std::sync::Arc;
-use std::time::Instant;
+use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
 use super::registry::{Entry, Snapshot};
-use super::runner::{Verdict, run};
-use super::{CHAIN_CAP, short};
+use super::round::{Round, Verdict};
+use super::short;
 use crate::http::AppState;
 use crate::http::dock::PHASES;
 use crate::http::error::ApiError;
@@ -18,7 +17,7 @@ use crate::ids::{ChannelId, MessageId, UserId};
 use crate::module_runtime::INTERCEPTOR_CONTRACT;
 use crate::store::HookDecl;
 
-const COMMAND: &str = "@intercept";
+pub(super) const COMMAND: &str = "@intercept";
 const MAX_NOTE_KEYS: usize = 8;
 const MAX_NOTE_KEY_CHARS: usize = 32;
 const MAX_NOTE_VALUE_CHARS: usize = 256;
@@ -81,18 +80,6 @@ impl Intercepted {
     }
 }
 
-/// Runs the chain for `draft`. An error refuses the message and says why.
-pub(crate) async fn intercept(
-    state: &AppState,
-    draft: &Draft<'_>,
-) -> Result<Intercepted, ApiError> {
-    let (Some(content), Some(pass)) = (draft.content, Pass::open(state, draft).await) else {
-        return Ok(Intercepted::default());
-    };
-    let carries_more = draft.carries_more;
-    pass.run(content, Target::Content { carries_more }).await
-}
-
 /// What one run of the chain reads as `content`.
 #[derive(Clone, Copy)]
 pub(super) enum Target {
@@ -102,53 +89,68 @@ pub(super) enum Target {
     Field { max_chars: usize },
 }
 
-/// One message on its way through the chain: the hooks read once, one clock for all its text.
-pub(super) struct Pass<'a> {
-    state: &'a AppState,
-    snapshot: Arc<Snapshot>,
-    draft: &'a Draft<'a>,
-    is_bot: bool,
-    started: Instant,
+/// One text the chain is asked about besides the content, and the characters a rewrite may have.
+pub(super) type Question = (String, usize);
+
+/// One message on its way through the chain, its runs charged to `round`.
+pub(super) struct Pass<'a, 'r> {
+    pub(super) round: &'a mut Round<'r>,
+    pub(super) snapshot: &'a Snapshot,
+    pub(super) draft: &'a Draft<'a>,
+    pub(super) is_bot: bool,
+    /// The modules that already looked at all the texts left, see `rest`.
+    pub(super) finished: HashSet<&'a str>,
 }
 
-impl<'a> Pass<'a> {
-    /// `None` when no hook is installed.
-    pub(super) async fn open(state: &'a AppState, draft: &'a Draft<'a>) -> Option<Pass<'a>> {
-        let snapshot = state.dock.hooks().active(&state.store).await?;
-        let started = Instant::now();
+impl<'a, 'r> Pass<'a, 'r> {
+    pub(super) async fn open(
+        round: &'a mut Round<'r>,
+        snapshot: &'a Snapshot,
+        draft: &'a Draft<'a>,
+    ) -> Pass<'a, 'r> {
         let is_bot = reads_bot(&snapshot.interceptors, draft.point)
-            && state.store.is_bot(draft.actor).await.unwrap_or(false);
-        Some(Pass {
-            state,
+            && round.state.store.is_bot(draft.actor).await.unwrap_or(false);
+        Pass {
+            round,
             snapshot,
             draft,
             is_bot,
-            started,
-        })
+            finished: HashSet::new(),
+        }
     }
 
+    /// Runs the chain on `original`; `rest` is what it is asked about after this.
     pub(super) async fn run(
-        &self,
+        &mut self,
         original: &str,
         target: Target,
+        rest: &[Question],
     ) -> Result<Intercepted, ApiError> {
-        let (state, draft) = (self.state, self.draft);
+        let (draft, snapshot) = (self.draft, self.snapshot);
+        let together = self.look_at_the_rest(original, rest);
         let mut out = Intercepted::default();
         let mut text = original.to_owned();
         let phases = PHASES
             .iter()
             .filter(|phase| matches!(target, Target::Content { .. }) || **phase != "annotate");
         for &phase in phases {
-            let stage = self
-                .snapshot
+            let stage = snapshot
                 .interceptors
                 .iter()
-                .filter(|e| e.decl.hook == draft.point.name() && e.decl.phase == phase)
-                .filter(|e| draft.own_module != Some(e.module.id.as_str()));
+                .filter(|e| applies(e, draft) && e.decl.phase == phase);
             for entry in stage {
-                let sent = input((draft, self.is_bot), &entry.decl, &text, &out.annotations);
-                let remaining = CHAIN_CAP.saturating_sub(self.started.elapsed());
-                let verdict = run(state, entry, (COMMAND, draft.actor, &sent), remaining).await;
+                let module = entry.module.id.as_str();
+                if self.finished.contains(module) {
+                    if let Some(joined) = together.asked_of(module)
+                        && phase != "annotate"
+                    {
+                        self.check_together(entry, joined).await?;
+                    }
+                    continue;
+                }
+                let asked = (text.as_str(), 1);
+                let sent = input((draft, self.is_bot), &entry.decl, asked, &out.annotations);
+                let verdict = self.round.run(entry, (COMMAND, &sent)).await?;
                 match verdict_step(verdict, phase, target) {
                     Ok(Step::Allow) => {}
                     Ok(Step::Reject(reason)) => return Err(rejection(entry, &reason)),
@@ -159,20 +161,41 @@ impl<'a> Pass<'a> {
                         text = new;
                         out.content = Some(text.clone());
                     }
-                    Err(why) => {
-                        tracing::info!(module = %entry.module.id, hook = draft.point.name(), %why, "interceptor failed");
-                        if entry.fail_closed {
-                            return Err(ApiError::ForbiddenDetail(format!(
-                                "{} could not check this message, so it was not sent",
-                                entry.module.name
-                            )));
-                        }
-                    }
+                    Err(why) => self.unchecked(entry, &why)?,
                 }
             }
         }
         Ok(out)
     }
+
+    /// Goes on without `entry`'s answer, or refuses the message when its admin asked for that.
+    pub(super) fn unchecked(&self, entry: &Entry, why: &str) -> Result<(), ApiError> {
+        let hook = self.draft.point.name();
+        tracing::info!(module = %entry.module.id, hook, %why, "interceptor failed");
+        if entry.fail_closed {
+            return Err(ApiError::ForbiddenDetail(format!(
+                "{} could not check this message, so it was not sent",
+                entry.module.name
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// The module of each interceptor that runs for `draft`, one item per run on one text.
+pub(super) fn hooked<'s>(
+    snapshot: &'s Snapshot,
+    draft: &Draft<'_>,
+) -> impl Iterator<Item = &'s str> {
+    let entries = snapshot.interceptors.iter();
+    entries
+        .filter(|e| applies(e, draft))
+        .map(|e| e.module.id.as_str())
+}
+
+/// Whether `entry` runs for `draft`: it hooks this point, and the message is not its own module's.
+pub(super) fn applies(entry: &Entry, draft: &Draft<'_>) -> bool {
+    entry.decl.hook == draft.point.name() && draft.own_module != Some(entry.module.id.as_str())
 }
 
 /// Whether any interceptor at `point` asks to be told if the sender is a bot.
@@ -182,7 +205,7 @@ fn reads_bot(entries: &[Entry], point: HookPoint) -> bool {
         .any(|e| e.decl.hook == point.name() && e.decl.reads.iter().any(|r| r == "is_bot"))
 }
 
-fn rejection(entry: &Entry, reason: &str) -> ApiError {
+pub(super) fn rejection(entry: &Entry, reason: &str) -> ApiError {
     ApiError::ForbiddenDetail(format!(
         "{} blocked this message: {reason}",
         entry.module.name
@@ -190,7 +213,7 @@ fn rejection(entry: &Entry, reason: &str) -> ApiError {
 }
 
 /// What one module's reply asks the chain to do.
-enum Step {
+pub(super) enum Step {
     Allow,
     Reject(String),
     Notes(Map<String, Value>),
@@ -199,7 +222,7 @@ enum Step {
 
 fn verdict_step(verdict: Verdict, phase: &str, target: Target) -> Result<Step, String> {
     match verdict {
-        Verdict::Unavailable => Err("no time left to run it".into()),
+        Verdict::Unavailable(limit) => Err(limit.into()),
         Verdict::Failed(why) => Err(why.into()),
         Verdict::Reply(reply) => {
             let value: Value = serde_json::from_str(&reply).map_err(|_| "reply is not JSON")?;
@@ -212,7 +235,7 @@ fn verdict_step(verdict: Verdict, phase: &str, target: Target) -> Result<Step, S
     }
 }
 
-fn reject_step(reply: &Value) -> Result<Step, String> {
+pub(super) fn reject_step(reply: &Value) -> Result<Step, String> {
     match reply.get("action").and_then(Value::as_str) {
         Some("allow") => Ok(Step::Allow),
         Some("reject") => {
@@ -266,11 +289,12 @@ fn rewrite_step(reply: &Value, target: Target) -> Result<Step, String> {
     Ok(Step::Rewrite(stored))
 }
 
-/// What the module is sent: only the fields its manifest declared.
-fn input(
+/// What the module is sent: only the fields its manifest declared, and how many texts `text` joins
+/// when it is more than one.
+pub(super) fn input(
     (draft, is_bot): (&Draft<'_>, bool),
     decl: &HookDecl,
-    text: &str,
+    (text, texts): (&str, usize),
     notes: &[(String, Map<String, Value>)],
 ) -> String {
     let mut message = Map::new();
@@ -290,13 +314,16 @@ fn input(
         };
         message.insert(field.clone(), value);
     }
-    json!({
+    let mut sent = json!({
         "$slim": format!("interceptor/{INTERCEPTOR_CONTRACT}"),
         "hook": draft.point.name(),
         "phase": decl.phase,
         "message": message,
-    })
-    .to_string()
+    });
+    if texts > 1 {
+        sent["joined"] = json!(texts);
+    }
+    sent.to_string()
 }
 
 #[cfg(test)]
@@ -330,7 +357,7 @@ mod tests {
     }
 
     fn sent(reads: &[&str]) -> Value {
-        let text = input((&draft(), true), &decl(reads), "now", &[]);
+        let text = input((&draft(), true), &decl(reads), ("now", 1), &[]);
         serde_json::from_str(&text).unwrap()
     }
 
@@ -343,6 +370,16 @@ mod tests {
         let none = sent(&[]);
         assert_eq!(none["message"], json!({}));
         assert_eq!(none["$slim"], json!("interceptor/1"));
+    }
+
+    #[test]
+    fn a_module_is_told_how_many_texts_it_reads_as_one() {
+        let of = |text, texts| -> Value {
+            let sent = input((&draft(), true), &decl(&["content"]), (text, texts), &[]);
+            serde_json::from_str(&sent).unwrap()
+        };
+        assert_eq!(of("one\ntwo\nthree", 3)["joined"], json!(3));
+        assert!(of("a\nb", 1).get("joined").is_none());
     }
 
     #[test]
@@ -368,7 +405,7 @@ mod tests {
             )
             .is_ok()
         );
-        assert!(verdict_step(Verdict::Unavailable, "reject", CONTENT).is_err());
+        assert!(verdict_step(Verdict::Unavailable("busy"), "reject", CONTENT).is_err());
     }
 
     #[test]

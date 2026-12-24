@@ -5,6 +5,8 @@ use super::invites::Invite;
 use super::{Store, now_ms};
 use crate::ids::UserId;
 
+use crate::store::Turn;
+
 impl Store {
     /// The caller's live invite with these limits, minted only when there is none, so a repeated
     /// click shares one code; `None` when none is live and the creator is at `cap`.
@@ -15,13 +17,28 @@ impl Store {
         expires_at: Option<i64>,
         cap: i64,
     ) -> anyhow::Result<Option<Invite>> {
-        if let Some(found) = self
+        let turn = self.turn().await?;
+        self.live_or_new_invite_in(turn, created_by, max_uses, expires_at, cap)
+            .await
+    }
+
+    /// [`Self::live_or_new_invite`] in a turn the caller judged under.
+    pub async fn live_or_new_invite_in(
+        &self,
+        turn: Turn,
+        created_by: UserId,
+        max_uses: Option<i64>,
+        expires_at: Option<i64>,
+        cap: i64,
+    ) -> anyhow::Result<Option<Invite>> {
+        let found = turn
+            .store()
             .live_invite_matching(created_by, max_uses, expires_at.is_some())
-            .await?
-        {
-            return Ok(Some(found));
+            .await?;
+        if found.is_some() {
+            return Ok(found);
         }
-        self.create_invite_capped(created_by, max_uses, expires_at, cap)
+        self.create_invite_capped_in(turn, created_by, max_uses, expires_at, cap)
             .await
     }
 

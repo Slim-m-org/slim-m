@@ -4,6 +4,7 @@
 
 use crate::auth::{generate_secret, hash_secret};
 use crate::ids::{DeviceId, SessionId, UserId};
+use crate::store::Turn;
 
 use super::bots::{BOT_TOKEN_PREFIX, Bot};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
@@ -52,9 +53,18 @@ impl Store {
         bot_id: UserId,
         reissued_by: UserId,
     ) -> Result<ReissuedToken, ReissueError> {
-        let now = now_ms();
+        let turn = self.turn().await?;
+        self.reissue_bot_token_in(turn, bot_id, reissued_by).await
+    }
 
-        let mut tx = self.begin_write().await?;
+    /// [`Self::reissue_bot_token`] in a turn the caller judged under.
+    pub async fn reissue_bot_token_in(
+        &self,
+        Turn { mut tx, .. }: Turn,
+        bot_id: UserId,
+        reissued_by: UserId,
+    ) -> Result<ReissuedToken, ReissueError> {
+        let now = now_ms();
         let account = sqlx::query!(
             r#"SELECT display_name,
                       EXISTS (SELECT 1 FROM space_removals WHERE user_id = users.id)

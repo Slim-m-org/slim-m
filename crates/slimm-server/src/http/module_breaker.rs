@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The circuit breaker for runs the host starts (events and schedules): after
+//! The circuit breaker for runs the host starts (events, schedules and hooks): after
 //! [`FAILURE_LIMIT`] failed runs in a row the module is disabled with a stated
 //! reason and an audit row, and any success starts the count over.
 
@@ -21,21 +21,34 @@ pub(super) fn was_turned_away(outcome: &CommandOutcome) -> bool {
     outcome.host_failed && outcome.payload == RunError::Busy.to_string()
 }
 
+/// Whether a run was ended by its wall clock limit. For a hook that is the host's load too: it has
+/// no host call to wait in, so with fuel left at that limit it was not given the processor.
+pub(super) fn was_out_of_time(outcome: &CommandOutcome) -> bool {
+    outcome.host_failed && outcome.payload == RunError::Timeout.to_string()
+}
+
 /// Counts one finished background run against `module`.
 pub(super) async fn note_background_run(
     state: &AppState,
     module: &InstalledModule,
     result: &RunResult,
-    (outcome, keep_on): (Option<&CommandOutcome>, bool),
+    outcome: Option<&CommandOutcome>,
 ) {
     if outcome.is_some_and(was_turned_away) {
         return;
     }
-    let noted = match (result, keep_on) {
-        (RunResult::Ok, true) => state.store.record_module_hook_ok(&module.id).await,
-        (RunResult::Ok, false) => state.store.record_module_background_ok(&module.id).await,
-        (RunResult::Failed(_), true) => keep_on_failure(state, module).await,
-        (RunResult::Failed(error), false) => count_failure(state, module, error).await,
+    let noted = match result {
+        RunResult::Ok => state.store.record_module_background_ok(&module.id).await,
+        RunResult::Failed(error) => {
+            match state
+                .store
+                .record_module_background_failure(&module.id)
+                .await
+            {
+                Ok(streak) => trip(state, module, streak, error).await,
+                Err(err) => Err(err),
+            }
+        }
     };
     if let Err(err) = noted {
         tracing::warn!(%err, module = %module.id, "could not update a module's failure count");
@@ -43,23 +56,19 @@ pub(super) async fn note_background_run(
 }
 
 /// A fail-closed hook that keeps failing stays on and raises the alert, counted apart from the module's other runs.
-async fn keep_on_failure(state: &AppState, module: &InstalledModule) -> anyhow::Result<()> {
-    let streak = state.store.record_module_hook_failure(&module.id).await?;
+pub(super) async fn keep_on(state: &AppState, module: &InstalledModule, streak: i64) {
     if streak >= FAILURE_LIMIT {
         raise_alert(state, module, &format!("{} keeps failing its checks ({streak} in a row). It stays on because its hook refuses what it cannot check.", module.name)).await;
     }
-    Ok(())
 }
 
-async fn count_failure(
+/// Turns the module off once `streak`, failures already counted, reaches the limit.
+pub(super) async fn trip(
     state: &AppState,
     module: &InstalledModule,
+    streak: i64,
     error: &str,
 ) -> anyhow::Result<()> {
-    let streak = state
-        .store
-        .record_module_background_failure(&module.id)
-        .await?;
     if streak < FAILURE_LIMIT {
         return Ok(());
     }
@@ -130,5 +139,13 @@ mod tests {
         let trap = CommandOutcome::host_failure("module trapped".into());
         assert!(was_turned_away(&busy));
         assert!(!was_turned_away(&trap));
+    }
+
+    #[test]
+    fn a_wall_clock_stop_is_told_apart_from_running_out_of_fuel() {
+        let of = |err: RunError| CommandOutcome::host_failure(err.to_string());
+        assert!(was_out_of_time(&of(RunError::Timeout)));
+        let looped = RunError::ResourceLimited("exceeded its fuel (CPU) budget".into());
+        assert!(!was_out_of_time(&of(looped)));
     }
 }

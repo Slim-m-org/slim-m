@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crate::hub::{Event, MessageEvent};
+use crate::hub::{Event, MessageEvent, RoleChange};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Cleared, ClosedAccount, DeletedAccount};
 use crate::store::{DetachedForward, Handoff};
@@ -72,6 +72,7 @@ pub(in crate::http) async fn announce_deleted_account(
             reactions_changed: deleted.reactions_changed,
             polls_changed: deleted.polls_changed,
             rooms_renamed: deleted.rooms_renamed,
+            bot_role: deleted.bot_role,
         },
     )
     .await;
@@ -99,6 +100,15 @@ async fn announce_cleared_account(state: &AppState, cleared: Cleared) {
             Ok(None) => {}
             Err(err) => tracing::warn!(?err, "could not announce a deleted account's poll vote"),
         }
+    }
+    if let Some((before, after)) = cleared.bot_role {
+        state.hub.publish(Event::RoleChanged {
+            role_id: before.id,
+            change: Some(Arc::new(match after {
+                Some(after) => RoleChange::updated(&before, &after),
+                None => RoleChange::deleted(&before),
+            })),
+        });
     }
     for room in cleared.rooms_renamed {
         if let Err(err) = announce_room(state, room).await {

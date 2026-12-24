@@ -24,6 +24,12 @@ enum IdentityAnswer {
   /// It answered, but not with a slim-m `/version`.
   notSlim,
 
+  /// A 5xx answered in its place. No verdict either.
+  foreign,
+
+  /// The challenge got a web page or other unreadable reply; [weighAnswer] says what it means.
+  garbled,
+
   /// It said it is busy (429 or 503), which says nothing about its key.
   busy,
 
@@ -53,6 +59,10 @@ bool serverAnswered(Object error) =>
 bool serverBusy(Object error) =>
     error is api.RateLimitedException || error is api.UnavailableException;
 
+/// Whether [error] is a failing status no working slim-m server gives, such as a proxy's 502.
+bool notFromServer(Object error) =>
+    error is api.ServerException && error.statusCode >= 500;
+
 /// Asks [client] to sign a fresh challenge and checks it against [identity]'s key.
 Future<IdentityAnswer> challengeIdentity(
   api.SlimmApi client,
@@ -73,6 +83,8 @@ Future<IdentityAnswer> challengeIdentity(
       stack,
     );
     if (serverBusy(error)) return IdentityAnswer.busy;
+    if (error is api.UnreadableReplyException) return IdentityAnswer.garbled;
+    if (notFromServer(error)) return IdentityAnswer.foreign;
     return serverAnswered(error)
         ? IdentityAnswer.unproven
         : IdentityAnswer.unanswered;
@@ -111,6 +123,24 @@ Future<bool> verifyIdentityProof(
   );
 }
 
+/// A web page in reply to the challenge only waits where [key] has proven
+/// itself at [server] before; elsewhere it reads as a server without the route.
+Future<IdentityAnswer> weighAnswer(
+  KeyStore keyStore,
+  Uri server,
+  String key,
+  IdentityAnswer answer,
+) async {
+  if (answer != IdentityAnswer.garbled) return answer;
+  try {
+    final proved = await keyStore.read(identityProofHandleFor(server));
+    return proved == key ? IdentityAnswer.foreign : IdentityAnswer.unproven;
+  } catch (error, stack) {
+    api.reportFailure(api.LogTag.auth, 'read a proved key', error, stack);
+    return IdentityAnswer.foreign;
+  }
+}
+
 /// The handle the last key an address proved is stored under, beside its pin.
 String identityProofHandleFor(Uri address) =>
     'server_identity_proved:${address.origin}';
@@ -129,11 +159,18 @@ Future<bool> holdsPinnedKey(
   final handle = identityProofHandleFor(server);
   switch (reading.answer) {
     case IdentityAnswer.proven:
-      await keyStore.put(handle, pinned);
+      try {
+        await keyStore.put(handle, pinned);
+      } catch (error, stack) {
+        // The proof was good; only the memory of it is lost.
+        api.reportFailure(api.LogTag.auth, 'save a proved key', error, stack);
+      }
       return true;
     case IdentityAnswer.unproven:
       return await keyStore.read(handle) != pinned;
     case IdentityAnswer.unanswered ||
+        IdentityAnswer.foreign ||
+        IdentityAnswer.garbled ||
         IdentityAnswer.busy ||
         IdentityAnswer.notSlim ||
         IdentityAnswer.disproven:

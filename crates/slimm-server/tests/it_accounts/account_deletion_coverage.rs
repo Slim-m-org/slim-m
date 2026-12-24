@@ -71,6 +71,11 @@ const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("app_surfaces", "created_by", OnDelete::Anonymize),
     (
+        "blocked_author_canvas_comments",
+        "author_id",
+        OnDelete::Keep(KEPT_FOR_BLOCKERS),
+    ),
+    (
         "blocked_author_canvas_objects",
         "author_id",
         OnDelete::Keep(KEPT_FOR_BLOCKERS),

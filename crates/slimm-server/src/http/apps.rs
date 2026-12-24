@@ -168,7 +168,13 @@ async fn create(
         carries_more: true,
         own_module: None,
     };
-    let intercepted = guard_write(&state, &draft, &mut []).await?;
+    let intercepted = guard_write(
+        &state,
+        &draft,
+        &mut [],
+        super::write_refusal::require(&state, ctx.user_id, channel_id, needed),
+    )
+    .await?;
     let content = intercepted.text(content);
     let sent = match state
         .store

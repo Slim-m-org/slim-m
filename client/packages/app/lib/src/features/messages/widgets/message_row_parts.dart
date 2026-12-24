@@ -335,18 +335,17 @@ class NewMessagesDivider extends StatelessWidget {
         gutter,
         AppRhythm.headingBottom,
       ),
-      child: Stack(
-        alignment: Alignment.centerRight,
+      // A Row, so no painted box: a box shows as a patch on any pane that is not surfaceBase.
+      child: Row(
+        spacing: AppSpacing.s8,
         children: [
-          Container(height: 1, color: tokens.accentFill.withValues(alpha: 0.5)),
-          Container(
-            padding: const EdgeInsets.only(left: AppSpacing.s8),
-            color: tokens.surfaceBase,
-            child: Text(
-              'NEW',
-              style: AppText.label.copyWith(color: tokens.accent),
+          Expanded(
+            child: Container(
+              height: 1,
+              color: tokens.accentFill.withValues(alpha: 0.5),
             ),
           ),
+          Text('NEW', style: AppText.label.copyWith(color: tokens.accent)),
         ],
       ),
     );

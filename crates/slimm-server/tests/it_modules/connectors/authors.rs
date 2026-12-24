@@ -74,6 +74,29 @@ async fn a_container_gets_its_token_after_its_installer_is_gone() {
 }
 
 #[tokio::test]
+async fn a_token_shown_to_a_member_goes_with_them_when_the_switch_to_the_host_failed() {
+    let w = world("slimm-conn-author-switch", &["view_channel"]).await;
+    let ops = administrator(&w.store).await;
+    w.installed(VIEW).await;
+    let shown = w.store.reissue_connector_token(ID, ops.id).await.unwrap();
+    let (shown, _) = shown.unwrap();
+    // The run is on record, but the host never made a token of its own.
+    sqlx::query(
+        "INSERT INTO connector_host_runs
+           (module_id, run_id, image, egress, egress_private, volume, memory_mib, cpus, pids, created_at)
+         SELECT id, 'run', 'image', '[]', 0, 0, 64, 1, 32, 0 FROM installed_modules",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+
+    let removed = w.store.remove_from_space(ops.id, w.owner.id, None).await;
+    assert!(removed.is_ok());
+
+    assert!(w.store.authenticate_bot(&shown).await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn what_a_connector_made_before_the_host_ran_it_goes_with_the_member_who_held_its_token() {
     let w = world("slimm-conn-author-kind", &["view_channel"]).await;
     let ops = administrator(&w.store).await;

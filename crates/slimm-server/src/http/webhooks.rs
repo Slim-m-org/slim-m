@@ -141,11 +141,22 @@ struct DeliveredDto {
 /// visual slot.
 const USERNAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
 
-/// Whether a webhook's channel still takes its posts: a deleted channel takes none, and a
-/// direct message never did (decision 0030), whatever a row minted before that rule says.
-async fn posts_somewhere(state: &AppState, channel: ChannelId) -> Result<bool, ApiError> {
-    let live = state.store.channel(channel).await?;
-    Ok(live.is_some_and(|channel| channel.kind != DM_CHANNEL_KIND))
+/// The answer for a webhook the caller may not know exists.
+const NO_WEBHOOK: ApiError = ApiError::NotFound("no such webhook");
+
+/// Refuses a webhook whose principal is timed out, since delivery checks no permission bit, or whose
+/// channel no longer takes its posts: a deleted channel takes none, and a direct message never
+/// did (decision 0030), whatever a row minted before that rule says.
+async fn require_may_deliver(
+    state: &AppState,
+    principal: UserId,
+    channel: ChannelId,
+) -> Result<(), ApiError> {
+    super::participant::require_not_timed_out(state, principal).await?;
+    match state.store.channel(channel).await? {
+        Some(channel) if channel.kind != DM_CHANNEL_KIND => Ok(()),
+        _ => Err(NO_WEBHOOK),
+    }
 }
 
 /// Delivers one webhook post.
@@ -176,16 +187,12 @@ async fn deliver(
 ) -> Result<Response, ApiError> {
     let webhook_id = WebhookId(parse_uuid(&webhook_id)?);
     let Some(context) = state.store.authenticate_webhook(webhook_id, &token).await? else {
-        return Err(ApiError::NotFound("no such webhook"));
+        return Err(NO_WEBHOOK);
     };
 
     let principal_key = format!("u:{}", context.principal_id);
     state.limiter.admit(Class::Webhook, &principal_key)?;
-    // Delivery checks no permission bit, so a timeout on the principal is applied here.
-    super::participant::require_not_timed_out(&state, context.principal_id).await?;
-    if !posts_somewhere(&state, context.channel_id).await? {
-        return Err(ApiError::NotFound("no such webhook"));
-    }
+    require_may_deliver(&state, context.principal_id, context.channel_id).await?;
 
     let mut embeds = embeds::build_embeds(
         body.embeds.into_iter().map(Into::into).collect(),
@@ -241,13 +248,20 @@ async fn deliver(
         carries_more,
         own_module: None,
     };
-    let mut fields = embeds::text_fields(&mut embeds);
-    fields.extend(
-        username
-            .as_mut()
-            .map(|name| Field::new(name, USERNAME_MAX_CHARS)),
-    );
-    let intercepted = guard_write(&state, &draft, &mut fields).await?;
+    // The name first: it is on show with every message, and a long payload can use up the hooks' budget.
+    let mut fields: Vec<Field<'_>> = username
+        .as_mut()
+        .map(|name| Field::new(name, USERNAME_MAX_CHARS))
+        .into_iter()
+        .collect();
+    fields.extend(embeds::text_fields(&mut embeds));
+    let still_may = async {
+        match state.store.authenticate_webhook(webhook_id, &token).await? {
+            Some(_) => require_may_deliver(&state, context.principal_id, channel_id).await,
+            None => Err(NO_WEBHOOK),
+        }
+    };
+    let intercepted = guard_write(&state, &draft, &mut fields, still_may).await?;
     let sent = state
         .store
         .send_message_with_slow_mode(

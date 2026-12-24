@@ -152,6 +152,7 @@ class _AppErrorStateState extends State<AppErrorState> {
               const SizedBox(height: AppSpacing.s12),
               Wrap(
                 spacing: AppSpacing.s8,
+                runSpacing: AppSpacing.s8,
                 children: [
                   if (widget.onRetry != null)
                     AppButton(

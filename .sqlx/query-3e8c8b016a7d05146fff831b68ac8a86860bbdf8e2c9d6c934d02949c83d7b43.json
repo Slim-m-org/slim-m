@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"holders!: i64\" FROM member_roles\n           WHERE role_id = ? AND user_id != ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "holders!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3e8c8b016a7d05146fff831b68ac8a86860bbdf8e2c9d6c934d02949c83d7b43"
+}

@@ -13,7 +13,7 @@ import time
 
 import e2e_browsers
 import e2e_labels as L
-from e2e_voice import _click_channel_row
+from e2e_channel_row import click_into_call
 
 GIVE_UP_SECONDS = 60
 SAMPLE_SECONDS = 0.1
@@ -103,7 +103,7 @@ def coming_online_shows(a, b, server, secret, admin_api, sign_in):
         sign_in(c, server, "carol", secret)
         e2e_browsers.dismiss_welcome(c)
         w.until("Carol", "online", "carol signing in")
-        _click_channel_row(c, L.VOICE_CHANNEL)
+        click_into_call(c, L.VOICE_CHANNEL)
         c.wait_for(L.IN_CALL)
         w.until("Carol", "online", "carol joining a call")
         _while_alice_was_away(w, c)

@@ -70,12 +70,53 @@ pub fn rewrites_to_its_input() -> Vec<u8> {
 /// A module that answers `hit` when the input it is sent contains `needle`, and `miss` otherwise,
 /// the way a word filter decides.
 pub fn when_sent(needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
+    when_sent_after(0, needle, hit, miss)
+}
+
+/// Fills of 64 KiB that leave a run just under its 10 million fuel.
+pub const NEARLY_ALL_FUEL: u32 = 9_600;
+
+/// [`when_sent`] after `fills` rounds of filling 64 KiB, each about a thousand fuel and little time.
+pub fn when_sent_after(fills: u32, needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
+    let work = format!(
+        "(loop $l
+            (memory.fill (i32.const 65536) (i32.const 0) (i32.const 65536))
+            (local.set $t (i32.add (local.get $t) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $t) (i32.const {fills}))))"
+    );
+    working_filter(if fills == 0 { "" } else { &work }, needle, hit, miss)
+}
+
+/// [`when_sent`] after `fills` rounds of filling 64 KiB for every byte of its input, the way a
+/// module that reads its text slowly spends its fuel.
+pub fn when_sent_per_byte(fills: u32, needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
+    let work = format!(
+        "(loop $l
+            (memory.fill (i32.const 65536) (i32.const 0) (i32.const 65536))
+            (local.set $t (i32.add (local.get $t) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $t) (i32.mul (local.get $len) (i32.const {fills})))))"
+    );
+    working_filter(&work, needle, hit, miss)
+}
+
+/// [`when_sent`] after `turns` of a bare loop, the way a module that computes spends its fuel.
+pub fn when_sent_turning(turns: u32, needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
+    let work = format!(
+        "(loop $l
+            (local.set $t (i32.add (local.get $t) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $t) (i32.const {turns}))))"
+    );
+    working_filter(&work, needle, hit, miss)
+}
+
+fn working_filter(work: &str, needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
     let wire = |reply: &Value| json!({ "ok": true, "output": reply.to_string() }).to_string();
     let (hit, miss) = (wire(hit), wire(miss));
     let escape = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
     let text = format!(
         r#"(module
-            (memory (export "memory") 1)
+            (memory (export "memory") 2)
+            (func $work (param $len i32) (local $t i32) {work})
             (data (i32.const 1024) "{hit_data}")
             (data (i32.const 3072) "{miss_data}")
             (data (i32.const 5120) "{needle_data}")
@@ -98,6 +139,7 @@ pub fn when_sent(needle: &str, hit: &Value, miss: &Value) -> Vec<u8> {
                         (br $outer)))
                 (i32.const 0))
             (func (export "run") (param $in_ptr i32) (param $in_len i32) (result i64)
+                (call $work (local.get $in_len))
                 (if (result i64) (call $found (local.get $in_ptr) (local.get $in_len))
                     (then (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {hit_len})))
                     (else (i64.or (i64.shl (i64.const 3072) (i64.const 32)) (i64.const {miss_len}))))))"#,
@@ -127,6 +169,36 @@ pub fn permission_hook(action: &str) -> HookDecl {
         phase: String::new(),
         reads: Vec::new(),
     }
+}
+
+/// A runtime with so few blocking threads that [`hold_threads`] can leave module runs none.
+pub fn starvable_runtime(threads: usize) -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .max_blocking_threads(threads)
+        .build()
+        .unwrap()
+}
+
+/// Threads kept busy until this is dropped.
+pub struct HeldThreads {
+    _until: Vec<std::sync::mpsc::Sender<()>>,
+}
+
+/// Takes `count` blocking threads of the current runtime, and returns once it has them.
+pub async fn hold_threads(count: usize) -> HeldThreads {
+    let mut until = Vec::new();
+    for _ in 0..count {
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let (taken, has_it) = tokio::sync::oneshot::channel();
+        tokio::task::spawn_blocking(move || {
+            let _ = taken.send(());
+            let _ = released.recv();
+        });
+        has_it.await.unwrap();
+        until.push(release);
+    }
+    HeldThreads { _until: until }
 }
 
 pub struct HookModule<'a> {
@@ -202,8 +274,16 @@ impl World {
         self.call_json_as(&self.token, (method, uri), body).await
     }
 
-    /// [`World::call_json`] with someone else's bearer `token`, a bot's say.
-    pub async fn call_json_as(
+    /// [`World::call_json`] with someone else's bearer `token`, a bot's say. What its hook runs
+    /// leave behind is written down by the time this returns.
+    pub async fn call_json_as(&self, token: &str, to: (&str, &str), body: Value) -> (u16, Value) {
+        let answer = self.answer_to(token, to, body).await;
+        self.state.dock.hooks().settle(&self.state).await;
+        answer
+    }
+
+    /// [`World::call_json_as`] as the caller sees it: back as soon as the server answered.
+    pub async fn answer_to(
         &self,
         token: &str,
         (method, uri): (&str, &str),

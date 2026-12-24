@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use sqlx::{QueryBuilder, Row, Sqlite};
 
-use crate::ids::{CanvasObjectId, MessageId, UserId};
-use crate::store::{CanvasObject, MAX_IDS_PER_QUERY, Message, Store};
+use crate::ids::{CanvasCommentId, CanvasObjectId, MessageId, UserId};
+use crate::store::{CanvasComment, CanvasObject, MAX_IDS_PER_QUERY, Message, Store};
 
 /// The read and the id filter for each kept-author table, joined to the viewer's own blocks.
 const KEPT_MESSAGE_AUTHORS: (&str, &str) = (
@@ -20,6 +20,12 @@ const KEPT_CANVAS_AUTHORS: (&str, &str) = (
     "SELECT k.object_id AS target, k.author_id AS author FROM blocked_author_canvas_objects k \
      JOIN user_blocks b ON b.blocked_id = k.author_id AND b.blocker_id = ",
     " WHERE k.object_id IN (",
+);
+
+const KEPT_COMMENT_AUTHORS: (&str, &str) = (
+    "SELECT k.comment_id AS target, k.author_id AS author FROM blocked_author_canvas_comments k \
+     JOIN user_blocks b ON b.blocked_id = k.author_id AND b.blocker_id = ",
+    " WHERE k.comment_id IN (",
 );
 
 impl Store {
@@ -68,6 +74,28 @@ impl Store {
         Ok(())
     }
 
+    /// [`Self::restore_blocked_message_authors`] for canvas comments.
+    pub async fn restore_blocked_comment_authors(
+        &self,
+        viewer: UserId,
+        comments: &mut [CanvasComment],
+    ) -> anyhow::Result<()> {
+        let ids: Vec<CanvasCommentId> = comments
+            .iter()
+            .filter(|c| c.author_id.is_none())
+            .map(|c| c.id)
+            .collect();
+        let authors = self
+            .blocked_authors(viewer, KEPT_COMMENT_AUTHORS, &ids)
+            .await?;
+        for comment in comments.iter_mut() {
+            if let Some(author) = authors.get(comment.id.0.as_bytes().as_slice()) {
+                comment.author_id = Some(*author);
+            }
+        }
+        Ok(())
+    }
+
     /// The kept author of each of `ids`, keyed by the id's bytes, for authors `viewer` still blocks.
     async fn blocked_authors<Id>(
         &self,
@@ -104,6 +132,14 @@ pub(in crate::store) async fn forget_unblocked_author(
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "DELETE FROM blocked_author_messages WHERE author_id = ?
+           AND NOT EXISTS (SELECT 1 FROM user_blocks WHERE blocked_id = ?)",
+        author,
+        author
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM blocked_author_canvas_comments WHERE author_id = ?
            AND NOT EXISTS (SELECT 1 FROM user_blocks WHERE blocked_id = ?)",
         author,
         author

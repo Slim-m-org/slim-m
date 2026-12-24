@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT created_at, revoked_at, created_by AS \"created_by: UserId\"\n           FROM bot_tokens WHERE bot_user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "created_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "revoked_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "name": "created_by: UserId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "bot_tokens",
+            "name": "created_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "0226e11de7abd924f21975c34093fb222a871af5ea1c7876596a3be28fb5ada8"
+}

@@ -121,6 +121,10 @@ This is what protects your members' data today, stated plainly.
 - Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
   Operators and anyone with access to the host can read it.
 
+## Routes a proxy must never block
+
+Never block `/version` or `/identity/proof` at the proxy: apps ask both before they send a sign-in, and hold it back while something else answers there.
+
 ## Reverse proxy timeouts for uploads
 
 An attachment upload is one request whose body can take minutes on a slow uplink, and the server allows it 30 minutes.
@@ -454,7 +458,8 @@ A file the server changes while a backup runs is looked up in a second snapshot,
 A live file that is damaged or gone while the mirror holds its good copy is reported, the run exits 3, and the mirror keeps the copy.
 It exits non-zero on any problem.
 `scripts/restore.py` puts a backup back: with the server stopped, `docker compose run --rm restore` fills an empty data volume from the newest snapshot, and `--force` replaces an existing database after moving it aside.
-`--list` shows each snapshot with the migration it is at, `--before-migration N` picks the newest one an older server can open, and `--allow-missing-files` restores a backup that lacks some of the files its database references.
+`--list` shows each snapshot with the migration it is at, `--before-migration N` picks the newest one without migration N, and `--allow-missing-files` restores a backup that lacks some of the files its database references.
+The older server names only the lowest migration it does not know, so after going back over more than one update it may then name another number: run the restore again with that one added, as `--before-migration N --before-migration M`.
 Every run removes the versions no retained snapshot references, so a file the server keeps rewriting holds one older copy per retained snapshot that recorded different bytes, not one per rewrite.
 The mirror files themselves only grow unless you pass `--prune-mirror` (`SLIMM_BACKUP_PRUNE_MIRROR=1` for the nightly container), which removes the ones no retained snapshot references once the newest snapshot verifies.
 With it, the `--keep` window is the delay before a deleted attachment or account avatar leaves the backup disk; without `--keep` every snapshot is retained, so nothing is ever forgotten.

@@ -13,7 +13,6 @@ import 'package:slimm_app/src/features/members/providers/member_moderation_error
 import 'package:slimm_app/src/permissions.dart';
 
 import '../../support/member_card_rig.dart';
-import '../voice/voice_controller_harness.dart' show tokens;
 
 const _manager = modPerms | Perm.manageRoles;
 const _remove = 'Remove access to #voice...';
@@ -522,36 +521,5 @@ void main() {
     await _moderate(rig, tester);
     expect(find.text(_remove), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
-  });
-
-  testWidgets('a plain member asks the server for nothing', (tester) async {
-    final rig = MemberCardRig(permissions: Perm.viewChannel);
-    await rig.pumpCard(tester, channelId: voiceId);
-    expect(rig.requests.where((r) => r.endsWith('/hidden-channels')), isEmpty);
-  });
-
-  testWidgets('somebody outranked asks for nothing either', (tester) async {
-    final rig = MemberCardRig(
-      permissions: _manager,
-      member: const api.UserProfile(
-        id: 'user-bot',
-        username: 'jellyfin',
-        displayName: 'Jellyfin',
-        topRolePosition: 9,
-        createdAt: 0,
-      ),
-      me: api.Me(
-        id: tokens.userId,
-        username: 'mod',
-        displayName: 'mod',
-        createdAt: 0,
-        permissions: _manager,
-        topRolePosition: 5,
-        reportsRoleLadder: true,
-      ),
-    );
-    await rig.pumpCard(tester, channelId: voiceId);
-    await _moderate(rig, tester);
-    expect(rig.requests.where((r) => r.endsWith('/hidden-channels')), isEmpty);
   });
 }

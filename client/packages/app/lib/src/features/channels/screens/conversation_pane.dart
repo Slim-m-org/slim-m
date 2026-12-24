@@ -134,8 +134,6 @@ class ConversationPane extends ConsumerWidget {
       dmCallOpen: dmCallOpen,
     );
     if (stage == 'text' && channel != null) _rememberTextChannel(ref);
-    final forced = ref.read(forcedChannelProvider);
-    if (forced != null && forced != channelId) _forgetForcedMove(ref);
     final body = AppFadeIn(
       key: ValueKey('pane-$stage'),
       child: _pane(
@@ -148,7 +146,7 @@ class ConversationPane extends ConsumerWidget {
         // Not the first channel shown at launch or one nobody chose: only one opened or switched to during the session.
         caretOnOpen:
             ref.read(lastTextChannelProvider) != null &&
-            forced != channelId &&
+            ref.read(forcedChannelProvider) != channelId &&
             composerTakesCaretOnOpen(context),
       ),
     );
@@ -267,12 +265,6 @@ class ConversationPane extends ConsumerWidget {
     }
     if (dmCallOpen) return DmCallPane(channelId: channelId);
     return ChannelScreen(channelId: channelId, autofocusComposer: caretOnOpen);
-  }
-
-  void _forgetForcedMove(WidgetRef ref) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(forcedChannelProvider.notifier).state = null;
-    });
   }
 
   void _rememberTextChannel(WidgetRef ref) {

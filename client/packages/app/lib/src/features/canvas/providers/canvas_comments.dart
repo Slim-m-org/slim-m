@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
@@ -13,6 +14,7 @@ import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../providers/sync_controller.dart';
+import '../../members/providers/blocks_controller.dart';
 
 /// Whether this server keeps comment threads, so a client hides the whole surface when it does not.
 final canvasCommentsEnabledProvider = Provider.autoDispose<bool>(
@@ -114,6 +116,10 @@ class CanvasCommentCountsController
       }
     });
     if (ref.watch(canvasCommentsEnabledProvider)) {
+      // The server counts per reader, so a block or unblock changes the answer.
+      ref.listen(blocksProvider.select((s) => s.ids), (previous, next) {
+        if (!setEquals(previous, next)) unawaited(load());
+      });
       Future<void>.microtask(load);
     }
     return const {};
@@ -167,8 +173,22 @@ class CanvasCommentCountsController
   bool _isKnown(api.CanvasCommentChanged frame) =>
       frame.version != 0 && frame.version <= _floor;
 
+  /// A blocked person's comment is not counted, and a removal does not say whose it was.
+  bool _touchesHidden(api.CanvasCommentChanged frame) {
+    if (!ref.read(canvasCommentsEnabledProvider)) return false;
+    final blocked = ref.read(blocksProvider).ids;
+    if (blocked.isEmpty) return false;
+    return frame.action == api.CanvasCommentAction.deleted ||
+        (frame.action == api.CanvasCommentAction.created &&
+            blocked.contains(frame.comment?.authorId));
+  }
+
   void _onEvent(api.ServerEvent event) {
     if (event is! api.CanvasCommentChanged || event.channelId != arg) return;
+    if (_touchesHidden(event)) {
+      if (!_isKnown(event)) unawaited(load());
+      return;
+    }
     _inFlight?.add(event);
     if (_isKnown(event)) return;
     state = applyCommentFrame(
