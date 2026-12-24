@@ -43,7 +43,8 @@ RUN case "$TARGETARCH" in \
     && tar -xzf /tmp/piper.tar.gz -C /opt \
     && rm /tmp/piper.tar.gz
 # The voice detector is small enough to ship; the speech models are not.
-RUN curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --create-dirs -o /opt/silero/silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx \
+RUN mkdir -p /opt/silero \
+    && curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o /opt/silero/silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx \
     && echo "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  /opt/silero/silero_vad.onnx" | sha256sum -c -
 COPY LICENSES/NVIDIA-Open-Model-License.txt LICENSES/onnxruntime-MIT.txt LICENSES/sherpa-onnx-Apache-2.0.txt LICENSES/silero-vad-MIT.txt /usr/share/licenses/slimm-listener/
 COPY docker/listener-notice.txt /usr/share/licenses/slimm-listener/Notice.txt
