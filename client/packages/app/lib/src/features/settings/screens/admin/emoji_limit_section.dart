@@ -89,9 +89,10 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
           children: [
             if (_shown case final served?)
               SettingsCardBlock(
+                gap: AppSpacing.s4,
                 children: [
+                  // The note sits below the row, so the button centres on the field alone.
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: AppSpacing.s8,
                     children: [
                       Expanded(
@@ -100,10 +101,6 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
                           controller: _input,
                           placeholder: 'No limit',
                           semanticLabel: 'Custom emoji limit',
-                          helperText: emojiLimitNote(
-                            limit: served,
-                            count: count,
-                          ),
                           keyboardType: TextInputType.number,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
@@ -119,6 +116,14 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
                         onPressed: _save,
                       ),
                     ],
+                  ),
+                  Text(
+                    emojiLimitNote(limit: served, count: count),
+                    style: AppText.caption.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).extension<AppTokens>()!.textSecondary,
+                    ),
                   ),
                 ],
               )
