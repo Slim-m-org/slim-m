@@ -7,9 +7,10 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart'
-    show ScreenShareSource, ShareSurface, VoiceParticipant;
+    show ScreenShareSource, ShareSurface, VoiceParticipant, localShareSurface;
 
 import 'voice_flags.dart';
+import 'voice_screen_share.dart' show sourceAsPicked;
 
 class CallShareMemory {
   const CallShareMemory({
@@ -44,7 +45,15 @@ class CallShareMemory {
 
 class CallShareMemoryController extends Notifier<CallShareMemory> {
   @override
-  CallShareMemory build() => const CallShareMemory();
+  CallShareMemory build() {
+    localShareSurface.addListener(_onPortalChoice);
+    ref.onDispose(() => localShareSurface.removeListener(_onPortalChoice));
+    return const CallShareMemory();
+  }
+
+  void _onPortalChoice() => state = state.copyWith(
+    lastSource: sourceAsPicked(state.lastSource, localShareSurface.value),
+  );
 
   CallShareMemory _for(String? channelId) => state.channelId == channelId
       ? state

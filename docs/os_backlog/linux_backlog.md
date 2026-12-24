@@ -11,14 +11,14 @@ So this file has by far the most confirmed content of the six, and several entri
 **A Wayland screen-share window enumeration segfaults the whole process, and the fix is a rule, not just a patch.**
 the pre-trim `CLAUDE.md`, "Running the Fedora build, and what it found": `flutter_webrtc`'s `getSources(types: [SourceType.Window])` segfaults on Wayland (SIGSEGV, exit code 139), and a native crash of this kind cannot be caught from Dart at all.
 Proved on this project's own hardware, not inferred.
-`client/packages/rtc/lib/src/desktop_sources.dart` and `media_capabilities.dart` both carry one-line comments recording this and never request `SourceType.Window`, only `SourceType.Screen` (confirmed by reading both files).
-*The rule to keep*: never enumerate windows on Linux from any call site, on any platform-detection branch; only ever request `SourceType.Screen`.
-A later contributor "restoring" per-window sharing on Linux without first confirming this bug was fixed upstream would reintroduce a process crash, not a regression a test would catch.
+libwebrtc's window capturer is X11 only, and with a Wayland session there is none, also while Xwayland runs.
+*The rule to keep*: never enumerate windows under Wayland; `WebrtcDesktopSources` asks for `SourceType.Window` on X11 only, and the plugin's `CanListWindows` refuses the rest by the rule libwebrtc itself uses.
+Under Wayland one window is shared through the portal's own chooser instead, see [linux-window-share-2026-12-24](../research/linux-window-share-2026-12-24/README.md).
 
 **Screen share requires enumerating a source id first, or capture fails outright with a specific, reproducible error.**
 `CLAUDE.md`: `getDisplayMedia` matches its requested `source_id` against a list only populated by a prior `getSources` call; capturing with no id throws `Bad Arguments: source not found!` verbatim, confirmed against the real plugin on this box (one source enumerated, `id="1"`, capture with that id succeeds, capture without one throws the exact string quoted).
 `VoiceSession.setScreenShareEnabled` takes a `sourceId` parameter for this reason, and `DesktopSources` (`desktop_sources.dart`) is the seam that lists them.
-On a Wayland session specifically, the real source-selection UI is xdg-desktop-portal's own picker, which negotiates independently of whatever id this app passes; `desktop_sources.dart`'s `sourcePickerUseful` is explicitly `false` on Linux for this reason (confirmed by reading the file), so the app deliberately does not show its own picker sheet on Linux, unlike macOS and Windows.
+On a Wayland session specifically, the real source-selection UI is xdg-desktop-portal's own picker, which negotiates independently of whatever id this app passes; `desktop_sources.dart`'s `sourcePickerUseful` is `false` there for this reason, so the app shows its own picker sheet on X11, macOS and Windows but not under Wayland.
 
 **Screen share on Linux is owner-confirmed working, contradicting an older research finding that predates this project's own testing.**
 the pre-trim `CLAUDE.md`'s "Open items that need the owner" section: an earlier research writeup described Linux Wayland screen sharing as blocked by an upstream `flutter_webrtc` bug (issue 1542, the portal path not waiting for the picker response), and "the owner reports getting screen share working in their own testing," which is treated in that same section as making the older finding "probably fine... rather than a Wayland-wide block," confirmed rather than merely hoped, in the Phase 4 spike.

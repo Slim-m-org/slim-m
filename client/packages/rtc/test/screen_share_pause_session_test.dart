@@ -46,6 +46,9 @@ class _Sources extends Fake implements DesktopSources {
   final resumed = StreamController<String>.broadcast(sync: true);
 
   @override
+  bool get sourcePickerUseful => true;
+
+  @override
   Stream<String> get captureErrors => errors.stream;
 
   @override

@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_rtc/rtc.dart';
+import 'package:slimm_rtc/src/share_portal.dart';
 
 const _channel = MethodChannel('FlutterWebRTC.Method');
 
@@ -48,7 +49,7 @@ void main() {
 
   test('on linux every share drops the cached portal session first', () async {
     final calls = _mockPlugin(resetSupported: true);
-    const sources = WebrtcDesktopSources(isLinux: true);
+    const sources = WebrtcDesktopSources(isLinux: true, viaPortal: true);
 
     await sources.list();
     await sources.list();
@@ -64,7 +65,8 @@ void main() {
   test('a plugin without the reset method still lists sources', () async {
     final calls = _mockPlugin(resetSupported: false);
 
-    final listed = await const WebrtcDesktopSources(isLinux: true).list();
+    final listed =
+        await const WebrtcDesktopSources(isLinux: true, viaPortal: true).list();
 
     expect(listed.single.id, '0');
     expect(calls, ['resetDesktopSources', 'getDesktopSources']);
@@ -116,13 +118,61 @@ void main() {
     expect([for (final s in listed) s.id], ['0', 'w1']);
   });
 
-  test('linux never asks for windows, which crashes there', () async {
+  test('under wayland windows are never asked for, which crashes there',
+      () async {
     final types = <Object?>[];
     _mockPlugin(resetSupported: true, requestedTypes: types);
 
-    await const WebrtcDesktopSources(isLinux: true).list();
+    await const WebrtcDesktopSources(isLinux: true, viaPortal: true).list();
 
     expect(types, ['screen']);
+  });
+
+  test('on x11 screens and windows are listed, and nothing is reset', () async {
+    final types = <Object?>[];
+    final calls = _mockPlugin(
+      resetSupported: true,
+      requestedTypes: types,
+      extra: [window('w1', 'Notepad')],
+    );
+    const sources = WebrtcDesktopSources(isLinux: true, viaPortal: false);
+    addTearDown(dropShareSourcePictures);
+
+    final listed = await sources.list();
+
+    expect(calls, ['getDesktopSources']);
+    expect(types, ['screen', 'window']);
+    expect([for (final s in listed) s.id], ['0', 'w1']);
+    expect(sources.sourcePickerUseful, isTrue);
+    expect(
+      const WebrtcDesktopSources(isLinux: true, viaPortal: true)
+          .sourcePickerUseful,
+      isFalse,
+    );
+  });
+
+  test('the portal is used by the same rule as the plugin', () {
+    bool portal(Map<String, String> env) => sharesThroughPortal(env);
+
+    expect(
+      portal({
+        'WAYLAND_DISPLAY': 'wayland-0',
+        'DISPLAY': ':0',
+        'XDG_SESSION_TYPE': 'wayland',
+      }),
+      isTrue,
+    );
+    expect(portal({'WAYLAND_DISPLAY': 'wayland-0'}), isTrue);
+    expect(
+      portal({
+        'WAYLAND_DISPLAY': 'wayland-0',
+        'DISPLAY': ':0',
+        'XDG_SESSION_TYPE': 'x11',
+      }),
+      isFalse,
+    );
+    expect(portal({'DISPLAY': ':0', 'XDG_SESSION_TYPE': 'x11'}), isFalse);
+    expect(portal({}), isFalse);
   });
 
   test(

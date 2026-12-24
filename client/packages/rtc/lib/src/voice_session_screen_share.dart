@@ -12,6 +12,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'broadcast_bridge.dart';
 import 'desktop_sources.dart';
+import 'portal_share_choice.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
 
 import 'screen_share.dart';
@@ -108,6 +109,8 @@ class VoiceScreenShare {
       errors: () => desktopSources.captureErrors,
       // Where the app lists nothing to choose from, the system's own chooser does.
       systemChooser: () => !desktopSources.sourcePickerUseful,
+      sharesWindow: (sourceId) =>
+          watch.surfaceOf(sourceId) == ShareSurface.window,
       grace: pauseGrace,
       hasSentPicture: () async {
         final sent = await readLocalShare(host.room()?.localParticipant);
@@ -131,6 +134,7 @@ class VoiceScreenShare {
     size: localShareCapturedSize,
   );
   late final SharePauseWatch pause;
+  final _portalChoice = PortalShareChoice();
 
   /// Whether the app's window is hidden or minimized, as the host last said.
   bool windowHidden = false;
@@ -180,6 +184,7 @@ class VoiceScreenShare {
   void _stopFollowing() {
     watch.stop();
     pause.watch(null);
+    _portalChoice.forget();
     _stopSizeWatch();
   }
 
@@ -197,6 +202,7 @@ class VoiceScreenShare {
 
   void dispose() {
     watch.stop();
+    _portalChoice.forget();
     _stopSizeWatch();
     pause.dispose();
     sourceWatch.dispose();
@@ -242,7 +248,11 @@ class VoiceScreenShare {
     // A later start or stop owns the watches.
     if (turn != _turns) return outcome;
     if (await sourceWatch.started(
-      enabled && outcome == ScreenShareOutcome.started ? request : null,
+      enabled &&
+              (outcome == ScreenShareOutcome.started ||
+                  sourceWatch.failedStarting)
+          ? request
+          : null,
     )) {
       return ScreenShareOutcome.stopped;
     }
@@ -294,6 +304,8 @@ class VoiceScreenShare {
     final ShareRequest(:sourceId, :includeAudio, :maxHeight) = request;
     final quality = await _allowedQuality(enabled, request.quality);
     if (!enabled) _stopSizeWatch();
+    _portalChoice.forget();
+    final turn = _turns;
     final room = host.room();
     if (room == null) return ScreenShareOutcome.failed;
     final watching = pause.watch(enabled ? sourceId : null);
@@ -308,6 +320,14 @@ class VoiceScreenShare {
         enabled: enabled,
         options: options,
         surface: watch.surfaceOf(sourceId),
+        chosen: desktopSources.sourcePickerUseful
+            ? null
+            : () => _portalChoice.wait(
+                  abandoned: () =>
+                      turn != _turns ||
+                      sourceWatch.failedStarting ||
+                      host.room() == null,
+                ),
         includeAudio: audio,
         quality: quality,
         maxHeight: maxHeight,

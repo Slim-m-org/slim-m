@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'device_choice_sheet.dart';
+import 'share_source_picture.dart';
 
 /// The line under the title; on Windows it says what an application share sends, which windows cannot be shared and when sharing slim-m's own ends.
 String screenSourceCaption(List<ScreenShareSource> sources, {bool? windows}) {
@@ -65,15 +66,17 @@ Future<ScreenShareSource?> showScreenSourceSheet(
   String? selectedId,
   Rect? anchorRect,
 }) {
-  return showDeviceChoice<ScreenShareSource>(
+  final choice = showDeviceChoice<ScreenShareSource>(
     context,
     title: screenSourceTitle(sources),
     caption: screenSourceCaption(sources),
     icon: AppIcons.screenShare,
     iconOf: screenSourceIcon,
+    pictureOf: sharePictureOf,
     items: sources,
     labelOf: screenSourceLabel,
     anchorRect: anchorRect,
     isSelected: selectedId == null ? null : (s) => s.id == selectedId,
   );
+  return choice.whenComplete(dropShareSourcePictures);
 }
