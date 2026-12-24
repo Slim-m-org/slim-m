@@ -19,6 +19,7 @@ mod notification_schedule;
 mod notification_schedule_migration;
 mod private_thread_push;
 mod push_active_elsewhere;
+mod push_channel_names;
 mod push_content_envelope;
 mod push_endpoints;
 mod push_envelope_fixture;

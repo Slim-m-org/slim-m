@@ -127,7 +127,7 @@ pub(super) fn rewrite_mentions(content: &str, names: &HashMap<String, String>) -
 
 /// The index past the inline code span opening at `at`: up to the next backtick
 /// on the same line, as the client reads it, else just past the lone backtick.
-fn code_span_end(bytes: &[u8], at: usize) -> usize {
+pub(super) fn code_span_end(bytes: &[u8], at: usize) -> usize {
     let close = bytes[at + 1..]
         .iter()
         .position(|&b| b == b'`' || b == b'\n')
@@ -140,7 +140,7 @@ fn code_span_end(bytes: &[u8], at: usize) -> usize {
 
 /// Whether the `@` at `at` is escaped: preceded by an odd run of
 /// backslashes, the way `message_inline.dart` reads `\@bob` as text.
-fn escaped_at(bytes: &[u8], at: usize) -> bool {
+pub(super) fn escaped_at(bytes: &[u8], at: usize) -> bool {
     bytes[..at]
         .iter()
         .rev()

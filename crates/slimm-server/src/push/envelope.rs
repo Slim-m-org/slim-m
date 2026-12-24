@@ -159,6 +159,12 @@ impl MessagePreview {
             body: truncate(body.trim(), MAX_PREVIEW_BODY_CHARS, true),
         }
     }
+
+    /// The same preview for readers whose text differs.
+    pub(super) fn saying(&self, body: &str) -> Self {
+        let channel = self.channel.as_deref().unwrap_or_default();
+        Self::new(&self.sender, channel, body)
+    }
 }
 
 /// Truncates to at most `max_chars` characters on a grapheme cluster boundary, appending
@@ -277,9 +283,7 @@ pub(super) struct SealedMessage {
 ///
 /// A target in `mentioned` goes to the relay as a mention; the sealed envelope is the same.
 pub(super) fn seal_for_message(
-    channel_id: ChannelId,
-    message_id: MessageId,
-    seq: Seq,
+    (channel_id, message_id, seq): (ChannelId, MessageId, Seq),
     sent_at: i64,
     preview: Option<&MessagePreview>,
     targets: &[PushTarget],
