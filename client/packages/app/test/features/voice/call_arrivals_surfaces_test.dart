@@ -203,7 +203,15 @@ void main() {
 
   testWidgets('a join is read out once', (tester) async {
     final spoken = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler(
+    final messenger = tester.binding.defaultBinaryMessenger;
+    // Nothing takes it off by itself, so the next file of the bundle would get it.
+    addTearDown(
+      () => messenger.setMockDecodedMessageHandler<Object?>(
+        SystemChannels.accessibility,
+        null,
+      ),
+    );
+    messenger.setMockDecodedMessageHandler<Object?>(
       SystemChannels.accessibility,
       (message) async {
         final data = (message! as Map)['data'] as Map;
