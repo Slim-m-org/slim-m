@@ -93,6 +93,7 @@ async fn show(
         removal: imports.removal(&state).await?.map(Into::into),
         names_shown: imports.names_shown(&state).await?,
         import: imports.status(&state).await?.map(Into::into),
+        last_copy: imports.last_copy(&state).await?.map(Into::into),
     }))
 }
 

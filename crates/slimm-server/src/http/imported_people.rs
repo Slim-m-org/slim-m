@@ -27,7 +27,7 @@ struct FindParams {
     #[serde(default)]
     q: String,
     limit: Option<usize>,
-    /// Leaves out bots.
+    /// Leaves out bots and whoever is banned, whom no claim code can be made for.
     #[serde(default)]
     people_only: bool,
 }

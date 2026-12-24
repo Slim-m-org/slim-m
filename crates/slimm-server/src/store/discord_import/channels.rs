@@ -343,8 +343,11 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) async fn count_imported_people(&self) -> anyhow::Result<i64> {
-        Ok(sqlx::query_scalar("SELECT COUNT(*) FROM imported_people")
+    pub(crate) async fn count_imported_people(&self, guild: i64) -> anyhow::Result<i64> {
+        let sql = "SELECT COUNT(*) FROM imported_people p
+                    WHERE EXISTS (SELECT 1 FROM json_each(p.guilds) WHERE value = ?)";
+        Ok(sqlx::query_scalar(sql)
+            .bind(guild)
             .fetch_one(&self.pool)
             .await?)
     }

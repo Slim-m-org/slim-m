@@ -119,7 +119,7 @@ class MoveServerBegin extends StatelessWidget {
       title: 'Turn on two switches',
       detail:
           'Choose Bot in the menu: Server Members Intent and Message Content '
-          'Intent.',
+          'Intent. Then press Save Changes.',
     ),
     MoveServerStep(
       3,

@@ -26,6 +26,18 @@ impl Store {
         Ok(channels.into_iter().map(from_column).collect())
     }
 
+    /// Whether the Space has a name or picture somebody chose, or anything from Discord. The name
+    /// it starts with is written by migration 0010.
+    pub(crate) async fn has_own_identity(&self) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM server_meta WHERE key = 'deployment_name' AND value != 'slim-m')
+                 OR EXISTS (SELECT 1 FROM space_settings WHERE icon_updated_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM discord_channels)",
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// The options of the last copy of this server before `import`.
     pub(crate) async fn last_discord_options(
         &self,

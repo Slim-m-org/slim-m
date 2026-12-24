@@ -16,6 +16,7 @@ import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../settings/widgets/settings_detail_row.dart';
+import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/move_server.dart';
@@ -35,6 +36,9 @@ class MoveServerHeldBack extends ConsumerStatefulWidget {
 class _MoveServerHeldBackState extends ConsumerState<MoveServerHeldBack>
     with GuardedActionState<MoveServerHeldBack> {
   bool _busy = false;
+
+  /// How many roles the last answer gave back, once none is left.
+  int _given = 0;
 
   /// Gives exactly what the question named, also when the list changes while
   /// it is open.
@@ -64,7 +68,7 @@ class _MoveServerHeldBackState extends ConsumerState<MoveServerHeldBack>
     container.invalidate(membersProvider);
     if (!mounted) return;
     setState(() => _busy = false);
-    if (failure == null) return;
+    if (failure == null) return setState(() => _given = given);
     setActionError(
       given == 0
           ? describeApiFailure('give the roles', failure)
@@ -99,15 +103,25 @@ class _MoveServerHeldBackState extends ConsumerState<MoveServerHeldBack>
               role: role,
             ),
     ];
-    if (rows.isEmpty) return const SizedBox.shrink();
+    if (rows.isEmpty) {
+      if (_given == 0) return const SizedBox.shrink();
+      return SettingsSectionCard(
+        title: 'Roles held back',
+        children: [
+          SettingsInfoLine('${countOf(_given, 'role', 'roles')} given back.'),
+        ],
+      );
+    }
     return SettingsSectionCard(
       title: 'Roles held back',
       description: 'They hold power over other people, so you give them.',
       children: [
         if (rows.length > 1 || _busy)
-          SettingsActionRow(
-            message: 'Or give each role by itself below.',
-            action: AppButton(
+          SettingsDetailRow(
+            title: 'All at once, or one by one below',
+            stackTrailingWhenNarrow: true,
+            stackBelowWidth: 340,
+            trailing: AppButton(
               label: 'Give back to all',
               size: AppButtonSize.sm,
               busy: _busy,

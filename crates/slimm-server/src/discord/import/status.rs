@@ -18,7 +18,7 @@ use super::live::{ENDED, Live};
 use super::privates;
 use super::report::{self, Progress, Report};
 use crate::state::AppState;
-use crate::store::discord_import::ImportState;
+use crate::store::discord_import::{Import, ImportState};
 
 /// Why something an admin asked for did not happen, in words for them.
 #[derive(Debug)]
@@ -193,13 +193,30 @@ impl Imports {
 
     /// The copy that goes on, or else the last one.
     pub async fn status(&self, state: &AppState) -> anyhow::Result<Option<Status>> {
-        let Some(import) = state.store.latest_discord_import().await? else {
+        match state.store.latest_discord_import().await? {
+            Some(import) => Ok(Some(self.status_of(state, import).await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// The last ended copy that brought something and whose server is still here. A newer one
+    /// that was cancelled before it began says nothing about it. None while a copy goes on.
+    pub async fn last_copy(&self, state: &AppState) -> anyhow::Result<Option<Status>> {
+        let newest = state.store.latest_discord_import().await?;
+        if !newest.is_some_and(|import| import.state.is_over()) {
             return Ok(None);
-        };
+        }
+        match state.store.last_copy_from_discord().await? {
+            Some(import) => Ok(Some(self.status_of(state, import).await?)),
+            None => Ok(None),
+        }
+    }
+
+    async fn status_of(&self, state: &AppState, import: Import) -> anyhow::Result<Status> {
         let code = self.0.code.of(import.id);
         let progress = report::progress(&state.store, &import).await?;
         let private_places = privates::places(&state.store, import.guild_id).await?;
-        Ok(Some(Status {
+        Ok(Status {
             id: import.id,
             state: import.state.as_str(),
             phase: import.phase.as_str(),
@@ -222,6 +239,6 @@ impl Imports {
             invite: import.application.filter(|_| import.has_token).map(invite),
             created_at: import.created_at,
             finished_at: import.finished_at,
-        }))
+        })
     }
 }

@@ -81,4 +81,27 @@ void main() {
     expect(find.text('Ana'), findsOneWidget);
     expect(find.text('Ben'), findsNothing);
   });
+
+  testWidgets('giving back every role is confirmed in one line', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(tester, (world) {
+      world
+        ..import = importJson('done')
+        ..heldBack = [
+          for (final id in ['u1', 'u2'])
+            {
+              'user_id': id,
+              'role_ids': ['r1'],
+            },
+        ];
+    });
+    await tester.tap(find.text('Give back to all'));
+    await settle(tester);
+    world.onWrite = (_) => world.heldBack = [];
+    await tester.tap(find.text('Give back to all').last);
+    await settle(tester);
+    expect(find.text('2 roles given back.'), findsOneWidget);
+    expect(find.text('Ana'), findsNothing);
+  });
 }

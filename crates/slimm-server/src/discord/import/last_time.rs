@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Copying a server again begins with what was chosen the last time.
+//! What is chosen before the owner chooses: what was copied the last time, and nothing that
+//! would replace what the Space made its own.
 
 use uuid::Uuid;
 
@@ -10,7 +11,12 @@ use crate::store::Store;
 pub(super) async fn choose_again(store: &Store, import: Uuid, guild: i64) -> anyhow::Result<()> {
     let channels = store.discord_channels_chosen_before(guild).await?;
     if channels.is_empty() {
-        return Ok(());
+        let options = Options {
+            identity: !store.has_own_identity().await?,
+            ..Options::default()
+        };
+        let text = serde_json::to_string(&options)?;
+        return store.set_discord_import_options(import, &text).await;
     }
     let last = store.last_discord_options(guild, import).await?;
     let last: Options = serde_json::from_str(&last.unwrap_or_default()).unwrap_or_default();

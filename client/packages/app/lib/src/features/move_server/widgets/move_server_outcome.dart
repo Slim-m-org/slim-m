@@ -19,9 +19,12 @@ import '../providers/move_server_words.dart';
 const _maxShown = 50;
 
 class MoveServerOutcome extends StatelessWidget {
-  const MoveServerOutcome(this.import, {super.key});
+  const MoveServerOutcome(this.import, {super.key, this.newer});
 
   final api.DiscordImport import;
+
+  /// One that ended since and brought nothing.
+  final api.DiscordImport? newer;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +37,7 @@ class MoveServerOutcome extends StatelessWidget {
           title: import.guildName ?? 'The last copy',
           children: [
             _summary(report),
+            if (newer case final newer?) MoveServerNothingCame(newer),
             if (import.problem case final problem?
                 when import.state == api.DiscordImportState.failed)
               SettingsCardBlock(
@@ -79,6 +83,28 @@ class MoveServerOutcome extends StatelessWidget {
       ].join(', '),
     );
   }
+}
+
+/// The one line a copy is worth that ended before any messages came.
+class MoveServerNothingCame extends StatelessWidget {
+  const MoveServerNothingCame(this.import, {super.key});
+
+  final api.DiscordImport import;
+
+  @override
+  Widget build(BuildContext context) =>
+      switch ((import.state, import.problem)) {
+        (api.DiscordImportState.failed, final problem?) => SettingsCardBlock(
+          children: [AppErrorState(message: sentenceCase(problem))],
+        ),
+        (api.DiscordImportState.failed, null) => const SettingsInfoLine(
+          'The newest copy failed before any messages came.',
+          warn: true,
+        ),
+        _ => const SettingsInfoLine(
+          'The newest copy was cancelled before any messages came.',
+        ),
+      };
 }
 
 class _Group extends StatelessWidget {

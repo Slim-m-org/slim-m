@@ -70,6 +70,21 @@ void main() {
     expect(find.text('Create a bot'), findsNothing);
   });
 
+  testWidgets('many channels that stayed are named only in part', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world.removal = {
+        ...removalJson(finishedAt: 9),
+        'channels_kept': 266,
+        'roles_kept': 0,
+        'kept': [for (var i = 1; i <= 200; i++) '#c$i'],
+      },
+    );
+    expect(find.text('#c1, #c2, #c3, #c4, #c5 and 261 more'), findsOneWidget);
+  });
+
   testWidgets('one of two copies removed is confirmed until the next copy', (
     tester,
   ) async {
@@ -100,7 +115,7 @@ void main() {
           for (final name in ['Priya', 'Omar'])
             {
               'id': name,
-              'username': name.toLowerCase(),
+              'username': '${name.toLowerCase()}21@discord',
               'display_name': name,
               'created_at': 1,
               'is_imported': true,
@@ -114,9 +129,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('member-picker-input')), 'Pri');
     await settle(tester);
     expect(find.text('Omar'), findsNothing);
+    expect(find.textContaining('priya21 on Discord'), findsOneWidget);
     await tester.tap(find.byKey(const Key('member-picker-row-Priya')));
     await settle(tester);
     expect(find.text('Claim code for Priya'), findsOneWidget);
+    expect(find.textContaining('They are priya21 on Discord.'), findsOneWidget);
   });
 
   testWidgets('a failed copy says why and offers another', (tester) async {
@@ -175,7 +192,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
     expect(find.text('Removed Harbour'), findsOneWidget);
-    expect(find.text('#general, @Helpers and others'), findsOneWidget);
+    expect(find.text('#general, @Helpers and 1 more'), findsOneWidget);
     expect(find.text('Check the bot'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -443,7 +460,7 @@ void main() {
     );
     expect(line('kept_only', 'scheduled-events', '3 kept beside the Space'), (
       title: 'Events',
-      detail: '3 on Discord.',
+      detail: '3 stay on Discord.',
     ));
     expect(
       line('role_rights', 'Helpers', 'create private threads').detail,

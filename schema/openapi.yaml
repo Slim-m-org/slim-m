@@ -1021,7 +1021,9 @@ paths:
             default: 20
         - name: people_only
           in: query
-          description: Leaves out bots.
+          description: >
+            Leaves out bots and people banned on Discord, whom no claim code can be
+            made for.
           schema:
             type: boolean
             default: false
@@ -26036,12 +26038,20 @@ components:
           description: Unix milliseconds after which the link answers 404.
     DiscordImportOverview:
       type: object
-      required: [names_shown, import, held_back, removal, gone]
+      required: [names_shown, import, last_copy, held_back, removal, gone]
       properties:
         names_shown:
           type: boolean
           description: Whether people from Discord appear under their own names and pictures.
         import:
+          oneOf:
+            - $ref: "#/components/schemas/DiscordImport"
+            - type: "null"
+        last_copy:
+          description: >
+            The last ended copy that brought people or messages and whose server is
+            still here, with its report. The same as `import` unless a newer one
+            ended before it began. Null while a copy goes on.
           oneOf:
             - $ref: "#/components/schemas/DiscordImport"
             - type: "null"

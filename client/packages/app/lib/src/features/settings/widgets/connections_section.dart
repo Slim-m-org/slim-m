@@ -234,6 +234,8 @@ class _ClaimRow extends StatelessWidget {
       size: AppButtonSize.sm,
       onPressed: () => unawaited(showClaimAccountSheet(context)),
     ),
+    stackTrailingWhenNarrow: true,
+    stackBelowWidth: 300,
   );
 }
 

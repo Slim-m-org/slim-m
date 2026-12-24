@@ -30,8 +30,11 @@ Future<void> showIssueClaimCodeSheet(
   final proved = await showReauthSheet(
     context,
     title: title,
-    description:
-        'Whoever uses it becomes the author of their messages, for good.',
+    description: [
+      if (usernameAtDiscord(profile) case final name?)
+        'They are $name on Discord.',
+      'Whoever uses the code becomes the author of their messages, for good.',
+    ].join(' '),
     submitLabel: 'Generate code',
     onSubmit: (password, _) async {
       try {

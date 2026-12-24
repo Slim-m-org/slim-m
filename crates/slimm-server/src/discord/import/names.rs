@@ -15,7 +15,8 @@ const GOOD_FOR: Duration = Duration::from_secs(30);
 
 struct Name {
     id: UserId,
-    is_bot: bool,
+    /// Nobody can claim it: a bot, or somebody banned.
+    is_out: bool,
     /// Both in lower case, which SQLite can only do for a to z.
     display_name: Box<str>,
     username: Box<str>,
@@ -40,7 +41,7 @@ impl Names {
             .into_iter()
             .map(|person| Name {
                 id: person.id,
-                is_bot: person.is_bot,
+                is_out: person.is_bot || person.is_banned,
                 display_name: person.display_name.to_lowercase().into(),
                 username: person.username.to_lowercase().into(),
             })
@@ -85,7 +86,7 @@ impl Imports {
         let (mut found, mut inside) = (Vec::new(), Vec::new());
         for name in names
             .iter()
-            .filter(|name| !(wanted.people_only && name.is_bot))
+            .filter(|name| !(wanted.people_only && name.is_out))
         {
             if found.len() == limit {
                 break;

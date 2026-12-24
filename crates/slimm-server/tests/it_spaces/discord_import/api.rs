@@ -203,15 +203,30 @@ async fn the_overview_names_the_copy_that_is_here_and_not_the_newest_try() {
     assert_eq!(first["has_people"], json!(true));
 
     // A second try that never gets an answer.
+    let show = async || {
+        ask(&side, &owner, ("GET", "/discord-import"), Value::Null)
+            .await
+            .1
+    };
+    let finished = show().await["last_copy"].clone();
+    assert_eq!(finished["state"], json!("done"));
     side.begin().await;
+    side.agree().await;
     assert_eq!(copied().await, first);
     let (status, _) = ask(&side, &owner, ("DELETE", "/discord-import"), Value::Null).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(copied().await, first);
+    let shown = show().await;
+    assert_eq!(shown["import"]["state"], json!("cancelled"));
+    assert_eq!(shown["last_copy"], finished);
     let name = json!({ "guild_name": first["guild_name"] });
     let removal = ("POST", "/discord-import/removal");
     let (status, answer) = ask(&side, &owner, removal, name).await;
     assert!(status.is_success(), "{status} {answer}");
+    while show().await["removal"]["finished_at"].is_null() {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(show().await["last_copy"], Value::Null);
 }
 
 #[tokio::test(flavor = "multi_thread")]

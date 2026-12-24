@@ -87,6 +87,11 @@ class MoveWorld {
   List<Map<String, dynamic>> channels = channelsJson;
   Map<String, dynamic>? removal;
 
+  /// The last copy that brought something; [import] when that one is over and
+  /// [broughtSomething].
+  Map<String, dynamic>? lastCopy;
+  bool broughtSomething = true;
+
   /// Refuses the list of channels, as with a token Discord no longer takes.
   bool channelsRefused = false;
 
@@ -128,6 +133,15 @@ class MoveWorld {
 
   int reads = 0;
 
+  Map<String, dynamic>? get _last {
+    final isOver = const {
+      'done',
+      'cancelled',
+      'failed',
+    }.contains(import?['state']);
+    return isOver && broughtSomething ? import : lastCopy;
+  }
+
   http.Response answer(http.Request request) {
     final path = request.url.path;
     final call = '${request.method} $path';
@@ -141,6 +155,7 @@ class MoveWorld {
       return jsonHttpResponse({
         'names_shown': namesShown,
         'import': import,
+        'last_copy': _last,
         'held_back': heldBack,
         'removal': removal,
         'copied': copied,
