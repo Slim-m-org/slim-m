@@ -89,6 +89,19 @@ class SliderTest(unittest.TestCase):
         def shot(self, tag):
             pass
 
+        def send(self, method, params):
+            # A click leaves the keyboard on the slider, and each arrow key moves it five.
+            if params["type"] == "keyDown" and self.clicks:
+                self.percent += {"ArrowLeft": -5, "ArrowRight": 5}[params["key"]]
+
+    def test_a_click_that_always_lands_wide_is_finished_with_the_keys(self):
+        page = self.Slider()
+        page.mouse_click = lambda x, y: (page.clicks.append(x), setattr(page, "percent", 56))
+        with patch.object(ui.time, "sleep"):
+            shown = ui.set_slider(page, "Volume for you", 50)
+        self.assertEqual(shown, 51)
+        self.assertEqual(len(page.clicks), 1)
+
     def test_reaches_the_target_by_reading_the_readout_back(self):
         page = self.Slider()
         with patch.object(ui.time, "sleep"):
