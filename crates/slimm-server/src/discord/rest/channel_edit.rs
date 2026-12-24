@@ -165,6 +165,7 @@ async fn create(
         CATEGORY => create_category(&caller, &wanted, &name).await?,
         _ => create_channel(&caller, &wanted, kind, &name).await?,
     };
+    caller.after_its_event().await;
     Ok((StatusCode::CREATED, Json(made)))
 }
 
@@ -438,6 +439,7 @@ async fn delete(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<WireChanne
         let address = spot.address();
         let done = native.done(Method::DELETE, &address, None::<&()>).await;
         done.map_err(refused)?;
+        caller.after_its_event().await;
     }
     Ok(Json(gone))
 }

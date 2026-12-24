@@ -230,7 +230,7 @@ impl Sessions {
     }
 
     /// The sessions of a bot that the server's own events go to.
-    fn of(&self, bot: UserId) -> Vec<mpsc::Sender<Order>> {
+    pub(super) fn of(&self, bot: UserId) -> Vec<mpsc::Sender<Order>> {
         let all = self.all();
         let theirs = all.sessions.values().filter(|one| one.bot == bot);
         theirs.map(|one| one.orders.clone()).collect()

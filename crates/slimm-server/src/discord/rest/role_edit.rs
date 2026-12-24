@@ -156,7 +156,9 @@ async fn create(
         let dressed = free.done(Method::PATCH, &path, Some(&look)).await;
         dressed.map_err(refused)?;
     }
-    role_now(&caller, id).await
+    let made = role_now(&caller, id).await?;
+    caller.after_its_event().await;
+    Ok(made)
 }
 
 async fn edit(caller: Caller, At(place): At<Place>, request: Request) -> Answer<Json<WireRole>> {
@@ -196,16 +198,17 @@ async fn delete(caller: Caller, At((guild, role)): At<Place>) -> Answer<StatusCo
     let path = format!("/roles/{}", role.id);
     let done = caller.native.done(Method::DELETE, &path, None::<&()>);
     done.await.map_err(refused)?;
+    caller.after_its_event().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
 struct Move {
     id: Option<Snowflake>,
+    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
     position: Option<i64>,
 }
 
-    #[serde(deserialize_with = "slimm_discord::loose::maybe_number")]
 /// The roles from the top down after the moves. A role that lands on another's place pushes
 /// it down when it came from below, and up when it came from above.
 fn order(roles: &[Role], moves: &[(RoleId, i64)]) -> Vec<RoleId> {

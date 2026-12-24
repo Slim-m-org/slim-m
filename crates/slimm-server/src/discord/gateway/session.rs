@@ -6,12 +6,13 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use slimm_discord::gateway::{Close, RequestMembers, VoiceAsk, intent, op, wants};
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::events::{Outcome, Translator};
 use super::leftovers::{Ended, Lately, asked};
 use super::line::{Line, Out};
+use super::waiting::Waiting;
 use super::{members, ready};
 use crate::discord::Discord;
 use crate::discord::fault::Fault;
@@ -29,7 +30,7 @@ pub(super) enum Order {
         out: mpsc::Sender<Out>,
         /// `None` for the connection the session began on.
         seen: Option<u64>,
-        reply: tokio::sync::oneshot::Sender<bool>,
+        reply: oneshot::Sender<bool>,
     },
     Members(Box<RequestMembers>),
     /// The bot has every frame up to this one.
@@ -38,6 +39,8 @@ pub(super) enum Order {
     TakeOver,
     /// The bot joins, changes or leaves a call.
     Voice(VoiceAsk),
+    /// Somebody waits until everything published by now is on the bot's connection.
+    CatchUp(oneshot::Sender<()>),
     /// The bot is out of its call without having asked.
     CallEnded,
     /// Its call goes on behind a new voice connection, which this token opens.
@@ -77,6 +80,7 @@ pub(super) struct Session {
     line: Line,
     pub(super) lately: Lately,
     listening: Listening,
+    waiting: Waiting,
 }
 
 /// The next audit line, or never for a bot that did not ask for them.
@@ -101,6 +105,7 @@ impl Session {
             listening,
             translator: Translator::default(),
             line: Line::new(share),
+            waiting: Waiting::default(),
             lately: Lately::default(),
             discord,
             native,
@@ -232,6 +237,7 @@ impl Session {
         let mut check = tokio::time::interval(Duration::from_secs(5));
         let mut alone_since: Option<Instant> = None;
         loop {
+            self.waiting.tell(&self.line);
             let event = tokio::select! {
                 order = orders.recv() => {
                     match order {
@@ -251,6 +257,11 @@ impl Session {
                         Some(Order::TakeOver) => self.take_over().await,
                         Some(Order::Members(wanted)) => self.send_members(*wanted).await,
                         Some(Order::Voice(asked)) => self.change_call(asked).await,
+                        // Dropped for a bot that is away: nobody waits for that.
+                        Some(Order::CatchUp(_)) if self.line.is_alone() => {}
+                        Some(Order::CatchUp(asked)) => {
+                            self.waiting.add(self.heard.durable.len(), asked);
+                        }
                         Some(Order::CallEnded) => self.call_ended().await,
                         Some(Order::CallRestarted(token)) => self.call_restarted(&token).await,
                     }
@@ -286,7 +297,10 @@ impl Session {
                     continue;
                 }
                 event = self.heard.durable.recv() => match event {
-                    Ok(event) => event.into_inner(),
+                    Ok(event) => {
+                        self.waiting.taken += 1;
+                        event.into_inner()
+                    }
                     Err(RecvError::Lagged(_) | RecvError::Closed) => return Some(Out::Restart),
                 },
                 event = self.heard.fleeting.recv() => match event {

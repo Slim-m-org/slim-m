@@ -37,6 +37,7 @@ mod registry;
 mod session;
 mod shared;
 mod socket;
+mod waiting;
 
 pub(crate) use registry::{STARTS_A_DAY, STARTS_AT_ONCE, Sessions};
 

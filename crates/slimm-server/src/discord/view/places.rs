@@ -18,10 +18,35 @@ pub(crate) struct Places {
     /// Each with the channel whose viewers see it, in the order of their numbers: the one it hangs
     /// in, or for a private one itself.
     threads: Vec<(ChannelId, Arc<WireChannel>)>,
-    overwrites: SharedOverwrites,
+    overwrites: Arc<SharedOverwrites>,
     pub(crate) read_at: Instant,
 }
 
+impl Places {
+    /// The same without `channel`, if it is one of them and no thread hangs in it.
+    pub(crate) fn without(&self, channel: ChannelId) -> Option<Self> {
+        let place = self.channels.iter().find(|place| place.id == channel)?;
+        let number = Some(place.shown.id);
+        if self
+            .threads
+            .iter()
+            .any(|(_, thread)| thread.parent_id == number)
+        {
+            return None;
+        }
+        let mut channels = self.channels.clone();
+        channels.retain(|place| place.id != channel);
+        Some(Self {
+            categories: self.categories.clone(),
+            channels,
+            threads: self.threads.clone(),
+            overwrites: self.overwrites.clone(),
+            read_at: self.read_at,
+        })
+    }
+}
+
+#[derive(Clone)]
 struct Place {
     id: ChannelId,
     category: Option<ChannelCategoryId>,
@@ -50,7 +75,7 @@ impl View {
         for (thread, shown) in self.private_threads(&private).await? {
             threads.push((thread.id, Arc::new(shown)));
         }
-        let overwrites = store.shared_overwrites(&all).await?;
+        let overwrites = Arc::new(store.shared_overwrites(&all).await?);
         for (id, parent) in store.live_threads_of(&parents).await? {
             if let Some(thread) = store.channel(id).await? {
                 threads.push((parent, Arc::new(self.channel(&thread).await?)));
