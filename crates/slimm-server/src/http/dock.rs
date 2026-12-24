@@ -37,7 +37,6 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use url::Url;
 
@@ -50,7 +49,6 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::require_manage_server;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
-use super::post_commit::run_to_completion;
 use crate::config::Config;
 use crate::ratelimit::Class;
 
@@ -346,7 +344,7 @@ pub fn routes() -> Router<AppState> {
         .route("/space/dock/modules/{id}/disable", post(disable))
         .route(
             "/space/dock/modules/{id}/connector-token",
-            post(dock_connector::reissue_token).layer(from_fn(run_to_completion)),
+            post(dock_connector::reissue_token),
         )
         .route("/space/dock/installed", get(list_installed))
         .merge(dock_host_run::routes())

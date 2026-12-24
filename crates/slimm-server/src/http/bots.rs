@@ -9,7 +9,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{get, patch, post};
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +21,6 @@ use super::extract::{
 };
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use super::post_commit::run_to_completion;
 use super::reauth::{password_in_body, require_password_for_admin_token};
 use super::role_ladder::Ladder;
 use super::roles::grantable;
@@ -41,18 +39,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/bots", get(list).post(create))
         .route("/bots/suggested-prefix", get(suggested_prefix))
-        .route(
-            "/bots/{bot_id}/revoke",
-            post(revoke).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/bots/{bot_id}/token",
-            post(reissue_token).layer(from_fn(run_to_completion)),
-        )
-        .route(
-            "/bots/{bot_id}/permissions",
-            patch(set_permissions).layer(from_fn(run_to_completion)),
-        )
+        .route("/bots/{bot_id}/revoke", post(revoke))
+        .route("/bots/{bot_id}/token", post(reissue_token))
+        .route("/bots/{bot_id}/permissions", patch(set_permissions))
         .route("/bots/{bot_id}/prefix", patch(set_prefix))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }

@@ -188,6 +188,21 @@ A `?w=` preview request that cannot derive or read its preview right now (an I/O
 It used to carry the year-long immutable caching of a real preview, so a client kept the full original as that URL's answer.
 An original that is the preview for good (a small, animated or undecodable picture) keeps the immutable caching.
 
+## Writes outlive their caller
+
+A closed connection and the request timeout both drop a handler wherever it is waiting.
+For a write that can be between its commit and its live event, so it would be stored and nobody told.
+Every request that is not a read therefore runs in a task of its own (`http/finish_writes.rs`), one layer around all routes, so a route needs nothing for it.
+
+- The work may go on for 90 seconds after its answer is given up, and is then cut off with an error in the log.
+  Routes of modules get 15 minutes, because a connector's image may have to be fetched first.
+- It keeps its place under the in-flight cap until it ends.
+- A body that was not read in full fails once the caller is gone.
+- A stop waits for this work within the same 8 seconds it gives to open connections.
+- Uploads stay outside: they can be taken up again, and what they leave behind is swept.
+
+A handler that calls out must still have a time limit of its own for that call.
+
 ## Code runner broker
 
 `crates/slimm-server/src/code_runner.rs`

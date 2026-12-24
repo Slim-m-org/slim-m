@@ -7,7 +7,6 @@ use std::sync::{Arc, LazyLock, Mutex};
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
 use axum::routing::post;
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +18,6 @@ use super::super::error::ApiError;
 use super::super::extract::{CANVAS_EXPORT, Json};
 use super::super::messages::parse_uuid;
 use super::super::participant::Participant;
-use super::super::post_commit::run_to_completion;
 use super::canvas_ops_write::publish;
 use super::canvas_write::ensure_may_draw;
 use crate::hub::Event;
@@ -32,10 +30,7 @@ const BODY_LIMIT: usize = 16 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/channels/{channel_id}/canvas/export",
-            post(export).layer(from_fn(run_to_completion)),
-        )
+        .route("/channels/{channel_id}/canvas/export", post(export))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 

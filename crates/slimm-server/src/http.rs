@@ -10,6 +10,7 @@ use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 use tower_http::trace::TraceLayer;
 
 pub use crate::state::AppState;
+use finish_writes::finish_writes;
 use load_limits::{
     BODY_READ_TIMEOUT, INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, MAX_INFLIGHT_UPLOADS, REQUEST_TIMEOUT,
     SLOW_BODY_TIMEOUT, cap_inflight, liveness_route,
@@ -144,6 +145,7 @@ pub use web_app_messages::{
     IDLE_MS as WEB_APP_MESSAGE_IDLE_MS, sweep_at as sweep_web_app_messages_at,
 };
 mod channel_read;
+pub mod finish_writes;
 mod link_preview_removal;
 pub mod load_limits;
 mod module_permissions;
@@ -282,7 +284,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         ))
         .route_layer(axum::middleware::from_fn(route_timing::record))
         .layer(Extension(route_timings.clone()));
-    let slow_bodies = cap_inflight(slow_bodies, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT)
+    let slow_bodies = cap_inflight(slow_bodies, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
+    let slow_bodies = finish_writes(slow_bodies, slow_body_timeout)
         .layer(TimeoutLayer::with_status_code(
             StatusCode::GATEWAY_TIMEOUT,
             slow_body_timeout,
@@ -422,7 +425,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         // Outer to the line above, so its `Extension` is on the request already.
         .layer(Extension(route_timings));
     // Bounded, and the socket and the liveness probe are deliberately outside this.
-    let app = cap_inflight(app, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT)
+    let app = cap_inflight(app, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT);
+    let app = finish_writes(app, REQUEST_TIMEOUT)
         .layer(TimeoutLayer::with_status_code(
             StatusCode::GATEWAY_TIMEOUT,
             REQUEST_TIMEOUT,

@@ -129,8 +129,11 @@ pub(crate) async fn serve_with_limits(
     // Closed first, so a connection that arrives while draining is refused instead of left hanging.
     drop(listener);
     stopping.send_replace(true);
-    // Every connection task holds one slot until it ends.
-    let drained = slots.acquire_many(max_connections as u32);
+    let drained = async {
+        // Every connection task holds one slot until it ends.
+        let _ = slots.acquire_many(max_connections as u32).await;
+        crate::http::finish_writes::all_finished().await;
+    };
     if tokio::time::timeout(drain_timeout, drained).await.is_err() {
         tracing::warn!("open requests were still running at the shutdown deadline");
     }
@@ -374,6 +377,40 @@ mod tests {
         );
         let ended = tokio::time::timeout(Duration::from_secs(5), server).await;
         assert!(ended.is_ok(), "serve waited on a request that never ends");
+    }
+
+    /// The caller has left, so no connection tells of the write any more.
+    #[tokio::test]
+    async fn shutdown_waits_for_a_write_whose_caller_is_gone() {
+        let done = Arc::new(AtomicUsize::new(0));
+        let written = done.clone();
+        let write = move || async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            written.store(1, Ordering::SeqCst);
+        };
+        let app = Router::new().route("/write", axum::routing::post(write));
+        let app = crate::http::finish_writes::finish_writes(app, Duration::from_secs(30));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let limits = Limits {
+            header_timeout: Duration::from_secs(30),
+            write_timeout: Duration::from_secs(60),
+            max_connections: 8,
+            drain_timeout: Duration::from_secs(8),
+        };
+        let stopped = async move {
+            let _ = stopped.await;
+        };
+        let server = tokio::spawn(serve_with_limits(listener, app, stopped, limits));
+        let mut caller = TcpStream::connect(addr).await.unwrap();
+        let post = b"POST /write HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
+        caller.write_all(post).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        drop(caller);
+        stop.send(()).unwrap();
+        server.await.unwrap().unwrap();
+        assert_eq!(done.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

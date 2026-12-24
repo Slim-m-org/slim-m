@@ -75,19 +75,16 @@ pub async fn record(State(state): State<AppState>, request: Request, next: Next)
     let params = path_params(&mut parts, &state).await;
     let (body, tap, declared_large) = inspect_json(&parts.headers, body);
     let request = Request::from_parts(parts, body);
-    // One task owns the handler and its row, so a dropped request cannot commit a change unlogged.
-    super::post_commit::to_completion(async move {
-        let response = next.run(request).await;
-        let seen = tap.map(BodyTap::finish);
-        log_change(
-            &state,
-            route,
-            actor,
-            (params, declared_large, seen),
-            response,
-        )
-        .await
-    })
+    // `finish_writes` is around this, so a dropped request cannot commit a change unlogged.
+    let response = next.run(request).await;
+    let seen = tap.map(BodyTap::finish);
+    log_change(
+        &state,
+        route,
+        actor,
+        (params, declared_large, seen),
+        response,
+    )
     .await
 }
 

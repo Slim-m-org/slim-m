@@ -19,7 +19,6 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::middleware::from_fn;
 use axum::routing::{delete, get, put};
 use futures_util::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -29,7 +28,6 @@ use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::{Authed, AuthedLimited, Bytes, Json, WRITE, enforce};
 use super::messages::parse_uuid;
-use super::post_commit::run_to_completion;
 use super::role_ladder::Ladder;
 use super::safety::validate_reason;
 use super::voice::voice_ring::finish_call;
@@ -57,21 +55,14 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/members/{user_id}/timeout",
-            put(apply_timeout)
-                .layer(from_fn(run_to_completion))
-                .delete(lift_timeout),
+            put(apply_timeout).delete(lift_timeout),
         )
         .route(
             "/members/{user_id}/removal",
-            put(remove_member)
-                .layer(from_fn(run_to_completion))
-                .delete(restore_member),
+            put(remove_member).delete(restore_member),
         )
         .route("/members/removed", get(list_removed))
-        .route(
-            "/members/{user_id}/account",
-            delete(delete_member_account).layer(from_fn(run_to_completion)),
-        )
+        .route("/members/{user_id}/account", delete(delete_member_account))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
