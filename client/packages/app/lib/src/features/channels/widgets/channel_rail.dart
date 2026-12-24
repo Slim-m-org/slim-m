@@ -27,8 +27,10 @@ import 'channel_rail_foreign_notice.dart';
 import 'channel_rail_frame.dart';
 import 'channel_rail_selection_marker.dart';
 import 'channel_rail_sections.dart';
+import 'dm_rail_section.dart';
 import '../../palette/widgets/command_palette.dart';
 import '../../../widgets/context_menu_region.dart';
+import '../../../widgets/pointer_hold.dart';
 import 'create_category_sheet.dart';
 import 'create_channel_sheet.dart';
 import 'rail_notes_button.dart';
@@ -328,7 +330,9 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                   canManageChannels: canManageChannels,
                   orderController: orderController,
                 );
-                return canManageChannels ? _backgroundMenu(list) : list;
+                return PointerHold(
+                  child: canManageChannels ? _backgroundMenu(list) : list,
+                );
               },
             ),
       ),

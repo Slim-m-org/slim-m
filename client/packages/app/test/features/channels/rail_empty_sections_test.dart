@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_sections.dart';
+import 'package:slimm_app/src/features/channels/widgets/dm_rail_section.dart';
 import 'package:slimm_app/src/features/channels/widgets/rail_drag_lift.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart'
     show presenceSeedProvider;

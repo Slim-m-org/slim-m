@@ -329,6 +329,7 @@ class _RecordingNotifications implements LocalNotifications {
     String? title,
     String? payload,
     int? id,
+    bool quiet = false,
   }) async => this.payload = payload;
 
   @override

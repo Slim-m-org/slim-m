@@ -49,7 +49,7 @@ import '../features/voice/widgets/call_mini_player.dart';
 import '../features/channels/widgets/channel_rail.dart';
 import '../features/channels/widgets/channel_rail_frame.dart';
 import '../features/home/widgets/compact_drawer_scaffold.dart';
-import '../features/members/widgets/member_pane.dart';
+import '../features/members/widgets/member_pane_drawer.dart';
 import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
 import '../features/auth/widgets/trial_banner_host.dart';
@@ -78,7 +78,6 @@ import 'home_shell_facts.dart';
 import 'home_shell_pane_slots.dart';
 import 'home_shell_shortcuts.dart';
 import '../widgets/bottom_surface.dart';
-import '../widgets/covers_page.dart';
 import '../features/modules/providers/running_game.dart'
     show gameBarReserveProvider;
 
@@ -251,14 +250,7 @@ class HomeShell extends ConsumerWidget {
       endDrawerEnableOpenDragGesture: !facts.canvasOpen,
       endDrawer: isDm || facts.membersDock || selected == null
           ? null
-          : OpaquePanes(
-              child: CoversPage(
-                child: Drawer(
-                  width: AppMemberPane.width,
-                  child: SafeArea(child: AppMemberPane(channelId: selected)),
-                ),
-              ),
-            ),
+          : MemberPaneDrawer(channelId: selected),
       body: CloseDrawerOnBack(
         child: Row(
           children: [

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.162.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.161.0...client-v0.162.0) (2026-12-24)
+
+
+### Features
+
+* **client:** keep many direct messages from burying channels ([#2688](https://github.com/Slim-m-org/slim-m/issues/2688)) ([64f30ce](https://github.com/Slim-m-org/slim-m/commit/64f30ce26ac3421a059b6dcdb41c34cc103dece2))
+
+
+### Bug Fixes
+
+* **client:** run the member panel to the edges of the screen ([#2691](https://github.com/Slim-m-org/slim-m/issues/2691)) ([30c7a75](https://github.com/Slim-m-org/slim-m/commit/30c7a75f6bd9b112aedb609b5bd593227b535e45))
+
 ## [0.161.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.160.0...client-v0.161.0) (2026-12-24)
 
 

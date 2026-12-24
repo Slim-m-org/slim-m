@@ -6,6 +6,9 @@ library;
 import 'dart:convert';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
+/// Stands for "All messages" where a payload names a channel.
+const allMessagesTarget = 'all-messages';
+
 class NotificationTarget {
   const NotificationTarget({this.origin, required this.channelId});
 

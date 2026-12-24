@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The rail's sections: direct messages, and every channel category (plus
-/// the implicit uncategorised one) grouped and reordered as one list. See
+/// The rail's channel sections: every category (plus the implicit
+/// uncategorised one), grouped and reordered as one list. See
 /// docs/decisions/0006-channel-categories.md.
 library;
 
@@ -19,7 +19,6 @@ import '../providers/channel_notification_overrides_controller.dart';
 import '../providers/channel_order_controller.dart'
     show categoryOrderControllerProvider;
 import '../providers/collapsed_categories_preference.dart';
-import '../../members/providers/member_presence.dart' show presenceSeedProvider;
 import '../../messages/providers/unread_indicator_rules.dart'
     show unreadIndicatorForChannel;
 import '../../../routing/routes.dart';
@@ -35,90 +34,9 @@ import 'channel_rail_reorder.dart';
 import 'channel_rail_section_label.dart';
 import 'channel_rail_selection_marker.dart';
 import '../../../widgets/context_menu_region.dart' show ContextMenuRegionState;
-import 'dm_row.dart';
 import 'rail_view.dart';
-import 'new_group_dm_sheet.dart';
+import 'rail_empty_hint.dart';
 import '../providers/channel_latest_message_at.dart';
-
-/// A DM is stored locally as an ordinary [Channel] under `kind == 'dm'` (see
-/// `providers/dms.dart`), so this reads the same channel stream the
-/// category sections do, filtered to that one kind. There is still no way to
-/// start a new DM with someone else from here directly; that lives on a
-/// member's row in [AppMemberPane], which is where a person already is when
-/// they decide to message someone.
-///
-/// Notes, the DM with yourself, is the footer's button and not a row here.
-/// [railDirectMessages] is shared with `orderedChannels`, so cycling matches.
-class DirectMessagesSection extends ConsumerWidget {
-  const DirectMessagesSection({
-    super.key,
-    required this.channels,
-    required this.selectedId,
-    required this.listed,
-  });
-
-  final List<Channel> channels;
-  final String? selectedId;
-
-  /// Whether [channels] is the server's answer yet, so an empty one may say so.
-  final bool listed;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Seeds every DM peer's presence dot.
-    ref.watch(presenceSeedProvider(null));
-    final others = railDirectMessages(channels);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionLabel(
-          'Direct messages',
-          trailingBuilder: (revealed, onFocusChange) => SectionAddGlyph(
-            revealed: revealed,
-            onFocusChange: onFocusChange,
-            semanticLabel: 'New group message',
-            onPressed: () => showNewGroupDmSheet(context),
-          ),
-        ),
-        for (final channel in others)
-          SelectionMarkerTarget(
-            selected: channel.id == selectedId,
-            child: DmRow(channel: channel, selected: channel.id == selectedId),
-          ),
-        if (others.isEmpty && listed)
-          const _EmptyHint('No direct messages yet.', depth: 0),
-      ],
-    );
-  }
-}
-
-/// Says a section is empty where its rows would be, so its header is not left bare.
-class _EmptyHint extends StatelessWidget {
-  const _EmptyHint(this.text, {required this.depth});
-
-  final String text;
-
-  /// How many category levels in, so it lines up with that section's rows.
-  final int depth;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.s8 + kRailRowInset * depth,
-        AppSpacing.s4,
-        AppSpacing.s8,
-        AppSpacing.s4,
-      ),
-      child: Text(
-        text,
-        style: AppText.caption.copyWith(color: tokens.textSecondary),
-      ),
-    );
-  }
-}
 
 /// Every non-DM channel, grouped by category and reorderable across every
 /// section in one drag - a channel of any kind may be filed under any
@@ -390,7 +308,7 @@ class _ChannelCategorySectionsState
           maintainState: true,
           maintainAnimation: true,
           maintainSize: true,
-          child: _EmptyHint('No channels yet.', depth: depth + 1),
+          child: RailEmptyHint('No channels yet.', depth: depth + 1),
         ),
       ],
     );

@@ -20,6 +20,7 @@ import '../invite_pending.dart';
 import '../link_query.dart';
 import '../providers/overlay_cover.dart';
 import '../providers/providers.dart';
+import '../features/channels/screens/all_messages_screen.dart';
 import '../features/channels/providers/threads.dart';
 import '../screens/not_found_screen.dart';
 import '../features/settings/screens/admin/account_recovery_screen.dart';
@@ -154,6 +155,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.unreads,
         pageBuilder: (context, state) =>
             modalPage(context, const UnreadsScreen()),
+      ),
+      GoRoute(
+        path: Routes.directMessages,
+        pageBuilder: (context, state) =>
+            modalPage(context, const AllMessagesScreen()),
       ),
       GoRoute(
         path: Routes.share,
