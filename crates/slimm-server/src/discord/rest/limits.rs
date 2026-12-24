@@ -4,7 +4,8 @@
 use std::sync::{Arc, OnceLock};
 
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 
@@ -40,6 +41,11 @@ pub(super) async fn headers(
         if let Ok(name) = HeaderValue::from_str(&format!("{class:?}").to_lowercase()) {
             reply.headers_mut().insert(BUCKET, name);
         }
+    }
+    // Discord's empty answers have a type too.
+    if reply.status() == StatusCode::NO_CONTENT {
+        let html = HeaderValue::from_static("text/html; charset=utf-8");
+        reply.headers_mut().entry(CONTENT_TYPE).or_insert(html);
     }
     reply
 }
