@@ -245,13 +245,13 @@ void main() {
     await _open(tester, wired.container);
 
     await tester.tap(find.text('Moderate...'));
-    await tester.pumpAndSettle();
+    await _settleDismiss(tester);
     expect(find.text('Remove, may come back...'), findsNothing);
     expect(wired.requests, contains('GET /version'));
     expect(wired.requests, isNot(contains(contains('/removal'))));
 
     await tester.tap(find.text('Ban from Space...'));
-    await tester.pumpAndSettle();
+    await _settleDismiss(tester);
     await tester.tap(find.text('Ban'));
     await _settleDismiss(tester);
     expect(wired.requests, isNot(contains(contains('may_return'))));
