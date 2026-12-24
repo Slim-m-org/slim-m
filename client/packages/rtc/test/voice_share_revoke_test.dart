@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
@@ -50,6 +51,12 @@ class _Share extends Fake
 
   @override
   bool get muted => !_me.sharing;
+
+  @override
+  lk.LocalVideoTrack? get track {
+    _me.trackReads++;
+    return null;
+  }
 }
 
 /// A participant whose share goes on and off as asked, holding a start on [gate].
@@ -57,6 +64,7 @@ class _Me extends Fake implements lk.LocalParticipant {
   bool sharing = false;
   bool starts = true;
   Completer<void>? gate;
+  int trackReads = 0;
   final asks = <bool>[];
 
   @override
@@ -170,6 +178,23 @@ void main() {
     await share.onPublished();
 
     expect(room.me.sharing, isFalse);
+  });
+
+  test('a published share has its size followed until it ends', () {
+    fakeAsync((async) {
+      share.setEnabled(true, _request);
+      async.flushMicrotasks();
+      share.onPublished();
+      final before = room.me.trackReads;
+      async.elapse(const Duration(seconds: 6));
+      expect(room.me.trackReads, greaterThan(before));
+
+      share.setEnabled(false, _request);
+      async.flushMicrotasks();
+      final after = room.me.trackReads;
+      async.elapse(const Duration(seconds: 6));
+      expect(room.me.trackReads, after);
+    });
   });
 
   test('a share the SFU already dropped still ends the recording', () async {
