@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A bot's own role is named after the bot, so it goes with the account: removed when nobody
-//! else holds it, renamed when somebody does. Names other people typed stay.
+//! else holds it, renamed when somebody does. A name somebody typed for it is theirs and stays.
 
 use sqlx::{Sqlite, Transaction};
 
@@ -35,7 +35,6 @@ pub(super) async fn retire_bot_role(
     else {
         return Ok(None);
     };
-    forget_in_admin_log(tx, "role.*", &role.id.to_string(), &role.name).await?;
     let holders = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "holders!: i64" FROM member_roles
            WHERE role_id = ? AND user_id != ?"#,
@@ -48,19 +47,40 @@ pub(super) async fn retire_bot_role(
         delete_managed_role(tx, role.id).await?;
         return Ok(Some((role, None)));
     }
+    let name = if was_typed(tx, &role).await? {
+        role.name.clone()
+    } else {
+        DELETED_BOT_ROLE_NAME.to_owned()
+    };
     sqlx::query!(
         "UPDATE roles SET name = ?, managed_bot_id = NULL WHERE id = ?",
-        DELETED_BOT_ROLE_NAME,
+        name,
         role.id
     )
     .execute(&mut **tx)
     .await?;
     let now = Role {
-        name: DELETED_BOT_ROLE_NAME.to_owned(),
+        name,
         managed_bot_id: None,
         ..role.clone()
     };
     Ok(Some((role, Some(now))))
+}
+
+/// Whether the role's name is one somebody sent, by the admin log, rather than the bot's: the
+/// rule of migration 0249.
+async fn was_typed(tx: &mut Transaction<'_, Sqlite>, role: &Role) -> Result<bool, sqlx::Error> {
+    let target = role.id.to_string();
+    let lines = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "lines!: i64" FROM admin_audit_log
+           WHERE target_id = ? AND json_extract(detail, '$.name') IS NOT NULL
+             AND json_extract(detail, '$.name') = ? AND action GLOB 'role.*'"#,
+        target,
+        role.name
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(lines > 0)
 }
 
 /// Takes `name` off the admin log's lines about one thing, where the server had built that name.

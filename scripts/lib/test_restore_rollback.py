@@ -238,6 +238,31 @@ class RestoreAcrossAnUpgradeTest(RestoreTestCase):
             self.assertEqual(code, 0, output)
             self.assertIn(self.before.name, output)
 
+    def test_going_back_over_two_updates_takes_every_number_the_server_has_named(self):
+        first, second = self.upgraded_to + 100, self.upgraded_to
+        between = self.before.with_name("slimm-29990101T030000Z.db")
+        shutil.copyfile(self.before, between)
+        for snapshot, number in ((between, first), (self.after, first)):
+            conn = sqlite3.connect(str(snapshot))
+            conn.execute(
+                "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) "
+                "VALUES (?, 'the earlier update', 1, x'00', 0)", (number,))
+            conn.commit()
+            conn.close()
+
+        code, output = self._restore("--before-migration", str(second))
+        self.assertEqual(code, 0, output)
+        self.assertIn(between.name, output)
+        self.assertIn(f"run this again with that one added: --before-migration {second}", output)
+
+        both = ["--before-migration", str(second), "--before-migration", str(first)]
+        code, output = self._restore(*both, "--force")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"restored {self.before.name}", output)
+
+        code, output = self._restore(*both, "--force", "--db-snapshot", str(between))
+        self.assertEqual(code, 1, output)
+
     def test_a_named_snapshot_from_after_the_upgrade_is_refused(self):
         code, output = self._restore("--before-migration", str(self.upgraded_to),
                                      "--db-snapshot", str(self.after))
