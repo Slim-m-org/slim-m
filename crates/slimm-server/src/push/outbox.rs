@@ -5,15 +5,15 @@
 
 use std::collections::HashSet;
 use std::future::Future;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use rand_core::{OsRng, RngCore};
 use tokio::sync::Notify;
 
 use super::{PushSender, SentMessage, deliver};
 use crate::http::panic_guard;
-use crate::ids::{DeviceId, MessageId};
+use crate::ids::{ChannelId, DeviceId, MessageId};
 use crate::state::AppState;
 use crate::store::{Resumed, Store, WaitingPush, now_ms};
 
@@ -31,7 +31,7 @@ const SETTLE_TOGETHER: Duration = Duration::from_millis(100);
 /// The wait before a removal that failed is tried again; it doubles up to [`LOOK_EVERY`].
 const REMOVE_AGAIN: Duration = Duration::from_secs(1);
 /// How much later than planned a new try may start, so servers do not all come back at once.
-const LATE_PERCENT: u32 = 25;
+const LATE_PERCENT: u64 = 25;
 
 /// How one try to push a message ended.
 #[derive(Debug, PartialEq, Eq)]
@@ -84,6 +84,8 @@ pub(super) struct Outbox {
     in_flight: Mutex<HashSet<MessageId>>,
     settled: Mutex<Vec<MessageId>>,
     has_postponed: Notify,
+    /// One delay for all of a channel, so what waited together is one burst again.
+    spread: RandomState,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,6 +98,11 @@ impl Outbox {
         lock(&self.in_flight).insert(id)
     }
 
+    /// How much of its wait a try in `channel` comes later, so servers do not ask in step.
+    fn late_percent(&self, channel: ChannelId) -> i64 {
+        (self.spread.hash_one(channel) % (LATE_PERCENT + 1)) as i64
+    }
+
     fn end(&self, id: MessageId) {
         lock(&self.in_flight).remove(&id);
     }
@@ -105,7 +112,8 @@ impl Outbox {
             Outcome::Settled => self.settle(store, id).await,
             Outcome::Unsent { waiting, .. } => {
                 let waiting = waiting.as_deref();
-                match store.postpone_push(id, waiting, random_percent()).await {
+                let late = |channel| self.late_percent(channel);
+                match store.postpone_push(id, waiting, &late).await {
                     Ok(true) => self.has_postponed.notify_one(),
                     Ok(false) => log_given_up(1),
                     Err(err) => tracing::warn!(error = %err, "push: could not plan another try"),
@@ -153,7 +161,7 @@ fn log_given_up(count: u64) {
 }
 
 /// Sends what an earlier process left and what the relay did not take, for the server's life.
-pub fn spawn(state: AppState) {
+pub fn spawn_waiting_pushes(state: AppState) {
     let started_at = now_ms();
     tokio::spawn(async move {
         if !state.push.is_enabled() {
@@ -190,10 +198,6 @@ async fn until_next(store: &Store) -> Duration {
         Duration::from_millis(u64::try_from(at - now_ms()).unwrap_or(0))
     });
     wait.min(LOOK_EVERY)
-}
-
-fn random_percent() -> i64 {
-    i64::from(OsRng.next_u32() % (LATE_PERCENT + 1))
 }
 
 /// Sends what is due now, and what a server from before `started_at` left. Newest first and one
@@ -236,7 +240,8 @@ async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
     let Some(enabled) = state.push.inner.clone() else {
         return Ok(Outcome::Settled);
     };
-    let waiting = match state.store.resume_push(id, random_percent()).await? {
+    let late = |channel| state.push.outbox.late_percent(channel);
+    let waiting = match state.store.resume_push(id, &late).await? {
         Resumed::Try(waiting) => *waiting,
         Resumed::Nothing => return Ok(Outcome::Settled),
         Resumed::GivenUp => {

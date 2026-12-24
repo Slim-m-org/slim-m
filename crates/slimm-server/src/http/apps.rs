@@ -172,6 +172,15 @@ async fn create(
     };
     let intercepted = guard_write(&state, &draft, &mut []).await?;
     let content = intercepted.text(content);
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(
+            Wake::by(ctx.user_id),
+            (channel_id, content),
+            (&state.store, &presence),
+        )
+        .await;
     let sent = match state
         .store
         .send_app_message(
@@ -185,9 +194,7 @@ async fn create(
             },
             Sending {
                 slow_mode_window_ms,
-                wake: state
-                    .push
-                    .owed(Wake::by(ctx.user_id), content, &state.hub.presence()),
+                wake,
             },
         )
         .await

@@ -6,7 +6,7 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::{Message, Store, now_ms};
-use crate::ids::{DeviceId, MessageId, UserId};
+use crate::ids::{ChannelId, DeviceId, MessageId, UserId};
 
 /// An older push helps nobody any more.
 pub const PUSH_LIFE_MS: i64 = 10 * 60 * 1000;
@@ -98,6 +98,9 @@ fn read<T>(ids: Option<Vec<u8>>, of: fn(Uuid) -> T) -> Option<Vec<T>> {
     Some(ids.iter().map(|id| of(Uuid::from_bytes(*id))).collect())
 }
 
+/// How much of its wait a try in a channel comes later, in percent.
+type LatePercent<'a> = &'a (dyn Fn(ChannelId) -> i64 + Sync);
+
 /// When the try after `tries` begun ones is due, or `None` when that was the last.
 fn next_try(tries: i64, now: i64, late_percent: i64) -> Option<i64> {
     let tries = usize::try_from(tries).ok()?.checked_sub(1)?;
@@ -107,6 +110,7 @@ fn next_try(tries: i64, now: i64, late_percent: i64) -> Option<i64> {
 
 #[derive(sqlx::FromRow)]
 struct Row {
+    channel_id: ChannelId,
     made_at: i64,
     tries: i64,
     mention_reply: bool,
@@ -161,12 +165,16 @@ impl Store {
 
     /// Begins another try of `id` and commits that first, so a push that ends the server cannot
     /// do so again and again. The one after it is `late_percent` of its wait later.
-    pub async fn resume_push(&self, id: MessageId, late_percent: i64) -> anyhow::Result<Resumed> {
+    pub async fn resume_push(
+        &self,
+        id: MessageId,
+        late_percent: LatePercent<'_>,
+    ) -> anyhow::Result<Resumed> {
         let mut tx = self.begin_write().await?;
         let row: Option<Row> = sqlx::query_as(
-            "SELECT made_at, tries, mention_reply, mass_authority_user_id, mention_only, here,
-                    waiting
-             FROM push_outbox WHERE message_id = ?",
+            "SELECT channel_id, made_at, tries, mention_reply, mass_authority_user_id, mention_only,
+                    here, waiting
+             FROM push_outbox JOIN messages ON messages.id = message_id WHERE message_id = ?",
         )
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -182,7 +190,8 @@ impl Store {
         }
         let tries = row.tries + 1;
         // After the last one it lies until it is too old, should this server end during it.
-        let next = next_try(tries, now, late_percent).unwrap_or(row.made_at + PUSH_LIFE_MS);
+        let late = late_percent(row.channel_id);
+        let next = next_try(tries, now, late).unwrap_or(row.made_at + PUSH_LIFE_MS);
         sqlx::query("UPDATE push_outbox SET tries = ?, next_try_at = ? WHERE message_id = ?")
             .bind(tries)
             .bind(next)
@@ -229,19 +238,19 @@ impl Store {
         &self,
         id: MessageId,
         waiting: Option<&[DeviceId]>,
-        late_percent: i64,
+        late_percent: LatePercent<'_>,
     ) -> anyhow::Result<bool> {
         let mut tx = self.begin_write().await?;
-        let row: Option<(i64, i64)> =
-            sqlx::query_as("SELECT made_at, tries FROM push_outbox WHERE message_id = ?")
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let Some((made_at, tries)) = row else {
+        let row = sqlx::query_as(
+            "SELECT channel_id, made_at, tries
+             FROM push_outbox JOIN messages ON messages.id = message_id WHERE message_id = ?",
+        );
+        let row: Option<(ChannelId, i64, i64)> = row.bind(id).fetch_optional(&mut *tx).await?;
+        let Some((channel_id, made_at, tries)) = row else {
             return Ok(true);
         };
-        let next =
-            next_try(tries, now_ms(), late_percent).filter(|next| next - made_at < PUSH_LIFE_MS);
+        let next = next_try(tries, now_ms(), late_percent(channel_id))
+            .filter(|next| next - made_at < PUSH_LIFE_MS);
         match next {
             Some(next) => {
                 sqlx::query(

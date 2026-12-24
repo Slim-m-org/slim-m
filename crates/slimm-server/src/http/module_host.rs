@@ -433,9 +433,14 @@ impl ChannelPoster {
             mass_authority,
             ..Wake::default()
         };
+        let presence = state.hub.presence();
+        let wake = state
+            .push
+            .owed(wake, (channel_id, content), (&state.store, &presence))
+            .await;
         let sending = Sending {
             slow_mode_window_ms,
-            wake: state.push.owed(wake, content, &state.hub.presence()),
+            wake,
         };
         let sent = state
             .store

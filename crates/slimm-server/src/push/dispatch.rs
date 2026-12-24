@@ -180,18 +180,26 @@ struct Round<'a> {
     sent: Sent,
     refused: Vec<&'a SealedMessage>,
     resendable: Vec<&'a SealedMessage>,
+    /// Timed out, and of a kind that nothing sends again later.
+    last_chance: Vec<&'a SealedMessage>,
     retry_after: Option<Duration>,
 }
 
 impl<'a> Round<'a> {
     /// Nothing is known about `messages`: sent again at once, or left to a later try.
-    fn leave(&mut self, messages: Vec<&'a SealedMessage>, at_once: bool) {
-        match at_once {
-            true => self.resendable.extend(messages),
-            false => self
-                .sent
-                .waiting
-                .extend(messages.iter().map(|m| m.device_id)),
+    fn leave(
+        &mut self,
+        messages: impl IntoIterator<Item = &'a SealedMessage>,
+        (at_once, timed_out): (bool, bool),
+    ) {
+        for message in messages {
+            // Only a push with an id has a row; see `super::outbox`.
+            let is_kept = message.send_id.is_some();
+            match (at_once, timed_out && !is_kept) {
+                (true, _) => self.resendable.push(message),
+                (false, true) => self.last_chance.push(message),
+                (false, false) => self.sent.waiting.push(message.device_id),
+            }
         }
     }
 }
@@ -211,6 +219,7 @@ async fn send_once<'a>(
     let mut pending: Vec<&SealedMessage> = messages.iter().collect();
     let mut sent = Sent::default();
     let mut refused = Vec::new();
+    let mut had_last_chance = false;
     for attempt in 0..=MAX_RESENDS {
         pending.retain(|m| m.ring_id.is_none_or(|ring| !enabled.ring_ended(ring)));
         if pending.is_empty() {
@@ -220,6 +229,10 @@ async fn send_once<'a>(
         sent.and(round.sent);
         refused.extend(round.refused);
         pending = round.resendable;
+        if !round.last_chance.is_empty() && !had_last_chance {
+            had_last_chance = true;
+            pending.extend(round.last_chance);
+        }
         if pending.is_empty() {
             break;
         }
@@ -251,13 +264,14 @@ async fn send_round<'a>(
     let relay::Answer {
         results,
         may_ask_at_once,
+        timed_out,
     } = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await {
         Ok(answer) => answer,
         Err(err) => {
             tracing::warn!(error = %err, what, "push: relay send failed");
             enabled.relay_failures.fetch_add(1, Ordering::Relaxed);
             let mut round = Round::default();
-            round.leave(messages.to_vec(), err.retryable);
+            round.leave(messages.iter().copied(), (err.retryable, err.timed_out));
             round.retry_after = err.retry_after;
             return round;
         }
@@ -281,9 +295,10 @@ async fn send_round<'a>(
         },
         refused: triage.refused,
         resendable: triage.resendable,
+        last_chance: Vec::new(),
         retry_after: None,
     };
-    round.leave(unanswered.copied().collect(), may_ask_at_once);
+    round.leave(unanswered.copied(), (may_ask_at_once, timed_out));
     round
 }
 
@@ -394,5 +409,22 @@ mod tests {
         assert_eq!(triage.refused[0].token, "d");
         assert_eq!(triage.resendable.len(), 1);
         assert_eq!(triage.resendable[0].token, "g");
+    }
+
+    /// A push with a row is tried again later; for one without, this is the only repeat.
+    #[test]
+    fn after_a_timeout_only_a_push_without_a_row_gets_another_try_at_once() {
+        let mut kept = sealed("kept");
+        kept.send_id = Some("id".to_owned());
+        let messages = [kept, sealed("alert")];
+        let after = |(at_once, timed_out)| {
+            let mut round = Round::default();
+            round.leave(&messages, (at_once, timed_out));
+            let count = [&round.resendable, &round.last_chance].map(Vec::len);
+            (count, round.sent.waiting.len())
+        };
+        assert_eq!(after((false, true)), ([0, 1], 1), "a timeout");
+        assert_eq!(after((false, false)), ([0, 0], 2), "a refusal");
+        assert_eq!(after((true, false)), ([2, 0], 0), "no connection");
     }
 }

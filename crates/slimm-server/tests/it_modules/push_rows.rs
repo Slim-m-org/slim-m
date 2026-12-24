@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 use slimm_server::config::Config;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
+use slimm_server::permissions::Permissions;
 use slimm_server::push::PushSender;
 use sqlx::{Connection, SqliteConnection};
 
@@ -74,6 +75,12 @@ async fn a_message_keeps_its_reply_ping_and_who_was_here() {
     assert_eq!(rows.last().await, (false, Some(nia), None, None));
 
     rows.world.hub.presence().connect(bob);
+    let store = &rows.world.store;
+    let shut_out = store.create_user("cleo", "Cleo").await.unwrap().id;
+    let (none, view) = (Permissions::NONE, Permissions::VIEW_CHANNEL);
+    let hidden = store.set_member_overwrite(rows.channel, shut_out, none, view);
+    hidden.await.unwrap();
+    rows.world.hub.presence().connect(shut_out);
     let mut reply = message("@here Tea!");
     reply["reply_to_id"] = first["id"].clone();
     reply["mention_reply"] = json!(true);

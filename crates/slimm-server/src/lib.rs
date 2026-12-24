@@ -283,7 +283,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     http::module_rooms::spawn_sweep(state.clone());
     http::web_app_messages::spawn_sweep(state.clone());
     http::trial_accounts::spawn_sweep(state.clone());
-    push::outbox::spawn(state.clone());
+    push::outbox::spawn_waiting_pushes(state.clone());
     if let Some(runner) = state.dock.host_run() {
         runner
             .client

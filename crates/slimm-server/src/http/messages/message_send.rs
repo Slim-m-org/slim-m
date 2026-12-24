@@ -124,6 +124,11 @@ pub(super) async fn send(
         mention_reply,
         ..Wake::by(ctx.user_id)
     };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
         .send_message_with_slow_mode(
@@ -139,7 +144,7 @@ pub(super) async fn send(
             },
             Sending {
                 slow_mode_window_ms,
-                wake: state.push.owed(wake, content, &state.hub.presence()),
+                wake,
             },
         )
         .await?;

@@ -141,3 +141,33 @@ async fn results_past_the_number_sent_are_dropped() {
         .unwrap();
     assert_eq!(answered.results.len(), 2);
 }
+
+/// The relay may have done its work, and each further chunk would hold up the rest as long again.
+#[tokio::test]
+async fn after_a_timeout_the_rest_is_not_sent() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/send", listener.local_addr().unwrap());
+    let (calls, seen) = tokio::sync::mpsc::unbounded_channel();
+    let hang = move || {
+        calls.send(()).unwrap();
+        std::future::pending::<StatusCode>()
+    };
+    let app = Router::new().route("/v1/send", post(hang));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let impatient = reqwest::Client::builder().timeout(std::time::Duration::from_millis(300));
+    let messages = sealed(MAX_BATCH * 3);
+    let answer = send(&impatient.build().unwrap(), &url, "key", &messages).await;
+    let failure = answer.err().expect("nothing was answered");
+    assert!(failure.timed_out && !failure.retryable, "{failure}");
+    assert_eq!(seen.len(), 1);
+}
+
+#[tokio::test]
+async fn nobody_listening_is_no_timeout() {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/send", closed.local_addr().unwrap());
+    drop(closed);
+    let answer = send(&reqwest::Client::new(), &url, "key", &sealed(1)).await;
+    let failure = answer.err().expect("nobody listens");
+    assert!(!failure.timed_out && failure.retryable, "{failure}");
+}

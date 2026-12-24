@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use tokio::sync::watch;
 
-use crate::ids::{ChannelId, DeviceId};
+use crate::ids::{ChannelId, DeviceId, MessageId};
 use crate::store::now_ms;
 
 /// Collapses a burst of triggers into one per `(channel, device)`.
@@ -31,10 +31,17 @@ pub(super) struct Debounce {
     last_fired: Mutex<HashMap<(ChannelId, DeviceId), Window>>,
 }
 
+/// The message that asks for a push.
+#[derive(Clone, Copy)]
+pub(super) struct Asking {
+    pub(super) message_id: MessageId,
+    pub(super) is_mention: bool,
+}
+
 #[derive(Clone)]
 struct Window {
     opened_at: i64,
-    by_mention: bool,
+    by: Asking,
     is_delivered: watch::Receiver<bool>,
 }
 
@@ -46,18 +53,21 @@ pub(super) enum Trigger {
 
 /// A window its trigger has opened. Dropped without [`Debounce::delivered`], it counts as failed
 /// for everything it covered; [`Debounce::release`] also lets the next trigger fire.
-pub(super) struct Opened {
-    at: i64,
-    is_delivered: watch::Sender<bool>,
-}
+pub(super) struct Opened(watch::Sender<bool>);
 
 /// The push that stands for a burst, which may still be on its way.
-pub(super) struct Covering(watch::Receiver<bool>);
+pub(super) struct Covering {
+    pub(super) by: MessageId,
+    is_delivered: watch::Receiver<bool>,
+}
 
 impl Covering {
     /// Whether that push reached the device, as soon as that is known.
     pub(super) async fn was_delivered(mut self) -> bool {
-        self.0.wait_for(|is_delivered| *is_delivered).await.is_ok()
+        self.is_delivered
+            .wait_for(|is_delivered| *is_delivered)
+            .await
+            .is_ok()
     }
 }
 
@@ -79,9 +89,9 @@ impl Debounce {
         &self,
         channel_id: ChannelId,
         device_id: DeviceId,
-        mention: bool,
+        asking: Asking,
     ) -> Trigger {
-        self.trigger_at(channel_id, device_id, now_ms(), mention)
+        self.trigger_at(channel_id, device_id, now_ms(), asking)
     }
 
     /// [`Self::trigger`] with an explicit clock, for deterministic tests.
@@ -90,16 +100,19 @@ impl Debounce {
         channel_id: ChannelId,
         device_id: DeviceId,
         now: i64,
-        mention: bool,
+        asking: Asking,
     ) -> Trigger {
         let mut last_fired = self.lock();
         let key = (channel_id, device_id);
         let covering = last_fired.get(&key).filter(|window| {
             (0..self.window_ms).contains(&(now - window.opened_at))
-                && (window.by_mention || !mention)
+                && (window.by.is_mention || !asking.is_mention)
         });
         if let Some(window) = covering {
-            return Trigger::Covered(Covering(window.is_delivered.clone()));
+            return Trigger::Covered(Covering {
+                by: window.by.message_id,
+                is_delivered: window.is_delivered.clone(),
+            });
         }
         if last_fired.len() >= PRUNE_ABOVE {
             last_fired.retain(|_, window| (0..self.window_ms).contains(&(now - window.opened_at)));
@@ -107,19 +120,16 @@ impl Debounce {
         let (tell, is_delivered) = watch::channel(false);
         let window = Window {
             opened_at: now,
-            by_mention: mention,
+            by: asking,
             is_delivered,
         };
         last_fired.insert(key, window);
-        Trigger::Fires(Opened {
-            at: now,
-            is_delivered: tell,
-        })
+        Trigger::Fires(Opened(tell))
     }
 
     /// The push reached the device, so the window stays shut until it elapses.
     pub(super) fn delivered(opened: Opened) {
-        opened.is_delivered.send_replace(true);
+        opened.0.send_replace(true);
     }
 
     /// Gives back a window whose push did not reach the device, so the
@@ -131,7 +141,9 @@ impl Debounce {
     pub(super) fn release(&self, channel_id: ChannelId, device_id: DeviceId, opened: Opened) {
         let mut last_fired = self.lock();
         let key = (channel_id, device_id);
-        if last_fired.get(&key).map(|window| window.opened_at) == Some(opened.at) {
+        let mine = opened.0.subscribe();
+        let is_mine = |window: &Window| window.is_delivered.same_channel(&mine);
+        if last_fired.get(&key).is_some_and(is_mine) {
             last_fired.remove(&key);
         }
     }
@@ -148,6 +160,13 @@ impl Debounce {
 mod tests {
     use super::*;
 
+    fn asking(is_mention: bool) -> Asking {
+        Asking {
+            message_id: MessageId::generate(),
+            is_mention,
+        }
+    }
+
     fn device() -> DeviceId {
         DeviceId::generate()
     }
@@ -160,7 +179,7 @@ mod tests {
             now: i64,
             mention: bool,
         ) -> Option<Opened> {
-            match self.trigger_at(channel, device, now, mention) {
+            match self.trigger_at(channel, device, now, asking(mention)) {
                 Trigger::Fires(opened) => Some(opened),
                 Trigger::Covered(_) => None,
             }
@@ -304,7 +323,8 @@ mod tests {
         for is_delivered in [true, false] {
             let phone = device();
             let opened = debounce.try_fire_at(channel, phone, 0, false).unwrap();
-            let Trigger::Covered(covering) = debounce.trigger_at(channel, phone, 1, false) else {
+            let Trigger::Covered(covering) = debounce.trigger_at(channel, phone, 1, asking(false))
+            else {
                 panic!("not covered");
             };
             match is_delivered {

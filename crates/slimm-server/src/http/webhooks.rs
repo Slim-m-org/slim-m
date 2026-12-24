@@ -254,13 +254,18 @@ async fn deliver(
         mention_only: mention_only.clone(),
         ..Wake::by(context.principal_id)
     };
+    let presence = state.hub.presence();
+    let wake = state
+        .push
+        .owed(wake, (channel_id, content), (&state.store, &presence))
+        .await;
     let sent = state
         .store
         .send_message_with_slow_mode(
             NewMessage::plain(channel_id, context.principal_id, id, content),
             Sending {
                 slow_mode_window_ms,
-                wake: state.push.owed(wake, content, &state.hub.presence()),
+                wake,
             },
         )
         .await?;

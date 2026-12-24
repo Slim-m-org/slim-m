@@ -10,11 +10,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::ids::{ChannelId, DeviceId, UserId};
+use crate::ids::{ChannelId, DeviceId, MessageId, UserId};
 use crate::store::{Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
-use super::debounce::{Covering, Debounce, Opened, Trigger};
+use super::debounce::{Asking, Covering, Debounce, Opened, Trigger};
 use super::outbox::Outcome;
 use super::read_clear::ReadClearGate;
 use super::recipients::{MentionReach, message_audience};
@@ -220,7 +220,11 @@ async fn deliver_inner(
     let mut covered: Vec<(UserId, DeviceId, Covering)> = Vec::new();
     for target in &targets {
         let (user_id, device_id) = (target.user_id, target.device_id);
-        match debounce.trigger(channel_id, device_id, mentioned.contains(&user_id)) {
+        let asking = Asking {
+            message_id,
+            is_mention: mentioned.contains(&user_id),
+        };
+        match debounce.trigger(channel_id, device_id, asking) {
             Trigger::Fires(window) => drop(opened.insert(device_id, window)),
             Trigger::Covered(by) => covered.push((user_id, device_id, by)),
         }
@@ -235,7 +239,7 @@ async fn deliver_inner(
         skips.note_debounced(user_id);
     }
     if targets.is_empty() {
-        return Outcome::of(left_by_others(covered).await, true);
+        return Outcome::of(left_by_others(message_id, covered).await, true);
     }
 
     let targets = hide_blocked_forward(&store, message_id, &content, targets).await;
@@ -274,7 +278,7 @@ async fn deliver_inner(
         }
     }
     if messages.is_empty() {
-        return Outcome::of(left_by_others(covered).await, true);
+        return Outcome::of(left_by_others(message_id, covered).await, true);
     }
     match store.push_send_id_key().await {
         Ok(key) => super::send_id::name_all(&key, message_id, &mut messages),
@@ -292,21 +296,29 @@ async fn deliver_inner(
         read_clear.notified(user_id, channel_id);
     }
     for (device_id, window) in opened {
-        match sent.reached.contains(&device_id) {
+        let was_delivered = sent.reached.contains(&device_id);
+        tracing::debug!(%message_id, %device_id, was_delivered, "push: sent");
+        match was_delivered {
             true => Debounce::delivered(window),
             false => debounce.release(channel_id, device_id, window),
         }
     }
     let mut waiting = sent.waiting;
-    waiting.extend(left_by_others(covered).await);
+    waiting.extend(left_by_others(message_id, covered).await);
     Outcome::of(waiting, sent.was_answered)
 }
 
 /// The devices whose push for the whole burst did not get through after all.
-async fn left_by_others(covered: Vec<(UserId, DeviceId, Covering)>) -> Vec<DeviceId> {
+async fn left_by_others(
+    message_id: MessageId,
+    covered: Vec<(UserId, DeviceId, Covering)>,
+) -> Vec<DeviceId> {
     let mut left = Vec::new();
     for (_, device_id, by) in covered {
-        if !by.was_delivered().await {
+        let covered_by = by.by;
+        let was_delivered = by.was_delivered().await;
+        tracing::debug!(%message_id, %device_id, %covered_by, was_delivered, "push: covered");
+        if !was_delivered {
             left.push(device_id);
         }
     }
@@ -317,7 +329,7 @@ async fn left_by_others(covered: Vec<(UserId, DeviceId, Covering)>) -> Vec<Devic
 /// content-free envelope instead; a failed lookup withholds the words from everybody.
 async fn hide_blocked_forward(
     store: &Store,
-    message_id: crate::ids::MessageId,
+    message_id: MessageId,
     content: &str,
     mut targets: Vec<crate::store::PushTarget>,
 ) -> Vec<crate::store::PushTarget> {

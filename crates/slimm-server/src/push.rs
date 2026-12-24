@@ -232,12 +232,30 @@ impl PushSender {
 
     /// `wake` for a message saying `content` that will be pushed, to go into the message's own
     /// transaction; nothing while push is switched off.
-    pub fn owed(&self, wake: Wake, content: &str, presence: &PresenceTracker) -> Option<Wake> {
+    pub async fn owed(
+        &self,
+        wake: Wake,
+        (channel_id, content): (ChannelId, &str),
+        (store, presence): (&Store, &PresenceTracker),
+    ) -> Option<Wake> {
         if !self.is_enabled() {
             return None;
         }
-        let here = recipients::says_here(content).then(|| presence.connected_ids());
-        Some(Wake { here, ..wake })
+        if !recipients::says_here(content) {
+            return Some(wake);
+        }
+        let connected = presence.connected_ids();
+        let here = match store.viewers_among(channel_id, &connected).await {
+            Ok(here) => here,
+            Err(err) => {
+                tracing::warn!(error = %err, "push: could not tell who @here is");
+                Vec::new()
+            }
+        };
+        Some(Wake {
+            here: Some(here),
+            ..wake
+        })
     }
 
     /// Considers pushing a wake for a message that was just committed.

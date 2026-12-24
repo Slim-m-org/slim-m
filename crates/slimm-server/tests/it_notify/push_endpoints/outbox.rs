@@ -38,8 +38,12 @@ fn person((token, id): (String, String)) -> (String, UserId) {
 }
 
 pub(super) async fn world() -> World {
+    world_with_bursts_of(SHORT_DEBOUNCE_MS).await
+}
+
+pub(super) async fn world_with_bursts_of(window_ms: i64) -> World {
     let (relay, url) = spawn_mock_relay().await;
-    let push = PushSender::with_debounce_window_ms(&push_config(&url), SHORT_DEBOUNCE_MS).unwrap();
+    let push = PushSender::with_debounce_window_ms(&push_config(&url), window_ms).unwrap();
     world_with(relay, push).await
 }
 
@@ -87,8 +91,10 @@ impl World {
         let id = MessageId::generate();
         let message = NewMessage::plain(self.channel, self.alice.1, id, content);
         let presence = self.state.hub.presence();
+        let said = (self.channel, content);
+        let owed = self.state.push.owed(wake, said, (self.store(), &presence));
         let sending = Sending {
-            wake: self.state.push.owed(wake, content, &presence),
+            wake: owed.await,
             ..Sending::default()
         };
         let sent = self.store().send_message_with_slow_mode(message, sending);

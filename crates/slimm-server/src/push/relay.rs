@@ -113,6 +113,8 @@ pub(super) struct RelayFailure {
     /// A failed connection, 429 or 5xx. A 4xx refusal or a malformed answer would only repeat, and
     /// after a timeout the relay may have done its work.
     pub(super) retryable: bool,
+    /// The connection stood and no answer came in time, so the relay may have done its work.
+    pub(super) timed_out: bool,
     /// What a 429 or 503 asked for through `Retry-After` in whole seconds.
     pub(super) retry_after: Option<Duration>,
     reason: String,
@@ -122,14 +124,17 @@ impl RelayFailure {
     fn permanent(reason: impl Into<String>) -> Self {
         Self {
             retryable: false,
+            timed_out: false,
             retry_after: None,
             reason: reason.into(),
         }
     }
 
     fn transport(err: reqwest::Error) -> Self {
+        let timed_out = err.is_timeout() && !err.is_connect();
         Self {
-            retryable: err.is_connect() || !err.is_timeout(),
+            retryable: !timed_out,
+            timed_out,
             retry_after: None,
             reason: err.without_url().to_string(),
         }
@@ -149,11 +154,14 @@ pub(super) struct Answer {
     pub(super) results: Vec<RelayResult>,
     /// Whether every chunk without an answer may be sent again right away.
     pub(super) may_ask_at_once: bool,
+    /// Whether one of them timed out, which also keeps the ones after it from being sent.
+    pub(super) timed_out: bool,
 }
 
 /// Posts `messages` to the relay's `/v1/send` in chunks of [`MAX_BATCH`] and returns the
 /// per-token results. A failed chunk costs only its own devices, which then have no result;
-/// the call fails only when every chunk did. `messages` is expected non-empty; the caller
+/// the call fails only when none was answered. After a timeout the rest is not sent: each chunk
+/// would hold everything else up for as long again. `messages` is expected non-empty; the caller
 /// filters out targets with nothing sealed to send before calling this.
 pub(super) async fn send<M: Borrow<SealedMessage>>(
     http: &reqwest::Client,
@@ -163,29 +171,41 @@ pub(super) async fn send<M: Borrow<SealedMessage>>(
 ) -> Result<Answer, RelayFailure> {
     let mut results = Vec::with_capacity(messages.len());
     let mut first_error = None;
-    let mut failed_chunks = 0usize;
+    let mut answered_chunks = 0usize;
     let mut may_ask_at_once = true;
+    let mut timed_out = false;
     let chunks = messages.chunks(MAX_BATCH);
     let total_chunks = chunks.len();
     for chunk in chunks {
         match send_chunk(http, send_url, key, chunk).await {
-            Ok(chunk_results) => results.extend(chunk_results),
+            Ok(chunk_results) => {
+                answered_chunks += 1;
+                results.extend(chunk_results);
+            }
             Err(err) => {
-                failed_chunks += 1;
                 may_ask_at_once &= err.retryable;
+                timed_out = err.timed_out;
                 first_error.get_or_insert(err);
+                if timed_out {
+                    break;
+                }
             }
         }
     }
     if let Some(err) = first_error {
-        if failed_chunks == total_chunks {
-            return Err(err);
+        if answered_chunks == 0 {
+            return Err(RelayFailure {
+                retryable: may_ask_at_once,
+                timed_out,
+                ..err
+            });
         }
-        tracing::warn!(error = %err, failed_chunks, total_chunks, "push: relay rejected some chunks");
+        tracing::warn!(error = %err, answered_chunks, total_chunks, "push: relay did not take some chunks");
     }
     Ok(Answer {
         results,
         may_ask_at_once,
+        timed_out,
     })
 }
 
@@ -218,6 +238,7 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
     if !status.is_success() {
         return Err(RelayFailure {
             retryable: status.as_u16() == 429 || status.is_server_error(),
+            timed_out: false,
             retry_after: retry_after(&response),
             reason: format!("relay answered {status}"),
         });
