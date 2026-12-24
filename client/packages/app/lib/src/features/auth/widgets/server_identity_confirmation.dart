@@ -19,6 +19,7 @@ import 'package:slimm_platform/platform.dart' show KeyStore;
 
 import '../../../providers/providers.dart';
 import '../../../routing/page_transitions.dart';
+import '../providers/foreign_answers.dart';
 import '../providers/server_identity_proof.dart';
 import 'server_busy_step.dart';
 
@@ -77,6 +78,7 @@ Future<ServerIdentityProbe> probeServerIdentity(
   bool requireSlimServer = false,
 }) async {
   final keyStore = ref.read(keyStoreProvider);
+  final answers = ref.read(foreignAnswersProvider);
   final client = ref.read(probeApiProvider)(server);
   try {
     final api.Version version;
@@ -99,9 +101,11 @@ Future<ServerIdentityProbe> probeServerIdentity(
       final pinned = await pinnedIdentityCheck(keyStore)(server);
       if (requireSlimServer) {
         if (pinned && answered) {
-          throw const api.ServerNotAnsweringException(_away);
-        }
-        if (pinned || notSlim) {
+          if (!answers.accepted(server)) {
+            answers.seen(server);
+            throw const api.ServerNotAnsweringException(_away);
+          }
+        } else if (pinned || notSlim) {
           rethrow;
         }
       }
@@ -129,9 +133,12 @@ Future<ServerIdentityProbe> probeServerIdentity(
     }
     final silent =
         answer == IdentityAnswer.unanswered || answer == IdentityAnswer.foreign;
-    if (requireSlimServer && silent && held != null) {
+    final waved = answer == IdentityAnswer.foreign && answers.accepted(server);
+    if (requireSlimServer && silent && !waved && held != null) {
+      if (answer == IdentityAnswer.foreign) answers.seen(server);
       throw const api.ServerNotAnsweringException(_away);
     }
+    if (!silent) answers.gone(server);
     return (
       answer: answer == IdentityAnswer.foreign
           ? IdentityAnswer.unanswered

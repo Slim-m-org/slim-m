@@ -159,7 +159,12 @@ Future<bool> holdsPinnedKey(
   final handle = identityProofHandleFor(server);
   switch (reading.answer) {
     case IdentityAnswer.proven:
-      await keyStore.put(handle, pinned);
+      try {
+        await keyStore.put(handle, pinned);
+      } catch (error, stack) {
+        // The proof was good; only the memory of it is lost.
+        api.reportFailure(api.LogTag.auth, 'save a proved key', error, stack);
+      }
       return true;
     case IdentityAnswer.unproven:
       return await keyStore.read(handle) != pinned;

@@ -24,6 +24,7 @@ import 'sign_in_alternatives.dart';
 import 'sign_in_connect.dart';
 import '../widgets/sign_in_credential_fields.dart';
 import '../widgets/server_warnings_modal.dart';
+import '../widgets/foreign_answer_choice.dart';
 import '../widgets/sign_in_error.dart';
 import '../../../invite_link.dart';
 import 'sign_in_destination.dart';
@@ -452,6 +453,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 : identityStatus,
             error: _addressExpanded ? null : serverError,
           ),
+          if ((probeTarget(_server.text), serverError) case (final server?, _?))
+            ForeignAnswerWayOut(
+              server: server,
+              onAccepted: () => unawaited(_submit()),
+            ),
           SignInReasonNotices(server: probeTarget(_server.text)),
           if (_addressExpanded)
             SignInServerField(
