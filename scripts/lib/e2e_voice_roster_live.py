@@ -46,9 +46,9 @@ def _named(client, name, rail):
     # Below the channel's row only: a DM with the same person is a rail row named "Bob" too, above it.
     below = _channel_row_y(nodes, edge)
     for n in nodes:
-        # A rail row reads "Bob\nBob" (avatar, then name); a tile "Bob, microphone on".
+        # A rail row reads "Bob\nBob", or "Bob, microphone off" in your own call; a tile "Bob, microphone on".
         for line in n["t"].lower().split("\n"):
-            if rail and line == wanted and n["x"] < edge and below is not None and n["y"] > below:
+            if rail and (line == wanted or line.startswith(wanted + ", ")) and n["x"] < edge and below is not None and n["y"] > below:
                 return True
             if not rail and line.startswith(wanted + ", ") and TILE_WORDS.search(line):
                 return True
