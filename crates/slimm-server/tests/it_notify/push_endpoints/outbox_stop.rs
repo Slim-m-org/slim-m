@@ -11,7 +11,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use crate::push_endpoints::harness::{WAIT_TIMEOUT, wait_until};
+use crate::push_endpoints::harness::{WAIT_TIMEOUT, register_push, wait_until};
 use crate::push_endpoints::outbox::{World, now_ms, world};
 
 const LIMIT: Duration = Duration::from_secs(2);
@@ -95,8 +95,7 @@ async fn a_relay_that_does_not_answer_holds_a_stop_for_a_second_only() {
     world.send("Tea?").await;
     assert!(wait_until(|| world.relay.attempt_count() == 1, WAIT_TIMEOUT).await);
     let took = server.stop().await;
-    let second = Duration::from_secs(1);
-    assert!(second <= took && took < 2 * second, "{took:?}");
+    assert!(took < Duration::from_secs(2), "{took:?}");
     assert_eq!(world.waiting().await, 1);
 
     world.relay.answer_after(Duration::ZERO);
@@ -104,6 +103,53 @@ async fn a_relay_that_does_not_answer_holds_a_stop_for_a_second_only() {
     outbox::pass(&next, now_ms() + 1).await.unwrap();
     world.settles().await;
     assert_eq!(world.tokens(), ["bobs-token"]);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum StopComes {
+    BeforeTheRepeat,
+    WhileTheRelayTakesItsTime,
+    WhileItWantsToBeLeftAlone,
+}
+
+/// The phone has it, and the relay wants to be asked again for the tablet.
+#[tokio::test]
+async fn a_stop_between_two_tries_leaves_only_the_device_still_open() {
+    use StopComes::*;
+    for stop in [
+        BeforeTheRepeat,
+        WhileTheRelayTakesItsTime,
+        WhileItWantsToBeLeftAlone,
+    ] {
+        let world = world().await;
+        let session = world.store().open_session(world.bob.1, "tablet").await;
+        let app = slimm_server::http::router(world.state.clone());
+        register_push(&app, &session.unwrap().access_token, "bobs-tablet").await;
+        let server = serve(&world, Duration::from_secs(8)).await;
+        world.relay.answer_once("bobs-tablet", "retry");
+        world.send("Tea?").await;
+        assert!(wait_until(|| world.relay.call_count() == 1, WAIT_TIMEOUT).await);
+        match stop {
+            WhileItWantsToBeLeftAlone => world.relay.refuse_next_call(429, Some(5)),
+            _ => world.relay.answer_after(Duration::from_secs(60)),
+        }
+        let asked = 1 + usize::from(stop != BeforeTheRepeat);
+        let is_asked = || world.relay.attempt_count() >= asked;
+        assert!(wait_until(is_asked, WAIT_TIMEOUT).await);
+        let took = server.stop().await;
+        assert!(took < Duration::from_secs(2), "{took:?}");
+        assert_eq!(world.waiting().await, 1);
+
+        world.relay.answer_after(Duration::ZERO);
+        let next = world.next_server();
+        outbox::pass(&next, now_ms() + 1).await.unwrap();
+        world.settles().await;
+        let mut first = world.tokens();
+        let again = first.split_off(2);
+        first.sort();
+        assert_eq!(first, ["bobs-tablet", "bobs-token"]);
+        assert_eq!(again, ["bobs-tablet"], "{stop:?}");
+    }
 }
 
 /// The next start then has nothing to repeat.

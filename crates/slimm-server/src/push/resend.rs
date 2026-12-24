@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use super::attention::narrow_for_attention;
 use super::dispatch::{MAX_RESENDS, Sent, resend_wait, send_round};
 use super::envelope::SealedMessage;
+use super::outbox::Outbox;
 use super::{Enabled, SentMessage, compose, deliver, recipients};
 use crate::ids::{DeviceId, UserId};
 use crate::store::{Store, now_ms};
@@ -18,6 +19,8 @@ pub(super) struct Resend<'a> {
     pub(super) sent: &'a SentMessage,
     /// Who was connected when the message was written, where the caller knows it already.
     pub(super) here: Option<HashSet<UserId>>,
+    /// Says when the server is stopping.
+    pub(super) outbox: &'a Outbox,
 }
 
 impl Resend<'_> {
@@ -56,7 +59,8 @@ impl Resend<'_> {
 }
 
 /// Sends `messages`, and a couple of times more what the relay could not take right now. The
-/// message has a row, so whatever is still left then waits for [`super::outbox`].
+/// message has a row, so whatever is still left then waits for [`super::outbox`]. A stop ends it
+/// early, so that the row names only the devices still open and not again those that were reached.
 pub(super) async fn send(
     enabled: &Enabled,
     mut messages: Vec<SealedMessage>,
@@ -65,7 +69,14 @@ pub(super) async fn send(
     let mut sent = Sent::default();
     for attempt in 0..=MAX_RESENDS {
         let asked: Vec<&SealedMessage> = messages.iter().collect();
-        let round = send_round(enabled, resend.store, &asked, "message").await;
+        let round = tokio::select! {
+            biased;
+            round = send_round(enabled, resend.store, &asked, "message") => round,
+            () = resend.outbox.stopping_and_out_of_time() => {
+                sent.waiting.extend(asked.iter().map(|m| m.device_id));
+                break;
+            }
+        };
         sent.and(round.sent);
         let timed_out = round.last_chance.iter().map(|m| m.device_id);
         sent.waiting.extend(timed_out);
@@ -79,7 +90,15 @@ pub(super) async fn send(
             sent.waiting.extend(pending);
             break;
         }
-        tokio::time::sleep(resend_wait(attempt, round.retry_after)).await;
+        let wait = tokio::time::sleep(resend_wait(attempt, round.retry_after));
+        tokio::select! {
+            biased;
+            () = resend.outbox.stopping() => {
+                sent.waiting.extend(pending);
+                break;
+            }
+            () = wait => {}
+        }
         messages = match resend.made_now(&pending).await {
             Ok(messages) => messages,
             Err(err) => {

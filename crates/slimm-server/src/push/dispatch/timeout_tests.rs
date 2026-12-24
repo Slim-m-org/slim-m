@@ -11,6 +11,7 @@ use super::*;
 use crate::ids::{ChannelId, MessageId, Seq};
 use crate::presence::PresenceTracker;
 use crate::push::SentMessage;
+use crate::push::outbox::Outbox;
 use crate::push::resend::{self, Resend};
 
 /// Accepts by its backlog and never answers.
@@ -67,6 +68,7 @@ async fn waiting(messages: &[SealedMessage]) -> Vec<DeviceId> {
         store: &store,
         sent: &of,
         here,
+        outbox: &Outbox::default(),
     };
     let sent = resend::send(&enabled, messages.to_vec(), &resend).await;
     assert!(!sent.was_answered);

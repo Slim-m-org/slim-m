@@ -281,7 +281,11 @@ impl PushSender {
             return;
         }
         let outbox = self.outbox.clone();
-        let gates = (self.debounce.clone(), self.read_clear.clone());
+        let gates = (
+            self.debounce.clone(),
+            self.read_clear.clone(),
+            outbox.clone(),
+        );
         tokio::spawn(async move {
             let first = deliver::Again::default();
             let delivery = deliver::deliver(enabled, gates, store.clone(), sent, first);

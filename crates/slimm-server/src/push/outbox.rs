@@ -6,11 +6,10 @@
 use std::collections::HashSet;
 use std::future::Future;
 use std::hash::{BuildHasher, RandomState};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use super::{PushSender, SentMessage, deliver};
 use crate::http::panic_guard;
@@ -34,6 +33,8 @@ const REMOVE_AGAIN: Duration = Duration::from_secs(1);
 /// How long a stop waits for the relay once every request and write has ended: enough for one that
 /// answers, and what it cuts off has its row.
 const STOP_WAITS: Duration = Duration::from_secs(1);
+/// How much of that a request under way gets, so there is time left to write down who is still open.
+const STOP_ASKS: Duration = Duration::from_millis(700);
 /// How much later than planned a new try may start, so servers do not all come back at once.
 const LATE_PERCENT: u64 = 25;
 
@@ -89,7 +90,7 @@ pub(super) struct Outbox {
     settled: Mutex<Vec<MessageId>>,
     has_postponed: Notify,
     has_ended_all: Notify,
-    is_stopping: AtomicBool,
+    is_stopping: watch::Sender<bool>,
     /// One delay for all of a channel, so what waited together is one burst again.
     spread: RandomState,
 }
@@ -120,7 +121,7 @@ impl Outbox {
     /// For a stop: nothing that waits is begun any more, and this ends with the last push under
     /// way or after [`STOP_WAITS`]. One that is cut off keeps its row for the next start.
     pub(super) async fn finish_up(&self) {
-        self.is_stopping.store(true, Ordering::Relaxed);
+        self.is_stopping.send_replace(true);
         let ended = tokio::time::timeout(STOP_WAITS, self.all_ended()).await;
         if ended.is_err() {
             let left = lock(&self.in_flight).len();
@@ -129,6 +130,18 @@ impl Outbox {
                 "push: the next start sends what the relay did not take"
             );
         }
+    }
+
+    /// Ends once the server is stopping; pending for ever while it is not.
+    pub(super) async fn stopping(&self) {
+        // The sender lives in `self`, so the wait cannot fail.
+        let _ = self.is_stopping.subscribe().wait_for(|is| *is).await;
+    }
+
+    /// Ends when a request to the relay has to be given up because the server is stopping.
+    pub(super) async fn stopping_and_out_of_time(&self) {
+        self.stopping().await;
+        tokio::time::sleep(STOP_ASKS).await;
     }
 
     async fn all_ended(&self) {
@@ -247,7 +260,7 @@ pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<bool> {
     }
     let outbox = &state.push.outbox;
     for id in state.store.due_pushes(now_ms(), started_at).await? {
-        if outbox.is_stopping.load(Ordering::Relaxed) {
+        if *outbox.is_stopping.borrow() {
             break;
         }
         // Claimed before it is read: one that was answered a moment ago has no row any more.
@@ -316,9 +329,10 @@ async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
     let PushSender {
         debounce,
         read_clear,
+        outbox,
         ..
     } = state.push.clone();
-    let gates = (debounce, read_clear);
+    let gates = (debounce, read_clear, outbox);
     let again = deliver::Again {
         only: only.map(|devices| devices.into_iter().zip(0..).collect()),
         here: Some(wake.here.unwrap_or_default().into_iter().collect()),

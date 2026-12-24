@@ -15,7 +15,7 @@ use crate::store::{Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
 use super::debounce::{Asking, Covering, Debounce, Opened, Trigger};
-use super::outbox::Outcome;
+use super::outbox::{Outbox, Outcome};
 use super::read_clear::ReadClearGate;
 use super::resend::{self, Resend};
 use super::{Enabled, SentMessage, compose};
@@ -26,6 +26,9 @@ use super::{Enabled, SentMessage, compose};
 /// process was simply suspended, for instance), so treat the state as stale
 /// and push anyway rather than risk a silent notification gap.
 const FOREGROUND_FRESHNESS_MS: i64 = crate::viewing::FOREGROUND_FRESHNESS.as_millis() as i64;
+
+/// What every push of this process shares.
+type Gates = (Arc<Debounce>, Arc<ReadClearGate>, Arc<Outbox>);
 
 /// What a try knows from the one before it; nothing for the first.
 #[derive(Default)]
@@ -63,21 +66,14 @@ pub(super) struct Again {
 /// against a relay built from the documented contract.
 pub(super) async fn deliver(
     enabled: Arc<Enabled>,
-    (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
+    gates: Gates,
     store: Store,
     sent: SentMessage,
     again: Again,
 ) -> Outcome {
     let channel_id = sent.channel_id;
     let mut skips = SkipSummary::default();
-    let outcome = deliver_inner(
-        enabled,
-        (debounce, read_clear),
-        store.clone(),
-        (sent, again),
-        &mut skips,
-    )
-    .await;
+    let outcome = deliver_inner(enabled, gates, store.clone(), (sent, again), &mut skips).await;
     log_skips(&store, channel_id, &skips).await;
     outcome
 }
@@ -116,7 +112,7 @@ fn log_skip_detail(channel_id: ChannelId, user_id: UserId, reasons: &[SkipReason
 
 async fn deliver_inner(
     enabled: Arc<Enabled>,
-    (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
+    (debounce, read_clear, outbox): Gates,
     store: Store,
     (sent, again): (SentMessage, Again),
     skips: &mut SkipSummary,
@@ -233,6 +229,7 @@ async fn deliver_inner(
         store: &store,
         sent: &sent,
         here: again.here,
+        outbox: &outbox,
     };
     let sent = resend::send(&enabled, messages, &resend).await;
     // It can land after a read push went out; re-arm so the next read takes it down.
