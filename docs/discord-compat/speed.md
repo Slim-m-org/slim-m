@@ -107,21 +107,82 @@ Then 5,860 messages were deleted on the made-up Discord, 4,546 edited and 1,335 
 - Reading took 1,036 s, because the largest channel has 83,000 messages and gives 100 a second. The files took most of the 880 s after that; it was made before they were stored in steps.
 - 7 messages people sent failed in the first copy, which includes the kills. 2 failed in the second without a kill: SQLite's `PRAGMA optimize` held the database for 30 s on the overloaded disk.
 
+### The copy of 5 million messages
+
+On 2026-12-23, at Discord's limits, without files and pictures: 5.59 million messages of 50,000 people in 68,377 channels and threads.
+**It is two parts and not one clean number**: the computer restarted during the run, and the copy went on from its last page.
+Other work ran beside it from 17:10 on, and from 18:03 to 18:25 a test of something else pushed the load above 600.
+
+| | First part, 16:02 to 19:28 | Second part, 19:32 to 20:30 |
+| --- | --- | --- |
+| Working time | 12,353 s | 3,426 s |
+| Structure and people | about 10 minutes | about 10 minutes, read again after the restart |
+| Messages | about 196 minutes | about 37 minutes |
+| Final look at everything that changed meanwhile | | about 9 minutes |
+| Messages copied | 5,364,335 | 219,276 |
+
+The steps are read from a line written once a minute, so each may be a minute off.
+
+Together that is 15,779 s or 4 hours and 23 minutes of work, and 4.5 minutes in between when nothing ran.
+The aim of 4 hours was missed.
+
+- **The largest channel decides, and that is Discord's limit.** Its 1.39 million messages came at 98 to 100 a second, which is all Discord gives for one channel, so it alone takes 3 hours and 51 minutes at best.
+  The heavy load did not slow that down: 98 a second in that window.
+- **Everything but the largest channel was read after about 6,600 s, 1 hour and 50 minutes**, structure and people included. A server without such a channel sees that.
+- Reading began at 2,500 messages a second and fell as channels came to their end: 670 after 47 minutes, 200 after 95 minutes.
+
+`against_discord.py` compared the whole copy with the made-up server, across the break:
+
+| | |
+| --- | --- |
+| Messages compared | 5,583,611 |
+| Missing | 0 |
+| Doubled | 0 |
+| Out of order | 0 |
+| Channels in another order | 0 |
+| Fields that differ | only files (stickers), which were left out |
+| Threads not copied | 7, with 127 messages |
+
+The seven are private threads under an announcement channel.
+Discord has none there, so the importer does not ask for them, and the made-up server makes some by mistake.
+The report names the gap: 40,225 messages counted and 40,098 copied.
+Another 5,927 lines on Discord only point at the first message of a thread and are not copied as messages.
+Every message is in the search, and SQLite's own check was clean before the second part and after it.
+
+Somebody wrote a message twice a second all the while:
+
+| | Messages sent | Gaps of over a second | Longest gap |
+| --- | --- | --- | --- |
+| 16:02 to 17:10, nothing else running | 8,162 | 0 | 0.7 s |
+| 17:10 to 18:03 | 6,192 | 40 | 7.2 s |
+| 18:03 to 18:25, disturbed | 2,410 | 76 | 4.5 s |
+| 18:25 to 19:28 | 7,440 | 33 | 5.1 s |
+| Second part | 6,838 | 8 | 1.6 s |
+
+- A gap is the time from one message to the next. It is half a second when the answer came in time, and longer when it was slow or failed.
+- The second part was measured directly: half of the answers took under 3.6 ms, 95 of 100 under 19 ms, the slowest 1.6 s, and none failed.
+- For the first part these measurements were lost in the restart. The gaps come from the messages themselves, and **how many failed is not known**; the server's log has no error.
+- Waiting for the one place to write took 0.1 ms in 95 of 100 cases of the second part, and 1.6 s at worst.
+- `PRAGMA optimize` never took over a second, in either part. How long each checkpoint took was not measured; the write-ahead log grew to 72 MB at most.
+- 167 statements took over a second, 14 of them before 17:10 and 69 in the disturbed 22 minutes. No question about the progress went unanswered.
+- The server used 671 MB at most in the second part, far more than in the smaller runs. For the first part only the whole group is known, with the made-up Discord and the file cache: 4.6 GB.
+- The database has 6.5 GB, about 1.2 KB a message.
+
 ### Runs that did not finish
 
-- **5 million messages, 68,377 channels and threads, limits four times as fast, without files**, three tries:
+- **5 million messages, 68,377 channels and threads, limits four times as fast, without files**, three tries before the run above:
   1. Stopped after three minutes. All channels were made in one transaction, which kept the database for longer than the five seconds others wait. They are made fifty at a time now, and an error of that kind no longer stops the copy.
   2. 1.8 million in 28 minutes, then ended by hand. It began with 1,580 messages a second and had fallen to 546, because each page needed hundreds of small statements and each thread two or three transactions of its own. The database had 2.2 GB by then.
-  3. With one statement per table and page. It was ended after a minute, so **there is no number yet for the change**.
+  3. With one statement per table and page. It was ended after a minute, so there is no number for the change at that speed.
 
 ### What 5 million would take
 
-This is worked out, not measured.
+This is worked out, not measured, except where the run above is named.
 
 - At the 546 messages a second of the second try, 5 million take 2.5 hours. It was still getting slower then, so this is no promise; at the 1,500 it began with they would take under an hour.
-- The made-up server has 1.4 million messages in its largest channel. At Discord's limits that channel alone takes 3.9 hours, so there the four hours are only just possible, and only while nothing else holds it up.
+- The made-up server has 1.4 million messages in its largest channel. At Discord's limits that channel alone takes 3.9 hours. Structure and people come before it and the final look after it, 10 minutes each in the run above, so four hours are not possible there.
 - Files come on top and depend on how many there are. At 30 to 40 a second, which eight at once give, a million files take seven to nine hours, side by side with the text.
-- Memory did not grow with the size of the server in the runs that finished.
+- Memory grows with the number of channels and threads: up to 140 MB with 4,102 threads, 671 MB with 68,377.
 
 ## Running the copy again
 
@@ -131,6 +192,7 @@ So a later copy reads every channel again, whole, and compares each message.
 - That takes as long as reading it the first time: about 100 messages a second per channel, and 5,000 a second for the server.
   Files and people are not fetched again, unless they changed.
 - It writes down after every page how far it is, so a restart costs one page of each channel that is being read, about a second, and not the hours a channel of a million messages takes.
+  The lists of channels, threads and people are read again first, which took 10 minutes for the 68,377 of the large run.
   Where counts differ after a first copy, the search for the place starts anew: at most 200 counts, one a second, for a channel with its threads.
 - With `quick` it takes one count per channel and the newest 1,000 messages of each. It finds what was written since, and deletions that change a count, but no edit of an older message.
 
