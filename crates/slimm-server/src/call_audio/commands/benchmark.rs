@@ -94,9 +94,12 @@ fn score(clips: &[Clip], results: &str) {
         *row = (row.0 + usize::from(right), row.1 + 1);
         if let Some(name) = &clip.name {
             let target = people[names.iter().position(|n| *n == name).unwrap()].id;
-            let found = order.is_some_and(|o| match_people(&o.name, &people).ids.contains(&target));
+            let listed = order.map_or_else(Vec::new, |o| match_people(&o.name, &people).ids);
             let row = tally.entry("right person listed".into()).or_default();
-            *row = (row.0 + usize::from(found), row.1 + 1);
+            *row = (row.0 + usize::from(listed.contains(&target)), row.1 + 1);
+            let row = tally.entry("only others listed".into()).or_default();
+            let wrong = !listed.is_empty() && !listed.contains(&target);
+            *row = (row.0 + usize::from(wrong), row.1 + 1);
         } else if !right {
             let wrote: Vec<&str> = lines
                 .into_iter()
