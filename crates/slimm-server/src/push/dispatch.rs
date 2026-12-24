@@ -16,8 +16,8 @@ use crate::store::{Store, now_ms};
 /// batch's devices.
 #[derive(Default)]
 pub(super) struct Triage<'a> {
-    /// Users with at least one device the relay reports as `Delivered`.
-    pub(super) delivered: HashSet<UserId>,
+    /// The messages the relay reports as `Delivered`.
+    pub(super) delivered: Vec<&'a SealedMessage>,
     /// Devices whose token the relay reports dead.
     pub(super) dead: Vec<&'a SealedMessage>,
     /// How many results the relay refused as `forbidden`.
@@ -47,7 +47,7 @@ impl<'a> Triage<'a> {
             };
             match result.parsed_status() {
                 Some(RelayStatus::Delivered) => {
-                    triage.delivered.insert(message.user_id);
+                    triage.delivered.push(message);
                 }
                 Some(RelayStatus::Unregistered) => triage.dead.push(message),
                 Some(RelayStatus::Forbidden) => triage.forbidden += 1,
@@ -89,8 +89,21 @@ fn with_legacy_kind(message: &SealedMessage) -> SealedMessage {
 pub(super) struct Sent {
     /// The people woken on at least one device.
     pub(super) delivered: HashSet<UserId>,
-    /// The devices the relay could not take it for now, however often it was asked.
+    /// The devices the relay took it for.
+    pub(super) reached: HashSet<DeviceId>,
+    /// The devices the relay did not take it for and did not refuse for good.
     pub(super) waiting: Vec<DeviceId>,
+    /// Whether the relay answered at all.
+    pub(super) was_answered: bool,
+}
+
+impl Sent {
+    fn and(&mut self, other: Self) {
+        self.delivered.extend(other.delivered);
+        self.reached.extend(other.reached);
+        self.waiting.extend(other.waiting);
+        self.was_answered |= other.was_answered;
+    }
 }
 
 /// Sends `messages`, prunes every token the relay reports dead and warns on a status it does
@@ -124,8 +137,7 @@ pub(super) async fn send_and_prune(
         .count();
     let (again, _) = send_once(enabled, store, &resend, what).await;
     let older_kind_got_through = !again.delivered.is_empty();
-    sent.delivered.extend(again.delivered);
-    sent.waiting.extend(again.waiting);
+    sent.and(again);
     if older_kind_got_through && resend.len() == new_kinds {
         enabled
             .legacy_kinds_until
@@ -165,10 +177,23 @@ fn is_ring(message: &SealedMessage) -> bool {
 /// What one request round learned.
 #[derive(Default)]
 struct Round<'a> {
-    delivered: HashSet<UserId>,
+    sent: Sent,
     refused: Vec<&'a SealedMessage>,
     resendable: Vec<&'a SealedMessage>,
     retry_after: Option<Duration>,
+}
+
+impl<'a> Round<'a> {
+    /// Nothing is known about `messages`: sent again at once, or left to a later try.
+    fn leave(&mut self, messages: Vec<&'a SealedMessage>, at_once: bool) {
+        match at_once {
+            true => self.resendable.extend(messages),
+            false => self
+                .sent
+                .waiting
+                .extend(messages.iter().map(|m| m.device_id)),
+        }
+    }
 }
 
 /// One send, and the messages the relay answered `error` for. Messages the relay could not take
@@ -192,7 +217,7 @@ async fn send_once<'a>(
             break;
         }
         let round = send_round(enabled, store, &pending, what).await;
-        sent.delivered.extend(round.delivered);
+        sent.and(round.sent);
         refused.extend(round.refused);
         pending = round.resendable;
         if pending.is_empty() {
@@ -204,7 +229,7 @@ async fn send_once<'a>(
                 what,
                 "push: gave up resending to the relay"
             );
-            sent.waiting = pending.iter().map(|m| m.device_id).collect();
+            sent.waiting.extend(pending.iter().map(|m| m.device_id));
             break;
         }
         let wait = resend_wait(attempt, round.retry_after);
@@ -223,21 +248,18 @@ async fn send_round<'a>(
     messages: &[&'a SealedMessage],
     what: &'static str,
 ) -> Round<'a> {
-    let results = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await
-    {
-        Ok(results) => results,
+    let relay::Answer {
+        results,
+        may_ask_at_once,
+    } = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await {
+        Ok(answer) => answer,
         Err(err) => {
             tracing::warn!(error = %err, what, "push: relay send failed");
             enabled.relay_failures.fetch_add(1, Ordering::Relaxed);
-            return Round {
-                resendable: if err.retryable {
-                    messages.to_vec()
-                } else {
-                    Vec::new()
-                },
-                retry_after: err.retry_after,
-                ..Round::default()
-            };
+            let mut round = Round::default();
+            round.leave(messages.to_vec(), err.retryable);
+            round.retry_after = err.retry_after;
+            return round;
         }
     };
     enabled.relay_failures.store(0, Ordering::Relaxed);
@@ -247,18 +269,22 @@ async fn send_round<'a>(
     }
     log_triage(enabled, &triage, what);
     let answered: HashSet<&str> = results.iter().map(|r| r.token.as_str()).collect();
-    let mut resendable = triage.resendable;
-    resendable.extend(
-        messages
-            .iter()
-            .filter(|m| !answered.contains(m.token.as_str())),
-    );
-    Round {
-        delivered: triage.delivered,
+    let unanswered = messages
+        .iter()
+        .filter(|m| !answered.contains(m.token.as_str()));
+    let mut round = Round {
+        sent: Sent {
+            delivered: triage.delivered.iter().map(|m| m.user_id).collect(),
+            reached: triage.delivered.iter().map(|m| m.device_id).collect(),
+            waiting: Vec::new(),
+            was_answered: true,
+        },
         refused: triage.refused,
-        resendable,
+        resendable: triage.resendable,
         retry_after: None,
-    }
+    };
+    round.leave(unanswered.copied().collect(), may_ask_at_once);
+    round
 }
 
 fn log_triage(enabled: &Enabled, triage: &Triage<'_>, what: &'static str) {
@@ -356,7 +382,8 @@ mod tests {
         ];
         let refs: Vec<&SealedMessage> = messages.iter().collect();
         let triage = Triage::of(&refs, &results);
-        assert_eq!(triage.delivered, HashSet::from([messages[0].user_id]));
+        assert_eq!(triage.delivered.len(), 1);
+        assert_eq!(triage.delivered[0].device_id, messages[0].device_id);
         assert_eq!(triage.dead.len(), 1);
         assert_eq!(triage.dead[0].token, "b");
         assert_eq!(triage.unrecognized, 1);

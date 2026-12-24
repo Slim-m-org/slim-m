@@ -4,6 +4,7 @@
 //! sent later under all the rules of that later moment.
 
 use std::collections::HashSet;
+use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -11,18 +12,24 @@ use rand_core::{OsRng, RngCore};
 use tokio::sync::Notify;
 
 use super::{PushSender, SentMessage, deliver};
+use crate::http::panic_guard;
 use crate::ids::{DeviceId, MessageId};
 use crate::state::AppState;
-use crate::store::{Store, WaitingPush, now_ms};
+use crate::store::{Resumed, Store, WaitingPush, now_ms};
 
 /// Apps that were connected come back first, so nobody is woken for what they are looking at.
 const FIRST_LOOK_AFTER: Duration = Duration::from_secs(5);
 /// A row whose sender ended without a word is found this late at most.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
-/// A row that is due while its first try still runs must not turn the wait into a spin.
+/// Rows that are due while their first try still runs, or a storm of failed ones, must not turn
+/// the wait into a spin.
 const LOOK_NO_SOONER: Duration = Duration::from_secs(1);
+/// The next look after a try the relay did not answer.
+const LET_THE_RELAY_BE: Duration = Duration::from_secs(30);
 /// Answered pushes are taken out together, so a busy server writes once for all of them.
 const SETTLE_TOGETHER: Duration = Duration::from_millis(100);
+/// The wait before a removal that failed is tried again; it doubles up to [`LOOK_EVERY`].
+const REMOVE_AGAIN: Duration = Duration::from_secs(1);
 /// How much later than planned a new try may start, so servers do not all come back at once.
 const LATE_PERCENT: u32 = 25;
 
@@ -31,8 +38,44 @@ const LATE_PERCENT: u32 = 25;
 pub(super) enum Outcome {
     /// Everybody it is for was woken or needs no wake.
     Settled,
-    /// To be tried again, for these devices or for everybody.
-    Unsent(Option<Vec<DeviceId>>),
+    /// To be tried again.
+    Unsent {
+        /// For these devices, or for the same as in this try.
+        waiting: Option<Vec<DeviceId>>,
+        /// Whether the relay answered, so that others need not wait.
+        was_answered: bool,
+    },
+}
+
+impl Outcome {
+    /// Something here failed before the relay was asked.
+    pub(super) const NOT_TRIED: Self = Self::Unsent {
+        waiting: None,
+        was_answered: false,
+    };
+
+    pub(super) fn of(waiting: Vec<DeviceId>, was_answered: bool) -> Self {
+        if waiting.is_empty() {
+            return Self::Settled;
+        }
+        Self::Unsent {
+            waiting: Some(waiting),
+            was_answered,
+        }
+    }
+}
+
+/// One try in a task of its own: a panic outside a request would end the whole server, and the
+/// row would bring the same message back after its next start.
+pub(super) async fn contained(delivery: impl Future<Output = Outcome> + Send + 'static) -> Outcome {
+    let done = panic_guard::spawn_request(delivery).await;
+    done.unwrap_or_else(|_| {
+        tracing::error!("push: a delivery panicked");
+        Outcome::Unsent {
+            waiting: None,
+            was_answered: true,
+        }
+    })
 }
 
 #[derive(Default)]
@@ -60,10 +103,11 @@ impl Outbox {
     pub(super) async fn finish(self: Arc<Self>, store: Store, id: MessageId, outcome: Outcome) {
         match outcome {
             Outcome::Settled => self.settle(store, id).await,
-            Outcome::Unsent(waiting) => {
-                let late = i64::from(OsRng.next_u32() % (LATE_PERCENT + 1));
-                match store.postpone_push(id, waiting.as_deref(), late).await {
-                    Ok(()) => self.has_postponed.notify_one(),
+            Outcome::Unsent { waiting, .. } => {
+                let waiting = waiting.as_deref();
+                match store.postpone_push(id, waiting, random_percent()).await {
+                    Ok(true) => self.has_postponed.notify_one(),
+                    Ok(false) => log_given_up(1),
                     Err(err) => tracing::warn!(error = %err, "push: could not plan another try"),
                 }
                 self.end(id);
@@ -81,28 +125,56 @@ impl Outbox {
         if !is_first {
             return;
         }
-        tokio::time::sleep(SETTLE_TOGETHER).await;
-        let ids = std::mem::take(&mut *lock(&self.settled));
-        match store.forget_pushes(ids.clone()).await {
-            Ok(()) => ids.into_iter().for_each(|id| self.end(id)),
-            // They stay in flight, or this process would send them a second time.
-            Err(err) => tracing::warn!(error = %err, "push: could not take answered pushes out"),
+        let mut wait = SETTLE_TOGETHER;
+        let mut again = REMOVE_AGAIN;
+        loop {
+            tokio::time::sleep(wait).await;
+            let ids = std::mem::take(&mut *lock(&self.settled));
+            let Err(err) = store.forget_pushes(&ids).await else {
+                ids.into_iter().for_each(|id| self.end(id));
+                return;
+            };
+            // They stay in flight meanwhile, or this process would send them a second time.
+            tracing::warn!(error = %err, "push: could not take answered pushes out");
+            lock(&self.settled).extend(ids);
+            wait = again;
+            again = (again * 2).min(LOOK_EVERY);
         }
+    }
+}
+
+fn log_given_up(count: u64) {
+    if count > 0 {
+        tracing::warn!(
+            count,
+            "push: gave up on messages the relay did not take in time"
+        );
     }
 }
 
 /// Sends what an earlier process left and what the relay did not take, for the server's life.
 pub fn spawn(state: AppState) {
-    if !state.push.is_enabled() {
-        return;
-    }
     let started_at = now_ms();
     tokio::spawn(async move {
+        if !state.push.is_enabled() {
+            if let Err(err) = state.store.drop_all_pushes().await {
+                tracing::warn!(error = %err, "push: could not drop what waited for it");
+            }
+            return;
+        }
         tokio::time::sleep(FIRST_LOOK_AFTER).await;
         loop {
-            if let Err(err) = pass(&state, started_at).await {
-                tracing::warn!(error = %err, "push: could not look for waiting pushes");
+            match pass(&state, started_at).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    tokio::time::sleep(LET_THE_RELAY_BE).await;
+                    continue;
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "push: could not look for waiting pushes");
+                }
             }
+            tokio::time::sleep(LOOK_NO_SOONER).await;
             let wait = until_next(&state.store).await;
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
@@ -117,36 +189,60 @@ async fn until_next(store: &Store) -> Duration {
     let wait = next.map_or(LOOK_EVERY, |at| {
         Duration::from_millis(u64::try_from(at - now_ms()).unwrap_or(0))
     });
-    wait.clamp(LOOK_NO_SOONER, LOOK_EVERY)
+    wait.min(LOOK_EVERY)
+}
+
+fn random_percent() -> i64 {
+    i64::from(OsRng.next_u32() % (LATE_PERCENT + 1))
 }
 
 /// Sends what is due now, and what a server from before `started_at` left. Newest first and one
-/// after the other, so the older ones of a burst collapse into the newest.
-pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<()> {
+/// after the other, so the older ones of a burst collapse into the newest. False when it ended
+/// early because the relay does not answer; the others would only wait for it in turn.
+pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<bool> {
+    match state.store.drop_stale_pushes(now_ms()).await {
+        Ok(count) => log_given_up(count),
+        Err(err) => tracing::warn!(error = %err, "push: could not drop what is too old"),
+    }
+    let outbox = &state.push.outbox;
     for id in state.store.due_pushes(now_ms(), started_at).await? {
         // Claimed before it is read: one that was answered a moment ago has no row any more.
-        if !state.push.outbox.begin(id) {
+        if !outbox.begin(id) {
             continue;
         }
         let outcome = match again(state, id).await {
             Ok(outcome) => outcome,
             Err(err) => {
                 tracing::warn!(error = %err, "push: could not read a waiting push");
-                Outcome::Unsent(None)
+                Outcome::NOT_TRIED
             }
         };
-        let outbox = state.push.outbox.clone();
-        tokio::spawn(outbox.finish(state.store.clone(), id, outcome));
+        let may_go_on = !matches!(
+            outcome,
+            Outcome::Unsent {
+                was_answered: false,
+                ..
+            }
+        );
+        tokio::spawn(outbox.clone().finish(state.store.clone(), id, outcome));
+        if !may_go_on {
+            return Ok(false);
+        }
     }
-    Ok(())
+    Ok(true)
 }
 
 async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
-    let (Some(enabled), Some(waiting)) = (
-        state.push.inner.clone(),
-        state.store.waiting_push(id).await?,
-    ) else {
+    let Some(enabled) = state.push.inner.clone() else {
         return Ok(Outcome::Settled);
+    };
+    let waiting = match state.store.resume_push(id, random_percent()).await? {
+        Resumed::Try(waiting) => *waiting,
+        Resumed::Nothing => return Ok(Outcome::Settled),
+        Resumed::GivenUp => {
+            log_given_up(1);
+            return Ok(Outcome::Settled);
+        }
     };
     let WaitingPush {
         message,
@@ -178,5 +274,28 @@ async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
         ..
     } = state.push.clone();
     let gates = (debounce, read_clear);
-    Ok(deliver::deliver(enabled, gates, state.store.clone(), sent, only).await)
+    let again = deliver::Again {
+        only: only.map(|devices| devices.into_iter().collect()),
+        here: Some(wake.here.unwrap_or_default().into_iter().collect()),
+    };
+    let delivery = deliver::deliver(enabled, gates, state.store.clone(), sent, again);
+    Ok(contained(delivery).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_panic_is_one_more_way_to_fail() {
+        let outcome = contained(async { panic!("on purpose") }).await;
+        let may_go_on = matches!(
+            outcome,
+            Outcome::Unsent {
+                waiting: None,
+                was_answered: true
+            }
+        );
+        assert!(may_go_on, "{outcome:?}");
+    }
 }

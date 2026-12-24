@@ -249,21 +249,18 @@ async fn deliver(
     );
     let intercepted = guard_write(&state, &draft, &mut fields).await?;
     let mention_only = body.allowed_mentions.as_ref().and_then(only_mentioned);
+    let content = intercepted.text(content);
+    let wake = Wake {
+        mention_only: mention_only.clone(),
+        ..Wake::by(context.principal_id)
+    };
     let sent = state
         .store
         .send_message_with_slow_mode(
-            NewMessage::plain(
-                channel_id,
-                context.principal_id,
-                id,
-                intercepted.text(content),
-            ),
+            NewMessage::plain(channel_id, context.principal_id, id, content),
             Sending {
                 slow_mode_window_ms,
-                wake: state.push.owed(Wake {
-                    mention_only: mention_only.clone(),
-                    ..Wake::by(context.principal_id)
-                }),
+                wake: state.push.owed(wake, content, &state.hub.presence()),
             },
         )
         .await?;

@@ -120,6 +120,10 @@ pub(super) async fn send(
         guard_write(&state, &draft, &mut fields).await?
     };
     let content = intercepted.text(content);
+    let wake = Wake {
+        mention_reply,
+        ..Wake::by(ctx.user_id)
+    };
     let sent = state
         .store
         .send_message_with_slow_mode(
@@ -135,10 +139,7 @@ pub(super) async fn send(
             },
             Sending {
                 slow_mode_window_ms,
-                wake: state.push.owed(Wake {
-                    mention_reply,
-                    ..Wake::by(ctx.user_id)
-                }),
+                wake: state.push.owed(wake, content, &state.hub.presence()),
             },
         )
         .await?;

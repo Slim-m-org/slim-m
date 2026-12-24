@@ -420,8 +420,8 @@ impl ChannelPoster {
         )
         .await
         .map_err(|_| PostRefused("a hook on this server refused that message"))?;
-        let mut message =
-            NewMessage::plain(channel_id, self.user_id, id, intercepted.text(content));
+        let content = intercepted.text(content);
+        let mut message = NewMessage::plain(channel_id, self.user_id, id, content);
         message.reply_to_id = self.reply_to;
         let stamp = ModuleStamp {
             module_id: &self.module_id,
@@ -429,12 +429,13 @@ impl ChannelPoster {
             background: self.background,
         };
         let mass_authority = self.mass_authority_in(channel_id).await;
+        let wake = Wake {
+            mass_authority,
+            ..Wake::default()
+        };
         let sending = Sending {
             slow_mode_window_ms,
-            wake: state.push.owed(Wake {
-                mass_authority,
-                ..Wake::default()
-            }),
+            wake: state.push.owed(wake, content, &state.hub.presence()),
         };
         let sent = state
             .store

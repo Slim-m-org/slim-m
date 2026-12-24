@@ -48,7 +48,10 @@ pub(crate) async fn record_finished_call(
         outcome,
         CallRingOutcome::Canceled | CallRingOutcome::TimedOut
     );
-    let wake = push.owed(Wake::by(caller_id)).filter(|_| is_missed);
+    let wake = match is_missed {
+        true => push.owed(Wake::by(caller_id), "", &hub.presence()),
+        false => None,
+    };
     let (sent, record) = match store
         .record_call(channel_id, caller_id, outcome.as_str(), None, wake)
         .await

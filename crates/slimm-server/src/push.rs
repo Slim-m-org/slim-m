@@ -163,6 +163,7 @@ impl PushSender {
                 // function.
                 let http = reqwest::Client::builder()
                     .timeout(relay::RELAY_TIMEOUT)
+                    .connect_timeout(relay::CONNECT_TIMEOUT)
                     .redirect(reqwest::redirect::Policy::none())
                     .build()
                     .expect("building the push relay HTTP client");
@@ -229,10 +230,14 @@ impl PushSender {
         self.inner.is_some()
     }
 
-    /// `wake` for a message that will be pushed, to go into the message's own transaction;
-    /// nothing while push is switched off.
-    pub fn owed(&self, wake: Wake) -> Option<Wake> {
-        self.is_enabled().then_some(wake)
+    /// `wake` for a message saying `content` that will be pushed, to go into the message's own
+    /// transaction; nothing while push is switched off.
+    pub fn owed(&self, wake: Wake, content: &str, presence: &PresenceTracker) -> Option<Wake> {
+        if !self.is_enabled() {
+            return None;
+        }
+        let here = recipients::says_here(content).then(|| presence.connected_ids());
+        Some(Wake { here, ..wake })
     }
 
     /// Considers pushing a wake for a message that was just committed.
@@ -258,7 +263,9 @@ impl PushSender {
         let outbox = self.outbox.clone();
         let gates = (self.debounce.clone(), self.read_clear.clone());
         tokio::spawn(async move {
-            let outcome = deliver::deliver(enabled, gates, store.clone(), sent, None).await;
+            let first = deliver::Again::default();
+            let delivery = deliver::deliver(enabled, gates, store.clone(), sent, first);
+            let outcome = outbox::contained(delivery).await;
             outbox.finish(store, id, outcome).await;
         });
     }

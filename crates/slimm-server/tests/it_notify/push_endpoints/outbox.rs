@@ -17,19 +17,19 @@ use crate::push_endpoints::harness::{
 };
 use crate::support::{TestDbGuard, app as http};
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.unwrap().as_millis() as i64
 }
 
-struct World {
-    state: AppState,
-    pool: SqlitePool,
-    relay: MockRelay,
-    channel: ChannelId,
-    alice: (String, UserId),
-    bob: (String, UserId),
-    bobs_key: crypto_box::SecretKey,
+pub(super) struct World {
+    pub(super) state: AppState,
+    pub(super) pool: SqlitePool,
+    pub(super) relay: MockRelay,
+    pub(super) channel: ChannelId,
+    pub(super) alice: (String, UserId),
+    pub(super) bob: (String, UserId),
+    pub(super) bobs_key: crypto_box::SecretKey,
     _guard: TestDbGuard,
 }
 
@@ -37,7 +37,7 @@ fn person((token, id): (String, String)) -> (String, UserId) {
     (token, UserId(id.parse().unwrap()))
 }
 
-async fn world() -> World {
+pub(super) async fn world() -> World {
     let (relay, url) = spawn_mock_relay().await;
     let push = PushSender::with_debounce_window_ms(&push_config(&url), SHORT_DEBOUNCE_MS).unwrap();
     world_with(relay, push).await
@@ -67,12 +67,12 @@ async fn world_with(relay: MockRelay, push: PushSender) -> World {
 }
 
 impl World {
-    fn store(&self) -> &Store {
+    pub(super) fn store(&self) -> &Store {
         &self.state.store
     }
 
     /// Over HTTP, the whole way.
-    async fn send(&self, content: &str) -> MessageId {
+    pub(super) async fn send(&self, content: &str) -> MessageId {
         let id = MessageId::generate();
         let app = slimm_server::http::router(self.state.clone());
         let path = format!("/channels/{}/messages", self.channel);
@@ -83,11 +83,12 @@ impl World {
     }
 
     /// Stored by a server that was killed before it pushed anything.
-    async fn left(&self, content: &str, wake: Wake) -> MessageId {
+    pub(super) async fn left(&self, content: &str, wake: Wake) -> MessageId {
         let id = MessageId::generate();
         let message = NewMessage::plain(self.channel, self.alice.1, id, content);
+        let presence = self.state.hub.presence();
         let sending = Sending {
-            wake: self.state.push.owed(wake),
+            wake: self.state.push.owed(wake, content, &presence),
             ..Sending::default()
         };
         let sent = self.store().send_message_with_slow_mode(message, sending);
@@ -96,30 +97,44 @@ impl World {
     }
 
     /// What a server does that starts now.
-    async fn wake_up(&self) {
+    pub(super) async fn wake_up(&self) {
         outbox::pass(&self.state, now_ms() + 1).await.unwrap();
     }
 
-    async fn waiting(&self) -> i64 {
+    pub(super) async fn waiting(&self) -> i64 {
         let rows = sqlx::query_scalar("SELECT COUNT(*) FROM push_outbox");
         rows.fetch_one(&self.pool).await.unwrap()
     }
 
-    async fn settles(&self) {
+    pub(super) async fn settles(&self) {
         let is_empty = || async { self.waiting().await == 0 };
         assert!(wait_until_async(is_empty, WAIT_TIMEOUT).await);
     }
 
-    async fn make_due(&self) {
+    /// Until `count` messages wait for another try.
+    pub(super) async fn has_postponed(&self, count: i64) {
+        let is_planned = || async {
+            let sql = "SELECT COUNT(*) FROM push_outbox WHERE waiting IS NOT NULL";
+            let rows = sqlx::query_scalar::<_, i64>(sql);
+            rows.fetch_one(&self.pool).await.unwrap() == count
+        };
+        assert!(wait_until_async(is_planned, WAIT_TIMEOUT).await);
+    }
+
+    pub(super) async fn make_due(&self) {
         let sql = "UPDATE push_outbox SET next_try_at = 0";
         sqlx::query(sql).execute(&self.pool).await.unwrap();
     }
 
-    fn tokens(&self) -> Vec<String> {
+    pub(super) fn tokens(&self) -> Vec<String> {
         let messages = self.relay.all_messages().into_iter();
         messages
             .map(|m| m["token"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    pub(super) async fn sql(&self, sql: &'static str) {
+        sqlx::query(sql).execute(&self.pool).await.unwrap();
     }
 }
 
@@ -177,11 +192,7 @@ async fn an_unreachable_relay_gets_it_later() {
     world.relay.fail_next_calls(3);
     let before = now_ms();
     world.send("Tea?").await;
-    let is_planned = || async {
-        let tries = sqlx::query_scalar::<_, i64>("SELECT tries FROM push_outbox");
-        tries.fetch_optional(&world.pool).await.unwrap() == Some(1)
-    };
-    assert!(wait_until_async(is_planned, WAIT_TIMEOUT).await);
+    world.has_postponed(1).await;
     let next = world.store().next_push_try().await.unwrap().unwrap();
     assert!(
         (30_000..45_000).contains(&(next - before)),
@@ -211,16 +222,7 @@ async fn only_the_device_the_relay_did_not_take_is_tried_again() {
     }
     world.left("Tea?", Wake::by(world.alice.1)).await;
     world.wake_up().await;
-    let is_planned = || async {
-        let waiting = sqlx::query_scalar::<_, Option<String>>("SELECT waiting FROM push_outbox");
-        waiting
-            .fetch_optional(&world.pool)
-            .await
-            .unwrap()
-            .flatten()
-            .is_some()
-    };
-    assert!(wait_until_async(is_planned, WAIT_TIMEOUT).await);
+    world.has_postponed(1).await;
     let before = world.tokens().len();
     // Past the burst window that the tablet's push has opened for Bob.
     tokio::time::sleep(std::time::Duration::from_millis(

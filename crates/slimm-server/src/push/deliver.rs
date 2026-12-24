@@ -14,7 +14,7 @@ use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::store::{Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
-use super::debounce::Debounce;
+use super::debounce::{Covering, Debounce, Opened, Trigger};
 use super::outbox::Outcome;
 use super::read_clear::ReadClearGate;
 use super::recipients::{MentionReach, message_audience};
@@ -27,28 +27,35 @@ use super::{Enabled, SentMessage, dispatch, envelope};
 /// and push anyway rather than risk a silent notification gap.
 const FOREGROUND_FRESHNESS_MS: i64 = crate::viewing::FOREGROUND_FRESHNESS.as_millis() as i64;
 
+/// What a try knows from the one before it; nothing for the first.
+#[derive(Default)]
+pub(super) struct Again {
+    /// The devices still to be woken.
+    pub(super) only: Option<HashSet<DeviceId>>,
+    /// Who was connected when the message was written.
+    pub(super) here: Option<HashSet<UserId>>,
+}
+
 /// Every error path logs and returns rather than propagating: there is no
 /// caller left to report to, only the process log. What the relay or the database could not do
-/// now is the outcome's to say, and [`super::outbox`] tries it again. `only` limits it to those
-/// an earlier try did not reach.
+/// now is the outcome's to say, and [`super::outbox`] tries it again.
 ///
 /// The recipient rule lives in [`super::message_recipients`], including why the author
 /// and anybody who blocked them are dropped.
 ///
-/// The debounce is decided once per recipient, even when they have several
-/// registered devices, so a second device is never mistaken for a second burst
-/// trigger and dropped. A recipient filtered out for being foreground never
-/// reaches that decision, so their state can never cost a different recipient
-/// (or their own next genuine message) a wake; see the module docs and
-/// [`Debounce`].
+/// The debounce is decided once per device, so neither a second device nor a
+/// second person is mistaken for a second burst trigger and dropped. A
+/// recipient filtered out for being foreground never reaches that decision, so
+/// their state can never cost a different recipient (or their own next genuine
+/// message) a wake; see the module docs and [`Debounce`].
 ///
-/// A window only stays shut when a recipient was really woken, which means at
-/// least one of their devices took the push. Everything else releases it: a
-/// batch that failed at the transport level, a recipient whose devices all
-/// failed to seal (most likely a corrupt stored key), and the relay's
+/// A window only stays shut when the device really took the push. Everything
+/// else releases it: a batch that failed at the transport level, a device
+/// whose push failed to seal (most likely a corrupt stored key), and the relay's
 /// forbidden, rejected, retry, error and not_attempted statuses. Treating any of those as
-/// success would suppress that recipient's next genuine message, turning a
-/// dropped wake into a silently missing notification.
+/// success would suppress that device's next genuine message, turning a
+/// dropped wake into a silently missing notification. For the same reason a
+/// message covered by a window waits for how that push ends before it counts as settled.
 ///
 /// A status this server does not recognize means the two repos have drifted on
 /// the status vocabulary. It is handled as any other inactionable status rather
@@ -59,7 +66,7 @@ pub(super) async fn deliver(
     (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
     store: Store,
     sent: SentMessage,
-    only: Option<Vec<DeviceId>>,
+    again: Again,
 ) -> Outcome {
     let channel_id = sent.channel_id;
     let mut skips = SkipSummary::default();
@@ -67,7 +74,7 @@ pub(super) async fn deliver(
         enabled,
         (debounce, read_clear),
         store.clone(),
-        (sent, only),
+        (sent, again),
         &mut skips,
     )
     .await;
@@ -111,7 +118,7 @@ async fn deliver_inner(
     enabled: Arc<Enabled>,
     (debounce, read_clear): (Arc<Debounce>, Arc<ReadClearGate>),
     store: Store,
-    (sent, only): (SentMessage, Option<Vec<DeviceId>>),
+    (sent, again): (SentMessage, Again),
     skips: &mut SkipSummary,
 ) -> Outcome {
     let SentMessage {
@@ -135,6 +142,7 @@ async fn deliver_inner(
             reply_ping,
             mass_authority,
             only: mention_only,
+            here: again.here,
         },
     )
     .await
@@ -142,7 +150,7 @@ async fn deliver_inner(
         Ok(audience) => audience,
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to resolve recipients");
-            return Outcome::Unsent(only);
+            return Outcome::NOT_TRIED;
         }
     };
     match store.repost_author(message_id).await {
@@ -153,13 +161,13 @@ async fn deliver_inner(
             }
             Err(err) => {
                 tracing::warn!(error = %err, %channel_id, "push: failed to read blocks");
-                return Outcome::Unsent(only);
+                return Outcome::NOT_TRIED;
             }
         },
         Ok(None) => {}
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to read repost author");
-            return Outcome::Unsent(only);
+            return Outcome::NOT_TRIED;
         }
     }
     let narrowed =
@@ -167,7 +175,7 @@ async fn deliver_inner(
             Ok(narrowed) => narrowed,
             Err(err) => {
                 tracing::warn!(error = %err, %channel_id, "push: failed to read attention state");
-                return Outcome::Unsent(only);
+                return Outcome::NOT_TRIED;
             }
         };
     for (user_id, reasons) in &narrowed.skipped {
@@ -183,11 +191,11 @@ async fn deliver_inner(
         Ok(targets) => targets,
         Err(err) => {
             tracing::warn!(error = %err, %channel_id, "push: failed to load push targets");
-            return Outcome::Unsent(only);
+            return Outcome::NOT_TRIED;
         }
     };
 
-    if let Some(only) = &only {
+    if let Some(only) = &again.only {
         targets.retain(|target| only.contains(&target.device_id));
     }
 
@@ -208,32 +216,26 @@ async fn deliver_inner(
         return Outcome::Settled;
     }
 
-    // Once per recipient, not once per device; see the note on this function.
-    let mut decisions: HashMap<UserId, Option<i64>> = HashMap::new();
+    let mut opened: HashMap<DeviceId, Opened> = HashMap::new();
+    let mut covered: Vec<(UserId, DeviceId, Covering)> = Vec::new();
     for target in &targets {
-        decisions.entry(target.user_id).or_insert_with(|| {
-            debounce.try_fire(
-                channel_id,
-                target.user_id,
-                mentioned.contains(&target.user_id),
-            )
-        });
+        let (user_id, device_id) = (target.user_id, target.device_id);
+        match debounce.trigger(channel_id, device_id, mentioned.contains(&user_id)) {
+            Trigger::Fires(window) => drop(opened.insert(device_id, window)),
+            Trigger::Covered(by) => covered.push((user_id, device_id, by)),
+        }
     }
-    let opened: HashMap<UserId, i64> = decisions
-        .into_iter()
-        .filter_map(|(user_id, fired_at)| {
-            if fired_at.is_none() {
-                skips.note_debounced(user_id);
-            }
-            fired_at.map(|fired_at| (user_id, fired_at))
-        })
-        .collect();
     let targets: Vec<_> = targets
         .into_iter()
-        .filter(|target| opened.contains_key(&target.user_id))
+        .filter(|target| opened.contains_key(&target.device_id))
         .collect();
+    let fired: HashSet<UserId> = targets.iter().map(|t| t.user_id).collect();
+    let covered_people: HashSet<UserId> = covered.iter().map(|(user_id, ..)| *user_id).collect();
+    for &user_id in covered_people.difference(&fired) {
+        skips.note_debounced(user_id);
+    }
     if targets.is_empty() {
-        return Outcome::Settled;
+        return Outcome::of(left_by_others(covered).await, true);
     }
 
     let targets = hide_blocked_forward(&store, message_id, &content, targets).await;
@@ -259,14 +261,20 @@ async fn deliver_inner(
         &mentioned,
     );
 
+    let mut release = |device_id: DeviceId| {
+        if let Some(window) = opened.remove(&device_id) {
+            debounce.release(channel_id, device_id, window);
+        }
+    };
     // Nothing sealed means nothing was attempted, so release; see this function's own doc.
-    for (&user_id, &fired_at) in &opened {
-        if !messages.iter().any(|m| m.user_id == user_id) {
-            debounce.release_if_undelivered(channel_id, user_id, fired_at);
+    let sealed: HashSet<DeviceId> = messages.iter().map(|m| m.device_id).collect();
+    for target in &targets {
+        if !sealed.contains(&target.device_id) {
+            release(target.device_id);
         }
     }
     if messages.is_empty() {
-        return Outcome::Settled;
+        return Outcome::of(left_by_others(covered).await, true);
     }
     match store.push_send_id_key().await {
         Ok(key) => super::send_id::name_all(&key, message_id, &mut messages),
@@ -277,22 +285,32 @@ async fn deliver_inner(
         read_clear.notified(user_id, channel_id);
     }
 
-    // Only a Delivered device counts as a wake, and a transport failure releases every window; see this function's doc.
-    let dispatch::Sent { delivered, waiting } =
-        dispatch::send_and_prune(&enabled, &store, &messages, "message").await;
+    // Only a Delivered device counts as a wake; see this function's doc.
+    let sent = dispatch::send_and_prune(&enabled, &store, &messages, "message").await;
     // A resent push can land after a read push went out; re-arm so the next read takes it down.
-    for &user_id in &delivered {
+    for &user_id in &sent.delivered {
         read_clear.notified(user_id, channel_id);
     }
-    for (&user_id, &fired_at) in &opened {
-        if !delivered.contains(&user_id) {
-            debounce.release_if_undelivered(channel_id, user_id, fired_at);
+    for (device_id, window) in opened {
+        match sent.reached.contains(&device_id) {
+            true => Debounce::delivered(window),
+            false => debounce.release(channel_id, device_id, window),
         }
     }
-    match waiting.is_empty() {
-        true => Outcome::Settled,
-        false => Outcome::Unsent(Some(waiting)),
+    let mut waiting = sent.waiting;
+    waiting.extend(left_by_others(covered).await);
+    Outcome::of(waiting, sent.was_answered)
+}
+
+/// The devices whose push for the whole burst did not get through after all.
+async fn left_by_others(covered: Vec<(UserId, DeviceId, Covering)>) -> Vec<DeviceId> {
+    let mut left = Vec::new();
+    for (_, device_id, by) in covered {
+        if !by.was_delivered().await {
+            left.push(device_id);
+        }
     }
+    left
 }
 
 /// A note-less forward previews the original's words, so anyone who blocked its author gets the

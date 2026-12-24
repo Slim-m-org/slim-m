@@ -22,6 +22,7 @@ mod mass_authority;
 mod missed_call;
 mod missed_call_preview;
 mod outbox;
+mod outbox_failures;
 mod read_clear;
 mod relay_resend;
 mod reply_ping;

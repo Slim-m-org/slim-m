@@ -298,3 +298,29 @@ async fn a_ring_still_wakes_the_callee_in_off_hours_nothing_mode() {
     );
     assert!(woken(&mock.all_messages()).contains(&"bobs-token".to_owned()));
 }
+
+/// The relay is gone by the time the ring ends, so what the call left for later can be read.
+#[tokio::test]
+async fn a_missed_call_is_pushed_later_when_the_relay_is_away() {
+    let world = crate::push_endpoints::outbox::world().await;
+    let voice = voice();
+    let (store, push) = (world.store().clone(), world.state.push.clone());
+    let hub = Hub::new();
+    let app = app_with_voice(store.clone(), push.clone(), voice.clone(), hub.clone());
+    let channel_id = open_dm(&app, &world.alice.0, &world.bob.1.to_string()).await;
+    register_device(&app, &world.bob.0, "android", "bobs-other-token", None).await;
+    join(&app, &channel_id, &world.alice.0).await;
+    let ring = format!("/channels/{channel_id}/voice/ring");
+    let rang = request("POST", &ring, Some(&world.alice.0), None);
+    let rang = app.clone().oneshot(rang).await.unwrap();
+    assert_eq!(rang.status(), axum::http::StatusCode::OK);
+    assert!(wait_until(|| world.relay.call_count() > 0, WAIT_TIMEOUT).await);
+
+    world.relay.fail_next_calls(100);
+    let after = std::time::Instant::now() + RING_TIMEOUT;
+    sweep_stale_call_rings_at(&voice, &hub, &store, &push, after).await;
+    world.has_postponed(1).await;
+    let authority = sqlx::query_scalar("SELECT mass_authority_user_id FROM push_outbox");
+    let authority: Option<UserId> = authority.fetch_one(&world.pool).await.unwrap();
+    assert_eq!(authority, Some(world.alice.1));
+}

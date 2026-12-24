@@ -303,7 +303,9 @@ async fn create(
             },
             Sending {
                 slow_mode_window_ms,
-                wake: state.push.owed(Wake::by(ctx.user_id)),
+                wake: state
+                    .push
+                    .owed(Wake::by(ctx.user_id), content, &state.hub.presence()),
             },
         )
         .await

@@ -73,10 +73,10 @@ fn sealed(count: usize) -> Vec<SealedMessage> {
 async fn a_batch_over_the_relay_cap_is_split_and_every_device_is_answered() {
     let (url, stub) = spawn_stub(None).await;
     let messages = sealed(RELAY_MAX_MESSAGES + 1);
-    let results = send(&reqwest::Client::new(), &url, "key", &messages)
+    let answer = send(&reqwest::Client::new(), &url, "key", &messages)
         .await
         .expect("a 501-device batch must not be refused as a whole");
-    assert_eq!(results.len(), messages.len());
+    assert_eq!(answer.results.len(), messages.len());
     assert!(
         stub.batch_sizes
             .lock()
@@ -90,11 +90,11 @@ async fn a_batch_over_the_relay_cap_is_split_and_every_device_is_answered() {
 async fn a_rejected_chunk_only_loses_its_own_devices() {
     let (url, _stub) = spawn_stub(Some("token-0")).await;
     let messages = sealed(MAX_BATCH * 2);
-    let results = send(&reqwest::Client::new(), &url, "key", &messages)
+    let answer = send(&reqwest::Client::new(), &url, "key", &messages)
         .await
         .expect("one good chunk is enough for a partial answer");
-    assert_eq!(results.len(), MAX_BATCH);
-    assert!(results.iter().all(|r| r.token != "token-0"));
+    assert_eq!(answer.results.len(), MAX_BATCH);
+    assert!(answer.results.iter().all(|r| r.token != "token-0"));
 }
 
 #[tokio::test]
@@ -139,5 +139,5 @@ async fn results_past_the_number_sent_are_dropped() {
     let answered = send(&reqwest::Client::new(), &url, "key", &sealed(2))
         .await
         .unwrap();
-    assert_eq!(answered.len(), 2);
+    assert_eq!(answered.results.len(), 2);
 }

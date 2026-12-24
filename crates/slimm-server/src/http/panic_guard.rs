@@ -35,7 +35,7 @@ pub(super) async fn mark_request(request: Request, next: Next) -> Response {
 
 /// Spawns part of a request onto its own task, still marked as a request, so
 /// a panic in it reaches whoever awaits the handle instead of ending the process.
-pub(super) fn spawn_request<T, F>(work: F) -> tokio::task::JoinHandle<T>
+pub(crate) fn spawn_request<T, F>(work: F) -> tokio::task::JoinHandle<T>
 where
     F: std::future::Future<Output = T> + Send + 'static,
     T: Send + 'static,

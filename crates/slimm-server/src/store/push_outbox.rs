@@ -11,8 +11,8 @@ use crate::ids::{DeviceId, MessageId, UserId};
 /// An older push helps nobody any more.
 pub const PUSH_LIFE_MS: i64 = 10 * 60 * 1000;
 /// Longer than the first try can take, so a row this old whose sender is gone was forgotten.
-const FIRST_TRY_MS: i64 = 60 * 1000;
-/// The wait after each failed try, before the random part.
+const FIRST_TRY_MS: i64 = 2 * 60 * 1000;
+/// The wait after each failed try, before the random part; after one more it is given up.
 const TRY_AGAIN_MS: [i64; 3] = [30_000, 120_000, 300_000];
 
 /// Who a message wakes, as far as the message itself does not say it.
@@ -24,6 +24,8 @@ pub struct Wake {
     pub mass_authority: Option<UserId>,
     /// When set, only these members are pushed as mentioned.
     pub mention_only: Option<Vec<UserId>>,
+    /// Who `@here` means, when the message says it: those connected as it was written.
+    pub here: Option<Vec<UserId>>,
 }
 
 impl Wake {
@@ -69,64 +71,86 @@ pub(in crate::store) async fn insert(
     (message, now): (MessageId, i64),
     wake: &Wake,
 ) -> anyhow::Result<()> {
+    let ids = |users: &Option<Vec<UserId>>| users.as_ref().map(|users| written(users, |id| id.0));
     sqlx::query(
-        "INSERT INTO push_outbox
-             (message_id, made_at, next_try_at, mention_reply, mass_authority, mention_only)
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO push_outbox (message_id, made_at, next_try_at, mention_reply,
+             mass_authority_user_id, mention_only, here)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(message)
     .bind(now)
     .bind(now + FIRST_TRY_MS)
     .bind(wake.mention_reply)
     .bind(wake.mass_authority)
-    .bind(
-        wake.mention_only
-            .as_ref()
-            .map(|users| written(users.iter().map(|user| user.0))),
-    )
+    .bind(ids(&wake.mention_only))
+    .bind(ids(&wake.here))
     .execute(conn)
     .await?;
     Ok(())
 }
 
-fn written(ids: impl Iterator<Item = Uuid>) -> String {
-    serde_json::json!(ids.map(|id| id.to_string()).collect::<Vec<_>>()).to_string()
+fn written<T>(ids: &[T], bytes: fn(&T) -> Uuid) -> Vec<u8> {
+    ids.iter().flat_map(|id| bytes(id).into_bytes()).collect()
 }
 
-fn read<T>(ids: Option<&str>, of: fn(Uuid) -> T) -> anyhow::Result<Option<Vec<T>>> {
-    let Some(ids) = ids else { return Ok(None) };
-    let ids: Vec<String> = serde_json::from_str(ids)?;
-    let ids = ids.iter().map(|id| Ok(of(Uuid::parse_str(id)?)));
-    ids.collect::<anyhow::Result<_>>().map(Some)
+fn read<T>(ids: Option<Vec<u8>>, of: fn(Uuid) -> T) -> Option<Vec<T>> {
+    let (ids, _) = ids.as_deref()?.as_chunks::<16>();
+    Some(ids.iter().map(|id| of(Uuid::from_bytes(*id))).collect())
+}
+
+/// When the try after `tries` begun ones is due, or `None` when that was the last.
+fn next_try(tries: i64, now: i64, late_percent: i64) -> Option<i64> {
+    let tries = usize::try_from(tries).ok()?.checked_sub(1)?;
+    let wait = TRY_AGAIN_MS.get(tries)?;
+    Some(now + wait + wait * late_percent / 100)
 }
 
 #[derive(sqlx::FromRow)]
 struct Row {
+    made_at: i64,
+    tries: i64,
     mention_reply: bool,
-    mass_authority: Option<UserId>,
-    mention_only: Option<String>,
-    waiting: Option<String>,
+    mass_authority_user_id: Option<UserId>,
+    mention_only: Option<Vec<u8>>,
+    here: Option<Vec<u8>>,
+    waiting: Option<Vec<u8>>,
+}
+
+/// What became of a push that was to be tried again.
+#[derive(Debug)]
+pub enum Resumed {
+    /// The try is counted already.
+    Try(Box<WaitingPush>),
+    /// It was sent, or the message is gone.
+    Nothing,
+    /// It is too old or was tried often enough.
+    GivenUp,
 }
 
 impl Store {
-    /// The messages whose push is due, the newest first, and drops what is too old. A server that
-    /// started at `started_at` also finds what an earlier one had begun.
+    /// The messages whose push is due, the newest first. A server that started at `started_at`
+    /// also finds those whose first try an earlier one had begun.
     pub async fn due_pushes(&self, now: i64, started_at: i64) -> anyhow::Result<Vec<MessageId>> {
-        let rows: Vec<(MessageId, i64)> = sqlx::query_as(
-            "SELECT message_id, made_at FROM push_outbox
-             WHERE next_try_at <= ?1 OR (tries = 0 AND made_at < ?2)
+        let due = sqlx::query_scalar(
+            "SELECT message_id FROM push_outbox
+             WHERE next_try_at <= ?1 OR (tries = 1 AND made_at < ?2)
              ORDER BY made_at DESC, message_id DESC",
-        )
-        .bind(now)
-        .bind(started_at)
-        .fetch_all(&self.pool)
-        .await?;
-        let (due, stale): (Vec<_>, Vec<_>) = rows
-            .into_iter()
-            .partition(|(_, made_at)| now - made_at < PUSH_LIFE_MS);
-        let ids = |rows: Vec<(MessageId, i64)>| rows.into_iter().map(|(id, _)| id).collect();
-        self.forget_pushes(ids(stale)).await?;
-        Ok(ids(due))
+        );
+        Ok(due.bind(now).bind(started_at).fetch_all(&self.pool).await?)
+    }
+
+    /// Takes out what is too old at `now`, and says how many that were.
+    pub async fn drop_stale_pushes(&self, now: i64) -> anyhow::Result<u64> {
+        let stale = sqlx::query("DELETE FROM push_outbox WHERE made_at <= ?");
+        let done = stale.bind(now - PUSH_LIFE_MS).execute(&self.pool).await?;
+        Ok(done.rows_affected())
+    }
+
+    /// For a server that has push switched off: nobody would ever take the rows out.
+    pub async fn drop_all_pushes(&self) -> anyhow::Result<()> {
+        let all = sqlx::query("DELETE FROM push_outbox");
+        all.execute(&self.pool).await?;
+        Ok(())
     }
 
     /// When the next try is, or `None` when nothing waits.
@@ -135,58 +159,78 @@ impl Store {
         Ok(next.fetch_one(&self.pool).await?)
     }
 
-    /// The push of `id`, or `None` once it was sent or the message is gone.
-    pub async fn waiting_push(&self, id: MessageId) -> anyhow::Result<Option<WaitingPush>> {
+    /// Begins another try of `id` and commits that first, so a push that ends the server cannot
+    /// do so again and again. The one after it is `late_percent` of its wait later.
+    pub async fn resume_push(&self, id: MessageId, late_percent: i64) -> anyhow::Result<Resumed> {
+        let mut tx = self.begin_write().await?;
         let row: Option<Row> = sqlx::query_as(
-            "SELECT o.mention_reply, o.mass_authority, o.mention_only, o.waiting
-             FROM push_outbox o WHERE o.message_id = ?",
+            "SELECT made_at, tries, mention_reply, mass_authority_user_id, mention_only, here,
+                    waiting
+             FROM push_outbox WHERE message_id = ?",
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
-        let Some(row) = row else { return Ok(None) };
+        let Some(row) = row else {
+            return Ok(Resumed::Nothing);
+        };
+        let now = now_ms();
+        if now - row.made_at >= PUSH_LIFE_MS || row.tries > TRY_AGAIN_MS.len() as i64 {
+            delete(&mut tx, id).await?;
+            tx.commit().await?;
+            return Ok(Resumed::GivenUp);
+        }
+        let tries = row.tries + 1;
+        // After the last one it lies until it is too old, should this server end during it.
+        let next = next_try(tries, now, late_percent).unwrap_or(row.made_at + PUSH_LIFE_MS);
+        sqlx::query("UPDATE push_outbox SET tries = ?, next_try_at = ? WHERE message_id = ?")
+            .bind(tries)
+            .bind(next)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         let Some(message) = self.message(id).await? else {
-            return Ok(None);
+            return Ok(Resumed::Nothing);
         };
         let Some(author_id) = message.author_id else {
-            return Ok(None);
+            return Ok(Resumed::Nothing);
         };
-        Ok(Some(WaitingPush {
+        Ok(Resumed::Try(Box::new(WaitingPush {
             message,
             author_id,
             wake: Wake {
                 mention_reply: row.mention_reply,
-                mass_authority: row.mass_authority,
-                mention_only: read(row.mention_only.as_deref(), UserId)?,
+                mass_authority: row.mass_authority_user_id,
+                mention_only: read(row.mention_only, UserId),
+                here: read(row.here, UserId),
             },
-            only: read(row.waiting.as_deref(), DeviceId)?,
-        }))
+            only: read(row.waiting, DeviceId),
+        })))
     }
 
     /// Nothing is left to do for these.
-    pub async fn forget_pushes(&self, ids: Vec<MessageId>) -> anyhow::Result<()> {
+    pub async fn forget_pushes(&self, ids: &[MessageId]) -> anyhow::Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
         let mut tx = self.begin_write().await?;
         for id in ids {
-            sqlx::query("DELETE FROM push_outbox WHERE message_id = ?")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            delete(&mut tx, *id).await?;
         }
         tx.commit().await?;
         Ok(())
     }
 
-    /// The relay did not take it for the devices `waiting`, or for any when that is `None`. Tried again
-    /// later, `late_percent` of the wait later still, unless that would be too late to help.
+    /// The relay did not take it for the devices `waiting`, or for the same as before when that is
+    /// `None`. Tried again later, `late_percent` of the wait later still. False when it is given
+    /// up instead, because that was the last try or the next would be too late to help.
     pub async fn postpone_push(
         &self,
         id: MessageId,
         waiting: Option<&[DeviceId]>,
         late_percent: i64,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
         let mut tx = self.begin_write().await?;
         let row: Option<(i64, i64)> =
             sqlx::query_as("SELECT made_at, tries FROM push_outbox WHERE message_id = ?")
@@ -194,32 +238,31 @@ impl Store {
                 .fetch_optional(&mut *tx)
                 .await?;
         let Some((made_at, tries)) = row else {
-            return Ok(());
+            return Ok(true);
         };
-        let wait = usize::try_from(tries)
-            .ok()
-            .and_then(|tries| TRY_AGAIN_MS.get(tries));
-        let next = wait.map(|wait| now_ms() + wait + wait * late_percent / 100);
-        match next.filter(|next| next - made_at < PUSH_LIFE_MS) {
+        let next =
+            next_try(tries, now_ms(), late_percent).filter(|next| next - made_at < PUSH_LIFE_MS);
+        match next {
             Some(next) => {
                 sqlx::query(
-                    "UPDATE push_outbox SET tries = tries + 1, next_try_at = ?,
-                         waiting = COALESCE(?, waiting) WHERE message_id = ?",
+                    "UPDATE push_outbox SET next_try_at = ?, waiting = COALESCE(?, waiting)
+                     WHERE message_id = ?",
                 )
                 .bind(next)
-                .bind(waiting.map(|devices| written(devices.iter().map(|device| device.0))))
+                .bind(waiting.map(|devices| written(devices, |id| id.0)))
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
             }
-            None => {
-                sqlx::query("DELETE FROM push_outbox WHERE message_id = ?")
-                    .bind(id)
-                    .execute(&mut *tx)
-                    .await?;
-            }
+            None => delete(&mut tx, id).await?,
         }
         tx.commit().await?;
-        Ok(())
+        Ok(next.is_some())
     }
+}
+
+async fn delete(conn: &mut SqliteConnection, id: MessageId) -> anyhow::Result<()> {
+    let row = sqlx::query("DELETE FROM push_outbox WHERE message_id = ?");
+    row.bind(id).execute(conn).await?;
+    Ok(())
 }

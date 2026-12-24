@@ -6,16 +6,13 @@
 use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
-use slimm_server::store::{
-    InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec, ModuleRuntimeLimits,
-};
 
 use crate::support;
 use support::module_hooks_world::{
-    HookModule, answering, interceptor, permission_hook, rewrites_to_its_input, when_sent,
+    HookModule, answering, install_surface_app, interceptor, permission_hook,
+    rewrites_to_its_input, when_sent,
 };
 use support::module_world::{World, world};
-use support::wasm_fixtures::{canned_ok_wasm, sha256_hex};
 
 const SEND: &str = "message.pre_send";
 const EDIT: &str = "message.pre_edit";
@@ -82,51 +79,6 @@ async fn create_poll(w: &World, channel: ChannelId, body: Value) -> (u16, Value)
         .await
 }
 
-/// Installs `widget`, an app nia may launch.
-async fn install_app(w: &World) {
-    let wasm = canned_ok_wasm("done");
-    let sha256 = sha256_hex(&wasm);
-    let point = |kind, command| ModuleExtensionPointSpec {
-        kind,
-        name: "surf",
-        description: None,
-        permission: Some("play"),
-        command,
-        language: None,
-    };
-    w.store
-        .install_module_with_artifact(
-            InstallModuleRequest {
-                id: "widget",
-                name: "Widget",
-                version: "0.1.0",
-                artifact_sha256: &sha256,
-                approved_capabilities: &[],
-                runtime_limits: &ModuleRuntimeLimits::default(),
-                permissions: &[ModulePermissionSpec {
-                    key: "play",
-                    name: "Play",
-                    description: "launch it",
-                }],
-                extension_points: &[point("command", None), point("app", Some("surf"))],
-            },
-            &wasm,
-        )
-        .await
-        .unwrap();
-    w.store.set_module_enabled("widget", true).await.unwrap();
-    let role = w
-        .store
-        .create_role("players", Permissions::NONE, false)
-        .await
-        .unwrap();
-    w.store.assign_role(w.user.id, role).await.unwrap();
-    w.store
-        .grant_module_permission(role, "widget", "play")
-        .await
-        .unwrap();
-}
-
 async fn launch(w: &World, channel: ChannelId, caption: &str) -> (u16, Value) {
     let body = json!({
         "id": MessageId::generate().to_string(),
@@ -180,7 +132,7 @@ async fn a_send_ban_also_stops_a_poll() {
 async fn a_send_ban_also_stops_an_app_launch() {
     let w = world("slimm-paths-ban-app").await;
     let channel = general(&w).await;
-    install_app(&w).await;
+    install_surface_app(&w).await;
     ban_sending(&w).await;
     let (status, body) = launch(&w, channel, "come play").await;
     refused(status, &body, "posting is paused");
@@ -255,7 +207,7 @@ async fn a_word_filter_reads_a_polls_caption_question_and_options() {
 async fn a_word_filter_masks_a_poll_and_an_app_caption() {
     let w = world("slimm-paths-mask-poll").await;
     let channel = general(&w).await;
-    install_app(&w).await;
+    install_surface_app(&w).await;
     install_masker(&w).await;
     let (status, body) = create_poll(&w, channel, poll(BANNED, BANNED, &["ok", BANNED])).await;
     assert_eq!(status, 200, "{body}");
@@ -277,7 +229,7 @@ async fn a_word_filter_masks_a_poll_and_an_app_caption() {
 async fn a_word_filter_reads_an_app_launch_caption() {
     let w = world("slimm-paths-filter-app").await;
     let channel = general(&w).await;
-    install_app(&w).await;
+    install_surface_app(&w).await;
     install_blocker(&w).await;
     let (status, body) = launch(&w, channel, &format!("say {BANNED}")).await;
     refused(status, &body, "that word");
@@ -406,7 +358,7 @@ async fn pre_edit_is_told_which_message_the_edit_replies_to() {
 async fn a_call_record_poll_or_app_launch_cannot_be_edited() {
     let w = world("slimm-paths-edit-kind").await;
     let channel = general(&w).await;
-    install_app(&w).await;
+    install_surface_app(&w).await;
     let (_, polled) = create_poll(&w, channel, poll("", "lunch?", &["yes", "no"])).await;
     let (_, launched) = launch(&w, channel, "").await;
     let (call, _) = w
