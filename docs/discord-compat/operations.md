@@ -331,6 +331,7 @@ Every operation Discord's published description offers to a bot token, and what 
 - **An application's emoji** are at most 300 for a bot and 1000 for all bots together, where Discord takes 2000 for each. They leave with the bot. Apps released before they were added show them to people in the picker.
 - **`animated`** is true for a GIF. A moving WebP is served as one that stands still.
 - **Polls** have 2 to 10 answers and one vote for each person, or several with `allow_multiselect`. More answers are refused at their field, since a poll that quietly lost answers would ask something else. In `results`, `me_voted` is the bot's own vote.
+- **A forward carries text and files.** What has neither, such as a message of nothing but embeds or components without text, would be forwarded as an empty one. It is refused as Discord refuses a poll (50035, `FORWARD_CONTAINS_UNSUPPORTED_CONTENT`), and so is every poll.
 - **A poll shares its message with text only.** With embeds, components, files or a forward it is refused; it may answer a message.
 - **Who voted for what is secret here**, also from bots: the list of an answer's voters is 50001, and MESSAGE_POLL_VOTE_ADD and MESSAGE_POLL_VOTE_REMOVE never come. The counts are in the message.
   The text of that 50001 says that votes are secret here. Discord knows the code only for a missing permission, so a bot that looks at the code alone takes it for one.

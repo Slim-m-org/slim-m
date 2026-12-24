@@ -34,6 +34,7 @@ mod form_files;
 mod form_menus;
 mod forms;
 mod gateway;
+mod forwards;
 mod guild;
 mod guild_edit;
 mod hidden;
