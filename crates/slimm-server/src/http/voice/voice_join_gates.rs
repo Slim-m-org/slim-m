@@ -5,8 +5,9 @@
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::module_hooks::{self, Action};
-use super::voice_rooms;
+use super::{voice_access, voice_rooms};
 use crate::ids::{ChannelId, UserId};
+use crate::permissions::Permissions;
 use crate::store::Channel;
 
 /// Whether a join the SFU accepted is turned away. A join inside one token lifetime of a mint
@@ -40,7 +41,12 @@ pub(in crate::http) async fn refuses_renewed_join(
         Ok(false) => {}
         Err(_) => return false,
     }
-    join_hook(state, user_id, channel_id).await.is_err()
+    matches!(join_hook(state, user_id, channel_id).await, Err(err) if turns_away(&err))
+}
+
+/// Whether `err` says no, as opposed to a read that failed, which is no reason to put anyone out.
+fn turns_away(err: &ApiError) -> bool {
+    !matches!(err, ApiError::Internal)
 }
 
 /// Holds a first heartbeat to the gates the token has, unless the token was just minted or the
@@ -57,7 +63,17 @@ pub(in crate::http) async fn check_first_heartbeat(
         return Ok(());
     }
     voice_rooms::check_join(state, channel, user_id).await?;
-    join_hook(state, user_id, channel.id).await
+    let verdict = join_hook(state, user_id, channel.id).await;
+    // Still beating means still in the room, also when the access went while the hook ran.
+    if verdict.is_err()
+        && matches!(
+            still_connects(state, user_id, channel.id).await,
+            Err(ApiError::Forbidden)
+        )
+    {
+        voice_access::evict_refused_heartbeat(state, user_id, channel.id).await;
+    }
+    verdict
 }
 
 async fn join_hook(
@@ -65,5 +81,30 @@ async fn join_hook(
     user_id: UserId,
     channel_id: ChannelId,
 ) -> Result<(), ApiError> {
-    module_hooks::check_permission(state, user_id, (Action::VoiceJoin, Some(channel_id))).await
+    let on = (Action::VoiceJoin, Some(channel_id));
+    module_hooks::check_permission(
+        state,
+        user_id,
+        on,
+        still_connects(state, user_id, channel_id),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The check a heartbeat makes, for after the hook.
+async fn still_connects(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+) -> Result<(), ApiError> {
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
+    match state
+        .store
+        .has_permission(user_id, channel_id, needed)
+        .await?
+    {
+        true => Ok(()),
+        false => Err(ApiError::Forbidden),
+    }
 }
