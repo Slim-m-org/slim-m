@@ -308,6 +308,7 @@ impl Store {
         let Some(row) = row else {
             return Ok(None);
         };
+        crate::sleep::visit::known();
 
         let now = now_ms();
         if row

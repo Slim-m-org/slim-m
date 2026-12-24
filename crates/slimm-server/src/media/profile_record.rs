@@ -31,9 +31,12 @@ pub enum PictureRecord {
 impl Media {
     pub(super) async fn record_profile(&self, key: &str, placement: Placement) -> io::Result<()> {
         let name = key.to_owned();
+        let stored_name = placement.stored_name.clone();
         self.ledger
             .record(LedgerChange::ProfilePlaced { name, placement })
-            .await
+            .await?;
+        self.ledger.placed(&stored_name);
+        Ok(())
     }
 
     pub(super) async fn forget_profile(&self, key: &str) -> io::Result<()> {

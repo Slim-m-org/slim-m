@@ -14,6 +14,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../widgets/mic_preview_hold.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../settings/providers/listener_offered.dart';
 import '../providers/mic_preview.dart';
 import '../providers/voice_controller.dart';
 import '../providers/other_audio_setting.dart';
@@ -255,17 +256,18 @@ class _SpeakerSection extends ConsumerWidget {
             semanticLabel: 'Keep other audio playing in voice channels',
             onChanged: ref.read(letOtherAudioPlayProvider.notifier).set,
           ),
-        SettingsToggleRow(
-          label: 'Show captions',
-          description: 'Turns captions on when a call is transcribed.',
-          value: ref.watch(
-            voiceSettingsControllerProvider.select((s) => s.showCaptions),
+        if (!ref.watch(listenerLeftOutProvider))
+          SettingsToggleRow(
+            label: 'Show captions',
+            description: 'Turns captions on when a call is transcribed.',
+            value: ref.watch(
+              voiceSettingsControllerProvider.select((s) => s.showCaptions),
+            ),
+            semanticLabel: 'Show captions in transcribed calls',
+            onChanged: ref
+                .read(voiceSettingsControllerProvider.notifier)
+                .setShowCaptions,
           ),
-          semanticLabel: 'Show captions in transcribed calls',
-          onChanged: ref
-              .read(voiceSettingsControllerProvider.notifier)
-              .setShowCaptions,
-        ),
       ],
     );
   }

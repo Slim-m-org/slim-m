@@ -546,6 +546,9 @@ pub enum Event {
         left_at_ms: i64,
         alone_ms: i64,
     },
+    /// Asks every socket the front door keeps to leave. Internal like the one above, and sent by
+    /// [`crate::hub::Hub::order_to_park`] alone.
+    Park(crate::sleep::parking::Order),
     /// A moderation event with its number, added by [`crate::hub::Hub::publish`]
     /// and never built by a handler. See `hub::moderation_seq`.
     Stamped { seq: u64, event: Box<Event> },

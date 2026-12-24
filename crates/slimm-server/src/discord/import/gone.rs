@@ -165,7 +165,7 @@ impl Imports {
 
 /// Goes on until nothing is left to delete; every step finds what is.
 pub(super) fn spawn(state: AppState) {
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("discord_import", async move {
         while let Err(err) = run(&state).await {
             tracing::error!(error = %err, "messages that are gone on Discord are not all deleted yet, trying again");
             tokio::time::sleep(TRY_AGAIN_AFTER).await;

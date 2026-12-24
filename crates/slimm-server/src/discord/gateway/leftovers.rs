@@ -10,7 +10,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::components::INTERACTION_WINDOW_MS;
+use crate::components::{INTERACTION_WINDOW, INTERACTION_WINDOW_MS};
 use crate::hub::Event;
 use crate::ids::{InteractionId, UserId};
 use crate::store::{InteractionKind, now_ms};
@@ -181,6 +181,9 @@ impl Leftovers {
             })
             .collect();
         let found = !left.is_empty();
+        if found {
+            crate::sleep::work::keep_for("bots", INTERACTION_WINDOW);
+        }
         theirs.left.extend(left);
         let over = theirs.left.len().saturating_sub(KEPT);
         theirs.left.drain(..over);

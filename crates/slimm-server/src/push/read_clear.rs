@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::store::{Store, now_ms};
@@ -28,6 +29,8 @@ type Pair = (UserId, ChannelId);
 
 /// Past this many remembered pairs the memory is dropped, which only costs one extra push each.
 const MAX_CLEARED: usize = 50_000;
+/// A sleep writes them all, so it takes no more than a busy evening has.
+const MAX_KEPT: usize = 2_000;
 
 #[derive(Default)]
 struct State {
@@ -96,6 +99,20 @@ impl ReadClearGate {
     /// so a channel nobody was notified about may need clearing there again.
     pub(super) fn forget_user(&self, user_id: UserId) {
         self.lock().cleared.retain(|pair| pair.0 != user_id);
+    }
+
+    /// Some of the cleared pairs, for the server that starts after a sleep; the others send one
+    /// read more.
+    pub(super) fn kept(&self) -> Vec<(Uuid, Uuid)> {
+        let state = self.lock();
+        let cleared = state.cleared.iter().take(MAX_KEPT);
+        cleared.map(|(user, channel)| (user.0, channel.0)).collect()
+    }
+
+    pub(super) fn put_back(&self, cleared: Vec<(Uuid, Uuid)>) {
+        let cleared = cleared.into_iter();
+        let pairs = cleared.map(|(user, channel)| (UserId(user), ChannelId(channel)));
+        self.lock().cleared.extend(pairs);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {

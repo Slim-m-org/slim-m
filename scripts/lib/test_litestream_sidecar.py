@@ -130,6 +130,15 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.calls.read_text().strip(), "replicate -config /sidecar/litestream.yml")
 
+    def test_start_refuses_an_encrypted_database(self) -> None:
+        keys = {"LITESTREAM_S3_BUCKET": "b", "LITESTREAM_ACCESS_KEY_ID": "a", "LITESTREAM_SECRET_ACCESS_KEY": "b"}
+        database = self.tmp / "slimm.db"
+        for head, code in ((b"SQLite format 3\0", 0), (b"\x91" * 16, 1), (b"", 0)):
+            database.write_bytes(head)
+            done = self.run_sidecar("start", env={**keys, "SIDECAR_DB": str(database)})
+            self.assertEqual(done.returncode, code, done.stderr)
+            self.assertEqual("cannot replicate an encrypted database" in done.stderr, code == 1)
+
     def test_an_unknown_command_is_a_usage_error(self) -> None:
         self.assertEqual(self.run_sidecar("bogus").returncode, 2)
 

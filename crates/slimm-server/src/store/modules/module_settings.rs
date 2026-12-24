@@ -10,9 +10,9 @@ use super::platform::{ModuleSettingDef, SettingKind};
 use crate::store::{Store, now_ms};
 
 /// Version prefix of a sealed secret setting; a later key rotation gets its own.
-const SEALED_SETTING: &str = "msec1:";
+pub(in crate::store) const SEALED_SETTING: &str = "msec1:";
 
-fn setting_context(module_id: &str, key: &str) -> String {
+pub(in crate::store) fn setting_context(module_id: &str, key: &str) -> String {
     format!("module-setting:{module_id}:{key}")
 }
 

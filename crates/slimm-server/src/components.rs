@@ -24,6 +24,8 @@ pub const MAX_URL_CHARS: usize = 512;
 
 /// How long a click can still be answered. Also the lifetime of its row.
 pub const INTERACTION_WINDOW_MS: i64 = 15 * 60 * 1000;
+pub(crate) const INTERACTION_WINDOW: std::time::Duration =
+    std::time::Duration::from_millis(INTERACTION_WINDOW_MS as u64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 /// How a button looks; a link opens a page instead of reaching the bot.

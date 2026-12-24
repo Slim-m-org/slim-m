@@ -382,7 +382,7 @@ Future<void> sendOptimistically(
           return;
         }
         await store.markFailed(id, reason: _sendFailureReason(e));
-        if (e is api.TransportException) {
+        if (e is api.TransportException || e is api.UnavailableException) {
           read(failedSendResenderProvider).request();
         }
       }
@@ -406,9 +406,19 @@ const unreachableSendReason =
 
 /// `retryFailedSends` resends on the next reconnect, so this must not read as final; a proxy page or one
 /// dropped request leaves the socket up with no reconnect coming, so it points to Retry too.
-String _sendFailureReason(api.ApiException e) => e is api.TransportException
-    ? unreachableSendReason
-    : describeApiFailure(_sendAction, e);
+String _sendFailureReason(api.ApiException e) => switch (e) {
+  api.TransportException() => unreachableSendReason,
+  api.UnavailableException() => busySendReason,
+  _ => describeApiFailure(_sendAction, e),
+};
+
+/// The reason stored on a send the server could not take just now (503); the automatic resender matches it too.
+const busySendReason =
+    'The server is busy. It is sent again in a moment, or retry now.';
+
+/// Whether a failed send is worth another try without anybody asking for it.
+bool isResentByItself(String? reason) =>
+    reason == unreachableSendReason || reason == busySendReason;
 
 /// Retries a local write that lost a lock race, then logs and goes on: the
 /// server copy is what counts, and sync fills the row in when the write

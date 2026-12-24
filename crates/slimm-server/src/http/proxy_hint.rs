@@ -42,6 +42,9 @@ static WARNED_PEER: AtomicBool = AtomicBool::new(false);
 
 /// Logs the first request whose forwarding header contradicts the configured hop count.
 pub(super) fn observe(parts: &Parts, trusted_hops: usize, peer: Option<(std::net::IpAddr, bool)>) {
+    if super::ws::parked::is_door_itself(parts) {
+        return;
+    }
     let entries = parts
         .headers
         .get("x-forwarded-for")

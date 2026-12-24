@@ -119,8 +119,9 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
-        // Internal to the module event consumer; it moves no permission.
-        | Event::VoiceSessionClosed { .. } => false,
+        // Internal to the module event consumer and to the sockets; neither moves a permission.
+        | Event::VoiceSessionClosed { .. }
+        | Event::Park(_) => false,
         Event::Stamped { event, .. } => moves_permissions(event),
     }
 }
@@ -268,7 +269,8 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
         | Event::VoiceNotice { .. }
-        | Event::VoiceSessionClosed { .. } => false,
+        | Event::VoiceSessionClosed { .. }
+        | Event::Park(_) => false,
         // A press or a command has to arrive; a question while typing is asked again.
         Event::InteractionCreated { interaction, .. } => {
             interaction.kind == InteractionKind::Autocomplete

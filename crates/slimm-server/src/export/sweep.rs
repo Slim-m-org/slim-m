@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::ids::ExportId;
 use crate::media::Media;
+use crate::sleep::work;
 use crate::store::{Store, now_ms};
 
 /// How often expired archives are looked for; an hour of slack on a day's life is fine.
@@ -13,10 +14,13 @@ const SWEEP_INTERVAL: Duration = Duration::from_secs(10 * 60);
 /// Runs [`sweep_exports_once`] on a timer for the life of the process.
 pub fn spawn_export_sweep(store: Store, media: Media) {
     tokio::spawn(async move {
+        let resuming = work::task("export");
         resume_interrupted_exports(&store, &media).await;
+        drop(resuming);
         let mut ticker = tokio::time::interval(SWEEP_INTERVAL);
         loop {
             ticker.tick().await;
+            let _pass = work::pass().await;
             if let Err(err) = sweep_exports_once(&store, &media).await {
                 tracing::warn!(%err, "export sweep failed");
             }

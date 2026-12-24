@@ -152,7 +152,7 @@ fn spawn_hold(
     (key, generation): ((UserId, ChannelId), u64),
     first: Instant,
 ) {
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("canvas", async move {
         let mut wake = first;
         let mut epoch = state.hub.permissions_epoch();
         loop {

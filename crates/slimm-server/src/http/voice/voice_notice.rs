@@ -31,7 +31,7 @@ pub(super) fn announce_join(
 ) {
     let present = state.voice.live_state().present(channel_id);
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("pushes", async move {
         let result = async {
             let visible = visible_among(&state, &present_before).await?;
             let activity = join_activity(&visible, joiner);
@@ -56,7 +56,7 @@ async fn visible_among(state: &AppState, users: &[UserId]) -> anyhow::Result<Vec
 pub(super) fn announce(state: &AppState, channel_id: ChannelId, actor: UserId, activity: Activity) {
     let present = state.voice.live_state().present(channel_id);
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("pushes", async move {
         if let Err(err) = run(&state, channel_id, actor, activity, &present).await {
             tracing::warn!(%err, %channel_id, "could not announce voice activity");
         }

@@ -44,6 +44,7 @@ use crate::presence::PresenceTracker;
 use crate::presence::canvas_viewers::CanvasViewers;
 use crate::presence::held_cursors::HeldCursors;
 use crate::private_messages::PrivateMessages;
+use crate::sleep::parking::{Order, Sleep};
 use crate::typing::TypingTracker;
 
 mod channel_news;
@@ -140,6 +141,10 @@ pub struct Hub {
     idle_poll_interval: Duration,
     memory_guard: Arc<MemoryGuard>,
     moderation: Arc<ModerationClock>,
+    /// Durable events since the start, counted before each goes to the sockets.
+    published: Arc<AtomicU64>,
+    /// The same, counted after.
+    sent: Arc<AtomicU64>,
     handshake: handshake::Handshake,
     screen_consent: ScreenConsent,
     voice_nudges: voice_nudge::VoiceNudges,
@@ -187,6 +192,8 @@ impl Hub {
             idle_poll_interval: IDLE_POLL_INTERVAL,
             memory_guard: Arc::new(MemoryGuard::new()),
             moderation: Arc::new(ModerationClock::new()),
+            published: Arc::new(AtomicU64::new(0)),
+            sent: Arc::new(AtomicU64::new(0)),
             handshake: handshake::Handshake::new(),
             screen_consent: ScreenConsent::default(),
             voice_nudges: voice_nudge::VoiceNudges::default(),
@@ -279,7 +286,10 @@ impl Hub {
         if is_ephemeral(&event) {
             let _ = self.ephemeral_sender.send(event);
         } else {
+            // Counted first: a socket that subscribed in between reads one too many, never one too few.
+            self.published.fetch_add(1, Ordering::AcqRel);
             let _ = self.sender.send(event);
+            self.sent.fetch_add(1, Ordering::AcqRel);
         }
         if let Some((channel_id, user_id)) = sender
             && self.typing.stop(channel_id, user_id)
@@ -289,6 +299,18 @@ impl Hub {
                 user_id,
             });
         }
+    }
+
+    /// Durable events since the start; read after subscribing, 0 means that none was missed.
+    pub fn published(&self) -> u64 {
+        self.published.load(Ordering::Acquire)
+    }
+
+    /// Tells every socket the front door keeps to leave, behind all events so far and with their
+    /// number: one that comes later is missing in it, and the next server notices.
+    pub(crate) fn order_to_park(&self, sleep: Sleep) {
+        let heard = self.sent.load(Ordering::Acquire);
+        let _ = self.sender.send(Event::Park(Order { sleep, heard }));
     }
 
     /// Events the slowest durable subscriber has not yet taken off the channel.
@@ -327,6 +349,11 @@ impl Hub {
     /// `hub::moderation_seq`.
     pub fn moderation_head(&self) -> u64 {
         self.moderation.head()
+    }
+
+    /// Goes on from the head of a server that fell asleep; only before the first socket.
+    pub(crate) fn go_on_from_moderation_head(&self, head: u64) {
+        self.moderation.go_on_from(head);
     }
 
     /// A counter bumped whenever a published event means permissions moved.
@@ -472,6 +499,9 @@ mod epoch_tests;
 
 #[cfg(test)]
 mod connection_count_tests;
+
+#[cfg(test)]
+mod parking_tests;
 
 #[cfg(test)]
 mod event_size_tests;

@@ -149,7 +149,7 @@ impl Imports {
     ) -> Result<(), Refusal> {
         let (imports, state) = (self.clone(), state.clone());
         let (ended, is_ended) = oneshot::channel();
-        let stopped = tokio::spawn(async move {
+        let stopped = crate::sleep::work::spawn("discord_import", async move {
             let _stopping = imports.0.stopping.lock().await;
             // First, and without waiting for anybody: whoever is just connecting for it looks here.
             let store = &state.store;

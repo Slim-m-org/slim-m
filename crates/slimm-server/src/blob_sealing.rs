@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use crate::config::Config;
 use crate::data_key::source;
+use crate::media::second_files::SecondFiles;
 use crate::media::{Media, Sealing};
 use crate::store::{KeyOrigin, Store};
 
@@ -64,11 +65,16 @@ pub async fn media_for(
 ) -> anyhow::Result<(Media, BlobSealingState)> {
     let sealing = Sealing::with_keys(store.blob_keys());
     let state = apply(store, &sealing, config.blob_sealing).await?;
-    let media = Media::new(config.attachments_dir.clone(), config.attachment_max_bytes)?
+    let root = std::path::Path::new(&config.attachments_dir);
+    // Only what is sealed may leave this host.
+    let second = crate::db::second_place::files().filter(|_| config.blob_sealing);
+    let second = second.map(|files| SecondFiles::new(files, store.clone(), root));
+    let sealing = sealing.with_second_files(second.clone());
+    let media = Media::new(root, config.attachment_max_bytes)?
         .with_total_ceiling(config.max_total_attachment_bytes)
         .with_min_free_bytes(config.min_free_disk_bytes)
         .with_sealing(sealing)
-        .with_ledger(store.blob_ledger());
+        .with_ledger(store.blob_ledger().with_second_files(second));
     Ok((media, state))
 }
 
@@ -87,6 +93,7 @@ pub async fn open_for_tool(config: &Config) -> anyhow::Result<(Store, Media)> {
             let store = store
                 .with_data_key(key)
                 .with_key_origin(KeyOrigin::of(config, from, None));
+            crate::blob_rekey::finish(&store, &config.attachments_dir).await?;
             store.admit_data_key_for_tool().await?;
             store
         }
@@ -123,6 +130,7 @@ pub(crate) fn spawn_blob_sealing_gate(store: Store, sealing: Sealing, wanted: bo
         let mut every = tokio::time::interval(RECHECK_EVERY);
         loop {
             every.tick().await;
+            let _pass = crate::sleep::work::pass().await;
             match apply(&store, &sealing, wanted).await {
                 Ok(state) if last != Some(state) => {
                     log_state(state);

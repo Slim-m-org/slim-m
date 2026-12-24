@@ -12,9 +12,10 @@ use serde::Deserialize;
 /// string", which is how the shipped self-host example came to be unable to
 /// start at all. Blank means "no ceiling", which is what leaving the line
 /// alone is plainly meant to say.
-pub(super) fn empty_as_none<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+pub(super) fn empty_as_none<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: std::str::FromStr<Err: std::fmt::Display>,
 {
     let raw = Option::<String>::deserialize(deserializer)?;
     match raw.as_deref().map(str::trim) {

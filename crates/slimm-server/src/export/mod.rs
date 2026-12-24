@@ -48,7 +48,7 @@ pub struct Job {
 
 /// Starts `job` in the background; returns at once.
 pub fn spawn(store: Store, media: Media, job: Job) {
-    tokio::spawn(async move { run(store, media, job).await });
+    crate::sleep::work::spawn("export", async move { run(store, media, job).await });
 }
 
 /// The refusal shown when an archive would not fit on disk.

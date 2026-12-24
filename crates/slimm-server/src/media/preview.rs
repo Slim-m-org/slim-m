@@ -227,7 +227,7 @@ impl Previews {
             return;
         }
         let previews = self.clone();
-        tokio::spawn(async move {
+        crate::sleep::work::spawn("previews", async move {
             if let Err(err) = previews.fill_buckets(&hex, &original).await {
                 tracing::warn!(error = %err, attachment = %hex, "could not prewarm attachment previews");
             }

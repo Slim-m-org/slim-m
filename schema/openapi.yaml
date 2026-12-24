@@ -18031,9 +18031,13 @@ components:
       description: >
         The server shed the request under load; retry shortly. Any route can
         answer this when the server is at its in-flight request ceiling.
+        Code `cannot_save_now`: nothing can be saved for the moment and nothing
+        of the request was, while reading goes on. Any route that changes
+        something can answer it, on a deployment whose commits wait for a
+        second host.
       headers:
         Retry-After:
-          description: Seconds to wait before retrying. Sent when the shed was for lack of an in-flight request slot.
+          description: Seconds to wait before retrying. Sent for lack of an in-flight request slot and with `cannot_save_now`.
           schema:
             type: integer
             format: int32

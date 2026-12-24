@@ -19,6 +19,11 @@ pub mod app;
 #[allow(dead_code)]
 pub mod ws;
 
+/// The locks a process holds on a file.
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+pub mod locks;
+
 /// A LiveKit webhook delivery signed the way its server SDKs sign one.
 #[allow(dead_code)]
 pub mod livekit_webhook;

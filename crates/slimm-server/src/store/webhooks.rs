@@ -246,6 +246,9 @@ impl Store {
         )
         .fetch_optional(&self.pool)
         .await?;
+        if row.is_some() {
+            crate::sleep::visit::known();
+        }
         Ok(row.map(|r| WebhookContext {
             id: webhook_id,
             principal_id: r.user_id,

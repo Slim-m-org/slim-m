@@ -258,12 +258,14 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     _voicePage,
     'Call transcripts',
+    gate: SettingsGate.callListener,
     description: 'Kept with the call, for members who may view them.',
     keywords: ['transcription', 'captions', 'speech', 'listener', 'record'],
   ),
   SettingsEntry(
     _voicePage,
     'Voice commands',
+    gate: SettingsGate.callListener,
     description:
         'After "hey space": mark, clip, note, pause, play, kick or timeout.',
     keywords: ['wake phrase', 'mark', 'note', 'hey space', 'command'],
@@ -271,24 +273,28 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     _voicePage,
     'Use voice commands',
+    gate: SettingsGate.callListener,
     description: 'Calls act on the wake phrase.',
     keywords: ['wake phrase', 'voice commands'],
   ),
   SettingsEntry(
     _voicePage,
     'Call transcript retention',
+    gate: SettingsGate.callListener,
     description: 'Older call transcripts are deleted.',
     keywords: ['transcription', 'delete', 'history'],
   ),
   SettingsEntry(
     _voicePage,
     'Voice messages',
+    gate: SettingsGate.callListener,
     description: 'Members read them without playing them.',
     keywords: ['transcribe', 'transcript', 'speech', 'listener'],
   ),
   SettingsEntry(
     _voicePage,
     'Transcribe voice messages',
+    gate: SettingsGate.callListener,
     description: 'Members read them without playing them.',
     keywords: ['transcript', 'speech', 'listener', 'audio'],
   ),

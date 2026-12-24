@@ -128,7 +128,7 @@ async fn uninstall_connector(
 
 /// Removes a module's data files; `true` when there were any.
 async fn delete_module_data(state: &AppState, id: &str) -> Result<bool, ApiError> {
-    let files = state.dock.module_data(state.store.modules_dir());
+    let files = state.dock.module_data(&state.store);
     files.delete_data(id).await.map_err(|err| {
         tracing::warn!(%err, module = id, "could not delete a module's data");
         ApiError::Internal

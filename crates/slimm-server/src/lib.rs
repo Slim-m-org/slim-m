@@ -7,6 +7,7 @@
 pub mod admin_alerts;
 mod attachment_text;
 pub mod auth;
+pub mod blob_rekey;
 pub mod blob_seal_sweep;
 pub mod blob_sealing;
 pub mod blobs;
@@ -29,6 +30,7 @@ pub mod crash_dumps;
 mod damaged_cli;
 pub mod data_key;
 mod data_key_cli;
+mod database_cli;
 pub mod db;
 pub mod discord;
 pub mod emoji;
@@ -43,6 +45,7 @@ pub mod hub;
 pub mod identity;
 pub mod ids;
 mod jobs;
+mod lazy_client;
 pub mod limits;
 pub mod logging;
 pub mod media;
@@ -51,6 +54,7 @@ pub mod mentions;
 pub mod module_runtime;
 mod net_guard;
 pub mod notifications;
+mod one_task;
 pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
@@ -71,6 +75,7 @@ mod read_announce;
 pub mod room_cleanup;
 pub mod serve;
 mod sidecar_url;
+pub mod sleep;
 pub mod state;
 pub mod store;
 mod sweeps;
@@ -84,6 +89,7 @@ pub use attachment_text::WORKER_ARG as PDF_WORKER_ARG;
 pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_worker};
 pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
+pub use database_cli::{change_data_key, export_database, unseal_database};
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
@@ -97,10 +103,8 @@ pub use voice_session_sweeps::{
     close_stale_sessions, reconcile_on_startup, reopen_deferred, retry_deferred_reopens,
 };
 
-use anyhow::Context as _;
-
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 
 /// Prints this deployment's identity fingerprint where its operator can read
 /// it, as the same five words a client shows when a pinned key changes.
@@ -160,9 +164,18 @@ async fn warn_if_unclaimed(store: &store::Store, token_set: bool) -> anyhow::Res
 /// Loads configuration, opens the embedded database (running migrations), and
 /// serves the HTTP surface until a shutdown signal.
 pub async fn run() -> anyhow::Result<()> {
-    let config = config::Config::from_env()?;
+    let config = config::Config::from_env_with_key()?;
+    let task = one_task::OneTask::asked(&config)?;
+    if task == Some(one_task::OneTask::Check) {
+        // Its answer has the standard output for itself, and it leaves no log file behind.
+        init_tracing_to_stderr();
+        return one_task::check(&config).await;
+    }
     let logging = logging::install(&logging::LogSettings::from_config(&config))?;
-    let served = serve(config, logging).await;
+    let served = match task {
+        Some(_) => one_task::migrate(&config).await,
+        None => serve(config, logging).await,
+    };
     if let Err(error) = &served {
         tracing::error!(error = format!("{error:#}"), "server stopped");
     }
@@ -171,7 +184,21 @@ pub async fn run() -> anyhow::Result<()> {
     served
 }
 
-async fn serve(config: config::Config, logging: &'static logging::Logging) -> anyhow::Result<()> {
+async fn serve(
+    mut config: config::Config,
+    logging: &'static logging::Logging,
+) -> anyhow::Result<()> {
+    log_copy::trace::now("the server begins");
+    let left = sleep::begin(&config)?;
+    let handed_down = sleep::handed_down(&config)?;
+    let control = sleep::handed_down_control(&config)?;
+    if handed_down
+        .as_ref()
+        .is_some_and(serve::Listener::is_without_addresses)
+    {
+        // Whoever holds that socket names the caller's address, or all would share one limit.
+        config.trust_proxy_hops = config.trust_proxy_hops.max(1);
+    }
     logging.spawn_drop_report();
     http::panic_guard::install_hook();
     if crash_dumps::allowed() {
@@ -179,17 +206,19 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
             "SLIMM_CRASH_DUMPS is on: a crash can leave the server's memory on this host"
         );
     }
-    // Before the database is touched, so a misconfigured origin list is a
-    // startup error and not a half-initialized deployment.
+    // Before the database is touched, so a bad origin list leaves nothing half done.
     let cors = cors::CorsPolicy::new(&config)?;
     for warning in sidecar_url::livekit_warnings(&config) {
         tracing::warn!("{warning}; a later release will refuse to start");
     }
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
-    let pool = db::open(&config).await?;
+    let database = db::open_settled(&config).await?;
+    log_copy::trace::now("the database is open");
 
-    let store = store::Store::new(pool)
+    let store = store::Store::new(database.pool)
+        .with_encrypted_modules(database.encrypted)
+        .with_modules_off(database.modules_off)
         .with_avatars_dir(std::path::Path::new(&config.attachments_dir).join("avatars"));
     let allow_new_key = std::env::var("SLIMM_DATA_KEY_ALLOW_NEW").is_ok_and(|v| v == "1");
     let inputs = data_key::source::KeyInputs {
@@ -201,7 +230,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     };
     let loaded =
         data_key::source::resolve(&inputs, async |key| store.probe_sealed_rows(key).await).await?;
+    zeroize::Zeroize::zeroize(&mut config.data_key);
     tracing::info!(source = %loaded.source.describe(), "data key loaded");
+    db::snapshot::spawn(&config, loaded.key.clone(), database.encrypted);
     let store = store
         .with_data_key(loaded.key)
         .with_key_origin(store::KeyOrigin::of(
@@ -213,6 +244,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         Some(dir) => store.with_modules_dir(dir.into()),
         None => store,
     };
+    blob_rekey::finish(&store, &config.attachments_dir).await?;
     store.admit_data_key(allow_new_key).await?;
     store.seal_totp_secrets().await?;
     if let Some(identity) = store.reconcile_identity_seed(allow_new_key).await? {
@@ -235,7 +267,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         );
     }
     let moving = store.clone();
-    tokio::spawn(async move { moving.move_the_rest().await });
+    sleep::work::spawn("start_up", async move { moving.move_the_rest().await });
     let twins = store.settle_old_discord_numbers().await?;
     if twins > 0 {
         tracing::info!(twins, "places and roles got a Discord number of their own");
@@ -253,10 +285,14 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
             backup_status_dir: config.backup_status_dir.clone(),
         },
     );
+    if let Some(files) = media.second_files() {
+        files.spawn_sweep();
+    }
     export::spawn_export_sweep(store.clone(), media.clone());
     forward_backfill::spawn_forward_backfill(store.clone(), media.clone());
     mention_directness_backfill::spawn_mention_directness_backfill(store.clone());
     attachment_text::spawn_attachment_text_sweep(store.clone(), media.clone());
+    log_copy::trace::now("keys, media and the first sweeps are there");
     let auth = auth::Auth::new(config.hash_concurrency)?;
     let hub = hub::Hub::new();
     if config.read_only {
@@ -305,6 +341,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
     };
+    log_copy::trace::now("the state is there");
+    sleep::restore(&state, &config, left).await;
     http::module_compat::disable_incompatible(&state).await;
     jobs::spawn_promised_deletions(&state);
     let _module_events = jobs::spawn_unless_read_only(&state, &config);
@@ -322,9 +360,19 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     if let Some(steam) = &steam {
         http::steam_presence::spawn(state.clone(), steam.clone());
     }
+    log_copy::trace::now("everything else runs");
     let push = state.push.clone();
+    let listener = sleep::listener(&config, handed_down).await?;
     let router = http::router(state.clone());
-    http::learn_capabilities(&state, &router).await;
+    let router = match state.media.second_files() {
+        Some(files) => router.layer(axum::middleware::from_fn_with_state(
+            files.clone(),
+            http::load_limits::files_kept,
+        )),
+        None => router,
+    };
+    log_copy::trace::now("the router is made");
+    tokio::spawn(http::learn_capabilities(state.clone(), router.clone()));
     let mut router = router
         .layer(axum::Extension(http::BackupStatusDir(
             config.backup_status_dir.clone(),
@@ -332,7 +380,14 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         .layer(axum::Extension(http::ServerLogsDir(
             logging.dir().map(std::path::Path::to_path_buf),
         )));
-    if let Some(discord) = http::linked_accounts::DiscordLinks::new(&config)? {
+    let discord = http::linked_accounts::DiscordLinks::new(&config)?;
+    let links = http::LinkedServices {
+        discord: discord.is_some(),
+        steam: steam.is_some(),
+        managed: config.managed,
+        claim: config.claim_token.is_some(),
+    };
+    if let Some(discord) = discord {
         router = router.layer(axum::Extension(discord));
     }
     if let Some(steam) = steam {
@@ -345,17 +400,19 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         router = router.layer(axum::Extension(http::Managed));
     }
     let app = cors.apply(router);
-    let addr = config.listen_addr();
-    let listener = TcpListener::bind(addr)
-        .await
-        .with_context(|| format!("binding to {addr}"))?;
-    tracing::info!(%addr, version = env!("CARGO_PKG_VERSION"), "slim-m server listening");
+    tracing::info!(addr = %listener, version = env!("CARGO_PKG_VERSION"), "slim-m server listening");
 
     let max_connections = fd_limit.map_or(serve::MAX_CONNECTIONS, |limit| {
         limit.connection_cap(serve::MAX_CONNECTIONS)
     });
-    let stop = (shutdown_signal(), push.finish_up());
-    serve::serve(listener, app, stop, max_connections).await?;
+    // Last, because a supervisor takes an answer there for a server that is ready.
+    let (door, sleeper) = sleep::listen(&state, &config, (control, links))?;
+    log_copy::trace::now("ready");
+    let ends = (door, shutdown_signal(), push.finish_up());
+    let ended = serve::serve(listener, app, ends, max_connections).await?;
+    if ended == serve::Ended::Asleep {
+        sleeper.finished().await;
+    }
     Ok(())
 }
 
@@ -390,7 +447,7 @@ fn log_fd_limit(limit: Option<fd_limit::FdLimit>) {
 /// exit rather than having to parse the report.
 pub async fn import_emoji(dir: &std::path::Path) -> anyhow::Result<()> {
     init_tracing_to_stderr();
-    let config = config::Config::from_env()?;
+    let config = config::Config::from_env_with_key()?;
     let (store, media) = blob_sealing::open_for_tool(&config).await?;
 
     let report = emoji::import::import_directory(&store, &media, dir).await?;
@@ -415,7 +472,7 @@ pub async fn import_emoji(dir: &std::path::Path) -> anyhow::Result<()> {
 /// the same reason [`import_emoji`] is.
 pub async fn clear_totp(username: &str) -> anyhow::Result<()> {
     init_tracing_to_stderr();
-    let config = config::Config::from_env()?;
+    let config = config::Config::from_env_with_key()?;
     let pool = db::open(&config).await?;
     let store = store::Store::new(pool);
 

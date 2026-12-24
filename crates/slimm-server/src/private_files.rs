@@ -64,6 +64,7 @@ pub(crate) fn spawn_release(state: AppState) {
         let held = state.hub.private_messages();
         loop {
             let _ = tokio::time::timeout(EVERY, held.file_ended()).await;
+            let _pass = crate::sleep::work::pass().await;
             release_private_files(&state).await;
         }
     });

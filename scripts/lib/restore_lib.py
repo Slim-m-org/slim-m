@@ -56,7 +56,7 @@ def parse_args(argv):
     parser.add_argument("--db-snapshot", default=None,
                         help="an explicit snapshot path; defaults to the newest under <backup-root>/db/")
     parser.add_argument("--data-key-file", default=None,
-                        help=f"your copy of {KEY_FILE}, placed beside the database; "
+                        help=f"your copy of {KEY_FILE}, placed beside the database unless that is encrypted; "
                         "leave it out when the key is in SLIMM_DATA_KEY")
     parser.add_argument("--key-in-environment", action="store_true",
                         help="the deployment holds the key in SLIMM_DATA_KEY or SLIMM_DATA_KEY_FILE: "
@@ -366,7 +366,11 @@ def _run(args, backup_root):
     os.replace(partial, database)
     media = _copy_media(plan)
     modules, moved_modules = _copy_modules(plan, data_dir / "modules", stamp)
-    if args.data_key_file and not args.key_in_environment:
+    if args.data_key_file and restore_key.key_stays_outside(snapshot, args):
+        if not args.key_in_environment:
+            print(f"the database is encrypted, so the key was not put beside it: keep {args.data_key_file} "
+                  f"outside {data_dir} and name it in SLIMM_DATA_KEY_FILE")
+    elif args.data_key_file:
         kept_key = _place_key(args.data_key_file, data_dir, stamp)
         if kept_key:
             print(f"the data key that was here is kept as {kept_key}")
@@ -374,7 +378,7 @@ def _run(args, backup_root):
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
     owned = _give_to(args.owner, data_dir)
 
-    version = snapshot_info.describe(snapshot_info.schema_version(database))
+    version = snapshot_info.describe(snapshot_info.schema_version(snapshot))
     print(f"restored {snapshot.name} to {database} ({version})")
     if args.before_migration:
         again = " ".join(f"--before-migration {number}" for number in args.before_migration)

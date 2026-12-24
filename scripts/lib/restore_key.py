@@ -11,6 +11,8 @@ import subprocess
 from collections import namedtuple
 from pathlib import Path
 
+import sealed_database
+
 CHECK = "check-data-key"
 KEY_FILE = "slimm-data.key"
 DEFAULT_IMAGE = "ghcr.io/slim-m-org/slim-m-server"
@@ -29,12 +31,17 @@ _SEALED_VALUES = (
 
 def is_sealed(database):
     """Whether anything in `database` is sealed under the data key, so a copy of it needs the key."""
-    return _any_sealed(database, (_SEALED_SEED, *_SEALED_VALUES))
+    return sealed_database.is_sealed_snapshot(database) or _any_sealed(database, (_SEALED_SEED, *_SEALED_VALUES))
+
+
+def key_stays_outside(snapshot, args):
+    """Whether the key is only checked: beside an encrypted database it would open every copy of the volume."""
+    return args.key_in_environment or sealed_database.is_sealed_snapshot(snapshot)
 
 
 def holds_sealed_seed(database):
     """Whether the server identity seed is sealed, which a server on another key cannot replace."""
-    return _any_sealed(database, (_SEALED_SEED,))
+    return sealed_database.is_sealed_snapshot(database) or _any_sealed(database, (_SEALED_SEED,))
 
 
 def holds_sealed_pictures(database):
@@ -44,7 +51,7 @@ def holds_sealed_pictures(database):
 
 def _any_sealed(database, queries):
     try:
-        conn = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+        conn = sqlite3.connect(sealed_database.readable(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
     except sqlite3.Error:
         return False
     try:

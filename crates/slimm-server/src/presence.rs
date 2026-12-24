@@ -368,6 +368,37 @@ impl PresenceTracker {
         lock(&self.state).contains_key(&user_id)
     }
 
+    /// How long ago a connected user was last active.
+    pub(crate) fn inactive_for(&self, user_id: UserId) -> Option<Duration> {
+        let state = lock(&self.state);
+        state.get(&user_id).map(|entry| entry.last_active.elapsed())
+    }
+
+    /// Takes over that `user_id` was active `ago`, as another process last saw it.
+    pub(crate) fn was_active(&self, user_id: UserId, ago: Duration) {
+        if let Some(entry) = lock(&self.state).get_mut(&user_id) {
+            let at = Instant::now().checked_sub(ago);
+            entry.last_active = at.map_or(entry.last_active, |at| at.max(entry.last_active));
+        }
+    }
+
+    /// In how long somebody first turns idle; `None` when nobody will, or nobody else is here to see it.
+    /// `told_within` is how much later it may be noticed.
+    pub(crate) fn next_idle(&self, told_within: Duration) -> Option<Duration> {
+        let state = lock(&self.state);
+        if state.len() < 2 {
+            return None;
+        }
+        let shown = state
+            .values()
+            .filter(|entry| entry.visibility.unwrap_or_default() == Visibility::Online);
+        shown
+            .filter_map(|entry| {
+                (IDLE_TIMEOUT + told_within).checked_sub(entry.last_active.elapsed())
+            })
+            .min()
+    }
+
     pub fn is_idle(&self, user_id: UserId) -> bool {
         self.is_idle_at(user_id, Instant::now())
     }

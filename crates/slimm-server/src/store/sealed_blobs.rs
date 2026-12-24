@@ -91,6 +91,27 @@ impl Store {
         Ok(())
     }
 
+    /// Points the row of content `sha256` with `suffix` at the same content under another key.
+    pub(crate) async fn move_sealed_blob(
+        &self,
+        sha256: &[u8],
+        suffix: &str,
+        to: &Placement,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE sealed_blobs SET stored_name = ?, stored_size = ?, stored_sha256 = ?
+             WHERE sha256 = ? AND suffix = ?",
+        )
+        .bind(&to.stored_name)
+        .bind(i64::try_from(to.stored_size)?)
+        .bind(to.stored_sha256.to_vec())
+        .bind(sha256)
+        .bind(suffix)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Attachments with a content blob not yet sealed, newest first, as (sha256, whether the
     /// attachment itself is unsealed, whether a kept original is).
     pub async fn unsealed_attachments(

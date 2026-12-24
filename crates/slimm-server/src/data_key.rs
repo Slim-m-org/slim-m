@@ -7,6 +7,7 @@
 //! replica included, therefore cannot read the secrets sealed with it. The identity seed is one of
 //! them once the key is recoverable, see `identity::seed`.
 
+pub mod handed_over;
 pub mod source;
 
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use crypto_secretbox::aead::{Aead, KeyInit};
 use crypto_secretbox::{Key, Nonce, XSalsa20Poly1305};
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
+use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) const KEY_BYTES: usize = 32;
 const NONCE_BYTES: usize = 24;
@@ -26,11 +28,17 @@ const CHECKSUM_CONTEXT: &[u8] = b"slim-m data key checksum v1\n";
 /// The file name next to the database; backups must carry it, see docs/OPERATING.md.
 pub const KEY_FILE_NAME: &str = "slimm-data.key";
 
-/// A 32-byte symmetric key. Not `Debug`, so it cannot reach a log.
+/// A 32-byte symmetric key, wiped from memory when dropped. Not `Debug`, so it cannot reach a log.
 #[derive(Clone)]
 pub struct DataKey {
     cipher: XSalsa20Poly1305,
     raw: [u8; KEY_BYTES],
+}
+
+impl Drop for DataKey {
+    fn drop(&mut self) {
+        self.raw.zeroize();
+    }
 }
 
 impl DataKey {
@@ -166,8 +174,9 @@ pub(crate) fn key_file_path(database_path: &str) -> PathBuf {
 }
 
 pub(crate) fn parse_key(text: &str) -> anyhow::Result<DataKey> {
-    let bytes = BASE64.decode(text).context("not base64")?;
+    let bytes = Zeroizing::new(BASE64.decode(text).context("not base64")?);
     let bytes: [u8; KEY_BYTES] = bytes
+        .as_slice()
         .try_into()
         .map_err(|_| anyhow::anyhow!("must be exactly {KEY_BYTES} bytes"))?;
     Ok(DataKey::from_bytes(bytes))

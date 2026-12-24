@@ -277,6 +277,7 @@ To turn it on: fill in the `LITESTREAM_*` values in `.env`, uncomment `COMPOSE_P
 The sidecar refuses to start while the bucket or either key is empty, so a half-filled `.env` shows as a restarting container with the missing name in `docker compose logs litestream`.
 Once it runs, it reports its own health: `docker compose ps` shows `unhealthy` when the bucket cannot be listed (wrong bucket, endpoint or key) or the replica is more than five minutes behind the database.
 The check runs every ten minutes, because each run lists the replica in the bucket, and it needs a first generation to exist, so a large database can show `starting` for a while after the first start.
+A database encrypted with `SLIMM_DATABASE_SEALING` cannot be replicated: the sidecar says so and stops, and the nightly backup below is the way to keep a copy ([Encrypting the database](../docs/OPERATING.md#encrypting-the-database)).
 Nothing sends an alert on its own: point whatever already watches your containers at the health status.
 
 **Litestream replicates only the SQLite database file. Attachment and avatar bytes are not covered, neither are the module data files in `SLIMM_MODULES_DIR` (default `/data/modules`), and neither is the data key (`slimm-data.key`), which opens the stored two-factor secrets and the sealed server identity (docs/OPERATING.md, The data key).**

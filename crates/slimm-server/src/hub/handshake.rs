@@ -176,6 +176,12 @@ impl Hub {
         self.hold(&self.handshake.pending, key, self.handshake.per_address)
     }
 
+    /// The same for the front door itself, which brings many sockets back at once from one address.
+    pub(crate) fn try_hold_pending_door(&self) -> Option<PendingGuard> {
+        let pool = (self.max_connections / PENDING_POOL_DIVISOR).max(1);
+        self.hold(&self.handshake.pending, "door", pool)
+    }
+
     /// The same on the bot gateway, which has a count and a pool of its own.
     pub fn try_hold_pending_bot(&self, key: &str) -> Option<PendingGuard> {
         let places = &self.handshake.pending_bots;

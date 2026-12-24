@@ -17,6 +17,7 @@ on:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
+      - "vendor/**"
       - "crates/**/Cargo.toml"
       - "crates/slimm-listener/Cargo.lock"
       - "deny.toml"

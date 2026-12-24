@@ -94,6 +94,10 @@ impl CallRings {
         Self::default()
     }
 
+    pub(crate) fn is_any_outstanding(&self) -> bool {
+        !lock(&self.state).is_empty()
+    }
+
     /// Starts a fresh ring, replacing whatever was outstanding for this
     /// channel; see this module's own doc for why replacing rather than
     /// refusing a second attempt is the right call. Reports the replaced

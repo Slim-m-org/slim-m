@@ -32,6 +32,7 @@ use std::time::Duration;
 use futures_util::Stream;
 use uuid::Uuid;
 
+mod completed_uploads;
 pub mod compress;
 mod memory_budget;
 pub use memory_budget::MemoryBudget;
@@ -56,10 +57,12 @@ mod preview_scale;
 mod profile_image;
 mod profile_record;
 pub use profile_record::PictureRecord;
+pub mod rekey;
 pub mod sealed_blob;
 mod set_aside;
 pub mod together;
 pub use set_aside::DAMAGED_SUFFIX;
+pub mod second_files;
 mod stored_blobs;
 pub use stored_blobs::{Checked, Resealed};
 mod stored_copy;
@@ -71,6 +74,7 @@ pub use blob_io::{AsyncBlob, BlobFile};
 pub use blob_ledger::{BlobLedger, LedgerChange, Placement};
 pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing, UploadedFile};
 pub use blob_writer::BlobWriter;
+pub(crate) use completed_uploads::KeptUpload;
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
 pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,

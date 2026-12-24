@@ -45,7 +45,7 @@ pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> 
         state.discord_renumbered(Renumbered::Person);
     }
     let store = state.store.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("discord_import", async move {
         if let Err(err) = store.move_claimed_messages().await {
             tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
         }
@@ -68,7 +68,7 @@ pub(crate) async fn erase_in(state: &AppState, turn: Turn, user: UserId) -> anyh
         return Ok(false);
     }
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("discord_import", async move {
         if let Err(err) = sweep(&state).await {
             tracing::error!(error = %err, "an imported person was not removed whole; the next start goes on");
         }

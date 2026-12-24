@@ -3,7 +3,7 @@
 
 use futures_util::StreamExt;
 
-use super::spawn_sweep;
+use super::{spawn_recorded_sweep, spawn_sweep};
 use crate::store::Store;
 use crate::{hub, store, voice};
 
@@ -39,9 +39,11 @@ pub async fn sweep_voice_calls(store: &Store, voice: &voice::VoiceService, hub: 
 /// How often call history past its retention is deleted (decision 0066).
 const CALL_HISTORY_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
-/// Runs the call history retention sweep in the background; see [`spawn_sweep`].
+/// Runs the call history retention sweep in the background; see [`spawn_recorded_sweep`].
 pub(crate) fn spawn_call_history_sweep(store: store::Store) {
-    spawn_sweep(CALL_HISTORY_SWEEP_INTERVAL, move || {
+    let sweep_store = store.clone();
+    let name = "call_history";
+    spawn_recorded_sweep(sweep_store, name, CALL_HISTORY_SWEEP_INTERVAL, move || {
         let store = store.clone();
         async move {
             if let Err(err) = store.sweep_voice_events().await {

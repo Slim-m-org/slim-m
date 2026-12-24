@@ -28,6 +28,11 @@ impl Media {
         &self.sealing
     }
 
+    /// The store of the second place, if files go there.
+    pub fn second_files(&self) -> Option<&super::second_files::SecondFiles> {
+        self.ledger.second_files()
+    }
+
     /// The same store recording each sealed content blob in `ledger`.
     pub fn with_ledger(mut self, ledger: BlobLedger) -> Self {
         self.uploads.use_ledger(ledger.clone());

@@ -15,7 +15,7 @@ const FIRST_PASS_AFTER: Duration = Duration::from_secs(60);
 const TOLD_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub(crate) fn spawn_poll_end_sweep(store: Store, hub: Hub) {
-    let first = std::future::ready(FIRST_PASS_AFTER);
+    let first = std::future::ready(crate::sleep::unless_woken(FIRST_PASS_AFTER));
     spawn_sweep_after(first, POLL_END_SWEEP_INTERVAL, move || {
         let (store, hub) = (store.clone(), hub.clone());
         async move { run_poll_end_sweep_pass(&store, &hub).await }

@@ -82,7 +82,7 @@ pub(super) async fn clear(
                 None => false,
             };
             if places::leave_to_job(*target, job, is_anew) {
-                tokio::spawn(clear_later(state.clone(), *target));
+                crate::sleep::work::spawn("clean_up", clear_later(state.clone(), *target));
             }
         }
     }

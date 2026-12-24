@@ -9,7 +9,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_data/data.dart';
 
 import '../../../providers/providers.dart' show sessionProvider;
-import 'message_actions.dart' show retryMessage, unreachableSendReason;
+import 'message_actions.dart' show isResentByItself, retryMessage;
 import 'message_search.dart' show ProviderReader;
 
 /// A send that failed only because the connection was down is safe to
@@ -30,7 +30,7 @@ import 'message_search.dart' show ProviderReader;
 ///
 /// Each row is re-read just before its retry: one the person discarded or
 /// retried by hand while an earlier send was in flight is skipped, never revived.
-/// [transportOnly] limits the pass to rows that failed for lack of a connection,
+/// [transportOnly] limits the pass to rows that failed for lack of a connection or on a busy server,
 /// so the backoff path does not hammer sends the server refused.
 /// A call that lands while a pass runs makes it go round once more.
 Future<void> retryFailedSends(
@@ -76,7 +76,7 @@ Future<void> _runOnce(
     // A row a previous account left behind is not this account's to send.
     final me = read(sessionProvider).tokens?.userId;
     if (me != null && message.authorId != me) continue;
-    if (transportOnly && message.failureReason != unreachableSendReason) {
+    if (transportOnly && !isResentByItself(message.failureReason)) {
       continue;
     }
     try {

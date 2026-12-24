@@ -14,6 +14,7 @@ import '../../../../preset_options.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/optimistic_setting_state.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../providers/listener_offered.dart';
 import '../../providers/settings_actions.dart';
 import '../../providers/space_settings.dart';
 import '../../widgets/settings_save_feedback.dart';
@@ -45,14 +46,17 @@ String _modeConsequence(CallTranscriptionMode mode) => switch (mode) {
 };
 
 /// The mode, spoken marks and the retention window, one card each.
-class CallTranscriptsSection extends StatelessWidget {
+class CallTranscriptsSection extends ConsumerWidget {
   const CallTranscriptsSection({super.key});
 
   @override
-  Widget build(BuildContext context) => const Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [_ModeCard(), _VoiceCommandsCard(), _RetentionCard()],
-  );
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(listenerLeftOutProvider)
+      ? const SizedBox.shrink()
+      : const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_ModeCard(), _VoiceCommandsCard(), _RetentionCard()],
+        );
 }
 
 class _ModeCard extends ConsumerStatefulWidget {
