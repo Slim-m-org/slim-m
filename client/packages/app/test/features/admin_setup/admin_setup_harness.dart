@@ -48,6 +48,7 @@ class SetupFacts {
     this.voice = false,
     this.failComplete = false,
     this.managed = false,
+    this.readOnly = false,
   });
 
   bool claimedByMe;
@@ -58,6 +59,7 @@ class SetupFacts {
   bool voice;
   bool failComplete;
   bool managed;
+  bool readOnly;
 
   Map<String, Object?> json() => {
     'claimed_by_me': claimedByMe,
@@ -121,6 +123,7 @@ http.Response _handle(
       'protocol': 1,
       'space_name': 'Lamplight',
       'managed': facts.managed,
+      'read_only': facts.readOnly,
     });
   }
   if (path == '/me') {

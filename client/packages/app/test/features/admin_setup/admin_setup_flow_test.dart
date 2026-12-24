@@ -85,6 +85,13 @@ void main() {
       expect(find.text('shell'), findsOneWidget);
     });
 
+    testWidgets('a read only Space does not hold its owner in a setup that '
+        'cannot be saved', (tester) async {
+      await pumpAdminSetup(tester, setup: SetupFacts(readOnly: true));
+      expect(find.text('Skip setup'), findsNothing);
+      expect(find.text('shell'), findsOneWidget);
+    });
+
     testWidgets('it waits for the member welcome to be done', (tester) async {
       await pumpAdminSetup(tester, accountAge: const Duration(minutes: 5));
       expect(find.text('Welcome'), findsOneWidget);
