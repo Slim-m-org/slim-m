@@ -33,6 +33,7 @@ pub(super) mod voice_afk;
 pub(super) mod voice_call_audio;
 pub(super) mod voice_calls;
 pub(super) mod voice_grants;
+mod voice_held;
 pub(super) mod voice_join_gates;
 pub(super) mod voice_move;
 pub(super) mod voice_notice;
@@ -174,10 +175,7 @@ async fn token(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let device = TabParams { tab: params.tab }.device(ctx.device_id)?;
 
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
+    let permissions = voice_held::to_enter(&state, ctx.user_id, channel_id).await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
         return Err(ApiError::Forbidden);
@@ -248,10 +246,7 @@ async fn heartbeat(
         ));
     }
 
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
+    let permissions = voice_held::to_stay(&state, ctx.user_id, channel_id).await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
         // Still beating means still in the room, whatever change took the access away.
@@ -268,6 +263,7 @@ async fn heartbeat(
         state.voice.rings().answer(channel_id, ctx.user_id)
     };
 
+    state.voice.move_permits().beat(ctx.user_id, channel_id);
     let is_a_real_join = state
         .voice
         .record_heartbeat_reporting_new(ctx.user_id, channel_id);

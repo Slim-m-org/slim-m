@@ -77,6 +77,7 @@ mod typed_commands;
 mod voice;
 mod webhook_pictures;
 mod webhook_posts;
+mod voice_lent;
 mod webhook_rights;
 mod webhooks;
 mod world;

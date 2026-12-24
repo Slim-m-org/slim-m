@@ -234,6 +234,7 @@ fn apply(state: &AppState, event: WebhookEvent) -> Option<Presence> {
     let live_state = state.voice.live_state();
     if event.event == "room_finished" {
         live_state.forget_room(channel_id);
+        state.voice.move_permits().end_room(channel_id);
         crate::http::module_rooms::end_call(state, channel_id);
         return None;
     }
@@ -250,6 +251,7 @@ fn apply(state: &AppState, event: WebhookEvent) -> Option<Presence> {
             let joined_at_ms = event.participant_joined_at_ms();
             let present_before = live_state.present_before(channel_id, joined_at_ms);
             if live_state.mark_joined(channel_id, user_id, sid, joined_at_ms) {
+                state.voice.move_permits().joined(user_id, channel_id, sid);
                 super::voice_notice::announce_join(state, channel_id, user_id, present_before);
                 presence = Some((channel_id, user_id, true));
                 state.hub.publish(Event::VoiceParticipantJoined {
@@ -260,6 +262,7 @@ fn apply(state: &AppState, event: WebhookEvent) -> Option<Presence> {
         }
         "participant_left" => {
             record(state, channel_id, user_id, VoiceEventKind::Left);
+            state.voice.move_permits().left(user_id, channel_id, sid);
             if live_state.mark_left(channel_id, user_id, sid) {
                 presence = Some((channel_id, user_id, false));
                 state.hub.publish(Event::VoiceParticipantLeft {
