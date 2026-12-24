@@ -10,14 +10,24 @@ import '../../../providers/providers.dart';
 import '../../../sync/providers/sync_status.dart';
 import '../../emoji/providers/space_emoji_provider.dart';
 
-/// `GET /space/emoji-limit`, 0 for none; read again when another admin changes a setting.
-final customEmojiLimitProvider = FutureProvider.autoDispose<int>((ref) {
+/// `GET /space/emoji-limit`, 0 for none and null from a server too old to have one.
+final customEmojiLimitProvider = FutureProvider.autoDispose<int?>((ref) async {
   ref.watch(syncResyncProvider);
   final changes = ref.read(liveEventsProvider).listen((event) {
     if (event is api.SpaceSettingsChanged) ref.invalidateSelf();
   });
   ref.onDispose(changes.cancel);
-  return ref.watch(apiProvider).spaceEmojiLimit();
+  try {
+    return await ref.watch(apiProvider).spaceEmojiLimit();
+  } on api.NotFoundException catch (error, stack) {
+    api.AppLog.swallowed(
+      api.LogTag.ui,
+      'This server has no emoji limit to show',
+      error,
+      stack,
+    );
+    return null;
+  }
 });
 
 /// Whether the Space holds as many emoji as its limit, or more. False while either is unknown.

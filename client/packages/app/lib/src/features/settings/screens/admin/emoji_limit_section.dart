@@ -78,6 +78,7 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
   Widget build(BuildContext context) {
     final limit = ref.watch(customEmojiLimitProvider);
     final count = ref.watch(spaceEmojiProvider).length;
+    if (limit.hasValue && limit.value == null) return const SizedBox.shrink();
     _follow(limit.valueOrNull);
 
     return Column(

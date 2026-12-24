@@ -39,7 +39,7 @@ Future<void> _settle(WidgetTester tester) async {
 Future<List<int>> _open(
   WidgetTester tester, {
   required int count,
-  required int limit,
+  required int? limit,
 }) async {
   tester.view.physicalSize = const Size(900, 900);
   tester.view.devicePixelRatio = 1;
@@ -58,10 +58,10 @@ Future<List<int>> _open(
               {'id': 'e$i', 'name': 'e$i', 'created_at': 0},
           ]);
         }
-        if (path == '/space/emoji-limit') {
+        if (path == '/space/emoji-limit' && served != null) {
           if (request.method == 'PATCH') {
             served = (jsonDecode(request.body) as Map)['limit'] as int;
-            sent.add(served);
+            sent.add(served!);
           }
           return _json({'limit': served});
         }
@@ -136,5 +136,14 @@ void main() {
     await _settle(tester);
     expect(sent, [2, 0]);
     expect(find.text('Create emoji'), findsOneWidget);
+  });
+
+  testWidgets('a server without the limit shows neither field nor error', (
+    tester,
+  ) async {
+    await _open(tester, count: 3, limit: null);
+    expect(find.text('Custom emoji limit'), findsNothing);
+    expect(find.text('Could not load the emoji limit.'), findsNothing);
+    expect(find.text(':e0:'), findsOneWidget);
   });
 }
