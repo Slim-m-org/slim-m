@@ -51,6 +51,18 @@ void main() {
     expect(limitSummary(capped), contains('will not raise this'));
   });
 
+  test('nothing is ever said to hold about 0 people', () {
+    api.SpaceCapacityEstimate people(int low, int high) =>
+        api.SpaceCapacityEstimate(
+          binding: 'memory',
+          connectionLimit: 3,
+          membersMin: low,
+          membersMax: high,
+        );
+    expect(membersSummary(people(0, 10)), contains('up to about 10 people'));
+    expect(membersSummary(people(0, 0)), isNot(contains('0')));
+  });
+
   test('voice is never stated as this machine alone', () {
     expect(voiceSummary(_capacity()), 'Voice is not set up on this server.');
     final text = voiceSummary(_capacity(voice: true));

@@ -12,6 +12,8 @@
 /// network-free, so `ServerIdentityChangeGate` re-probes it instead.
 library;
 
+export '../providers/first_contact.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -19,6 +21,7 @@ import 'package:slimm_platform/platform.dart' show KeyStore;
 
 import '../../../providers/providers.dart';
 import '../../../routing/page_transitions.dart';
+import '../providers/first_contact.dart';
 import '../providers/foreign_answers.dart';
 import '../providers/server_identity_proof.dart';
 import 'server_busy_step.dart';
@@ -45,19 +48,6 @@ Future<String?> _pinnedKey(KeyStore keyStore, Uri server) async {
     api.reportFailure(api.LogTag.auth, 'read a pinned key', error, stack);
     return null;
   }
-}
-
-/// Identity handles of the addresses first met during this run, so the
-/// sign-in that follows does not treat a key saved a moment ago as known.
-final firstContactServersProvider = StateProvider<Set<String>>(
-  (ref) => const {},
-);
-
-/// Ends [server]'s first contact once a sign-in to it succeeds, so the next
-/// visit in this run is a return to a Space whose key is now known.
-void endFirstContact(StateController<Set<String>> firstContact, Uri server) {
-  final handle = identityHandleFor(server);
-  firstContact.update((handles) => {...handles}..remove(handle));
 }
 
 const _away = 'the server is not answering';

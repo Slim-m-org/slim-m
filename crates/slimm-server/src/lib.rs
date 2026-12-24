@@ -119,6 +119,20 @@ async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Applies `SLIMM_SPACE_NAME` to a new database; a name the settings page would refuse stops the start.
+async fn name_new_space(store: &store::Store, name: Option<&str>) -> anyhow::Result<()> {
+    let Some(name) = name else { return Ok(()) };
+    let name = http::validate_space_name(name).map_err(|_| {
+        anyhow::anyhow!(
+            "SLIMM_SPACE_NAME is not a name a Space can have: 1 to 64 visible characters"
+        )
+    })?;
+    if store.name_new_space(name).await? {
+        tracing::info!("the new Space is named from SLIMM_SPACE_NAME");
+    }
+    Ok(())
+}
+
 /// Says so, loudly, while the deployment has no administrator yet.
 ///
 /// The first account to register claims the deployment: it is granted the
@@ -212,6 +226,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     log_server_identity(&store).await?;
     store.seal_identity_seed_if_recoverable().await?;
     warn_if_unclaimed(&store).await?;
+    name_new_space(&store, config.space_name.as_deref()).await?;
     if let Err(error) = http::rekey_stored_reactions(&store).await {
         tracing::warn!(
             ?error,
@@ -341,6 +356,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     if let Some(steam) = steam {
         router = router.layer(axum::Extension(steam));
+    }
+    if config.managed {
+        router = router.layer(axum::Extension(http::Managed));
     }
     let app = cors.apply(router);
     let addr = config.listen_addr();

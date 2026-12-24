@@ -206,7 +206,7 @@ fn validate_description(raw: &str) -> Result<&str, ApiError> {
     Ok(trimmed)
 }
 
-fn validate_name(raw: &str) -> Result<&str, ApiError> {
+pub(crate) fn validate_name(raw: &str) -> Result<&str, ApiError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(ApiError::BadRequest("name must not be empty"));

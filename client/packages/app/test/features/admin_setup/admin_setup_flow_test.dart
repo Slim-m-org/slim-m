@@ -44,6 +44,21 @@ void main() {
       );
     });
 
+    testWidgets('a managed machine starts at the name, with nothing about '
+        'the hardware', (tester) async {
+      await pumpAdminSetup(
+        tester,
+        setup: SetupFacts(managed: true, diskFree: gib, cores: 1),
+      );
+      expect(find.text('Name your Space'), findsOneWidget);
+      expect(find.text('Your server'), findsNothing);
+      expect(find.textContaining('Disk is low'), findsNothing);
+
+      await _toStep(tester, 2);
+      expect(find.text('Uploads'), findsOneWidget);
+      expect(find.textContaining('Disk is low'), findsNothing);
+    });
+
     testWidgets('a member never sees it and never asks the server', (
       tester,
     ) async {

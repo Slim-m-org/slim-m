@@ -47,6 +47,7 @@ class SetupFacts {
     this.diskTotal = 500 * gib,
     this.voice = false,
     this.failComplete = false,
+    this.managed = false,
   });
 
   bool claimedByMe;
@@ -56,6 +57,7 @@ class SetupFacts {
   int diskTotal;
   bool voice;
   bool failComplete;
+  bool managed;
 
   Map<String, Object?> json() => {
     'claimed_by_me': claimedByMe,
@@ -118,6 +120,7 @@ http.Response _handle(
       'version': '0.0.0',
       'protocol': 1,
       'space_name': 'Lamplight',
+      'managed': facts.managed,
     });
   }
   if (path == '/me') {

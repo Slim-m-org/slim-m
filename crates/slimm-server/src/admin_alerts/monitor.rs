@@ -23,12 +23,17 @@ const TICK: Duration = Duration::from_secs(30);
 const SEALING_PAUSED: &str = "sealing_paused";
 const PROFILE_PICTURES: &str = "profile_pictures";
 
+/// The data key problems that are fixed on the machine itself, not in the app.
+const HOST_DATA_KEY_SUBJECTS: [&str; 3] = ["volume", "stale_file", "stray_copies"];
+
 /// What the monitor needs from the process config.
 #[derive(Debug, Clone)]
 pub struct MonitorSettings {
     pub data_dir: PathBuf,
     pub backup_status_dir: Option<String>,
     pub min_disk_free_mb: u64,
+    /// Somebody else runs the machine, so alerts only its operator can act on stay closed.
+    pub managed: bool,
 }
 
 impl MonitorSettings {
@@ -41,6 +46,7 @@ impl MonitorSettings {
             data_dir,
             backup_status_dir: config.backup_status_dir.clone(),
             min_disk_free_mb: config.alert_min_disk_free_mb,
+            managed: config.managed,
         }
     }
 }
@@ -84,14 +90,15 @@ impl Monitor {
         self.settle(AlertKind::Livekit, "", livekit).await;
 
         let disk = watch::free_bytes(&self.settings.data_dir)
+            .filter(|_| !self.settings.managed)
             .and_then(|free| watch::disk_problem(free, self.settings.min_disk_free_mb));
         self.settle(AlertKind::DiskLow, "", disk).await;
 
         self.settle_sweeps(now, uptime).await;
 
         let report = BackupReport::read(self.settings.backup_status_dir.as_deref());
-        self.settle(AlertKind::Backup, "", report.problem(now))
-            .await;
+        let backup = report.problem(now).filter(|_| !self.settings.managed);
+        self.settle(AlertKind::Backup, "", backup).await;
         if let Some(paused) = self.sealing_paused(&report, now).await {
             self.settle(AlertKind::Backup, SEALING_PAUSED, paused).await;
         }
@@ -146,6 +153,7 @@ impl Monitor {
             let problem = problems
                 .iter()
                 .find(|(open, _)| *open == subject)
+                .filter(|_| !(self.settings.managed && HOST_DATA_KEY_SUBJECTS.contains(&subject)))
                 .map(|(_, detail)| self.with_sealing_note(subject, detail));
             self.settle(AlertKind::DataKey, subject, problem).await;
         }

@@ -299,6 +299,7 @@ async fn monitor_for(state: &http::AppState, dir: &StatusDir, min_disk_mb: u64) 
             data_dir: std::env::temp_dir(),
             backup_status_dir: Some(dir.path()),
             min_disk_free_mb: min_disk_mb,
+            managed: false,
         },
     )
 }

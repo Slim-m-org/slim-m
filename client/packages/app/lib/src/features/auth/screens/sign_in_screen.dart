@@ -12,6 +12,8 @@ import 'package:slimm_api/api.dart';
 import '../../../default_server.dart';
 import '../../../providers/providers.dart';
 import '../providers/browser_reach.dart';
+import '../providers/own_server.dart';
+import '../../../providers/web_session.dart';
 import '../../../routing/routes.dart';
 import '../../../server_address_reduction.dart';
 import '../widgets/onboarding_shell.dart';
@@ -61,12 +63,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   );
 
   /// Whether the address field is on screen. Collapsed for the compiled-in
-  /// official server, where an address is not a decision anyone joining it
-  /// needs to make; a different address is chosen through onboarding.
-  late final bool _addressExpanded = !isOfficialServer(
-    ref.read(serverUrlProvider),
-    ref.read(officialServerProvider),
-  );
+  /// official server and for the server this web page came from, where an
+  /// address is not a decision anyone joining has to make; a different one is
+  /// chosen through onboarding.
+  late final bool _addressExpanded =
+      !isOfficialServer(
+        ref.read(serverUrlProvider),
+        ref.read(officialServerProvider),
+      ) &&
+      !isPageServer(ref.read(serverUrlProvider), ref.read(webPageProvider));
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();

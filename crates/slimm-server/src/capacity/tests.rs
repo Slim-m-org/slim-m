@@ -47,6 +47,17 @@ fn memory_below_the_oom_ceiling_cannot_hold_what_the_server_accepted() {
 }
 
 #[test]
+fn a_small_machine_that_takes_anyone_is_never_said_to_hold_nobody() {
+    for mib in 76..=90 {
+        let estimate = estimate(machine(1.0, mib), false);
+        if estimate.connection_limit >= 3 {
+            assert!(estimate.members_min > 0, "{mib} MiB: {estimate:?}");
+        }
+        assert!(estimate.members_min <= estimate.members_max, "{mib} MiB");
+    }
+}
+
+#[test]
 fn memory_for_the_connection_cap_is_between_256_and_512_mib() {
     assert!(memory_connections(256 * MIB) < MAX_CONNECTIONS as u64);
     assert!(memory_connections(512 * MIB) >= MAX_CONNECTIONS as u64);

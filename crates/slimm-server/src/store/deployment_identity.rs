@@ -114,6 +114,19 @@ impl Store {
     }
 
     /// Renames the deployment; the caller has already trimmed and bounded it.
+    /// Names a Space nobody has registered on and nobody has named, and says whether it did.
+    pub async fn name_new_space(&self, name: &str) -> anyhow::Result<bool> {
+        let done = sqlx::query(
+            "UPDATE server_meta SET value = ?
+              WHERE key = 'deployment_name' AND value = 'slim-m'
+                AND NOT EXISTS (SELECT 1 FROM users)",
+        )
+        .bind(name)
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() > 0)
+    }
+
     pub async fn set_deployment_name(&self, name: &str) -> anyhow::Result<()> {
         sqlx::query!(
             "INSERT INTO server_meta (key, value) VALUES ('deployment_name', ?)

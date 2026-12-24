@@ -31,6 +31,7 @@ import 'src/features/accounts/widgets/account_root.dart';
 import 'src/features/accounts/providers/account_providers.dart';
 import 'src/features/accounts/providers/account_restore.dart';
 import 'src/features/accounts/providers/account_services.dart';
+import 'src/features/auth/providers/own_server.dart';
 import 'src/providers/active_account_mount.dart';
 import 'src/providers/app_badge_sync.dart';
 import 'src/providers/notification_read_sync.dart';
@@ -261,6 +262,7 @@ Future<void> _runBootstrapSequence(
   if (!await wipeKeychainOnFreshInstall(container)) {
     await container.read(accountHostProvider)!.start();
   }
+  await adoptPageServer(container);
 
   container.read(startupStatusProvider.notifier).state = 'Loading preferences';
   // Independent restores off one cached SharedPreferences future: concurrent rather than an event-loop turn apiece, paid on every launch.

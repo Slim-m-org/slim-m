@@ -18481,6 +18481,12 @@ components:
           description: >
             Whether module sections show on profile cards, for everyone. On
             by default; absent on older servers, read as true.
+        managed:
+          type: boolean
+          description: >
+            Whether somebody else runs this machine (`SLIMM_MANAGED`), so a
+            client leaves out hints only an operator can act on. Absent on older
+            servers, read as false.
         transcribe_voice_messages:
           type: boolean
           description: >
