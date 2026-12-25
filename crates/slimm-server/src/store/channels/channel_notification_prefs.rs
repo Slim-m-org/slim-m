@@ -39,7 +39,7 @@ impl Store {
             value,
             now,
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -57,7 +57,7 @@ impl Store {
             user_id,
             channel_id,
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

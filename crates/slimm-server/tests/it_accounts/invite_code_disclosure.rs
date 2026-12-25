@@ -199,11 +199,11 @@ async fn a_manager_below_a_role_cannot_read_a_code_that_grants_it_off_either_lis
     let staff_code = mint(json!({ "role_grant": staff.to_string() })).await;
     let plain_code = mint(json!({})).await;
     let carol = store
-        .register_account("carol", "Carol", "h", Some(&staff_code))
+        .register_account("carol", "Carol", "h", Some(&staff_code), false)
         .await
         .unwrap();
     store
-        .register_account("dave", "Dave", "h", Some(&plain_code))
+        .register_account("dave", "Dave", "h", Some(&plain_code), false)
         .await
         .unwrap();
 

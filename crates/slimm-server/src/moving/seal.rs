@@ -35,6 +35,7 @@ pub(super) async fn ahead(folder: &Path, ready: &Path, key: &DataKey) -> anyhow:
         }
         Err(error) => Err(error.into()),
     };
+    store.close().await;
     let folded_in = pool.execute("PRAGMA journal_mode = DELETE").await;
     pool.close().await;
     sealed.and(folded_in.map(drop).map_err(Into::into))

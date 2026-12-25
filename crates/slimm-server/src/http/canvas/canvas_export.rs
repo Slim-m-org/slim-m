@@ -112,10 +112,7 @@ fn export_error(err: ExportError) -> ApiError {
         ExportError::TooLarge => too_large(),
         ExportError::Full => ApiError::Conflict("this canvas is full"),
         ExportError::SourceUnavailable => super::canvas_write::canvas_off(),
-        ExportError::Internal(err) => {
-            tracing::error!(error = %err, "canvas export failed");
-            ApiError::Internal
-        }
+        ExportError::Internal(err) => err.context("canvas export failed").into(),
     }
 }
 

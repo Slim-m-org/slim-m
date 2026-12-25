@@ -3,17 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Move your discord server to slim-m</title>
-<meta name="description" content="How to copy a discord server into your slim-m space: what comes over, what doesn't, how long it takes, and how to undo it.">
+<title>Move your Discord server to slim-m</title>
+<meta name="description" content="Copy a Discord server into your slim-m Space: what gets copied, what your members need to do, and how to undo it.">
 <link rel="canonical" href="https://slim-m.space/move/">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2226" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="slim-m">
+<meta property="og:url" content="https://slim-m.space/move/">
+<meta property="og:title" content="Move your Discord server to slim-m">
+<meta property="og:description" content="Copy a Discord server into your slim-m Space: what gets copied, what your members need to do, and how to undo it.">
+<meta property="og:image" content="https://slim-m.space/home/img/share-board.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=16561fa5">
-<link rel="stylesheet" href="/home/home.css?v=b4c2124a">
-<link rel="stylesheet" href="/home/guide.css?v=979f1c08">
+<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
+<link rel="stylesheet" href="/home/home.css?v=ec1f19f4">
+<link rel="stylesheet" href="/home/guide.css?v=719963f8">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
@@ -22,12 +29,10 @@
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
 slim-m</a>
-<a class="open" href="/app/">Open in browser</a>
 <nav aria-label="Pages">
-<a href="/#get">Get the app</a>
-<a href="/host/">Host your own</a>
-<a href="/move/" aria-current="page">Move from discord</a>
-<a href="https://github.com/Slim-m-org/slim-m">Source</a>
+<a class="more" href="/move/" aria-current="page">Move from Discord</a>
+<a class="more" href="/host/">Host your own</a>
+<a href="/start/app/">Get the app</a>
 </nav>
 </div>
 </header>
@@ -35,8 +40,9 @@ slim-m</a>
 <main id="main">
 <div class="guide-top">
 <div class="wrap">
-<h1>Bring your discord server over</h1>
-<p>You make a small bot of your own at discord, the slim-m server reads your community through it, and you end up with a space that has your channels, roles and old messages. Your discord server stays as it is, so you can try this and still go back.</p>
+<h1>Move your Discord server to slim-m</h1>
+<p>A bot copies your server into your Space. Your Discord server stays as it is.</p>
+<div class="actions"><a class="btn main" href="/start/own/">Get started</a> <a class="btn" href="#steps">See the steps</a></div>
 </div>
 </div>
 
@@ -44,79 +50,81 @@ slim-m</a>
 <nav class="contents" aria-labelledby="contents-title">
 <h2 id="contents-title">On this page</h2>
 <ul>
-<li><a href="#need">What you need</a></li>
-<li><a href="#copied">What is copied</a></li>
-<li><a href="#privacy">What the bot can read</a></li>
-<li><a href="#steps">Step by step</a></li>
-<li><a href="#time">How long it takes</a></li>
-<li><a href="#people">People and old messages</a></li>
+<li><a href="#first">Common questions</a></li>
+<li><a href="#copied">What gets copied</a></li>
+<li><a href="#steps">How to move with your own bot</a></li>
+<li><a href="#people">What your members need to do</a></li>
 <li><a href="#bots">Your bots</a></li>
-<li><a href="#again">Copying a second time</a></li>
-<li><a href="#undo">How to undo it</a></li>
-<li><a href="#broken">If it doesn't work</a></li>
+<li><a href="#undo">Copy again or undo</a></li>
+<li><a href="#broken">Troubleshooting</a></li>
 </ul>
 </nav>
 
 <div class="article">
-<section id="need" aria-labelledby="need-title">
-<h2 id="need-title">What you need</h2>
-<ul>
-<li>A slim-m space on your own server, version 0.129.0 or newer, and the app 0.161.0 or newer. If you don't have one yet, <a href="/host/">set one up first</a>.</li>
-<li>To be the owner of the discord server, or to have the owner at hand. Being an administrator there is not enough.</li>
-<li>To be the owner of the space, only the owner sees the move screen.</li>
-<li>Enough free disk for your messages and files. The example settings stop all uploaded files at 2 GB, so raise that first if you have a lot of pictures (<a href="/host/#limits">storage and limits</a>). The copy pauses when there's no room.</li>
-</ul>
+<section id="first" aria-labelledby="first-title">
+<h2 id="first-title">Common questions</h2>
+<dl class="asked">
+<dt>Does anything change on Discord?</dt>
+<dd>No. The bot only reads. The one thing it adds is its own <code>/move</code> command.</dd>
+<dt>What will my members notice?</dt>
+<dd>Just a new bot in the member list, until you invite them to your Space.</dd>
+<dt id="time">How long will it take?</dt>
+<dd>That depends on your largest channel, at about 100 messages a second. 100,000 messages take around 20 minutes, a million around three hours, plus time for files. You can close the app in the meantime.</dd>
+<dt id="privacy">Who can read the messages?</dt>
+<dd>They go straight to your Space's server, and whoever runs it can read them. Private messages between people are never copied. Bots can't see them.</dd>
+<dt>Can I undo it?</dt>
+<dd>Yes. You can stop at any time, or <a href="#undo">remove the copy</a> afterwards.</dd>
+</dl>
 </section>
 
 <section id="copied" aria-labelledby="copied-title">
-<h2 id="copied-title">What is copied</h2>
+<h2 id="copied-title">What gets copied</h2>
 <ul>
-<li>Categories and text, voice, forum, announcement and stage channels. Announcement and stage channels become ordinary ones, a forum becomes a channel with a message and a thread for each post.</li>
-<li>Messages with their files, replies, forwards, pins, polls and threads, private threads included unless you turn that off.</li>
-<li>Reactions and poll votes, as numbers.</li>
-<li>Roles and channel rights. Nobody reads more here than they did on discord.</li>
-<li>Custom emoji, and the server's name and picture unless you turn that off.</li>
-<li>The people, as accounts nobody can sign in to, marked "From Discord" until the person claims theirs. Bans come too.</li>
+<li>Channels, categories, threads and forums</li>
+<li>Messages with their files, replies, pins, polls and reactions</li>
+<li>Roles and channel permissions. Nobody can see more than they could on Discord.</li>
+<li>Emoji, and the names and pictures of your members</li>
 </ul>
-<h3>What is not copied</h3>
+<p>Private messages, logins, invites, webhooks, events and your bots are not copied.</p>
+<details>
+<summary>See the full list</summary>
+<h3>Also copied</h3>
 <ul>
-<li>Private messages between people.</li>
-<li>Sign-ins, everybody makes an account here.</li>
-<li>Who reacted and who voted, only the numbers.</li>
-<li>Deleted messages and earlier versions of edited ones, discord doesn't hand them out.</li>
+<li>Forwarded messages, and private threads unless you turn that off.</li>
+<li>Reactions and poll votes, as totals without names.</li>
+<li>The server name and icon, unless you turn that off.</li>
+<li>Members, as accounts marked "From Discord" until they claim them.</li>
+<li>Bans, so a banned person can't claim their old account. They don't keep anyone out of your Space.</li>
+</ul>
+<h3>Not copied</h3>
+<ul>
+<li>Deleted messages and earlier versions of edited ones.</li>
 <li>Channels the bot can't see.</li>
-<li>Invites, webhooks, scheduled events, soundboard sounds, automod rules, onboarding and the welcome screen.</li>
-<li>The age limit on a channel. The report names those channels, so you can close them to a role.</li>
-<li>Stickers as a set. The ones that were sent stay as pictures in their messages.</li>
-<li>Your bots themselves. Their old messages come along, the bots you add here yourself (<a href="#bots">your bots</a>).</li>
+<li>Soundboard sounds, AutoMod rules, onboarding and the welcome screen.</li>
+<li>Age restrictions on channels. The report lists those channels.</li>
+<li>Sticker packs. Stickers people sent are kept as pictures.</li>
 </ul>
 <h3>What looks different</h3>
 <ul>
-<li>Role colours become the nearest of ten.</li>
-<li>Channel names are cut at 64 characters and topics at 256. Messages can be 4000 characters.</li>
-<li>A right that exists on discord and not here is named in the report.</li>
-<li>Rights with power over other people are never given to everyone, and you hand out the roles that hold them yourself.</li>
-<li>If one role opens a channel and another closes it, the closed one wins here, so somebody may see less than before.</li>
-<li>A space holds 5000 private threads, a copy fills it to 4000 at most.</li>
-<li>Old messages don't notify anybody.</li>
+<li>Announcement and stage channels become regular channels. A forum becomes a channel with a thread for each post.</li>
+<li>Role colors are matched to the closest of ten.</li>
+<li>Channel names are cut off at 64 characters and topics at 256.</li>
+<li>Moderation permissions are never given to everyone. You assign those roles yourself.</li>
+<li>If one role allows a channel and another denies it, the channel stays closed.</li>
+<li>A Space can hold 5000 private threads. A copy uses up to 4000 of them.</li>
 </ul>
-</section>
-
-<section id="privacy" aria-labelledby="privacy-title">
-<h2 id="privacy-title">What the bot can read</h2>
-<p>The bot is yours, and it's only used by your own server. With the administrator permission it can see every channel of the discord server, also the private ones, and the server copies the channels you choose.</p>
-<p><strong>It never reads private messages between people.</strong> No bot can.</p>
-<p>The bot's token is basically a password. The slim-m server keeps it while the copy runs or waits, and deletes it when the copy ends. A copy that nobody continues for 14 days ends by itself. Still, reset the token or delete the bot when you're done.</p>
-<p>Tell your people before you copy, it's their messages too. Somebody who doesn't want their words here can ask an admin to remove them.</p>
+</details>
 </section>
 
 <section id="steps" aria-labelledby="steps-title">
-<h2 id="steps-title">Step by step</h2>
-<p>The app walks you through it, these are the same steps with a bit more around them.</p>
+<h2 id="steps-title">How to move with your own bot</h2>
+<p id="need">You need your own Space (<a href="/start/own/">start one</a>, or <a href="/host/care/#update">update</a> yours to 0.129.0 or newer). The owner of the Discord server has to run one command. Check that you have <a href="/host/care/#limits">enough storage</a> first.</p>
 <ol class="steps">
 <li>
 <h3>Open the move screen</h3>
-<p>In slim-m, open the menu of your space, then "Space settings" and "Move from Discord". It shows what comes over and what doesn't.</p>
+<p>In the app, open your Space's menu, then "Space settings" and "Move from Discord".</p>
+<details class="look">
+<summary>Show screenshot</summary>
 <div class="figures">
 <figure>
 <picture>
@@ -126,53 +134,61 @@ slim-m</a>
 <figcaption>The start of the move screen.</figcaption>
 </figure>
 </div>
+</details>
 </li>
 <li>
-<h3>Make a bot at discord</h3>
-<p>Press "Open Discord" in the app, or go to the <a href="https://discord.com/developers/applications">discord developer portal</a>. Press "New Application" and give it any name. This is a page for developers, you only need three things on it.</p>
+<h3>Create a bot on Discord</h3>
+<p>Press "Open Discord". On the page that opens, press "New Application" and give it any name.</p>
 </li>
 <li>
-<h3>Turn on two switches</h3>
-<p>Choose "Bot" in the menu on the left, turn on "Server Members Intent" and "Message Content Intent", and press "Save Changes". Without the second one discord sends empty messages, and without the first the people who never wrote and their roles are missing.</p>
+<h3>Turn on two settings</h3>
+<p>Under "Bot", turn on "Server Members Intent" and "Message Content Intent", and press "Save Changes".</p>
 </li>
 <li>
 <h3>Copy the token</h3>
-<p>On the same page press "Reset Token" and then "Copy". Paste it into "Bot token" in slim-m and press "Check the bot". Don't send the token to anybody.</p>
+<p>Press "Reset Token", then "Copy". Paste it into "Bot token" in the app and press "Check the bot". The token is a password for this bot only, not for your Discord account. Your Space deletes it when the copy ends.</p>
 </li>
 <li>
 <h3>Add the bot to your server</h3>
-<p>Press "Add the bot" in the app, choose your server at discord and keep "Administrator" ticked, so the bot sees every channel. If it can't see a channel, that channel stays behind.</p>
+<p>Press "Add the bot" and keep "Administrator" ticked. That lets the bot see every channel. It still only reads.</p>
 </li>
 <li>
-<h3>The owner agrees</h3>
-<p>The app shows a code. In your discord server the owner types <code>/move start</code>, picks it from the list discord shows, and puts the code into "code". The code works once, for 15 minutes, and you can make a new one.</p>
-<p>The bot answers only to the owner, with the address the copy goes to. It should be the same address the app shows. If it is, press "Copy this server" in discord. If it isn't, stop.</p>
+<h3>Approve the copy</h3>
+<p>In the Discord server, the owner types <code>/move start</code> and enters the code from the app. The bot shows the address your server will be copied to. If it matches the one in the app, press "Copy this server". If not, stop.</p>
+<details class="look">
+<summary>Show screenshot</summary>
 <div class="figures">
 <figure>
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/home/img/guide-move-code-dark.webp">
 <img src="/home/img/guide-move-code-light.webp" width="780" height="1345" loading="lazy" alt="The app waiting for the owner: add the bot, the owner types /move start, a six digit code with a Copy code button, and the address the owner is shown.">
 </picture>
-<figcaption>The code for the owner. The address here is a made up one.</figcaption>
+<figcaption>The code for the owner. The address here is made up.</figcaption>
 </figure>
 </div>
+</details>
 </li>
 <li>
-<h3>Choose what comes over</h3>
-<p>Back in slim-m, pick the channels and what comes with them, then press "Start copying". "Rights of everyone" is off on purpose for a space that's already in use.</p>
+<h3>Choose what to copy</h3>
+<p>Pick the channels and press "Start copying". Let your members know first. The messages are theirs too.</p>
+<details class="look">
+<summary>Show screenshot</summary>
 <div class="figures">
 <figure>
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/home/img/guide-move-choose-dark.webp">
 <img src="/home/img/guide-move-choose-light.webp" width="780" height="1660" loading="lazy" alt="Choosing what comes over: all channels, switches for the server's name and icon, files, people's avatars and private threads, an estimate of the time and a Start copying button.">
 </picture>
-<figcaption>Channels and options, with a guess at the time.</figcaption>
+<figcaption>Channels and options, with an estimate of the time.</figcaption>
 </figure>
 </div>
+</details>
 </li>
 <li>
 <h3>Let it run</h3>
-<p>You can close the app, the server keeps going. Everybody can use the space meanwhile, and discord keeps running as usual. You can pause, continue or stop, and the owner can stop it too with <code>/move stop</code> in discord.</p>
+<p>You can close the app. Discord and your Space keep working in the meantime.</p>
+<details class="look">
+<summary>Show screenshot</summary>
 <div class="figures">
 <figure>
 <picture>
@@ -182,10 +198,13 @@ slim-m</a>
 <figcaption>While it copies.</figcaption>
 </figure>
 </div>
+</details>
 </li>
 <li>
 <h3>Read the report</h3>
-<p>It lists what didn't come over and what is different. Read the parts about rights before you invite people. Then reset the bot's token at discord, or delete the bot.</p>
+<p>It lists what's different. Check the permissions before you invite people, then delete the bot on Discord.</p>
+<details class="look">
+<summary>Show screenshot</summary>
 <div class="figures">
 <figure>
 <picture>
@@ -195,91 +214,62 @@ slim-m</a>
 <figcaption>The report at the end.</figcaption>
 </figure>
 </div>
+</details>
 </li>
 </ol>
 </section>
 
-<section id="time" aria-labelledby="time-title">
-<h2 id="time-title">How long it takes</h2>
-<p>Discord decides this pretty much, at about 100 messages a second for each channel. Channels are read side by side, so your biggest channel decides. A channel with a million messages takes around three hours. The app shows a guess before you start and the time left while it runs. Files come on top.</p>
-<p>These were measured on a busy computer against a made up discord that keeps the same limits:</p>
-<div class="table">
-<table>
-<thead><tr><th scope="col">Messages</th><th scope="col">Threads and posts</th><th scope="col">Files</th><th scope="col">Time</th></tr></thead>
-<tbody>
-<tr><td>about 33,600</td><td>410</td><td>yes</td><td>116 seconds</td></tr>
-<tr><td>334,568, with the server stopped by force 5 times</td><td>4,102</td><td>yes</td><td>about 35 minutes</td></tr>
-<tr><td>the same, into an empty space</td><td>4,102</td><td>yes</td><td>about 25 minutes</td></tr>
-<tr><td>5.59 million, without files</td><td>68,377</td><td>no</td><td>about 4 hours 23 minutes</td></tr>
-</tbody>
-</table>
-</div>
-<p>Against the real discord only a small test server with 2,050 messages was copied, so treat all of this as a rough idea.</p>
-</section>
-
 <section id="people" aria-labelledby="people-title">
-<h2 id="people-title">People and old messages</h2>
-<p>Invite your people to the space like anybody else (<a href="/host/#invite">invites</a>). Their old messages show their name and picture already, but they belong to an account nobody is behind. To get them back they do one of these.</p>
-<ul>
-<li>Link their discord account under "Settings", then "Connections". This only works if whoever runs the server has <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#every-server-setting">set up discord sign-in</a>.</li>
-<li>Or get a claim code from an admin and enter it under "Connections", "Claim an old account". The admin finds the person on the move screen or on their profile. A code works once and lasts an hour.</li>
-</ul>
-<p>Claiming can't be undone. Roles with power over others are not handed over this way, you give those by hand. A person gets the roles they had when the server was last copied.</p>
+<h2 id="people-title">What your members need to do</h2>
+<ol>
+<li>You send them an <a href="/host/#invite">invite</a>, and they create a new account.</li>
+<li>Their old messages are already there, under their Discord name.</li>
+<li>To claim them, they enter a code from an admin in the app, under "Connections", "Claim an old account". Each code works once and expires after an hour.</li>
+</ol>
+<p>If your server has <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#every-server-setting">Discord sign-in</a>, they can link their Discord account instead. Claiming can't be undone. You reassign moderator roles yourself.</p>
 </section>
 
 <section id="bots" aria-labelledby="bots-title">
 <h2 id="bots-title">Your bots</h2>
-<p>Bots don't come over on their own, you add each one again. Make a bot under "Space settings", "Bots", give it the roles it needs, and take the token shown "For a bot written for Discord". Then point the bot at your space's address in place of <code>discord.com</code>.</p>
-<p>That takes an address setting in the bot or a small change in its code, so you probably need whoever runs the bot. In the tests most bots only needed the new address and token. Channels, roles, people and messages keep their numbers, so ids a bot saved should keep working. Some things don't work here, the <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/operations.md">list of what a bot can use</a> says which. Try your bots before you tell everybody to move.</p>
-<p>Bots that play music or listen in calls also need an <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#discord-voice-bots-optional-off-by-default">extra part for voice bots</a>, which is off by default.</p>
-</section>
-
-<section id="again" aria-labelledby="again-title">
-<h2 id="again-title">Copying a second time</h2>
-<p>You can copy once while everybody is still on discord, and again after they've moved. The second time adds what is new, brings edits up to date and removes what was deleted on discord. It reads everything again, so it takes about as long for the messages, files that are here are not fetched again.</p>
-<p>Names, topics, channel order, rights and roles stay as they are in your space, because you may have changed them.</p>
+<p>Add each bot again under "Space settings", "Bots". Use the token shown under "For a bot written for Discord", and point the bot at your Space's address instead of <code>discord.com</code>. Whoever runs the bot can do this.</p>
+<p>In our tests, most bots needed no other changes. Some features work differently, so test yours before everyone moves. See <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/operations.md">what bots can use</a> and the <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#discord-voice-bots-optional-off-by-default">extra setup for voice bots</a>.</p>
 </section>
 
 <section id="undo" aria-labelledby="undo-title">
-<h2 id="undo-title">How to undo it</h2>
-<ul>
-<li>Nothing on discord changes, apart from the bot's <code>/move</code> command and its private answers. You can remove the bot there at any time.</li>
-<li>While a copy runs you can stop it. What is here already stays.</li>
-<li>When it's over, the space owner can remove the copy on the move screen, by typing what it asks for, mostly the name of the discord server.</li>
-<li>Removing takes out the copied messages, files and emoji, the channels and roles nobody used, and the people who didn't claim their account. What your members wrote here stays, so do messages somebody claimed, roles a member has, and the space's name and picture.</li>
-</ul>
-<p>A <a href="/host/#backup">backup</a> before you start is the other safety net.</p>
+<h2 id="undo-title">Copy again or undo</h2>
+<p id="again"><strong>Copy again</strong> to pick up new messages, edits and deletions. Channel names, topics, permissions and roles in your Space stay as they are.</p>
+<p><strong>Remove the copy</strong> on the move screen, as the owner of the Space. This deletes the copied messages, files, emoji and members. Anything your members posted here or claimed stays.</p>
 </section>
 
-<section id="broken" class="problems" aria-labelledby="broken-title">
-<h2 id="broken-title">If it doesn't work</h2>
+<section id="broken" aria-labelledby="broken-title">
+<h2 id="broken-title">Troubleshooting</h2>
 <details>
-<summary>"Move from Discord" isn't there</summary>
-<p>Only the owner of the space sees it. That's the person who made the first account. If it says the server can't copy yet, <a href="/host/#update">update the server</a>.</p>
+<summary>I can't find "Move from Discord"</summary>
+<p>Only the Space's owner can see it. That's whoever created the first account. If it says the server can't copy yet, <a href="/host/care/#update">update the server</a>.</p>
 </details>
 <details>
 <summary>The app refuses the bot</summary>
-<p>Read the sentence under the field, it says what is missing. Usually one of the two switches is off, or you didn't press "Save Changes". Or the token was copied wrong, reset it and copy again.</p>
+<p>The message under the field says what's missing. Usually one of the two settings is off, or "Save Changes" wasn't pressed. If not, reset the token and copy it again.</p>
 </details>
 <details>
-<summary>/move doesn't show up in discord</summary>
-<p>The bot has to be added with the "Add the bot" button in the app, because that also allows its command. Add it again, then close and open discord.</p>
+<summary>/move doesn't show up on Discord</summary>
+<p>Add the bot again with "Add the bot" in the app, then restart Discord.</p>
 </details>
 <details>
-<summary>The code is refused or has run out</summary>
-<p>It works once, for 15 minutes, and only the owner of the discord server can use it. Press "New code" and try again.</p>
+<summary>The code doesn't work or has expired</summary>
+<p>Each code works once, for 15 minutes, and only for the Discord server's owner. Press "New code" to get another.</p>
 </details>
 <details>
 <summary>The copy is paused</summary>
-<p>The screen says why. Mostly there's no room left (raise the <a href="/host/#limits">file limit</a> or free some disk, then "Continue"), discord refused the token (reset it and paste the new one), or a switch of the bot was turned off.</p>
+<p>The screen says why. Usually you're out of storage (see <a href="/host/care/#limits">storage limits</a>), or Discord rejected the token. A paused copy ends after 14 days if nobody continues it.</p>
 </details>
 <details>
 <summary>Channels are missing</summary>
-<p>The bot couldn't see them, the report names each one. Give the bot access on discord and copy again.</p>
+<p>The bot couldn't see them. The report lists each one. Give the bot access on Discord and copy again.</p>
 </details>
 <details>
 <summary>Something else</summary>
-<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/guide.md">longer notes</a> are in the repo, and you can <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your bot token anywhere.</p>
+<p>Read the <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/guide.md">detailed notes</a>, which include measured times, or <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your bot token anywhere.</p>
 </details>
 </section>
 </div>
@@ -290,10 +280,12 @@ slim-m</a>
 <div class="wrap">
 <ul>
 <li><a href="/">Home</a></li>
-<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
-<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
+<li><a href="/move/">Move from Discord</a></li>
+<li><a href="/host/">Host your own</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
 </ul>
 </div>
 </footer>

@@ -24,7 +24,7 @@ impl Store {
             repo,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected()
             > 0;
@@ -66,7 +66,7 @@ impl Store {
     /// it did not exist.
     pub async fn remove_dock_source(&self, id: &str) -> anyhow::Result<bool> {
         let affected = sqlx::query!("DELETE FROM dock_sources WHERE id = ?", id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected();
         Ok(affected > 0)

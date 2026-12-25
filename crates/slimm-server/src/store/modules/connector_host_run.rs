@@ -116,7 +116,7 @@ impl Store {
             spec.volume_mib,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         self.host_run(module_id)
             .await?
@@ -165,7 +165,7 @@ impl Store {
             refused,
             module_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -176,7 +176,7 @@ impl Store {
             "DELETE FROM connector_host_runs WHERE module_id = ?",
             module_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -199,7 +199,7 @@ impl Store {
             at,
             module_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

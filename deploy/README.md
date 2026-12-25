@@ -194,24 +194,31 @@ To turn it on:
 
 ### The speech model
 
-The first start downloads `ggml-base.bin` (about 148 MB) once from Hugging Face into the `listener_models` volume and checks it against a pinned sha256.
+There are two engines, and `LISTENER_ENGINE` picks one (decision 0159).
+
+- `parakeet`, for English only: one core per phrase, and it computes only the sound there is.
+- `whisper`, for every other language and as the way back: it computes 30 s of sound for every phrase, however short.
+
+`auto`, the default, takes Parakeet when `WHISPER_LANGUAGE` is `en` and whisper otherwise.
+An English server should set `WHISPER_LANGUAGE=en`; it gets fewer word errors at a small part of the processor time (docs/research/listener-benchmark-2026-12-24.md).
+
+The first start downloads the model once from Hugging Face into the `listener_models` volume and checks it against pinned sha256 sums: about 663 MB for Parakeet, about 148 MB for whisper's `ggml-base.bin`.
 That download is the only traffic the listener makes of its own, and it carries no audio.
-To avoid it, put the file at `/models/ggml-base.bin` in that volume first.
-`WHISPER_LANGUAGE` sets a language (`en`, `de`, ...); the default detects each utterance.
+To avoid it, put the files at `/models/parakeet-unified-en-0.6b/` or `/models/ggml-base.bin` in that volume first.
+If Parakeet cannot be fetched, the listener says so in its log and starts with whisper, and tries again at its next start.
+A Parakeet file that does not match its checksum is fetched again.
 
-A community that speaks only English gets about half the word errors from `ggml-small.en.bin` with four cores per utterance, at the same speed as the default (docs/research/transcription-models-2026-12-02.md).
-Set these in an override of the listener service:
+**Updating a listener from before 2026-12-25.**
+With `WHISPER_LANGUAGE=en` it moves to Parakeet by itself, downloads the 663 MB at its first start and no longer uses `WHISPER_MODEL`, `WHISPER_MODEL_URL` or `WHISPER_THREADS`.
+Every other language, and no language, stays on whisper with the same settings as before.
+`LISTENER_ENGINE=whisper` goes back, and the old model is still in the volume.
+If you took the listener off `default`, give it a way out for that first start, or it stays on whisper.
 
-```yaml
-WHISPER_MODEL: /models/ggml-small.en.bin
-WHISPER_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en.bin
-WHISPER_MODEL_SHA256: c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d
-WHISPER_LANGUAGE: en
-WHISPER_THREADS: 4
-LISTENER_THREADS: 2
-```
+Parakeet is licensed by NVIDIA Corporation under the NVIDIA Open Model License, and by running it you accept that agreement.
+The agreement and the notice are beside the model and in the image at `/usr/share/licenses/slimm-listener/`.
 
-and raise its limits to eight cores and 3 GB.
+`WHISPER_LANGUAGE` sets a language (`en`, `de`, ...); the default detects each phrase, which only whisper can.
+The image is published for amd64 only.
 
 ### Text to speech
 
@@ -226,11 +233,15 @@ Each line is a short burst of CPU, a few core-seconds, and the listener makes at
 
 ### CPU and memory
 
-Transcription runs on the CPU, on `LISTENER_THREADS` workers (default 4), one utterance at a time each, and each utterance uses `WHISPER_THREADS` cores (default 1).
-It uses no CPU while no call is being heard.
-Plan for four cores and 1.5 GB of memory with the base model.
-Four people talking at once peaked at 964 MiB, so the compose limit is 1536M.
-If it cannot keep up, it drops the oldest speech it has not transcribed, and ends the session after two minutes of that.
+Transcription runs on the CPU, on `LISTENER_THREADS` workers (default 4), one phrase at a time each.
+It uses no CPU while nobody speaks.
+
+- With Parakeet, each phrase uses one core. A lively call of five took 0.13 to 0.43 cores on average and under two at its peak on a Ryzen 5 7600. Plan for two cores and 2 GB of memory; `LISTENER_THREADS: 2` is enough.
+
+- With whisper, each phrase uses `WHISPER_THREADS` cores (default 1). Plan for four cores and 1.5 GB of memory with the base model.
+
+`LISTENER_RELEASE_MINUTES` (default 10) is how long after the last call or voice message the model stays in memory; 0 keeps it.
+If the listener cannot keep up, it drops the oldest speech it has not transcribed, and ends the session after two minutes of that.
 `LISTENER_MAX_SESSIONS` (default 2) is how many calls it hears at once; a request past that is told the listener is busy.
 
 ### Pointing it at LiveKit
@@ -331,19 +342,29 @@ It checks that the newest snapshot exists, that every retained `*.age` file is a
 It does not check authentication tags.
 Do that by hand, with the identity, now and then and after every change to the setup:
 
+The identity is on the server only for the length of the drill, so run the second block straight after the first, also when the first one fails:
+
 ```bash
-cp backup-identity.txt deploy/age/            # only for the length of the drill
+cp backup-identity.txt deploy/age/ && \
 docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
   --backup-root /backup --age-identity /age/backup-identity.txt
+```
+
+```bash
 rm deploy/age/backup-identity.txt
 ```
 
 The drill decrypts the newest snapshot and module files into a scratch directory under the backup directory, runs the usual checks, and removes the scratch.
 A real restore is the same flag on the restore service, with the server stopped:
 
+Add `--force` over an existing database, and remove the identity again with the second block:
+
 ```bash
-cp backup-identity.txt deploy/age/
-docker compose run --rm restore --age-identity /age/backup-identity.txt   # add --force over an existing database
+cp backup-identity.txt deploy/age/ && \
+docker compose run --rm restore --age-identity /age/backup-identity.txt
+```
+
+```bash
 rm deploy/age/backup-identity.txt
 ```
 
@@ -435,10 +456,12 @@ Run it after every backup, or at least on a schedule of its own - a backup nobod
 Restoring is one command into an empty data volume, with the server stopped:
 
 ```bash
-docker compose down
-docker compose run --rm restore
+docker compose down && \
+docker compose run --rm restore && \
 docker compose up -d
 ```
+
+Once the server has sealed something with its data key, this is refused; use the command with the key below, which adds `--data-key-file /key --skip-key-check`.
 
 `restore` is a service that only ever runs by hand.
 It checks the backup the way the drill does and restores nothing if that fails, then places the newest snapshot as the database with every file it references, owned by the server's user.
@@ -464,17 +487,18 @@ Restoring such a backup into an empty volume needs `--allow-missing-files`, and 
 
 The data key is not in the backup, on purpose.
 It opens the stored two-factor secrets and, once sealed, the server's identity, so a database restored without it cannot sign as this server.
-Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints into the admin prompt.
+Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints in the app under Space settings, Storage, below the data key alert.
 `restore.py` refuses a sealed database without `--data-key-file`, and checks the key against the restored database by running `slimm-server check-data-key` from the server image (`--server-image`, or `--check-data-key-with` for another way to run it).
 Put the key back during a restore with:
 
 ```bash
-SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore --data-key-file /key
+SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore --data-key-file /key --skip-key-check
 ```
 
+`--skip-key-check` is needed once something is sealed, because the restore container cannot check the key; make sure the file is the key of this server.
+
 If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, add `--key-in-environment`: the file is then only checked and never copied into the data directory.
-The restore container has no docker, so it cannot check the key and refuses a sealed database until you add `--skip-key-check`.
-Either run the restore from a host with docker so the key is checked first, or run the `check-data-key` command it prints yourself and then repeat the restore with `--skip-key-check`.
+To have the key checked first, leave `--skip-key-check` off: either run the restore from a host with docker, or run the `check-data-key` command the refusal prints yourself and then repeat the restore with the flag.
 Run on a host, the check runs as the key file's owner, and an unreadable key file is reported as unreadable rather than as a wrong key.
 A key file the restore would copy into the data directory but cannot read is refused before anything is written.
 The check passes a key an earlier start allowed with `SLIMM_DATA_KEY_ALLOW_NEW=1`, as the server does, opens the sealed profile pictures in the backup, and the restore prints what it said, including what the key cannot open.
@@ -1021,9 +1045,14 @@ The whole upgrade, in order:
 ```bash
 docker compose run --rm --no-deps backup python3 /scripts/backup.py \
   --backup-root /backup --database-path /data/slimm.db \
-  --media-dir /data/media --modules-dir /data/modules
-git pull
-# set SLIMM_VERSION in .env to the release you run (required)
+  --media-dir /data/media --modules-dir /data/modules && \
+git pull && \
+nano .env
+```
+
+Set `SLIMM_VERSION` to the release you run (required), save, then start it:
+
+```bash
 docker compose up -d --remove-orphans
 ```
 

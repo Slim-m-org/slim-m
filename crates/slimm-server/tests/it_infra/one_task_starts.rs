@@ -107,6 +107,7 @@ async fn lived_in(name: &str) -> Place {
             store.delete_message(sent.id, ann).await.unwrap();
         }
     }
+    store.close().await;
     pool.close().await;
     place
 }

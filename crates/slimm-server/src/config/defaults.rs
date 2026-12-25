@@ -19,7 +19,7 @@ pub(super) fn default_log_max_bytes() -> u64 {
 }
 
 pub(super) fn default_alert_min_disk_free_mb() -> u64 {
-    1024
+    crate::admin_alerts::watch::DEFAULT_MIN_DISK_FREE_MB
 }
 
 pub(super) fn default_port() -> u16 {

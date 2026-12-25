@@ -269,7 +269,7 @@ impl Store {
         let rows: Vec<Vec<u8>> = sqlx::query_scalar(AssertSqlSafe(sql))
             .bind(cutoff)
             .bind(ORPHAN_SWEEP_BATCH)
-            .fetch_all(&self.pool)
+            .fetch_all(&self.writer)
             .await?;
         Ok(rows
             .into_iter()

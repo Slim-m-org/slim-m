@@ -46,7 +46,7 @@ pub(in crate::http) async fn refuses_renewed_join(
 
 /// Whether `err` says no, as opposed to a read that failed, which is no reason to put anyone out.
 fn turns_away(err: &ApiError) -> bool {
-    !matches!(err, ApiError::Internal)
+    !matches!(err, ApiError::Internal | ApiError::Unavailable)
 }
 
 /// Holds a first heartbeat to the gates the token has, unless the token was just minted or the

@@ -180,7 +180,7 @@ impl Store {
     pub(crate) async fn note_discord_removal(&self, done: &Removed) -> anyhow::Result<()> {
         sqlx::query("UPDATE discord_removals SET done = ?")
             .bind(serde_json::to_string(done)?)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -388,7 +388,7 @@ impl Store {
         )
         .bind(removed_since)
         .bind(to_column(channel.snowflake))
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

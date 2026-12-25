@@ -230,7 +230,7 @@ async fn a_ban_members_caller_sees_the_invite_code_a_member_registered_through()
         .await
         .unwrap();
     let joiner = store
-        .register_account("bob", "Bob", "not-a-real-hash", Some(&invite.code))
+        .register_account("bob", "Bob", "not-a-real-hash", Some(&invite.code), false)
         .await
         .unwrap();
 
@@ -279,7 +279,13 @@ async fn each_member_shows_its_own_invite_not_another_members() {
         .await
         .unwrap();
     let bob = store
-        .register_account("bob", "Bob", "not-a-real-hash", Some(&invite_bob.code))
+        .register_account(
+            "bob",
+            "Bob",
+            "not-a-real-hash",
+            Some(&invite_bob.code),
+            false,
+        )
         .await
         .unwrap();
     let invite_carol = store
@@ -292,6 +298,7 @@ async fn each_member_shows_its_own_invite_not_another_members() {
             "Carol",
             "not-a-real-hash",
             Some(&invite_carol.code),
+            false,
         )
         .await
         .unwrap();
@@ -340,7 +347,7 @@ async fn a_non_moderator_does_not_see_the_invite_code_field() {
         .await
         .unwrap();
     store
-        .register_account("bob", "Bob", "not-a-real-hash", Some(&invite.code))
+        .register_account("bob", "Bob", "not-a-real-hash", Some(&invite.code), false)
         .await
         .unwrap();
 

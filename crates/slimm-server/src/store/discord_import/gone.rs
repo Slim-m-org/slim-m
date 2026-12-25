@@ -83,7 +83,7 @@ impl Store {
         .bind(guild)
         .bind(messages)
         .bind(now_ms())
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -185,7 +185,7 @@ impl Store {
             .bind(guild)
             .bind(messages)
             .bind(now_ms())
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
             if new.rows_affected() == 1 {
                 asked.push(name);

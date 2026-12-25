@@ -130,14 +130,14 @@ impl Store {
     /// Takes out what is too old at `now`, and says how many that were.
     pub async fn drop_stale_pushes(&self, now: i64) -> anyhow::Result<u64> {
         let stale = sqlx::query("DELETE FROM push_outbox WHERE made_at <= ?");
-        let done = stale.bind(now - PUSH_LIFE_MS).execute(&self.pool).await?;
+        let done = stale.bind(now - PUSH_LIFE_MS).execute(&self.writer).await?;
         Ok(done.rows_affected())
     }
 
     /// For a server that has push switched off: nobody would ever take the rows out.
     pub async fn drop_all_pushes(&self) -> anyhow::Result<()> {
         let all = sqlx::query("DELETE FROM push_outbox");
-        all.execute(&self.pool).await?;
+        all.execute(&self.writer).await?;
         Ok(())
     }
 

@@ -49,13 +49,13 @@ pub(crate) async fn with_reactions(
         mut calls_by_message,
         mut embeds_by_message,
         mut webhook_usernames,
-        mut webhook_pictures,
+        has_bot_marks,
     ) = tokio::try_join!(
         state.store.code_runs_for_messages(&ids),
         state.store.calls_for_messages(&ids),
         embeds::stored_embeds_of(state, &ids),
         state.store.webhook_usernames_for_messages(&ids),
-        super::super::webhook_pictures::of(&state.store, &ids),
+        state.store.has_bot_marks(),
     )?;
     // The thread unread counts need the thread channels found above; empty when no message on this page has a thread.
     let thread_channel_ids: Vec<ChannelId> = threads_by_message
@@ -70,9 +70,11 @@ pub(crate) async fn with_reactions(
             .store
             .thread_unread_counts(&thread_channel_ids, viewer),
     )?;
-    let (mut layouts, mut commands) = tokio::try_join!(
-        super::message_layouts::stored_of(state, &ids),
-        state.store.command_causes_for_messages(&ids),
+    let marked = if has_bot_marks { &ids[..] } else { &[] };
+    let (mut webhook_pictures, mut layouts, mut commands) = tokio::try_join!(
+        super::super::webhook_pictures::of(&state.store, marked),
+        super::message_layouts::stored_of(state, marked),
+        state.store.command_causes_for_messages(marked),
     )?;
     // Who ran a command is for people to read; a bot learns it only of its own commands.
     if !commands.is_empty() && state.store.is_bot(viewer).await? {

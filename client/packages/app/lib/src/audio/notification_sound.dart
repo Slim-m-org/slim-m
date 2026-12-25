@@ -17,6 +17,7 @@ library;
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'releasable_player.dart';
 import 'sound_audio_context.dart';
@@ -80,8 +81,15 @@ abstract class SoundPlayer {
 /// session, route, or focus a live call already holds - see the library
 /// doc comment above for why that is this package's whole reason to exist.
 class AudioPlayersSoundPlayer implements SoundPlayer {
-  AudioPlayersSoundPlayer({this.afterPlay, bool Function()? inCall, this.ios})
-    : inCall = inCall ?? (() => false);
+  AudioPlayersSoundPlayer({
+    this.afterPlay,
+    bool Function()? inCall,
+    this.ios,
+    this.createPlayer = AudioPlayer.new,
+  }) : inCall = inCall ?? (() => false);
+
+  /// Tests pass a fake, since a real one needs the platform plugin.
+  final AudioPlayer Function() createPlayer;
 
   /// Null reads the host; tests pass it.
   final bool? ios;
@@ -95,12 +103,12 @@ class AudioPlayersSoundPlayer implements SoundPlayer {
   /// Both players are built on first use: constructing one on Linux throws a
   /// native exception, uncatchable from Dart, when GStreamer's playbin is missing.
   AudioPlayer? _createdPlayer;
-  AudioPlayer get _player => _createdPlayer ??= AudioPlayer();
+  AudioPlayer get _player => _createdPlayer ??= createPlayer();
 
   /// Its own player, never the shared [_player]: see [SoundPlayer.loop]'s
   /// own doc for why a looping ring and a one-shot chime must not share one.
-  final _loopPlayer = ReleasablePlayer<AudioPlayer>(
-    AudioPlayer.new,
+  late final _loopPlayer = ReleasablePlayer<AudioPlayer>(
+    createPlayer,
     (player) => player.dispose(),
   );
 
@@ -137,7 +145,7 @@ class AudioPlayersSoundPlayer implements SoundPlayer {
     if (callOwnsSoundSession(inCall: inCall(), ios: ios)) return;
     // Stopped first, or two overlapping `play()` calls would race.
     await _player.stop();
-    await playQuietly(
+    await _playLogged(
       () => _player.play(
         AssetSource(sound._playerPath),
         volume: playbackVolume,
@@ -153,7 +161,7 @@ class AudioPlayersSoundPlayer implements SoundPlayer {
     final player = _loopPlayer.current;
     await player.stop();
     await player.setReleaseMode(ReleaseMode.loop);
-    await playQuietly(
+    await _playLogged(
       () => player.play(
         AssetSource(sound._playerPath),
         volume: playbackVolume,
@@ -161,6 +169,20 @@ class AudioPlayersSoundPlayer implements SoundPlayer {
       ),
     );
     unawaited(afterPlay?.call());
+  }
+
+  /// Every caller fires and forgets, so a failure is logged here rather than thrown at nobody.
+  Future<void> _playLogged(Future<void> Function() play) async {
+    try {
+      await playQuietly(play);
+    } on Object catch (error, stack) {
+      AppLog.warning(
+        LogTag.platform,
+        'A sound could not play',
+        error: error,
+        stack: stack,
+      );
+    }
   }
 
   @override

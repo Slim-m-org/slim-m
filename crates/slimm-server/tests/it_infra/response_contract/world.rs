@@ -15,7 +15,7 @@ use slimm_server::auth::Auth;
 use slimm_server::config::Config;
 use slimm_server::db;
 use slimm_server::http::gifs::GifSearch;
-use slimm_server::http::{self, AppState};
+use slimm_server::http::{self, AppState, Services};
 use slimm_server::hub::Hub;
 use slimm_server::media::Media;
 use slimm_server::push::PushSender;
@@ -77,7 +77,7 @@ impl Contract {
         );
 
         Contract {
-            state: AppState {
+            state: Services {
                 store: Store::new(pool.clone()),
                 auth: Auth::new(2).expect("argon parameters"),
                 hub: Hub::new(),
@@ -98,7 +98,8 @@ impl Contract {
                 tts: slimm_server::tts::TtsService::disabled(),
                 discord_imports: slimm_server::discord::import::Imports::nowhere(),
                 client_downloads: slimm_server::http::get_app::ClientDownloads::disabled(),
-            },
+            }
+            .into(),
             api: Api::load(repo_root),
             pool,
             covered: BTreeSet::new(),
@@ -202,10 +203,9 @@ impl Contract {
         }
         .expect("a well-formed request");
 
-        let router = http::router(AppState {
-            limiter: RateLimiter::new(),
-            ..self.state.clone()
-        });
+        let mut state = self.state.clone();
+        state.limiter = RateLimiter::new();
+        let router = http::router(state);
         let response = router.oneshot(request).await.expect("router answered");
         if !expect_error {
             self.covered.insert(op.to_string());

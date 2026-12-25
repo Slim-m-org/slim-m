@@ -9,11 +9,12 @@ use serde_json::json;
 use slimm_server::config::Config;
 use slimm_server::db;
 use slimm_server::store::{Bootstrap, Store};
+use slimm_server::voice::VoiceService;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::support;
-use support::app::{app, json_body, request};
+use support::app::{app, builder, json_body, request};
 
 async fn new_store() -> (Store, support::TestDbGuard) {
     let (store, _pool, guard) = new_store_with_pool().await;
@@ -148,6 +149,72 @@ async fn first_account_claims_the_deployment_and_can_message() {
     )
     .await;
     assert_eq!(listed.as_array().unwrap().len(), 1);
+}
+
+fn app_with_calls(store: Store) -> Router {
+    builder(store)
+        .voice(VoiceService::for_test(
+            "http://127.0.0.1:1",
+            "key",
+            "secret",
+        ))
+        .router()
+}
+
+async fn voice_channels(store: &Store) -> Vec<String> {
+    let channels = store.list_channels().await.unwrap();
+    channels
+        .into_iter()
+        .filter(|c| c.kind == "voice")
+        .map(|c| c.name)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_new_space_with_calls_begins_with_one_voice_channel() {
+    let (store, _guard) = new_store().await;
+    let app = app_with_calls(store.clone());
+
+    let admin = register(&app, "alice").await;
+    join(&app, &admin, "bob").await;
+
+    let channels = store.list_channels().await.unwrap();
+    assert_eq!(channels.len(), 2);
+    assert_eq!(channels[0].name, "general");
+    assert_eq!(channels[1].name, "General");
+    assert_eq!(channels[1].kind, "voice");
+    assert!(
+        channels[1].canvas_enabled,
+        "as a voice channel made in the app"
+    );
+    let categories = json_body(
+        app.oneshot(request("GET", "/categories", Some(&admin), None))
+            .await
+            .unwrap(),
+    )
+    .await;
+    let voice = categories
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "Voice")
+        .expect("default Voice category");
+    assert_eq!(
+        channels[1].category_id.map(|id| id.to_string()),
+        voice["id"].as_str().map(str::to_owned)
+    );
+}
+
+#[tokio::test]
+async fn a_space_that_already_exists_gets_no_voice_channel() {
+    let (store, _guard) = new_store().await;
+    let admin = register(&app(store.clone()), "alice").await;
+
+    // Calls are set up later and the server restarts.
+    let restarted = app_with_calls(store.clone());
+    join(&restarted, &admin, "bob").await;
+
+    assert!(voice_channels(&store).await.is_empty());
 }
 
 #[tokio::test]

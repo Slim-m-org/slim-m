@@ -54,7 +54,7 @@ impl Store {
             phrase,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set voice commands")?;
         Ok(())

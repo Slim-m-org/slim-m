@@ -367,7 +367,8 @@ async fn the_backups_snapshot_is_encrypted_and_its_facts_tell_nothing_members_wr
     assert!(!restored.join("revoke-sessions-at-start").exists());
 }
 
-/// Inviting, roles and bans are judged on connections of their own, which need the key as well.
+/// The store opens connections of its own to read, to write, to fold the log and to judge, and
+/// each needs the key.
 #[tokio::test]
 async fn whoever_holds_the_turn_can_read_an_encrypted_database() {
     let (dir, _guard) = TestDirGuard::new("slimm-sealed-turn");
@@ -376,11 +377,30 @@ async fn whoever_holds_the_turn_can_read_an_encrypted_database() {
     write_secret(&pool).await;
 
     let store = Store::new(pool.clone());
+    // More than the log may hold before it is folded.
+    let long = "x".repeat(6_000_000);
+    store.create_user("cem", &long).await.unwrap();
+    assert_eq!(store.member_count().await.unwrap(), 2);
     let turn = store.turn().await.unwrap();
     turn.store().ping().await.unwrap();
     let judge = turn.store().clone();
-    assert_eq!(judge.member_count().await.unwrap(), 1);
+    assert_eq!(judge.member_count().await.unwrap(), 2);
     assert!(judge.create_user("ben", "Ben").await.is_err());
     drop(turn);
+
+    let folded = async {
+        let log = "PRAGMA wal_checkpoint(NOOP)";
+        loop {
+            let (_, pages, folded): (i64, i64, i64) =
+                sqlx::query_as(log).fetch_one(&pool).await.unwrap();
+            if pages > 1_000 && folded == pages {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    let folded = tokio::time::timeout(std::time::Duration::from_secs(20), folded);
+    folded.await.expect("the log is not folded");
+    store.close().await;
     pool.close().await;
 }

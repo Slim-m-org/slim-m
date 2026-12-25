@@ -19,7 +19,7 @@ impl Store {
         let Some(layout) = layout else {
             sqlx::query("DELETE FROM message_layouts WHERE message_id = ?")
                 .bind(message_id)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             return Ok(());
         };
@@ -29,7 +29,7 @@ impl Store {
         )
         .bind(message_id)
         .bind(serde_json::to_string(layout)?)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

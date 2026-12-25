@@ -240,7 +240,7 @@ impl Store {
             sqlx::query("UPDATE message_forwards SET origin_message_id = ?, origin_author_id = NULL WHERE message_id = ?")
                 .bind(Uuid::nil())
                 .bind(forward)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
         }
         let number = Snowflake::from_uuid(id.0);
@@ -257,7 +257,7 @@ impl Store {
         )
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         let gone = self.erase_discord_message(channel, id).await?;
         if !gone.deleted {
@@ -269,7 +269,7 @@ impl Store {
                 .bind(of.map(to_column))
                 .bind(number.map(to_column))
                 .bind(id)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
         }
         Ok(gone)
@@ -285,7 +285,7 @@ impl Store {
         if gone.deleted {
             sqlx::query("UPDATE discord_channels SET copied = copied - 1 WHERE channel_id = ?")
                 .bind(channel)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
         }
         Ok(gone)

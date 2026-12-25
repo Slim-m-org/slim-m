@@ -147,6 +147,29 @@ fn edits(a: &str, b: &str) -> usize {
     prev[b.len()]
 }
 
+/// `heard` with a phrase written as one word ("heyspace", "payspace") taken apart again.
+fn unglue(heard: Vec<String>, phrase: &WakePhrase) -> Vec<String> {
+    let Some((first, rest)) = phrase.0.split_first() else {
+        return heard;
+    };
+    let rest_joined = rest.concat();
+    let glued = |word: &String| {
+        std::iter::once(first.as_str())
+            .chain(aliases(first).iter().copied())
+            .any(|start| word.strip_prefix(start) == Some(rest_joined.as_str()))
+    };
+    heard
+        .into_iter()
+        .flat_map(|word| {
+            if glued(&word) {
+                phrase.0.clone()
+            } else {
+                vec![word]
+            }
+        })
+        .collect()
+}
+
 /// The command in `rest`, the words after the phrase: one optional filler, then a verb.
 fn command(rest: &[String], raw: &str) -> Parsed {
     let rest = match rest.first() {
@@ -237,7 +260,7 @@ fn stream(rest: &[String]) -> Option<StreamAction> {
 /// A dropped "hey" (see [`SOFT_HEY`]) counts only at the start of the line, and only
 /// with a command right after or nothing else said.
 pub fn parse(text: &str, phrase: &WakePhrase) -> Parsed {
-    let words = words(text);
+    let words = unglue(words(text), phrase);
     let n = phrase.0.len();
     let Some(end) = (0..(words.len() + 1).saturating_sub(n)).find(|&i| {
         phrase
@@ -333,5 +356,7 @@ impl Listening {
     }
 }
 
+#[cfg(test)]
+mod benchmark;
 #[cfg(test)]
 mod tests;

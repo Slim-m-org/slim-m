@@ -142,7 +142,7 @@ impl Store {
             now,
             expires_at
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(TotpChallenge {
             challenge,
@@ -345,7 +345,7 @@ impl Store {
              (SELECT rowid FROM totp_challenges WHERE expires_at < ? LIMIT 5000)",
             cutoff
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected())
     }

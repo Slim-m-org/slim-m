@@ -18,12 +18,12 @@ use slimm_server::store::{
     InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec, ModuleRuntimeLimits,
     Store, User,
 };
+use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use std::path::Path;
 use tower::ServiceExt;
 
 use crate::support;
-use sqlx::AssertSqlSafe;
 use support::app::app;
 use support::wasm_fixtures::{canned_ok_wasm, sha256_hex};
 
@@ -176,14 +176,10 @@ async fn size_capped_pool(prefix: &str) -> (Store, support::TestDbGuard) {
         .fetch_one(&pool)
         .await
         .expect("read page_count");
-    sqlx::query(AssertSqlSafe(format!(
-        "PRAGMA max_page_count = {}",
-        page_count + 4
-    )))
-    .execute(&pool)
-    .await
-    .expect("cap max_page_count");
-    (Store::new(pool), guard)
+    // The cap belongs to a connection, and the store makes its own from these options.
+    let options = pool.connect_options().as_ref().clone();
+    let capped = options.pragma("max_page_count", (page_count + 4).to_string());
+    (Store::new(SqlitePool::connect_lazy_with(capped)), guard)
 }
 
 /// If the artifact half of an install fails partway through, the metadata

@@ -99,6 +99,17 @@ class DmCallActivityController extends StateNotifier<Map<String, bool>> {
     _enqueue(channelId);
   }
 
+  /// Calls the conversation listing named, shown at once and then confirmed by their rosters, so
+  /// a conversation whose row was never built is listed too.
+  void listedInCall(Iterable<String> channelIds) {
+    for (final id in channelIds) {
+      if (state[id] ?? false) continue;
+      state = {...state, id: true};
+      _tracked.add(id);
+      _enqueue(id);
+    }
+  }
+
   void _enqueue(String channelId) {
     if (_running.containsKey(channelId)) {
       _running[channelId] = true;

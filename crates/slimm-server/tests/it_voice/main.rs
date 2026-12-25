@@ -26,6 +26,7 @@ mod call_transcripts_migration;
 mod call_transcripts_read;
 mod canvas_channel_calls;
 mod delete_channel_ends_call;
+mod dm_in_call;
 mod hidden_presence_read_errors;
 mod hold_music_account;
 mod incoming_rings;

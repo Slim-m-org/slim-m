@@ -84,13 +84,13 @@ impl Store {
             now,
             predecessor
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         sqlx::query!(
             "UPDATE access_tokens SET confirms_refresh_hash = NULL WHERE token_hash = ?",
             access_hash
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

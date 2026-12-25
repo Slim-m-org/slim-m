@@ -146,7 +146,7 @@ impl Store {
     pub(crate) async fn begin_reading_again(&self, channel: Snowflake) -> anyhow::Result<()> {
         sqlx::query("UPDATE discord_channels SET again = 0 WHERE snowflake = ? AND again != 0")
             .bind(to_column(channel))
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -159,7 +159,7 @@ impl Store {
         sqlx::query("UPDATE discord_channels SET again = again + ? WHERE snowflake = ?")
             .bind(messages)
             .bind(to_column(channel))
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

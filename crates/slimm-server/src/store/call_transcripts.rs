@@ -126,7 +126,7 @@ impl Store {
             mode,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set call transcription")?;
         Ok(())
@@ -153,7 +153,7 @@ impl Store {
             days,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set call transcript retention")?;
         Ok(())
@@ -184,7 +184,7 @@ impl Store {
             now,
             user
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("acknowledge transcription notice")?;
         Ok(())
@@ -201,7 +201,7 @@ impl Store {
             mode,
             new.started_by
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("begin call transcript")?;
         Ok(())
@@ -213,7 +213,7 @@ impl Store {
             at,
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("end call transcript")?;
         Ok(())
@@ -227,7 +227,7 @@ impl Store {
                  started_at)
              WHERE ended_at IS NULL"
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("close orphaned call transcripts")?
         .rows_affected())
@@ -357,7 +357,7 @@ impl Store {
                 id,
                 DELETE_LINES_CHUNK
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected();
             if chunk == 0 {

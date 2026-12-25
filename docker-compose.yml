@@ -126,7 +126,7 @@ services:
       # Only for recovery after every two-factor secret was cleared; docs/OPERATING.md, The data key.
       SLIMM_DATA_KEY_ALLOW_NEW: ${SLIMM_DATA_KEY_ALLOW_NEW:-}
       # Alerts: free MiB on the data disk under which admins are told (0 is off); the status dir is the backup profile output.
-      SLIMM_ALERT_MIN_DISK_FREE_MB: ${SLIMM_ALERT_MIN_DISK_FREE_MB:-1024}
+      SLIMM_ALERT_MIN_DISK_FREE_MB: ${SLIMM_ALERT_MIN_DISK_FREE_MB:-2048}
       SLIMM_BACKUP_STATUS_DIR: /backup-status
       # No SLIMM_LIVEKIT_* here on purpose, and absent rather than empty: the
       # server reads an unset trio as "no SFU" and answers 501 for every voice
@@ -209,6 +209,9 @@ services:
       # The listener refuses to start with fewer than 32 characters. Not `:?`, which compose would check even with the profile off.
       LISTENER_SECRET: ${SLIMM_LISTENER_SECRET:-}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-auto}
+      # auto takes Parakeet when the language is en, whisper otherwise; decision 0159.
+      LISTENER_ENGINE: ${LISTENER_ENGINE:-auto}
+      LISTENER_RELEASE_MINUTES: ${LISTENER_RELEASE_MINUTES:-10}
       LISTENER_THREADS: ${LISTENER_THREADS:-4}
       WHISPER_THREADS: ${WHISPER_THREADS:-1}
       LISTENER_MAX_SESSIONS: ${LISTENER_MAX_SESSIONS:-2}
@@ -229,7 +232,7 @@ services:
       resources:
         limits:
           cpus: '4.0'
-          memory: 1536M
+          memory: 2G
 
   caddy:
     <<: *hardened

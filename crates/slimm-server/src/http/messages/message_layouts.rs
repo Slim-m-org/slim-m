@@ -146,7 +146,11 @@ pub(in crate::http) async fn store_and_reload(
     layout: Option<&[Piece]>,
 ) -> anyhow::Result<Option<Vec<Piece>>> {
     let Some(layout) = layout else {
-        return state.store.layout_of_message(message_id).await;
+        // One that was just sent without any has none to read.
+        return match fresh {
+            true => Ok(None),
+            false => state.store.layout_of_message(message_id).await,
+        };
     };
     if fresh || state.store.layout_of_message(message_id).await?.is_none() {
         state

@@ -29,7 +29,7 @@ impl Store {
         .bind(message_id)
         .bind(due_at)
         .bind(until_at)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -37,7 +37,7 @@ impl Store {
     pub async fn clear_scene_refresh(&self, message_id: MessageId) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM scene_refreshes WHERE message_id = ?")
             .bind(message_id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

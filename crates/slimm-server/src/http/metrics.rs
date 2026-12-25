@@ -91,18 +91,19 @@ fn write_route_latency(out: &mut String, timings: &RouteTimings) {
     }
 }
 
-/// SQLite pool occupancy - the shared resource every read and write on this
-/// server contends for, so how much of it is checked out is the most direct
-/// saturation signal `/metrics` can give.
+/// Occupancy of the SQLite connections that read. What writes has one of its own and waits in line
+/// for it, which these do not show.
 fn write_pool(out: &mut String, state: &AppState) {
     let stats = state.store.pool_stats();
     out.push_str(
-        "# HELP slimm_db_pool_connections_max The pool's configured connection ceiling.\n",
+        "# HELP slimm_db_pool_connections_max The configured ceiling of connections that read.\n",
     );
     out.push_str("# TYPE slimm_db_pool_connections_max gauge\n");
     out.push_str(&format!("slimm_db_pool_connections_max {}\n", stats.max));
 
-    out.push_str("# HELP slimm_db_pool_connections Connections currently open in the pool, idle or in use.\n");
+    out.push_str(
+        "# HELP slimm_db_pool_connections Connections that read currently open, idle or in use.\n",
+    );
     out.push_str("# TYPE slimm_db_pool_connections gauge\n");
     out.push_str(&format!("slimm_db_pool_connections {}\n", stats.size));
 

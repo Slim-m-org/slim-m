@@ -170,14 +170,14 @@ async fn a_bot_that_may_write_starts_a_private_thread_and_names_it() {
         .await;
 }
 
-/// The turn to write takes the last connection, and what is judged in it needs no other of them.
+/// Nothing asks for a second connection to read with while it holds one, also not in the turn.
 #[tokio::test]
 async fn a_thread_is_edited_with_one_connection_left() {
     let world = World::with("private-one-left", PLAIN).await;
     let thread = world.private_thread("Ticket").await;
     let mut taken = Vec::new();
     for _ in 1..world.app.store.pool_stats().max {
-        taken.push(world.app.pool.acquire().await.unwrap());
+        taken.push(world.app.store.begin_read().await.unwrap());
     }
     let edit = json!({"name": "Ticket 7", "archived": true});
     let from = std::time::Instant::now();

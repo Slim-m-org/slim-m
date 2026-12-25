@@ -48,7 +48,7 @@ impl Store {
             detail,
             created_at
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -81,7 +81,7 @@ impl Store {
             target_id,
             since
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(written.rows_affected() == 1)
     }
@@ -92,13 +92,13 @@ impl Store {
             "DELETE FROM admin_audit_log WHERE created_at < ?",
             cutoff_ms
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         let moderation = sqlx::query!(
             "DELETE FROM moderation_audit_log WHERE created_at < ?",
             cutoff_ms
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(admin.rows_affected() + moderation.rows_affected())
     }

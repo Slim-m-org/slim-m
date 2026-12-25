@@ -128,14 +128,14 @@ impl Store {
             id,
             bot
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(gone.rows_affected() > 0)
     }
 
     /// Removes every emoji of a bot that leaves by itself.
     pub async fn delete_emoji_of_bot(&self, bot: UserId) -> anyhow::Result<bool> {
-        Ok(drop_emoji_of_bot(&mut *self.pool.acquire().await?, bot).await?)
+        Ok(drop_emoji_of_bot(&mut *self.writer.acquire().await?, bot).await?)
     }
 
     /// Whose emoji `key` names: the outer `None` when there is no such emoji, the inner one when

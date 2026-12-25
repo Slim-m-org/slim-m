@@ -93,8 +93,9 @@ async fn a_whole_list_costs_a_call_for_each_page() {
     let who = format!("{message}/reactions/%E2%9C%85");
     let reply = world.call("GET", &who, Value::Null).await;
     assert_eq!(reply.status, 429, "three pages for the price of one");
-    // The refusal took nothing, so this leaves one.
+    // The refusal took nothing, so there is still enough for this.
     world.get("/users/@me").await;
+    leave(&limiter, Class::AuthedRead, &key, 1.0);
     let idle = format!("/guilds/{}/prune", world.guild);
     let reply = world.call("GET", &idle, Value::Null).await;
     assert_eq!(reply.status, 429, "two pages for the price of one");

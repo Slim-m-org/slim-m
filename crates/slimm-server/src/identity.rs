@@ -251,7 +251,7 @@ pub async fn sign_proof(
     Ok((identity, key.sign(&message).to_bytes()))
 }
 
-async fn read(pool: &SqlitePool) -> anyhow::Result<Option<ServerIdentity>> {
+pub(crate) async fn read(pool: &SqlitePool) -> anyhow::Result<Option<ServerIdentity>> {
     let row =
         sqlx::query!(r#"SELECT public_key AS "public_key!" FROM server_identity WHERE id = 1"#)
             .fetch_optional(pool)

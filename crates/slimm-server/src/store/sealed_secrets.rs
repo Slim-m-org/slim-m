@@ -70,7 +70,7 @@ impl Store {
                 row.user_id,
                 row.secret
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         }
         if unreadable > 0 {

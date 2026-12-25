@@ -56,6 +56,20 @@ A migration that has reached `main` is never edited, renamed or renumbered; fix 
 A new kind of file under the media root (a directory, a name joined onto `attachments/` or `avatars/`, a `Media::write_*`, a picture's `*_updated_at` column) needs its backup in the same change.
 `scripts/lib/test_backup_covers_every_media_file.py` fails until `scripts/lib/backup_coverage.py` lists it, as mirrored or as deliberately not backed up.
 
+### The call-audio listener
+
+`crates/slimm-listener` is not in the root workspace, so `cargo build --workspace` neither builds it nor needs anything for it.
+It needs clang, cmake and the glib headers, and builds from its own folder:
+
+```bash
+cd crates/slimm-listener
+CC=clang CXX=clang++ cargo test --locked
+```
+
+The first build downloads the sherpa-onnx library into `target/sherpa-onnx-prebuilt`.
+If the linker then cannot find `-lsherpa-onnx-c-api`, that folder was emptied while cargo kept the rest; `cargo clean -p sherpa-onnx-sys` makes the next build fetch it again.
+CI and the image use the copy that `docker/listener-sherpa.sh` checks against a pinned sha256.
+
 ## Client
 
 ```bash

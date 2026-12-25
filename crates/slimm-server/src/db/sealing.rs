@@ -177,6 +177,7 @@ async fn admit(config: &Config, key: &DataKey) -> anyhow::Result<()> {
     let pool = super::connect(config).await?;
     let store = Store::new(pool.clone()).with_data_key(key.clone());
     let admitted = store.admit_data_key_for_tool().await;
+    store.close().await;
     pool.close().await;
     admitted
 }

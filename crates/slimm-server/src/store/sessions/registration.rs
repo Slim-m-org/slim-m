@@ -47,7 +47,8 @@ impl Store {
     ///
     /// An unclaimed deployment accepts anyone, because the first account is
     /// what claims it and there is nobody to issue an invite yet; that account
-    /// claims it in this same transaction. Once claimed,
+    /// claims it in this same transaction, with a voice channel if `calls` are
+    /// set up. Once claimed,
     /// joining is by invitation (see [`crate::store::invites`]), and the invite
     /// is spent in the same transaction that creates the account: a code that
     /// loses the race for its last remaining use leaves no orphan account
@@ -63,6 +64,7 @@ impl Store {
         display_name: &str,
         password_hash: &str,
         invite_code: Option<&str>,
+        calls: bool,
     ) -> Result<Account, RegisterError> {
         let id = UserId::generate();
         let now = now_ms();
@@ -102,7 +104,7 @@ impl Store {
 
         if !claimed {
             // The first account claims the deployment in this same commit, so a failure cannot strand it unclaimed.
-            if let Bootstrap::AlreadySetUp = claim_in(&mut tx, id).await? {
+            if let Bootstrap::AlreadySetUp = claim_in(&mut tx, id, calls).await? {
                 return Err(RegisterError::InviteRequired);
             }
             tracing::info!(user_id = %id, "deployment claimed by its first account");
@@ -165,7 +167,7 @@ impl Store {
             password_hash,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await;
 
         match result {

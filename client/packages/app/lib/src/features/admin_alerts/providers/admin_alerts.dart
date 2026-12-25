@@ -62,6 +62,17 @@ Future<void> setAdminAlertsMuted(
   }
 }
 
+/// Confirms the exported data key, then re-reads the list the answer cleared.
+///
+/// Takes a container because the pane can close before the server answers.
+Future<void> confirmDataKeyChecksum(
+  ProviderContainer container,
+  String checksum,
+) async {
+  await container.read(apiProvider).confirmDataKeyExport(checksum);
+  container.invalidate(adminAlertsProvider);
+}
+
 /// Hides [alerts] until they recover and open again.
 void dismissAdminAlerts(WidgetRef ref, List<api.AdminAlert> alerts) {
   ref.read(dismissedAdminAlertsProvider.notifier).state = {

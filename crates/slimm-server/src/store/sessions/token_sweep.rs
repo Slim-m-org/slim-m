@@ -100,7 +100,7 @@ impl Store {
                 access_cutoff,
                 SWEEP_BATCH
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .map(|done| done.rows_affected())
         })
@@ -113,7 +113,7 @@ impl Store {
                 refresh_cutoff,
                 SWEEP_BATCH
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .map(|done| done.rows_affected())
         })
@@ -127,7 +127,7 @@ impl Store {
                 refresh_cutoff,
                 SWEEP_BATCH
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .map(|done| done.rows_affected())
         })
@@ -140,7 +140,7 @@ impl Store {
                 ticket_cutoff,
                 SWEEP_BATCH
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .map(|done| done.rows_affected())
         })

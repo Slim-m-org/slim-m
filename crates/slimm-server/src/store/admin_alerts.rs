@@ -100,7 +100,7 @@ impl Store {
             kind,
             floor
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("claim admin alert push")?
         .rows_affected();
@@ -122,7 +122,7 @@ impl Store {
             kind,
             subject
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await
         .context("resolve admin alert")?;
         Ok(row.map(|row| ResolvedAlert {
@@ -192,7 +192,7 @@ impl Store {
             muted,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("write admin alert mute")?;
         Ok(())

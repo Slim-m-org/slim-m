@@ -213,7 +213,7 @@ pub(super) fn token_response(tokens: &IssuedTokens) -> TokenResponse {
 /// not also buy an Argon2id run per attempt.
 ///
 /// The first account to register also claims an unclaimed deployment, seeding
-/// the @everyone and admin roles and a general channel. Without that a fresh
+/// the @everyone and admin roles, a general channel and, with calls set up, a voice one. Without that a fresh
 /// server has no roles and no channels, so nobody could do anything.
 async fn register(
     _limited: RateLimited<PASSWORD>,
@@ -258,7 +258,13 @@ async fn register(
     let hash = state.auth.hash_password(req.password).await?;
     let account = match state
         .store
-        .register_account(&req.username, display_name, &hash, invite_code.as_deref())
+        .register_account(
+            &req.username,
+            display_name,
+            &hash,
+            invite_code.as_deref(),
+            state.voice.is_enabled(),
+        )
         .await
     {
         Ok(account) => account,

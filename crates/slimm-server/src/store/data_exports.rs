@@ -222,7 +222,7 @@ impl Store {
             "UPDATE data_exports SET status = 'running' WHERE id = ? AND status = 'queued'",
         )
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(done.rows_affected() == 1)
     }
@@ -240,7 +240,7 @@ impl Store {
         .bind(processed)
         .bind(total)
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(done.rows_affected() == 1)
     }
@@ -292,7 +292,7 @@ impl Store {
         .bind(reason)
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -311,7 +311,7 @@ impl Store {
         )
         .bind(now)
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -329,7 +329,7 @@ impl Store {
         .bind(now)
         .bind("the export was interrupted twice")
         .bind(EXPORT_RESUMED_MARK)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         sqlx::query(
             "UPDATE data_exports SET status = 'queued', error = ?
@@ -338,7 +338,7 @@ impl Store {
         .bind(EXPORT_RESUMED_MARK)
         .bind(now)
         .bind(EXPORT_STALE_MS)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         let rows = sqlx::query(
             "SELECT * FROM data_exports WHERE status = 'queued' AND created_at > ? - ?
@@ -359,7 +359,7 @@ impl Store {
              WHERE status = 'ready' AND expires_at <= ? RETURNING id",
         )
         .bind(now)
-        .fetch_all(&self.pool)
+        .fetch_all(&self.writer)
         .await?;
         sqlx::query(
             "UPDATE data_exports SET status = 'failed', finished_at = ?1,
@@ -368,14 +368,14 @@ impl Store {
         )
         .bind(now)
         .bind(EXPORT_STALE_MS)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         sqlx::query(
             "DELETE FROM data_exports
              WHERE status IN ('expired', 'failed') AND finished_at <= ?",
         )
         .bind(now - EXPORT_ROW_KEEP_MS)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(rows.iter().map(|row| row.get("id")).collect())
     }

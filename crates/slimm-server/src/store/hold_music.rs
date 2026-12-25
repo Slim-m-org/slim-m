@@ -23,7 +23,7 @@ impl Store {
         )
         .bind(enabled)
         .bind(user_id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)

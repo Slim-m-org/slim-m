@@ -123,7 +123,7 @@ impl Capability {
                 Method::GET,
                 "/channels/00000000-0000-0000-0000-000000000000/canvas/comment-counts",
             ),
-            Capability::DiscordApi => (Method::GET, "/api/v10/gateway"),
+            Capability::DiscordApi => (Method::GET, "/gateway"),
             Capability::DiscordClaimCodes => (Method::POST, "/me/discord-claim"),
             Capability::HistoryCopy => (
                 Method::GET,

@@ -166,16 +166,17 @@ fn the_measured_whisper_text_gives_the_numbers_the_research_note_reports() {
 }
 
 /// What the 2026-12-21 run measured: 4 voices, 44 lines each that name someone, and 16 ordinary lines that begin with the phrase.
+/// Counted with the parser of 2026-12-24, which also takes the phrase as one word and names by sound.
 const MEASURED: Tally = Tally {
     said: 176,
-    parsed: 148,
-    act_right: 148,
-    length_right: 89,
-    timeouts: 92,
-    small_listed: 76,
-    small_first: 76,
-    all_listed: 76,
-    all_first: 76,
+    parsed: 149,
+    act_right: 149,
+    length_right: 90,
+    timeouts: 93,
+    small_listed: 89,
+    small_first: 89,
+    all_listed: 89,
+    all_first: 89,
     ordinary_with_phrase: 16,
     ordinary_offered: 0,
 };

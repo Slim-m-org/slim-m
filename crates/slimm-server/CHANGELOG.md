@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.131.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.130.0...server-v0.131.0) (2026-12-25)
+
+
+### Features
+
+* **listener:** write english calls down with parakeet, for much less processor time ([#2699](https://github.com/Slim-m-org/slim-m/issues/2699)) ([6ce9741](https://github.com/Slim-m-org/slim-m/commit/6ce9741a11712f1b62eea45d111b51ad04e81a86))
+* **server:** copy the database before an update changes it ([#2698](https://github.com/Slim-m-org/slim-m/issues/2698)) ([95fbb41](https://github.com/Slim-m-org/slim-m/commit/95fbb410170c904660252b0a1ed284c9808ecb89))
+
+
+### Bug Fixes
+
+* bundled pushes from new people, running calls in the dm list and a smoother first hosting day ([#2702](https://github.com/Slim-m-org/slim-m/issues/2702)) ([afbe4e9](https://github.com/Slim-m-org/slim-m/commit/afbe4e9756214d4c96a2792005562af5aec0a59c))
+
 ## [0.130.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.129.0...server-v0.130.0) (2026-12-24)
 
 

@@ -226,6 +226,7 @@ async fn without_a_second_place_changes_are_refused_and_reading_goes_on() {
             Err(_) => assert!(began.elapsed() < Duration::from_secs(20), "never refused"),
         }
     };
+    let refused = Instant::now();
     assert_eq!(refusal["code"], "cannot_save_now", "{refusal}");
     assert_eq!(refusal["retry_after_seconds"], 2, "{refusal}");
     for k in 2..30 {
@@ -237,10 +238,20 @@ async fn without_a_second_place_changes_are_refused_and_reading_goes_on() {
     let (status, _) = call(&address, "POST", &messages, "nobody", Some(json!({}))).await;
     assert_eq!(status, 503);
     assert_eq!(queues.await.unwrap(), 503, "behind the one that waits");
+    let queued = refused.elapsed();
+    assert!(
+        queued < Duration::from_secs(4),
+        "it queued on for {queued:?}"
+    );
     assert!(!waits.is_finished());
     assert_eq!(seen().await, 1);
-    let sync = json!({ "scopes": [] });
-    let (status, answer) = ask("POST", "/sync".into(), Some(sync)).await;
+    let (status, answer) = loop {
+        let sync = json!({ "scopes": [] });
+        match ask("POST", "/sync".into(), Some(sync)).await {
+            (429, _) => tokio::time::sleep(Duration::from_millis(100)).await,
+            answer => break answer,
+        }
+    };
     assert_eq!(status, 200, "{answer}");
     let (status, _) = ask("GET", "/healthz".into(), None).await;
     assert_eq!(status, 200);

@@ -12,6 +12,7 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use slimm_server::bot_ui::{UiEntry, UiRegistration};
+use slimm_server::hub::CreatedLookups;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::{BotCommand, NewMessage, Store};
@@ -237,6 +238,8 @@ async fn hot_reads_and_writes_cost_a_flat_number_of_statements() {
     let many = sync_statements(&log, &app, &admin.token, current).await;
     assert_eq!(many, few, "sync grew from {few} to {many} statements");
 
+    plain_words_ask_nothing_of_what_bots_brought(&log, &app, &store, (&admin, general)).await;
+
     // A search parses its FTS5 query at most once, and plain words need no parse at all.
     for (q, probes) in [("hello", 0), ("hel*", 1)] {
         let (ran, status) = statements_of(&log, async {
@@ -259,4 +262,56 @@ async fn hot_reads_and_writes_cost_a_flat_number_of_statements() {
             .count();
         assert_eq!(parsed, probes, "search for {q:?} ran {ran:?}");
     }
+}
+
+/// Words from an app have no layout, webhook picture or command, and no read asks for one, neither
+/// for the answer nor for those who watch.
+async fn plain_words_ask_nothing_of_what_bots_brought(
+    log: &Log,
+    app: &axum::Router,
+    store: &Store,
+    (admin, general): (&support::app::Account, ChannelId),
+) {
+    let id = MessageId::generate();
+    let body = json!({ "id": id.to_string(), "content": "just words" });
+    let (ran, status) = statements_of(log, async {
+        let post = Request::post(format!("/channels/{general}/messages"))
+            .header("authorization", format!("Bearer {}", admin.token))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let status = app.clone().oneshot(post).await.unwrap().status();
+        CreatedLookups::of_plain(false)
+            .get(store, id)
+            .await
+            .unwrap();
+        status
+    })
+    .await;
+    assert_eq!(status, 200);
+    let reads = |table: &str| {
+        let from = format!("FROM {table}");
+        ran.iter().filter(|sql| sql.contains(&from)).count()
+    };
+    let channel_reads = ran
+        .iter()
+        .filter(|sql| sql.contains("FROM channels WHERE id = ? AND"));
+    assert!(channel_reads.count() <= 3, "{ran:?}");
+    for table in [
+        "message_layouts",
+        "webhook_message_pictures",
+        "message_command_causes",
+    ] {
+        assert_eq!(reads(table), 0, "{table} in {ran:?}");
+    }
+    assert_eq!(reads("discord_id_overrides"), 1, "{ran:?}");
+
+    let (ran, page) = statements_of(log, async {
+        let path = format!("/channels/{general}/messages");
+        support::app::call_as(app, "GET", &path, &admin.token, None).await
+    })
+    .await;
+    assert_eq!(page.0, 200);
+    let looks = ran.iter().filter(|sql| sql.contains("message_layouts"));
+    assert_eq!(looks.count(), 1, "one look for all three: {ran:?}");
 }

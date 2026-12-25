@@ -246,7 +246,7 @@ impl Store {
         id: CallTranscriptMarkId,
     ) -> anyhow::Result<bool> {
         let gone = sqlx::query!("DELETE FROM call_transcript_marks WHERE id = ?", id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .context("delete a call transcript mark")?
             .rows_affected();

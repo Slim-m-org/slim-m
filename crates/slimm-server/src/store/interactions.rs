@@ -121,7 +121,7 @@ impl Store {
         &self,
         new: &Interaction,
     ) -> anyhow::Result<Option<(Interaction, bool)>> {
-        let inserted = insert_interaction(&mut *self.pool.acquire().await?, new).await?;
+        let inserted = insert_interaction(&mut *self.writer.acquire().await?, new).await?;
         let stored = self.interaction(new.id).await?;
         Ok(stored
             .filter(|s| {
@@ -212,7 +212,7 @@ impl Store {
         )
         .bind(now_ms())
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected()
             == 1)
@@ -229,7 +229,7 @@ impl Store {
             sqlx::query("UPDATE interactions SET form = ? WHERE id = ? AND form IS NULL")
                 .bind(serde_json::to_string(form)?)
                 .bind(id)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?
                 .rows_affected()
                 == 1,
@@ -252,7 +252,7 @@ impl Store {
         .bind(submit_id)
         .bind(&json)
         .bind(press)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected()
             == 1;
@@ -291,7 +291,7 @@ impl Store {
         Ok(
             sqlx::query("DELETE FROM interactions WHERE created_at <= ?")
                 .bind(now_ms() - INTERACTION_WINDOW_MS)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?
                 .rows_affected(),
         )

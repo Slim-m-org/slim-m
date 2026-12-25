@@ -28,6 +28,7 @@ pub(super) struct Tried {
 pub(super) async fn run(path: &Path, key: Option<DatabaseKey>) -> anyhow::Result<Tried> {
     let trial = Trial::open(path, key).await?;
     let tried = trial.all().await;
+    trial.store.close().await;
     trial.pool.close().await;
     tried
 }

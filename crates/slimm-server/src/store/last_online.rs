@@ -18,7 +18,7 @@ impl Store {
             at_ms,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("stamp last online")?;
         Ok(())

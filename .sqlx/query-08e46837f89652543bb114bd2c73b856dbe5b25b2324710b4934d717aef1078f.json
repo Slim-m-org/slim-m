@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO channels (id, name, kind, created_at, category_id, canvas_enabled)\n             VALUES (?, 'General', 'voice', ?,\n             (SELECT id FROM channel_categories WHERE name = 'Voice' AND deleted_at IS NULL\n              ORDER BY position LIMIT 1), 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "08e46837f89652543bb114bd2c73b856dbe5b25b2324710b4934d717aef1078f"
+}

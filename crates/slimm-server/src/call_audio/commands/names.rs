@@ -12,6 +12,8 @@ use crate::ids::UserId;
 const MAX_FOUND: usize = 5;
 const MIN_PART_LETTERS: usize = 3;
 const LONG_NAME_LETTERS: usize = 8;
+/// Fewer consonants than this fit too many names.
+const MIN_SOUNDS: usize = 3;
 const CYRILLIC: &str = "авекмнорстухіјѕһԁԛԝӏ";
 const CYRILLIC_AS: &str = "abekmhopctyxijshdqwl";
 const GREEK: &str = "αβεικνορτυχ";
@@ -37,6 +39,8 @@ enum Tier {
     Whole,
     Part,
     Near,
+    /// Spelled differently but sounding alike, as "Gene Luke" for Jean-Luc.
+    Sound,
 }
 
 /// The people in `people` whose names `heard` could be, at most five.
@@ -78,7 +82,35 @@ fn tier_of(heard: &str, name: &str) -> Option<Tier> {
         return Some(Tier::Part);
     }
     let near = |form: &String| near_enough(heard, form);
-    (near(&whole) || parts.iter().any(near)).then_some(Tier::Near)
+    if near(&whole) || parts.iter().any(near) {
+        return Some(Tier::Near);
+    }
+    let sounded = sounds(heard);
+    (sounded.len() >= MIN_SOUNDS && sounded == sounds(&whole)).then_some(Tier::Sound)
+}
+
+/// The consonants of a name as English speakers say them, with letters that sound alike made one.
+fn sounds(name: &str) -> String {
+    let plain = name
+        .replace("ph", "f")
+        .replace("ck", "k")
+        .replace("ge", "je")
+        .replace("gi", "ji")
+        .replace("ce", "se")
+        .replace("ci", "si");
+    let mut found = String::new();
+    for c in plain.chars() {
+        let sound = match c {
+            'c' | 'q' => 'k',
+            'z' => 's',
+            'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'h' | 'w' => continue,
+            other => other,
+        };
+        if !found.ends_with(sound) {
+            found.push(sound);
+        }
+    }
+    found
 }
 
 /// Every run of whole words short of all of them, and the name without its digits.

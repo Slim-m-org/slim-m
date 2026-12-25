@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Energy-based utterance detection on one person's 16 kHz mono stream.
+//! Utterance detection on one person's 16 kHz mono stream.
 //!
-//! 20 ms frames. The speech threshold follows the stream's own noise floor, so
-//! a noisy room and a quiet one both work. 600 ms of silence ends an utterance;
-//! one shorter than 400 ms is dropped; one longer than 15 s is cut and the rest
-//! becomes the next utterance. PCM is held in memory only.
+//! 20 ms frames. What is speech is up to a [`SpeechGate`]; the default is
+//! loudness, whose threshold follows the stream's own noise floor, so a noisy
+//! room and a quiet one both work. 600 ms of silence ends an utterance; one too
+//! short is dropped; one longer than 15 s is cut and the rest becomes the next
+//! utterance. PCM is held in memory only.
 
 use std::collections::VecDeque;
+
+use crate::voice::SpeechGate;
 
 pub const SAMPLE_RATE: usize = 16_000;
 const FRAME_SAMPLES: usize = SAMPLE_RATE / 50;
@@ -52,7 +55,7 @@ pub struct Endpointer {
     advanced_ms: i64,
     pending: Vec<i16>,
     frames_seen: i64,
-    floor: f32,
+    gate: Box<dyn SpeechGate>,
     pre_roll: VecDeque<Vec<i16>>,
     active: Option<Active>,
     too_short: u32,
@@ -66,21 +69,61 @@ struct Active {
     quiet_frames: i64,
 }
 
+/// Louder than the stream's own noise floor.
+struct Loudness {
+    floor: f32,
+}
+
+impl Loudness {
+    /// Falls to quiet fast and rises slowly, so a room that gets noisier is
+    /// learned within seconds and a long stretch of speech barely moves it.
+    fn follow_floor(&mut self, level: f32) {
+        let keep = if level < self.floor {
+            0.9
+        } else {
+            FLOOR_RISE_KEEP
+        };
+        self.floor = (self.floor * keep + level * (1.0 - keep)).max(MIN_FLOOR);
+    }
+}
+
+impl SpeechGate for Loudness {
+    fn is_speech(&mut self, frame: &[i16]) -> bool {
+        let level = rms(frame);
+        let loud = level > (self.floor * THRESHOLD_RATIO).max(MIN_THRESHOLD);
+        self.follow_floor(level);
+        loud
+    }
+
+    fn pre_roll_frames(&self) -> usize {
+        PRE_ROLL_FRAMES
+    }
+
+    fn min_utterance_ms(&self) -> i64 {
+        MIN_UTTERANCE_MS
+    }
+}
+
 impl Endpointer {
+    /// Cuts by loudness.
     pub fn new(origin_ms: i64) -> Self {
+        Self::with_gate(origin_ms, Box::new(Loudness { floor: 100.0 }))
+    }
+
+    pub fn with_gate(origin_ms: i64, gate: Box<dyn SpeechGate>) -> Self {
         Self {
             origin_ms,
             advanced_ms: 0,
             pending: Vec::new(),
             frames_seen: 0,
-            floor: 100.0,
+            gate,
             pre_roll: VecDeque::new(),
             active: None,
             too_short: 0,
         }
     }
 
-    /// How many bursts were dropped as shorter than [`MIN_UTTERANCE_MS`], so a log can tell clipped speech from silence.
+    /// How many bursts were dropped as too short, so a log can tell clipped speech from silence.
     pub fn too_short(&self) -> u32 {
         self.too_short
     }
@@ -130,22 +173,16 @@ impl Endpointer {
         self.close(active)
     }
 
-    fn threshold(&self) -> f32 {
-        (self.floor * THRESHOLD_RATIO).max(MIN_THRESHOLD)
-    }
-
     fn frame(&mut self, frame: Vec<i16>) -> Option<Utterance> {
-        let level = rms(&frame);
-        let loud = level > self.threshold();
+        let loud = self.gate.is_speech(&frame);
         let index = self.frames_seen;
         self.frames_seen += 1;
-        self.follow_floor(level);
         let Some(mut active) = self.active.take() else {
             if loud {
                 self.begin(index, frame);
             } else {
                 self.pre_roll.push_back(frame);
-                if self.pre_roll.len() > PRE_ROLL_FRAMES {
+                if self.pre_roll.len() > self.gate.pre_roll_frames() {
                     self.pre_roll.pop_front();
                 }
             }
@@ -159,17 +196,6 @@ impl Endpointer {
         }
         self.active = Some(active);
         None
-    }
-
-    /// Falls to quiet fast and rises slowly, so a room that gets noisier is
-    /// learned within seconds and a long stretch of speech barely moves it.
-    fn follow_floor(&mut self, level: f32) {
-        let keep = if level < self.floor {
-            0.9
-        } else {
-            FLOOR_RISE_KEEP
-        };
-        self.floor = (self.floor * keep + level * (1.0 - keep)).max(MIN_FLOOR);
     }
 
     fn begin(&mut self, index: i64, first: Vec<i16>) {
@@ -187,7 +213,7 @@ impl Endpointer {
     fn close(&mut self, active: Active) -> Option<Utterance> {
         let frames = (active.pcm.len() / FRAME_SAMPLES) as i64;
         let spoken_ms = (frames - active.quiet_frames - active.lead) * FRAME_MS;
-        if spoken_ms < MIN_UTTERANCE_MS {
+        if spoken_ms < self.gate.min_utterance_ms() {
             self.too_short = self.too_short.saturating_add(1);
             return None;
         }

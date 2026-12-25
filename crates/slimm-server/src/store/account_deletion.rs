@@ -234,7 +234,7 @@ impl Store {
     /// Records that every module's data about `user_id` is purged.
     pub async fn finish_module_data_purge(&self, user_id: UserId) -> anyhow::Result<()> {
         sqlx::query!("DELETE FROM module_data_purges WHERE user_id = ?", user_id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

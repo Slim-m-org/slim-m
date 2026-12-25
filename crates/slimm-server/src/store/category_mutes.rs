@@ -23,7 +23,7 @@ impl Store {
             category_id,
             now,
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(inserted > 0)
@@ -40,7 +40,7 @@ impl Store {
             user_id,
             category_id,
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(removed > 0)

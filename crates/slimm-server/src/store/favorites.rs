@@ -238,7 +238,7 @@ impl Store {
             user_id,
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

@@ -101,7 +101,7 @@ impl Store {
             on,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set the voice transcript setting")?;
         Ok(())
@@ -179,7 +179,7 @@ impl Store {
              WHERE sha256 = ? AND status = 'failed' AND unreadable = 1 AND retry_at > 0",
             sha256
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(due == 1)
@@ -196,7 +196,7 @@ impl Store {
             now,
             sha256
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(started == 1)
@@ -209,7 +209,7 @@ impl Store {
             "DELETE FROM attachment_transcripts WHERE sha256 = ? AND status = 'pending'",
             sha256
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(removed > 0)
@@ -229,7 +229,7 @@ impl Store {
             sha256,
             sha256
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         Ok(attempts.map(|n| u32::try_from(n).unwrap_or(u32::MAX)))
     }

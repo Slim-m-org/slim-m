@@ -145,7 +145,7 @@ impl Store {
             key,
             stored
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .is_ok_and(|done| done.rows_affected() == 1)
     }

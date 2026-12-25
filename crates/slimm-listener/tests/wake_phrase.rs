@@ -13,7 +13,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use slimm_listener::endpoint::{Endpointer, SAMPLE_RATE};
-use slimm_listener::stt::{Transcriber, WhisperTranscriber};
+use slimm_listener::stt::Transcriber;
+use slimm_listener::whisper::WhisperTranscriber;
 
 /// Seconds of the clip's lead-in played first, so the endpointer's floor has settled.
 const PRIME_SECONDS: usize = 120;

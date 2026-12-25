@@ -255,7 +255,7 @@ async fn invite_role_grants_and_other_peoples_codes_need_the_factor() {
         .unwrap()
         .code;
     store
-        .register_account("dave", "dave", &hash, Some(&carol_code))
+        .register_account("dave", "dave", &hash, Some(&carol_code), false)
         .await
         .unwrap();
     let perk = store

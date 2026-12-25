@@ -149,7 +149,7 @@ impl Store {
             enabled,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set strong noise suppression")?;
         Ok(())
@@ -173,7 +173,7 @@ impl Store {
             enabled,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set members can invite")?;
         Ok(())
@@ -197,7 +197,7 @@ impl Store {
             hidden,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set hide bots in member list")?;
         Ok(())
@@ -214,7 +214,7 @@ impl Store {
             height,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set screen share max height")?;
         Ok(())
@@ -230,7 +230,7 @@ impl Store {
             cap,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set canvas object cap")?;
         Ok(())
@@ -263,7 +263,7 @@ impl Store {
             value,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set totp policy")?;
         Ok(())
@@ -291,7 +291,7 @@ impl Store {
             bytes,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set attachment max bytes")?;
         Ok(())
@@ -305,7 +305,7 @@ impl Store {
             value,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set join policy")?;
         Ok(())

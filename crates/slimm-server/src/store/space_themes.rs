@@ -156,7 +156,7 @@ impl Store {
         sqlx::query("UPDATE space_settings SET default_theme_id = ?, updated_at = ? WHERE id = 1")
             .bind(id)
             .bind(now_ms())
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .context("set the default theme")?;
         Ok(())

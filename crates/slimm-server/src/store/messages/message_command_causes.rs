@@ -33,7 +33,7 @@ impl Store {
         .bind(user_id)
         .bind(name)
         .bind(kind)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

@@ -1,0 +1,9 @@
+Notice
+
+The speech model "Parakeet unified (parakeet-unified-en-0.6b)", which this image downloads when LISTENER_ENGINE is parakeet:
+Licensed by NVIDIA Corporation under the NVIDIA Open Model License
+The agreement is in NVIDIA-Open-Model-License.txt beside this file.
+The files are the ONNX conversion published by the sherpa-onnx project, quantized to 8 bit and otherwise unchanged.
+
+The voice detector is Silero VAD, MIT, silero-vad-MIT.txt.
+The engine is sherpa-onnx, Apache-2.0, sherpa-onnx-Apache-2.0.txt, with ONNX Runtime, MIT, onnxruntime-MIT.txt.

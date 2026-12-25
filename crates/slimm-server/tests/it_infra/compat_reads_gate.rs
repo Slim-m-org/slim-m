@@ -76,6 +76,10 @@ const OPEN: &[(&str, &str)] = &[
         "every member sees the roles",
     ),
     ("live_bot_session", "is the check who somebody is"),
+    (
+        "may_have_discord_callers",
+        "a yes or no of the server's own, before anybody is let in",
+    ),
     ("member_count", "every member sees the member list"),
     (
         "origin_of_submission",

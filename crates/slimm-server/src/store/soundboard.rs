@@ -255,7 +255,7 @@ impl Store {
     /// Removes a clip. Returns whether it existed. The bytes stay for the orphan sweep.
     pub async fn delete_sound_clip(&self, id: SoundClipId) -> anyhow::Result<bool> {
         let result = sqlx::query!("DELETE FROM soundboard_clips WHERE id = ?", id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(result.rows_affected() > 0)
     }

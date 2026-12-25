@@ -117,7 +117,7 @@ async fn look_up(state: &AppState, member: UserId, code: &str) -> Result<Claimab
     check_rank(state, person.issued_by, person.user_id)
         .await
         .map_err(|why| match why {
-            ApiError::Internal => why,
+            ApiError::Internal | ApiError::Unavailable => why,
             _ => ApiError::NotFound(REFUSED),
         })?;
     Ok(person)

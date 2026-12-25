@@ -30,7 +30,7 @@ Each condition is one row keyed by kind and subject in `admin_alerts` (migration
 | Kind | Raised when |
 | --- | --- |
 | `livekit_unreachable` | the reachability probe fails for 2 minutes straight |
-| `disk_low` | free space on the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB` (default 1024, 0 is off) |
+| `disk_low` | the data disk is low, as `SLIMM_ALERT_MIN_DISK_FREE_MB` in docs/OPERATING.md says (0 is off) |
 | `sweep_failing` | a recorded sweep has missed 3 scheduled runs, once the process has been up that long |
 | `backup` | the newest run failed (the alert names the run's first note), the status is unreadable, or the last verified backup is over 48 hours old; subject `sealing_paused` while blob sealing waits for room on the backup disk by a report from the last 48 hours; subject `profile_pictures` while a picture cannot be proven whole for the backup |
 | `module_breaker` | the circuit breaker turns a module off (raised where it trips) |

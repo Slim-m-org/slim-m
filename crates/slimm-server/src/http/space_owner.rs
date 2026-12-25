@@ -21,13 +21,7 @@ pub(in crate::http) async fn turn_to_judge(state: &AppState) -> anyhow::Result<(
     settled_owner(state).await?;
     let turn = state.store.turn().await?;
     let store = turn.store().clone();
-    Ok((
-        AppState {
-            store,
-            ..state.clone()
-        },
-        turn,
-    ))
+    Ok((state.over(store), turn))
 }
 
 /// [`turn_to_judge`] for the caller's own act: a session ended or a member put out while it

@@ -113,7 +113,7 @@ impl Store {
             state,
             provider
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         let now = now_ms();
         Ok(row
@@ -176,7 +176,7 @@ impl Store {
             provider,
             user_id
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         let now = now_ms();
         Ok(row
@@ -218,7 +218,7 @@ impl Store {
             account.linked_at,
             account.avatar_updated_at
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await;
         match result {
             Ok(_) => Ok(()),
@@ -256,7 +256,7 @@ impl Store {
             user_id,
             provider
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(result.rows_affected() > 0)
     }
@@ -303,7 +303,7 @@ impl Store {
             user_id,
             provider
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -327,7 +327,7 @@ impl Store {
             user_id,
             provider
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(result.rows_affected() > 0)
     }

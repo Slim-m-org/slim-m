@@ -59,7 +59,7 @@ impl Store {
     /// A time for a new copy of `name`, later than that of every earlier one.
     pub async fn begin_second_file(&self, name: &str) -> anyhow::Result<i64> {
         let at = sqlx::query_scalar(BEGIN).bind(name).bind(now_ms());
-        Ok(at.fetch_one(&self.pool).await?)
+        Ok(at.fetch_one(&self.writer).await?)
     }
 
     /// [`Store::begin_second_file`] for many, in one commit.
@@ -77,7 +77,7 @@ impl Store {
 
     pub async fn end_second_file(&self, file: &SecondFile, sha256: &[u8]) -> anyhow::Result<()> {
         let ended = sqlx::query(END).bind(sha256).bind(&file.name).bind(file.at);
-        ended.execute(&self.pool).await?;
+        ended.execute(&self.writer).await?;
         Ok(())
     }
 

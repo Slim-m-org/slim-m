@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Resting, stopping for good, and going on after this process was restarted.
 
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use super::problem::{DISCORD_AWAY, Problem, SERVER_PROBLEM};
@@ -15,11 +16,21 @@ const ONE_TRY: Duration = Duration::from_secs(2 * 60);
 const GIVES_UP_AFTER: Duration = Duration::from_secs(60 * 60);
 
 /// After a restart: a copy that was running goes on, a resting one listens for its end again.
+/// Where none ever was, nothing of this runs until one begins.
 pub fn spawn_resume(state: AppState) {
-    super::removal::spawn(state.clone());
-    super::gone::spawn(state.clone());
-    super::expire::spawn(state.clone());
     tokio::spawn(async move {
+        match state.store.has_had_discord_copy().await {
+            Ok(false) => return,
+            Ok(true) => {}
+            Err(err) => tracing::error!(error = %err, "could not look for a Discord import"),
+        }
+        // Before the copy goes on: it hands out numbers, and none may be somebody's already.
+        if let Err(err) = crate::discord::settle_old_numbers(&state.store).await {
+            tracing::error!(error = %err, "places that share a Discord number still do");
+        }
+        super::removal::spawn(state.clone());
+        super::gone::spawn(state.clone());
+        state.discord_imports.watch(&state);
         if let Err(err) = super::sweep(&state).await {
             tracing::error!(error = %err, "claims and removals of imported people could not go on");
         }
@@ -79,6 +90,13 @@ pub async fn go_on(state: &AppState, tried_for: Duration) -> bool {
 }
 
 impl Imports {
+    /// Ends a copy that nobody goes on with, from now on; asked again it does nothing.
+    pub(super) fn watch(&self, state: &AppState) {
+        if !self.0.is_watched.swap(true, Ordering::Relaxed) {
+            super::expire::spawn(state.clone());
+        }
+    }
+
     pub async fn pause(&self, state: &AppState) -> Result<Status, Refusal> {
         let import = self.open_import(state).await?;
         if import.state != ImportState::Running {

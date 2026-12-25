@@ -134,7 +134,7 @@ impl Store {
             user_id,
             message_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

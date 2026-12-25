@@ -42,7 +42,7 @@ impl Store {
     pub(crate) async fn forget_key_before(&self) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM server_meta WHERE key = ?")
             .bind(KEY_BEFORE_META)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .context("forgetting the data key before")?;
         Ok(())

@@ -191,3 +191,28 @@ async fn a_twin_from_a_crowded_moment_gets_a_later_number() {
     let own = store.discord_number(Kind::Role, twin).await.unwrap();
     assert_eq!(own.unix_ms(), by_rule.unix_ms() + 1);
 }
+
+/// A number the server gave out is taken, also by the message whose own id spells it.
+#[tokio::test]
+async fn a_message_does_not_take_a_number_that_was_given_out() {
+    let world = World::start("places-given").await;
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    let wire = format!("/channels/{}/messages", world.general);
+    let member = &world.app.member.token;
+    for kind in [Kind::Message, Kind::Channel] {
+        let id = Uuid::now_v7();
+        let given = number(&id.to_string());
+        let row = "INSERT INTO discord_id_overrides (kind, snowflake, id) VALUES (?, ?, ?)";
+        let row = sqlx::query(row).bind(kind as i64);
+        let row = row.bind(snowflake(&given).0.cast_signed());
+        let row = row.bind(Uuid::now_v7());
+        row.execute(&world.app.pool).await.unwrap();
+        let said = json!({"id": id, "content": "x"});
+        world.native(member, "POST", &path, said).await;
+        let own = "SELECT COUNT(*) FROM discord_id_overrides WHERE id = ?";
+        let own = sqlx::query_scalar::<_, i64>(own).bind(id);
+        let own = own.fetch_one(&world.app.pool).await.unwrap();
+        assert_eq!(own, 1, "with the message, before anybody reads it");
+        assert_ne!(world.get(&wire).await[0]["id"], given.as_str());
+    }
+}

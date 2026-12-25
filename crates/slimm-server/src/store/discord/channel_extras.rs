@@ -34,7 +34,7 @@ impl Store {
         channel: ChannelId,
         body: Option<&str>,
     ) -> anyhow::Result<()> {
-        let mut conn = self.pool.acquire().await?;
+        let mut conn = self.writer.acquire().await?;
         Ok(write(&mut conn, channel, body).await?)
     }
 
@@ -56,7 +56,7 @@ impl Store {
                  WHERE parent_message_id = channel_id AND deleted_at IS NULL)",
         )
         .bind(now_ms() - UNSENT_AFTER_MS)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(gone.rows_affected())
     }

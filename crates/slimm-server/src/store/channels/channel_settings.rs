@@ -105,7 +105,7 @@ impl Store {
         }
         let affected = settings_update(id, &patch)
             .build()
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected();
         if affected == 0 {

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+#
+# What the start pages at /start/ offer. After a change run scripts/build-start-pages.py.
+# How to switch one on for the live site: docs/START-PAGES.md.
+
+# "Hosted by us" and the plans.
+hosting = false
+
+# "Our bot" for copying a Discord server. It writes into a Space we host, so it needs hosting too.
+our_bot = false
+
+# Only read when hosting is on: the sign-up page, and the address that answers with the plans as JSON.
+signup = ""
+plans = ""

@@ -152,7 +152,7 @@ impl Store {
                 topic,
                 id
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected(),
             (Some(name), None) => sqlx::query!(
@@ -162,7 +162,7 @@ impl Store {
                 name,
                 id
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected(),
             (None, Some(topic)) => sqlx::query!(
@@ -172,7 +172,7 @@ impl Store {
                 topic,
                 id
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected(),
             (None, None) => {

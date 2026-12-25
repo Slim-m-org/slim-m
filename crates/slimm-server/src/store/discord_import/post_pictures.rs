@@ -47,7 +47,7 @@ impl Store {
         .bind(address)
         .bind(name)
         .bind(now_ms())
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -62,7 +62,7 @@ impl Store {
             .bind(name)
             .bind(address)
             .bind(NAMED_AT_ONCE)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
             if named.rows_affected() < NAMED_AT_ONCE as u64 {
                 return Ok(());
@@ -77,7 +77,7 @@ impl Store {
               WHERE NOT EXISTS (SELECT 1 FROM webhook_message_pictures w
                                  WHERE w.url = discord_post_pictures.name) RETURNING id",
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&self.writer)
         .await?)
     }
 

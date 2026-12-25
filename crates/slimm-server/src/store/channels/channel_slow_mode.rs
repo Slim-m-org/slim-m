@@ -34,7 +34,7 @@ impl Store {
             seconds,
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         if affected == 0 {

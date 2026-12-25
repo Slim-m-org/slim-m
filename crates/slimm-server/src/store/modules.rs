@@ -424,7 +424,7 @@ impl Store {
             enabled_bit,
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         if enabled && affected > 0 {
@@ -450,7 +450,7 @@ impl Store {
             json,
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         self.touch_modules();
@@ -472,7 +472,7 @@ impl Store {
             local_approved,
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)
@@ -488,7 +488,7 @@ impl Store {
             "DELETE FROM installed_modules WHERE id = ? AND provider = 'wasm'",
             id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         self.module_senders.forget(id);

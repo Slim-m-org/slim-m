@@ -24,6 +24,7 @@ pub struct SeqHeads {
 /// Most unread messages one count reports; the client shows anything past 99 as "99+".
 pub const UNREAD_COUNT_CAP: i64 = 1000;
 
+/// Not past the newest message, and the first mark not behind what counted as read without one.
 async fn advance_marker(
     db: impl SqliteExecutor<'_>,
     user_id: UserId,
@@ -33,7 +34,10 @@ async fn advance_marker(
     let now = now_ms();
     sqlx::query_scalar!(
         r#"INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at)
-             VALUES (?, ?, ?, ?)
+             VALUES (?1, ?2, MAX(
+                 MIN(?3, COALESCE((SELECT next_seq - 1 FROM channel_seq_counters
+                                    WHERE channel_id = ?2 AND stream = 'message'), 0)),
+                 COALESCE((SELECT read_to FROM copied_history WHERE channel_id = ?2), 0)), ?4)
              ON CONFLICT(user_id, channel_id) DO UPDATE SET
                  last_read_seq = MAX(last_read_seq, excluded.last_read_seq),
                  manually_unread = 0,
@@ -89,10 +93,20 @@ impl Store {
         channel_id: ChannelId,
         seq: i64,
     ) -> anyhow::Result<Option<i64>> {
-        let seq = seq.min(self.latest_message_seq(channel_id).await?);
-        // The first mark must not fall behind what counted as read without one.
-        let seq = seq.max(self.copied_history_end(channel_id).await?);
-        Ok(advance_marker(&self.pool, user_id, channel_id, seq).await?)
+        // Most marks move nothing, and those need no turn to write. Bounded as in `advance_marker`.
+        let is_read = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM read_states
+                 WHERE user_id = ?1 AND channel_id = ?2 AND manually_unread = 0
+                   AND last_read_seq >= MAX(
+                       MIN(?3, COALESCE((SELECT next_seq - 1 FROM channel_seq_counters
+                                          WHERE channel_id = ?2 AND stream = 'message'), 0)),
+                       COALESCE((SELECT read_to FROM copied_history WHERE channel_id = ?2), 0)))",
+        );
+        let is_read = is_read.bind(user_id).bind(channel_id).bind(seq);
+        if is_read.fetch_one(&self.pool).await? {
+            return Ok(None);
+        }
+        Ok(advance_marker(&self.writer, user_id, channel_id, seq).await?)
     }
 
     /// Marks a channel unread without moving the read marker backwards.
@@ -128,7 +142,7 @@ impl Store {
             read_to,
             now
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         Ok(stored)
     }

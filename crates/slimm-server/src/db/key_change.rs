@@ -86,6 +86,7 @@ async fn files_after(
     let pool = cipher::small_pool(options, file_key).await?;
     let store = Store::new(pool.clone()).with_data_key(key.clone());
     let left = crate::blob_rekey::finish(&store, &config.attachments_dir).await;
+    store.close().await;
     pool.close().await;
     left
 }
@@ -102,6 +103,7 @@ async fn has_changed(path: &Path, old: &DataKey, new: &DataKey) -> anyhow::Resul
         Ok(store.opens_any_sealed_value(new).await? && !store.opens_any_sealed_value(old).await?)
     };
     let changed = changed.await;
+    store.close().await;
     pool.close().await;
     changed
 }
@@ -214,6 +216,7 @@ async fn reseal(
     let pool = cipher::small_pool(options, file_key.cloned()).await?;
     let store = Store::new(pool.clone()).with_data_key(old.clone());
     let done = store.reseal_under(new, leave_unreadable).await;
+    store.close().await;
     pool.close().await;
     done
 }

@@ -101,17 +101,17 @@ fn range_sql(kind: Kind) -> Option<&'static str> {
             "SELECT id FROM channels WHERE id BETWEEN ?1 AND ?2
              UNION ALL SELECT id FROM channel_categories WHERE id BETWEEN ?1 AND ?2 ORDER BY id"
         }
-        Kind::Message => "SELECT id FROM messages WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::User => "SELECT id FROM users WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::Role => "SELECT id FROM roles WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::Emoji => "SELECT id FROM custom_emoji WHERE id BETWEEN ? AND ? ORDER BY id",
+        Kind::Message => "SELECT id FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+        Kind::User => "SELECT id FROM users WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+        Kind::Role => "SELECT id FROM roles WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+        Kind::Emoji => "SELECT id FROM custom_emoji WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
         Kind::Webhook => {
             "SELECT id FROM webhooks WHERE id BETWEEN ?1 AND ?2
              UNION ALL SELECT webhook_id FROM retired_webhooks
              WHERE webhook_id BETWEEN ?1 AND ?2 ORDER BY id"
         }
-        Kind::Command => "SELECT id FROM discord_commands WHERE id BETWEEN ? AND ? ORDER BY id",
-        Kind::Sound => "SELECT id FROM soundboard_clips WHERE id BETWEEN ? AND ? ORDER BY id",
+        Kind::Command => "SELECT id FROM discord_commands WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+        Kind::Sound => "SELECT id FROM soundboard_clips WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
         Kind::Guild | Kind::Attachment | Kind::Interaction | Kind::Sticker => return None,
     })
 }
@@ -247,6 +247,7 @@ async fn add(
 
 /// Whether no other object has `number`. A thread answers to its first message's, so messages
 /// and channels must not meet either, not even when a client gave both the same id.
+/// Asked in one statement, because every message that is sent asks it.
 async fn is_free(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -257,27 +258,34 @@ async fn is_free(
         Kind::Message | Kind::Channel => &[Kind::Message, Kind::Channel],
         _ => &[kind],
     };
-    let (low, high) = number.uuid_range();
+    // A number given apart from the rule comes back as of no kind: it is taken, whoever has it.
+    let mut sql = String::from(
+        "SELECT NULL, id FROM discord_id_overrides WHERE kind IN (?3, ?4) AND snowflake = ?5",
+    );
     for other in kinds {
-        if override_at(conn, *other, number).await?.is_some() {
-            return Ok(false);
-        }
-        let Some(sql) = range_sql(*other) else {
-            continue;
-        };
-        let near: Vec<Uuid> =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{sql} LIMIT {CROWD}")))
-                .bind(low)
-                .bind(high)
-                .fetch_all(&mut *conn)
-                .await?;
-        let itself = |one: &Uuid| *other == kind && *one == id;
-        let same = |one: &Uuid| !itself(one) && Snowflake::from_uuid(*one) == Some(number);
-        if near.len() as i64 >= CROWD || near.iter().any(same) {
-            return Ok(false);
+        if let Some(range) = range_sql(*other) {
+            let other = *other as i64;
+            sql += &format!(" UNION ALL SELECT {other}, id FROM ({range} LIMIT {CROWD})");
         }
     }
-    Ok(true)
+    let (low, high) = number.uuid_range();
+    let near: Vec<(Option<i64>, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(low)
+        .bind(high)
+        .bind(kinds[0] as i64)
+        .bind(kinds[kinds.len() - 1] as i64)
+        .bind(number.0.cast_signed())
+        .fetch_all(conn)
+        .await?;
+    let itself = (Some(kind as i64), id);
+    let same = |one: &(Option<i64>, Uuid)| {
+        one.0.is_none() || *one != itself && Snowflake::from_uuid(one.1) == Some(number)
+    };
+    let is_crowd = |of: &Kind| {
+        let of = Some(*of as i64);
+        near.iter().filter(|one| one.0 == of).count() as i64 >= CROWD
+    };
+    Ok(!near.iter().any(same) && !kinds.iter().any(is_crowd))
 }
 
 /// Gives a row being stored a number of its own, if the one its id spells is not good. Every

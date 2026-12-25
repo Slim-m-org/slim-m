@@ -258,6 +258,9 @@ async fn marking_a_whole_channel_read_in_bulk_pushes_too() {
 async fn reading_a_channel_nothing_was_pushed_for_sends_no_more_reads() {
     let world = world().await;
     let first = world.alice_says("one").await;
+    // Its own push would else be noted after the read, and ask for another one.
+    let notified = wait_until(|| !world.mock.all_messages().is_empty(), WAIT_TIMEOUT).await;
+    assert!(notified, "the message was never pushed");
     world.read(&world.desktop, first).await;
     world.wait_for_reads(1).await;
     tokio::time::sleep(WINDOW * 2).await;

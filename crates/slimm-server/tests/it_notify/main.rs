@@ -23,6 +23,7 @@ mod push_channel_names;
 mod push_content_envelope;
 mod push_endpoints;
 mod push_envelope_fixture;
+mod push_new_contacts;
 mod push_preview_account;
 mod push_preview_masks;
 mod push_preview_migration;

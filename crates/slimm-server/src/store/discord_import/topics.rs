@@ -49,7 +49,7 @@ impl Store {
             .bind(new)
             .bind(channel)
             .bind(old)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(done.rows_affected() == 1)
     }

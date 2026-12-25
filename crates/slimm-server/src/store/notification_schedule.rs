@@ -180,7 +180,7 @@ impl Store {
             "DELETE FROM notification_schedules WHERE user_id = ?",
             user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -262,7 +262,7 @@ impl Store {
             user_id,
             allowed_user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -277,7 +277,7 @@ impl Store {
             user_id,
             allowed_user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -295,7 +295,7 @@ impl Store {
             user_id,
             allowed_channel_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -310,7 +310,7 @@ impl Store {
             user_id,
             allowed_channel_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

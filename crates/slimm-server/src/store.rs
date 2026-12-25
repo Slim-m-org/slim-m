@@ -13,8 +13,6 @@ use std::sync::Arc;
 
 use sqlx::SqlitePool;
 
-use crate::ids::UserId;
-
 mod account_deletion;
 mod admin_alerts;
 mod admin_audit;
@@ -71,6 +69,7 @@ mod interactions;
 mod invite_reuse;
 mod invites;
 mod linked_accounts;
+mod log_folding;
 mod lost_blobs;
 mod member_activity;
 mod member_gate;
@@ -351,7 +350,7 @@ pub use polls::{
     Ballot, CreatePollError, EndedPoll, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS,
     MIN_OPTIONS, NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::{PoolStats, Turn};
+pub use pool_access::{PoolStats, Turn, is_busy};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
@@ -456,10 +455,11 @@ pub(crate) fn now_ms() -> i64 {
 /// The persistence layer over one embedded SQLite database.
 #[derive(Clone)]
 pub struct Store {
+    /// For reading only: SQLite refuses a write on these connections.
     pool: SqlitePool,
-    /// Lets one [`Store::begin_write`] at a time wait for SQLite's write lock, so
-    /// queued writers cannot hold every connection in `pool` while they wait.
-    write_gate: Arc<tokio::sync::Semaphore>,
+    /// The one connection for everything that writes, first come first served; see [`pool_access`].
+    writer: SqlitePool,
+    folder: SqlitePool,
     judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
@@ -489,13 +489,18 @@ pub struct Store {
     module_senders: Arc<modules::module_senders::ModuleSenders>,
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
+    seen_bot_marks: Arc<messages::SeenBotMarks>,
 }
 
 impl Store {
+    /// A store on the database `pool` is open on, with connections of its own made as that pool
+    /// makes them.
     pub fn new(pool: SqlitePool) -> Self {
+        let pools = pool_access::split(&pool);
         Self {
-            pool,
-            write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            pool: pools.readers,
+            writer: pools.writer,
+            folder: pools.folder,
             judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
@@ -510,6 +515,7 @@ impl Store {
             module_senders: Arc::default(),
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
+            seen_bot_marks: Arc::default(),
         }
     }
 
@@ -522,37 +528,5 @@ impl Store {
     /// The subkeys that seal blobs at rest, derived from the data key.
     pub fn blob_keys(&self) -> crate::media::sealed_blob::BlobKeys {
         crate::media::sealed_blob::BlobKeys::derive(&self.data_key)
-    }
-
-    /// Creates a passwordless user. Used by tests and internal fixtures; the
-    /// authenticated registration path is [`Store::create_account`].
-    pub async fn create_user(&self, username: &str, display_name: &str) -> anyhow::Result<User> {
-        let id = UserId::generate();
-        let now = now_ms();
-        sqlx::query!(
-            "INSERT INTO users (id, username, display_name, created_at) VALUES (?, ?, ?, ?)",
-            id,
-            username,
-            display_name,
-            now
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(User {
-            id,
-            username: username.to_owned(),
-            display_name: display_name.to_owned(),
-            created_at: now,
-            avatar_updated_at: None,
-            banner_updated_at: None,
-            status_text: None,
-            pronouns: None,
-            about: None,
-            profile_color: None,
-            profile_color_rgb: None,
-            is_bot: false,
-            is_webhook: false,
-            imported: None,
-        })
     }
 }

@@ -21,7 +21,7 @@ impl Store {
             message_id,
             url
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

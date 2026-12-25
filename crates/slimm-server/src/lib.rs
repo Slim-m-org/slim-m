@@ -145,7 +145,7 @@ async fn name_new_space(store: &store::Store, name: Option<&str>) -> anyhow::Res
 /// Says so, loudly, while the deployment has no administrator yet.
 ///
 /// The first account to register claims the deployment: it is granted the
-/// admin role and seeds `@everyone` and a general channel. Until that
+/// admin role and seeds `@everyone` and the first channels. Until that
 /// happens the invite gate is skipped entirely, because there is nobody to
 /// issue an invite. So between `docker compose up` and the operator getting
 /// round to registering, whoever reaches `/auth/register` first becomes the
@@ -281,10 +281,6 @@ async fn serve(
     }
     let moving = store.clone();
     sleep::work::spawn("start_up", async move { moving.move_the_rest().await });
-    let twins = store.settle_old_discord_numbers().await?;
-    if twins > 0 {
-        tracing::info!(twins, "places and roles got a Discord number of their own");
-    }
     sweeps::spawn_token_sweep(store.clone());
     let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
@@ -337,7 +333,7 @@ async fn serve(
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
     let tts = tts::TtsService::of(&call_audio, voice.clone(), hub.clone());
     let discord_imports = discord::import::Imports::new(&config);
-    let state = state::AppState {
+    let state = state::Services {
         store,
         auth,
         hub,
@@ -354,6 +350,7 @@ async fn serve(
         discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
     };
+    let state = state::AppState::from(state);
     log_copy::trace::now("the state is there");
     if let Some(moving) = asked.as_ref().filter(|_| is_arriving) {
         tracing::warn!("a Space is moving in here, and nobody is let in until it has");

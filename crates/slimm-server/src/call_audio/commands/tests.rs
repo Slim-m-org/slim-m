@@ -428,3 +428,19 @@ fn the_text_of_the_end_to_end_run_parses_as_the_research_note_says() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn the_phrase_written_as_one_word_still_wakes() {
+    let phrase = WakePhrase::parse(DEFAULT_PHRASE).unwrap();
+    for text in [
+        "Heyspace, mark that",
+        "Hayspace mark this.",
+        "Payspace, mark",
+    ] {
+        assert_eq!(parse(text, &phrase), Parsed::Mark, "{text}");
+    }
+    assert_eq!(parse("Heyspace.", &phrase), Parsed::Wake);
+    for text in ["Myspace, mark that", "The workspace mark", "Aerospace note"] {
+        assert_eq!(parse(text, &phrase), Parsed::None, "{text}");
+    }
+}

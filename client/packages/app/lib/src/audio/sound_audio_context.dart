@@ -13,6 +13,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_platform/platform.dart' show isIOSHost;
 
+import 'interrupted_play.dart';
+
 /// The context every sound plays under: ambient on iOS, no focus on Android.
 final soundAudioContext = AudioContext(
   iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
@@ -27,15 +29,15 @@ final soundAudioContext = AudioContext(
 bool callOwnsSoundSession({required bool inCall, bool? ios}) =>
     inCall && (ios ?? isIOSHost);
 
-/// Runs [play], logging an audio session refusal at debug level: a chime that
-/// cannot play is not worth an error.
+/// Runs [play], logging an expected refusal at debug level: a chime that
+/// could not play, or was stopped while starting, is not worth an error.
 Future<void> playQuietly(Future<void> Function() play) async {
   try {
     await play();
   } on TimeoutException {
     rethrow;
   } on Object catch (error, stack) {
-    if (!_isSessionRefusal(error)) rethrow;
+    if (!_isSessionRefusal(error) && !isInterruptedPlay(error)) rethrow;
     AppLog.swallowed(LogTag.platform, 'A sound could not play', error, stack);
   }
 }

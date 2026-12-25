@@ -194,6 +194,16 @@ pub(crate) fn held_up_since() -> Option<std::time::Instant> {
     log_copy::vfs::held_up_since()
 }
 
+/// Ends once [`refuses`] says so; never without a second place.
+pub(crate) async fn refused() {
+    if !IN_PLACE.load(Ordering::Acquire) {
+        std::future::pending::<()>().await;
+    }
+    while !refuses() {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 /// Whether SQLite gave this up for that reason: nothing of it was written.
 pub(crate) fn is_refusal(err: &anyhow::Error) -> bool {
     let refused = |err: &sqlx::Error| {

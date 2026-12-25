@@ -136,15 +136,18 @@ impl Store {
 
     /// `None` for a channel that is no thread, or whose own channel is gone.
     pub async fn thread_people(&self, thread: ChannelId) -> anyhow::Result<Option<ThreadPeople>> {
-        if let Some(parent) = self.thread_parent(thread).await? {
+        let Some(channel) = self.channel(thread).await? else {
+            return Ok(None);
+        };
+        let private_under = channel.private_under;
+        if let Some(parent) = self.parent_of_thread(channel).await? {
             let people = self.thread_participants(thread, parent.parent_message_id);
             return Ok(Some(ThreadPeople {
                 under: parent.parent_channel_id,
                 people: people.await?,
             }));
         }
-        let channel = self.channel(thread).await?;
-        let Some(under) = channel.and_then(|channel| channel.private_under) else {
+        let Some(under) = private_under else {
             return Ok(None);
         };
         let mut members = self.members_of_threads(&[thread]).await?;

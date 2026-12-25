@@ -284,6 +284,7 @@ Future<void> showPush(
         title: preview == null ? null : previewTitle(preview.text),
         id: preview?.notificationId ?? conversationNotificationId(envelope),
         payload: tapPayloadFor(envelope),
+        quiet: envelope?.summaryCount != null,
       );
     case PushActionIncomingCall():
       final call = await incomingCallFor(data, keys);

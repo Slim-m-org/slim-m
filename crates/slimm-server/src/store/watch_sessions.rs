@@ -249,7 +249,7 @@ impl Store {
         .bind(bot)
         .bind(now)
         .bind(WATCH_SESSION_TTL_MS)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         Ok(row.map(|r| WatchSample {
             bot_user_id: bot,
@@ -274,7 +274,7 @@ impl Store {
         )
         .bind(channel)
         .bind(bot)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         Ok(row.map(|r| WatchSample {
             bot_user_id: bot,

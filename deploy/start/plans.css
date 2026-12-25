@@ -1,0 +1,151 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
+/* The plan step of the start pages. */
+
+.sizes,
+.every,
+.plan-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sizes a,
+.every a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sizes a:hover,
+.every a:hover {
+  border-color: var(--text);
+}
+
+.sizes [aria-current],
+.every [aria-current] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
+}
+
+#plans {
+  margin-top: 2.5rem;
+}
+
+#plans-note:empty {
+  display: none;
+}
+
+#plans-note {
+  color: var(--soft);
+}
+
+.every {
+  margin-top: 1rem;
+}
+
+#more {
+  margin-top: 1.5rem;
+}
+
+#more p {
+  margin: 0.25rem 0 0;
+}
+
+.plan-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.plan.fits {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.plan .fits-note {
+  margin: 0 0 0.25rem;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.plan .price {
+  margin: 0.25rem 0 0;
+  color: var(--soft);
+}
+
+.price strong {
+  color: var(--text);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.plan dl {
+  margin: 1rem 0 1.25rem;
+}
+
+.plan dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.plan dt {
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.plan dd {
+  margin: 0 0 0 auto;
+  text-align: right;
+}
+
+.plan .btn {
+  margin-top: auto;
+}
+
+/* Three in a row on a phone, as on the sign-up. */
+@media (max-width: 29.99rem) {
+  .sizes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sizes a {
+    display: flex;
+    min-width: 0;
+    padding: 0 0.25rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .plan-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+}

@@ -100,7 +100,7 @@ impl Store {
         .bind(output)
         .bind(ran_by)
         .bind(now)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(now)
     }
@@ -124,7 +124,7 @@ impl Store {
         );
         let query = sqlx::query(AssertSqlSafe(sql)).bind(due_at);
         let query = if extend { query.bind(until_at) } else { query };
-        query.bind(object_id).execute(&self.pool).await?;
+        query.bind(object_id).execute(&self.writer).await?;
         Ok(())
     }
 
@@ -134,7 +134,7 @@ impl Store {
              WHERE object_id = ?",
         )
         .bind(object_id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

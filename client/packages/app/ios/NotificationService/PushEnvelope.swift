@@ -37,6 +37,8 @@ struct PushEnvelope: Decodable {
   /// the relay and APNs only ever saw the sealed blob these came out of.
   static let channelIdKey = "slimm_channel_id"
   static let messageIdKey = "slimm_message_id"
+  /// What the app opens All messages for, in place of a channel id.
+  static let allMessagesId = "all-messages"
 
   let domain: String
   let version: Int
@@ -55,6 +57,8 @@ struct PushEnvelope: Decodable {
   var channelName: String? = nil
   var title: String? = nil
   var callerName: String? = nil
+  /// How many new conversations this one push stands for, or nil for any other push.
+  var summary: Int? = nil
 
   static let mentionKind = "mention"
   static let securityKind = "security"
@@ -82,6 +86,7 @@ struct PushEnvelope: Decodable {
     case channelName = "channel_name"
     case title
     case callerName = "caller_name"
+    case summary
   }
 
   /// Decodes, or nil for anything this build should not act on. An unknown
@@ -202,9 +207,11 @@ struct PushEnvelope: Decodable {
   /// groups into one stack on the lock screen instead of one per message.
   private func attachRouting(to content: UNMutableNotificationContent) {
     var info = content.userInfo
-    if let channelId, !channelId.isEmpty {
-      info[Self.channelIdKey] = channelId
-      content.threadIdentifier = channelId
+    // A summary names one of its conversations only for apps that do not know it.
+    let opens = summary == nil ? channelId : Self.allMessagesId
+    if let opens, !opens.isEmpty {
+      info[Self.channelIdKey] = opens
+      content.threadIdentifier = opens
     }
     if let messageId, !messageId.isEmpty { info[Self.messageIdKey] = messageId }
     content.userInfo = info

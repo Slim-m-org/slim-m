@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 #
-# What the call-audio listener's cargo jobs need on a runner: clang 21 for libwebrtc, cmake for whisper.cpp, glib for webrtc-sys.
+# What the call-audio listener's cargo jobs need on a runner: clang 21 for libwebrtc, cmake for whisper.cpp, glib for webrtc-sys, and the pinned sherpa-onnx library.
 
 name: listener build deps
 description: Install clang 21 from LLVM's signed apt repository (key pinned by fingerprint), cmake and glib, and point the C toolchain at clang 21.
@@ -23,11 +23,16 @@ runs:
         sudo apt-get update
         read -ra extra <<<"$EXTRA_PACKAGES"
         sudo apt-get install -y --no-install-recommends clang-21 cmake libclang-21-dev libglib2.0-dev "${extra[@]}"
+        bash "$GITHUB_WORKSPACE/docker/listener-sherpa.sh" "$RUNNER_TEMP/sherpa"
+        # Unpacked outside target/, because the Rust cache empties the folder the crate would unpack into and a restored build then has nothing to link.
+        tar -xjf "$RUNNER_TEMP"/sherpa/*.tar.bz2 -C "$RUNNER_TEMP/sherpa" --strip-components=1
         # whisper.cpp otherwise builds for this runner's own CPU, and a job that restores the build on another runner dies with SIGILL.
         {
           echo "CC=clang-21"
           echo "CXX=clang++-21"
           echo "LIBCLANG_PATH=/usr/lib/llvm-21/lib"
+          echo "SHERPA_ONNX_LIB_DIR=$RUNNER_TEMP/sherpa/lib"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sherpa/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           echo "GGML_NATIVE=OFF"
           echo "GGML_AVX=ON"
           echo "GGML_AVX2=ON"

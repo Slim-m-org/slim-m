@@ -440,6 +440,7 @@ pub(crate) async fn refuse_sealed_values(path: &Path) -> anyhow::Result<()> {
     let pool = small_pool(beside(path), None).await?;
     let store = crate::store::Store::new(pool.clone());
     let sealed = store.has_sealed_secrets().await;
+    store.close().await;
     pool.close().await;
     ensure!(
         !sealed?,
@@ -466,6 +467,7 @@ pub(crate) async fn counted(path: &Path, key: &DataKey) -> anyhow::Result<(i64, 
         ))
     };
     let counted = counted.await;
+    store.close().await;
     pool.close().await;
     counted
 }

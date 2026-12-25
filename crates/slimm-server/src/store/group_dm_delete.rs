@@ -31,7 +31,7 @@ impl Store {
             channel_id,
             actor
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         if deleted > 0 {

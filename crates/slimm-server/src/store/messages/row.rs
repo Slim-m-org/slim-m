@@ -85,14 +85,19 @@ pub(in crate::store) async fn insert_message_row(
     conn: &mut SqliteConnection,
     row: &NewRow<'_>,
 ) -> anyhow::Result<Message> {
-    refuse_reopening(&mut *conn, row.channel_id, row.author_id).await?;
     // RETURNING sees the updated row, so `next_seq - 1` is this message's seq.
     let place = sqlx::query!(
         r#"UPDATE channel_seq_counters SET next_seq = next_seq + 1
            WHERE channel_id = ?1 AND stream = 'message'
            RETURNING next_seq - 1 AS "seq!: i64",
-                     EXISTS (SELECT 1 FROM channels WHERE id = ?1 AND deleted_at IS NOT NULL) AS "is_gone!: bool""#,
-        row.channel_id
+                     EXISTS (SELECT 1 FROM channels WHERE id = ?1 AND deleted_at IS NOT NULL) AS "is_gone!: bool",
+                     (EXISTS (SELECT 1 FROM discord_channel_extras WHERE channel_id = ?1
+                              AND json_extract(body, '$.thread.archived_at') IS NOT NULL)
+                      AND EXISTS (SELECT 1 FROM users
+                                  WHERE id = ?2 AND (is_bot = 1 OR is_webhook = 1)))
+                         AS "may_reopen!: bool""#,
+        row.channel_id,
+        row.author_id
     )
     .fetch_optional(&mut *conn)
     .await?
@@ -100,6 +105,9 @@ pub(in crate::store) async fn insert_message_row(
     // It was there when the caller's rights were checked, and whatever is in it now goes with it.
     if place.is_gone {
         return Err(ChannelGone.into());
+    }
+    if place.may_reopen {
+        refuse_reopening(&mut *conn, row.channel_id).await?;
     }
     let seq = place.seq;
 

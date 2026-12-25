@@ -51,6 +51,8 @@ class FakeServer {
   bool muted = false;
   bool failMute = false;
   Completer<void>? muteGate;
+  String dataKeyChecksum = 'a1b2-c3d4';
+  bool dataKeyFails = false;
   Map<String, dynamic> backup = {'state': 'never', 'stale': false};
   final requests = <String>[];
   final events = StreamController<api.ServerEvent>.broadcast();
@@ -72,6 +74,31 @@ class FakeServer {
         muted =
             (jsonDecode(request.body) as Map<String, dynamic>)['muted'] as bool;
         return _json({'alerts': alerts, 'muted': muted});
+      case ('POST', '/space/data-key/confirm'):
+        if (dataKeyFails) return http.Response('', 500);
+        final typed = (jsonDecode(request.body) as Map)['checksum'];
+        if (typed != dataKeyChecksum) {
+          return http.Response(
+            jsonEncode({
+              'error': 'that is not the checksum of this server\'s data key',
+            }),
+            400,
+          );
+        }
+        alerts = [
+          for (final alert in alerts)
+            if (alert['kind'] == 'data_key')
+              {...alert, 'resolved_at': 1700000100000}
+            else
+              alert,
+        ];
+        return _json({
+          'source': 'volume',
+          'recoverable': true,
+          'confirmed': true,
+          'identity_sealed': true,
+          'stale_file': false,
+        });
       case ('GET', '/space/storage'):
         return _json(storageJson(backup));
     }

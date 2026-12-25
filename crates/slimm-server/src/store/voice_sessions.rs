@@ -82,7 +82,7 @@ impl Store {
             user,
             sid
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok((inserted == 1, closed))
@@ -262,7 +262,7 @@ impl Store {
             "DELETE FROM voice_sessions WHERE left_at IS NOT NULL AND left_at < ?",
             before
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected())
     }

@@ -217,7 +217,7 @@ impl Store {
         .bind(kind.as_str())
         .bind(hook)
         .bind(phase)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         self.touch_modules();
@@ -238,7 +238,7 @@ impl Store {
         .bind(message)
         .bind(module_id)
         .bind(data)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

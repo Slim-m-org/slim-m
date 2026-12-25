@@ -116,6 +116,15 @@ impl CallHeartbeats {
             .collect()
     }
 
+    /// Every `(user, channel)` whose last heartbeat is under `within` old as of `now`.
+    pub fn fresh_at(&self, within: Duration, now: Instant) -> Vec<(UserId, ChannelId)> {
+        lock(&self.state)
+            .iter()
+            .filter(|&(_, &last)| now.saturating_duration_since(last) < within)
+            .map(|(&session, _)| session)
+            .collect()
+    }
+
     /// Every tracked `(user, channel)` session, fresh or not.
     pub fn sessions(&self) -> Vec<(UserId, ChannelId)> {
         lock(&self.state).keys().copied().collect()
@@ -280,6 +289,21 @@ mod tests {
 
         assert!(!heartbeats.forget_if_unrefreshed(&stale[0]));
         assert!(heartbeats.contains(user, channel));
+    }
+
+    #[test]
+    fn a_session_that_stopped_beating_is_not_fresh() {
+        let heartbeats = CallHeartbeats::new();
+        let (user, channel) = (uid(), cid());
+        let start = Instant::now();
+        heartbeats.record_at(user, channel, start);
+
+        assert_eq!(heartbeats.fresh_at(STALE_AFTER, start), [(user, channel)]);
+        assert!(
+            heartbeats
+                .fresh_at(STALE_AFTER, start + STALE_AFTER)
+                .is_empty()
+        );
     }
 
     #[test]

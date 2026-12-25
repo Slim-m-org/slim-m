@@ -412,6 +412,13 @@ impl From<anyhow::Error> for ApiError {
         if err.is::<ChannelGone>() {
             return ApiError::NotFound("channel not found");
         }
+        if crate::store::is_busy(&err) {
+            tracing::warn!(
+                error = format!("{err:#}"),
+                "a request waited too long for the database"
+            );
+            return ApiError::Unavailable;
+        }
         tracing::error!(error = %err, "request failed");
         ApiError::Internal
     }
@@ -466,10 +473,7 @@ impl From<CreateRoleError> for ApiError {
                 ApiError::Conflict("role id already used by the @everyone role")
             }
             CreateRoleError::NameTaken => ApiError::Conflict(super::roles::ROLE_NAME_TAKEN),
-            CreateRoleError::Internal(e) => {
-                tracing::error!(error = %e, "role create failed");
-                ApiError::Internal
-            }
+            CreateRoleError::Internal(e) => e.context("role create failed").into(),
         }
     }
 }
@@ -503,10 +507,7 @@ impl From<PushError> for ApiError {
             // The caller's own device vanished mid-request (signed out from
             // elsewhere, or the account was deleted concurrently).
             PushError::NotFound => ApiError::NotFound("device not found"),
-            PushError::Internal(e) => {
-                tracing::error!(error = %e, "push registration failed");
-                ApiError::Internal
-            }
+            PushError::Internal(e) => e.context("push registration failed").into(),
         }
     }
 }
@@ -520,10 +521,7 @@ impl From<OpenError> for ApiError {
             OpenError::Removed => {
                 ApiError::ForbiddenBecause("you have been removed from this server")
             }
-            OpenError::Internal(e) => {
-                tracing::error!(error = %e, "opening a session failed");
-                ApiError::Internal
-            }
+            OpenError::Internal(e) => e.context("opening a session failed").into(),
         }
     }
 }

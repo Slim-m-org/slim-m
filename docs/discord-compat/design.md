@@ -10,6 +10,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - `crates/slimm-discord`: ids, wire objects, permission and text translation, and limits. No database, no network, so it builds and tests in seconds.
 - `crates/slimm-server/src/discord/`: everything that needs the store and the hub. `rest/` (the bot API), `gateway/` (live events), `import/`, `voice/`.
 - It runs inside the one server process. Nothing extra to install for a self-hoster.
+- Nothing of it is made or running before a Space has a bot, a webhook or a copy ([decision 0160](../decisions/0160-the-compatible-api-is-made-on-first-use.md)).
 - The native bot API does not change for bots that use it.
 
 ## Address

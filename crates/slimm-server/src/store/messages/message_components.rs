@@ -19,7 +19,7 @@ impl Store {
         if rows.is_empty() {
             sqlx::query("DELETE FROM message_components WHERE message_id = ?")
                 .bind(message_id)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             return Ok(());
         }
@@ -30,7 +30,7 @@ impl Store {
         )
         .bind(message_id)
         .bind(json)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
