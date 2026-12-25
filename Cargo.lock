@@ -3056,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "slimm-server"
-version = "0.131.0"
+version = "0.132.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3119,7 +3119,7 @@ dependencies = [
 
 [[package]]
 name = "slimm-supervisor"
-version = "0.131.0"
+version = "0.132.0"
 dependencies = [
  "axum",
  "http-body-util",
