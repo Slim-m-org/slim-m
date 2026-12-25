@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
-/* Shared by the homepage, /privacy and /support. Colours mirror AppTokens.light and .dark in design_system. */
+/* Shared by every page. Colours mirror AppTokens.light and .dark in design_system. */
 
 @font-face {
   font-family: "IBM Plex Sans";
@@ -33,6 +33,7 @@
   --soft: #5b6169;
   --accent: #1b6f91;
   --on-accent: #ffffff;
+  --bad: #a83b32;
   --shadow: 0 1px 2px rgb(20 28 36 / 8%), 0 12px 32px rgb(20 28 36 / 12%);
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -49,6 +50,7 @@
     --soft: #a7aeb6;
     --accent: #58b4d8;
     --on-accent: #070e12;
+  --bad: #d4756b;
     --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 40%);
   }
 }

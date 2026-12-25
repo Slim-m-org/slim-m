@@ -22,8 +22,7 @@
 }
 
 /* The same lines as under the homepage's first picture. */
-.guide-top,
-.ways {
+.guide-top {
   background-color: var(--base);
   background-image:
     linear-gradient(to right, var(--grid) 1px, transparent 1px),
@@ -32,42 +31,92 @@
   background-size: var(--cell) var(--cell);
 }
 
-/* The ways to do it, side by side where there is room. */
-.ways {
-  padding-block: 2rem 2.5rem;
-  border-bottom: 1px solid var(--line);
+/* The answers from the start pages: kept.js puts them on the root, without it the guide is whole. */
+.kept,
+.chosen,
+[data-on] .ways,
+[data-on="rented"] .for-home,
+[data-on="rented"] .for-try,
+[data-on="home"] .for-rented,
+[data-on="home"] .for-try,
+[data-on="try"] .for-rented,
+[data-on="try"] .for-home,
+[data-on="try"] .for-server {
+  display: none;
 }
 
-.ways ul {
+[data-on] .guide-top .chosen {
+  display: block;
+  font-size: 1.0625rem;
+}
+
+[data-from="discord"] .guide-top .kept {
+  display: block;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 1.0625rem;
+}
+
+/* The ways to do it, side by side where there is room. */
+.ways {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  margin: 0;
+  margin: 1.75rem 0 0;
   padding: 0;
   list-style: none;
 }
 
-/* home.css places its own notes on twelve columns. */
-.ways .note:nth-child(n) {
-  grid-column: auto;
-  margin-top: 0;
+.ways a {
+  display: block;
+  height: 100%;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  text-decoration: none;
 }
 
-.ways .note h2 {
-  margin: 0;
+.ways a:hover {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ways strong {
+  display: block;
   font-size: 1.1875rem;
-  line-height: 1.35;
-}
-
-.ways .note p {
-  margin: 0.375rem 0 0;
-}
-
-.ways .note a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
   font-weight: 600;
+}
+
+.ways span {
+  display: block;
+  color: var(--soft);
+}
+
+/* A picture of the app inside a step: one quiet line until it is opened. */
+.article .look {
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.article .look summary {
+  width: fit-content;
+  color: var(--accent);
+  font-weight: 400;
+}
+
+.asked dt {
+  margin-top: 1.25rem;
+  font-weight: 600;
+}
+
+.asked dd {
+  margin: 0.125rem 0 0;
 }
 
 .guide {
@@ -93,6 +142,13 @@
   list-style: none;
 }
 
+@media (max-width: 63.99rem) {
+  .contents ul {
+    columns: 2;
+    column-gap: 1rem;
+  }
+}
+
 .contents a {
   display: inline-flex;
   align-items: center;
@@ -111,6 +167,11 @@
 .article section + section {
   border-top: 1px solid var(--line);
   margin-top: 2rem;
+}
+
+[data-on="try"] .article .for-try {
+  border-top: 0;
+  margin-top: 0;
 }
 
 .article h2,
@@ -235,6 +296,10 @@ figcaption {
   text-align: left;
 }
 
+.table th[scope="row"] {
+  font-weight: 600;
+}
+
 .table th,
 .table td {
   padding: 0.625rem 1rem 0.625rem 0;
@@ -248,7 +313,7 @@ figcaption {
   padding-right: 0;
 }
 
-.problems details {
+.article details {
   margin-top: 0.75rem;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -256,21 +321,20 @@ figcaption {
   padding: 0 1rem;
 }
 
-.problems summary {
+.article summary {
   min-height: 44px;
   padding-block: 0.625rem;
   cursor: pointer;
   font-weight: 600;
 }
 
-.problems details[open] {
+.article details[open] {
   padding-bottom: 1rem;
 }
 
 @media (min-width: 40rem) {
-  .ways ul {
+  .ways {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
   }
 }
 

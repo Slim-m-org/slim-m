@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""The markup and texts of the start pages. `start_pages.py` decides which of them are used."""
+import html
+
+APP_STORE = "https://apps.apple.com/app/id6794496135"
+NOTES = "https://github.com/Slim-m-org/slim-m/blob/main/docs/INSTALL.md"
+
+# Lucide icons, ISC licence.
+ICONS = {
+    "back": '<path d="m12 19-7-7 7-7M19 12H5"/>',
+    "join": '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z'
+            'M22 10l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/>',
+    "own": '<circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/>',
+    "copy": '<path d="M5 12h14M12 5l7 7-7 7"/>',
+    "ours": '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    "cloud": '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    "bot": '<path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect width="16" height="12" x="4" y="8" rx="2"/>',
+    "server": '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/>'
+              '<path d="M6 6h.01M6 18h.01"/>',
+    "home": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999'
+            'A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    "try": '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2'
+           'M6.453 15h11.094M8.5 2h7"/>',
+}
+
+
+def icon(name: str) -> str:
+    return f'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{ICONS[name]}</svg>'
+
+
+HEADER = """<header class="top">
+<div class="wrap">
+<a class="brand" href="/">
+<svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
+slim-m</a>
+<nav aria-label="Pages">
+<a class="more" href="/move/">Move from Discord</a>
+<a class="more" href="/host/">Host your own</a>
+<a href="/start/app/">Get the app</a>
+</nav>
+</div>
+</header>"""
+
+FOOTER = """<footer>
+<div class="wrap">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/move/">Move from Discord</a></li>
+<li><a href="/host/">Host your own</a></li>
+<li><a href="/support">Support</a></li>
+<li><a href="/privacy">Privacy</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
+</ul>
+</div>
+</footer>"""
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<link rel="canonical" href="https://slim-m.space{address}">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2226" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+{head}
+</head>
+<body class="start-page">
+<a class="skip" href="#main">Skip to the page</a>
+{header}
+
+<main id="main">
+<div class="ask">
+{back}<h1>{question}</h1>{lead}
+{body}
+</div>
+</main>
+
+{footer}
+</body>
+</html>
+"""
+
+WHAT_IS_A_SPACE = """
+<p class="aside">A Space is one group's own place, with its channels, calls and people.</p>"""
+
+COPY_NOTE = """
+<p class="aside">Copying only reads. Nothing changes on Discord. <a href="/move/">What comes along</a></p>"""
+
+BOT_NOTE = """
+<p class="aside">Either bot only reads, and only the owner of the Discord server can allow it. Our bot keeps no messages, they go straight into your Space.</p>"""
+
+JOIN_LEAD = "Paste the invite link you got, or the address of the Space."
+JOIN = f"""<form class="paste" id="paste" hidden novalidate>
+<label for="invite">Invite link or address</label>
+<div class="line">
+<input id="invite" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="chat.example.com/invite/..." aria-describedby="wrong">
+<button class="btn main" type="submit">Continue</button>
+</div>
+<p class="wrong" id="wrong" role="alert"></p>
+</form>
+<noscript><p class="aside">Open your invite link in this browser. It shows the Space and lets you join.</p></noscript>
+<section class="found" id="found" hidden aria-labelledby="found-title">
+<h2 id="found-title" tabindex="-1"></h2>
+<div class="choices" id="choices"></div>
+<p id="found-note"></p>
+</section>
+<section class="else">
+<h2>No invite?</h2>
+<p>Ask the person who runs the Space for one. Or look around in the <a href="/app/">official Space</a>, it is open to everyone and runs in the browser.</p>
+</section>"""
+
+APP = f"""<ul class="systems-list" id="systems">
+<li data-system="windows"><h2>Windows</h2>
+<a class="btn" href="/get/windows">Download for Windows</a>
+<p>The app is not signed yet, so Windows shows "Windows protected your PC". Click <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
+<li data-system="macos"><h2>Mac</h2>
+<a class="btn" href="/get/macos">Download for Mac</a>
+<p>The app is not signed yet, so macOS blocks it the first time:</p>
+<ol>
+<li>Open the app once and close the warning.</li>
+<li>Go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and scroll down.</li>
+<li>Click <strong>Open Anyway</strong>, then <strong>Open</strong>.</li>
+</ol></li>
+<li data-system="ios"><h2>iPhone and iPad</h2>
+<a class="btn" href="{APP_STORE}">Open the App Store</a></li>
+<li data-system="android"><h2>Android</h2>
+<a class="btn" href="/get/android">Download for Android</a>
+<p>Android asks whether your browser may install apps. Allow it, then open the file.</p></li>
+<li data-system="linux"><h2>Linux</h2>
+<a class="btn" href="/get/linux">Download for Linux</a>
+<p>A Flatpak, an rpm and a tarball.</p></li>
+</ul>
+<section class="else">
+<h2>Then</h2>
+<p>Open your invite link and choose "Open in slim-m". No invite yet? <a href="/start/join/">Join a Space</a></p>
+<p>Something in the way? The <a href="{NOTES}">install notes</a> cover every system.</p>
+</section>"""
+
+SERVER_LEAD = "You need a computer that stays on. The guide takes about half an hour."
+SERVER_LEAD_DISCORD = "First you set up the Space, then a small bot of your own copies the Discord server into it."
+OWN_BOT_NEXT = """
+<p class="aside">The bot is the second step. <a href="/move/">How the copy works</a></p>"""
+
+PLAN_LEAD = "Members and messages are never limited. The size only helps to find a plan."
+SIZES = (25, 50, 100, 250, 500, 1000)
+
+
+def plans(signup: str, source: str) -> str:
+    sizes = "\n".join(f'<li><a href="?people={n}" data-people="{n}">{n:,}</a></li>' for n in SIZES)
+    return f"""<ul class="sizes" id="sizes" aria-label="People in your group">
+{sizes}
+</ul>
+<section id="plans" data-plans="{html.escape(source)}" data-signup="{html.escape(signup)}" aria-labelledby="plans-title">
+<h2 id="plans-title">Plans</h2>
+<p id="plans-note" role="status"></p>
+<ul class="every" id="every" hidden aria-label="Paid by">
+<li><a href="?every=month" data-every="month">By month</a></li>
+<li><a href="?every=year" data-every="year">By year</a></li>
+</ul>
+<ul class="plan-list" id="plan-list"></ul>
+<p class="aside" id="more" hidden></p>
+<p class="aside" id="straight"><a class="btn" href="{html.escape(signup)}">See the plans</a></p>
+</section>"""

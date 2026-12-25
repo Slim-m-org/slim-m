@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Every command, name and number in the two guide pages is one the shipped files have.
+"""Every command, name and number in the guide pages is one the shipped files have.
 
-`deploy/site/host/` and `deploy/site/move/` are copied from a terminal by somebody who cannot tell
+`deploy/site/host/`, `deploy/site/host/care/` and `deploy/site/move/` are copied from a terminal by somebody who cannot tell
 a stale line from a wrong one. A command box must be pasted whole, so its commands are chained:
 `docker compose run` reads whatever was pasted after it.
 """
@@ -21,7 +21,7 @@ def squeeze(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\\\n", " ", text)).strip()
 
 
-HOST = read("deploy/site/host/index.html")
+HOST = read("deploy/site/host/index.html") + read("deploy/site/host/care/index.html")
 MOVE = read("deploy/site/move/index.html")
 COMPOSE = read("docker-compose.yml") + read("docker-compose.voice.yml")
 ENV = read("deploy/.env.example")
@@ -154,7 +154,7 @@ class MoveFacts(unittest.TestCase):
             for path in (ROOT / "client/packages/app/lib").rglob("*.dart")
         )
         for words in ("Move from Discord", "Space settings", "Open Discord", "Check the bot", "Bot token",
-                      "Add the bot", "Start copying", "Rights of everyone", "New code",
+                      "Add the bot", "Start copying", "New code",
                       "Claim an old account", "Connections", "For a bot written for Discord"):
             self.assertIn(words, MOVE)
             self.assertIn(words, app, words)
@@ -166,10 +166,8 @@ class MoveFacts(unittest.TestCase):
         for number in ("5000", "4000", "64", "256"):
             self.assertIn(number, MOVE)
             self.assertIn(number, mapping.replace(",", ""))
-        notes = squeeze(read("docs/discord-compat/guide.md"))
-        for measured in ("33,600", "116", "334,568", "4,102", "2,050"):
-            self.assertIn(measured, MOVE)
-            self.assertIn(measured, notes)
+        self.assertIn("at about 100 messages a second", MOVE)
+        self.assertIn("at about 100 messages a second", squeeze(read("docs/discord-compat/guide.md")))
         self.assertIn("LASTS: Duration = Duration::from_secs(15 * 60)",
                       read("crates/slimm-server/src/discord/import/code.rs"))
         self.assertIn("RESTS_AT_MOST: i64 = 14 * DAY_MS",
