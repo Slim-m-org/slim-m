@@ -363,6 +363,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'form and land right in a channel.',
       ),
       WhatsNewPoint(
+        'Opening the address of a Space in a browser now shows a page to join '
+        'from.',
+      ),
+      WhatsNewPoint(
         'A new Space shows its owner a short list of next steps instead of '
         'several setup screens.',
       ),

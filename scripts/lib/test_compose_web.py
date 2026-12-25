@@ -23,6 +23,18 @@ class WebClient(unittest.TestCase):
         self.assertIn(f'space.slim-m.caddyfile: "{digest}"', read("docker-compose.yml"),
                       "deploy/Caddyfile changed: put its new digest on the caddy label")
 
+    def test_the_web_client_never_holds_up_the_server(self) -> None:
+        compose = read("docker-compose.yml")
+        web = re.search(r"(?ms)^  web:\n(.*?)^\S", compose).group(1)
+        self.assertRegex(web, r"depends_on:\n      server:\n        condition: service_started")
+        self.assertIn("    build: ./deploy/web-newest\n", web)
+        self.assertIn("FROM ghcr.io/slim-m-org/slim-m-web:latest", read("deploy/web-newest/Dockerfile"))
+        others = compose.replace(web, "") + read("docker-compose.voice.yml")
+        self.assertNotRegex(others, r"(?m)^      web:$", "nothing may wait for the web client")
+
+    def test_the_web_image_keeps_two_workers(self) -> None:
+        self.assertIn("worker_processes 2;", read("docker/web.Dockerfile"))
+
     def test_the_trial_routes_as_the_real_thing_does(self) -> None:
         self.assertEqual(routes(read("deploy/try.yml")), routes(read("deploy/Caddyfile")))
         self.assertIn("@webclient path /app /app/*", read("deploy/Caddyfile"))

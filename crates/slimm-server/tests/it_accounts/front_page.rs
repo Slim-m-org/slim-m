@@ -75,7 +75,10 @@ async fn an_unclaimed_space_is_ready_to_be_set_up() {
     let router = support::app::router(store.clone());
 
     let html = text(ask(&router, Method::GET, "/").await).await;
-    assert!(html.contains("Ready to be set up. The first account owns this Space."));
+    assert!(html.contains("This Space is not set up yet."));
+    for hint in ["owner", "owns", "first account"] {
+        assert!(!html.contains(hint), "a stranger reads {hint:?}");
+    }
     assert!(html.contains("href=\"/app/\""));
     assert!(!html.contains("invite"));
 
@@ -126,10 +129,11 @@ async fn only_a_read_of_exactly_the_bare_address_answers() {
 }
 
 #[tokio::test]
-async fn the_picture_is_served_only_when_the_space_has_one() {
+async fn the_picture_shows_only_where_anybody_may_join() {
     let (store, _guard) = support::new_store("slimm-front-icon").await;
     let (token, _) = support::overwrite_harness::register_with_password(&store, "zanzibar").await;
-    let router = support::app::router(store);
+    let router = support::app::router(store.clone());
+    store.set_join_policy(JoinPolicy::Open).await.unwrap();
 
     let none = ask(&router, Method::GET, "/?icon").await;
     assert_eq!(none.status(), StatusCode::NOT_FOUND);
@@ -158,4 +162,11 @@ async fn the_picture_is_served_only_when_the_space_has_one() {
     let icon = ask(&router, Method::GET, "/?icon").await;
     assert_eq!(icon.status(), StatusCode::OK);
     assert_eq!(icon.headers()[header::CONTENT_TYPE], "image/png");
+
+    store.set_join_policy(JoinPolicy::Invite).await.unwrap();
+    let hidden = ask(&router, Method::GET, "/?icon").await;
+    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+    let html = text(ask(&router, Method::GET, "/").await).await;
+    assert!(!html.contains("?icon"));
+    assert!(html.contains("class=\"icon letter\""));
 }

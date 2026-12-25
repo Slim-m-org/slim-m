@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `GET /`: what a person sees who opens a Space's bare address.
 //!
-//! It names the Space and shows its picture to anybody, and says whether an
-//! invite is needed. Nothing about members, channels or versions, and nothing
-//! is written. `/?icon` answers the picture, so that no other address is taken.
+//! It names the Space and says whether an invite is needed, no more than
+//! `/version` tells anybody. The picture shows only where anybody may join; a
+//! letter stands in for it elsewhere. `/?icon` answers the picture, so that no
+//! other address is taken.
 
 use axum::extract::{Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::get;
 
 use super::AppState;
@@ -23,7 +24,7 @@ use crate::store::JoinPolicy;
 /// Who the Space is for right now.
 #[derive(Clone, Copy)]
 enum Door {
-    /// Nobody owns it, and the first account will.
+    /// Nobody owns it yet.
     Unclaimed,
     /// Nobody owns it, and only the owner's setup link (`SLIMM_CLAIM_TOKEN`) can.
     AwaitsOwnerLink,
@@ -34,7 +35,7 @@ enum Door {
 struct Front {
     space: String,
     door: Door,
-    has_icon: bool,
+    shows_icon: bool,
     origin: Option<String>,
     visitor: Visitor,
 }
@@ -56,25 +57,20 @@ async fn page(
     State(state): State<AppState>,
     claim: Option<axum::Extension<ClaimToken>>,
 ) -> Result<Response, ApiError> {
+    let door = door(&state, claim.is_some()).await?;
+    let shows_icon =
+        matches!(door, Door::Open) && state.store.space_landing().await?.icon_updated_at.is_some();
     if asked.icon.is_some() {
-        return Ok(super::space_icon::icon_response(&state)
-            .await
-            .into_response());
+        return if shows_icon {
+            super::space_icon::icon_response(&state).await
+        } else {
+            Err(ApiError::NotFound("no icon"))
+        };
     }
-    let door = if !state.store.is_bootstrapped().await? {
-        match claim {
-            Some(_) => Door::AwaitsOwnerLink,
-            None => Door::Unclaimed,
-        }
-    } else if state.store.join_policy().await? == JoinPolicy::Invite {
-        Door::Invite
-    } else {
-        Door::Open
-    };
     let front = Front {
         space: state.store.deployment_name().await?,
         door,
-        has_icon: state.store.space_landing().await?.icon_updated_at.is_some(),
+        shows_icon,
         origin: request_origin(&parts),
         visitor: visitor(user_agent(&parts)),
     };
@@ -85,16 +81,40 @@ async fn page(
     Ok(response)
 }
 
-fn front_page(front: &Front) -> String {
-    let icon = if front.has_icon {
-        "<img class=\"icon\" alt=\"\" src=\"/?icon\" width=\"72\" height=\"72\">"
+async fn door(state: &AppState, owner_link: bool) -> Result<Door, ApiError> {
+    Ok(if !state.store.is_bootstrapped().await? {
+        if owner_link {
+            Door::AwaitsOwnerLink
+        } else {
+            Door::Unclaimed
+        }
     } else {
-        ""
+        match state.store.join_policy().await? {
+            JoinPolicy::Invite => Door::Invite,
+            JoinPolicy::Open => Door::Open,
+        }
+    })
+}
+
+/// The first letter of the name on a coloured tile, where there is no picture to show.
+fn letter_tile(space: &str) -> String {
+    let letter = space
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .map_or_else(|| "#".to_owned(), |c| c.to_uppercase().collect());
+    format!("<div class=\"icon letter\" aria-hidden=\"true\">{letter}</div>")
+}
+
+fn front_page(front: &Front) -> String {
+    let icon = if front.shows_icon {
+        "<img class=\"icon\" alt=\"\" src=\"/?icon\" width=\"72\" height=\"72\">".to_owned()
+    } else {
+        letter_tile(&front.space)
     };
     let line = match front.door {
-        Door::Unclaimed => Some("Ready to be set up. The first account owns this Space."),
+        Door::Unclaimed => Some("This Space is not set up yet."),
         Door::AwaitsOwnerLink => {
-            Some("Ready to be set up. The owner does this with their setup link.")
+            Some("This Space is not set up yet. Its owner opens it with their setup link.")
         }
         Door::Invite => Some("You need an invite to join."),
         Door::Open => None,
@@ -142,7 +162,7 @@ mod tests {
         Front {
             space: "<b>Home</b>".to_owned(),
             door,
-            has_icon: true,
+            shows_icon: true,
             origin: Some("https://chat.example".to_owned()),
             visitor: Visitor::Desktop(System::Windows),
         }
@@ -167,6 +187,16 @@ mod tests {
         assert!(html.contains("You need an invite to join."));
         assert!(html.contains("No app yet? "));
         assert!(!front_page(&front(Door::Open)).contains("invite"));
+    }
+
+    #[test]
+    fn a_letter_stands_in_for_a_picture_that_is_not_shown() {
+        let mut front = front(Door::Invite);
+        front.shows_icon = false;
+        assert!(front_page(&front).contains(">B</div>"));
+        for (name, letter) in [("\u{e9}cole", "\u{c9}"), ("  'Home'", "H"), ("<&>", "#")] {
+            assert!(letter_tile(name).contains(&format!(">{letter}</div>")));
+        }
     }
 
     #[test]

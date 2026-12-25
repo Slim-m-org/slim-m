@@ -101,8 +101,10 @@ const STYLE: &str = "\
 padding:16px;background:var(--bg);color:var(--text);\
 font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}\
 .page{width:100%;max-width:400px}main{background:var(--card);border:1px solid var(--line);\
-border-radius:16px;padding:32px 24px;text-align:center}\
+border-radius:16px;padding:32px 24px;text-align:center;overflow-wrap:anywhere}\
 .icon{width:72px;height:72px;border-radius:18px;object-fit:cover;margin:0 auto 16px;display:block}\
+.letter{display:grid;place-items:center;background:var(--accent);color:var(--on-accent);\
+font-size:32px;font-weight:600}\
 h1{font-size:22px;line-height:1.3;margin:0 0 4px}p{margin:0}.muted{color:var(--muted);font-size:14px}\
 .actions{display:grid;gap:12px;margin-top:24px}\
 a.btn{display:block;padding:12px 16px;border-radius:6px;border:1px solid var(--line);\

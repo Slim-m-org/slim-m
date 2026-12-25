@@ -38,6 +38,11 @@ RUN bash tool/fetch_web_assets.sh \
     && grep -q "flutter_bootstrap.js?v=${SHA}" build/web/index.html
 
 FROM nginxinc/nginx-unprivileged:1-alpine@sha256:26b0bf6fbf07297983cb341998d79c831508787de26627dd2a112321b9c3a4af
+# The base starts one worker per core, 25 MB idle on 32 cores; two serve a Space's files in 4 MB.
+RUN sed 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf > /tmp/nginx.conf \
+    && grep -qx 'worker_processes 2;' /tmp/nginx.conf \
+    && cat /tmp/nginx.conf > /etc/nginx/nginx.conf \
+    && rm /tmp/nginx.conf
 COPY docker/web-nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/web-security-headers.conf /etc/nginx/web-security-headers.conf
 COPY --from=builder /build/client/packages/app/build/web /usr/share/nginx/html

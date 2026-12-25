@@ -26,6 +26,7 @@ GoRouter _lightRouter() => GoRouter(
   routes: [
     GoRoute(path: Routes.channels, builder: (_, _) => const SizedBox()),
     GoRoute(path: Routes.personalSettings, builder: (_, _) => const SizedBox()),
+    GoRoute(path: Routes.onboarding, builder: (_, _) => const SizedBox()),
   ],
 );
 
@@ -128,6 +129,28 @@ void main() {
       expect(next, Routes.channels);
       expect(h.host.adding, isTrue);
       expect(h.host.active!.container.read(tappedInviteProvider)?.code, 'abc');
+    },
+  );
+
+  test(
+    'a link to an unknown Space opens the join flow beside the accounts, and backing out returns',
+    () async {
+      links.add(Uri.parse('slimm://join?server=https%3A%2F%2Fthird.example'));
+      await pumpEventQueueTimes();
+
+      expect(h.host.adding, isTrue);
+      expect(
+        h.host.active!.container.read(tappedSpaceProvider),
+        Uri.parse('https://third.example'),
+      );
+      expect(h.host.accounts.map((r) => (r.account!.origin, r.signedIn)), [
+        (_a, true),
+        (_b, true),
+      ]);
+
+      await h.host.cancelAdd();
+      expect(h.host.active!.account!.origin, _a);
+      expect(h.host.active!.signedIn, isTrue);
     },
   );
 }

@@ -93,10 +93,7 @@ jobs:
       - name: the web client answers on the same address
         run: |
           set -euo pipefail
-          # The published web image: its own workflows build it, this one checks the wiring to it.
-          image="$(grep -oE 'ghcr\.io/[a-z0-9-]+/slim-m-web' docker-compose.yml | head -n1)"
-          docker pull "${image:?no slim-m-web image in docker-compose.yml}:latest"
-          docker tag "$image:latest" "$image:smoke"
+          # No web image is published as "smoke", so this also checks that the newest one stands in (deploy/web-newest).
           docker compose up -d
           # Caddy signs for localhost itself, hence -k.
           ask() { curl -ksS --max-time 10 "$@"; }

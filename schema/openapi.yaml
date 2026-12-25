@@ -159,11 +159,12 @@ paths:
       summary: The page a browser gets at the server's own address.
       description: >
         Unauthenticated, rate limited like `/version`, and an HTML page for a
-        browser: the Space's name and picture, buttons that open the web client
+        browser: the Space's name, its picture where anybody may join without
+        an invite (a letter otherwise), buttons that open the web client
         at `/app` (when this deployment serves it) and the app
         (`slimm://join`), the downloads, and whether an invite is needed. A
-        Space nobody owns yet says that it is ready to be set up. With `?icon`
-        it answers the Space's picture instead. Other methods on `/` answer
+        Space nobody owns yet says that it is not set up. With `?icon` it
+        answers that picture instead. Other methods on `/` answer
         404.
       security: []
       parameters:
@@ -185,7 +186,7 @@ paths:
                 type: string
                 format: binary
         "404":
-          description: A picture was asked for and none is set.
+          description: A picture was asked for and none is shown.
         "429":
           description: >
             Too many requests. A small page asking to try again in a moment.

@@ -387,11 +387,17 @@ services:
 
   web:
     <<: *hardened
+    # Last of the two, so that a web client that cannot start never keeps the server from starting.
+    depends_on:
+      server:
+        condition: service_started
     # nginx keeps its pid and temp files here.
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
     # Pinned by the same SLIMM_VERSION as the server, so both update together; deploy/README.md, Web client image.
     image: ghcr.io/slim-m-org/slim-m-web:${SLIMM_VERSION:-latest}
+    # Used only when that version has no web image: the newest one stands in, so a missing one never holds up the server.
+    build: ./deploy/web-newest
     restart: unless-stopped
     labels:
       # A host running Watchtower with label-enable follows this tag, as it does the server's.

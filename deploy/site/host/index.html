@@ -252,7 +252,7 @@ docker compose ps</code></pre>
 
 <section id="broken" class="for-server" aria-labelledby="broken-title">
 <h2 id="broken-title">Troubleshooting</h2>
-<p><code>docker compose logs server</code> shows the server's log. For the other services, replace <code>server</code> with <code>caddy</code> or <code>livekit</code>.</p>
+<p><code>docker compose logs server</code> shows the server's log. For the other services, replace <code>server</code> with <code>web</code>, <code>caddy</code> or <code>livekit</code>.</p>
 <details>
 <summary>I get "permission denied" when I run docker</summary>
 <p>Sign out and back in.</p>
@@ -296,8 +296,8 @@ docker compose ps</code></pre>
 <p>Works on Linux, Mac and Windows. Only this computer can connect, and calls are not included.</p>
 <ol class="steps">
 <li>
-<h3>Install Docker</h3>
-<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> on Mac or Windows. On Ubuntu, use the first command in <a href="/host/#install">Set it up</a>.</p>
+<h3>Install Docker and Git</h3>
+<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> and <a href="https://git-scm.com/downloads">Git</a> on Mac or Windows. On Ubuntu, use the first command in <a href="/host/#install">Set it up</a>. On Windows, run the commands below in Git Bash, which comes with Git.</p>
 </li>
 <li>
 <h3>Start it</h3>

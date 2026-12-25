@@ -652,6 +652,7 @@ Any of the three LiveKit names is a correct refusal: compose stops at the first 
 For `localhost` Caddy signs with its own authority, so the runner can start the whole text stack and ask over https for `/version`, the bare address, `/app/` and `/app/version.json`.
 It then switches the web client off with `SLIMM_WEB_CLIENT=0`, and starts the trial in `deploy/try.yml` on `http://localhost:8080`.
 The web image is the published `latest`, since the web workflows already build and test it.
+It comes in through `deploy/web-newest`, the stand-in for a version without a web image, because none is published as `smoke`.
 The voice part covers the two services that carry it: the server and the SFU.
 Voice arrives through `docker-compose.voice.yml`, an overlay rather than a profile, because Compose refuses a project where a service outside a profile declares `depends_on` a service inside one - and Caddy legitimately depends on LiveKit when voice is on.
 The run therefore covers both shapes in turn: text-only first, then the overlay enabled through `COMPOSE_FILE`.

@@ -18,6 +18,7 @@ import '../../../deep_links.dart';
 import '../../../providers/providers.dart';
 import '../../../server_address_reduction.dart';
 import '../../../server_scheme_policy.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../accounts/widgets/add_server_cancel.dart';
 import 'invite_dialog.dart';
 import 'invite_link_check.dart';
@@ -40,6 +41,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// True while a link is being checked: whoever holds one has nothing to choose here.
   bool _opening = false;
 
+  /// True while a link's address waits for a yes, so that two links never stack two questions.
+  bool _askingSpace = false;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -58,7 +62,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (space) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final server = ref.read(tappedSpaceProvider);
-        if (server == null || !context.mounted) return;
+        if (server == null || !context.mounted || _askingSpace) return;
         ref.read(tappedSpaceProvider.notifier).state = null;
         unawaited(_spaceFlow(server));
       });
@@ -137,10 +141,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  /// A link to a Space without a code goes to its sign-in, past the same checks a typed address clears.
+  /// A link to a Space without a code. Anybody can make one, so its whole address is shown and nothing is sent there before a yes.
   Future<void> _spaceFlow(Uri address) async {
-    if (requireSecureScheme(address) != null) return;
+    setState(() => _askingSpace = true);
     final server = reduceServerAddress(address);
+    final refused = requireSecureScheme(server);
+    final yes = await confirmChoice(
+      context,
+      title: refused == null
+          ? 'Connect to this Space?'
+          : 'This address cannot be used',
+      message: '$server\n\n${refused ?? connectTrustNote}',
+      confirmLabel: refused == null ? 'Continue' : 'Type an address',
+    );
+    if (!mounted) return;
+    // A link that arrived meanwhile is asked about next.
+    setState(() => _askingSpace = false);
+    if (!yes) return;
+    if (refused != null) return _manualFlow();
     final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
     if (await confirmServerIdentity(context, ref, server)) {
       noTrial.state = null;
