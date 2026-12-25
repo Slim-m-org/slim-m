@@ -178,10 +178,15 @@ impl Logging {
             }
             None => (None, None),
         };
-        let stdout_layer =
-            stdout.then(|| fmt::layer().event_format(format::ModeFormat::new(mode.clone())));
+        // The layer would tell of a line it cannot write with `eprintln!`, which panics on a full disk.
+        let stdout_layer = stdout.then(|| {
+            fmt::layer()
+                .log_internal_errors(false)
+                .event_format(format::ModeFormat::new(mode.clone()))
+        });
         let file_layer = files.clone().map(|sink| {
             fmt::layer()
+                .log_internal_errors(false)
                 .fmt_fields(format::PlainFields::default())
                 .event_format(format::ModeFormat::new(mode.clone()))
                 .with_ansi(false)

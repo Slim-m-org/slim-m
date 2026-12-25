@@ -46,7 +46,7 @@ pub(super) fn end_with(status: i32, why: &str) -> ! {
     unsafe extern "C" {
         fn _exit(status: i32) -> !;
     }
-    eprintln!("log-copy: {why}; ending the process");
+    say!("log-copy: {why}; ending the process");
     // SAFETY: always sound. `exit` would run handlers and close databases, which writes.
     unsafe { _exit(status) }
 }

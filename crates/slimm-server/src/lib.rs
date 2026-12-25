@@ -39,6 +39,7 @@ pub mod export;
 pub mod fd_limit;
 mod forward_backfill;
 mod forward_events;
+mod full_disk;
 pub(crate) mod hidden_chars;
 pub mod http;
 pub mod hub;
@@ -223,6 +224,7 @@ async fn serve(
     }
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
+    full_disk::watch(std::path::Path::new(&config.database_path));
     let database = db::open_settled(&config).await?;
     log_copy::trace::now("the database is open");
     db::pre_update::spawn_expiry(&config);

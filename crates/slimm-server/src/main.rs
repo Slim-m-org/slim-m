@@ -2,6 +2,8 @@
 //! slim-m home server binary. All logic lives in the `slimm_server` library;
 //! this only picks which entry point an invocation asked for.
 
+use std::io::Write;
+
 /// musl's own allocator cost the shipped image about three times glibc's CPU
 /// per delivered message; see docs/dependencies.md for the measurement.
 #[global_allocator]
@@ -21,7 +23,7 @@ const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <director
 fn main() -> anyhow::Result<()> {
     // First, so no secret is in memory yet; the PDF worker takes this path too.
     if let Err(error) = slimm_server::crash_dumps::refuse_unless_asked() {
-        eprintln!("could not turn crash dumps off: {error}");
+        let _ = writeln!(std::io::stderr(), "could not turn crash dumps off: {error}");
     }
     // Before any runtime exists: the PDF worker lives under a tight address-space limit.
     if std::env::args().nth(1).as_deref() == Some(slimm_server::PDF_WORKER_ARG) {

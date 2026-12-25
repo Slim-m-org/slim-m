@@ -3,6 +3,7 @@
 
 mod ends;
 mod files;
+mod room;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
@@ -19,14 +20,13 @@ use log_core::{
     Why,
 };
 
-pub use ends::{BEGINS_ANEW, ENDED, end_process, end_without_place, is_no_place};
-use ends::{end_with, no_place};
-
 use crate::fetch::Fetch;
 use crate::notes::{self, DiskNote, Level, Look, Runs, Tried};
 use crate::trace;
 use crate::wal::Place;
 use crate::wire::{Incoming, LOST_AFTER, boot_ms, head, receive_file, send, send_record};
+pub use ends::{BEGINS_ANEW, ENDED, end_process, end_without_place, is_no_place};
+use ends::{end_with, no_place};
 
 /// How long one look for the mark of a Space without a second place lasts, and how long a commit of it
 /// may be answered from the disk here while an older one is nowhere else.
@@ -215,7 +215,8 @@ impl Space {
         let beside = space.lock().beside.take();
         if let Some((n, step)) = beside {
             let space = Arc::clone(&space);
-            let note = move || match space.disk(step) {
+            // Until then nothing is written here, and what is there can be read.
+            let note = move || match room::once_there_is_room(|| space.disk(step.clone())) {
                 Ok(()) => space.step(&mut space.lock(), SpaceEvent::Saved(n)),
                 Err(err) => end_process(&format!("the note of a start: {err}")),
             };
@@ -452,9 +453,11 @@ impl Space {
 
     /// The first commit of a new database is confirmed, and its writer does not know it yet.
     pub fn note_new(&self, file: &DbFile) -> io::Result<()> {
-        self.note(|runs| {
-            runs.files.insert(file.clone());
-            runs.gone.remove(file);
+        room::once_there_is_room(|| {
+            self.note(|runs| {
+                runs.files.insert(file.clone());
+                runs.gone.remove(file);
+            })
         })
     }
 

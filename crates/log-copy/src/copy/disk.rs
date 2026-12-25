@@ -53,7 +53,7 @@ impl Disk {
                     let steps: Vec<_> = std::iter::once(first).chain(wait.try_iter()).collect();
                     if let Err(err) = file.sync_data() {
                         // Nobody knows what the disk has, so nothing is confirmed any more.
-                        eprintln!("copy: the journal could not be synced: {err}");
+                        say!("copy: the journal could not be synced: {err}");
                         std::process::abort();
                     }
                     if back.send(Input::Synced(steps)).is_err() {

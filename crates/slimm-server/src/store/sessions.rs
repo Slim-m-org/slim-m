@@ -283,7 +283,9 @@ impl Store {
                 .await
             {
                 // The next request does it; until then people can still read.
-                Err(err) if crate::db::second_place::is_refusal(&err) => {}
+                Err(err)
+                    if crate::db::second_place::is_refusal(&err)
+                        || crate::full_disk::is_cause_of(&err) => {}
                 done => done?,
             }
         }

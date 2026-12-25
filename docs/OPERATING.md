@@ -121,6 +121,14 @@ A crash is still in the [server logs](#server-logs), and the collector may note 
 To debug a crash or attach a profiler, set `SLIMM_CRASH_DUMPS=on` and, under compose, `SLIMM_CORE_LIMIT=-1` in `.env`, recreate the containers, and clear both afterwards.
 A dump written while it is on holds everything above, so delete it once you are done.
 
+## When the disk is full
+
+Below 16 MiB of free room (or 32 files) the server saves nothing new and answers `nothing can be saved right now, try again shortly`.
+Everything that is there can still be read, and it saves again by itself at twice that room.
+Deleting is allowed as long as the disk takes the note of it.
+On btrfs the server keeps the small index beside the database (`slimm.db-shm`) out of copy-on-write, because that file has to be writable when nothing else is.
+An older Linux may not honour this when another program takes the very last room; the server then ends, with nothing lost, and its restart policy starts it again.
+
 ## Admin alerts
 
 Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.

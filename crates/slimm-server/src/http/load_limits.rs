@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::RETRY_AFTER;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -17,6 +17,7 @@ use tower_http::timeout::TimeoutLayer;
 
 use super::{AppState, error};
 use crate::db::second_place;
+use crate::full_disk;
 use crate::media::second_files::SecondFiles;
 
 /// How long one HTTP request may take before it is abandoned.
@@ -92,7 +93,7 @@ pub fn cap_inflight<S: Clone + Send + Sync + 'static>(
         move |mut request: Request, next: Next| {
             let slots = slots.clone();
             async move {
-                if changes_something(&request) && second_place::refuses() {
+                if is_refused(&request, second_place::refuses, full_disk::refuses) {
                     return error::ApiError::cannot_save().into_response();
                 }
                 let Ok(Ok(slot)) = tokio::time::timeout(wait, slots.acquire_owned()).await else {
@@ -123,6 +124,16 @@ pub(crate) async fn files_kept(
         return error::ApiError::cannot_save().into_response();
     }
     response
+}
+
+/// A deletion may go on while the disk is nearly full, since it is what makes room.
+fn is_refused(
+    request: &Request,
+    has_no_second_place: impl Fn() -> bool,
+    is_disk_full: impl Fn() -> bool,
+) -> bool {
+    changes_something(request)
+        && (has_no_second_place() || (request.method() != Method::DELETE && is_disk_full()))
 }
 
 /// These read, although their questions need a body.
@@ -176,5 +187,35 @@ struct StatusError;
 impl axum::response::IntoResponse for StatusError {
     fn into_response(self) -> axum::response::Response {
         (axum::http::StatusCode::SERVICE_UNAVAILABLE, "unavailable").into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+
+    use super::*;
+
+    #[test]
+    fn a_full_disk_still_lets_people_read_and_delete() {
+        let refused = |method: Method, path: &str, place: bool, disk: bool| {
+            let request = Request::builder().method(method).uri(path);
+            is_refused(&request.body(Body::empty()).unwrap(), || place, || disk)
+        };
+        assert!(refused(Method::POST, "/channels/1/messages", false, true));
+        assert!(!refused(Method::POST, "/channels/1/messages", false, false));
+        assert!(!refused(Method::GET, "/channels/1/messages", true, true));
+        assert!(!refused(Method::POST, "/sync", true, true));
+        assert!(!refused(Method::DELETE, "/messages/1", false, true));
+        assert!(refused(Method::DELETE, "/messages/1", true, false));
+    }
+
+    #[test]
+    fn want_of_room_is_answered_with_what_everybody_may_try_again() {
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let err = anyhow::Error::from(full).context("message send failed");
+        let answer = error::ApiError::from(err).into_response();
+        assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(answer.headers().contains_key(RETRY_AFTER));
     }
 }

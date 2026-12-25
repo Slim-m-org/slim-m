@@ -52,7 +52,7 @@ impl Engine {
             return;
         };
         if let Err(err) = self.write_file(to, id, file, bytes) {
-            eprintln!("copy: {space}: {file} did not get to its home: {err}");
+            say!("copy: {space}: {file} did not get to its home: {err}");
             self.hang_up(space);
         }
     }

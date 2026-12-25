@@ -51,6 +51,7 @@ impl ModuleFile {
         if let Some(key) = &self.key {
             cipher::unlock(conn, key).await?;
         }
+        crate::db::index_file::keep_in_place(&self.path);
         conn.execute("PRAGMA journal_mode = WAL").await?;
         Ok(())
     }

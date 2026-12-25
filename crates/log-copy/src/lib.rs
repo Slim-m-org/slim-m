@@ -6,6 +6,15 @@
 //! records and speaks with the copier, `notes` is what lies beside the files, `wal` reads the log's
 //! format. `copy` is a small second place for tests. All that is said has the types of `log-core`.
 
+/// `eprintln!` that cannot fail. Standard error may be a file on the very disk that is full, and a panic would end the
+/// process for a line that nobody needs.
+macro_rules! say {
+    ($($what:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($what)*);
+    }};
+}
+
 pub mod copy;
 pub mod fetch;
 pub mod files;
