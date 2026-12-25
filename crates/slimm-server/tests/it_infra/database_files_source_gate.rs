@@ -11,9 +11,10 @@ use std::path::Path;
 use crate::support::{code_only, rust_files_under};
 
 /// `state_of` is among them because it opens the file it is asked about.
-const RAW_OPENS: [&str; 8] = [
+const RAW_OPENS: [&str; 9] = [
     "File::open(",
     "File::create(",
+    "File::create_new(",
     "File::options(",
     "OpenOptions::new(",
     "fs::read(",
@@ -28,12 +29,14 @@ const NO_DATABASE: &str = "no database";
 const BEFORE_OPENING: &str = "before anything has it open";
 /// A copy under another name, or the folder.
 const COPY: &str = "a copy or a folder";
+/// Made under a name that SQLite does not know, and closed before it gets the real one.
+const NEW_NAME: &str = "closed before it has its name";
 /// Runs in the copier, which has no SQLite.
 const COPIER: &str = "another process";
 /// Reads the open database for a copy of it, and never closes what it opened; its log holds no locks.
 const NEVER_CLOSED: &str = "never closed";
 
-const KNOWN: [(&str, usize, &str); 40] = [
+const KNOWN: [(&str, usize, &str); 42] = [
     ("src/admin_alerts/backup_status.rs", 1, NO_DATABASE),
     (
         "src/call_audio/commands/moderation/measured.rs",
@@ -49,6 +52,7 @@ const KNOWN: [(&str, usize, &str); 40] = [
     ("src/database_cli.rs", 1, NO_DATABASE),
     ("src/db.rs", 3, BEFORE_OPENING),
     ("src/db/cipher.rs", 2, BEFORE_OPENING),
+    ("src/db/index_file.rs", 1, NEW_NAME),
     ("src/db/key_change.rs", 3, BEFORE_OPENING),
     ("src/db/leftovers.rs", 2, COPY),
     ("src/db/pre_update.rs", 3, COPY),
@@ -65,6 +69,7 @@ const KNOWN: [(&str, usize, &str); 40] = [
     ("src/hub/memory_guard.rs", 5, NO_DATABASE),
     ("src/logging/files.rs", 1, NO_DATABASE),
     ("src/logging/recent.rs", 2, NO_DATABASE),
+    ("src/logging/sink.rs", 1, NO_DATABASE),
     ("src/module_runtime/data_file.rs", 2, COPY),
     ("src/net_guard/lan.rs", 3, NO_DATABASE),
     ("src/process_metrics.rs", 1, NO_DATABASE),

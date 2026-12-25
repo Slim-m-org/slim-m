@@ -9,15 +9,14 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Context;
-use sqlx::sqlite::{
-    SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
-};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, SqlitePool};
 
 use self::cipher::{DatabaseKey, FileState, state_of};
 use crate::config::Config;
 
 pub mod cipher;
+pub(crate) mod index_file;
 pub mod key_change;
 pub(crate) mod leftovers;
 pub mod pre_update;
@@ -107,11 +106,12 @@ async fn plain_pool(options: SqliteConnectOptions, path: &Path) -> anyhow::Resul
         "{} is encrypted, or not a database, and was to be opened without a key",
         path.display()
     );
-    let options = options
-        .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
-        .pragma("journal_size_limit", WAL_SIZE_LIMIT_BYTES.to_string());
-    Ok(pool_options().connect_with(options).await?)
+    let file = path.to_owned();
+    let pool = pool_options().after_connect(move |conn, _| {
+        let file = file.clone();
+        Box::pin(async move { set_up(conn, &file).await })
+    });
+    Ok(pool.connect_with(options).await?)
 }
 
 async fn sealed_pool(
@@ -127,7 +127,7 @@ async fn sealed_pool(
     );
     // One connection first: the pool would try a wrong key again and again until its timeout.
     let mut first = options.connect().await?;
-    match prepare(&mut first, &key).await {
+    match prepare(&mut first, &key, path).await {
         Err(error) if is_not_a_database(&error) => {
             return Err(error).with_context(|| sealing::unreadable(path, true));
         }
@@ -140,10 +140,11 @@ async fn sealed_pool(
         "{} was to be encrypted and is not",
         path.display()
     );
+    let file = path.to_owned();
     let pool = pool_options()
         .after_connect(move |conn, _| {
-            let key = key.clone();
-            Box::pin(async move { prepare(conn, &key).await })
+            let (key, file) = (key.clone(), file.clone());
+            Box::pin(async move { prepare(conn, &key, &file).await })
         })
         .connect_with(options)
         .await?;
@@ -157,8 +158,17 @@ fn pool_options() -> SqlitePoolOptions {
 }
 
 /// The key first: each of the settings reads the file, which without it is noise.
-async fn prepare(conn: &mut SqliteConnection, key: &DatabaseKey) -> Result<(), sqlx::Error> {
+async fn prepare(
+    conn: &mut SqliteConnection,
+    key: &DatabaseKey,
+    path: &Path,
+) -> Result<(), sqlx::Error> {
     cipher::unlock(conn, key).await?;
+    set_up(conn, path).await
+}
+
+async fn set_up(conn: &mut SqliteConnection, path: &Path) -> Result<(), sqlx::Error> {
+    index_file::keep_in_place(path);
     let settings = format!(
         "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; \
          PRAGMA journal_size_limit = {WAL_SIZE_LIMIT_BYTES}"
