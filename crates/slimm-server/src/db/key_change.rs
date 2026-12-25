@@ -135,14 +135,15 @@ async fn rewrite_databases(
         let from = sealed.then(|| DatabaseKey::main(&old));
         let to = sealed.then(|| DatabaseKey::main(&new));
         let runtime = tokio::runtime::Handle::current();
-        rewrite::in_place_with(&path, from.as_ref(), to.as_ref(), |copy| {
+        let adjust = |copy: &Path| {
             let keys = (&old, &new);
             let resealed = runtime.block_on(reseal(copy, to.as_ref(), keys, leave_unreadable))?;
             left.unreadable.extend(resealed);
-            // Not after the swap, where a kill would leave copies that no key here opens.
-            left.copies_gone = super::pre_update::remove_all(&path);
             Ok(())
-        })?;
+        };
+        // Not after the swap, where a kill would leave copies that no key here opens.
+        let last = || left.copies_gone = super::pre_update::remove_all(&path);
+        rewrite::in_place_with(&path, from.as_ref(), to.as_ref(), adjust, last)?;
         Ok(left)
     })
     .await?

@@ -75,15 +75,17 @@ pub(super) fn in_place(
     from: Option<&DatabaseKey>,
     to: Option<&DatabaseKey>,
 ) -> anyhow::Result<()> {
-    in_place_with(path, from, to, |_| Ok(()))
+    in_place_with(path, from, to, |_| Ok(()), || {})
 }
 
-/// [`in_place`], with `adjust` changing the copy before it is checked and put in place.
+/// [`in_place`], with `adjust` changing the copy before it is checked, and `last` once it is good and
+/// on the disk, right before it takes the old one's place.
 pub(super) fn in_place_with(
     path: &Path,
     from: Option<&DatabaseKey>,
     to: Option<&DatabaseKey>,
     adjust: impl FnOnce(&Path) -> anyhow::Result<()>,
+    last: impl FnOnce(),
 ) -> anyhow::Result<()> {
     let old = Source::open_alone(path, from)?;
     let staging = staging_path(path);
@@ -97,6 +99,7 @@ pub(super) fn in_place_with(
         let _ = clear_staging(path);
     }
     written?;
+    last();
     rename_over(&staging, path)
 }
 

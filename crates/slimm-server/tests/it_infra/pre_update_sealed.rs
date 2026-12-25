@@ -165,6 +165,33 @@ async fn encrypting_deletes_every_copy_anybody_can_read_after_a_kill_too() {
     assert_eq!(in_folder(&dir), [own]);
 }
 
+/// Its beginning gone, a plain database looks like an encrypted one, and the copy may be all there is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plain_database_keeps_its_copies_also_when_its_beginning_is_damaged() {
+    let (dir, _guard) = TestDirGuard::new("slimm-pre-update-plain");
+    let plain = database_of_the_old_server(&dir).await;
+    db::connect(&plain).await.unwrap().close().await;
+    let made = copies(&dir);
+    assert_eq!(made.len(), 1);
+    let sealing = keyed(&dir, &DataKey::ephemeral());
+    let config = Config {
+        database_sealing: false,
+        ..sealing.clone()
+    };
+
+    start(&config).await.unwrap();
+    assert_eq!(copies(&dir), made);
+
+    let mut database = std::fs::read(&plain.database_path).unwrap();
+    database[..100].fill(0x91);
+    std::fs::write(&plain.database_path, &database).unwrap();
+    for config in [config, sealing] {
+        assert!(start(&config).await.is_err());
+        assert_eq!(copies(&dir), made);
+        assert!(std::fs::read(&plain.database_path).unwrap() == database);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_of_key_deletes_the_copies_and_one_that_fails_does_not() {
     let (dir, _guard) = TestDirGuard::new("slimm-pre-update-key");
@@ -201,6 +228,35 @@ async fn a_change_of_key_deletes_the_copies_and_one_that_fails_does_not() {
     assert_eq!(left.copies_gone, 1);
     assert_eq!(in_folder(&dir), Vec::<PathBuf>::new());
     start(&keyed(&dir, &new_key)).await.unwrap();
+}
+
+/// The new database is checked last, and until it is found good the old one stays with its key.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_of_key_whose_new_database_is_not_sound_keeps_the_copies() {
+    let (dir, _guard) = TestDirGuard::new("slimm-pre-update-unsound");
+    let key = DataKey::ephemeral();
+    let old = encrypted_old_server(&dir, &key).await;
+    let config = keyed(&dir, &key);
+    start(&config).await.unwrap();
+    old.close().await;
+    let made = copies(&dir);
+    assert_eq!(made.len(), 1);
+    let odd = open_with(&dir.join("slimm.db"), &key).await;
+    sqlx::raw_sql(
+        "PRAGMA ignore_check_constraints = ON; CREATE TABLE odd (n INTEGER CHECK (n < 5)); \
+         INSERT INTO odd VALUES (9)",
+    )
+    .execute(&odd)
+    .await
+    .unwrap();
+    odd.close().await;
+
+    let stopped = key_change::change(&config, &key, &DataKey::ephemeral(), true).await;
+
+    let why = format!("{:#}", stopped.unwrap_err());
+    assert!(why.contains("is damaged"), "{why}");
+    assert_eq!(copies(&dir), made);
+    start(&config).await.unwrap();
 }
 
 /// The way a supervisor ends a server that takes too long, or a power cut.
