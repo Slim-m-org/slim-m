@@ -209,6 +209,10 @@ async fn a_message_does_not_take_a_number_that_was_given_out() {
         row.execute(&world.app.pool).await.unwrap();
         let said = json!({"id": id, "content": "x"});
         world.native(member, "POST", &path, said).await;
+        let own = "SELECT COUNT(*) FROM discord_id_overrides WHERE id = ?";
+        let own = sqlx::query_scalar::<_, i64>(own).bind(id);
+        let own = own.fetch_one(&world.app.pool).await.unwrap();
+        assert_eq!(own, 1, "with the message, before anybody reads it");
         assert_ne!(world.get(&wire).await[0]["id"], given.as_str());
     }
 }
