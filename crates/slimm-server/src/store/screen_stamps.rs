@@ -310,7 +310,7 @@ impl Store {
                 cutoff,
                 SWEEP_BATCH
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected();
             swept += deleted;

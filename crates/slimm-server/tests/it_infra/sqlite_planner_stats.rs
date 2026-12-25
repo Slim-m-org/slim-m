@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The pool runs `PRAGMA optimize` as a connection closes, so the planner
-//! works from statistics instead of guessing on every join. Nothing else in
-//! the server ever runs `ANALYZE`; without this a database never has any.
+//! The pool runs `PRAGMA optimize` as a connection closes, and a sweep does it for the store, whose
+//! writing connection stays open. So the planner works from statistics instead of guessing on
+//! every join. Nothing else in the server ever runs `ANALYZE`.
 
 use crate::support;
 use slimm_server::config::Config;
@@ -52,4 +52,23 @@ async fn closing_the_pool_leaves_planner_statistics_behind() {
         .await
         .unwrap();
     assert!(rows > 0, "sqlite_stat1 exists but holds no statistics");
+}
+
+#[tokio::test]
+async fn the_sweep_leaves_statistics_for_tables_that_its_connection_never_read() {
+    let (path, _guard) = support::TestDbGuard::empty("slimm-planner-sweep");
+    let pool = open(&path).await;
+    sqlx::query(
+        "INSERT INTO users (id, username, display_name, created_at) VALUES (x'01', 'a', 'A', 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let store = slimm_server::store::Store::new(pool.clone());
+    store.refresh_query_statistics().await.unwrap();
+    let about: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'users'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(about > 0, "nothing was analysed");
 }

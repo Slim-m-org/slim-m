@@ -266,7 +266,7 @@ impl Store {
             now,
             webhook_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -287,7 +287,7 @@ impl Store {
             message_id,
             username
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

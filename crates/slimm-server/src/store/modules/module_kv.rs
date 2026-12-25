@@ -126,7 +126,7 @@ impl Store {
             module_id,
             key
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

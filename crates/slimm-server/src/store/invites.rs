@@ -174,7 +174,7 @@ impl Store {
                 now,
                 creator
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?
             .rows_affected();
         }
@@ -328,7 +328,7 @@ impl Store {
             below,
             holds
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(result.rows_affected() > 0)
     }

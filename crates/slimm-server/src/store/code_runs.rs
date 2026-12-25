@@ -80,7 +80,7 @@ impl Store {
         .bind(run.output)
         .bind(run.ran_by)
         .bind(now)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(now)
     }

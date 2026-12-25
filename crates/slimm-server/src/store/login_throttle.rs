@@ -180,7 +180,7 @@ impl Store {
                 source,
                 ACCOUNT_SOURCE
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         }
         Ok(())
@@ -198,7 +198,7 @@ impl Store {
             cutoff,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected())
     }

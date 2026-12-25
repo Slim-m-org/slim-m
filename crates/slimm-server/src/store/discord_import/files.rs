@@ -110,7 +110,7 @@ impl Store {
         sqlx::query("UPDATE discord_import_files SET tries = tries + 1, problem = ? WHERE id = ?")
             .bind(problem)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

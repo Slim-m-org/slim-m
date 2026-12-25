@@ -123,7 +123,7 @@ impl Store {
     ) -> anyhow::Result<()> {
         sqlx::query("UPDATE discord_second_looks SET is_settled = 1 WHERE channel = ?")
             .bind(to_column(channel))
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

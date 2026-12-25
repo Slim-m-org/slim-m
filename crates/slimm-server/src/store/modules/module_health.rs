@@ -77,7 +77,7 @@ impl Store {
 
     /// A background run succeeded: the failure streak ends.
     pub async fn record_module_background_ok(&self, module_id: &str) -> anyhow::Result<()> {
-        let mut conn = self.pool.acquire().await?;
+        let mut conn = self.writer.acquire().await?;
         background_ok_in(&mut conn, module_id).await?;
         self.module_senders.restart_streak(module_id);
         Ok(())
@@ -85,7 +85,7 @@ impl Store {
 
     /// A background run failed; returns the streak including this failure.
     pub async fn record_module_background_failure(&self, module_id: &str) -> anyhow::Result<i64> {
-        let mut conn = self.pool.acquire().await?;
+        let mut conn = self.writer.acquire().await?;
         background_failures_in(&mut conn, module_id, 1).await
     }
 
@@ -145,7 +145,7 @@ impl Store {
             module_id,
             dropped
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -160,7 +160,7 @@ impl Store {
              WHERE module_id = ?",
             module_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

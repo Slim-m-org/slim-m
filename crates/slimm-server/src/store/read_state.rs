@@ -92,7 +92,16 @@ impl Store {
         let seq = seq.min(self.latest_message_seq(channel_id).await?);
         // The first mark must not fall behind what counted as read without one.
         let seq = seq.max(self.copied_history_end(channel_id).await?);
-        Ok(advance_marker(&self.pool, user_id, channel_id, seq).await?)
+        // Most marks move nothing, and those need no turn to write.
+        let is_read = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM read_states WHERE user_id = ? AND channel_id = ?
+                                AND last_read_seq >= ? AND manually_unread = 0)",
+        );
+        let is_read = is_read.bind(user_id).bind(channel_id).bind(seq);
+        if is_read.fetch_one(&self.pool).await? {
+            return Ok(None);
+        }
+        Ok(advance_marker(&self.writer, user_id, channel_id, seq).await?)
     }
 
     /// Marks a channel unread without moving the read marker backwards.
@@ -128,7 +137,7 @@ impl Store {
             read_to,
             now
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         Ok(stored)
     }

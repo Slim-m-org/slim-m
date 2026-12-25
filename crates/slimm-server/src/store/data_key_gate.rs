@@ -129,7 +129,7 @@ impl Store {
     async fn forget_allowed_key(&self) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM server_meta WHERE key = ?")
             .bind(ALLOWED_META)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

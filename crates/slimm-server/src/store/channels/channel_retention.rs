@@ -43,7 +43,7 @@ impl Store {
                     days,
                     now
                 )
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             }
             None => {
@@ -51,7 +51,7 @@ impl Store {
                     "DELETE FROM channel_retention WHERE channel_id = ?",
                     channel_id
                 )
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             }
         }

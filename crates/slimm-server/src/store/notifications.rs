@@ -50,7 +50,7 @@ impl Store {
             value,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)
