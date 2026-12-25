@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::{LONGEST_SLEEP, Ticks, spawn_when_due, spawn_while_busy};
+use super::{LONGEST_SLEEP, NOTHING_TO_DO_SLEEP, Ticks, spawn_when_due, spawn_while_busy};
 use crate::alarm::Alarm;
 
 const EVERY: Duration = Duration::from_secs(2);
@@ -117,4 +117,62 @@ async fn work_far_off_is_looked_at_again_in_case_the_clock_jumped() {
     );
     sleep_to(&passes, LONGEST_SLEEP.as_millis() as u64 + 1_000).await;
     assert_eq!(passes.seconds(), [LONGEST_SLEEP.as_secs()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn work_nobody_rang_for_is_found_by_the_slow_look() {
+    let (passes, busy) = (Passes::new(), Arc::new(AtomicBool::new(false)));
+    let (noted, looked) = (passes.clone(), busy.clone());
+    spawn_while_busy(
+        EVERY,
+        Alarm::default(),
+        move || looked.load(Ordering::SeqCst),
+        move || noted.note(),
+    );
+    sleep_to(&passes, 1_000).await;
+    busy.store(true, Ordering::SeqCst);
+    let slow = NOTHING_TO_DO_SLEEP.as_secs();
+    sleep_to(&passes, slow * 1_000 + 3_000).await;
+    assert_eq!(passes.seconds(), [slow, slow + 2]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn work_added_while_a_pass_runs_is_met_on_the_next_tick() {
+    let (passes, alarm) = (Passes::new(), Alarm::default());
+    let due = Arc::new(Mutex::new(Some(Duration::ZERO)));
+    let (noted, looked) = (passes.clone(), due.clone());
+    spawn_when_due(
+        Ticks::after(EVERY, EVERY),
+        alarm.clone(),
+        move || std::future::ready(*looked.lock().unwrap()),
+        move || {
+            let noted = noted.clone();
+            async move {
+                noted.note().await;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        },
+    );
+    sleep_to(&passes, 2_100).await;
+    *due.lock().unwrap() = None;
+    sleep_to(&passes, 2_300).await;
+    *due.lock().unwrap() = Some(Duration::ZERO);
+    alarm.ring();
+    sleep_to(&passes, 5_000).await;
+    assert_eq!(passes.seconds(), [2, 4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_that_fails_is_tried_on_every_tick() {
+    let passes = Passes::new();
+    let noted = passes.clone();
+    let broken = || std::future::ready(super::due_at(Err(anyhow::anyhow!("away"))));
+    spawn_when_due(
+        Ticks::after(EVERY, EVERY),
+        Alarm::default(),
+        broken,
+        move || noted.note(),
+    );
+    sleep_to(&passes, 6_500).await;
+    assert_eq!(passes.seconds(), [2, 4, 6]);
 }
