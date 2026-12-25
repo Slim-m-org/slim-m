@@ -13,6 +13,7 @@ use tokio::time::Instant;
 
 use super::job::{Job, Stop, tally};
 use super::pace::Pace;
+use super::patience::WaitingFor;
 use super::problem::{DISCORD_AWAY, DISK_FULL, Problem};
 use crate::http::storage_room::{Incoming, reserve_room};
 use crate::media::{self, PreparedAttachment, Reservation, StreamError};
@@ -146,6 +147,7 @@ impl Files {
         } else if until > Instant::now() + LONGEST_REST {
             return Err(Stop::Later(Problem::new(DISCORD_AWAY, SHUT_OUT)));
         } else {
+            let _waiting = self.job.patience.wait(WaitingFor::Busy);
             tokio::time::sleep_until(until).await;
         }
         Ok(())
@@ -178,6 +180,7 @@ impl Files {
         match outcome {
             Outcome::Fetched(file) => {
                 self.pace.went_well();
+                self.job.patience.heard();
                 self.ready.push(*file);
                 return;
             }

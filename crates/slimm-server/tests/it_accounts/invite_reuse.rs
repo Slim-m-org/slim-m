@@ -142,14 +142,6 @@ async fn an_expired_invite_is_replaced() {
     let w = world().await;
     let body = || json!({"max_uses": 1, "expires_at": in_ms(300), "reuse": true});
     let first = w.create(&w.admin, body()).await;
-    assert_eq!(
-        first,
-        w.create(
-            &w.admin,
-            json!({"max_uses": 1, "expires_at": in_ms(60_000), "reuse": true})
-        )
-        .await
-    );
 
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     let second = w.create(&w.admin, body()).await;
@@ -206,4 +198,42 @@ async fn turning_the_switch_off_still_revokes_a_reused_invite() {
     )
     .await;
     assert_eq!(check, json!({"usable": false}));
+}
+
+#[tokio::test]
+async fn a_link_for_a_week_is_shared_and_never_stands_in_for_another_length() {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let w = world().await;
+    let week = w
+        .create(
+            &w.admin,
+            json!({"expires_at": in_ms(7 * DAY), "reuse": true}),
+        )
+        .await;
+    let again = w
+        .create(
+            &w.admin,
+            json!({"expires_at": in_ms(7 * DAY), "reuse": true}),
+        )
+        .await;
+    assert_eq!(week, again);
+
+    let day = w
+        .create(&w.admin, json!({"expires_at": in_ms(DAY), "reuse": true}))
+        .await;
+    assert_ne!(week, day, "a day was asked for");
+    let month = w
+        .create(
+            &w.admin,
+            json!({"expires_at": in_ms(30 * DAY), "reuse": true}),
+        )
+        .await;
+    assert_ne!(week, month, "a month was asked for");
+    let back = w
+        .create(
+            &w.admin,
+            json!({"expires_at": in_ms(7 * DAY), "reuse": true}),
+        )
+        .await;
+    assert_eq!(week, back, "the week is still there");
 }

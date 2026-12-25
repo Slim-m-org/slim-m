@@ -19,9 +19,12 @@ use super::people;
 use super::privates;
 use super::problem::{DISCORD_AWAY, Problem};
 use crate::hub::{Event, Renumbered};
+use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
-use crate::store::discord_import::{Everyone, Laying, LeftOut, ListedChannel, NewRole, POWERS};
+use crate::store::discord_import::{
+    Everyone, Laying, LeftOut, ListedChannel, NewChannelRow, NewRole, POWERS,
+};
 use crate::store::now_ms;
 
 /// slim-m's role colours, in the order `rolePalette` in the client names them.
@@ -147,7 +150,34 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
                 .publish(Event::ChannelCreated(Arc::new(channel), restricted));
         }
     }
+    make_way(job, &rows.channels).await?;
     Ok(listing)
+}
+
+/// Takes the unused channel this Space began with away once the copy has one everybody sees.
+async fn make_way(job: &Job, copied: &[NewChannelRow]) -> anyhow::Result<()> {
+    let store = &job.state.store;
+    let of_text = copied
+        .iter()
+        .filter(|row| row.kind == "text" && !row.is_thread && row.private.is_none());
+    let mut has_open_one = false;
+    for row in of_text {
+        let id = ChannelId(row.id);
+        if store.channel(id).await?.is_some() && !store.channel_restricted(id).await? {
+            has_open_one = true;
+            break;
+        }
+    }
+    if !has_open_one {
+        return Ok(());
+    }
+    let in_order = job.state.hub.channel_news().await;
+    if let Some(id) = store.close_starting_channel(job.guild).await? {
+        crate::http::channel_is_gone(&job.state, (id, &[]), true, in_order).await;
+        let why = "the empty channel this Space began with was removed";
+        job.note("starting_channel", "general", why).await?;
+    }
+    Ok(())
 }
 
 /// Powers over others that a new place would have given to whoever has a role here already.

@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,15 +12,14 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../api_failure.dart';
-import '../../../format.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_meter_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
-import '../../settings/widgets/settings_value_row.dart';
 import '../providers/move_server.dart';
-import '../providers/move_server_words.dart';
+import '../providers/move_server_steps.dart';
+import 'move_server_step_list.dart';
 
 class MoveServerProgress extends ConsumerStatefulWidget {
   const MoveServerProgress(this.import, {super.key});
@@ -34,6 +34,9 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
     with GuardedActionState<MoveServerProgress> {
   bool _busy = false;
 
+  /// The highest seen: going on after a pause repeats the first steps quickly.
+  late double _whole;
+
   Future<void> _run(String whatFailed, Future<void> Function() action) async {
     setState(() => _busy = true);
     await guard(whatFailed: whatFailed, action: action);
@@ -46,8 +49,8 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
       context,
       title: 'Stop this copy?',
       message:
-          'What is here already stays. A new copy goes on from there, and '
-          'the owner on Discord has to agree again.',
+          'What is here already stays, and you can remove it afterwards. A new '
+          'copy goes on from there; the owner on Discord agrees again.',
       confirmLabel: 'Stop copying',
       cancelLabel: 'Keep going',
     );
@@ -55,60 +58,49 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
   }
 
   @override
+  void initState() {
+    super.initState();
+    _whole = wholeShare(widget.import);
+  }
+
+  @override
+  void didUpdateWidget(MoveServerProgress old) {
+    super.didUpdateWidget(old);
+    final now = wholeShare(widget.import);
+    final isSame = old.import.id == widget.import.id;
+    _whole = isSame ? math.max(_whole, now) : now;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final import = widget.import;
     final paused = import.state == api.DiscordImportState.paused;
     final wantsToken = wantsAnotherToken(import);
-    final progress = import.progress;
-    final left = progress.secondsLeft;
+    final now = stepOf(import);
+    final steps = stepsOf(import);
+    final time = timeLeftWords(import);
     return SettingsSectionCard(
       title: paused
           ? '${import.guildName ?? 'The copy'} is paused'
           : 'Copying ${import.guildName ?? 'your server'}',
       children: [
-        if (paused && !wantsToken && import.problem != null)
+        if (pauseWords(import) case final words? when paused && !wantsToken)
           SettingsCardBlock(
-            children: [AppErrorState(message: sentenceCase(import.problem!))],
+            children: [AppErrorState(message: sentenceCase(words))],
           ),
-        if (progress.messagesToCheck > 0)
-          SettingsMeterRow(
-            label: 'Messages compared',
-            value: formatCount(progress.messagesChecked),
-            of: 'of ${formatCount(progress.messagesToCheck)}',
-            fraction: comparedShare(progress),
-          )
-        else
-          SettingsMeterRow(
-            label: 'Messages',
-            value: formatCount(progress.messages),
-            of: progress.messagesExpected > 0
-                ? 'of ${formatCount(progress.messagesExpected)}'
-                : null,
-            fraction: copiedShare(progress),
-          ),
-        SettingsValueRow(
-          label: 'Channels and threads',
-          value:
-              '${formatCount(progress.channelsDone)} of '
-              '${formatCount(progress.channels)}',
+        SettingsMeterRow(
+          label:
+              'Step ${steps.indexOf(now) + 1} of ${steps.length}: ${now.title}',
+          value: '${(_whole * 100).round()}%',
+          of: paused || time == null ? null : '- $time',
+          fraction: _whole,
         ),
-        // Always there, so that the buttons below stay where they are.
-        if (import.options.files)
-          SettingsValueRow(
-            label: 'Files on their way',
-            value: progress.filesFailed > 0
-                ? '${formatCount(progress.filesWaiting)}, '
-                      '${formatCount(progress.filesFailed)} failed'
-                : formatCount(progress.filesWaiting),
+        if (waitWords(import.progress) case final words? when !paused)
+          Semantics(
+            liveRegion: true,
+            child: SettingsInfoLine(words, warn: true),
           ),
-        SettingsValueRow(
-          label: 'Time left',
-          value: paused
-              ? 'Paused'
-              : left == null
-              ? 'Not known yet'
-              : roughTime(left),
-        ),
+        MoveServerSteps(import),
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
@@ -122,9 +114,9 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
               ? wantsToken
                     ? 'It goes on once the bot has its new token.'
                     : 'Continue goes on from the same place.'
-              : '${workWords(import)} Everybody can use the Space '
-                    'meanwhile.',
+              : canCloseWords,
         ),
+        const SettingsInfoLine('Everybody can use the Space meanwhile.'),
       ],
     );
   }
@@ -135,23 +127,22 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
       spacing: AppSpacing.s8,
       runSpacing: AppSpacing.s8,
       children: [
-        paused
-            ? AppButton(
-                label: 'Continue',
-                icon: AppIcons.play,
-                variant: AppButtonVariant.primary,
-                busy: _busy,
-                disabled: !canContinue,
-                onPressed: () =>
-                    unawaited(_run('continue the copy', actions.resume)),
-              )
-            : AppButton(
-                label: 'Pause',
-                icon: AppIcons.pause,
-                busy: _busy,
-                onPressed: () =>
-                    unawaited(_run('pause the copy', actions.pause)),
-              ),
+        if (paused && canContinue)
+          AppButton(
+            label: 'Continue',
+            icon: AppIcons.play,
+            variant: AppButtonVariant.primary,
+            busy: _busy,
+            onPressed: () =>
+                unawaited(_run('continue the copy', actions.resume)),
+          )
+        else if (!paused)
+          AppButton(
+            label: 'Pause',
+            icon: AppIcons.pause,
+            busy: _busy,
+            onPressed: () => unawaited(_run('pause the copy', actions.pause)),
+          ),
         AppButton(
           label: 'Stop copying...',
           variant: AppButtonVariant.danger,

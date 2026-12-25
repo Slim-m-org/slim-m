@@ -157,17 +157,10 @@ http.Response _jsonResponse(Map<String, Object?> body, int status) =>
       headers: const {'content-type': 'application/json'},
     );
 
-/// Creates an account far enough to reach the acknowledge modal.
+/// Opens the create form, where the warnings are.
 Future<void> _openWarnings(WidgetTester tester) async {
   final toggle = find.text('Create an account instead');
   if (toggle.evaluate().isNotEmpty) await tester.tap(toggle);
-  await pumpFrames(tester, frames: 30);
-  Finder input(String label) =>
-      find.byWidgetPredicate((w) => w is AppInput && w.semanticLabel == label);
-  await tester.enterText(input('Username'), 'alice');
-  await tester.enterText(input('Password'), 'hunter2hunter2');
-  await tester.enterText(input('Confirm password'), 'hunter2hunter2');
-  await tester.tap(find.widgetWithText(AppButton, 'Create account'));
   await pumpFrames(tester, frames: 30);
 }
 
@@ -179,7 +172,7 @@ void main() {
     testWidgets('creating an account shows the identity '
         'stepper and no display-name field', (tester) async {
       await _pumpSignIn(tester, pendingInvite: true);
-      expect(find.text('Create an account'), findsOneWidget);
+      expect(find.text('Create your account'), findsOneWidget);
       expect(find.text('Display name'), findsNothing);
       await _finish(tester, 'sign-in-mode-create-account-desktop');
     });
@@ -350,8 +343,6 @@ void main() {
         },
       );
       await _finish(tester, 'probe-notices-stacked-desktop');
-      await _openWarnings(tester);
-      await _finish(tester, 'probe-warnings-stacked-desktop');
     });
   });
 
@@ -405,7 +396,6 @@ void main() {
       );
       await tester.enterText(find.byType(TextField).at(1), 'alice');
       await tester.enterText(find.byType(TextField).at(2), 'hunter2hunter2');
-      await tester.enterText(signInField('Confirm password'), 'hunter2hunter2');
       await tester.tap(find.widgetWithText(AppButton, 'Create account'));
       await tester.pumpAndSettle();
       expect(

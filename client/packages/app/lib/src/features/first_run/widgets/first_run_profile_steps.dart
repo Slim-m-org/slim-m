@@ -8,11 +8,14 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/space_banner.dart';
+import '../../../widgets/server_notice.dart';
 import '../../../widgets/space_icon.dart';
 import '../../members/widgets/invite_landing_card.dart'
     show kInviteBannerAspect;
 import '../../members/widgets/avatar_settings_section.dart';
 import '../../../providers/server_info.dart';
+import '../../move_server/providers/move_server.dart';
+import '../../move_server/providers/move_server_words.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/first_run_controller.dart';
 import 'first_run_avatar_patterns.dart';
@@ -70,6 +73,13 @@ class FirstRunWelcomeStep extends ConsumerWidget {
           Text(
             description,
             style: AppText.body.copyWith(color: tokens.textPrimary),
+          ),
+        ],
+        if (ref.watch(hasCopiedPeopleProvider).valueOrNull ?? false) ...[
+          const SizedBox(height: AppSpacing.s16),
+          ServerNotice(
+            icon: AppIcons.info,
+            message: oldMessagesWords(loaded?.discordLinkEnabled ?? false),
           ),
         ],
         const SizedBox(height: AppSpacing.s16),

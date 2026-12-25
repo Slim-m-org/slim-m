@@ -13,16 +13,22 @@ import '../../../format.dart';
 import '../../../providers/toasts.dart';
 import '../../settings/providers/display_preferences.dart';
 
-/// [whenSpent] is what using the code does.
+/// [whenSpent] is what using the code does. With [lastsDays] the code's end is
+/// a weekday, which says more than a time of day once it is days away.
 Future<void> showOneTimeCodeSheet(
   BuildContext context, {
   required String title,
   required api.ResetCodeIssued issued,
   required String whenSpent,
+  bool lastsDays = false,
 }) => showAppSheet<void>(
   context,
-  builder: (_) =>
-      _OneTimeCodeSheet(title: title, issued: issued, whenSpent: whenSpent),
+  builder: (_) => _OneTimeCodeSheet(
+    title: title,
+    issued: issued,
+    whenSpent: whenSpent,
+    lastsDays: lastsDays,
+  ),
 );
 
 class _OneTimeCodeSheet extends ConsumerWidget {
@@ -30,11 +36,13 @@ class _OneTimeCodeSheet extends ConsumerWidget {
     required this.title,
     required this.issued,
     required this.whenSpent,
+    required this.lastsDays,
   });
 
   final String title;
   final api.ResetCodeIssued issued;
   final String whenSpent;
+  final bool lastsDays;
 
   void _copy(WidgetRef ref) {
     Clipboard.setData(ClipboardData(text: issued.code));
@@ -46,6 +54,10 @@ class _OneTimeCodeSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final use24Hour = watchUse24Hour(ref, context);
+    final end = lastsDays
+        ? 'Works once, until ${formatWeekdayTime(issued.expiresAt, use24Hour: use24Hour)}.'
+        : 'Usable until ${formatDateTime(issued.expiresAt, use24Hour: use24Hour)}.';
 
     return Padding(
       // The sheet supplies the top inset at every width; adding one here doubled it.
@@ -77,8 +89,7 @@ class _OneTimeCodeSheet extends ConsumerWidget {
             _CodeBlock(code: issued.code),
             const SizedBox(height: AppSpacing.s8),
             Text(
-              'Usable until ${formatDateTime(issued.expiresAt, use24Hour: watchUse24Hour(ref, context))}. '
-              '$whenSpent',
+              '$end $whenSpent',
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
             const SizedBox(height: AppSpacing.s12),

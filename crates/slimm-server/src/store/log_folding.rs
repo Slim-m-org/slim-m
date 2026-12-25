@@ -5,7 +5,7 @@
 //! and waits for the disk. With one such connection everybody in line would wait along.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
@@ -20,10 +20,17 @@ const TOO_LONG_PAGES: i64 = (crate::db::WAL_SIZE_LIMIT_BYTES / 4_096).cast_signe
 
 const PAUSE: Duration = Duration::from_millis(50);
 
+/// The connection that folds holds a copy of the schema, so it goes when nothing was written for
+/// this long. Opening it again takes a few milliseconds, which nobody waits for.
+const REST_AFTER: Duration = Duration::from_secs(20);
+
 struct Folding {
     folder: SqlitePool,
     is_running: AtomicBool,
     is_too_long: AtomicBool,
+    is_resting: AtomicBool,
+    looks: AtomicU64,
+    rest_after: Duration,
 }
 
 /// Has every write that ends look after the log, with the work done on `folder`.
@@ -40,6 +47,9 @@ impl Folding {
             folder: folder.clone(),
             is_running: AtomicBool::new(false),
             is_too_long: AtomicBool::new(false),
+            is_resting: AtomicBool::new(false),
+            looks: AtomicU64::new(0),
+            rest_after: REST_AFTER,
         }
     }
 
@@ -51,7 +61,12 @@ impl Folding {
                     fold(&mut *conn).await?;
                 }
                 if !folding.is_running.swap(true, Ordering::AcqRel) {
-                    tokio::spawn(async move { folding.run().await });
+                    tokio::spawn(async move {
+                        folding.run().await;
+                        if !folding.is_resting.swap(true, Ordering::AcqRel) {
+                            folding.rest().await;
+                        }
+                    });
                 }
                 Ok(true)
             })
@@ -63,6 +78,7 @@ impl Folding {
         loop {
             tokio::time::sleep(PAUSE).await;
             self.is_running.store(false, Ordering::Release);
+            self.looks.fetch_add(1, Ordering::AcqRel);
             match self.fold_if_worth_it().await {
                 Ok(true) if !self.is_running.swap(true, Ordering::AcqRel) => {}
                 Ok(_) => return,
@@ -72,6 +88,24 @@ impl Folding {
                     return;
                 }
             }
+        }
+    }
+
+    /// Closes the connection once no write has asked for a look for a while. Nothing is timed after
+    /// that until the next one.
+    async fn rest(&self) {
+        loop {
+            let looks = self.looks.load(Ordering::Acquire);
+            tokio::time::sleep(self.rest_after).await;
+            if self.looks.load(Ordering::Acquire) == looks {
+                break;
+            }
+        }
+        self.is_resting.store(false, Ordering::Release);
+        if let Some(idle) = self.folder.try_acquire()
+            && let Err(error) = idle.close().await
+        {
+            tracing::debug!(%error, "the connection that folds did not close cleanly");
         }
     }
 
@@ -118,14 +152,22 @@ mod tests {
 
     impl Rig {
         async fn new() -> Self {
+            Self::resting_after(REST_AFTER).await
+        }
+
+        async fn resting_after(rest_after: Duration) -> Self {
             let dir = std::env::temp_dir().join(format!("slimm-folding-{}", uuid::Uuid::now_v7()));
             std::fs::create_dir_all(&dir).unwrap();
             let options = SqliteConnectOptions::new()
                 .filename(dir.join("slimm.db"))
                 .create_if_missing(true)
                 .journal_mode(SqliteJournalMode::Wal);
-            let folder = SqlitePool::connect_with(options.clone()).await.unwrap();
-            let folding = Arc::new(Folding::on(&folder));
+            let folder = SqlitePoolOptions::new().max_connections(1);
+            let folder = folder.connect_with(options.clone()).await.unwrap();
+            let folding = Arc::new(Folding {
+                rest_after,
+                ..Folding::on(&folder)
+            });
             let writer = SqlitePoolOptions::new().max_connections(1);
             let writer = folding.clone().after_each_write(writer);
             let writer = writer.connect_lazy_with(options.pragma("wal_autocheckpoint", "0"));
@@ -182,5 +224,37 @@ mod tests {
         rig.write("INSERT INTO lab VALUES (1)").await;
         let (pages, _) = rig.log().await;
         assert!(pages < WORTH_IT_PAGES, "{pages}");
+    }
+
+    #[tokio::test]
+    async fn the_connection_that_folds_is_closed_after_a_quiet_time_and_opened_again() {
+        let rig = Rig::resting_after(Duration::from_millis(300)).await;
+        let folder = &rig.folding.folder;
+        let until_closed = async || {
+            let closed = async {
+                while folder.size() != 0 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            };
+            let in_time = tokio::time::timeout(Duration::from_secs(20), closed).await;
+            in_time.expect("it stays open");
+        };
+        until_closed().await;
+        assert!(!rig.folding.is_resting.load(Ordering::Acquire));
+
+        rig.write(MANY_PAGES).await;
+        let opened = async {
+            while folder.size() == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let in_time = tokio::time::timeout(Duration::from_secs(20), opened).await;
+        in_time.expect("nobody looks after the log");
+        until_closed().await;
+        let (pages, folded) = rig.log().await;
+        assert!(
+            pages > WORTH_IT_PAGES && folded == pages,
+            "{folded}/{pages}"
+        );
     }
 }

@@ -44,12 +44,16 @@ class MoveServerOutcome extends StatelessWidget {
               SettingsCardBlock(
                 children: [AppErrorState(message: sentenceCase(problem))],
               ),
-            const SettingsInfoLine(botAfterwards),
+            if (newer != null || import.state != api.DiscordImportState.done)
+              const SettingsInfoLine(botAfterwards),
           ],
         ),
         if (groups.isNotEmpty)
           SettingsSectionCard(
             title: 'What is different',
+            description: groups.containsKey(ReportGroup.rights)
+                ? 'Look at the rights before you invite people.'
+                : null,
             children: [
               for (final MapEntry(:key, :value) in groups.entries)
                 _Group(key, value),

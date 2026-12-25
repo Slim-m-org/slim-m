@@ -189,11 +189,14 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _card, discordSignIn: false);
-    expect(find.textContaining('ask an administrator'), findsOneWidget);
-    expect(find.textContaining('link Discord'), findsNothing);
+    expect(
+      find.textContaining('Ask an administrator for a claim code'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Link Discord'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await _pump(tester, _card);
-    expect(find.textContaining('link Discord'), findsOneWidget);
+    expect(find.textContaining('Link Discord'), findsOneWidget);
   });
 
   testWidgets('removing what they wrote asks first', (tester) async {
@@ -218,7 +221,10 @@ void main() {
       tester,
       _card,
       permissions: Perm.all,
-      answer: (_) => jsonHttpResponse({'code': 'K7QD', 'expires_at': 1}),
+      answer: (_) => jsonHttpResponse({
+        'code': 'K7QD',
+        'expires_at': DateTime(2026, 12, 26, 14, 5).millisecondsSinceEpoch,
+      }),
     );
     await tester.tap(find.text('Code to claim this account...'));
     await settle(tester);
@@ -230,6 +236,7 @@ void main() {
     expect(requests.single.$1, 'POST /discord-import/people/u9/claim-code');
     expect(requests.single.$2, {'password': 'pw'});
     expect(find.text('K7QD'), findsOneWidget);
+    expect(find.textContaining('Works once, until Saturday, '), findsOneWidget);
   });
 
   testWidgets('a code shows whose account it is before it is claimed', (
@@ -282,7 +289,8 @@ void main() {
     await tap('Claim');
     expect(requests.last.$1, 'POST /me/discord-claim');
     expect(requests.last.$2, {'code': 'ab'});
-    expect(find.text('You are Priya'), findsOneWidget);
+    expect(find.text('Your old messages are back'), findsOneWidget);
+    expect(find.textContaining('You sign in as before'), findsOneWidget);
     expect(find.textContaining('1,204 messages'), findsOneWidget);
     expect(find.textContaining('Helpers'), findsOneWidget);
   });

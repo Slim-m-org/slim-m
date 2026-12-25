@@ -161,7 +161,7 @@ class _ChannelCategorySectionsState
     if (carried) return body(null);
     final depth =
         view.tree.depthOf(view.tree.byId[channel.categoryId]) +
-        (view.nestedRoom(channel) ? 1 : 0);
+        (view.nested(channel) ? 1 : 0);
     return KeepsLatestMessageLoaded(
       channelId: channel.id,
       child: Padding(
@@ -188,6 +188,7 @@ class _ChannelCategorySectionsState
     final movable =
         widget.canManage &&
         channel.roomLobbyId == null &&
+        channel.privateUnder == null &&
         widget.categories.isNotEmpty;
     if (!movable) return null;
     return () => unawaited(

@@ -2,6 +2,7 @@
 //! Taking a copied server out again: channels, messages, roles, emoji, people and files. What
 //! members wrote here or claimed as theirs stays, and so does whatever they need to see it.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use slimm_discord::ids::Kind;
@@ -74,6 +75,7 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     // Counted again from the start: a channel that stays is looked at again after a restart.
     (done.channels_kept, done.roles_kept) = (0, 0);
     done.kept.clear();
+    reopen_start(state, removal.guild).await?;
     for channel in store.copied_discord_channels(removal.guild).await? {
         let in_order = state.hub.channel_news().await;
         let is_closed = store.close_copied_channel(&key, channel.id).await?;
@@ -100,6 +102,21 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     store.note_discord_removal(&done).await?;
     store.end_discord_removal(removal.guild).await?;
     store.forget_discord_numbers();
+    Ok(())
+}
+
+/// Before anything goes, so that the Space is never without a channel.
+async fn reopen_start(state: &AppState, guild: i64) -> anyhow::Result<()> {
+    let store = &state.store;
+    let _in_order = state.hub.channel_news().await;
+    let Some(id) = store.reopen_starting_channel(guild).await? else {
+        return Ok(());
+    };
+    if let Some(channel) = store.channel(id).await? {
+        let restricted = store.channel_restricted(id).await?;
+        let news = Event::ChannelCreated(Arc::new(channel), restricted);
+        state.hub.publish(news);
+    }
     Ok(())
 }
 

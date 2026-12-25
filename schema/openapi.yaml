@@ -152,6 +152,56 @@ security:
   - bearerAuth: []
 
 paths:
+  /:
+    get:
+      operationId: spaceFrontPage
+      tags: [system]
+      summary: The page a browser gets at the server's own address.
+      description: >
+        Unauthenticated, rate limited like `/version`, and an HTML page for a
+        browser: the Space's name, its picture where anybody may join without
+        an invite (a letter otherwise), buttons that open the web client
+        at `/app` (when this deployment serves it) and the app
+        (`slimm://join`), the downloads, and whether an invite is needed. A
+        Space nobody owns yet says that it is not set up. With `?icon` it
+        answers that picture instead. Other methods on `/` answer
+        404.
+      security: []
+      parameters:
+        - name: icon
+          in: query
+          required: false
+          description: Present to get the Space's picture.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The page, or the picture.
+          content:
+            text/html:
+              schema:
+                type: string
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: A picture was asked for and none is shown.
+        "429":
+          description: >
+            Too many requests. A small page asking to try again in a moment.
+          headers:
+            Retry-After:
+              description: Seconds until another request is accepted.
+              schema:
+                type: integer
+                format: int32
+                minimum: 1
+          content:
+            text/html:
+              schema:
+                type: string
+
   /healthz:
     get:
       operationId: getHealth
@@ -2674,7 +2724,8 @@ paths:
         Without CREATE_INVITE, while the space lets members invite, the
         invite defaults to one use and 24 hours, may not exceed 10 uses or
         7 days, and may not grant a role. With `reuse`, the caller's live invite
-        of the same limits and no role is returned instead of a new one. A
+        of the same limits and no role, with at least half the asked for time
+        left and no more than it, is returned instead of a new one. A
         `role_grant` is checked as `assignRole` checks a grant, the role ladder,
         the bot-role lock and the two-factor policy included. A timed-out
         caller is refused (code `timed_out`).
@@ -18503,6 +18554,11 @@ components:
             Whether registering here needs `claim_token`: the operator set
             `SLIMM_CLAIM_TOKEN` and nobody owns the server yet. Absent on older
             servers, read as false.
+        voice_enabled:
+          type: boolean
+          description: >
+            Whether calls work on this deployment, so a client leaves out call
+            settings where they do not. Absent on older servers, read as true.
         managed:
           type: boolean
           description: >
@@ -26484,6 +26540,12 @@ components:
           type: [integer, "null"]
           format: int64
           description: An estimate, absent until there is a speed.
+        waiting_for:
+          type: [string, "null"]
+          description: >
+            Why nothing moves, once Discord has let a running copy wait for ten seconds: `away`
+            while it does not answer, `busy` while it asks for a rest. The copy goes on by itself.
+            Later versions may add words.
 
     DiscordImportReport:
       type: object

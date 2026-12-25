@@ -25,9 +25,13 @@ GONE_BELOW_BASE_DB = 25.0
 RECOVER_TIMEOUT_SECONDS = 30
 
 
+def _live_audio_senders(client):
+    return [s for s in e2e_audio.AudioProbe(client).senders()
+            if s["kind"] == "audio" and s["state"] == "live"]
+
+
 def _audio_sender(client):
-    senders = [s for s in e2e_audio.AudioProbe(client).senders()
-               if s["kind"] == "audio" and s["state"] == "live"]
+    senders = _live_audio_senders(client)
     assert senders, f"{client.name}: no live audio sender"
     return senders[0]
 
@@ -35,12 +39,13 @@ def _audio_sender(client):
 def _wait_for_device(client, differs_from, timeout=20):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        sender = _audio_sender(client)
-        if sender["settings"]["deviceId"] != differs_from:
-            return sender
+        # The old track ends before the new one starts, so a look in between finds none.
+        live = _live_audio_senders(client)
+        if live and live[0]["settings"]["deviceId"] != differs_from:
+            return live[0]
         time.sleep(0.25)
     raise AssertionError(
-        f"{client.name}: the published track stayed on {differs_from!r}")
+        f"{client.name}: no live track on another device than {differs_from!r}")
 
 
 def _gap_until_audio_is_back(listener, stream, start, loud_db):

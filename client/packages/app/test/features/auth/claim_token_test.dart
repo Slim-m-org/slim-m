@@ -92,15 +92,8 @@ Future<void> _createAccount(WidgetTester tester) async {
     find.bySemanticsLabel('Password').last,
     'correct horse battery',
   );
-  await tester.enterText(
-    find.bySemanticsLabel('Confirm password').last,
-    'correct horse battery',
-  );
   await tester.ensureVisible(find.text('Create account').last);
   await tester.tap(find.text('Create account').last);
-  await _frames(tester);
-  // The first account is told it becomes the administrator.
-  await tester.tap(find.text('Continue').last);
   await _frames(tester);
 }
 

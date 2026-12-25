@@ -23,6 +23,13 @@ import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
 import '../../support/pixel_bomb_png.dart';
 
+const _version = {
+  'name': 'slim-m',
+  'version': '0.6.0',
+  'protocol': 1,
+  'trial_accounts': true,
+};
+
 const _usable = {
   'usable': true,
   'community': {
@@ -34,6 +41,7 @@ const _usable = {
     'description': '',
     'banner_updated_at': null,
     'icon_updated_at': null,
+    'allow_trial': true,
   },
 };
 
@@ -102,7 +110,7 @@ void main() {
       tester,
       MockClient(
         (request) async => http.Response(
-          jsonEncode(_usable),
+          jsonEncode(request.url.path == '/version' ? _version : _usable),
           200,
           headers: const {'content-type': 'application/json'},
         ),
@@ -137,7 +145,7 @@ void main() {
     await pumpFrames(tester, frames: 20);
 
     expect(find.text('Home'), findsNothing);
-    expect(find.text('Join'), findsNothing);
+    expect(find.text('Try it now'), findsNothing);
   });
 
   testWidgets('a small invite image is drawn', (tester) async {

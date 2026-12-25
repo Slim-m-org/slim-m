@@ -26,12 +26,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/api_failure.dart';
+import 'package:slimm_app/src/invite_pending.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/auth/screens/onboarding_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_platform/testing.dart';
 
+import '../support/async_wait.dart';
 import '../support/mid_flight_capture.dart';
 import '../support/onboarding_error_strings.dart';
 import '../ui_snapshot_support.dart';
@@ -276,6 +278,22 @@ void main() {
       expect(find.textContaining('Use https'), findsOneWidget);
       await _finish(tester, 'manual-server-dialog-scheme-refused-desktop');
     });
+  });
+
+  group('a link to a Space without an invite', () {
+    for (final (name, address, viewport) in const [
+      ('desktop', 'https://chat.example', _viewport),
+      ('phone', 'https://chat.example:8443', Size(390, 844)),
+      ('refused', 'http://chat.example', _viewport),
+    ]) {
+      testWidgets('asks first, $name', (tester) async {
+        final container = await _pumpOnboarding(tester, viewport: viewport);
+        container.read(tappedSpaceProvider.notifier).state = Uri.parse(address);
+        await pumpFrames(tester, frames: 30);
+        expect(find.textContaining('$address\n'), findsOneWidget);
+        await _finish(tester, 'space-link-question-$name');
+      });
+    }
   });
 
   group('server identity (TOFU)', () {

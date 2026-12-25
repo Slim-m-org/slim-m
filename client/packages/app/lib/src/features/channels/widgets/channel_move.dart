@@ -7,12 +7,14 @@
 /// last steps down into the start of the one below. A collapsed category, and
 /// every sub-category of a collapsed parent, is stepped over, since its rows
 /// are hidden and a channel dropped into it would vanish from the rail. A
-/// category the account may not file under is stepped over too.
+/// category the account may not file under is stepped over too, and so is a row
+/// that follows its own channel, since landing beside it changes nothing.
 library;
 
 import 'package:slimm_api/api.dart' show ChannelOrderGroup;
 
 import 'category_tree.dart';
+import 'channel_grouping.dart' show RowHosts;
 import 'channel_rail_reorder.dart' show ChannelSection, shutSections;
 
 /// The whole rail's arrangement after moving [channelId] one step by [delta],
@@ -29,7 +31,14 @@ List<ChannelOrderGroup>? groupsAfterStep(
   final from = lists.indexWhere((ids) => ids.contains(channelId));
   if (from < 0) return null;
   final at = lists[from].indexOf(channelId);
-  final within = at + delta;
+  final rows = sections[from].$2;
+  final hosts = RowHosts(rows);
+  var within = at + delta;
+  while (within >= 0 &&
+      within < rows.length &&
+      hosts.of(rows[within]) != null) {
+    within += delta;
+  }
   if (within >= 0 && within < lists[from].length) {
     lists[from]
       ..removeAt(at)

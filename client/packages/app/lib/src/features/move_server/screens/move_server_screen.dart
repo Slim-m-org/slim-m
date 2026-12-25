@@ -4,6 +4,8 @@
 /// (docs/discord-compat/import-screens.md); for the Space owner only.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -16,6 +18,7 @@ import '../../settings/widgets/settings_empty.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
+import '../providers/move_server_news.dart';
 import '../providers/move_server_words.dart';
 import '../widgets/move_server_begin.dart';
 import '../widgets/move_server_choose.dart';
@@ -25,6 +28,7 @@ import '../widgets/move_server_gone.dart';
 import '../widgets/move_server_outcome.dart';
 import '../widgets/move_server_people.dart';
 import '../widgets/move_server_progress.dart';
+import '../widgets/move_server_ready.dart';
 import '../widgets/move_server_removal.dart';
 import '../widgets/move_server_token.dart';
 
@@ -53,6 +57,11 @@ class MoveServerPane extends ConsumerWidget {
         title: 'Only the owner of this Space can move a server here.',
       );
     }
+    final container = ProviderScope.containerOf(context, listen: false);
+    ref.listen(discordImportProvider, (_, next) {
+      final news = newsOf(next.valueOrNull?.import, now: DateTime.now());
+      if (news != null) unawaited(sawMoveServerNews(container, news.key));
+    });
     final overview = ref.watch(discordImportProvider);
     return AppAsyncView<_Answer>(
       value: AppAsyncState(
@@ -149,7 +158,12 @@ class _States extends StatelessWidget {
         import.state != api.DiscordImportState.done &&
         !(removal != null && _isNews(removal, import));
     final newer = isNewerEnded ? import : null;
+    final hasPeople = overview.copied?.hasPeople ?? false;
+    final claiming = MoveServerClaiming(namesShown: overview.namesShown);
+    final isReady = newer == null && last?.state == api.DiscordImportState.done;
     return [
+      if (isReady) MoveServerReady(hasPeople: hasPeople),
+      if (isReady && hasPeople) claiming,
       if (last != null)
         MoveServerOutcome(last, newer: newer)
       else ...[
@@ -163,8 +177,7 @@ class _States extends StatelessWidget {
           ),
         const MoveServerContents(),
       ],
-      if (overview.copied?.hasPeople ?? false)
-        MoveServerClaiming(namesShown: overview.namesShown),
+      if (!isReady && hasPeople) claiming,
       MoveServerHeldBack(overview),
       MoveServerBegin(lastBot: import?.botName),
     ];

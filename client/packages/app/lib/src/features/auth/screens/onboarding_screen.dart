@@ -7,6 +7,8 @@
 /// an invite, you run your own server, or you are joining the official one.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -14,13 +16,17 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../default_server.dart';
 import '../../../deep_links.dart';
 import '../../../providers/providers.dart';
+import '../../../server_address_reduction.dart';
+import '../../../server_scheme_policy.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../accounts/widgets/add_server_cancel.dart';
 import 'invite_dialog.dart';
+import 'invite_link_check.dart';
 import 'onboarding_dialogs.dart';
 import '../widgets/onboarding_shell.dart';
 import '../widgets/server_identity_confirmation.dart';
 
-class OnboardingScreen extends ConsumerWidget {
+class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({required this.onServerChosen, super.key});
 
   /// Called once a reachable server has been chosen and, if an invite was used,
@@ -28,18 +34,40 @@ class OnboardingScreen extends ConsumerWidget {
   final void Function(Uri server, String? inviteCode) onServerChosen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  /// True while a link is being checked: whoever holds one has nothing to choose here.
+  bool _opening = false;
+
+  /// True while a link's address waits for a yes, so that two links never stack two questions.
+  bool _askingSpace = false;
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
-    // A tapped slimm:// link: open the redeem dialog prefilled post-frame, consuming it so a rebuild does not reopen it; watched so a tap while this screen is up also opens it (see deep_links.dart).
-    if (ref.watch(tappedInviteProvider) != null) {
+    // Taken post-frame, and once, so a rebuild does not open it again; watched so a tap while this screen is up opens it too (see deep_links.dart).
+    final tapped = ref.watch(tappedInviteProvider) != null;
+    if (tapped) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final invite = ref.read(tappedInviteProvider);
         if (invite == null || !context.mounted) return;
         ref.read(tappedInviteProvider.notifier).state = null;
-        _redeemFlow(context, ref, initial: invite);
+        unawaited(_linkFlow(invite));
       });
     }
+    final space = ref.watch(tappedSpaceProvider) != null;
+    if (space) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final server = ref.read(tappedSpaceProvider);
+        if (server == null || !context.mounted || _askingSpace) return;
+        ref.read(tappedSpaceProvider.notifier).state = null;
+        unawaited(_spaceFlow(server));
+      });
+    }
+    if (tapped || _opening) return const _OpeningInvite();
 
     return OnboardingShell(
       step: OnboardingStep.invite,
@@ -65,7 +93,7 @@ class OnboardingScreen extends ConsumerWidget {
               // person reads, and mono is how every other host here is set.
               description: ref.watch(officialServerProvider).host,
               mono: true,
-              onTap: () => _officialFlow(context, ref),
+              onTap: () => _officialFlow(),
             ),
           ),
           const SizedBox(height: AppSpacing.s12),
@@ -75,7 +103,7 @@ class OnboardingScreen extends ConsumerWidget {
               icon: AppIcons.invite,
               title: 'I have an invite',
               description: 'Someone sent you a code for their Space.',
-              onTap: () => _redeemFlow(context, ref),
+              onTap: () => _redeemFlow(),
             ),
           ),
           const SizedBox(height: AppSpacing.s12),
@@ -85,7 +113,7 @@ class OnboardingScreen extends ConsumerWidget {
               icon: AppIcons.settings,
               title: 'Connect to a Space',
               description: 'You run your own, or you have its address.',
-              onTap: () => _manualFlow(context, ref),
+              onTap: () => _manualFlow(),
             ),
           ),
           const SizedBox(height: AppSpacing.s12),
@@ -95,30 +123,69 @@ class OnboardingScreen extends ConsumerWidget {
     );
   }
 
-  /// The dialog validates and pops before this runs, the same order
-  /// [_manualFlow] uses: identity confirmation navigates full-screen, and
-  /// that must never happen underneath a still-open dialog.
-  Future<void> _redeemFlow(
-    BuildContext context,
-    WidgetRef ref, {
-    ({Uri server, String code})? initial,
-  }) async {
-    final result = await showInviteDialog(context, initial: initial);
-    if (result == null || !context.mounted) return;
-
-    final (server, code) = result;
-    if (await confirmServerIdentity(context, ref, server)) {
-      onServerChosen(server, code);
+  /// A link goes straight to the form that joins its Space. The dialog opens only for what has to be said or chosen first.
+  Future<void> _linkFlow(({Uri server, String code}) invite) async {
+    setState(() => _opening = true);
+    final opened = await openInviteLink(ref, invite);
+    if (!mounted) return;
+    if (opened == null) {
+      setState(() => _opening = false);
+      return _redeemFlow(initial: invite);
+    }
+    ref.read(pendingTrialChoiceProvider.notifier).state = null;
+    ref.read(pendingInviteCommunityProvider.notifier).state = opened.community;
+    if (await confirmServerIdentity(context, ref, opened.server)) {
+      widget.onServerChosen(opened.server, invite.code);
+    } else if (mounted) {
+      setState(() => _opening = false);
     }
   }
 
-  Future<void> _manualFlow(BuildContext context, WidgetRef ref) async {
+  /// A link to a Space without a code. Anybody can make one, so its whole address is shown and nothing is sent there before a yes.
+  Future<void> _spaceFlow(Uri address) async {
+    setState(() => _askingSpace = true);
+    final server = reduceServerAddress(address);
+    final refused = requireSecureScheme(server);
+    final yes = await confirmChoice(
+      context,
+      title: refused == null
+          ? 'Connect to this Space?'
+          : 'This address cannot be used',
+      message: '$server\n\n${refused ?? connectTrustNote}',
+      confirmLabel: refused == null ? 'Continue' : 'Type an address',
+    );
+    if (!mounted) return;
+    // A link that arrived meanwhile is asked about next.
+    setState(() => _askingSpace = false);
+    if (!yes) return;
+    if (refused != null) return _manualFlow();
+    final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
+    if (await confirmServerIdentity(context, ref, server)) {
+      noTrial.state = null;
+      widget.onServerChosen(server, null);
+    }
+  }
+
+  /// The dialog validates and pops before this runs, the same order
+  /// [_manualFlow] uses: identity confirmation navigates full-screen, and
+  /// that must never happen underneath a still-open dialog.
+  Future<void> _redeemFlow({({Uri server, String code})? initial}) async {
+    final result = await showInviteDialog(context, initial: initial);
+    if (result == null || !mounted) return;
+
+    final (server, code) = result;
+    if (await confirmServerIdentity(context, ref, server)) {
+      widget.onServerChosen(server, code);
+    }
+  }
+
+  Future<void> _manualFlow() async {
     final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
     final chosen = await showAppSheet<ManualServerChoice>(
       context,
       builder: (context) => const ManualServerDialog(),
     );
-    if (chosen == null || !context.mounted) return;
+    if (chosen == null || !mounted) return;
 
     final (:server, :probe) = chosen;
     if (await settleServerIdentity(
@@ -129,7 +196,7 @@ class OnboardingScreen extends ConsumerWidget {
       reprobe: () => probeServerIdentity(ref, server),
     )) {
       noTrial.state = null;
-      onServerChosen(server, null);
+      widget.onServerChosen(server, null);
     }
   }
 
@@ -139,14 +206,36 @@ class OnboardingScreen extends ConsumerWidget {
   ///
   /// Sign-in is not told this is a new account: a fresh install is as often a
   /// second device, and guessing made duplicate accounts (decision 0130).
-  Future<void> _officialFlow(BuildContext context, WidgetRef ref) async {
+  Future<void> _officialFlow() async {
     final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
     final server = ref.read(officialServerProvider);
     if (await confirmServerIdentity(context, ref, server)) {
       noTrial.state = null;
-      onServerChosen(server, null);
+      widget.onServerChosen(server, null);
     }
   }
+}
+
+/// What somebody with a link sees for the moment its Space takes to answer.
+class _OpeningInvite extends StatelessWidget {
+  const _OpeningInvite();
+
+  @override
+  Widget build(BuildContext context) => OnboardingShell(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s16,
+      children: [
+        const AppSpinner(size: AppSpinnerSize.lg),
+        Text(
+          'Opening your invite',
+          style: AppText.body.copyWith(
+            color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Entry extends StatelessWidget {

@@ -24,7 +24,8 @@ A message that somebody deletes takes its side rows with it.
 | `description`, `banner`, `splash`, `discovery_splash` | aside | Only the hashes of the pictures are kept, not the pictures. |
 | `owner_id` | not kept | Decides who may allow the import, and is remembered with that import alone. It gives no rights here. |
 | `rules_channel_id`, `system_channel_id`, `afk_channel_id`, `afk_timeout`, `public_updates_channel_id` | aside | The administrator sets their own in the Space. |
-| `verification_level`, `explicit_content_filter`, `default_message_notifications`, `mfa_level`, `nsfw_level` | aside | No such setting. |
+| `default_message_notifications` | here | Only mentions: the default of every channel the copy makes. A later copy changes none that is here, and what a member chose wins. |
+| `verification_level`, `explicit_content_filter`, `mfa_level`, `nsfw_level` | aside | No such setting. |
 | `features`, `premium_*`, `vanity_url_code`, `preferred_locale`, every other field | aside | |
 | Scheduled events, soundboard sounds, AutoMod rules, onboarding, welcome screen | aside | Listed in the report with their number. The sound files are not fetched. |
 | Webhooks | aside | Without token and address, which are secrets. The bot API makes its own. |

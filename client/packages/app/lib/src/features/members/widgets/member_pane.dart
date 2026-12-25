@@ -109,8 +109,7 @@ class AppMemberPane extends ConsumerWidget {
               final roster? => listedMemberCount(roster, hideBots: hideBots),
               null => null,
             },
-            onInvite:
-                watchCanInviteFriend(ref) && !ref.watch(inviteInFlightProvider)
+            onInvite: watchCanInviteFriend(ref)
                 ? () => inviteAFriend(context)
                 : null,
             // Only a moderator is offered the mode; the server refuses the rest anyway.

@@ -168,6 +168,7 @@ const _aboutChannel = {
   'history_hidden',
   'closed_on_discord',
   'private_threads_left_out',
+  'starting_channel',
 };
 
 String _thing(String subject) =>

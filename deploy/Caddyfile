@@ -21,10 +21,18 @@
 	email {$ACME_EMAIL}
 }
 
-# The slim-m server: REST API plus its WebSocket event stream.
+# The slim-m server (REST API and WebSocket event stream) and, under /app/, its web client.
 {$SLIMM_API_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy server:8080
+
+	# The web client is /app and what is under it; every other path is the server's.
+	@webclient path /app /app/*
+	handle @webclient {
+		reverse_proxy web:8080
+	}
+	handle {
+		reverse_proxy server:8080
+	}
 }
 
 # Voice, when docker-compose.voice.yml is in play. Matches nothing otherwise.

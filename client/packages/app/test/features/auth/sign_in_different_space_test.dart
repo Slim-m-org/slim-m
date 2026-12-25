@@ -146,12 +146,8 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'CODE1');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pump();
-    await tester.tap(find.text('Join'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Create an account'), findsWidgets);
+    expect(find.text('Create your account'), findsWidgets);
     expect(container.read(pendingInviteProvider), 'CODE1');
     expect(
       container.read(chosenServerProvider)?.host,

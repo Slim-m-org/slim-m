@@ -86,7 +86,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - Recommended and built: each Discord author becomes an account that cannot sign in, marked as imported. It shows their name and picture with a "from Discord" badge and is left out of the member list, mentions and counts.
 - Linking the Discord account claims it: the messages move to the real account and the badge goes away.
 - A deletion request removes that person's imported words like any member's account deletion, and keeps a block so a later import does not bring them back.
-- Somebody who cannot link their account gets a one-time code from an administrator (decided by the owner on 2026-12-22, `store/discord_import/claim_codes.rs`). It needs the administrator's password and a rank above every role it gives, lasts an hour, is stored as a hash, and dies with the copied account. The view `discord_people` says who is who, by a link or by a code, and everything in the importer asks it.
+- Somebody who cannot link their account gets a one-time code from an administrator (decided by the owner on 2026-12-22, `store/discord_import/claim_codes.rs`). It needs the administrator's password and a rank above every role it gives, lasts three days, is stored as a hash, and dies with the copied account. The view `discord_people` says who is who, by a link or by a code, and everything in the importer asks it.
 - What moves to a member needs the link or the code to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
 
 ## Slash commands (owner)
@@ -156,7 +156,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. That name has to be changed to the Space's address too.
 - **A bot is in the Space from the moment it is made**, before it first connects, so it never sees the server arrive while it runs.
-  Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
+  Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and, a second later, that it joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
 - **A bot with Move Members moves whoever is in a call, however high they stand, the owner included** (decided 2026-12-23 without the owner of slim-m, open for them to overrule).
   Bots that make a room for whoever joins a channel need it, and the first to try one is usually the owner.
   The person has to be allowed into the other channel, and the bot has to see both and hold the right in both.

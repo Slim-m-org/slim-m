@@ -2,6 +2,7 @@
 # 0130 - One form signs in and creates accounts, and the server says which
 
 Status: accepted, 2026-11-21.
+Changed in two places by [0161](0161-the-first-minutes.md), 2026-12-25: an invite opens on creating an account, and the password is typed once.
 
 ## The report
 

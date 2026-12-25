@@ -25,6 +25,7 @@ Channel _channel(
   int cursor, {
   int position = 0,
   int createdAt = 0,
+  String? privateUnder,
 }) => Channel(
   id: id,
   name: id,
@@ -37,6 +38,7 @@ Channel _channel(
   slowModeSeconds: 0,
   joinMuted: false,
   isPersonalSpace: false,
+  privateUnder: privateUnder,
 );
 
 void main() {
@@ -74,6 +76,14 @@ void main() {
         _channel('history', 'text', 900, createdAt: 30),
         _channel('general', 'text', 4, createdAt: 10),
         _channel('random', 'text', 20, createdAt: 20),
+      ]);
+      expect(picked?.id, 'general');
+    });
+
+    test('never picks a private thread, which a copy can bring older', () {
+      final picked = pickLandingChannel([
+        _channel('staff', 'text', 3, createdAt: 1, privateUnder: 'general'),
+        _channel('general', 'text', 1, createdAt: 3),
       ]);
       expect(picked?.id, 'general');
     });

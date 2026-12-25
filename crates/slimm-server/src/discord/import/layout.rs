@@ -100,6 +100,10 @@ impl Layout {
         for (n, channel) in rest.iter().enumerate() {
             layout.channel(job, channels, (channel, &reach), n as i64);
         }
+        // Before the threads, which go by their channel.
+        for row in &mut layout.channels {
+            row.only_mentions = guild.only_mentions;
+        }
         layout.threads(job, threads, left_out);
         layout
     }
