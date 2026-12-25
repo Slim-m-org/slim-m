@@ -72,6 +72,31 @@ async fn a_mark_is_kept_between_the_copied_history_and_the_newest_message() {
     assert_eq!(room.mark(who, 3).await, Some(3));
 }
 
+/// A copy can come to a channel somebody has a marker in already. Any mark lifts it to the end of
+/// that copy, also one that asks for less than the marker has.
+#[tokio::test]
+async fn a_marker_from_before_the_copy_rises_to_its_end() {
+    let room = Room::new("slimm-marks-before").await;
+    let who = register(&room.store, "early").await;
+    sqlx::query("DELETE FROM read_states WHERE user_id = ?")
+        .bind(who)
+        .execute(&room.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO read_states (user_id, channel_id, last_read_seq, updated_at) VALUES (?, ?, 1, 0)",
+    )
+    .bind(who)
+    .bind(room.channel)
+    .execute(&room.pool)
+    .await
+    .unwrap();
+    assert_eq!(room.mark(who, 1).await, Some(2));
+    assert_eq!(room.mark(who, 1).await, None);
+    let left = room.store.unread_count(who, room.channel).await;
+    assert_eq!(left.unwrap(), 1);
+}
+
 #[tokio::test]
 async fn a_mark_takes_the_wish_for_unread_back_without_moving() {
     let room = Room::new("slimm-marks-unread").await;
