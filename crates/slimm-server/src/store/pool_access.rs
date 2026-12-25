@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Connection-level access to the SQLite pool: the liveness ping, pool
-//! occupancy, and the two transaction openers every write or snapshot read uses.
+//! Connection-level access to SQLite: the connections that only read, the one that writes, the
+//! liveness ping, pool occupancy, and the two transaction openers.
+//!
+//! SQLite takes one writer at a time and wakes nobody when it is done: whoever finds the lock taken
+//! looks again after pauses of up to 100 ms. So everything that writes shares one connection,
+//! handed out in the order it was asked for, and the next in line starts when the last is through.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use sqlx::SqlitePool;
-use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::{ConnectOptions, SqlitePool};
 
-use super::Store;
+use super::{Store, log_folding};
 
 /// A snapshot of [`Store::pool_stats`]: how many of the pool's connections
 /// are open at all, and how many of those are currently checked out.
@@ -19,6 +23,50 @@ pub struct PoolStats {
     pub in_use: u32,
 }
 
+/// What [`Store::new`] makes of the pool it is given. All open their connections when first used,
+/// with that pool's own options and hooks.
+pub(super) struct Pools {
+    pub(super) readers: SqlitePool,
+    pub(super) writer: SqlitePool,
+    /// One connection that folds the log: see [`log_folding`].
+    pub(super) folder: SqlitePool,
+}
+
+pub(super) fn split(pool: &SqlitePool) -> Pools {
+    let own = || pool.options().clone().min_connections(0);
+    let options = pool.connect_options().as_ref().clone();
+    // A write that does not queue is refused at once, so a test finds it.
+    let reading = options
+        .clone()
+        .pragma("query_only", "ON")
+        .optimize_on_close(false, None);
+    let readers = own().connect_lazy_with(reading.clone());
+    // Not a request's doing, so it stays out of the log of statements.
+    let folder = own()
+        .max_connections(1)
+        .connect_lazy_with(reading.disable_statement_logging());
+    let writer = own()
+        .max_connections(1)
+        // Closing it analyses tables, which everybody in line would wait for.
+        .idle_timeout(None)
+        .max_lifetime(None);
+    let writer = log_folding::after_each_write(writer, &folder)
+        .connect_lazy_with(options.pragma("wal_autocheckpoint", "0"));
+    Pools {
+        readers,
+        writer,
+        folder,
+    }
+}
+
+/// A pool that hands out nothing.
+fn no_connections() -> SqlitePool {
+    let none = SqlitePoolOptions::new().connect_lazy_with(SqliteConnectOptions::new());
+    // Closed by the call; the future only waits for connections, and there are none.
+    drop(none.close());
+    none
+}
+
 /// The turn to write, taken before a rule is judged and held until what it allowed is stored: see
 /// [`Store::turn`].
 pub struct Turn {
@@ -27,8 +75,8 @@ pub struct Turn {
 }
 
 impl Turn {
-    /// The store to judge with, for reading only. The other connections may all be held by plain
-    /// writes, and those wait for this turn to end.
+    /// The store to judge with, for reading only, on connections of its own: the others may all be
+    /// held by requests that wait for this turn to end.
     pub fn store(&self) -> &Store {
         &self.judge
     }
@@ -46,17 +94,32 @@ impl Judging {
     /// More than one judge needs, for those before it may still read what they stored.
     const CONNECTIONS: u32 = 4;
 
+    /// `pool` is the one for reading, whose options these connections share.
     fn beside(&self, pool: &SqlitePool) -> SqlitePool {
         let open = || {
-            let options = pool.connect_options().as_ref().clone();
-            SqlitePoolOptions::new()
+            pool.options()
+                .clone()
                 .max_connections(Self::CONNECTIONS)
-                .acquire_timeout(crate::db::ACQUIRE_TIMEOUT)
                 .idle_timeout(Duration::from_secs(60))
-                // A write would wait for the turn, so it is refused at once instead.
-                .connect_lazy_with(options.pragma("query_only", "ON"))
+                .connect_lazy_with(pool.connect_options().as_ref().clone())
         };
         self.0.get_or_init(open).clone()
+    }
+}
+
+/// Whether this failed only for the wait: no connection came free, or another process kept the
+/// lock. The statement that waited changed nothing.
+pub fn is_busy(err: &anyhow::Error) -> bool {
+    const SQLITE_BUSY: i32 = 5;
+    let found = err.chain().find_map(|cause| cause.downcast_ref());
+    match found {
+        Some(sqlx::Error::PoolTimedOut) => true,
+        Some(sqlx::Error::Database(error)) => {
+            let code = error.code().and_then(|code| code.parse::<i32>().ok());
+            // The low byte is the kind, whatever detail the rest adds.
+            code.is_some_and(|code| code & 0xff == SQLITE_BUSY)
+        }
+        _ => false,
     }
 }
 
@@ -66,12 +129,10 @@ impl Store {
     /// uses no other store until then.
     pub async fn turn(&self) -> anyhow::Result<Turn> {
         let tx = self.begin_write().await?;
-        // Closed, so that a judge who wants to write is refused and does not queue for its own turn.
-        let no_more = tokio::sync::Semaphore::new(0);
-        no_more.close();
         let judge = Self {
             pool: self.judging.beside(&self.pool),
-            write_gate: Arc::new(no_more),
+            // A judge who wants to write is refused and does not queue for its own turn.
+            writer: no_connections(),
             ..self.clone()
         };
         Ok(Turn { tx, judge })
@@ -79,16 +140,24 @@ impl Store {
 
     /// Confirms the database answers a trivial query. Backs the liveness probe.
     pub async fn ping(&self) -> anyhow::Result<()> {
-        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        let _: i64 = sqlx::query_scalar("SELECT 1").fetch_one(&self.pool).await?;
         Ok(())
     }
 
-    /// Live occupancy of the shared SQLite pool, for `/metrics`'s pool
-    /// gauges: reads and non-transactional writes share these eight connections,
-    /// so how many are checked out is the most direct signal of contention
-    /// this server has. `max` is read off the pool's own configuration
-    /// rather than duplicated as a constant, so it can never drift from
-    /// what `db::connect` actually set.
+    /// Closes every connection, once it has done what it is doing. Closing the pool that
+    /// [`Store::new`] was given closes none of these.
+    pub async fn close(&self) {
+        self.writer.close().await;
+        self.folder.close().await;
+        self.pool.close().await;
+        if let Some(judges) = self.judging.0.get() {
+            judges.close().await;
+        }
+    }
+
+    /// Live occupancy of the connections that read, for `/metrics`'s pool gauges.
+    /// `max` is read off the pool's own configuration rather than duplicated as
+    /// a constant, so it can never drift from what `db::connect` actually set.
     pub fn pool_stats(&self) -> PoolStats {
         let size = self.pool.size();
         let idle = u32::try_from(self.pool.num_idle()).unwrap_or(size);
@@ -99,42 +168,27 @@ impl Store {
         }
     }
 
-    /// Opens a transaction that takes SQLite's write lock immediately.
+    /// Waits for the turn to write and opens a transaction with it.
     ///
-    /// Only one caller at a time waits for the lock, holding a connection; the
-    /// rest queue on [`Store::write_gate`] without one, so a burst of writers
-    /// cannot take every connection from the readers. A plain `BEGIN` is
-    /// deferred: it takes a read snapshot on its first statement and only tries
-    /// for the write lock later. If another connection took that lock in
-    /// between, the upgrade cannot wait, because two readers both waiting to
-    /// become writers would deadlock, so SQLite returns SQLITE_BUSY at once and
-    /// `busy_timeout` never comes into it.
+    /// The turn lasts until the transaction is committed or dropped, so whoever
+    /// holds one awaits nothing that writes through `self`: that would queue
+    /// behind its own turn until the wait times out.
     ///
-    /// Any transaction whose first statement is a write already avoids this by
-    /// construction, which is what most of the store does deliberately (see
-    /// [`Store::rotate_refresh`]). Use this for the ones that genuinely have to
-    /// read before they decide what to write.
+    /// `IMMEDIATE` takes SQLite's lock at once. A plain `BEGIN` takes a read
+    /// snapshot on its first statement and asks for the lock later, and if
+    /// another process wrote in between, SQLite refuses it without waiting.
     pub(crate) async fn begin_write(
         &self,
     ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
-        let _turn = tokio::time::timeout(crate::db::ACQUIRE_TIMEOUT, self.write_gate.acquire())
-            .await
-            .map_err(|_| sqlx::Error::PoolTimedOut)?
-            .map_err(|_| sqlx::Error::PoolClosed)?;
-        self.pool.begin_with("BEGIN IMMEDIATE").await
+        self.writer.begin_with("BEGIN IMMEDIATE").await
     }
 
     /// Opens a transaction that only reads, for a consistent snapshot across
     /// several statements.
     ///
     /// The deferred `BEGIN` is right here and only here: nothing in it ever
-    /// asks for the write lock, so there is no upgrade to be refused. A
-    /// transaction that writes anything takes [`Store::begin_write`], even
-    /// when its first statement is itself a write, so that adding a read in
-    /// front of it later cannot turn a concurrent request into a 500.
-    pub(crate) async fn begin_read(
-        &self,
-    ) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>, sqlx::Error> {
+    /// asks for the write lock, and SQLite refuses a write in it.
+    pub async fn begin_read(&self) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>, sqlx::Error> {
         self.pool.begin().await
     }
 }

@@ -34,6 +34,7 @@ use super::moderation_audit::{
 use super::{Message, Store, Wake, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
+mod bot_marks;
 mod mention_directness;
 pub(super) mod message_command_causes;
 pub(super) mod message_components;
@@ -55,6 +56,8 @@ mod message_search_terms;
 pub(super) mod messages_bulk;
 pub(super) mod messages_bulk_window;
 mod retention_candidates;
+
+pub(super) use bot_marks::SeenBotMarks;
 
 /// The outcome of a send, which is idempotent and so may be a retry.
 #[derive(Debug, Clone)]

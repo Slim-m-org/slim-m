@@ -212,7 +212,7 @@ impl Store {
             device_id,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         if affected == 0 {
@@ -240,7 +240,7 @@ impl Store {
             device_id,
             user_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         if affected == 0 {
@@ -267,7 +267,7 @@ impl Store {
             user_id,
             closed_at_ms
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -418,7 +418,7 @@ impl Store {
             user_id,
             push_token
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -438,7 +438,7 @@ impl Store {
             user_id,
             voip_push_token
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

@@ -449,7 +449,7 @@ impl Store {
             channel_id,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

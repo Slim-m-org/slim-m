@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The handles every handler and background sweep shares.
 
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+
 use crate::auth::Auth;
 use crate::call_audio::CallAudio;
 use crate::code_runner::CodeRunner;
@@ -13,10 +16,36 @@ use crate::store::Store;
 use crate::tts::TtsService;
 use crate::voice::VoiceService;
 
-/// What every handler shares: the persistence layer, the auth service, and the
-/// fan-out hub. Cloning is cheap (a pool handle and a couple of `Arc`s).
+/// The one [`Services`] of this server. Every route keeps a clone and every request makes some,
+/// so a clone is a pointer: routes with a copy each held 3 MiB between them.
 #[derive(Clone)]
-pub struct AppState {
+pub struct AppState(Arc<Services>);
+
+impl From<Services> for AppState {
+    fn from(services: Services) -> Self {
+        Self(Arc::new(services))
+    }
+}
+
+impl Deref for AppState {
+    type Target = Services;
+
+    fn deref(&self) -> &Services {
+        &self.0
+    }
+}
+
+/// Changes this handle's services alone, as if each had its own: clones keep what they had.
+impl DerefMut for AppState {
+    fn deref_mut(&mut self) -> &mut Services {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+/// What every handler shares: the persistence layer, the auth service, and the
+/// fan-out hub.
+#[derive(Clone)]
+pub struct Services {
     pub store: Store,
     pub auth: Auth,
     pub hub: Hub,
@@ -35,6 +64,13 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// The same services over another store.
+    pub(crate) fn over(&self, store: Store) -> Self {
+        let mut other = self.clone();
+        other.store = store;
+        other
+    }
+
     /// To be called once a transaction is committed that gave the server or a person another
     /// Discord number: nothing remembers the old one, and bots start their sessions anew.
     pub fn discord_renumbered(&self, what: Renumbered) {

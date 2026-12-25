@@ -26,7 +26,7 @@ impl Store {
             mode,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set log mode")?;
         Ok(())

@@ -134,7 +134,7 @@ impl Store {
             days,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -348,7 +348,7 @@ impl Store {
                     cutoff,
                     OP_FLOOR_SWEEP_BATCH
                 )
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?
                 .rows_affected();
                 reclaimed += batch;
@@ -373,7 +373,7 @@ impl Store {
              WHERE snapshot IS NOT NULL AND resolved_at IS NOT NULL AND resolved_at < ?",
             cutoff
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(cleared)

@@ -237,10 +237,6 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     let moving = store.clone();
     tokio::spawn(async move { moving.move_the_rest().await });
-    let twins = store.settle_old_discord_numbers().await?;
-    if twins > 0 {
-        tracing::info!(twins, "places and roles got a Discord number of their own");
-    }
     sweeps::spawn_token_sweep(store.clone());
     let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
@@ -289,7 +285,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
     let tts = tts::TtsService::of(&call_audio, voice.clone(), hub.clone());
     let discord_imports = discord::import::Imports::new(&config);
-    let state = state::AppState {
+    let state = state::Services {
         store,
         auth,
         hub,
@@ -306,6 +302,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
     };
+    let state = state::AppState::from(state);
     http::module_compat::disable_incompatible(&state).await;
     jobs::spawn_promised_deletions(&state);
     let _module_events = jobs::spawn_unless_read_only(&state, &config);

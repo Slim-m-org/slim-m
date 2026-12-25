@@ -116,4 +116,5 @@ mod version_canvas_scoped_clear;
 mod version_routes_once;
 mod webhook_proxy_hint;
 mod write_pool;
+mod writer_queue;
 mod writes_finish;

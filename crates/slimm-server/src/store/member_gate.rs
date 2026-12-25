@@ -164,7 +164,7 @@ impl Store {
     /// Lets a pending member in. Answers whether they were waiting.
     pub async fn accept_rules(&self, user_id: UserId) -> anyhow::Result<bool> {
         let done = sqlx::query!("DELETE FROM pending_members WHERE user_id = ?", user_id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .context("accept rules")?;
         Ok(done.rows_affected() > 0)

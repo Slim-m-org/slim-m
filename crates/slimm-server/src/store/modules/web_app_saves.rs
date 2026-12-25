@@ -37,7 +37,7 @@ impl Store {
                 module_id,
                 user
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
             return Ok(true);
         };
@@ -53,7 +53,7 @@ impl Store {
             module_id,
             user
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(written.rows_affected() == 1)
     }

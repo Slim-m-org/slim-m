@@ -285,10 +285,7 @@ fn refusal(err: AddError) -> ApiError {
         AddError::NameTaken => NAME_TAKEN,
         AddError::Full => ApiError::Conflict("this Space is at its soundboard limit"),
         AddError::UnknownEmoji => ApiError::BadRequest("no custom emoji answers to that"),
-        AddError::Storage(err) => {
-            tracing::error!(error = %err, "failed to store a soundboard clip");
-            ApiError::Internal
-        }
+        AddError::Storage(err) => err.context("failed to store a soundboard clip").into(),
     }
 }
 

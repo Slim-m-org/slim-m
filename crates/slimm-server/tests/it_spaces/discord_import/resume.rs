@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use slimm_fake_discord::Spec;
 use slimm_server::discord::import::{Check, Imports, Options, SourceConfig, expire, spawn_resume};
+use uuid::Uuid;
 
 use super::world::{Side, config};
 
@@ -298,4 +299,32 @@ async fn a_copy_nobody_goes_on_with_ends_and_its_token_goes() {
     side.fake.faults().change(|plan| plan.latency_ms = 0);
     side.copy(Options::default()).await;
     side.assert_same().await;
+}
+
+/// A copy that began with an older version may have left two roles with one number.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_goes_on_with_a_number_for_every_role() {
+    let mut side = Side::new("import-old-twins", Spec::default()).await;
+    side.begin_agreed().await;
+    side.restarted().await;
+    let ms = 1_700_000_000_000_i64;
+    for n in [0_i64, 1] {
+        let low = (0b10_u128 << 62) | ((n as u128) << 30);
+        let id = Uuid::from_u128(((ms as u128) << 80) | (7 << 76) | low);
+        let row = "INSERT INTO roles (id, name, permissions, is_everyone, position, created_at)
+                   VALUES (?, ?, 0, 0, ?, ?)";
+        let row = sqlx::query(row).bind(id).bind(format!("old {n}"));
+        let row = row.bind(100 + n).bind(ms + n);
+        row.execute(&side.pool).await.unwrap();
+    }
+    let own = "SELECT COUNT(*) FROM discord_id_overrides";
+    let before = side.count(own).await;
+    spawn_resume(side.state.clone());
+    let settled = async {
+        while side.count(own).await == before {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let settled = tokio::time::timeout(Duration::from_secs(20), settled).await;
+    settled.expect("the twins still share a number");
 }

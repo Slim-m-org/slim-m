@@ -107,7 +107,7 @@ impl Store {
             user,
             kind
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -185,7 +185,7 @@ impl Store {
         let before = now_ms() - CALL_HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
         Ok(
             sqlx::query!("DELETE FROM voice_call_events WHERE at < ?", before)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?
                 .rows_affected(),
         )

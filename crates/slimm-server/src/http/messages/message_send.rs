@@ -240,6 +240,12 @@ pub(super) async fn send(
     if layout.is_some() && sent.message.content != content {
         (layout, embeds, components) = (None, Vec::new(), Vec::new());
     }
+    // From what was asked for, so that a row whose reading back fails is still looked for.
+    let is_plain = under.is_none()
+        && picture.is_none()
+        && layout.is_none()
+        && press.is_none()
+        && repost_author.is_none();
     // Before the live frame, which reads both.
     let layout =
         super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
@@ -308,7 +314,10 @@ pub(super) async fn send(
             embeds: Arc::new(stored_embeds.clone()),
             call: None,
             components: Arc::new(stored_components.clone()),
-            lookups: Arc::new(CreatedLookups::of_new(sent_as.hides_previews)),
+            lookups: Arc::new(match is_plain {
+                true => CreatedLookups::of_plain(sent_as.hides_previews),
+                false => CreatedLookups::of_new(sent_as.hides_previews),
+            }),
         }));
 
         // Cheap in-memory decision only, real work detached; see this function's note.

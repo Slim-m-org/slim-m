@@ -80,6 +80,31 @@ The runs that got OOM-killed died within a second of the ramp starting, meaning 
 Reading `memory.current` and `memory.stat` on every connection attempt is correct but wasteful under a connection storm - the exact scenario this guard exists for.
 Readings are cached for a few hundred milliseconds, bounding staleness to a fraction of a second while capping the read rate to a handful per second regardless of how fast connections arrive.
 
+## One connection writes
+
+SQLite takes one writer at a time, and it wakes nobody when that one is done.
+Whoever finds the lock taken looks again after pauses that grow to 100 ms, so with several writers the disk is idle while people wait, and who goes next is chance.
+So `Store` has two sets of connections, both made in `store/pool_access.rs` from the pool it is given.
+
+- `writer` is one connection.
+  Every transaction (`Store::begin_write`, `Store::turn`) and every single statement that changes something runs on it, first come first served, and a transaction keeps it until its commit.
+- `pool` only reads.
+  It is opened with `query_only`, so SQLite refuses a write on it at once, and `tests/it_infra/writer_queue.rs` looks for such statements in the source.
+
+What follows from it:
+
+- Whoever holds a transaction must not await anything that writes through the `Store`: that would stand in line behind itself.
+  Judge with `Turn::store()`, which refuses every write.
+- A write that is asked for often and seldom changes anything looks on `pool` first, as `Store::mark_read` does, and its statement decides again.
+- A request that waited the 10 seconds of `ACQUIRE_TIMEOUT` is answered 503 "server busy, retry shortly" (`store::is_busy`).
+  The write that waited changed nothing.
+- The writing connection stays open for the life of the process, so the statistics SQLite plans with are refreshed by the token sweep and not by closing it.
+- SQLite folds the write-ahead log into the database every thousand pages, on the connection that wrote the last of them, and waits for the disk.
+  With one such connection everybody would wait along, and on a busy disk that made one writer slower than several.
+  So it is switched off there, and `store/log_folding.rs` does it after a write, on a connection of its own.
+  The log starts over only once it is folded to its end, which never happens beside somebody who goes on writing, so past `WAL_SIZE_LIMIT_BYTES` the writing connection folds the rest.
+- A long transaction holds up everybody who sends, as it did with SQLite's own lock, so sweeps and copies work in batches.
+
 ## Slow downloads
 
 `crates/slimm-server/src/serve.rs`, and `STREAM_CHUNK` in `crates/slimm-server/src/http/attachment_range.rs`

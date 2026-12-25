@@ -22,13 +22,13 @@ impl Store {
                 .bind(placement.stored_name)
                 .bind(i64::try_from(placement.stored_size)?)
                 .bind(placement.stored_sha256.to_vec())
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             }
             LedgerChange::ProfileRemoved { name } => {
                 sqlx::query("DELETE FROM profile_files WHERE name = ?")
                     .bind(name)
-                    .execute(&self.pool)
+                    .execute(&self.writer)
                     .await?;
             }
             other => anyhow::bail!("not a profile picture change: {other:?}"),

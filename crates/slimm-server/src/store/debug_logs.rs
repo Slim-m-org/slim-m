@@ -125,7 +125,7 @@ impl Store {
     /// Answers whether a row was there to delete.
     pub async fn delete_debug_log(&self, id: i64) -> anyhow::Result<bool> {
         let done = sqlx::query!("DELETE FROM debug_logs WHERE id = ?", id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(done.rows_affected() == 1)
     }
@@ -139,7 +139,7 @@ impl Store {
         let cutoff = now - DEBUG_LOG_RETENTION_MS;
         Ok(
             sqlx::query!("DELETE FROM debug_logs WHERE created_at < ?", cutoff)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?
                 .rows_affected(),
         )

@@ -54,7 +54,7 @@ impl Store {
             profile_sections,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set module display settings")?;
         Ok(())

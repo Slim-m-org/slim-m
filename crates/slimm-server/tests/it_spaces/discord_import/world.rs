@@ -56,11 +56,10 @@ fn imports(base: &str) -> Imports {
 }
 
 fn state_of(store: Store, base: &str, media: &std::path::Path) -> AppState {
-    AppState {
-        discord_imports: imports(base),
-        media: Media::new(media, 50 * 1024 * 1024).unwrap(),
-        ..support::app::state(store)
-    }
+    let mut state = support::app::state(store);
+    state.discord_imports = imports(base);
+    state.media = Media::new(media, 50 * 1024 * 1024).unwrap();
+    state
 }
 
 impl Side {

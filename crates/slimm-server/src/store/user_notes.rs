@@ -72,7 +72,7 @@ impl Store {
                 author,
                 subject
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
             return Ok(None);
         };
@@ -91,7 +91,7 @@ impl Store {
             now,
             now
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&self.writer)
         .await?;
         Ok(Some(UserNote {
             body: row.body,

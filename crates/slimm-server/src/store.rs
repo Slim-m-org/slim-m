@@ -71,6 +71,7 @@ mod interactions;
 mod invite_reuse;
 mod invites;
 mod linked_accounts;
+mod log_folding;
 mod lost_blobs;
 mod member_activity;
 mod member_gate;
@@ -342,7 +343,7 @@ pub use polls::{
     Ballot, CreatePollError, EndedPoll, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS,
     MIN_OPTIONS, NewPoll, Poll, PollEnd, PollKind, PollOption, PollTally, VoteError, VoteOutcome,
 };
-pub use pool_access::{PoolStats, Turn};
+pub use pool_access::{PoolStats, Turn, is_busy};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
 pub use push::{PushError, PushRegistration, PushTarget};
@@ -447,10 +448,11 @@ pub(crate) fn now_ms() -> i64 {
 /// The persistence layer over one embedded SQLite database.
 #[derive(Clone)]
 pub struct Store {
+    /// For reading only: SQLite refuses a write on these connections.
     pool: SqlitePool,
-    /// Lets one [`Store::begin_write`] at a time wait for SQLite's write lock, so
-    /// queued writers cannot hold every connection in `pool` while they wait.
-    write_gate: Arc<tokio::sync::Semaphore>,
+    /// The one connection for everything that writes, first come first served; see [`pool_access`].
+    writer: SqlitePool,
+    folder: SqlitePool,
     judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
@@ -477,13 +479,18 @@ pub struct Store {
     module_senders: Arc<modules::module_senders::ModuleSenders>,
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
+    seen_bot_marks: Arc<messages::SeenBotMarks>,
 }
 
 impl Store {
+    /// A store on the database `pool` is open on, with connections of its own made as that pool
+    /// makes them.
     pub fn new(pool: SqlitePool) -> Self {
+        let pools = pool_access::split(&pool);
         Self {
-            pool,
-            write_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            pool: pools.readers,
+            writer: pools.writer,
+            folder: pools.folder,
             judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
@@ -496,6 +503,7 @@ impl Store {
             module_senders: Arc::default(),
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
+            seen_bot_marks: Arc::default(),
         }
     }
 
@@ -522,7 +530,7 @@ impl Store {
             display_name,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(User {
             id,

@@ -23,6 +23,7 @@ pub(in crate::store) struct DerivedKeys {
 
 impl Store {
     async fn derive(&self, purpose: &[u8]) -> anyhow::Result<[u8; 32]> {
+        self.server_identity().await?;
         crate::identity::derived_key(&self.pool, &self.data_key, purpose).await
     }
 
@@ -30,7 +31,10 @@ impl Store {
     /// one on the first call a fresh deployment ever makes. See
     /// [`crate::identity`] for what a client may and may not conclude from it.
     pub async fn server_identity(&self) -> anyhow::Result<crate::identity::ServerIdentity> {
-        crate::identity::load_or_create(&self.pool).await
+        match crate::identity::read(&self.pool).await? {
+            Some(identity) => Ok(identity),
+            None => crate::identity::load_or_create(&self.writer).await,
+        }
     }
 
     /// Signs a client's identity challenge; see [`crate::identity::sign_proof`].
@@ -38,6 +42,7 @@ impl Store {
         &self,
         challenge: &[u8],
     ) -> anyhow::Result<(crate::identity::ServerIdentity, [u8; 64])> {
+        self.server_identity().await?;
         crate::identity::sign_proof(&self.pool, &self.data_key, challenge).await
     }
 
@@ -121,7 +126,7 @@ impl Store {
                 AND NOT EXISTS (SELECT 1 FROM users)",
         )
         .bind(name)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(done.rows_affected() > 0)
     }
@@ -133,7 +138,7 @@ impl Store {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             name
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

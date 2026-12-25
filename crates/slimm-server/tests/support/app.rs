@@ -23,7 +23,7 @@ use slimm_server::http::dock::Dock;
 use slimm_server::http::get_app::ClientDownloads;
 use slimm_server::http::gifs::GifSearch;
 use slimm_server::http::link_preview::LinkPreviews;
-use slimm_server::http::{self, AppState};
+use slimm_server::http::{self, AppState, Services};
 use slimm_server::hub::Hub;
 use slimm_server::ids::UserId;
 use slimm_server::media::Media;
@@ -35,7 +35,7 @@ use slimm_server::voice::VoiceService;
 use tower::ServiceExt;
 
 /// An `AppState` with every optional service disabled; override with the setters.
-pub struct StateBuilder(AppState);
+pub struct StateBuilder(Services);
 
 macro_rules! setter {
     ($name:ident, $ty:ty) => {
@@ -62,16 +62,16 @@ impl StateBuilder {
     setter!(client_downloads, ClientDownloads);
 
     pub fn build(self) -> AppState {
-        self.0
+        self.0.into()
     }
 
     pub fn router(self) -> Router {
-        http::router(self.0)
+        http::router(self.build())
     }
 }
 
 pub fn builder(store: Store) -> StateBuilder {
-    StateBuilder(AppState {
+    StateBuilder(Services {
         store,
         auth: Auth::new(2).unwrap(),
         hub: Hub::new(),

@@ -15,6 +15,7 @@
 //! disagree about what attachments hold.
 
 use anyhow::Context;
+use sqlx::AssertSqlSafe;
 
 use super::Store;
 use crate::ids::ChannelId;
@@ -137,7 +138,7 @@ impl Store {
             now,
             reclaimed
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("record sweep run")?;
         Ok(())
@@ -152,7 +153,7 @@ impl Store {
             name,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("record sweep attempt")?;
         Ok(())
@@ -176,16 +177,37 @@ impl Store {
     /// Folds the write-ahead log into the database file without ever blocking a writer, and
     /// truncates it only once it holds a sizeable share of its size limit.
     pub async fn checkpoint_wal(&self) -> anyhow::Result<()> {
-        sqlx::query("PRAGMA wal_checkpoint(PASSIVE)")
-            .execute(&self.pool)
+        // Beside the writer: this one waits for nobody, and nobody has to wait for it.
+        let _: i64 = sqlx::query_scalar("PRAGMA wal_checkpoint(PASSIVE)")
+            .fetch_one(&self.pool)
             .await
             .context("checkpoint the write-ahead log")?;
         if self.wal_file_bytes().await? > crate::db::WAL_SIZE_LIMIT_BYTES / 4 {
             sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await
                 .context("truncate the write-ahead log")?;
         }
+        Ok(())
+    }
+
+    /// Refreshes the numbers SQLite plans with, for tables that grew or shrank a lot since.
+    ///
+    /// The connection that writes stays open and sees few of the queries, so what
+    /// [`crate::db::connect`] asks for at the close of a connection would not do.
+    pub async fn refresh_query_statistics(&self) -> anyhow::Result<()> {
+        let mut conn = self.writer.acquire().await?;
+        // 0x10000 is every table and not only those this connection has read; 0x02 analyses them.
+        let limit = format!("PRAGMA analysis_limit = {}", crate::db::ANALYSIS_LIMIT);
+        let done = async {
+            sqlx::query(AssertSqlSafe(limit))
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("PRAGMA optimize = 0x10002")
+                .execute(&mut *conn)
+                .await
+        };
+        done.await.context("refresh the query statistics")?;
         Ok(())
     }
 
