@@ -366,3 +366,21 @@ async fn the_backups_snapshot_is_encrypted_and_its_facts_tell_nothing_members_wr
         .unwrap();
     assert!(!restored.join("revoke-sessions-at-start").exists());
 }
+
+/// Inviting, roles and bans are judged on connections of their own, which need the key as well.
+#[tokio::test]
+async fn whoever_holds_the_turn_can_read_an_encrypted_database() {
+    let (dir, _guard) = TestDirGuard::new("slimm-sealed-turn");
+    let config = config(&dir, &DataKey::ephemeral(), true);
+    let pool = start(&config).await.unwrap();
+    write_secret(&pool).await;
+
+    let store = Store::new(pool.clone());
+    let turn = store.turn().await.unwrap();
+    turn.store().ping().await.unwrap();
+    let judge = turn.store().clone();
+    assert_eq!(judge.member_count().await.unwrap(), 1);
+    assert!(judge.create_user("ben", "Ben").await.is_err());
+    drop(turn);
+    pool.close().await;
+}
