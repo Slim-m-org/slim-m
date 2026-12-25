@@ -153,6 +153,7 @@ async fn fold<'c>(on: impl sqlx::SqliteExecutor<'c>) -> sqlx::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use sqlx::ConnectOptions;
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 
     use super::*;
@@ -220,10 +221,16 @@ mod tests {
     #[tokio::test]
     async fn a_long_log_is_folded_while_somebody_else_has_the_turn() {
         let rig = Rig::new().await;
+        // Nobody looks after the log until it was seen that there is something to fold.
+        while rig.folding.is_running.swap(true, Ordering::AcqRel) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        rig.log().await;
         rig.write(MANY_PAGES).await;
         let _turn = rig.writer.begin_with("BEGIN IMMEDIATE").await.unwrap();
         let (pages, folded) = rig.log().await;
         assert!(pages > WORTH_IT_PAGES && folded < pages, "{folded}/{pages}");
+        tokio::spawn(Folding::look_after(Arc::downgrade(&rig.folding)));
         let folded = async {
             while rig.log().await != (pages, pages) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -240,21 +247,28 @@ mod tests {
         // Longer than a look waits, and far shorter than the rest that follows it.
         tokio::time::sleep(PAUSE * 4).await;
         rig.write(MANY_PAGES).await;
-        let log = rig.dir.0.join("slimm.db-wal");
         let Rig {
-            dir: _dir,
+            dir,
             folding,
             writer,
         } = rig;
         let looks_after = Arc::downgrade(&folding);
         drop((writer, folding));
+        let options = SqliteConnectOptions::new().filename(dir.0.join("slimm.db"));
+        let mut other = options.connect().await.unwrap();
+        // Refused for as long as anybody else has the file open.
         let gone = async {
-            while looks_after.strong_count() > 0 || log.exists() {
+            while sqlx::query_scalar::<_, String>("PRAGMA journal_mode = DELETE")
+                .fetch_one(&mut other)
+                .await
+                .is_err()
+            {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
         let in_time = tokio::time::timeout(REST_AFTER / 2, gone).await;
         in_time.expect("something still has the database open");
+        assert_eq!(looks_after.strong_count(), 0);
     }
 
     #[tokio::test]
