@@ -358,7 +358,7 @@ fn without_the_setting_nothing_changes() {
     let space = Space::new("slimm-second-place-off");
     for blank in ["unset", "blank"] {
         let out = space.inside(blank);
-        assert!(out.contains("synchronous 1"), "{blank}: {out}");
+        assert!(out.contains("synchronous 2"), "{blank}: {out}");
     }
     let journals = std::fs::read_dir(space.dir.join("copy")).unwrap();
     let journals: Vec<_> = journals

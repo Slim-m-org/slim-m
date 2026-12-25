@@ -30,7 +30,8 @@ impl Link {
     pub(super) fn serving(path: &Path, key: Option<&DatabaseKey>) -> anyhow::Result<Self> {
         let flags = ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE;
         let link = Self::open(path, flags, ptr::null(), key)?;
-        link.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")?;
+        // Whoever moves in deletes the source right after this commit, so it has to be on the disk.
+        link.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")?;
         Ok(link)
     }
 

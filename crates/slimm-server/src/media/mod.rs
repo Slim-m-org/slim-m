@@ -76,6 +76,7 @@ pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing, UploadedFile};
 pub use blob_writer::BlobWriter;
 pub(crate) use completed_uploads::KeptUpload;
 pub use content_type::{GENERIC_BINARY, attachment_content_type, is_inline, sniff_content_type};
+pub(crate) use durable::sync_folder_of;
 pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,
     check_image, gif_file,

@@ -18,7 +18,7 @@ impl Store {
             at_ms,
             user_id
         )
-        .execute(&self.writer)
+        .execute(&mut *self.loose_writer().await?)
         .await
         .context("stamp last online")?;
         Ok(())

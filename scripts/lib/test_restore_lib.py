@@ -86,6 +86,20 @@ class RestoreTest(RestoreTestCase):
         self.assertEqual(conn.execute("SELECT count(*) FROM users").fetchone()[0], 1)
         conn.close()
 
+    def test_what_was_restored_is_on_the_disk_before_it_says_so(self):
+        self._back_up()
+        placed = []
+
+        def sync():
+            placed.append((self.data_dir / "slimm.db").is_file()
+                          and (self.data_dir / "media" / "avatars" / "space-icon").is_file())
+
+        with mock.patch.object(restore_lib.os, "sync", sync):
+            code, output = self._restore()
+
+        self.assertEqual(code, 0, output)
+        self.assertEqual(placed, [True])
+
     def test_a_file_the_mirror_kept_for_a_deleted_row_is_not_restored(self):
         self._back_up()
         stale = self.backup_root / "attachments" / ("ab" * 32)

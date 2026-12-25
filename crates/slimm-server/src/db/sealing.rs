@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
+use sqlx::sqlite::SqliteSynchronous;
 
 use super::cipher::{DatabaseKey, FileState, state_of};
 use super::rewrite;
@@ -174,7 +175,7 @@ pub(super) async fn turn(path: &Path) -> anyhow::Result<Option<std::fs::File>> {
 
 /// Refuses a key the start gate would refuse, before the database is locked under it.
 async fn admit(config: &Config, key: &DataKey) -> anyhow::Result<()> {
-    let pool = super::connect(config).await?;
+    let pool = super::connect_with_key(config, None, SqliteSynchronous::Full).await?;
     let store = Store::new(pool.clone()).with_data_key(key.clone());
     let admitted = store.admit_data_key_for_tool().await;
     store.close().await;

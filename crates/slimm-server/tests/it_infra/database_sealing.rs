@@ -116,6 +116,23 @@ async fn a_new_encrypted_space_leaves_nothing_readable_on_the_disk() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn every_connection_of_an_encrypted_space_waits_for_the_disk() {
+    let (dir, _guard) = TestDirGuard::new("slimm-sealed-waits");
+    let pool = start(&config(&dir, &DataKey::ephemeral(), true)).await;
+    let pool = pool.unwrap();
+    let mut held = Vec::new();
+    for _ in 0..pool.options().get_max_connections() {
+        let mut one = pool.acquire().await.unwrap();
+        let waits: i64 = sqlx::query_scalar("PRAGMA synchronous")
+            .fetch_one(&mut *one)
+            .await
+            .unwrap();
+        assert_eq!(waits, 2);
+        held.push(one);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_or_missing_key_is_refused_and_changes_nothing() {
     let (dir, _guard) = TestDirGuard::new("slimm-sealed-refuse");
     let key = DataKey::ephemeral();

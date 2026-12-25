@@ -49,8 +49,14 @@ pub(super) enum Settling {
     Together,
 }
 
+/// What this process synced so far, for a test to see that something waited for the disk.
+#[cfg(test)]
+pub(super) static SYNCED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
 /// Has the bytes of a finished file on disk.
 pub(super) fn sync_file(path: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    SYNCED.lock().unwrap().push(path.to_owned());
     File::open(path)?.sync_all()
 }
 
@@ -93,10 +99,18 @@ fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Has the name of a file just placed at `path` on the disk.
+pub(crate) fn sync_folder_of(path: &Path) {
+    let dir = path.parent().filter(|dir| !dir.as_os_str().is_empty());
+    sync_dir(dir.unwrap_or(Path::new(".")));
+}
+
 /// Best effort: a filesystem that cannot sync a directory must not fail an upload that is stored.
 pub(super) fn sync_dir(dir: &Path) {
+    #[cfg(test)]
+    SYNCED.lock().unwrap().push(dir.to_owned());
     if let Err(err) = File::open(dir).and_then(|dir| dir.sync_all()) {
-        tracing::warn!(error = %err, "could not sync a media directory after a rename");
+        tracing::warn!(error = %err, "could not sync a directory after placing a file in it");
     }
 }
 

@@ -52,3 +52,14 @@ async fn nothing_that_came_runs_while_a_database_is_brought_up_to_date() {
         std::fs::remove_file(path).unwrap();
     }
 }
+
+/// What was moved is deleted at its source right after the commit made here.
+#[test]
+fn a_commit_that_takes_over_waits_for_the_disk() {
+    let name = format!("slimm-serving-{}.db", std::process::id());
+    let path = std::env::temp_dir().join(name);
+    let link = Link::serving(&path, None).unwrap();
+    assert_eq!(link.count("PRAGMA synchronous").unwrap(), 2);
+    drop(link);
+    std::fs::remove_file(path).unwrap();
+}
