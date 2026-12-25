@@ -2,7 +2,7 @@
 """Mouth-to-ear delay through a real call, per network profile.
 
 Both browsers play the latency clip (make_speech_clip.py) and tap their microphone and the other's decoded track on one epoch clock (e2e_xp_js.py); the receiver's jitter buffer delay is reported beside it.
-Opt in with E2E_ONLY="voice latency"; E2E_VQ_PROFILES, E2E_VQ_SECONDS, E2E_VQ_PROCESSING and E2E_VQ_VARIANT (its sender settings) apply as for the quality scenario.
+Opt in with E2E_ONLY="voice latency"; E2E_VQ_PROFILES, E2E_VQ_SECONDS, E2E_VQ_PROCESSING and E2E_VQ_VARIANT (its sender settings) apply as for the quality scenario, and E2E_LOW_DELAY=1 turns the app's Low delay on in both.
 """
 import json
 import os

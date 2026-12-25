@@ -301,9 +301,10 @@ def _marked(marker):
 class Desktop:
     """One run of the Linux client in the nested compositor, inside its own session bus."""
 
-    def __init__(self, bundle, root, channel, log, extra_args=()):
+    def __init__(self, bundle, root, channel, log, extra_args=(), mic=None, out=None):
         self.bundle, self.root, self.channel, self.log = bundle, root, channel, log
         self.extra_args = list(extra_args)
+        self.mic, self.out_device = mic or MIC, out or OUT
         self.proc = None
         self.out = None
 
@@ -318,7 +319,7 @@ class Desktop:
                    XDG_CONFIG_HOME=os.path.join(self.root, "config"),
                    XDG_CACHE_HOME=os.path.join(self.root, "cache"),
                    XDG_STATE_HOME=os.path.join(self.root, "state"),
-                   PULSE_SOURCE=MIC, PULSE_SINK=OUT)
+                   PULSE_SOURCE=self.mic, PULSE_SINK=self.out_device)
         self.out = open(self.log, "wb")
         self.proc = subprocess.Popen(
             ["dbus-run-session", f"--config-file={bus_config(self.root)}", "--",
