@@ -155,5 +155,5 @@ async fn a_private_threads_people_are_those_let_into_it() {
     let whom = whom.expect("it is a thread");
     assert_eq!(whom.under.to_string(), world.general_uuid);
     let people: Vec<_> = whom.people.iter().map(ToString::to_string).collect();
-    assert_eq!(people, [world.bot_uuid.clone()]);
+    assert_eq!(people, std::slice::from_ref(&world.bot_uuid));
 }
