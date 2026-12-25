@@ -21,6 +21,7 @@ class SignInFields extends StatelessWidget {
     required this.creatingAccount,
     required this.busy,
     required this.noAccountNamed,
+    required this.invited,
     required this.onInviteChanged,
     required this.onInviteSubmit,
     required this.showAccount,
@@ -41,6 +42,9 @@ class SignInFields extends StatelessWidget {
   final bool creatingAccount;
   final bool busy;
   final String? noAccountNamed;
+
+  /// Whether they came with an invite.
+  final bool invited;
   final ValueChanged<String> onInviteChanged;
   final VoidCallback onInviteSubmit;
 
@@ -65,6 +69,7 @@ class SignInFields extends StatelessWidget {
         probed: probed,
         creatingAccount: creatingAccount,
         noAccountNamed: noAccountNamed,
+        invited: invited,
       ),
       // Each band brings its own gap, so a step not yet open leaves none behind.
       InviteCodeField(

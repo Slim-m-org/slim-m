@@ -85,12 +85,17 @@ Future<void> _wait(WidgetTester tester) async {
 }
 
 /// The form as a fresh install reaches it: a Space never signed in to before.
-Future<ProviderContainer> _open(WidgetTester tester, _Space space) async {
+Future<ProviderContainer> _open(
+  WidgetTester tester,
+  _Space space, {
+  String? invite,
+}) async {
   final client = MockClient(space.answer);
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       serverUrlProvider.overrideWith((ref) => _address),
+      pendingInviteProvider.overrideWith((ref) => invite),
       firstContactServersProvider.overrideWith(
         (ref) => {identityHandleFor(_address)},
       ),
@@ -288,5 +293,17 @@ void main() {
       expect(find.text('Create an account'), findsOneWidget);
       expect(find.textContaining('No account named'), findsNothing);
     });
+  });
+
+  testWidgets('an invite says that the password is a new one, for here only', (
+    tester,
+  ) async {
+    final words = find.textContaining('New here?');
+    await _open(tester, _Space(), invite: 'abc234');
+    expect(find.text('Sign in or create an account'), findsOneWidget);
+    expect(words, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _Space());
+    expect(words, findsNothing);
   });
 }

@@ -51,6 +51,20 @@ class NoAccountNotice extends StatelessWidget {
   );
 }
 
+/// Tells somebody with an invite that this form makes their account as well;
+/// it asks for a password, and they may take that for the one they have elsewhere.
+class NewHereNotice extends StatelessWidget {
+  const NewHereNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ServerNotice(
+    icon: AppIcons.info,
+    message:
+        'New here? Choose a username and a new password. '
+        'The account is for this Space only.',
+  );
+}
+
 /// The username field's answer to a name an invite-only Space has no account for.
 String unknownNameOnInviteOnlySpace(String username) =>
     'No account named $username. Check the spelling.';

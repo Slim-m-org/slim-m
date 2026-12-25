@@ -56,7 +56,11 @@ class SignInNotices extends StatelessWidget {
     required this.probed,
     required this.creatingAccount,
     this.noAccountNamed,
+    this.invited = false,
   });
+
+  /// Somebody came with an invite, so they may well be new here.
+  final bool invited;
 
   /// What the server said about itself, or null while it has not.
   final Version? probed;
@@ -70,6 +74,7 @@ class SignInNotices extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (invited && !creatingAccount) const NewHereNotice(),
       if (probed case final version? when creatingAccount)
         InviteRequiredNotice(version: version),
       if (noAccountNamed case final name? when creatingAccount)

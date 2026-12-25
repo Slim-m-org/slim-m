@@ -457,6 +457,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               creatingAccount: _creatingAccount,
               busy: _busy,
               noAccountNamed: _noAccountNamed,
+              invited: _invited,
               onInviteChanged: _onInviteEdited,
               onInviteSubmit: _checkInvite,
               showAccount: stage == JoinStage.account,
