@@ -6,27 +6,29 @@ set -eu
 
 # fetch <url> <file> <sha256>: a file already there is used as it is.
 fetch() {
-    [ -f "$2" ] && return 0
-    if ! curl -fsSL --retry 3 -o "$2.part" "$1"; then
-        rm -f "$2.part"
+    url=$1 to=$2 pinned=$3
+    [ -f "$to" ] && return 0
+    if ! curl -fsSL --retry 3 -o "$to.part" "$url"; then
+        rm -f "$to.part"
         return 1
     fi
-    if [ "$(sha256sum "$2.part" | cut -d' ' -f1)" != "$3" ]; then
-        rm -f "$2.part"
-        echo "$1 does not match its pinned sha256" >&2
+    if [ "$(sha256sum "$to.part" | cut -d' ' -f1)" != "$pinned" ]; then
+        rm -f "$to.part"
+        echo "$url does not match its pinned sha256" >&2
         return 1
     fi
-    mv "$2.part" "$2"
+    mv "$to.part" "$to"
 }
 
 # parakeet_file <name> <sha256>: like fetch, but a damaged file is fetched again, since the engine cannot start with one.
 parakeet_file() {
-    file="$PARAKEET_MODEL/$1"
-    if [ -f "$file" ] && [ "$(sha256sum "$file" | cut -d' ' -f1)" != "$2" ]; then
+    name=$1 sum=$2
+    file="$PARAKEET_MODEL/$name"
+    if [ -f "$file" ] && [ "$(sha256sum "$file" | cut -d' ' -f1)" != "$sum" ]; then
         echo "$file is damaged, fetching it again" >&2
         rm -f "$file" || return 1
     fi
-    fetch "$PARAKEET_MODEL_URL/$1" "$file" "$2"
+    fetch "$PARAKEET_MODEL_URL/$name" "$file" "$sum"
 }
 
 fetch_parakeet() {
@@ -43,6 +45,8 @@ fetch_parakeet() {
 case "${LISTENER_ENGINE:-auto}:${WHISPER_LANGUAGE:-auto}" in
     auto:en) LISTENER_ENGINE=parakeet ;;
     auto:*) LISTENER_ENGINE=whisper ;;
+    # An engine named outright stays, and the listener refuses one it does not know.
+    *) ;;
 esac
 
 if [ "$LISTENER_ENGINE" = parakeet ]; then
