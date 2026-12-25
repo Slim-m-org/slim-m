@@ -4,7 +4,7 @@
 //! (`http::link_preview::ssrf`) and the Dock's marketplace fetch
 //! (`http::dock::ssrf`). See decision 0019.
 //!
-//! [`is_blocked`] is the pure range check; [`GuardResolver`] is the reqwest
+//! [`is_blocked`] is the check of one address; [`GuardResolver`] is the reqwest
 //! DNS resolver that enforces it on the exact addresses a connector uses,
 //! rejecting the whole name if *any* resolved address is blocked so a
 //! hostname whose first address is public and second is loopback cannot let
@@ -53,13 +53,19 @@ impl Resolve for GuardResolver {
     }
 }
 
-/// Whether [ip] falls in any range this server must never dial: loopback,
+/// Whether this server must never dial `ip`: a reserved range, or a public address in one of its
+/// own networks, which is a device beside it behind the same firewall.
+pub fn is_blocked(ip: IpAddr) -> bool {
+    is_reserved(ip) || lan::is_next_door(ip)
+}
+
+/// Whether [ip] falls in any range that is never a place on the internet: loopback,
 /// private, link-local (including the `169.254.169.254` cloud metadata
 /// address), CGNAT, benchmarking, documentation/test, multicast, and reserved
 /// space, across IPv4 and IPv6. Mapped and translated IPv6 forms are unpacked
 /// to their embedded IPv4 and re-checked, since an attacker can wear an
 /// internal v4 address inside a v6 one.
-pub fn is_blocked(ip: IpAddr) -> bool {
+fn is_reserved(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_blocked_v4(v4),
         IpAddr::V6(v6) => {
