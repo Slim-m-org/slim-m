@@ -330,6 +330,10 @@ def _without_backup(args):
 
 
 def run(args):
+    second_place = None if args.list else restore_pre_update.second_place_refusal(args.data_dir)
+    if second_place:
+        print(second_place, file=sys.stderr)
+        return 1
     answered = _without_backup(args)
     if answered is not None:
         return answered

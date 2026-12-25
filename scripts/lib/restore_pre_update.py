@@ -50,15 +50,20 @@ def unclear(args):
             if sealed_database.is_sealed(copy) and not _holds_none(copy, args.before_migration)]
 
 
+def second_place_refusal(data_dir):
+    """Why no older database is put into this folder, a backup no more than a copy, or None."""
+    notes = [name for name in _SECOND_PLACE if Path(data_dir, name).exists()]
+    if not notes:
+        return None
+    return ("nothing was restored: every commit of this server goes to a second place as well "
+            f"({notes[0]} says so), which would bring the newer state back over an older database. "
+            "Go back with what runs that place, or restore into an empty folder for a server "
+            "without one. Only if there is no second place any more, delete "
+            f"{' and '.join(notes)} in {data_dir} and run this again")
+
+
 def vet(copy, args):
     """The restore_key.Vetting of putting `copy` back."""
-    notes = [name for name in _SECOND_PLACE if Path(args.data_dir, name).exists()]
-    if notes:
-        return restore_key.Vetting(
-            f"every commit of this server goes to a second place as well ({notes[0]} says so), which would "
-            "bring the newer state back over the copy, so nothing was restored. Go back with what "
-            "runs that place. Only if there is none any more, delete "
-            f"{' and '.join(notes)} in {args.data_dir} and run this again")
     if sealed_database.has_sealed_header(copy):
         return restore_key.vet_encrypted_copy(copy, args)
     integrity = restore_drill_lib.check_integrity(copy)

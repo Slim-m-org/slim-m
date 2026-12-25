@@ -114,6 +114,24 @@ class RestorePreUpdateCopyTest(RestorePreUpdateCopyBase):
         self.assertIn("second place", output)
         self.assertEqual(self._version(), self.upgraded_to)
 
+    def test_no_backup_is_put_there_either(self):
+        for note in ("log-copy.json", "log-copy-disk"):
+            for more in ((), ("--db-snapshot", str(next((self.backup_root / "db").glob("slimm-*.db"))))):
+                with self.subTest(note=note, more=more):
+                    (self.data_dir / note).write_text("0")
+
+                    code, output = self._restore("--force", *more)
+
+                    self.assertEqual(code, 1, output)
+                    self.assertIn(f"second place as well ({note} says so)", output)
+                    self.assertIn(f"delete {note} in {self.data_dir}", output)
+                    self.assertEqual(self._version(), self.upgraded_to)
+                    self.assertEqual(list(self.data_dir.glob("slimm.db.before-restore-*")), [])
+            (self.data_dir / note).unlink()
+
+        code, output = self._restore("--force")
+        self.assertEqual(code, 0, output)
+
     def test_an_unfinished_copy_is_never_chosen(self):
         shutil.rmtree(self.backup_root)
         self.copy.rename(Path(f"{self.copy}.partial"))

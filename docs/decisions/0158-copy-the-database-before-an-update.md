@@ -24,7 +24,7 @@ Whoever updated without a fresh backup had no way back.
 - The copy of an encrypted database (decision 0157) is checked to be encrypted before it gets its name.
   `restore.py` has no key, so it reads the step from the name and leaves the pages to the server, which refuses a damaged one.
   No checksum is kept, because reading the whole copy once more would keep the server away for longer.
-- With a second place for every commit there is no copy, and `restore.py` refuses to put one back there: the second place would bring the newer state back over it, or take the older one for the newest.
+- With a second place for every commit there is no copy, and `restore.py` refuses to put one, or a backup, back there: the second place would bring the newer state back over it, or take the older one for the newest.
   `required` stops the update instead.
 
 ## Consequences

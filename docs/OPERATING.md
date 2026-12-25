@@ -627,7 +627,8 @@ Keep the database that was moved aside until you have seen the server run.
 A version from before `SLIMM_DATABASE_SEALING` existed cannot open an encrypted copy.
 
 A server whose commits also go to a second place makes no copy and says so in the log, because that place would bring the newer state back over it; with `SLIMM_PRE_UPDATE_COPY=required` it does not update.
-The restore script refuses to put such a copy into the folder of a server with a second place.
+The restore script puts no older database into the folder of a server with a second place, neither such a copy nor a backup, and says what to do instead.
+A backup can still be restored into an empty folder, for a server without a second place.
 With `off` nothing is copied and no folder is made; copies from before are still deleted when their days are over.
 A server that sleeps between visits deletes them when it wakes.
 
