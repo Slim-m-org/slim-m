@@ -81,7 +81,7 @@ impl Store {
         )
         .bind(LEFT_OUT)
         .bind(only)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

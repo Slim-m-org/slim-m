@@ -131,6 +131,7 @@ mod tests {
             .await
             .unwrap();
         std::fs::write(files.join(to_hex(&damaged)), [201; 1000]).unwrap();
+        store.close().await;
         pool.close().await;
         admit(&came, None).await.unwrap();
         rehearse(&came, &ready, &key, true).await.unwrap();
@@ -149,6 +150,7 @@ mod tests {
                 assert_eq!(&media.read_attachment(&hex).await.unwrap(), bytes);
             }
             assert!(media.read_attachment(&to_hex(&damaged)).await.is_err());
+            store.close().await;
             pool.close().await;
         }
         assert_eq!(rows[0].len(), contents.len());

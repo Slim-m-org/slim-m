@@ -319,7 +319,10 @@ async fn the_backups_snapshot_is_encrypted_and_its_facts_tell_nothing_members_wr
     let config = config(&dir, &key, true);
     let pool = start(&config).await.unwrap();
     write_secret(&pool).await;
-    sqlx::query("UPDATE users SET avatar_updated_at = 5")
+    // Long enough not to turn up by chance among ids and checksums.
+    let name = "somebody-with-a-long-name";
+    sqlx::query("UPDATE users SET avatar_updated_at = 5, username = ?")
+        .bind(name)
         .execute(&pool)
         .await
         .unwrap();
@@ -337,8 +340,7 @@ async fn the_backups_snapshot_is_encrypted_and_its_facts_tell_nothing_members_wr
     for name in ["slimm.db", "slimm.db.facts", "scores.db"] {
         assert!(!holds(name, SECRET), "{name}");
     }
-    // Only here: three letters turn up by chance in a megabyte of encrypted bytes.
-    assert!(!holds("slimm.db.facts", "ada"));
+    assert!(!holds("slimm.db.facts", name));
     assert_eq!(
         state_of(&into.join("scores.db")).unwrap(),
         FileState::Sealed
