@@ -66,6 +66,11 @@ const PUBLIC: &[(&str, &str)] = &[
     ("getInviteIcon", "the landing page's icon"),
     ("receiveLiveKitWebhook", "LiveKit signs the delivery"),
     ("deliverWebhook", "the secret is in the path"),
+    ("showHostedMove", "only the host has the key"),
+    ("startHostedMove", "only the host has the key"),
+    ("cancelHostedMove", "only the host has the key"),
+    ("pauseHostedMove", "only the host has the key"),
+    ("inviteAfterHostedMove", "only the host has the key"),
     (
         "connectWebSocket",
         "the upgrade carries a single-use ticket",
