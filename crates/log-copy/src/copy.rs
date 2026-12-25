@@ -145,7 +145,7 @@ impl Copy {
                     if let Err(err) = serve(caller, &socket, &engine)
                         && err.kind() != io::ErrorKind::UnexpectedEof
                     {
-                        eprintln!("copy: {err}");
+                        say!("copy: {err}");
                     }
                     let _ = socket.shutdown(Shutdown::Both);
                     let _ = engine.send(Input::Left(caller));

@@ -233,7 +233,7 @@ impl Engine {
             Input::Open { caller, open, to } => {
                 let space = open.space.clone();
                 if let Err(err) = self.open(caller, open, to) {
-                    eprintln!("copy: {space}: {err}");
+                    say!("copy: {space}: {err}");
                     self.hang_up(&space);
                 }
             }
@@ -261,7 +261,7 @@ impl Engine {
                 bytes,
             } => {
                 let bytes = bytes.unwrap_or_else(|err| {
-                    eprintln!("copy: {space}: {file} for a start: {err}");
+                    say!("copy: {space}: {file} for a start: {err}");
                     None
                 });
                 self.give(caller, id, (&space, &file), bytes);
@@ -283,7 +283,7 @@ impl Engine {
                 let event = match done {
                     Ok(()) => CopyEvent::Saved(n),
                     Err(err) => {
-                        eprintln!("copy: {space}: the databases: {err}");
+                        say!("copy: {space}: the databases: {err}");
                         CopyEvent::Failed(n)
                     }
                 };

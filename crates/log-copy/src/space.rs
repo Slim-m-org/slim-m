@@ -2,6 +2,7 @@
 //! One run of a Space. What happens when is decided by `log_core::Space`; this does what it asks for.
 
 mod files;
+mod room;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
@@ -114,7 +115,7 @@ fn end_with(status: i32, why: &str) -> ! {
     unsafe extern "C" {
         fn _exit(status: i32) -> !;
     }
-    eprintln!("log-copy: {why}; ending the process");
+    say!("log-copy: {why}; ending the process");
     // SAFETY: always sound. `exit` would run handlers and close databases, which writes.
     unsafe { _exit(status) }
 }
@@ -230,7 +231,8 @@ impl Space {
         let beside = space.lock().beside.take();
         if let Some((n, step)) = beside {
             let space = Arc::clone(&space);
-            let note = move || match space.disk(step) {
+            // Until then nothing is written here, and what is there can be read.
+            let note = move || match room::once_there_is_room(|| space.disk(step.clone())) {
                 Ok(()) => space.step(&mut space.lock(), SpaceEvent::Saved(n)),
                 Err(err) => end_process(&format!("the note of a start: {err}")),
             };
@@ -466,9 +468,11 @@ impl Space {
 
     /// The first commit of a new database is confirmed, and its writer does not know it yet.
     pub fn note_new(&self, file: &DbFile) -> io::Result<()> {
-        self.note(|runs| {
-            runs.files.insert(file.clone());
-            runs.gone.remove(file);
+        room::once_there_is_room(|| {
+            self.note(|runs| {
+                runs.files.insert(file.clone());
+                runs.gone.remove(file);
+            })
         })
     }
 

@@ -18,6 +18,7 @@ use serde::Serialize;
 
 use crate::auth::HashError;
 use crate::db::second_place;
+use crate::full_disk;
 use crate::permissions::Permissions;
 use crate::store::{
     ChannelGone, CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError,
@@ -400,7 +401,7 @@ impl From<anyhow::Error> for ApiError {
         if err.is::<PutOut>() {
             return ApiError::bad_token("token_invalid");
         }
-        if second_place::is_refusal(&err) {
+        if second_place::is_refusal(&err) || full_disk::is_cause_of(&err) {
             return ApiError::cannot_save();
         }
         if err.is::<ChannelGone>() {

@@ -18,6 +18,22 @@ const LAST_FRAME: usize = 16;
 const LAST_SUM: usize = 24;
 const SALT: usize = 32;
 const INDEX_BLOCK: c_int = 32768;
+/// Frames that a block of the index names, and how many fewer the first one does (sqlite.org/walformat.html, section 2).
+const FRAMES: u64 = 4096;
+const FEWER_IN_FIRST: u64 = 34;
+
+/// The block of the index that names this frame, counted from 1.
+fn block_of(frame: u64) -> u64 {
+    (frame + FEWER_IN_FIRST).saturating_sub(1) / FRAMES
+}
+
+/// Makes the index long enough for this frame. SQLite does so only after a commit was handed over, and on a full
+/// disk that is too late: here it can still give the transaction up.
+pub fn take_room(real: *mut sqlite3_file, frame: u64) -> c_int {
+    let mut block: *mut c_void = ptr::null_mut();
+    let number = c_int::try_from(block_of(frame)).unwrap_or(c_int::MAX);
+    real!(real, xShmMap, number, INDEX_BLOCK, 1, &mut block)
+}
 
 /// The last commit that other connections can see.
 pub fn visible(real: *mut sqlite3_file) -> Option<Place> {
@@ -36,4 +52,13 @@ pub fn visible(real: *mut sqlite3_file) -> Option<Place> {
         end: HEADER + u64::from(word(LAST_FRAME)) * (FRAME_HEAD + page),
         sum: [LAST_SUM, LAST_SUM + 4].map(word),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_frame_lies_in_the_block_that_the_format_says() {
+        let blocks = [1, 4062, 4063, 8158, 8159].map(super::block_of);
+        assert_eq!(blocks, [0, 0, 1, 1, 2]);
+    }
 }

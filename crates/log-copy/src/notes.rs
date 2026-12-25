@@ -80,7 +80,7 @@ impl Follows {
         put(&path, &Self::now(database, mark, at, log)?)?;
         let force = move || {
             if let Err(err) = force(&path) {
-                eprintln!("log-copy: {}: {err}", path.display());
+                say!("log-copy: {}: {err}", path.display());
             }
         };
         let force = std::thread::Builder::new()
@@ -245,7 +245,7 @@ impl DiskNote {
             .write_all_at(b"1", 0)
             .and_then(|()| self.file.sync_all());
         if let Err(err) = noted {
-            eprintln!("log-copy: the note of a failed sync: {err}");
+            say!("log-copy: the note of a failed sync: {err}");
         }
     }
 }
@@ -344,7 +344,7 @@ pub fn look(root: &Path, runs: &Runs, disk: &DiskNote) -> io::Result<Look> {
             Ok(None) if known => drop(look.missing.insert(file)),
             Ok(None) => {}
             Err(err) if known => {
-                eprintln!("log-copy: {}: {err}", database.display());
+                say!("log-copy: {}: {err}", database.display());
                 look.missing.insert(file);
             }
             Err(err) => return Err(err),

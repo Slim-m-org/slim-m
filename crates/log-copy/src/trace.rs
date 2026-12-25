@@ -13,12 +13,12 @@ fn is_on() -> bool {
 
 pub fn now(what: &str) {
     if is_on() {
-        eprintln!("trace {} {what}", wire::now());
+        say!("trace {} {what}", wire::now());
     }
 }
 
 pub fn took(began: Instant, what: impl FnOnce() -> String) {
     if is_on() {
-        eprintln!("trace {} {:?} {}", wire::now(), began.elapsed(), what());
+        say!("trace {} {:?} {}", wire::now(), began.elapsed(), what());
     }
 }

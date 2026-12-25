@@ -131,6 +131,17 @@ impl Log {
         Ok(())
     }
 
+    /// The frame whose head this is, if it ends a commit.
+    pub fn ends_commit(&mut self, bytes: &[u8], at: u64, real: *mut sqlite3_file) -> Option<u64> {
+        if at == 0 || bytes.len() as u64 != FRAME_HEAD || bytes[4..8] == [0; 4] {
+            return None;
+        }
+        if self.page == 0 {
+            self.page = Header::read(&read(real, 0, HEADER).ok()?)?.page;
+        }
+        Some((at - HEADER) / (FRAME_HEAD + self.page) + 1)
+    }
+
     /// Which commit is complete after this write: the head of its last frame names the database's size, and only its page may follow.
     pub fn commit_after(
         &mut self,

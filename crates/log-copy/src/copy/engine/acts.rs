@@ -65,16 +65,16 @@ impl Engine {
                     let databases = Databases::of(&self.folder, space);
                     match databases.and_then(|it| it.save_lease(lease)) {
                         Ok(()) => words.push(Word::Home(HomeEvent::Noted(n))),
-                        Err(err) => eprintln!("copy: {space}: who has everything: {err}"),
+                        Err(err) => say!("copy: {space}: who has everything: {err}"),
                     }
                     continue;
                 }
                 HomeAct::CopyForgot(_) => {
-                    eprintln!("copy: {space}: ALARM: the copy says that it has nothing");
+                    say!("copy: {space}: ALARM: the copy says that it has nothing");
                     continue;
                 }
                 HomeAct::BothOlder { at, known } => {
-                    eprintln!(
+                    say!(
                         "copy: {space}: ALARM: home and copy are both at {at}, and {known} was known"
                     );
                     continue;

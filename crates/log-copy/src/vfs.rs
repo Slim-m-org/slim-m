@@ -7,8 +7,9 @@
 //! call returns when it is safe. It never reports a failure: a commit that cannot be settled ends
 //! the process, and the next start settles it.
 //!
-//! SQLite can still give a commit up after that sync, for example when the shared index cannot
-//! grow. The second place has it then and this process would go on without it. So when SQLite gives
+//! The shared index gets its room before a commit is written, so that a full disk refuses the commit and nothing
+//! else happens. SQLite can still give a commit up after that sync, for example for want of memory. The second
+//! place has it then and this process would go on without it. So when SQLite gives
 //! back the write lock and the index does not name the commit, the process ends, before anybody can
 //! write or fold the log; the next start finds the commit in the log.
 //!
@@ -189,7 +190,7 @@ unsafe extern "C" fn open(
         && flags & SQLITE_OPEN_MAIN_DB != 0
         && let Err(err) = layer.may_open(&path, name, real)
     {
-        eprintln!("log-copy: {}: {err}", path.display());
+        say!("log-copy: {}: {err}", path.display());
         real!(real, xClose);
         return SQLITE_CANTOPEN;
     }
@@ -209,7 +210,7 @@ unsafe extern "C" fn open(
                 (*(*log).of).its_log = log;
             },
             Err(err) => {
-                eprintln!("log-copy: {}: {err}", path.display());
+                say!("log-copy: {}: {err}", path.display());
                 real!(real, xClose);
                 // SAFETY: with no methods SQLite does not call xClose again.
                 unsafe { (*kept).base.pMethods = ptr::null() };
@@ -352,13 +353,21 @@ unsafe extern "C" fn write(
         && let Some(header) = Header::read(written)
         && let Err(err) = log.note(Some(header.salt))
     {
-        eprintln!(
+        say!(
             "log-copy: {}: the note of a new log: {err}",
             log.shared.file
         );
         return SQLITE_IOERR_WRITE;
     }
     let commit = log.commit.take();
+    if let Some(frame) = log.ends_commit(written, at as u64, real_of(file)) {
+        // SAFETY: the database file of a connection stays open longer than its log.
+        let rc = index::take_room(real_of(log.of.cast()), frame);
+        if rc != SQLITE_OK {
+            log.unsynced = false;
+            return rc;
+        }
+    }
     let mut size = -1;
     let rc = real!(real_of(file), xFileSize, &raw mut size);
     log.is_only_header = rc == SQLITE_OK && at == 0 && size == 0;
@@ -378,7 +387,7 @@ unsafe extern "C" fn truncate(file: *mut sqlite3_file, size: i64) -> c_int {
         && let Some(log) = unsafe { log_of(file) }
         && let Err(err) = log.note(None)
     {
-        eprintln!(
+        say!(
             "log-copy: {}: the note of an empty log: {err}",
             log.shared.file
         );
