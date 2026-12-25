@@ -131,3 +131,98 @@ async fn copied_channels_take_the_servers_default_and_a_later_copy_leaves_them()
     side.copy(Options::default()).await;
     assert_eq!(level(copied).await, "everything", "changed here since");
 }
+
+/// The sections a Space begins with that are still there.
+const SECTIONS: &str = "SELECT group_concat(name, ' ') FROM (SELECT name FROM channel_categories
+      WHERE created_at = 0 AND deleted_at IS NULL ORDER BY position)";
+
+async fn sections(side: &Side) -> String {
+    let left: Option<String> = sqlx::query_scalar(SECTIONS)
+        .fetch_one(&side.pool)
+        .await
+        .unwrap();
+    left.unwrap_or_default()
+}
+
+async fn change(side: &Side, sql: &'static str) {
+    let done = sqlx::query(sql).execute(&side.pool).await.unwrap();
+    assert_eq!(done.rows_affected(), 1, "{sql}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_empty_starting_sections_make_way_and_come_back_with_the_removal() {
+    let (side, first) = begun("import-sections-unused").await;
+    assert_eq!(sections(&side).await, "Text Voice");
+    let report = side.copy(Options::default()).await;
+    assert_eq!(sections(&side).await, "");
+    assert_eq!(about(&report, "starting_section"), ["Text", "Voice"]);
+
+    let imports = side.imports();
+    let name = side.status().await.guild.unwrap().1;
+    imports
+        .remove(&side.state, side.admin, &name)
+        .await
+        .unwrap();
+    removed(&side).await;
+    assert_eq!(sections(&side).await, "Text Voice");
+    let channel = side.state.store.channel(first).await.unwrap().unwrap();
+    assert!(channel.category_id.is_some(), "back in its section");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_starting_section_somebody_did_anything_with_stays() {
+    let changes = [
+        "UPDATE channel_categories SET name = 'Chat' WHERE name = 'Text'",
+        "UPDATE channel_categories SET position = 7 WHERE name = 'Text'",
+        "UPDATE channel_categories SET parent_id =
+            (SELECT id FROM channel_categories WHERE name = 'Voice') WHERE name = 'Text'",
+        "INSERT INTO category_overwrites (category_id, target_type, target_id, allow, deny)
+         SELECT c.id, 'role', r.id, 0, 0 FROM channel_categories c, roles r
+          WHERE c.name = 'Text' AND r.is_everyone = 1",
+        "UPDATE channels SET name = 'lobby',
+            category_id = (SELECT id FROM channel_categories WHERE name = 'Text')",
+    ];
+    for (n, sql) in changes.into_iter().enumerate() {
+        let (side, _) = begun(&format!("import-sections-used-{n}")).await;
+        change(&side, sql).await;
+        side.copy(Options::default()).await;
+        let kept = "SELECT COUNT(*) FROM channel_categories
+                     WHERE created_at = 0 AND deleted_at IS NULL AND name IN ('Text', 'Chat')";
+        assert_eq!(side.count(kept).await, 1, "{sql}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_starting_sections_stay_when_the_copy_brings_nothing_for_everybody() {
+    let (side, _) = begun("import-sections-closed").await;
+    let world = side.fake.world();
+    let staff = world.channels[3].id;
+    let closed = world.channels.iter().filter(|c| c.parent == Some(staff));
+    let options = Options {
+        channels: Some(
+            closed
+                .map(|c| slimm_discord::ids::Snowflake(c.id))
+                .collect(),
+        ),
+        ..Options::default()
+    };
+    side.copy(options).await;
+    assert_eq!(sections(&side).await, "Text Voice");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_copy_takes_a_starting_section_that_has_become_empty() {
+    let (side, first) = begun("import-sections-later").await;
+    let rename = "UPDATE channels SET name = 'lobby'";
+    change(&side, rename).await;
+    side.copy(Options::default()).await;
+    assert_eq!(sections(&side).await, "Text");
+
+    side.state.store.delete_channel(first).await.unwrap();
+    let report = side.copy(Options::default()).await;
+    assert_eq!(sections(&side).await, "");
+    assert_eq!(about(&report, "starting_section"), ["Text"]);
+
+    side.copy(Options::default()).await;
+    assert_eq!(sections(&side).await, "");
+}

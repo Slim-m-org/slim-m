@@ -76,6 +76,9 @@ async fn as_it_was_made(conn: &mut SqliteConnection) -> anyhow::Result<Option<Ch
           WHERE c.name = 'general' AND c.kind = 'text' AND c.topic IS NULL AND c.position = 0
             AND c.category_id IS (SELECT id FROM channel_categories
                                    WHERE name = 'Text' AND deleted_at IS NULL ORDER BY position LIMIT 1)
+            -- Once a copy took an empty section away, a channel with none was moved out of it.
+            AND (c.category_id IS NOT NULL OR NOT EXISTS
+                  (SELECT 1 FROM discord_objects WHERE kind = 'starting_section'))
             AND c.slow_mode_seconds = 0 AND c.join_muted = 0 AND c.canvas_enabled = 0
             AND c.voice_enabled = 0 AND c.creates_rooms = 0 AND c.user_limit = 0
             AND c.default_notification = 'everything' AND c.deleted_at IS NULL
