@@ -27,6 +27,7 @@ class SignInAddressSection extends StatelessWidget {
     required this.error,
     required this.onChanged,
     required this.onAccepted,
+    this.invitedTo,
   });
 
   final String title;
@@ -48,6 +49,9 @@ class SignInAddressSection extends StatelessWidget {
 
   /// The person chose to use [server] although something else answers there.
   final VoidCallback onAccepted;
+
+  /// See [SignInDestination.invitedTo].
+  final Widget? invitedTo;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +76,7 @@ class SignInAddressSection extends StatelessWidget {
               : status,
           error: expanded ? null : error,
           errorAction: expanded ? null : wayOut,
+          invitedTo: invitedTo,
         ),
         SignInReasonNotices(server: server),
         if (expanded) ...[

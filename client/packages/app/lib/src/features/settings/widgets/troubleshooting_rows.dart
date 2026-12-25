@@ -67,7 +67,7 @@ class RunAdminSetupRow extends ConsumerWidget {
       detail: 'Capacity, who can join, uploads, retention and voice.',
       trailing: const Icon(AppIcons.chevronRight, size: AppSizes.icon16),
       onTap: () {
-        ref.read(adminSetupControllerProvider.notifier).replay();
+        ref.read(adminSetupControllerProvider.notifier).open();
         context.go(Routes.channels);
       },
     );

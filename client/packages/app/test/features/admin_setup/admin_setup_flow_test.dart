@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The admin setup: who is offered it and when, that it is offered once and
-/// can be run again, and that each step writes through the settings route the
+/// The admin setup, opened from the owner's list or Settings: which steps it has, and that each step writes through the settings route the
 /// Space settings pane already uses.
 library;
 
@@ -28,10 +27,8 @@ Future<void> _toStep(WidgetTester tester, int index) async {
 }
 
 void main() {
-  group('who is offered it', () {
-    testWidgets('the admin who claimed the space sees this machine', (
-      tester,
-    ) async {
+  group('which steps it has', () {
+    testWidgets('a machine of its own is described first', (tester) async {
       await pumpAdminSetup(tester);
       expect(find.text('Your server'), findsOneWidget);
       expect(
@@ -59,98 +56,34 @@ void main() {
       expect(find.textContaining('Disk is low'), findsNothing);
     });
 
-    testWidgets('a member never sees it and never asks the server', (
+    testWidgets('a Space without calls is not asked about them', (
       tester,
     ) async {
-      final rig = await pumpAdminSetup(tester, permissions: 0);
-      expect(find.text('shell'), findsOneWidget);
-      expect(find.text('Skip setup'), findsNothing);
-      expect(rig.sent('GET', '/space/setup'), isEmpty);
-    });
-
-    testWidgets('an admin who did not claim the space is not offered it', (
-      tester,
-    ) async {
-      final rig = await pumpAdminSetup(
-        tester,
-        setup: SetupFacts(claimedByMe: false),
-      );
-      expect(rig.sent('GET', '/space/setup'), hasLength(1));
-      expect(find.text('Skip setup'), findsNothing);
-    });
-
-    testWidgets('a finished setup is not offered again', (tester) async {
-      await pumpAdminSetup(tester, setup: SetupFacts(completed: true));
-      expect(find.text('Skip setup'), findsNothing);
-      expect(find.text('shell'), findsOneWidget);
-    });
-
-    testWidgets('a read only Space does not hold its owner in a setup that '
-        'cannot be saved', (tester) async {
-      await pumpAdminSetup(tester, setup: SetupFacts(readOnly: true));
-      expect(find.text('Skip setup'), findsNothing);
-      expect(find.text('shell'), findsOneWidget);
-    });
-
-    testWidgets('it waits for the member welcome to be done', (tester) async {
-      await pumpAdminSetup(tester, accountAge: const Duration(minutes: 5));
-      expect(find.text('Welcome'), findsOneWidget);
-      expect(find.text('Your server'), findsNothing);
-
-      await _tap(tester, 'Skip setup');
-
-      expect(find.text('Welcome'), findsNothing);
-      expect(find.text('Your server'), findsOneWidget);
+      final rig = await pumpAdminSetup(tester);
+      expect(rig.facts.voice, isFalse);
+      await _toStep(tester, 4);
+      expect(find.text('Finish'), findsOneWidget);
+      expect(find.text('Voice defaults'), findsNothing);
     });
   });
 
-  group('once, and again', () {
-    testWidgets('skipping tells the server and closes it', (tester) async {
-      final rig = await pumpAdminSetup(tester);
-      await _tap(tester, 'Skip setup');
-
-      expect(rig.sent('POST', '/space/setup/complete'), hasLength(1));
-      expect(find.text('Your server'), findsNothing);
-      expect(rig.facts.completed, isTrue);
-    });
-
-    testWidgets('finishing the last step tells the server', (tester) async {
-      final rig = await pumpAdminSetup(tester);
+  group('leaving it', () {
+    testWidgets('finishing or closing leaves the list on the home', (
+      tester,
+    ) async {
+      final rig = await pumpAdminSetup(tester, setup: SetupFacts(voice: true));
       await _toStep(tester, AdminSetupStep.values.length - 1);
       expect(find.text('Voice defaults'), findsOneWidget);
-      expect(rig.sent('POST', '/space/setup/complete'), isEmpty);
-
       await _tap(tester, 'Finish');
-
-      expect(rig.sent('POST', '/space/setup/complete'), hasLength(1));
       expect(find.text('Voice defaults'), findsNothing);
-    });
 
-    testWidgets('a refused close keeps it open and says so', (tester) async {
-      final rig = await pumpAdminSetup(
-        tester,
-        setup: SetupFacts(failComplete: true),
-      );
-      await _tap(tester, 'Skip setup');
-
-      expect(find.textContaining('Not saved'), findsOneWidget);
-      expect(find.text('Your server'), findsOneWidget);
-      expect(rig.facts.completed, isFalse);
-    });
-
-    testWidgets('running it again opens it and saves nothing', (tester) async {
-      final rig = await pumpAdminSetup(
-        tester,
-        setup: SetupFacts(completed: true),
-      );
-      rig.container.read(adminSetupControllerProvider.notifier).replay();
+      rig.container.read(adminSetupControllerProvider.notifier).open();
       await settleSetup(tester);
-      expect(find.text('Your server'), findsOneWidget);
-
-      await _tap(tester, 'Skip setup');
+      await _tap(tester, 'Close');
 
       expect(find.text('Your server'), findsNothing);
       expect(rig.sent('POST', '/space/setup/complete'), isEmpty);
+      expect(rig.container.read(adminSetupControllerProvider).owed, isTrue);
     });
 
     testWidgets('back returns to the earlier step', (tester) async {
@@ -193,7 +126,7 @@ void main() {
     });
 
     testWidgets('voice patches the screen share route', (tester) async {
-      final rig = await pumpAdminSetup(tester);
+      final rig = await pumpAdminSetup(tester, setup: SetupFacts(voice: true));
       await _toStep(tester, 5);
       await _tap(tester, '720p');
 
@@ -225,7 +158,7 @@ void main() {
     testWidgets('few cores point the voice step at a lower screen share', (
       tester,
     ) async {
-      await pumpAdminSetup(tester, setup: SetupFacts(cores: 2));
+      await pumpAdminSetup(tester, setup: SetupFacts(cores: 2, voice: true));
       await _toStep(tester, 5);
       expect(find.textContaining('lower screen share limit'), findsOneWidget);
     });

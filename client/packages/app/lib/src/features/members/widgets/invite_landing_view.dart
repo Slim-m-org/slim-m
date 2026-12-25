@@ -17,8 +17,6 @@ class InviteLandingView extends StatelessWidget {
     this.onJoin,
     this.onTry,
     this.note,
-    this.terms,
-    this.actionsEnabled = true,
     this.fill = false,
   });
 
@@ -34,12 +32,6 @@ class InviteLandingView extends StatelessWidget {
 
   /// A line under the card, such as the preview's own explanation.
   final String? note;
-
-  /// What joining asks the visitor to accept, drawn just above the actions.
-  final Widget? terms;
-
-  /// False holds Join and Try it now disabled, such as until [terms] is accepted.
-  final bool actionsEnabled;
 
   /// Fills a full-screen page: the card takes the height above and the actions sit at its foot.
   final bool fill;
@@ -66,17 +58,12 @@ class InviteLandingView extends StatelessWidget {
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ],
-          if (terms case final terms?) ...[
-            const SizedBox(height: AppSpacing.s12),
-            terms,
-          ],
           const SizedBox(height: AppSpacing.s16),
           if (onTry case final onTry?) ...[
             AppButton(
               label: 'Try it now',
               variant: AppButtonVariant.primary,
               full: true,
-              disabled: !actionsEnabled,
               onPressed: onTry,
             ),
             const SizedBox(height: AppSpacing.s8),
@@ -84,7 +71,7 @@ class InviteLandingView extends StatelessWidget {
               label: 'Create a full account',
               variant: AppButtonVariant.secondary,
               full: true,
-              disabled: !actionsEnabled || onJoin == null,
+              disabled: onJoin == null,
               onPressed: onJoin,
             ),
             AppButton(
@@ -108,7 +95,7 @@ class InviteLandingView extends StatelessWidget {
                   child: AppButton(
                     label: 'Join',
                     variant: AppButtonVariant.primary,
-                    disabled: !actionsEnabled || onJoin == null,
+                    disabled: onJoin == null,
                     onPressed: onJoin,
                   ),
                 ),

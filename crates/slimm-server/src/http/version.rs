@@ -61,6 +61,8 @@ pub(crate) struct Version {
     /// `gif_search_enabled`: a client reads `false` as "do not ask this
     /// deployment for link previews".
     link_previews_enabled: bool,
+    /// Whether calls work here at all (LiveKit is configured), so a client leaves out call settings.
+    voice_enabled: bool,
     /// Whether members can link a Discord account here (all three
     /// `SLIMM_DISCORD_*` settings are set), so a client can hide the option.
     discord_link_enabled: bool,
@@ -286,6 +288,7 @@ pub(crate) async fn answer(state: &AppState, links: LinkedServices) -> Result<Ve
         gif_search_enabled: state.gifs.is_enabled(),
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
+        voice_enabled: state.voice.is_enabled(),
         discord_link_enabled: links.discord,
         steam_link_enabled: links.steam,
         managed: links.managed,

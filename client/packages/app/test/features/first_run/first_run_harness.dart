@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The first-run gate over a stand-in shell, wired the way the app wires it:
 /// a due account, a seeded local store, a recording api and a real router.
+/// A new member is not shown setup by themselves, so it is opened for them.
 library;
 
 import 'dart:convert';
@@ -103,6 +104,8 @@ Future<FirstRunRig> pumpFirstRun(
   bool description = true,
   bool icon = false,
   Uint8List? banner,
+  bool voice = true,
+  bool openSetup = true,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -154,6 +157,7 @@ Future<FirstRunRig> pumpFirstRun(
               description: description,
               icon: icon,
               banner: banner,
+              voice: voice,
             );
           }),
         ),
@@ -214,6 +218,11 @@ Future<FirstRunRig> pumpFirstRun(
     ),
   );
   await settle(tester);
+  final setup = container.read(firstRunControllerProvider);
+  if (openSetup && setup.landing) {
+    container.read(firstRunControllerProvider.notifier).start();
+    await settle(tester);
+  }
   return FirstRunRig(container, requests, push, db);
 }
 
@@ -237,6 +246,7 @@ http.Response _handle(
   http.Request request, {
   required bool description,
   required bool icon,
+  required bool voice,
   Uint8List? banner,
 }) {
   final path = request.url.path;
@@ -265,6 +275,7 @@ http.Response _handle(
       'version': '0.0.0',
       'protocol': 1,
       'space_name': 'Lamplight',
+      'voice_enabled': voice,
       if (icon) 'icon_updated_at': 1,
       if (description)
         'space_description': 'A small place for the game night crowd.',

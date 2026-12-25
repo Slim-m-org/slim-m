@@ -6,7 +6,10 @@ import 'package:web/web.dart' as web;
 
 import 'browser_attention.dart';
 
-BrowserAttention createBrowserAttention() => _BrowserTab();
+/// The page has one title, and every signed-in account asks for it: two watchers would each put their count in front of the other's, forever.
+final _BrowserTab _tab = _BrowserTab();
+
+BrowserAttention createBrowserAttention() => _tab;
 
 class _BrowserTab implements BrowserAttention {
   String? _baseTitle;

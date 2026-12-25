@@ -55,15 +55,14 @@ OWN = {
     "docker compose exec -T server slimm-server export-data-key > data-key.b64",
     f"{KEY} --force --data-key-file /key --skip-key-check",
     f"{KEY} --data-key-file /key --skip-key-check",
-    "docker rm -f slimm-try",
-    "docker volume rm slimm_try",
+    "docker compose -f deploy/try.yml up -d",
+    "docker compose -f deploy/try.yml down -v",
 }
 OWN_PATTERNS = (
     r"ssh root@203\.0\.113\.10",
     r"scp root@chat\.example\.com:(slimm-backup\.tar\.gz \.|slim-m/\.env slimm\.env|slim-m/data-key\.b64 \.)",
     r"scp (slimm-backup\.tar\.gz root@203\.0\.113\.20:|slimm\.env root@203\.0\.113\.20:slim-m/\.env"
     r"|data-key\.b64 root@203\.0\.113\.20:slim-m/)",
-    rf"docker run -d --name slimm-try -p 127\.0\.0\.1:8080:8080 -v slimm_try:/data {re.escape(IMAGE)}:[\d.]+",
 )
 
 
@@ -120,7 +119,8 @@ class GuideCommands(unittest.TestCase):
             self.assertEqual(re.findall(r"[\w.-]+@[\w.-]+", open_part), [])
 
     def test_what_the_commands_name_exists(self) -> None:
-        for service in ("server", "caddy", "livekit", "backup", "restore"):
+        self.assertTrue((ROOT / "deploy/try.yml").is_file())
+        for service in ("server", "web", "caddy", "livekit", "backup", "restore"):
             self.assertRegex(COMPOSE, rf"(?m)^  {service}:$")
         for script in ("backup.py", "restore-drill.py"):
             self.assertIn("./scripts:/scripts:ro", COMPOSE)

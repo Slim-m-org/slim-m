@@ -23,6 +23,17 @@ use crate::discord::voice;
 use crate::hub::{Event, Listening, Outdated};
 use crate::store::AuditLine;
 
+/// How long the server is gone for a bot told of it anew. Some delete what they keep about it
+/// and make it again in two tasks side by side, and with no time between, the deletion may end last.
+const AWAY: Duration = Duration::from_secs(1);
+
+async fn due(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
 /// What a socket tells the session.
 pub(super) enum Order {
     /// A connection takes over, having seen everything up to `seen`.
@@ -236,6 +247,7 @@ impl Session {
     ) -> Option<Out> {
         let mut check = tokio::time::interval(Duration::from_secs(5));
         let mut alone_since: Option<Instant> = None;
+        let mut back_at: Option<Instant> = None;
         loop {
             self.waiting.tell(&self.line);
             let event = tokio::select! {
@@ -283,7 +295,15 @@ impl Session {
                     return Some(Out::Restart);
                 }
                 () = self.listening.announced() => {
-                    if let Err(error) = self.announce().await {
+                    match self.tell_left().await {
+                        Ok(()) => back_at = Some(Instant::now() + AWAY),
+                        Err(error) => tracing::warn!(%error, "a bot was not told that it left"),
+                    }
+                    continue;
+                }
+                () = due(back_at) => {
+                    back_at = None;
+                    if let Err(error) = ready::tell_server(self, None).await {
                         tracing::warn!(%error, "a bot was not told of the server once more");
                     }
                     continue;
@@ -325,12 +345,6 @@ impl Session {
                 }
             }
         }
-    }
-
-    /// The server goes and comes, as if the bot had just been added to it.
-    async fn announce(&mut self) -> anyhow::Result<()> {
-        self.tell_left().await?;
-        ready::tell_server(self, None).await
     }
 
     pub(super) async fn tell_left(&mut self) -> anyhow::Result<()> {

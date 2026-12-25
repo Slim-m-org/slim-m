@@ -19,7 +19,6 @@ import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
-import '../../support/async_wait.dart';
 import '../../support/mock_app_version.dart';
 import '../../ui_snapshot_support.dart';
 
@@ -116,13 +115,6 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-Future<void> _acceptAndJoin(WidgetTester tester) async {
-  await tester.tap(find.byType(CheckboxListTile));
-  await tester.pump();
-  await tester.tap(find.text('Join'));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   setUpAll(mockAppVersion);
 
@@ -137,14 +129,14 @@ void main() {
 
       expect(find.text('SECURITY CHECK'), findsNothing);
       expect(find.text('Sign in or create an account'), findsOneWidget);
-      expect(find.text('Create an account'), findsNothing);
+      expect(find.text('Create your account'), findsNothing);
       expect(find.text('Server'), findsNothing);
       expect(find.text('Display name'), findsNothing);
       expect(find.byType(TextField), findsNWidgets(2));
     });
 
-    testWidgets('$name: tapped invite link to the official server asks '
-        'for no address and shows no fingerprint screen', (tester) async {
+    testWidgets('$name: tapped invite link to the official server opens on '
+        'creating the account, with nothing to press first', (tester) async {
       await _pump(
         tester,
         size: size,
@@ -152,20 +144,21 @@ void main() {
       );
 
       expect(find.text('3 members'), findsOneWidget, reason: 'the card');
-      expect(find.byType(TextField), findsNothing, reason: 'nothing to type');
-      await writeSnapshot(tester, 'join-3-official-invite-dialog-$name');
-
-      await _acceptAndJoin(tester);
-
+      expect(find.byType(TextField), findsNWidgets(2), reason: 'no code');
       expect(find.text('SECURITY CHECK'), findsNothing);
-      expect(find.text('Create an account'), findsWidgets);
+      expect(find.text('Create your account'), findsOneWidget);
+      expect(find.text('I already have an account'), findsOneWidget);
+      expect(
+        find.textContaining('you accept the terms of use'),
+        findsOneWidget,
+      );
       expect(find.text('Display name'), findsNothing);
-      await writeSnapshot(tester, 'join-4-official-invite-signup-$name');
+      await writeSnapshot(tester, 'join-3-official-invite-signup-$name');
     });
   }
 
-  testWidgets('self-hosted invite link pins silently, and the '
-      'server can still be changed', (tester) async {
+  testWidgets('a self-hosted invite link pins silently, and the way to '
+      'another Space stays', (tester) async {
     await _pump(
       tester,
       size: _sizes['desktop']!,
@@ -173,18 +166,9 @@ void main() {
     );
 
     expect(find.text('3 members'), findsOneWidget, reason: 'the card');
-    await writeSnapshot(tester, 'join-5-selfhost-invite-dialog-desktop');
-    await tester.tap(find.text('Back'));
-    await pumpFrames(tester);
-    expect(find.text('Joining chat.example'), findsOneWidget);
-    await tester.tap(find.text('Use a different server'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNWidgets(2));
-
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    await _acceptAndJoin(tester);
-
+    expect(find.text('chat.example'), findsOneWidget);
+    expect(find.text('Use a different Space'), findsOneWidget);
     expect(find.text('SECURITY CHECK'), findsNothing);
+    await writeSnapshot(tester, 'join-4-selfhost-invite-signup-desktop');
   });
 }

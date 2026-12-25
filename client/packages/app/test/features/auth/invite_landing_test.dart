@@ -108,110 +108,112 @@ void main() {
     expect(find.text('1 member'), findsOneWidget);
   });
 
-  testWidgets('the join sheet shows the landing card and Join comes after it', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    Uri? chosen;
-    String? invite;
-    final fetched = <String>[];
-    final httpClient = MockClient((request) async {
-      fetched.add(request.url.path);
-      if (request.url.path == '/version') {
-        return http.Response(
-          jsonEncode(const {
-            'name': 'slim-m',
-            'version': '0.6.0',
-            'protocol': 1,
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      if (request.url.path == '/invites/CODE123/check') {
-        return http.Response(
-          jsonEncode(const {
-            'usable': true,
-            'community': {
-              'name': 'Home',
-              'member_count': 3,
-              'invited_by': 'Nia',
-              'uses_remaining': null,
-              'expires_at': null,
-              'description': 'A small home server.',
-              'banner_updated_at': 5,
-              'icon_updated_at': 6,
-            },
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      return http.Response('{}', 404);
-    });
-    final container = ProviderContainer(
-      overrides: [
-        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-        probeApiProvider.overrideWithValue(
-          (baseUrl) => SlimmApi(baseUrl: baseUrl, httpClient: httpClient),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: buildTheme(Brightness.light, AppTokens.light),
-          home: OnboardingScreen(
-            onServerChosen: (server, code) {
-              chosen = server;
-              invite = code;
-            },
+  testWidgets(
+    'an invite that allows a trial shows the landing card, and joining comes '
+    'after it',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Uri? chosen;
+      String? invite;
+      final fetched = <String>[];
+      final httpClient = MockClient((request) async {
+        fetched.add(request.url.path);
+        if (request.url.path == '/version') {
+          return http.Response(
+            jsonEncode(const {
+              'name': 'slim-m',
+              'version': '0.6.0',
+              'protocol': 1,
+              'trial_accounts': true,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/invites/CODE123/check') {
+          return http.Response(
+            jsonEncode(const {
+              'usable': true,
+              'community': {
+                'name': 'Home',
+                'member_count': 3,
+                'invited_by': 'Nia',
+                'uses_remaining': null,
+                'expires_at': null,
+                'description': 'A small home server.',
+                'banner_updated_at': 5,
+                'icon_updated_at': 6,
+                'allow_trial': true,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      final container = ProviderContainer(
+        overrides: [
+          keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+          probeApiProvider.overrideWithValue(
+            (baseUrl) => SlimmApi(baseUrl: baseUrl, httpClient: httpClient),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light, AppTokens.light),
+            home: OnboardingScreen(
+              onServerChosen: (server, code) {
+                chosen = server;
+                invite = code;
+              },
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('I have an invite'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField).first,
-      'https://chat.example',
-    );
-    await tester.enterText(find.byType(TextField).at(1), 'CODE123');
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pump();
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I have an invite'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).first,
+        'https://chat.example',
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'CODE123');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(InviteLandingCard), findsOneWidget);
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('A small home server.'), findsOneWidget);
-    expect(find.text('3 members'), findsOneWidget);
-    expect(chosen, isNull, reason: 'nothing is chosen until Join is pressed');
-    expect(find.text('chat.example'), findsOneWidget);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
-    expect(
-      fetched,
-      containsAll(['/invites/CODE123/banner', '/invites/CODE123/icon']),
-      reason: 'the pictures go through the bounded probe client',
-    );
+      expect(find.byType(InviteLandingCard), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('A small home server.'), findsOneWidget);
+      expect(find.text('3 members'), findsOneWidget);
+      expect(chosen, isNull, reason: 'nothing is chosen until they choose');
+      expect(find.text('chat.example'), findsOneWidget);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      expect(
+        fetched,
+        containsAll(['/invites/CODE123/banner', '/invites/CODE123/icon']),
+        reason: 'the pictures go through the bounded probe client',
+      );
 
-    await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
-    expect(find.byType(InviteLandingCard), findsNothing);
-    expect(find.text('Redeem an invite'), findsOneWidget);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InviteLandingCard), findsNothing);
+      expect(find.text('Redeem an invite'), findsOneWidget);
 
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Join'));
-    await tester.pumpAndSettle();
-    expect(chosen, Uri.parse('https://chat.example'));
-    expect(invite, 'CODE123');
-  });
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create a full account'));
+      await tester.pumpAndSettle();
+      expect(chosen, Uri.parse('https://chat.example'));
+      expect(invite, 'CODE123');
+    },
+  );
 }

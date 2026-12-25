@@ -122,7 +122,7 @@ Future<ProviderContainer> _createAccount(
   await chooseCreateInstead(tester);
   await tester.enterText(_input('Username'), username);
   await tester.enterText(_input('Password'), password);
-  await confirmAndCreate(tester, password);
+  await submitCreate(tester);
   await _wait(tester);
   return container;
 }

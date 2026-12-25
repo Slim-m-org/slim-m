@@ -59,7 +59,7 @@ async fn page(
     Ok(response)
 }
 
-fn user_agent(parts: &Parts) -> &str {
+pub(super) fn user_agent(parts: &Parts) -> &str {
     parts
         .headers
         .get(header::USER_AGENT)
@@ -99,6 +99,7 @@ pub(super) fn unusable_page() -> String {
     )
 }
 
+/// The browser first, since it always works; the app opens nothing where it is not installed.
 pub(super) fn landing_page(landing: &Landing) -> String {
     let code = percent_encode(&landing.code);
     let icon = if landing.has_icon {
@@ -122,11 +123,11 @@ pub(super) fn landing_page(landing: &Landing) -> String {
             let server = percent_encode(origin);
             (
                 format!(
-                    "<a class=\"btn primary\" href=\"slimm://join?server={server}&amp;code={code}\">\
+                    "<a class=\"btn\" id=\"app\" href=\"slimm://join?server={server}&amp;code={code}\">\
                      Open in slim-m</a>"
                 ),
                 format!(
-                    "<a class=\"btn\" id=\"web\" hidden href=\"/app/#/join?server={server}&amp;code={code}\">\
+                    "<a class=\"btn primary\" id=\"web\" hidden href=\"/app/#/join?server={server}&amp;code={code}\">\
                      Open in browser</a>"
                 ),
                 WEB_PROBE,
@@ -138,62 +139,57 @@ pub(super) fn landing_page(landing: &Landing) -> String {
     let inner = format!(
         "{icon}<p class=\"muted\">{invited_by}</p><h1>{space}</h1>\
          <p class=\"muted\">{members}</p>\
-         <div class=\"actions\">{open_app}{browser}{download}</div>{others}\
+         <div class=\"actions\">{browser}{open_app}</div>{download}\
          <p class=\"muted foot\">Invite code <strong>{plain}</strong></p>",
         space = escape(&landing.space),
         plain = escape(&landing.code),
-        download = download.buttons,
-        others = download.after,
     );
     shell(&format!("Join {} - slim-m", landing.space), &inner, script)
-}
-
-/// The download part of the card: what sits among the buttons and what follows them.
-struct DownloadSection {
-    buttons: String,
-    after: String,
 }
 
 /// The store finds the visitor's own country from an address that names none.
 const APP_STORE_URL: &str = "https://apps.apple.com/app/id6794496135";
 
-fn download_section(visitor: Visitor) -> DownloadSection {
-    let (buttons, after) = match visitor {
-        Visitor::Desktop(system) => (download_button(system), other_systems(system)),
-        Visitor::Ios => (app_store_button("Get it on the App Store"), String::new()),
-        Visitor::MacOrIpad => (
-            format!(
-                "<div class=\"on-mouse\">{}</div><div class=\"on-touch\">{}</div>",
-                download_button(System::Mac),
-                app_store_button("Get it on the App Store")
-            ),
-            format!(
-                "<div class=\"on-mouse\">{}</div>",
-                other_systems(System::Mac)
-            ),
+/// Where the app comes from, as a quiet line under the buttons.
+pub(super) fn download_section(visitor: Visitor) -> String {
+    let store = app_store_link("Get it on the App Store");
+    match visitor {
+        Visitor::Desktop(system) => {
+            no_app_yet(&download_link(system), "") + &other_systems(system, "")
+        }
+        Visitor::Ios => no_app_yet(&store, ""),
+        Visitor::MacOrIpad => {
+            no_app_yet(&download_link(System::Mac), " on-mouse")
+                + &other_systems(System::Mac, " on-mouse")
+                + &no_app_yet(&store, " on-touch")
+        }
+        Visitor::Unknown => no_app_yet(
+            &(System::ALL.map(download_link).join(" ")
+                + " "
+                + &app_store_link("Download for iPhone")),
+            "",
         ),
-        Visitor::Unknown => (
-            System::ALL.map(download_button).concat() + &app_store_button("Download for iPhone"),
-            String::new(),
-        ),
-    };
-    DownloadSection { buttons, after }
+    }
 }
 
-fn download_button(system: System) -> String {
+fn no_app_yet(links: &str, class: &str) -> String {
+    format!("<p class=\"muted note get{class}\">No app yet? {links}</p>")
+}
+
+fn download_link(system: System) -> String {
     format!(
-        "<a class=\"btn\" href=\"/get/{}\">Download for {}</a>",
+        "<a href=\"/get/{}\">Download for {}</a>",
         system.slug(),
         system.name()
     )
 }
 
-fn app_store_button(label: &str) -> String {
-    format!("<a class=\"btn\" href=\"{APP_STORE_URL}\">{label}</a>")
+fn app_store_link(label: &str) -> String {
+    format!("<a href=\"{APP_STORE_URL}\">{label}</a>")
 }
 
 /// Every system but `own` by name, the iPhone last.
-fn other_systems(own: System) -> String {
+fn other_systems(own: System, class: &str) -> String {
     let mut links: Vec<String> = System::ALL
         .into_iter()
         .filter(|system| *system != own)
@@ -201,7 +197,7 @@ fn other_systems(own: System) -> String {
         .collect();
     links.push(format!("<a href=\"{APP_STORE_URL}\">iPhone</a>"));
     format!(
-        "<p class=\"muted note\">Other systems: {}</p>",
+        "<p class=\"muted note{class}\">Other systems: {}</p>",
         links.join(" ")
     )
 }
@@ -249,6 +245,17 @@ mod tests {
         assert!(html.contains("href=\"/get/windows\">Download for Windows</a>"));
     }
 
+    #[test]
+    fn the_browser_comes_before_the_app_and_the_app_leads_where_there_is_no_web_client() {
+        let html = page_for(Visitor::Ios);
+        let browser = html.find("Open in browser</a>").expect("the browser");
+        let app = html.find("Open in slim-m</a>").expect("the app");
+        assert!(browser < app);
+        assert!(html.contains("class=\"btn primary\" id=\"web\" hidden"));
+        assert!(html.contains("#web[hidden]+#app{"));
+        assert_eq!(html.matches("btn primary").count(), 1);
+    }
+
     fn page_for(visitor: Visitor) -> String {
         let mut model = landing("Home");
         model.visitor = visitor;
@@ -284,9 +291,9 @@ mod tests {
     #[test]
     fn a_mac_page_carries_the_ipad_answer_for_a_touch_screen() {
         let html = page_for(Visitor::MacOrIpad);
-        assert!(html.contains("<div class=\"on-mouse\"><a class=\"btn\" href=\"/get/macos\">"));
+        assert!(html.contains("on-mouse\">No app yet? <a href=\"/get/macos\">"));
         assert!(html.contains(&format!(
-            "<div class=\"on-touch\"><a class=\"btn\" href=\"{APP_STORE_URL}\">"
+            "on-touch\">No app yet? <a href=\"{APP_STORE_URL}\">"
         )));
     }
 

@@ -95,14 +95,14 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
     final works = code != null && left > 0;
     return SettingsSectionCard(
       title: 'Two things on Discord',
-      description: 'Both happen in the server you want to move.',
+      description: 'Nothing is copied yet, and you choose the channels next.',
       children: [
         MoveServerStep(
           1,
           title: 'Add ${import.botName} to your server',
           detail:
-              'Keep Administrator ticked, so that it sees every channel. '
-              'Already there? Go on with 2.',
+              'Keep Administrator ticked, so that it sees every channel. It '
+              'only reads. Already there? Go on with 2.',
           action: switch (import.inviteUrl) {
             null => null,
             final url => AppButton(
@@ -182,7 +182,7 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
         ),
         const SettingsInfoLine(
           'The bot answers with this address. The owner compares it and '
-          'presses "$discordAgreeButton".',
+          'presses "$discordAgreeButton". This page then goes on by itself.',
         ),
         if (!import.spaceConfirmed)
           const SettingsInfoLine(

@@ -19,6 +19,11 @@ import '../widgets/server_identity_confirmation.dart';
 /// What [ManualServerDialog] hands back: the reduced address and its probe.
 typedef ManualServerChoice = ({Uri server, ServerIdentityProbe probe});
 
+/// Said wherever a person is about to connect to an address.
+const connectTrustNote =
+    'Whoever runs this Space can read the messages sent through it. Only '
+    'connect to one you trust.';
+
 /// Connecting to a server by address, with an explicit confirmation step.
 ///
 /// Continue stays busy while `/version` answers, then hands back the address
@@ -95,9 +100,7 @@ class ManualServerDialogState extends ConsumerState<ManualServerDialog> {
             autocorrect: false,
             semanticLabel: 'Server address',
             // The error takes the note's place, so the dialog does not jump when it appears.
-            helperText:
-                'Whoever runs this Space can read the messages sent through '
-                'it. Only connect to one you trust.',
+            helperText: connectTrustNote,
             errorText: _error,
             onChanged: (_) {
               if (_error != null) setState(() => _error = null);

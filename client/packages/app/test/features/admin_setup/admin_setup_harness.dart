@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/admin_setup/providers/admin_setup_controller.dart';
 import 'package:slimm_app/src/features/admin_setup/screens/admin_setup_gate.dart';
 import 'package:slimm_app/src/features/first_run/providers/first_run_controller.dart';
 import 'package:slimm_app/src/features/first_run/widgets/first_run_gate.dart';
@@ -29,6 +30,9 @@ import '../first_run/first_run_harness.dart'
     show FakePush, harnessChannel, harnessNow;
 import '../voice/voice_snapshot_fixtures.dart' show SnapshotVoiceController;
 import 'package:slimm_app/src/push/providers/push_controller.dart';
+
+/// What the owner of the stand-in Space holds.
+const kAdminPermissions = Perm.manageServer;
 
 const gib = 1024 * 1024 * 1024;
 
@@ -49,6 +53,9 @@ class SetupFacts {
     this.failComplete = false,
     this.managed = false,
     this.readOnly = false,
+    this.spaceName = 'Lamplight',
+    this.icon = false,
+    this.failName = false,
   });
 
   bool claimedByMe;
@@ -60,6 +67,9 @@ class SetupFacts {
   bool failComplete;
   bool managed;
   bool readOnly;
+  String spaceName;
+  bool icon;
+  bool failName;
 
   Map<String, Object?> json() => {
     'claimed_by_me': claimedByMe,
@@ -121,7 +131,9 @@ http.Response _handle(
       'name': 'slim-m',
       'version': '0.0.0',
       'protocol': 1,
-      'space_name': 'Lamplight',
+      'space_name': facts.spaceName,
+      'voice_enabled': facts.voice,
+      if (facts.icon) 'icon_updated_at': 1,
       'managed': facts.managed,
       'read_only': facts.readOnly,
     });
@@ -138,7 +150,12 @@ http.Response _handle(
   if (path == '/space/retention/preview') return _json({'messages': 0});
   final body = state.putIfAbsent(path, () => _defaults[path] ?? {});
   if (request.method == 'PATCH' || request.method == 'PUT') {
-    (body as Map).addAll(jsonDecode(request.body) as Map<String, dynamic>);
+    final sent = jsonDecode(request.body) as Map<String, dynamic>;
+    if (path == '/space/settings' && facts.failName) {
+      return _json({'error': 'unavailable'}, 500);
+    }
+    (body as Map).addAll(sent);
+    if (sent['name'] case final String name) facts.spaceName = name;
   }
   if (path.endsWith('/avatar') || path == '/space/banner') {
     return http.Response('', 404);
@@ -179,11 +196,14 @@ Future<AdminSetupRig> pumpAdminSetup(
   Size size = const Size(1280, 800),
   Brightness brightness = Brightness.light,
   Duration accountAge = const Duration(days: 30),
+  bool open = true,
+  Map<String, Object> prefs = const {},
+  Widget? shell,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(prefs);
   final facts = setup ?? SetupFacts();
   final db = SlimmDatabase(NativeDatabase.memory());
   final store = MessageStore(db);
@@ -239,8 +259,10 @@ Future<AdminSetupRig> pumpAdminSetup(
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => const FirstRunGate(
-          child: AdminSetupGate(child: Scaffold(body: Text('shell'))),
+        builder: (_, _) => FirstRunGate(
+          child: AdminSetupGate(
+            child: Scaffold(body: shell ?? const Text('shell')),
+          ),
         ),
       ),
     ],
@@ -261,6 +283,10 @@ Future<AdminSetupRig> pumpAdminSetup(
     ),
   );
   await settleSetup(tester);
+  if (open) {
+    container.read(adminSetupControllerProvider.notifier).open();
+    await settleSetup(tester);
+  }
   return AdminSetupRig(container, requests, facts, db);
 }
 

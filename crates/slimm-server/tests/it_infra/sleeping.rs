@@ -15,6 +15,7 @@ mod rig;
 
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Duration;
 
 use rig::{Space, get, now_ms, pause};
 use serde_json::{Value, json};
@@ -48,6 +49,17 @@ async fn an_idle_server_falls_asleep_and_the_next_one_goes_on() {
     let waits = get(space.address(), "/healthz");
     let _next = space.start();
     assert_eq!(waits.join().unwrap().unwrap(), 200);
+}
+
+/// A store left open by the test itself keeps the log there however well the server closed its own.
+#[tokio::test]
+async fn whoever_only_visited_the_database_has_closed_it() {
+    let space = Space::new("slimm-sleep-visited").await;
+    space.add_person("ann").await;
+    // Longer than the look at the log waits that every write is followed by.
+    pause(Duration::from_millis(300)).await;
+    assert_eq!(space.open_here(), Vec::<std::path::PathBuf>::new());
+    assert!(!space.wal().exists(), "and so the log is gone");
 }
 
 /// The answer says whether the asker is known, and the same decides whether the visit counts.

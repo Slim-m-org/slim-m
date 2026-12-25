@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Telling a bot once more that it was added to the server.
 
+use std::time::{Duration, Instant};
+
 use serde_json::{Value, json};
 use slimm_server::permissions::Permissions;
 
@@ -34,8 +36,12 @@ async fn a_running_bot_hears_that_it_is_added_once_more() {
     let done = world.announce(&world.bot_uuid, admin).await;
     assert_eq!(done, (204, Value::Null));
     let gone = first.next("GUILD_DELETE").await;
+    let left = Instant::now();
     assert_eq!(gone, json!({"id": world.guild}));
     let back = first.next("GUILD_CREATE").await;
+    // A bot that deletes and makes its record side by side needs the first done before the second.
+    let away = left.elapsed();
+    assert!(away >= Duration::from_millis(800), "back after {away:?}");
     // discord.py takes a server with this field for one that was away, not for a new one.
     assert_eq!(opening["unavailable"], false);
     assert!(back.get("unavailable").is_none(), "{}", back["unavailable"]);

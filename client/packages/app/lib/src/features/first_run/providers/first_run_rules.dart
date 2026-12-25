@@ -32,11 +32,12 @@ bool firstRunDue({
 /// earliest in the rail on a tie.
 ///
 /// That is the channel a Space starts with, usually #general, where a
-/// newcomer is expected; the busiest one can be any long-running thread.
+/// newcomer is expected; the busiest one can be any long-running thread. A
+/// private thread copied from Discord can be older, and is few people's.
 Channel? pickLandingChannel(List<Channel> channels) {
   Channel? first;
   for (final channel in channels) {
-    if (channel.kind != 'text') continue;
+    if (channel.kind != 'text' || channel.privateUnder != null) continue;
     if (first == null || channel.createdAt < first.createdAt) first = channel;
   }
   return first;

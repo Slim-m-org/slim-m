@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show Channel;
 
 import '../../../providers/providers.dart';
+import '../../../providers/server_info.dart';
 import '../../../routing/routes.dart';
 import '../../settings/providers/notification_preference_controller.dart';
 import '../providers/first_run_controller.dart';
@@ -75,20 +76,28 @@ class _FirstRunFlowState extends ConsumerState<FirstRunFlow> {
   }
 
   Future<void> _advance() async {
-    if (_step == FirstRunStep.voice) {
+    if (_step == _last) {
+      await _finish();
+      return;
+    }
+    final next = FirstRunStep.values[_step.index + 1];
+    final passed = next == FirstRunStep.notifications && _blocked;
+    if (passed && _last == next) {
       await _finish();
       return;
     }
     setState(() {
       _error = null;
-      _step = FirstRunStep.values[_step.index + 1];
-      if (_step == FirstRunStep.notifications && _blocked) {
-        _levelsSkipped = true;
-        _step = FirstRunStep.voice;
-      }
+      _levelsSkipped = _levelsSkipped || passed;
+      _step = passed ? FirstRunStep.voice : next;
     });
     _focusContinue();
   }
+
+  /// A Space without calls has no microphone to check.
+  FirstRunStep get _last => ref.read(voiceEnabledProvider)
+      ? FirstRunStep.voice
+      : FirstRunStep.notifications;
 
   PushStatus get _push => ref.read(pushControllerProvider);
   bool get _blocked => _push == PushStatus.registeredNotificationsBlocked;
@@ -235,6 +244,7 @@ class _FirstRunFlowState extends ConsumerState<FirstRunFlow> {
   Widget build(BuildContext context) {
     _seedPronouns();
     ref.watch(pushControllerProvider);
+    final calls = ref.watch(voiceEnabledProvider);
     final asking = _asking;
     final (title, subtitle) = _heading(asking);
     // A step that was skipped is not counted, so the dots stay honest.
@@ -247,13 +257,16 @@ class _FirstRunFlowState extends ConsumerState<FirstRunFlow> {
         : (null, null);
     return FirstRunFrame(
       step: _step.index - (past ? 1 : 0),
-      stepCount: FirstRunStep.values.length - (skipsNotifications ? 1 : 0),
+      stepCount:
+          FirstRunStep.values.length -
+          (skipsNotifications ? 1 : 0) -
+          (calls ? 0 : 1),
       title: title,
       subtitle: subtitle,
       continueFocus: _continueFocus,
       continueLabel: asking
           ? 'Allow'
-          : _step == FirstRunStep.voice
+          : _step == _last
           ? 'Finish'
           : 'Continue',
       busy: _busy,

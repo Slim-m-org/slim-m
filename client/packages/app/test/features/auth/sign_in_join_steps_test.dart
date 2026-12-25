@@ -192,7 +192,6 @@ void main() {
 
     await tester.enterText(_input('Username'), 'dana');
     await tester.enterText(_input('Password'), 'long enough pw');
-    await tester.enterText(_input('Confirm password'), 'long enough pw');
     await tester.tap(_button('Create account'));
     await waitUntil(tester, () => server.registered.isNotEmpty);
     expect(server.registered.single['invite_code'], 'GOOD');
@@ -241,7 +240,6 @@ void main() {
     expect(find.text('Invite accepted.'), findsOneWidget);
     await tester.enterText(_input('Username'), 'dana');
     await tester.enterText(_input('Password'), 'long enough pw');
-    await tester.enterText(_input('Confirm password'), 'long enough pw');
     await tester.tap(_button('Create account'));
     await waitUntil(tester, () => server.registered.isNotEmpty);
     expect(server.registered.single['invite_code'], 'GOOD');
@@ -268,10 +266,8 @@ void main() {
     expect(_input('Username'), findsOneWidget);
   });
 
-  testWidgets('an invited join on a server too old to look names up asks for '
-      'the sign-in fields until it answers, then opens on creating', (
-    tester,
-  ) async {
+  testWidgets('an invited join opens on creating before the Space answers and '
+      'stays there', (tester) async {
     final answer = Completer<void>();
     await _pump(
       tester,
@@ -281,14 +277,12 @@ void main() {
       versionAnswer: answer.future,
     );
 
-    expect(_input('Username'), findsOneWidget);
-    expect(_button('Sign in'), findsOneWidget);
-    expect(_input('Confirm password'), findsNothing);
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(_button('Sign in'), findsNothing);
 
     answer.complete();
     await pumpFrames(tester);
     expect(_input('Invite code'), findsNothing);
-    expect(_input('Confirm password'), findsOneWidget);
     expect(_button('Create account'), findsOneWidget);
   });
 
@@ -438,7 +432,6 @@ void main() {
     expect(find.text('Invite accepted.'), findsOneWidget);
     await tester.enterText(_input('Username'), 'dana');
     await tester.enterText(_input('Password'), 'long enough pw');
-    await tester.enterText(_input('Confirm password'), 'long enough pw');
     await tester.tap(_button('Create account'));
     await waitUntil(tester, () => server.registered.isNotEmpty);
     expect(server.registered.single['invite_code'], 'GOOD');

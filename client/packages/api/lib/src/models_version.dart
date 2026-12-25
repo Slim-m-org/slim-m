@@ -39,6 +39,7 @@ class Version {
     this.discordLinkEnabled,
     this.steamLinkEnabled,
     this.managed = false,
+    this.voiceEnabled = true,
     this.readOnly = false,
     this.claimTokenRequired = false,
     this.screenShareMaxHeight,
@@ -119,6 +120,9 @@ class Version {
 
   /// Whether somebody else runs the server's machine, so hints only an operator can act on are left out.
   final bool managed;
+
+  /// Whether calls work here; a server too old to say is taken to have them.
+  final bool voiceEnabled;
 
   /// Whether everything can be read and nothing changed for now.
   final bool readOnly;
@@ -280,6 +284,7 @@ class Version {
         discordLinkEnabled: json['discord_link_enabled'] as bool?,
         steamLinkEnabled: json['steam_link_enabled'] as bool?,
         managed: json['managed'] as bool? ?? false,
+        voiceEnabled: json['voice_enabled'] as bool? ?? true,
         readOnly: json['read_only'] as bool? ?? false,
         claimTokenRequired: json['claim_token_required'] as bool? ?? false,
         screenShareMaxHeight: json['screen_share_max_height'] as int?,

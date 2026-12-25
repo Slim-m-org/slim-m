@@ -125,6 +125,7 @@ impl Store {
         let query = sqlx::query(AssertSqlSafe(sql)).bind(due_at);
         let query = if extend { query.bind(until_at) } else { query };
         query.bind(object_id).execute(&self.writer).await?;
+        self.alarms.redraw.ring();
         Ok(())
     }
 

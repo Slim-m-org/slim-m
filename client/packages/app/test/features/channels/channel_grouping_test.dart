@@ -128,8 +128,8 @@ void main() {
       ])[null]!;
 
       expect(rows.map((c) => c.id), ['lobby', 'room']);
-      expect(isRoomUnderLobby(rows[1], rows), isTrue);
-      expect(isRoomUnderLobby(rows[0], rows), isFalse);
+      expect(RowHosts(rows).of(rows[1]), isNotNull);
+      expect(RowHosts(rows).of(rows[0]), isNull);
     });
 
     test('a room whose lobby is in another category keeps its own place', () {
@@ -139,10 +139,7 @@ void main() {
       ]);
 
       expect(byCategory['b']!.single.id, 'room');
-      expect(
-        isRoomUnderLobby(byCategory['b']!.single, byCategory['b']!),
-        isFalse,
-      );
+      expect(RowHosts(byCategory['b']!).of(byCategory['b']!.single), isNull);
     });
   });
 }

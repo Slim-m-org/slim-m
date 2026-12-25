@@ -91,6 +91,11 @@ final serverUrlProvider = Provider<Uri>(
 /// An invite code chosen during onboarding, redeemed once an account exists.
 final pendingInviteProvider = StateProvider<String?>((ref) => null);
 
+/// What the Space behind [pendingInviteProvider] said about itself when the code was checked.
+final pendingInviteCommunityProvider = StateProvider<InviteCommunity?>(
+  (ref) => null,
+);
+
 /// Whether the pending invite offers a trial account: null when it does not,
 /// true when the person chose to try it, false when they chose a full account.
 final pendingTrialChoiceProvider = StateProvider<bool?>((ref) => null);

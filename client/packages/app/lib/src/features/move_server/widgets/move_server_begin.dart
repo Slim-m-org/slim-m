@@ -18,7 +18,7 @@ class MoveServerContents extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const SettingsSectionCard(
     title: 'What is copied',
-    description: 'Your server on Discord stays as it is.',
+    description: 'Discord stays as it is, and the copy can be removed again.',
     children: [
       SettingsDetailRow(
         icon: AppIcons.hash,
@@ -28,7 +28,8 @@ class MoveServerContents extends StatelessWidget {
       SettingsDetailRow(
         icon: AppIcons.shield,
         title: 'Roles and rights',
-        detail: 'Rights over other people wait until you give them.',
+        detail:
+            'Private channels stay private. Moderators get their rights from you.',
       ),
       SettingsDetailRow(
         icon: AppIcons.members,
@@ -81,7 +82,7 @@ class MoveServerBegin extends StatelessWidget {
   Widget build(BuildContext context) => SettingsSectionCard(
     title: lastBot == null ? 'Your Discord bot' : 'Copy again',
     description: lastBot == null
-        ? 'A bot of your own reads the server for the copy.'
+        ? 'It only reads, and you choose the channels before anything is copied.'
         : 'Brings what is new and fills what is missing.',
     children: [
       ...switch (lastBot) {
@@ -124,7 +125,9 @@ class MoveServerBegin extends StatelessWidget {
     MoveServerStep(
       3,
       title: 'Copy its token',
-      detail: 'On the same page, press Reset Token, then Copy.',
+      detail:
+          'On the same page, press Reset Token, then Copy. It opens this bot '
+          'only, not your Discord account.',
     ),
   ];
 }

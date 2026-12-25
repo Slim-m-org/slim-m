@@ -142,9 +142,32 @@ jemalloc idles at 17 MB and settles at 39 MB after 1.2 million deliveries, again
 Its config is compiled in (`_rjem_malloc_conf`): a background thread and one-second decay, so a burst's freed pages go back within a second or so.
 A glibc build without it kept 60 MB after the same burst, and never returned it.
 
+Three more settings are for many mostly idle servers on one machine.
+By default jemalloc makes four arenas per core, so on 32 cores every thread of the server had one of its own, at about 250 KB of bookkeeping each: 13 of the 21 MB that jemalloc held in an idle server.
+`narenas:2` lets all threads share two, and `tcache_max:4096` with `lg_tcache_nslots_mul:-1` keeps less in the caches of threads that sleep.
+Measured 2026-12-25 with static musl builds on a database of 6,000 messages, five starts each, as private memory without the program's own file: 22.3 MB fell to 16.4 five minutes after the start, and 39.6 to 25.4 five minutes after a burst of 4,000 messages.
+Held to four cores, where there are fewer arenas to save, it was 18.3 to 15.2 and 24.5 to 21.2.
+Messages sent per second stayed the same with 8 and with 32 senders.
+The connection that `store/log_folding.rs` closes at rest is in these numbers, with 0.1 MB on 32 cores and 0.6 on four.
+
 jemalloc fixes its page size at build time and refuses to start on a kernel whose pages are bigger.
 The arm64 image and release binary therefore build with `JEMALLOC_SYS_WITH_LG_PAGE=16` (64K), since 16K page kernels (the Raspberry Pi 5's default) and 64K ones (some arm servers) are both real self-host targets; amd64 pins the native 12 (4K).
 The image's builder stage gains `make`, which `tikv-jemalloc-sys` needs to build the bundled jemalloc.
+
+## An idle server
+
+A server nobody uses should not wake the processor, because many of them share one machine.
+Measured 2026-12-25 with static musl builds over ten quiet minutes on 32 cores, an empty database: 1986 wakeups and 49 ms of processor time a minute fell to 118 and 2.2 ms.
+With 8 clients connected and saying nothing: 2050 and 51 ms fell to 320 and 3.5 ms.
+Resident memory did not move (33 MB idle, 36 with the clients).
+
+All of it came from timers; with every periodic task off the server woke 5 times a minute, and jemalloc's background thread only follows what they allocate.
+A scene redraw looked up its two queries every second, which was about half.
+
+A sweep for work that somebody has to create first sleeps until there is some (`sweeps/when_due.rs`).
+It keeps the ticks it had, so nothing runs later than before.
+Whoever creates the work rings the sweep's `Alarm` after storing it: a new writer of such work must do the same, or the sweep only finds it ten minutes later.
+The admin alert monitor looks every five minutes instead of every 30 seconds while nobody is connected.
 
 ## The release profile
 

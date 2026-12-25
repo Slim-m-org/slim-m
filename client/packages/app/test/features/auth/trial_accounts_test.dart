@@ -86,7 +86,7 @@ void main() {
     ) async {
       var tried = 0;
       var joined = 0;
-      Widget view({VoidCallback? onTry, bool enabled = true}) => MaterialApp(
+      Widget view({VoidCallback? onTry}) => MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: InviteLandingView(
@@ -99,18 +99,12 @@ void main() {
             onBack: () {},
             onJoin: () => joined++,
             onTry: onTry,
-            actionsEnabled: enabled,
           ),
         ),
       );
       await tester.pumpWidget(view());
       expect(find.text('Try it now'), findsNothing);
       expect(find.text('Join'), findsOneWidget);
-
-      await tester.pumpWidget(view(onTry: () => tried++, enabled: false));
-      await tester.tap(find.text('Try it now'), warnIfMissed: false);
-      await tester.tap(find.text('Create a full account'), warnIfMissed: false);
-      expect((tried, joined), (0, 0));
 
       await tester.pumpWidget(view(onTry: () => tried++));
       await tester.tap(find.text('Try it now'));

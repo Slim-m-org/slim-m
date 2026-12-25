@@ -19,6 +19,9 @@ final tappedInviteProvider = StateProvider<({Uri server, String code})?>(
   (ref) => null,
 );
 
+/// The Space a link without a code named, waiting for the onboarding screen.
+final tappedSpaceProvider = StateProvider<Uri?>((ref) => null);
+
 /// Hands the invite in a web `/join?server=&code=` URL to [tappedInviteProvider]
 /// and returns the clean location to continue to, or null when [uri] has none.
 ///
@@ -52,6 +55,24 @@ Future<void> openInvite(
   final container = host.active?.container;
   if (container == null) return;
   container.read(tappedInviteProvider.notifier).state = invite;
+  showJoin(container);
+}
+
+/// [openInvite] for a link that names a Space and carries no code.
+Future<void> openSpace(
+  AccountHost host,
+  Uri server, {
+  required void Function(ProviderContainer container) showJoin,
+}) async {
+  final existing = host.runtimeFor(originOf(server));
+  if (existing != null && existing.signedIn) {
+    await host.switchTo(existing.account!.origin);
+    return;
+  }
+  if (host.active?.signedIn ?? false) await host.beginAdd();
+  final container = host.active?.container;
+  if (container == null) return;
+  container.read(tappedSpaceProvider.notifier).state = server;
   showJoin(container);
 }
 

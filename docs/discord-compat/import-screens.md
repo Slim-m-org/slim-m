@@ -94,6 +94,8 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - `messages_expected` comes from Discord and is not exact, so a bar can stand at 99 or pass 100. Stop it at 100.
 - A later copy brings little that is new, so its bar goes by `messages_checked` of `messages_to_check`: "Compared 40,000 of 1,200,000 messages". Both are 0 in a first copy.
 - `seconds_left` is missing until there is a speed.
+- `waiting_for` is `away` or `busy` once Discord has let the copy wait for ten seconds. Say that it goes on by itself; without that a page of still numbers looks broken.
+- The owner gets a push when a copy is done, failed, or paused by itself.
 - Everybody can use the Space meanwhile. New messages take their place after the history.
 - A channel that is being copied fills from newest to oldest. A client that reaches the oldest message so far believes that the channel begins there, because the page is shorter than it asked for. `GET /channels/{channelId}/history-copy` answers `is_copying: true` until that channel or thread is filled, to everybody who sees it, so the client can show "History is still being copied" there. The word `history_copy` in the `capabilities` of `GET /version` says that the server has it.
 - It pauses when the Message Content Intent is switched off meanwhile, because every message would come empty. `problem` says so; Continue after it is on again, nothing is lost.
@@ -130,6 +132,8 @@ Without any report it is the last copy that brought messages.
 | `many_gone` | Discord shows nothing in a channel of which many messages are here. None was deleted; see Questions. |
 | `nearly_all_gone` | Discord showed nothing in nearly every channel, also when the copy looked again. Every one of those channels is a question, also the small ones, and nothing was deleted. |
 | `channel_gone` | A channel or thread was deleted on Discord and is still here; see Questions. |
+| `starting_channel` | The unused `#general` this Space began with was removed. Nothing to do. |
+| `starting_section` | The empty "Text" or "Voice" section this Space began with was removed. Nothing to do. |
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
 | `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |
 | `repaired` | `count` messages the first reading missed and a second one added. Nothing to do; what it could not fix is `no_room`, `lost` or `count`. |
@@ -170,7 +174,7 @@ Emptied channels are named at the end of a copy only. When more than a hundred m
 - `is_imported` on a profile draws the badge "From Discord". The badge is built. The profile card should offer no direct message, call or moderation, because nobody is behind the account.
 - `GET /imported-people?q=` finds somebody by a part of the name, for a filter such as "from". It finds only people with a message here, also when the caller cannot read that message, as the member list does; whoever can view no channel gets an empty list. It takes at most 100 characters (400 for more) and may know a new name half a minute late. The member list leaves these people out. While their names are hidden it is empty.
 - A person claims their messages by linking Discord in their account settings. Say so on the profile card of an imported person, and on the screen for linked accounts.
-- Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts an hour, stops working when a role it gives is moved above whoever made it, and a member has eight tries for both, then one every five minutes.
+- Somebody who cannot link gets a code from an administrator: `POST /discord-import/people/{user_id}/claim-code` with their password. The member looks at it with `POST /me/discord-claim/preview` and uses it with `POST /me/discord-claim`. `capabilities` in `GET /version` holds `discord_claim_codes`. A code lasts three days, ends when a new one is made for the same person, stops working when a role it gives is moved above whoever made it, and a member has eight tries for both, then one every five minutes.
 - The screen that makes a code says before it: "Whoever uses this code gets every message of this person for good. It cannot be taken back once it is used."
 - Roles that hold power over others are not handed over by linking or by a code; an administrator gives them by hand. `held_back` lists the members and the roles they still miss for the owner, and gets shorter by itself when a role is given.
 - `PUT /discord-import/names` with `shown: false` shows everybody who has no account here as "Discord member" without a picture, and their account name says nothing either. Names inside the text of messages stay. Offer it while `copied.has_people` is true.

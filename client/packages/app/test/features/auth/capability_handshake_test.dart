@@ -95,21 +95,16 @@ Finder _input(String label) =>
 Future<void> _fillAndSubmit(WidgetTester tester, String button) async {
   await tester.enterText(_input('Username'), 'dana');
   await tester.enterText(_input('Password'), 'long enough pw');
-  if (_input('Confirm password').evaluate().isNotEmpty) {
-    await tester.enterText(_input('Confirm password'), 'long enough pw');
-  }
   await tester.tap(find.widgetWithText(AppButton, button));
   await pumpFrames(tester, frames: 30);
 }
 
-/// Switches to creating an account and submits the form.
-Future<void> _createAccount(WidgetTester tester) async {
+/// Switches to creating an account, where the notices are.
+Future<void> _openCreate(WidgetTester tester) async {
   await tester.tap(find.text('Create an account instead'));
   await pumpFrames(tester);
-  await _fillAndSubmit(tester, 'Create account');
 }
 
-final _modalTitle = find.text('Before you create an account');
 final _missingNotice = find.textContaining('offers no way to');
 final _unknownNotice = find.textContaining('too old to say whether it offers');
 final _adminNotice = find.textContaining('first account becomes');
@@ -121,8 +116,10 @@ void main() {
     tester,
   ) async {
     final requested = await pumpAgainst(tester, _version(['report', 'block']));
-    await _createAccount(tester);
-    expect(_modalTitle, findsNothing);
+    await _openCreate(tester);
+    expect(_missingNotice, findsNothing);
+    expect(_unknownNotice, findsNothing);
+    await _fillAndSubmit(tester, 'Create account');
     expect(requested, contains('/auth/register'));
   });
 
@@ -130,15 +127,14 @@ void main() {
     tester,
   ) async {
     await pumpAgainst(tester, _version(<String>[]));
-    await _createAccount(tester);
-    expect(_modalTitle, findsOneWidget);
+    await _openCreate(tester);
     final text = tester.widget<Text>(_missingNotice).data!;
     expect(text, contains('report a message'));
     expect(text, contains('block anyone'));
     expect(
       text,
       contains('but you can still join'),
-      reason: 'the modal informs; it never blocks',
+      reason: 'the line informs; it never blocks',
     );
   });
 
@@ -146,7 +142,7 @@ void main() {
     tester,
   ) async {
     await pumpAgainst(tester, _version(['report']));
-    await _createAccount(tester);
+    await _openCreate(tester);
     final text = tester.widget<Text>(_missingNotice).data!;
     expect(text, contains('block anyone'));
     expect(
@@ -160,7 +156,7 @@ void main() {
     tester,
   ) async {
     await pumpAgainst(tester, _version(null));
-    await _createAccount(tester);
+    await _openCreate(tester);
     expect(
       _missingNotice,
       findsNothing,
@@ -176,7 +172,6 @@ void main() {
     await pumpFrames(tester);
     expect(_input('Username'), findsNothing);
     expect(find.textContaining('Could not reach this Space'), findsOneWidget);
-    expect(_modalTitle, findsNothing);
     expect(_missingNotice, findsNothing);
     expect(_unknownNotice, findsNothing);
   });
@@ -185,23 +180,16 @@ void main() {
     tester,
   ) async {
     await pumpAgainst(tester, _version('report,block'));
-    await _createAccount(tester);
+    await _openCreate(tester);
     expect(_missingNotice, findsNothing);
     expect(_unknownNotice, findsOneWidget);
   });
 
   testWidgets('an unclaimed Space lists the administrator warning with the '
-      'safety one, in one modal', (tester) async {
+      'safety one, both in the form', (tester) async {
     await pumpAgainst(tester, {..._version(<String>[]), 'claimed': false});
-    await _fillAndSubmit(tester, 'Create account');
-    expect(_modalTitle, findsOneWidget);
     expect(_adminNotice, findsOneWidget);
     expect(_missingNotice, findsOneWidget);
-    expect(
-      find.text('Continue').evaluate().length +
-          find.text('Cancel').evaluate().length,
-      2,
-    );
   });
 
   testWidgets('an unclaimed Space with every tool says only the admin line', (
@@ -211,49 +199,27 @@ void main() {
       ..._version(['report', 'block']),
       'claimed': false,
     });
-    await _fillAndSubmit(tester, 'Create account');
     expect(_adminNotice, findsOneWidget);
     expect(_missingNotice, findsNothing);
     expect(_unknownNotice, findsNothing);
   });
 
-  testWidgets('Cancel sends nothing and leaves the form as it was', (
+  testWidgets('nothing stands between the form and the account', (
     tester,
   ) async {
     final requested = await pumpAgainst(tester, _version(<String>[]));
-    await _createAccount(tester);
-    await tester.tap(find.text('Cancel'));
-    await pumpFrames(tester, frames: 30);
-    expect(_modalTitle, findsNothing);
-    expect(requested, isNot(contains('/auth/register')));
-    expect(
-      tester.widget<AppInput>(_input('Username')).controller!.text,
-      'dana',
-    );
-  });
-
-  testWidgets('Continue creates the account', (tester) async {
-    final requested = await pumpAgainst(tester, _version(<String>[]));
-    await _createAccount(tester);
-    await tester.tap(find.text('Continue'));
-    await pumpFrames(tester, frames: 30);
+    await _openCreate(tester);
+    await _fillAndSubmit(tester, 'Create account');
     expect(requested, contains('/auth/register'));
   });
 
-  testWidgets('signing in never shows the modal, whatever the server lacks', (
+  testWidgets('signing in says none of it, whatever the server lacks', (
     tester,
   ) async {
     final requested = await pumpAgainst(tester, _version(<String>[]));
-    await _fillAndSubmit(tester, 'Sign in');
-    expect(_modalTitle, findsNothing);
-    expect(requested, contains('/auth/login'));
-  });
-
-  testWidgets('the safety lines are no longer inline in the form', (
-    tester,
-  ) async {
-    await pumpAgainst(tester, _version(<String>[]));
     expect(_missingNotice, findsNothing);
     expect(_unknownNotice, findsNothing);
+    await _fillAndSubmit(tester, 'Sign in');
+    expect(requested, contains('/auth/login'));
   });
 }

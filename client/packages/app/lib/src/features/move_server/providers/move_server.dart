@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
+import 'move_server_news.dart' show latestDiscordImportProvider;
 
 /// How often a copy that goes on is asked for; tests shrink it.
 final moveServerPollIntervalProvider = Provider<Duration>(
@@ -106,6 +107,17 @@ final copiedPeopleProvider = FutureProvider.autoDispose
           .listImportedPeople(query: query, limit: 50, peopleOnly: true),
     );
 
+/// Whether somebody new here may find their own old messages from Discord.
+final hasCopiedPeopleProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final info = await ref.watch(serverInfoProvider.future);
+  final codes = info.capabilities?.contains(discordClaimCodes) ?? false;
+  if (!codes && !(info.discordLinkEnabled ?? false)) return false;
+  final people = await ref
+      .watch(apiProvider)
+      .listImportedPeople(limit: 1, peopleOnly: true);
+  return people.isNotEmpty;
+});
+
 /// Whether this server hands out codes for claiming a copied account.
 final claimCodesOfferedProvider = Provider<bool>(
   (ref) =>
@@ -139,6 +151,7 @@ class MoveServerActions {
       return await write;
     } finally {
       _ref.invalidate(discordImportProvider);
+      _ref.invalidate(latestDiscordImportProvider);
     }
   }
 

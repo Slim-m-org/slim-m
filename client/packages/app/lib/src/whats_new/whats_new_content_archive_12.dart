@@ -354,4 +354,32 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       WhatsNewPoint('Screen readers now name the sliders in calls properly.'),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.164.0',
+    headline: 'Easier to join, easier to move from Discord',
+    points: [
+      WhatsNewPoint(
+        'One invite link works for your whole group. Friends fill in one short '
+        'form and land right in a channel.',
+      ),
+      WhatsNewPoint(
+        'Opening the address of a Space in a browser now shows a page to join '
+        'from.',
+      ),
+      WhatsNewPoint(
+        'A new Space shows its owner a short list of next steps instead of '
+        'several setup screens.',
+      ),
+      WhatsNewPoint(
+        'Moving a Discord server shows every step, says when it waits for '
+        'Discord, and ends with an invite text you can send.',
+      ),
+      WhatsNewPoint('A code to claim old messages now lasts three days.'),
+      WhatsNewPoint('Private threads sit under the channel they belong to.'),
+      WhatsNewPoint(
+        'The web app no longer freezes when you add a second Space with unread '
+        'messages.',
+      ),
+    ],
+  ),
 ];

@@ -38,9 +38,8 @@ Future<void> submitUntilCreateStep(
   await pumpFrames(tester, frames: 30);
 }
 
-/// Fills the confirm field and submits the create step.
-Future<void> confirmAndCreate(WidgetTester tester, String confirm) async {
-  await tester.enterText(signInField('Confirm password'), confirm);
+/// Submits the create step with what is typed already.
+Future<void> submitCreate(WidgetTester tester) async {
   await tester.tap(signInButton('Create account'));
   await pumpFrames(tester);
 }

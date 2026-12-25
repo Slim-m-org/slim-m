@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
 import '../../../widgets/run_guarded.dart';
+import '../../../providers/admin_providers.dart' show spaceRetentionProvider;
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_disclosure.dart';
 import '../../settings/widgets/settings_info_line.dart';
@@ -324,8 +325,15 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final nothing = list == null || _chosen(list).isEmpty;
+    final days = ref.watch(spaceRetentionProvider).valueOrNull ?? 0;
     return SettingsSectionCard(
       children: [
+        if (days > 0)
+          SettingsInfoLine(
+            'This Space deletes messages after $days days, and copied ones '
+            'as well. Change it under $retentionPlace first.',
+            warn: true,
+          ),
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
@@ -342,6 +350,11 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                 'changed them.',
                 style: AppText.caption.copyWith(color: tokens.textSecondary),
               ),
+            Text(
+              'You can pause or stop at any time, and remove the copy '
+              'afterwards.',
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
             Wrap(
               spacing: AppSpacing.s8,
               runSpacing: AppSpacing.s8,

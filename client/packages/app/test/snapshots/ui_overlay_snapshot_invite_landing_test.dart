@@ -92,7 +92,12 @@ void main() {
       final httpClient = MockClient((request) async {
         if (request.url.path == '/version') {
           return http.Response(
-            jsonEncode(const {'name': 'Home', 'version': '1', 'protocol': 1}),
+            jsonEncode(const {
+              'name': 'Home',
+              'version': '1',
+              'protocol': 1,
+              'trial_accounts': true,
+            }),
             200,
             headers: _json,
           );
@@ -104,6 +109,7 @@ void main() {
               'name': 'Home',
               'member_count': 24,
               'invited_by': 'Nia',
+              'allow_trial': true,
               'uses_remaining': 3,
               'expires_at': 1790000000000,
               'description':
@@ -149,8 +155,6 @@ void main() {
       await tester.enterText(find.byType(TextField).at(1), 'CODE123');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
       await _finish(tester, 'invite-landing-card-$label');
     });
 

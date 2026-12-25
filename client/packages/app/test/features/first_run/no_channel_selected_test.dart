@@ -165,6 +165,8 @@ void main() {
         tester,
         accountAge: const Duration(minutes: 5),
       );
+      container.read(firstRunControllerProvider.notifier).start();
+      await tester.pump();
       expect(container.read(firstRunControllerProvider).active, isTrue);
       expect(find.text('Welcome to Test Space'), findsNothing);
       expect(find.text('Get started'), findsNothing);

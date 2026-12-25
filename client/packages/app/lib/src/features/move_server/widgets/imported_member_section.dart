@@ -42,8 +42,9 @@ class ImportedMemberSection extends ConsumerWidget {
       final what = profile.isBot ? 'bot' : 'webhook';
       return 'A $what on Discord. What it wrote came with the copy.';
     }
-    return 'Wrote on Discord and has not joined yet. If this is you, '
-        '${signIn ? 'link Discord under $connectionsPlace' : 'ask an administrator'}.';
+    return 'Wrote on Discord and has not joined yet. Is this you? '
+        '${signIn ? 'Link Discord under $connectionsPlace' : 'Ask an administrator for a claim code'}, '
+        'and the messages become yours.';
   }
 
   @override

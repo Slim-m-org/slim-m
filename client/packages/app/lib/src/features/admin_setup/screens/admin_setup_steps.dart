@@ -16,7 +16,10 @@ import '../../settings/screens/admin/screen_share_cap_section.dart';
 import '../../settings/widgets/join_gate_section.dart';
 import '../../settings/widgets/join_policy_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../../../providers/admin_providers.dart';
 import '../../../providers/server_info.dart';
+import '../../move_server/providers/move_server.dart';
+import '../../settings/widgets/settings_info_line.dart';
 import '../providers/admin_setup_controller.dart';
 import '../providers/capacity_guidance.dart';
 import '../widgets/capacity_card.dart';
@@ -53,7 +56,12 @@ class AdminSetupStepBody extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: switch (step) {
         AdminSetupStep.server => const [CapacityCard(), SetupTipsCard()],
-        AdminSetupStep.profile => const [InviteLandingSection()],
+        AdminSetupStep.profile => [
+          if (ref.watch(roleLadderProvider).isOwner &&
+              ref.watch(claimCodesOfferedProvider))
+            const _MoveHint(),
+          const InviteLandingSection(),
+        ],
         AdminSetupStep.joining => const [
           SettingsSectionCard(title: 'Joining', children: [JoinPolicyRow()]),
           JoinGateSection(),
@@ -75,4 +83,19 @@ class AdminSetupStepBody extends ConsumerWidget {
       },
     );
   }
+}
+
+/// The copy brings the name and the picture along, so nobody types them twice.
+class _MoveHint extends StatelessWidget {
+  const _MoveHint();
+
+  @override
+  Widget build(BuildContext context) => const SettingsSectionCard(
+    children: [
+      SettingsInfoLine(
+        'Coming from Discord? Skip this step. After the setup, open Move from '
+        'Discord in the Space settings; it brings the name and picture.',
+      ),
+    ],
+  );
 }

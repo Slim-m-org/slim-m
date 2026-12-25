@@ -137,6 +137,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             onServerChosen: (server, invite) {
               ref.read(chosenServerProvider.notifier).choose(server);
               ref.read(pendingInviteProvider.notifier).state = invite;
+              if (invite == null) {
+                ref.read(pendingInviteCommunityProvider.notifier).state = null;
+              }
               context.go(Routes.signIn);
             },
           ),

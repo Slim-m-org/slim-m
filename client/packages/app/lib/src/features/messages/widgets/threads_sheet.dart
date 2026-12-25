@@ -28,6 +28,7 @@ import '../providers/repost_blocks.dart';
 import '../providers/repost_checker.dart';
 import 'author_label.dart';
 import 'message_preview_text.dart';
+import 'private_thread_row.dart';
 import '../../../widgets/sheet_item_list.dart';
 import '../../members/widgets/user_avatar.dart';
 
@@ -60,7 +61,14 @@ class _ThreadsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final threads = ref.watch(threadsListProvider(channelId));
     ref.watch(threadsRepostCheckerProvider);
-    final hasList = threads.valueOrNull?.isNotEmpty ?? false;
+    final hasPrivate =
+        ref
+            .watch(privateThreadsOfProvider(channelId))
+            .valueOrNull
+            ?.isNotEmpty ??
+        false;
+    final hasList =
+        threads.hasValue && (hasPrivate || threads.value!.isNotEmpty);
     final isEmpty = threads.valueOrNull?.isEmpty ?? false;
 
     return Column(
@@ -99,6 +107,8 @@ class _Body extends ConsumerWidget {
     final forbidden = threads.error is api.ForbiddenException;
     final blocked = ref.watch(blocksProvider.select((s) => s.ids));
     final reposts = ref.watch(blockedRepostIdsProvider).ids;
+    final private =
+        ref.watch(privateThreadsOfProvider(channelId)).valueOrNull ?? const [];
     return AppAsyncView<List<api.ThreadListItem>>(
       value: AppAsyncState(
         data: threads.valueOrNull
@@ -117,7 +127,7 @@ class _Body extends ConsumerWidget {
           ? null
           : () => ref.invalidate(threadsListProvider(channelId)),
       data: (context, list) {
-        if (list.isEmpty) {
+        if (list.isEmpty && private.isEmpty) {
           return const SettingsEmptyState(
             icon: AppIcons.thread,
             title: 'No threads yet',
@@ -126,12 +136,14 @@ class _Body extends ConsumerWidget {
         }
         resolveAuthorProfiles(ref, list.map((t) => t.parentAuthorId));
         return SheetItemList(
-          itemCount: list.length,
-          itemBuilder: (context, i) => _CheckedThreadRow(
-            channelId: channelId,
-            thread: list[i],
-            router: router,
-          ),
+          itemCount: private.length + list.length,
+          itemBuilder: (context, i) => i < private.length
+              ? PrivateThreadRow(thread: private[i], router: router)
+              : _CheckedThreadRow(
+                  channelId: channelId,
+                  thread: list[i - private.length],
+                  router: router,
+                ),
         );
       },
     );

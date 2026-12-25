@@ -21,6 +21,7 @@ class FirstRunFrame extends StatelessWidget {
     this.subtitle,
     this.onBack,
     this.continueLabel = 'Continue',
+    this.skipLabel = 'Skip setup',
     this.busy = false,
     this.continueFocus,
     this.error,
@@ -40,6 +41,7 @@ class FirstRunFrame extends StatelessWidget {
   final VoidCallback onSkip;
   final VoidCallback? onBack;
   final String continueLabel;
+  final String skipLabel;
   final bool busy;
   final FocusNode? continueFocus;
 
@@ -123,22 +125,25 @@ class FirstRunFrame extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Semantics(
-              header: true,
-              label: 'Step ${step + 1} of $stepCount',
-              child: ExcludeSemantics(
-                child: Row(
-                  spacing: AppSpacing.s8,
-                  children: [
-                    for (var i = 0; i < stepCount; i++)
-                      _Dot(on: i <= step, tokens: tokens),
-                  ],
-                ),
-              ),
-            ),
+            // A single page has no way to show how far along it is.
+            child: stepCount < 2
+                ? const SizedBox.shrink()
+                : Semantics(
+                    header: true,
+                    label: 'Step ${step + 1} of $stepCount',
+                    child: ExcludeSemantics(
+                      child: Row(
+                        spacing: AppSpacing.s8,
+                        children: [
+                          for (var i = 0; i < stepCount; i++)
+                            _Dot(on: i <= step, tokens: tokens),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
           AppButton(
-            label: 'Skip setup',
+            label: skipLabel,
             variant: AppButtonVariant.ghost,
             size: compact ? AppButtonSize.lg : AppButtonSize.md,
             onPressed: onSkip,

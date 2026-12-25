@@ -24,13 +24,13 @@ Without a link, open the space's address with `/get/windows`, `/get/macos`, `/ge
 
 ## The browser, which needs no install
 
-If the space runs the web client, it is served at the `/app` path of the space's address, for example `https://your-server-host/app`.
-Open that in any browser and sign in.
+A Space that runs the web client serves it at the `/app` path of its address, for example `https://your-server-host/app`.
+The self-host setup runs it unless the operator switched it off.
+Open the Space's address in a browser and choose "Open in browser".
 Nothing to download, nothing to update, and it works on a phone.
 
 An invite link opened in a browser also offers "Open in browser" when the space serves the web client.
-Whether a space offers this is up to whoever runs it, so ask.
-If they say yes, this is the easiest way in by a wide margin and you can stop reading here.
+If the button is there, this is the easiest way in by a wide margin and you can stop reading here.
 
 ## Fedora
 

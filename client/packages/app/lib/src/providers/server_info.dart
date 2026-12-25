@@ -19,6 +19,14 @@ final managedServerProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.managed ?? false,
 );
 
+/// Whether calls work here; true until the server has said otherwise.
+final voiceEnabledProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(serverInfoProvider).valueOrNull?.voiceEnabled ?? true,
+);
+
+/// The name every Space starts with, so an owner is asked for one only while it is still there.
+const unnamedSpace = 'slim-m';
+
 /// Whether this Space takes no changes for now; false until the server has said so.
 final readOnlySpaceProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.readOnly ?? false,

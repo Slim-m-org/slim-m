@@ -19,7 +19,6 @@ Future<Iterable<String>?> _passwordHints(
         body: SignInCredentialFields(
           username: TextEditingController(),
           password: TextEditingController(),
-          confirmPassword: TextEditingController(),
           creatingAccount: creatingAccount,
           busy: false,
           errorFor: (_) => null,
@@ -43,19 +42,13 @@ void main() {
     expect(hints, [AutofillHints.newPassword]);
   });
 
-  testWidgets('the confirm field is also a new password, only when creating', (
-    tester,
-  ) async {
-    Finder confirm() => find.byWidgetPredicate(
-      (w) => w is AppInput && w.semanticLabel == 'Confirm password',
-    );
+  testWidgets('a new password is asked for once', (tester) async {
     await _passwordHints(tester, creatingAccount: true);
-    expect(tester.widget<AppInput>(confirm()).autofillHints, [
-      AutofillHints.newPassword,
-    ]);
 
-    await _passwordHints(tester, creatingAccount: false);
-    expect(confirm(), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) => w is AppInput && w.obscureText),
+      findsOneWidget,
+    );
   });
 
   testWidgets('sign-in asks for the saved password', (tester) async {

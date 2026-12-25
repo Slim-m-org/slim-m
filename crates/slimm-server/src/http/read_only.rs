@@ -62,6 +62,10 @@ pub(crate) async fn gate(State(state): State<AppState>, request: Request, next: 
         return next.run(request).await;
     }
     let path = request.extensions().get::<MatchedPath>();
+    // The front page only reads; any other method on it is the 404 of an unknown address.
+    if path.is_some_and(|path| path.as_str() == "/") {
+        return next.run(request).await;
+    }
     let listed = |list: &[(Method, &str)]| {
         path.is_some_and(|path| {
             list.iter()

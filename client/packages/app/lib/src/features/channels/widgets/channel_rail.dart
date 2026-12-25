@@ -22,6 +22,7 @@ import '../../../sync/providers/sync_failure.dart';
 import '../../../routing/routes.dart';
 import '../../accounts/providers/account_services.dart' show signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
+import '../../admin_setup/widgets/owner_checklist.dart';
 import 'channel_rail_failure.dart';
 import 'channel_rail_foreign_notice.dart';
 import 'channel_rail_frame.dart';
@@ -201,6 +202,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
               ),
             ),
             const ForeignAnswerNotice(),
+            const OwnerChecklistRow(),
             Expanded(
               child: Stack(
                 children: [

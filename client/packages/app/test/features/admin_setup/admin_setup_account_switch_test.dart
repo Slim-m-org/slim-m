@@ -70,7 +70,7 @@ void main() {
     await db.close();
   });
 
-  bool setupShowing() => container.read(adminSetupControllerProvider).active;
+  bool setupShowing() => container.read(adminSetupControllerProvider).owed;
 
   Future<api.SessionStore> signInThenWatch(String userId) async {
     final session = container.read(sessionProvider)..set(_tokens(userId));

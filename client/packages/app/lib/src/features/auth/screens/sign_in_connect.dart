@@ -81,6 +81,7 @@ Future<ConnectResult> connectAndSignIn(
 }) async {
   // Read before the awaits: the session redirect can dispose the screen mid-flight.
   final pendingInvite = ref.read(pendingInviteProvider.notifier);
+  final invitedTo = ref.read(pendingInviteCommunityProvider.notifier);
   final pendingTrial = ref.read(pendingTrialChoiceProvider.notifier);
   final justRegistered = ref.read(justRegisteredProvider.notifier);
   final push = ref.read(pushControllerProvider.notifier);
@@ -161,6 +162,7 @@ Future<ConnectResult> connectAndSignIn(
   endFirstContact(firstContact, reduced);
   TextInput.finishAutofillContext();
   pendingInvite.state = null;
+  invitedTo.state = null;
   pendingTrial.state = null;
   unawaited(push.register());
   return ConnectResult.signedIn;

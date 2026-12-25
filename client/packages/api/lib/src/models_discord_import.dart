@@ -347,6 +347,7 @@ class DiscordImportProgress {
     this.messagesChecked = 0,
     this.messagesToCheck = 0,
     this.secondsLeft,
+    this.waitingFor,
   });
 
   final int channels;
@@ -365,6 +366,9 @@ class DiscordImportProgress {
   /// An estimate, null until there is a speed.
   final int? secondsLeft;
 
+  /// Why nothing moves: Discord is `away` or `busy`. Null while it answers.
+  final String? waitingFor;
+
   factory DiscordImportProgress.fromJson(Map<String, dynamic> json) =>
       DiscordImportProgress(
         channels: json['channels'] as int,
@@ -376,6 +380,7 @@ class DiscordImportProgress {
         messagesChecked: json['messages_checked'] as int? ?? 0,
         messagesToCheck: json['messages_to_check'] as int? ?? 0,
         secondsLeft: json['seconds_left'] as int?,
+        waitingFor: json['waiting_for'] as String?,
       );
 }
 

@@ -18,15 +18,7 @@ import '../../../api_failure.dart';
 /// and [SignInErrorField.invite] is the code an invite-only Space asks for.
 /// [SignInErrorField.credentials] marks both username and password, with the
 /// message under the password, because a wrong pair does not say which half.
-enum SignInErrorField {
-  server,
-  invite,
-  username,
-  password,
-  confirmPassword,
-  credentials,
-  form,
-}
+enum SignInErrorField { server, invite, username, password, credentials, form }
 
 /// What to say when something other than the server failed, such as the key store.
 ///
@@ -92,12 +84,9 @@ const _offline = (
 );
 
 /// The empty field a submit would send, named before anything goes out.
-///
-/// [confirmPassword] is the second entry a new account asks for, null otherwise.
 (SignInErrorField, String)? missingCredential({
   required String username,
   required String password,
-  String? confirmPassword,
   bool passwordless = false,
 }) {
   if (username.trim().isEmpty) {
@@ -106,9 +95,6 @@ const _offline = (
   if (passwordless) return null;
   if (password.isEmpty) {
     return (SignInErrorField.password, 'Enter your password.');
-  }
-  if (confirmPassword != null && confirmPassword != password) {
-    return (SignInErrorField.confirmPassword, 'The passwords do not match.');
   }
   return null;
 }

@@ -29,7 +29,7 @@ pub async fn token_with(side: &Side, rights: Permissions) -> String {
     store.open_session(who, "cli").await.unwrap().access_token
 }
 
-async fn owner(side: &Side) -> String {
+pub async fn owner(side: &Side) -> String {
     let session = side.state.store.open_session(side.admin, "cli").await;
     session.unwrap().access_token
 }

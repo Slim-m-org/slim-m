@@ -122,7 +122,8 @@ SAVE_CHANGES = "Save changes"
 I_HAVE_AN_INVITE = "I have an invite"
 INVITE_SERVER = "Server"
 INVITE_CODE = "Invite code"
-ACCEPT_TERMS = "I accept the terms of use for this Space."
+JOIN_TERMS = "By joining, you accept the terms of use for this Space."
+CREATE_ACCOUNT = "Create account"
 INVITE_CONTINUE = "Continue"
 
 # Video quality (voice_call_controls.dart, share_options_menu.dart, video_quality_sections.dart, video_quality_labels.dart)

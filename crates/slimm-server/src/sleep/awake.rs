@@ -19,7 +19,7 @@ pub(super) async fn reasons(
         }
     };
     add(has_events || state.dock.has_queued_events(), "modules");
-    let is_ringing = state.voice.rings().is_any_outstanding();
+    let is_ringing = !state.voice.rings().is_empty();
     add(is_ringing || !state.voice.calls().is_empty(), "calls");
     // Neither is worked on while the Space is read only.
     if !state.hub.is_read_only() {

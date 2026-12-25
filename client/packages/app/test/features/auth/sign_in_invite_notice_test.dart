@@ -82,7 +82,7 @@ void main() {
       'closed, since an unclaimed one reports the same flag', (tester) async {
     await _pumpCreateForm(tester);
 
-    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(find.byIcon(AppIcons.invite), findsOneWidget);
     expect(find.textContaining('invite code'), findsOneWidget);
     expect(find.textContaining('first account'), findsOneWidget);
@@ -98,11 +98,12 @@ void main() {
     expect(text, isNot(contains('Settings')));
   });
 
-  testWidgets('an invite from onboarding opens a server too old to look names '
-      'up on creating, with no tap', (tester) async {
+  testWidgets('an invite from onboarding opens on creating, with no tap', (
+    tester,
+  ) async {
     await _pumpCreateForm(tester, pendingInvite: 'abc234');
 
-    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(find.text('I already have an account'), findsOneWidget);
     expect(signInButton('Create an account instead'), findsNothing);
   });
@@ -112,7 +113,7 @@ void main() {
   ) async {
     await _pumpCreateForm(tester, pendingInvite: 'abc234');
 
-    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(find.byIcon(AppIcons.invite), findsNothing);
   });
 }

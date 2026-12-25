@@ -158,7 +158,7 @@ class _MoveServerTokenFormState extends ConsumerState<MoveServerTokenForm> {
       SettingsField(
         label: 'Bot token',
         helper: _refused == null
-            ? 'Deleted from the server when the copy ends.'
+            ? 'Like a password for the bot. Deleted when the copy ends.'
             : null,
         child: AppInput(
           key: const Key('move-server-token'),

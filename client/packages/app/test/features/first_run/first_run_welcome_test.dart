@@ -5,7 +5,10 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:slimm_api/api.dart' show discordClaimCodes;
 import 'package:slimm_app/src/widgets/space_banner.dart';
+import 'package:slimm_test_support/slimm_test_support.dart';
 
 import 'first_run_harness.dart';
 
@@ -57,5 +60,37 @@ void main() {
   testWidgets('a set icon replaces the monogram', (tester) async {
     await pumpFirstRun(tester, icon: true);
     expect(find.text('L'), findsNothing);
+  });
+
+  testWidgets('somebody new learns that their old messages are here', (
+    tester,
+  ) async {
+    http.Response? respond(http.Request request, {required bool copied}) =>
+        switch (request.url.path) {
+          '/version' => jsonHttpResponse({
+            'name': 'slim-m',
+            'version': '1',
+            'protocol': 1,
+            'space_name': 'Lamplight',
+            'capabilities': [discordClaimCodes],
+          }),
+          '/imported-people' => jsonHttpResponse([
+            if (copied)
+              {
+                'id': 'p1',
+                'username': 'priya@discord',
+                'display_name': 'Priya',
+                'created_at': 1,
+              },
+          ]),
+          _ => null,
+        };
+    final words = find.textContaining('Your old messages are here');
+    await pumpFirstRun(tester, respond: (r) => respond(r, copied: true));
+    expect(words, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pumpFirstRun(tester, respond: (r) => respond(r, copied: false));
+    expect(find.text('Lamplight'), findsOneWidget);
+    expect(words, findsNothing);
   });
 }

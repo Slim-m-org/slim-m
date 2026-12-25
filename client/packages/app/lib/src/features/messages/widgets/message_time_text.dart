@@ -13,10 +13,6 @@ const _months = [
   'January', 'February', 'March', 'April', 'May', 'June', //
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
-const _weekdays = [
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', //
-  'Saturday', 'Sunday',
-];
 
 final _timePattern = RegExp(r'<t:(-?[0-9]{1,17})(?::([tTdDfFsSR]))?>');
 
@@ -49,7 +45,7 @@ String describeTime(InlineTime time, {bool? use24Hour, DateTime? now}) {
     'T' => hours(seconds: true),
     'd' => numbers(),
     'D' => _day(at),
-    'F' => '${_weekdays[at.weekday - 1]}, ${_day(at)} at ${hours()}',
+    'F' => '${weekdayName(at)}, ${_day(at)} at ${hours()}',
     's' => '${numbers()}, ${hours()}',
     'S' => '${numbers()}, ${hours(seconds: true)}',
     'R' => _relative(at.difference(now ?? clock.now())),

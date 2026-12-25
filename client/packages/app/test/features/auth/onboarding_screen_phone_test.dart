@@ -28,7 +28,12 @@ import '../../support/geometry.dart';
 
 const _phone = Size(360, 800);
 
-const _version = {'name': 'slim-m', 'version': '0.6.0', 'protocol': 1};
+const _version = {
+  'name': 'slim-m',
+  'version': '0.6.0',
+  'protocol': 1,
+  'trial_accounts': true,
+};
 
 const _usable = {
   'usable': true,
@@ -38,6 +43,7 @@ const _usable = {
     'invited_by': 'Nia',
     'uses_remaining': null,
     'expires_at': null,
+    'allow_trial': true,
   },
 };
 
@@ -137,27 +143,30 @@ void main() {
     expect(find.text('Redeem an invite'), findsNothing);
   });
 
-  testWidgets('the landing card fills the page from the top and Join sits at '
-      'its foot', (tester) async {
-    await _pumpAtPhoneWidth(tester);
-    await tester.tap(find.text('I have an invite'));
-    await pumpFrames(tester, frames: 20);
-    await tester.enterText(_input('Server'), 'https://chat.example');
-    await tester.enterText(_input('Invite code'), 'CODE123');
-    await tester.tap(find.text('Continue'));
-    await pumpFrames(tester, frames: 20);
-    await tester.tap(find.text('I accept the terms of use for this Space.'));
-    await tester.pump();
+  testWidgets(
+    'the landing card fills the page from the top and the ways in sit '
+    'at its foot',
+    (tester) async {
+      await _pumpAtPhoneWidth(tester);
+      await tester.tap(find.text('I have an invite'));
+      await pumpFrames(tester, frames: 20);
+      await tester.enterText(_input('Server'), 'https://chat.example');
+      await tester.enterText(_input('Invite code'), 'CODE123');
+      await tester.tap(find.text('Continue'));
+      await pumpFrames(tester, frames: 20);
 
-    expect(find.text('Nia invited you to'), findsOneWidget);
-    final join = find.widgetWithText(AppButton, 'Join');
-    expectEdgeGap(tester, join, GeometryEdge.bottom, AppSpacing.s16);
-    final appBarBottom = tester.getRect(find.bySemanticsLabel('Close')).bottom;
-    expect(
-      tester.getRect(find.text('Nia invited you to')).top,
-      lessThan(appBarBottom + AppSpacing.s48),
-    );
-  });
+      expect(find.text('Nia invited you to'), findsOneWidget);
+      final last = find.widgetWithText(AppButton, 'Back');
+      expectEdgeGap(tester, last, GeometryEdge.bottom, AppSpacing.s16);
+      final appBarBottom = tester
+          .getRect(find.bySemanticsLabel('Close'))
+          .bottom;
+      expect(
+        tester.getRect(find.text('Nia invited you to')).top,
+        lessThan(appBarBottom + AppSpacing.s48),
+      );
+    },
+  );
 
   testWidgets('a full-screen invite widened past a phone keeps its form at '
       'sheet width, centred', (tester) async {

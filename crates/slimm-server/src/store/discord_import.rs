@@ -35,6 +35,8 @@ mod removal;
 mod repair;
 mod rules;
 mod second_look;
+mod starting_channel;
+mod starting_sections;
 mod structure;
 mod topics;
 mod unshown;

@@ -84,13 +84,13 @@ void main() {
 
   for (final (label, size) in [('phone', _phone), ('desktop', _desktop)]) {
     group(label, () {
-      testWidgets('an unclaimed Space opens on create-account, with the '
-          'administrator line left to the acknowledge modal', (tester) async {
+      testWidgets('an unclaimed Space opens on create-account and says who '
+          'the first account is', (tester) async {
         await _pump(tester, size: size, version: const {'claimed': false});
 
-        expect(find.text('Create an account'), findsOneWidget);
+        expect(find.text('Create your account'), findsOneWidget);
         expect(find.text('Welcome back'), findsNothing);
-        expect(find.textContaining('first account becomes'), findsNothing);
+        expect(find.textContaining('first account becomes'), findsOneWidget);
         expect(find.textContaining('ask a member'), findsNothing);
         final button = find.widgetWithText(AppButton, 'Create account');
         expect(tester.getRect(button).left, greaterThanOrEqualTo(0));
@@ -101,7 +101,7 @@ void main() {
         await _pump(tester, size: size, version: const {'claimed': true});
 
         expect(find.text('Welcome back'), findsOneWidget);
-        expect(find.text('Create an account'), findsNothing);
+        expect(find.text('Create your account'), findsNothing);
         expect(find.textContaining('first account'), findsNothing);
         final button = find.widgetWithText(AppButton, 'Sign in');
         expect(tester.getRect(button).right, lessThanOrEqualTo(size.width));

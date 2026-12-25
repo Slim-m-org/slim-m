@@ -8,11 +8,11 @@ import 'package:slimm_data/data.dart';
 import '../../messages/providers/unread_indicator_rules.dart';
 import '../providers/channel_notification_overrides_controller.dart';
 import 'category_tree.dart';
-import 'channel_grouping.dart' show isRoomUnderLobby;
+import 'channel_grouping.dart' show RowHosts;
 import 'channel_rail_reorder.dart' show ChannelSection;
 
 class RailView {
-  const RailView({
+  RailView({
     required this.sections,
     required this.byCategory,
     required this.tree,
@@ -27,6 +27,11 @@ class RailView {
   final Set<String> collapsed;
   final ChannelNotificationOverridesState overrides;
   final String? selectedId;
+
+  late final Map<String?, RowHosts> _hosts = {
+    for (final MapEntry(:key, :value) in byCategory.entries)
+      key: RowHosts(value),
+  };
 
   UnreadIndicator indicatorOf(Channel channel) => unreadIndicatorForChannel(
     channel,
@@ -44,9 +49,13 @@ class RailView {
       (collapsed.contains(category.id) ||
           collapsed.contains(tree.parentOf(category)?.id));
 
-  /// A folded category's row, unless it is one a notification points at.
+  /// A folded category's row or a private thread, unless it is one a notification points at.
   bool rowHidden(Channel channel) =>
-      folded(tree.byId[channel.categoryId]) && !surfaced(channel);
+      (folded(tree.byId[channel.categoryId]) || _isThread(channel)) &&
+      !surfaced(channel);
+
+  bool _isThread(Channel channel) =>
+      _hosts[channel.categoryId]?.isThread(channel) ?? false;
 
   /// A sub-category under a folded parent keeps its heading only above a surfaced row.
   bool headerHidden(ChannelCategoryRow category) {
@@ -58,9 +67,9 @@ class RailView {
   List<Channel> channelsOf(ChannelCategoryRow? category) =>
       byCategory[category?.id] ?? const [];
 
-  /// A temporary room listed under its lobby, one step further in.
-  bool nestedRoom(Channel channel) =>
-      isRoomUnderLobby(channel, byCategory[channel.categoryId] ?? const []);
+  /// A temporary room or private thread listed under its own row, one step further in.
+  bool nested(Channel channel) =>
+      _hosts[channel.categoryId]?.of(channel) != null;
 
   /// A category's own channels and every one of its sub-categories'.
   List<Channel> channelsBeneath(ChannelCategoryRow category) => [

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:slimm_api/api.dart';
 
+import '../../../action_labels.dart';
 import '../../../format.dart';
 
 /// `1 channel`, `1,204 channels`.
@@ -26,6 +27,9 @@ String? usernameAtDiscord(UserProfile person) {
 
 /// Where a person links Discord or enters a claim code.
 const String connectionsPlace = 'Settings, Connections';
+
+/// Where the owner sets how long messages are kept.
+const String retentionPlace = ActionLabels.retentionAndLimits;
 
 /// The bot's command as the owner picks it at Discord, the option that takes
 /// the code, and the button it answers with: `slimm-discord-reader/src/command.rs`.
@@ -77,7 +81,7 @@ int? estimatedSeconds(Iterable<DiscordImportChannel> chosen) {
     );
   }
   final uncounted = chosen.any(
-    (c) => c.kind == 'text' && c.privateThreads == null,
+    (c) => c.kind == 'text' && c.privateThreads == null && !c.isCounting,
   );
   if (fit != null && !uncounted) return null;
   return (
@@ -97,17 +101,6 @@ double comparedShare(DiscordImportProgress progress) =>
     _share(progress.messagesChecked, progress.messagesToCheck);
 
 double _share(int done, int all) => all <= 0 ? 0 : math.min(1, done / all);
-
-/// What [import] is doing.
-String workWords(DiscordImport import) => switch (import.phase) {
-  'structure' => 'Making the channels and roles.',
-  'people' => 'Bringing the people over.',
-  'history' when import.progress.messagesToCheck > 0 =>
-    'Comparing the messages and copying new ones.',
-  'history' => 'Copying the messages.',
-  'finishing' => 'Checking that nothing is missing.',
-  _ => 'Copying.',
-};
 
 /// Letters no keyboard types: small capitals, raised ones, full width and
 /// mathematical letters, and an accent stored apart from its letter.
@@ -152,3 +145,28 @@ String removalPhrase(String name) {
 /// Whether [typed] is [phrase], whatever its capitals and signs.
 bool confirmsRemoval(String typed, String phrase) =>
     _bare(typed) == _bare(phrase);
+
+/// How somebody gets their old messages, said to them by the owner.
+String claimingWords(bool canLink) =>
+    'Your old messages can be yours again: '
+    '${canLink ? 'link Discord under $connectionsPlace' : 'ask me for a claim code'}.';
+
+/// The same, said by the app to somebody who just joined.
+String oldMessagesWords(bool canLink) =>
+    'Were you on the Discord server? Your old messages are here. '
+    '${canLink ? 'Link Discord' : 'Ask an administrator for a claim code and enter it'} '
+    'under $connectionsPlace to make them yours.';
+
+/// What the owner pastes at Discord.
+String inviteForDiscord({
+  required String space,
+  required String link,
+  required String? claiming,
+}) => [
+  'We have a new home: $space',
+  link,
+  '',
+  'Our channels and old messages are already there. '
+      'You make a new account; your Discord login is not needed.',
+  ?claiming,
+].join('\n');

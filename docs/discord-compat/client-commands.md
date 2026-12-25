@@ -90,7 +90,8 @@ A screen reader hears the words everywhere.
 ## Threads that bots start
 
 - A private thread comes in `GET /channels` like a channel, with its own name and `private_under`.
-  The app lists it as an ordinary channel in the category of the channel it belongs to, so two of them are told apart by name.
+  The app lists it under Threads of the channel it belongs to, with the ordinary ones, and tells two of them apart by name.
+  It has a row in the channel list, under that channel, only while it is open or while somebody waits for the reader there.
   It has a mark that it is private, and its header says which channel it belongs to.
 - Its settings have only what a private thread has: the name, slow mode, the lock, whether its members may add people, the people, and deleting it.
   Permissions, retention and a notification default come from the channel above, and the server refuses them there.

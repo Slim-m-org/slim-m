@@ -1,6 +1,7 @@
 # First-run onboarding
 
-A short, skippable setup shown once to a new member of a Space.
+A new member goes straight into the conversation, and a short setup waits for them on the home.
+Why is in decision [0161](../decisions/0161-the-first-minutes.md).
 It is separate from the sign-in screens in `features/auth`, which only get a person into a Space.
 This flow starts after they are in.
 
@@ -10,16 +11,27 @@ A new member used to land on an empty pane that listed keyboard shortcuts.
 Nothing said who they were joining, that a picture could be set, that notifications were off, or where the voice channels were.
 The flow answers those four things and gets out of the way.
 
-## When it shows
+## Who is new
 
-It shows when all of these hold:
+An account is new when all of these hold:
 
 - the account was created less than a day ago
 - the local store holds no message written by the account
 - setup was not already finished or skipped for this account on this Space
 
-An account older than a day, or one that has already written something, never sees it.
+A new member is taken to the landing channel once the first sync has brought the channels.
+It happens once, and not when they opened something themselves in the meantime.
+Whoever runs the Space stays on its home, where their own list is.
+
+An account older than a day, or one that has already written something, is taken nowhere.
 That covers a returning member who signs in on a new device.
+
+## When setup shows
+
+- From "Get started" on the home, for as long as it was not finished or skipped.
+- From Settings.
+- By itself when a trial account is kept.
+- By itself for a new member of a Space where messages copied from Discord wait for the people who wrote them.
 
 ## What is remembered
 
@@ -36,7 +48,7 @@ A step is never required to be filled in.
 1. Welcome: the Space icon, name and description, and who invited them when that is known.
 2. You: picture and display name (the Identity card from Settings), and optional pronouns.
 3. Notifications: choose what to be notified for, then allow system notifications where the platform asks.
-4. Voice check: pick a microphone and speaker, and watch the level once a call is open. It never blocks.
+4. Voice check: pick a microphone and speaker, and watch the level once a call is open. It never blocks, and a Space without calls does not have it.
 
 After the last step, the flow closes on the Space's first readable text channel, with a one-time hint about the voice channels.
 
@@ -61,7 +73,7 @@ Short, plain, no exclamation points, one verb per action (`wording.md`).
 ## Skip and finish
 
 Skip setup on any step writes the done flag and closes the flow without moving the member.
-They stay on the empty pane, which then carries brief guidance and a "Run setup" button.
+They stay where they were.
 Finish writes the done flag and moves the member to the landing channel.
 
 ## Landing channel
@@ -79,12 +91,20 @@ Continue takes focus on each step, so Enter moves on, and Escape does nothing so
 The step counter and each step title are spoken as a header.
 Transitions between steps use the standard fade and collapse to nothing under reduced motion.
 
-## Empty pane guidance
+## The home
 
-With no channel chosen, the pane says what to do next instead of listing shortcuts.
-It names three things: pick a channel, join a voice channel, and set up a profile.
-It carries a "Run setup" button, which opens the same flow.
-Keycaps stay below it on a layout with a keyboard and are absent on touch.
+While setup is owed, the home greets the member by the Space's name and offers "Get started".
+Keycaps show on a layout with a keyboard and are absent on touch.
+
+## A new owner
+
+The one page a new owner can meet asks for the Space's name, and only while it still has the name every Space starts with.
+Skipping it is remembered on the device.
+
+After it comes "Next steps", a card on the home and one row above the channels below 600 wide.
+Each row opens the place that already does the thing: the invite sheet, the Space's pictures, the setup above, moving from Discord, and the full Space setup.
+A row that is done has a check mark.
+"Hide" puts the card away on every device.
 
 ## Settings
 

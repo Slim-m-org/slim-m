@@ -49,13 +49,13 @@ final _servers = <_Server>[
     label: 'self-hosted',
     address: Uri.parse('https://chat.example.test'),
     invitesOnly: false,
-    fields: ['Username', 'Password', 'Confirm password'],
+    fields: ['Username', 'Password'],
   ),
   (
     label: 'official',
     address: Uri.parse(officialServer),
     invitesOnly: false,
-    fields: ['Username', 'Password', 'Confirm password'],
+    fields: ['Username', 'Password'],
   ),
   (
     label: 'invite-only',

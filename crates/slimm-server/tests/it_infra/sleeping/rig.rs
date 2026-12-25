@@ -127,6 +127,7 @@ impl Space {
         };
         let (store, pool) = space.open().await;
         support::app::register_id(&store, "root").await;
+        store.close().await;
         pool.close().await;
         space.leave_note();
         space
@@ -153,6 +154,17 @@ impl Space {
         self.dir.join("slimm.db-wal")
     }
 
+    /// The files of the database that this very process has open. SQLite removes the write-ahead log
+    /// with the last connection to it, so a server that ends beside one of ours leaves it there.
+    pub fn open_here(&self) -> Vec<PathBuf> {
+        let open = std::fs::read_dir("/proc/self/fd").unwrap();
+        open.filter_map(|fd| std::fs::read_link(fd.ok()?.path()).ok())
+            .filter(|file| {
+                file.starts_with(&self.dir) && file.to_string_lossy().contains("slimm.db")
+            })
+            .collect()
+    }
+
     pub fn socket(&self) -> PathBuf {
         self.dir.join("control")
     }
@@ -171,6 +183,7 @@ impl Space {
     pub async fn add_person(&self, name: &str) -> (UserId, String) {
         let (store, pool) = self.open().await;
         let person = support::app::register_id_token(&store, name).await;
+        store.close().await;
         pool.close().await;
         person
     }
@@ -198,6 +211,7 @@ impl Space {
     pub async fn general(&self) -> String {
         let (store, pool) = self.open().await;
         let channel = store.list_channels().await.unwrap()[0].id;
+        store.close().await;
         pool.close().await;
         channel.to_string()
     }
@@ -250,6 +264,7 @@ impl Space {
         let (store, pool) = self.open().await;
         let user = store.live_user_id_by_username(username).await.unwrap();
         let session = store.open_session(user.unwrap(), "cli").await.unwrap();
+        store.close().await;
         pool.close().await;
         session.access_token
     }
@@ -326,6 +341,7 @@ impl Space {
         .execute(&pool)
         .await
         .unwrap();
+        store.close().await;
         pool.close().await;
     }
 

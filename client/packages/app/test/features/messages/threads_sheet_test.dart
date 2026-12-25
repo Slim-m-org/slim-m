@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/features/messages/providers/repost_checker.dart';
 import 'package:slimm_app/src/features/messages/widgets/threads_sheet.dart';
+import 'package:slimm_data/data.dart' show MessageStore, SlimmDatabase;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
@@ -54,6 +56,11 @@ Future<void> _pump(
         ),
       ),
       GoRoute(
+        path: Routes.channelPattern,
+        builder: (context, state) =>
+            Text('channel ${state.pathParameters['channelId']}'),
+      ),
+      GoRoute(
         path: Routes.threadPattern,
         builder: (context, state) =>
             Text('thread ${state.pathParameters['channelId']}'),
@@ -74,6 +81,7 @@ Future<void> _pump(
 ProviderContainer _containerAnswering(
   Future<http.Response> Function(http.Request) handler, {
   Set<String> blocked = const {},
+  MessageStore? store,
 }) {
   final container = ProviderContainer(
     overrides: [
@@ -83,6 +91,7 @@ ProviderContainer _containerAnswering(
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       mockApiOverride(handler),
+      if (store != null) storeProvider.overrideWith((ref) async => store),
     ],
   );
   return container;
@@ -216,6 +225,58 @@ void main() {
       reason: 'the sheet must close on the way to the thread',
     );
     expect(find.text('thread t1'), findsOneWidget);
+  });
+
+  testWidgets('a private thread is listed in its own channel and opens', (
+    tester,
+  ) async {
+    final db = SlimmDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final store = MessageStore(db);
+    await store.upsertChannels(const [
+      Channel(id: 'c1', name: 'help', kind: 'text', createdAt: 0),
+      Channel(
+        id: 'p1',
+        name: 'ticket-0001',
+        kind: 'text',
+        createdAt: 1,
+        privateUnder: 'c1',
+      ),
+      Channel(
+        id: 'p2',
+        name: 'another channel\'s',
+        kind: 'text',
+        createdAt: 1,
+        privateUnder: 'c2',
+      ),
+    ]);
+    final container = _containerAnswering(
+      // An empty list of channels would take these out of the store again.
+      (request) async => http.Response(
+        '[]',
+        request.url.path.endsWith('/threads') ? 200 : 404,
+        headers: {'content-type': 'application/json'},
+      ),
+      store: store,
+    );
+    await container.read(storeProvider.future);
+
+    await _pump(tester, container, 'c1');
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await pumpFrames(tester);
+    }
+
+    expect(find.text('No threads yet'), findsNothing);
+    expect(find.text('another channel\'s'), findsNothing);
+    await tester.tap(find.text('ticket-0001'));
+    await pumpFrames(tester);
+    expect(find.text('channel p1'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await tester.pump(Duration.zero);
   });
 
   testWidgets('a thread on a blocked author\'s message is not listed', (

@@ -33,6 +33,18 @@ String formatClock(
   return '$hour12:$minute$tail\u00A0$suffix';
 }
 
+/// The English name of the weekday [at] falls on.
+String weekdayName(DateTime at) => const [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', //
+  'Saturday', 'Sunday',
+][at.weekday - 1];
+
+/// `Saturday, 14:05`: a moment within the next week, local time.
+String formatWeekdayTime(int epochMs, {required bool use24Hour}) {
+  final at = DateTime.fromMillisecondsSinceEpoch(epochMs);
+  return '${weekdayName(at)}, ${formatClock(at, use24Hour: use24Hour)}';
+}
+
 /// The hours/minutes/seconds a [Duration] breaks into, shared by
 /// `CallDuration`'s ticking clock and `formatCallDuration`'s fixed recap
 /// string (`widgets/call_participant_tiles.dart` and

@@ -15,8 +15,9 @@ use crate::store::linked_accounts::{generate_handoff, normalize_handoff};
 use crate::store::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use crate::store::{Store, Turn, now_ms};
 
-/// Long enough to send it to somebody who first has to sign up.
-const LIFETIME_MS: i64 = 60 * 60 * 1000;
+/// Long enough for somebody who reads it days later and first has to sign up. A code has 125
+/// random bits, so it is not guessed in that time either.
+const LIFETIME_MS: i64 = 3 * 24 * 60 * 60 * 1000;
 
 /// Why there is no code for an account.
 #[derive(Debug)]

@@ -214,7 +214,10 @@ impl Imports {
 
     async fn status_of(&self, state: &AppState, import: Import) -> anyhow::Result<Status> {
         let code = self.0.code.of(import.id);
-        let progress = report::progress(&state.store, &import).await?;
+        let mut progress = report::progress(&state.store, &import).await?;
+        if import.state == ImportState::Running {
+            progress.waiting_for = self.0.patience.told();
+        }
         let is_hosted = self.is_hosted(state, import.id).await?;
         let private_places = privates::places(&state.store, import.guild_id).await?;
         Ok(Status {
