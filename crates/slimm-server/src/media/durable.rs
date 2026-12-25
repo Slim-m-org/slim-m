@@ -93,10 +93,16 @@ fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Has the name of a file just placed at `path` on the disk.
+pub(crate) fn sync_folder_of(path: &Path) {
+    let dir = path.parent().filter(|dir| !dir.as_os_str().is_empty());
+    sync_dir(dir.unwrap_or(Path::new(".")));
+}
+
 /// Best effort: a filesystem that cannot sync a directory must not fail an upload that is stored.
 pub(super) fn sync_dir(dir: &Path) {
     if let Err(err) = File::open(dir).and_then(|dir| dir.sync_all()) {
-        tracing::warn!(error = %err, "could not sync a media directory after a rename");
+        tracing::warn!(error = %err, "could not sync a directory after placing a file in it");
     }
 }
 

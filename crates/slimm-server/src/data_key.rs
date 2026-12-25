@@ -200,6 +200,9 @@ pub(crate) fn create_key_file(path: &Path) -> anyhow::Result<DataKey> {
     let placed = write_private_synced(&temp, &BASE64.encode(bytes))
         .and_then(|()| std::fs::hard_link(&temp, path));
     let _ = std::fs::remove_file(&temp);
+    if placed.is_ok() {
+        crate::media::sync_folder_of(path);
+    }
     match placed {
         Ok(()) => {
             tracing::info!(path = %path.display(), "created the data key file; back it up with the database");

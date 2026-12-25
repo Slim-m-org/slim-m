@@ -106,7 +106,8 @@ impl Store {
         if is_read.fetch_one(&self.pool).await? {
             return Ok(None);
         }
-        Ok(advance_marker(&self.writer, user_id, channel_id, seq).await?)
+        let mut writer = self.loose_writer().await?;
+        Ok(advance_marker(&mut *writer, user_id, channel_id, seq).await?)
     }
 
     /// Marks a channel unread without moving the read marker backwards.

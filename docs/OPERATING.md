@@ -464,6 +464,8 @@ Setting a bot's permissions to none today keeps every deny its role carried, as 
 
 ## Backups and restore
 
+What somebody was told is saved is on the disk by then, so a power cut takes no confirmed message, as long as the disk really writes when it is asked to; each change waits for that once, so a disk that needs 100 ms for it, as some SD cards do, stores about nine changes a second.
+
 Three things need backing up: the SQLite database, the media directory and the module data files.
 The data volume of a connector, only for one that declares a volume, is a fourth, and `scripts/backup.py` does not copy it.
 Its name is `slimm-v-<instance>-<run id>`, where the last part is a generated run id and not the connector's id, so look the exact name up first with `docker volume ls --filter label=org.slim-m.managed-by=slimm-supervisor --filter label=org.slim-m.role=volume`.

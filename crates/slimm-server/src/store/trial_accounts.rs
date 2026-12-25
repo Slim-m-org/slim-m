@@ -210,7 +210,7 @@ impl Store {
         .bind(now)
         .bind(user_id)
         .bind(now - TRIAL_SEEN_STEP_MS)
-        .execute(&self.writer)
+        .execute(&mut *self.loose_writer().await?)
         .await
         .context("touch trial account")?;
         Ok(())

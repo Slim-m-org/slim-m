@@ -1,6 +1,7 @@
 # Nothing reads sqlite's memory stats, and keeping them costs a process-wide mutex per allocation (#2240).
 [env]
-LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
+# SQLite else flushes with fsync, which also writes the time of change and takes three times as long.
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0 -DHAVE_FDATASYNC=1"
 
 # Packs the relocations of the shipped binary, 1 MB of it otherwise. Musl only: glibc before 2.36 does not start such a program.
 [target.'cfg(all(target_os = "linux", target_env = "musl"))']
