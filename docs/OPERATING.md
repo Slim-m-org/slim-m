@@ -293,6 +293,8 @@ With too little space it says so and changes nothing.
 The blocks the plain file took are free afterwards, not wiped, and backups from before stay plain; delete those when you no longer need them, and use a new disk when the old one could be examined.
 Copies a restore or you left on the data volume (`slimm.db.*`, and other files in `modules/` that are not named `<module id>.db`) stay plain as well.
 Administrators see an alert that names them until they are deleted.
+The [copies made before earlier updates](#the-copy-made-before-an-update) are deleted by the server itself, and the log says so.
+So update first and encrypt in a later start: after it there is no copy to go back to until the next update.
 A module database that is damaged is left as it is and only that module goes without its data; the alert and the log name it.
 
 ### What changes for you
@@ -321,6 +323,7 @@ Stop the server and run `slimm-server change-data-key --new-key-file <file>` wit
 It needs the same free space as turning encryption on, and can be run again after a kill.
 Then put the new key where the server reads it and start.
 Backups from before still need the old key.
+The copies made before earlier updates are deleted, because they do not fit the new key, and the command says how many.
 When the old key does not open a stored value or a module's data, the change stops, names it and changes nothing.
 `--leave-unreadable` at the end of the command goes on: what was named stays as it is, under whatever key it has, and is lost unless that key turns up.
 With `SLIMM_BLOB_SEALING` it then seals every uploaded file again under the new key, one at a time, so it needs room for the largest of them, and about as long as copying them all takes.
@@ -615,6 +618,18 @@ Then name the copy, as the server's log line does: `docker compose run --rm rest
 Going back needs no backup and leaves messages' files where they are; only the database is replaced, the one in place is kept beside it, and everyone signs in again.
 It checks every page of the copy first, which took 12 minutes at 10 GB on a fast disk, and needs room for the database once more.
 Whatever was written after the update is gone, as are account deletions and password changes made since.
+
+The copy of an [encrypted database](#encrypting-the-database) is encrypted under the same key.
+The same commands go back to it, and the server needs its data key at the next start as always.
+The restore script cannot open such a copy: it takes the number from the file's name and checks only that the file has the shape of an encrypted database, and the server refuses a damaged page when it reads it.
+With `--data-key-file`, on a host with docker, the server's own check tries the key first.
+Keep the database that was moved aside until you have seen the server run.
+A version from before `SLIMM_DATABASE_SEALING` existed cannot open an encrypted copy.
+
+A server whose commits also go to a second place makes no copy and says so in the log, because that place would bring the newer state back over it; with `SLIMM_PRE_UPDATE_COPY=required` it does not update.
+The restore script refuses to put such a copy into the folder of a server with a second place.
+With `off` nothing is copied and no folder is made; copies from before are still deleted when their days are over.
+A server that sleeps between visits deletes them when it wakes.
 
 It is not a backup: it lies on the same disk and holds no media files.
 

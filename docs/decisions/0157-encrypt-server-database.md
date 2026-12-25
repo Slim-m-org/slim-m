@@ -30,6 +30,9 @@ A server may be started on demand, for each visit anew, so a key may not cost ti
 - A rewrite (converting, going back, changing the key) builds a new file, checks it, and renames it over the old one.
 - Changing the key seals the uploaded files again as well.
   The database remembers the key before, sealed with the new one, until no file needs it, so a change that was cut short stays readable and goes on at the next start.
+- The copy made before an update (decision 0158) is encrypted under the same key.
+  Turning encryption on deletes the copies anybody could read, at every start until none is left, and changing the key deletes all of them.
+  Rewriting them was not worth it: the uploaded files are sealed anew with the key, so an older database would not fit them, and it would need room and time for each copy.
 - The backup container still holds no key.
   It asks the running server for an encrypted snapshot and a small plain file of facts about media files.
 

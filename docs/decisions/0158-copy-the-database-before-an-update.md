@@ -15,12 +15,17 @@ Whoever updated without a fresh backup had no way back.
 - The log is copied too, because Litestream reads all the time and keeps it from being emptied; SQLite then folds it into the copy.
 - The server never closes its own handle on the database file, because closing one drops every lock the process holds on it.
 - The copy is written under a temporary name, synced, opened once (its size, and the step it is at) and only then named.
-- Every page is checked when somebody goes back, by `restore.py`, not while the server is away.
+- Every page of a plain copy is checked when somebody goes back, by `restore.py`, not while the server is away.
 - A copy that takes over 5 minutes, or is on its way to, is given up like one without room, unless it is `required`.
 - The newest two stay, and each is deleted after `SLIMM_PRE_UPDATE_KEEP_DAYS` (14), because a copy still holds what was erased since.
 - Without room for the copy and the update together the server warns, alerts the admins and updates anyway; `SLIMM_PRE_UPDATE_COPY=required` stops instead.
 - `off` is for a machine whose operator copies the database already.
 - `restore.py --before-migration N` takes the copy without any backup.
+- The copy of an encrypted database (decision 0157) is checked to be encrypted before it gets its name.
+  `restore.py` has no key, so it reads the step from the name and leaves the pages to the server, which refuses a damaged one.
+  No checksum is kept, because reading the whole copy once more would keep the server away for longer.
+- With a second place for every commit there is no copy, and `restore.py` refuses to put one back there: the second place would bring the newer state back over it, or take the older one for the newest.
+  `required` stops the update instead.
 
 ## Consequences
 
