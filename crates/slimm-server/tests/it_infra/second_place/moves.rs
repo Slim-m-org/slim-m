@@ -373,16 +373,12 @@ async fn a_crafted_pack_changes_nothing_and_leads_nowhere() {
         (link, "link"),
         (hard, "hard"),
         (module, "module"),
+        (absolute, "absolute"),
     ] {
         let why = refusal(&server, &crafted(&[facts, part]), None).await;
         assert!(!why.is_empty(), "{what}");
         println!("{what}: {why}");
     }
-    // A name of its own beside the data is only skipped, so nothing is left to take.
-    println!(
-        "absolute: {}",
-        refusal(&server, &crafted(&[facts, absolute]), None).await
-    );
     for (database, what) in [
         (&good, "nobody is in"),
         (&newer, "newer version"),
@@ -409,6 +405,51 @@ async fn a_crafted_pack_changes_nothing_and_leads_nowhere() {
     assert!(!space.dir.join("data/moving").join("in").exists());
     assert_eq!(send(&server, &owner, 2).await, 200, "it is as it was");
     server.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_rows_come_out_of_a_crafted_database() {
+    let (mut space, key) = sealed("slimm-rows");
+    moving(&mut space, "in");
+    let mut server = space.start();
+    let odd = database(
+        &space,
+        "INSERT INTO users (id, username, display_name, created_at) VALUES (x'0195f0c0000070008000000000000001', 'mallory', 'Mallory', 1);;
+         CREATE TABLE odd_table (a);;
+         CREATE VIEW odd_view AS SELECT load_extension('/tmp/odd');;
+         CREATE TRIGGER odd_trigger AFTER INSERT ON messages BEGIN DELETE FROM users; END",
+    )
+    .await;
+    let facts = json!({ "format": 1, "version": "0.1.0", "database_bytes": 1, "files": 0, "files_bytes": 0 }).to_string();
+    let pack = crafted(&[
+        ("slimm-pack.json", b'0', facts.as_bytes()),
+        ("data/slimm.db", b'0', &odd),
+    ]);
+    assert_eq!(announced(&server, &pack, "0.1.0").await.0, 200);
+    assert_eq!(put(&server, 0, pack).await.0, 200);
+    ask(&server, "POST", "/move/in/finish", Some(json!({}))).await;
+    until(&server, "/move/in", "done").await;
+    server.stop();
+    let config = Config {
+        database_path: space.database().to_str().unwrap().to_owned(),
+        data_key: Some(key.to_base64()),
+        data_key_fd: Some(3),
+        database_sealing: true,
+        ..Config::default()
+    };
+    let pool = db::open(&config).await.unwrap();
+    let count = async |sql: &'static str| -> i64 {
+        sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap()
+    };
+    assert_eq!(
+        count("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'odd%'").await,
+        0
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM users WHERE username = 'mallory'").await,
+        1
+    );
+    pool.close().await;
 }
 
 /// Values that are sealed under the data key, or said by the start itself, cannot be the same.
