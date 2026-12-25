@@ -21,6 +21,10 @@ use crate::state::AppState;
 const READY: &str = "ready.db";
 const REPORT: &str = "ready.json";
 const DONE: &str = "done.json";
+/// What of the check is behind it. From the next step on the files are no longer as they arrived,
+/// so after a stop it goes on from there.
+const SUMMED: &str = "summed";
+const ADMITTED: &str = "admitted";
 const TRY_AGAIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -281,7 +285,11 @@ impl Desk {
         let at = folder.clone();
         let facts = tokio::task::spawn_blocking(move || {
             let facts = intake::facts(&at)?;
-            intake::check_sums(&at).map(|()| facts)
+            if !at.join(SUMMED).exists() {
+                intake::check_sums(&at)?;
+                write(&at, SUMMED, b"")?;
+            }
+            anyhow::Ok(facts)
         })
         .await??;
         ensure!(
@@ -296,9 +304,12 @@ impl Desk {
         let old_key = old_key.map(parse_key).transpose().context("the data key")?;
         let own = state.store.data_key();
         let database = folder.join(DATABASE);
-        crate::db::moving::admit(&database, old_key.as_ref()).await?;
-        for (id, path) in crate::db::moving::arrived_modules(&folder.join("data/modules"))? {
-            crate::db::moving::admit_module(&path, &id, old_key.as_ref()).await?;
+        if !folder.join(ADMITTED).exists() {
+            crate::db::moving::admit(&database, old_key.as_ref()).await?;
+            for (id, path) in crate::db::moving::arrived_modules(&folder.join("data/modules"))? {
+                crate::db::moving::admit_module(&path, &id, old_key.as_ref()).await?;
+            }
+            write(folder, ADMITTED, b"")?;
         }
         let unreadable = match &old_key {
             Some(old) if old.to_base64() != own.to_base64() => {
@@ -325,7 +336,6 @@ impl Desk {
             people > 0,
             "nobody is in that Space, so there is nothing to move"
         );
-        std::fs::remove_file(&database)?;
         let report = Report {
             version: facts.version,
             people,
@@ -334,6 +344,8 @@ impl Desk {
             unreadable,
         };
         note(folder, REPORT, &report)?;
+        // Only for the room, and not before the report stands.
+        std::fs::remove_file(&database)?;
         Ok(report)
     }
 
@@ -428,10 +440,15 @@ fn path_text(path: &Path) -> anyhow::Result<String> {
 
 /// On the disk before anybody goes by it.
 fn note(folder: &Path, name: &str, report: &Report) -> anyhow::Result<()> {
+    write(folder, name, &serde_json::to_vec(report)?)
+}
+
+/// Is on the disk for certain once this is back.
+fn write(folder: &Path, name: &str, bytes: &[u8]) -> anyhow::Result<()> {
     use std::io::Write as _;
     let new = folder.join(format!("{name}.new"));
     let mut file = std::fs::File::create(&new)?;
-    file.write_all(&serde_json::to_vec(report)?)?;
+    file.write_all(bytes)?;
     file.sync_all()?;
     std::fs::rename(new, folder.join(name))?;
     Ok(std::fs::File::open(folder)?.sync_all()?)

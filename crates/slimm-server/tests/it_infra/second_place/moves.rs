@@ -202,12 +202,26 @@ async fn arrived(space: &mut Space, pack: &[u8], key: &DataKey) -> Value {
         at = usize::try_from(said["at"].as_u64().unwrap_or_else(|| panic!("{said}"))).unwrap();
     }
     let finish = json!({ "key": key.to_base64() });
-    assert_eq!(
-        ask(&server, "POST", "/move/in/finish", Some(finish))
+    let ask_to_end = async |server: &Server| {
+        ask(server, "POST", "/move/in/finish", Some(finish.clone()))
             .await
-            .0,
-        200
-    );
+            .0
+    };
+    // Stopped at any moment of the check, which has changed what arrived by then.
+    let mut server = server;
+    for wait in [10, 40, 90, 160, 250, 400] {
+        assert_eq!(ask_to_end(&server).await, 200);
+        tokio::time::sleep(Duration::from_millis(wait)).await;
+        server.kill();
+        server = space.start();
+        let (_, said) = announced(&server, pack, ours).await;
+        assert_ne!(said["state"], "refused", "{said}");
+        if said["state"] != "receiving" {
+            break;
+        }
+        assert_eq!(said["at"], json!(pack.len()), "{said}");
+    }
+    assert_eq!(ask_to_end(&server).await, 200);
     let end = Instant::now() + Duration::from_secs(120);
     loop {
         let (_, said) = ask(&server, "GET", "/move/in", None).await;

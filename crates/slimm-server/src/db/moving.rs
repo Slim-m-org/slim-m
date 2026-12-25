@@ -164,8 +164,9 @@ pub(crate) async fn rehearse(
                 "rows that name something missing came along as they were"
             );
         }
+        // One more commit, whose sync brings everything before it to the disk too.
         new.run("PRAGMA synchronous = FULL")?;
-        Ok(())
+        new.run("PRAGMA user_version = 0")
     })
     .await?
 }
