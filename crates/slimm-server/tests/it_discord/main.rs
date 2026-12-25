@@ -31,6 +31,7 @@ mod event_first;
 mod expressions;
 mod file_edits;
 mod files;
+mod first_use;
 mod form_files;
 mod form_menus;
 mod forms;

@@ -237,10 +237,6 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     }
     let moving = store.clone();
     tokio::spawn(async move { moving.move_the_rest().await });
-    let twins = store.settle_old_discord_numbers().await?;
-    if twins > 0 {
-        tracing::info!(twins, "places and roles got a Discord number of their own");
-    }
     sweeps::spawn_token_sweep(store.clone());
     let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");

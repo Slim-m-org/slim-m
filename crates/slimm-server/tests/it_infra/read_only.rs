@@ -8,6 +8,7 @@ use axum::Router;
 use futures_util::SinkExt;
 use serde_json::{Value, json};
 use slimm_server::ids::UserId;
+use slimm_server::permissions::Permissions;
 use slimm_server::store::TotpPolicy;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -203,6 +204,9 @@ async fn register(router: &Router, name: &str, invite: Option<String>) -> (Strin
 #[tokio::test]
 async fn the_bot_api_is_refused_in_its_own_shape() {
     let (store, _guard) = support::new_store("slimm-read-only-bots").await;
+    let owner = support::app::register_id(&store, "owner").await;
+    let made = store.create_bot("helper", "helper", Permissions::NONE, owner);
+    made.await.unwrap();
     let state = support::app::state(store);
     state.hub.set_read_only();
     let router = slimm_server::http::router(state);

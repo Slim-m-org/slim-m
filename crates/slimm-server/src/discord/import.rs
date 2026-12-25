@@ -41,6 +41,7 @@ mod topics;
 mod walk;
 mod words;
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use slimm_discord::ids::Snowflake;
@@ -95,6 +96,8 @@ struct Inner {
     stopping: Mutex<()>,
     names: Names,
     code: CodePlace,
+    /// Whether something ends a copy that nobody goes on with.
+    is_watched: AtomicBool,
 }
 
 /// `https://space.example` from any address under it.
@@ -142,6 +145,7 @@ impl Imports {
             stopping: Mutex::default(),
             names: Names::default(),
             code: CodePlace::default(),
+            is_watched: AtomicBool::default(),
         };
         Self(Arc::new(inner), None)
     }
@@ -162,6 +166,7 @@ impl Imports {
         let (space, only) = about;
         let _turn = self.0.turn.lock().await;
         self.may_begin(state).await?;
+        crate::discord::settle_old_numbers(&state.store).await?;
         let only = only.map(|id| id.0 as i64);
         let connecting = self.connect(state, token, only, Wanted::new(None));
         let reader = self.in_time(connecting).await?;
@@ -178,6 +183,7 @@ impl Imports {
         let made = state.store.create_discord_import(turn, by, (token, new));
         let made = made.await?;
         let id = made.ok_or(Refusal::Conflict("another copy is not finished"))?;
+        self.watch(state);
         let mut new = Live::new(id, reader, self.0.code.clone());
         self.offer(state, &mut new, space);
         *live = Some(new);

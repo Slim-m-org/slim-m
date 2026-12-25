@@ -2,6 +2,7 @@
 //! The Discord-compatible bot API: a bot written for Discord connects here with
 //! only the address changed. See docs/discord-compat/design.md.
 //!
+//! - [`first_use`] keeps all of it unmade until a Space needs it.
 //! - [`rest`] answers under `/api`, [`gateway`] sends events at `/gateway`, [`cdn`] serves files.
 //! - [`native`] is how both act: requests to this server's own routes, made in the process.
 //! - [`view`] turns what those answer into Discord's objects, [`compose`] goes the other way.
@@ -21,6 +22,7 @@ use crate::http::guard_panics;
 use crate::http::load_limits::{INFLIGHT_WAIT, MAX_INFLIGHT_REQUESTS, cap_inflight};
 use crate::http::read_only;
 use crate::state::AppState;
+use crate::store::Store;
 
 pub(crate) mod cdn;
 pub(crate) mod channel_extras;
@@ -30,6 +32,7 @@ pub(crate) mod door;
 mod edited_files;
 pub(crate) mod extras;
 pub(crate) mod fault;
+mod first_use;
 mod forwarding;
 pub(crate) mod gateway;
 pub(crate) mod ids;
@@ -67,9 +70,24 @@ impl std::ops::Deref for Discord {
 
 /// Adds the Discord-shaped routes beside the native ones, unless the operator closed them.
 pub(crate) fn mount(native: Router, app: AppState) -> Router {
-    if app.hub.listening_bots().is_closed() {
-        return native;
+    match app.hub.listening_bots().is_closed() {
+        true => native,
+        false => first_use::router(native, app),
     }
+}
+
+/// To be called before a bot or a copy sees the first number. It looks through all places and
+/// roles, and finds something at most once in the life of a Space.
+async fn settle_old_numbers(store: &Store) -> anyhow::Result<()> {
+    let twins = store.settle_old_discord_numbers().await?;
+    if twins > 0 {
+        tracing::info!(twins, "places and roles got a Discord number of their own");
+    }
+    Ok(())
+}
+
+/// The routes themselves, with `native` behind them.
+fn everything(native: Router, app: AppState) -> Router {
     let discord = Discord(Arc::new(Inner {
         app,
         native: native.clone(),
