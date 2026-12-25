@@ -240,15 +240,16 @@ pub(super) async fn send(
     if layout.is_some() && sent.message.content != content {
         (layout, embeds, components) = (None, Vec::new(), Vec::new());
     }
-    // Before the live frame, which reads both.
-    let layout =
-        super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
-    let layout = after_commit("its layout", layout.await);
+    // From what was asked for, so that a row whose reading back fails is still looked for.
     let is_plain = under.is_none()
         && picture.is_none()
         && layout.is_none()
         && press.is_none()
         && repost_author.is_none();
+    // Before the live frame, which reads both.
+    let layout =
+        super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
+    let layout = after_commit("its layout", layout.await);
     let command = press
         .as_ref()
         .filter(|press| press.kind == InteractionKind::Command)

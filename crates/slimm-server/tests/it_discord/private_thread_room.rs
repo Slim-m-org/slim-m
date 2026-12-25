@@ -149,4 +149,12 @@ async fn messages_sent_at_once_open_no_more_than_there_are_places() {
     let sent = join_all(sent).await;
     let stored = sent.iter().filter(|reply| reply.status.is_success());
     assert_eq!(stored.count(), 3);
+    // A refused message counts nothing up: every thread that holds none is still at its start.
+    let gaps = "SELECT COUNT(*) FROM channel_seq_counters c WHERE stream = 'message'
+        AND next_seq != 1 + (SELECT COUNT(*) FROM messages m WHERE m.channel_id = c.channel_id)";
+    let gaps: i64 = sqlx::query_scalar(gaps)
+        .fetch_one(&world.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(gaps, 0);
 }

@@ -50,6 +50,7 @@ mod layout_spoilers;
 mod layouts;
 mod leaving;
 mod limits;
+mod live_messages;
 mod member_edit;
 mod messages;
 mod moves_at_once;
