@@ -6,6 +6,7 @@
 "test/audio/lounge_tracks_assets_test.dart": 0.6,
 "test/audio/notification_sound_bundle_test.dart": 0.5,
 "test/audio/notification_sound_channel_mute_test.dart": 0.9,
+"test/audio/notification_sound_restart_test.dart": 0.6,
 "test/audio/notification_sound_playback_volume_test.dart": 0.6,
 "test/audio/releasable_player_test.dart": 0.5,
 "test/audio/scene_synth_test.dart": 0.5,
