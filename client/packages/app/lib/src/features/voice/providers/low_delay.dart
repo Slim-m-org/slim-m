@@ -3,7 +3,10 @@
 /// What it changes is in docs/voice-input-gate.md, under "Low delay".
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import '../../../providers/providers.dart';
 import 'voice_controller.dart';
@@ -16,27 +19,35 @@ Future<bool> loadLowDelay(Ref ref) async {
   return prefs.getBool(lowDelayKey) ?? false;
 }
 
-class LowDelayController extends StateNotifier<bool> {
-  LowDelayController(this._ref) : super(false) {
-    _load();
+class LowDelayController extends Notifier<bool> {
+  @override
+  bool build() {
+    unawaited(_load());
+    return false;
   }
 
-  final Ref _ref;
-
   Future<void> _load() async {
-    final loaded = await loadLowDelay(_ref);
-    if (mounted) state = loaded;
+    try {
+      state = await loadLowDelay(ref);
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'Could not read the low delay setting; keeping it off',
+        error,
+        stack,
+      );
+    }
   }
 
   /// Persists the choice and applies it to a call in progress.
   Future<void> set(bool on) async {
     state = on;
-    final prefs = await _ref.read(preferencesProvider.future);
+    final prefs = await ref.read(preferencesProvider.future);
     await prefs.setBool(lowDelayKey, on);
-    await _ref.read(voiceControllerProvider.notifier).input.setLowDelay(on);
+    await ref.read(voiceControllerProvider.notifier).input.setLowDelay(on);
   }
 }
 
-final lowDelayProvider = StateNotifierProvider<LowDelayController, bool>(
+final lowDelayProvider = NotifierProvider<LowDelayController, bool>(
   LowDelayController.new,
 );
