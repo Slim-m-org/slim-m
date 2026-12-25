@@ -91,8 +91,8 @@ Set<String> unreadDmIds(
       channel.id,
 };
 
-/// The rail's rows out of [sorted]: every [pinned] one, then the newest unread
-/// up to [railDmUnreadCap] rows, then the newest of the rest up to [rows].
+/// The rail's rows out of [sorted]: the newest [rows], on top of them every
+/// [pinned] one, then the newest unread up to [railDmUnreadCap] rows in all.
 Set<String> selectRailDms(
   List<String> sorted, {
   required Set<String> unread,
@@ -100,18 +100,12 @@ Set<String> selectRailDms(
   int rows = railDmRows,
 }) {
   if (rows >= railDmRowsAll || sorted.length <= rows) return sorted.toSet();
-  final chosen = {
-    for (final id in sorted)
-      if (pinned.contains(id)) id,
-  };
-  void fill(Iterable<String> from, int upTo) {
-    final room = math.max(0, upTo - chosen.length);
-    chosen.addAll(from.where((id) => !chosen.contains(id)).take(room));
-  }
-
-  fill(sorted.where(unread.contains), math.max(rows, railDmUnreadCap));
-  fill(sorted, rows);
-  return chosen;
+  final chosen = {...sorted.take(rows), ...sorted.where(pinned.contains)};
+  final room = math.max(0, math.max(railDmUnreadCap, rows) - chosen.length);
+  final waiting = sorted.where(
+    (id) => unread.contains(id) && !chosen.contains(id),
+  );
+  return {...chosen, ...waiting.take(room)};
 }
 
 /// [previous]'s order, held while somebody points at it: what is gone leaves,

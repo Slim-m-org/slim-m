@@ -60,13 +60,14 @@ void main() {
     expect(_select(120, rows: railDmRowsAll), _ids(120));
   });
 
-  test('an old unread one takes a place from the read ones', () {
-    expect(_select(30, unread: [25]), [..._ids(4), 'd25']);
+  test('an old unread one comes on top of the newest five', () {
+    expect(_select(30, unread: [25]), [..._ids(5), 'd25']);
+    expect(_select(30, unread: [25], rows: 1), ['d0', 'd25']);
   });
 
   test('unread ones stop at twelve rows', () {
     final rows = _select(100, unread: [for (var i = 20; i < 60; i++) i]);
-    expect(rows, [for (var i = 20; i < 32; i++) 'd$i']);
+    expect(rows, [..._ids(5), for (var i = 20; i < 27; i++) 'd$i']);
   });
 
   test('a number past twelve is the cap on unread ones too', () {
@@ -75,11 +76,11 @@ void main() {
       unread: [for (var i = 30; i < 90; i++) i],
       rows: 20,
     );
-    expect(rows, [for (var i = 30; i < 50; i++) 'd$i']);
+    expect(rows, _ids(20));
   });
 
   test('a pinned one is there whatever its age, on top of the cap', () {
-    expect(_select(30, pinned: [29]), [..._ids(4), 'd29']);
+    expect(_select(30, pinned: [29]), [..._ids(5), 'd29']);
     final full = _select(
       100,
       unread: [for (var i = 0; i < 50; i++) i],
