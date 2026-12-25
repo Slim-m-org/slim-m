@@ -130,6 +130,10 @@ impl Home {
         if matches!(self.phase, Phase::Closed) {
             return;
         }
+        if matches!(self.phase, Phase::Level) && self.tail.has_beginning() {
+            // Only a start needs it, and it is as long as the log of the Space.
+            self.store.read = None;
+        }
         if self.copies_do_it(now) {
             self.store.lacks = None;
             return self.has_place(true, acts);

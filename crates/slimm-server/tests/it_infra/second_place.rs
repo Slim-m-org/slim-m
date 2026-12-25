@@ -135,7 +135,13 @@ async fn what_could_go_past_the_copy_is_refused() {
     let mut away = space.command();
     away.env("SLIMM_LOG_COPY_SOCKET", space.dir.join("nobody"));
     let away = away.output().unwrap();
-    assert!(!away.status.success(), "a start without the copy served");
+    // Not a fault of the server: whoever starts it counts no crash.
+    let status = away.status;
+    assert_eq!(
+        status.code(),
+        Some(71),
+        "a start without the copy: {status}"
+    );
 
     let (elsewhere, _guard) = TestDirGuard::new("slimm-second-place-modules");
     let outside = space

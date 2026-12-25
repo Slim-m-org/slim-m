@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! One run of a Space. What happens when is decided by `log_core::Space`; this does what it asks for.
 
+mod ends;
 mod files;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -17,6 +18,9 @@ use log_core::{
     Position, Record, Run, RunStart, ServerVersion, SpaceAct, SpaceEvent, SpaceId, Trust, Version,
     Why,
 };
+
+pub use ends::{BEGINS_ANEW, ENDED, end_process, end_without_place, is_no_place};
+use ends::{end_with, no_place};
 
 use crate::fetch::Fetch;
 use crate::notes::{self, DiskNote, Level, Look, Runs, Tried};
@@ -57,7 +61,7 @@ struct State {
     bytes: BTreeMap<Position, Waiting>,
     settled: Option<Position>,
     reads: bool,
-    ended: Option<String>,
+    ended: Option<io::Error>,
     asleep: bool,
     /// Until then on the clock of [`wire::boot_ms`] a commit waits only for the disk here.
     alone_until: u64,
@@ -98,25 +102,6 @@ pub struct Space {
     refuses: AtomicBool,
     /// The level note is on the disk.
     serves: AtomicBool,
-}
-
-/// The exit status when this process must not write another byte.
-pub const ENDED: i32 = 70;
-
-/// The exit status when the copier asked for every database anew. The keeper does not count it as a crash.
-pub const BEGINS_ANEW: i32 = 71;
-
-pub fn end_process(why: &str) -> ! {
-    end_with(ENDED, why)
-}
-
-fn end_with(status: i32, why: &str) -> ! {
-    unsafe extern "C" {
-        fn _exit(status: i32) -> !;
-    }
-    eprintln!("log-copy: {why}; ending the process");
-    // SAFETY: always sound. `exit` would run handlers and close databases, which writes.
-    unsafe { _exit(status) }
 }
 
 /// Between two tries to reach the copier, which is a process on the same machine.
@@ -203,15 +188,15 @@ impl Space {
             serves: AtomicBool::new(false),
         });
         let mut end = Instant::now() + space.settings.start;
-        let mut from = space.connect(Some(end))?;
+        let gone = |err: io::Error| no_place(err.kind(), format!("the copier: {err}"));
+        let mut from = space.connect(Some(end)).map_err(gone)?;
         trace::now("the copier gives a sign of life");
         while !space.lock().reads {
             let left = end.saturating_duration_since(Instant::now());
-            let message = from.message(left.min(TICK))?;
+            let message = from.message(left.min(TICK)).map_err(gone)?;
             space.hear(message);
-            if let Some(why) = &space.lock().ended {
-                let why = format!("this start came to an end: {why}");
-                return Err(io::Error::other(why));
+            if let Some(err) = space.lock().ended.take() {
+                return Err(err);
             }
             let wanted = space.lock().wanted.take();
             if let Some(wanted) = wanted {
@@ -219,7 +204,7 @@ impl Space {
                 end = Instant::now() + space.settings.start;
             } else if left.is_zero() {
                 let why = "no second place in time";
-                return Err(io::Error::new(io::ErrorKind::TimedOut, why));
+                return Err(no_place(io::ErrorKind::TimedOut, why.into()));
             }
         }
         trace::now("level");
@@ -263,15 +248,14 @@ impl Space {
             self.write(&self.lock(), &head(&ask)?);
             let heard = |message| {
                 self.hear(Some(message));
-                let ended = self.lock().ended.clone();
-                ended.map_or(Ok(()), |why| Err(io::Error::other(why)))
+                self.lock().ended.take().map_or(Ok(()), Err)
             };
             let arrive =
                 |to: &mut std::fs::File| receive_file(from, id, self.settings.start, to, heard);
             let fetch = Fetch { root: &self.root };
             fetch.receive(&file, arrive).map_err(|err| {
                 let why = format!("{file} could not be fetched: {err}");
-                io::Error::new(err.kind(), why)
+                no_place(err.kind(), why)
             })?;
         }
         self.step(&mut self.lock(), SpaceEvent::Saved(wanted.n));
@@ -372,8 +356,9 @@ impl Space {
             match self.act(state, act) {
                 Ok(None) => {}
                 Ok(Some(event)) => acts.extend(state.machine.step(self.now(), event)),
+                Err(err) if state.reads && is_no_place(&err) => end_without_place(&err),
                 Err(err) if state.reads => end_process(&err.to_string()),
-                Err(err) => state.ended = Some(err.to_string()),
+                Err(err) => state.ended = Some(err),
             }
         }
         self.news.notify_all();
@@ -414,10 +399,11 @@ impl Space {
                 end_with(BEGINS_ANEW, &format!("{}: Rebase", self.settings.space))
             }
             SpaceAct::End(why) => {
-                return Err(io::Error::other(format!(
-                    "{}: {why:?}",
-                    self.settings.space
-                )));
+                let what = format!("{}: {why:?}", self.settings.space);
+                return Err(match why {
+                    Why::StartAgain | Why::Fenced => no_place(io::ErrorKind::Other, what),
+                    _ => io::Error::other(what),
+                });
             }
         }
         Ok(None)

@@ -153,7 +153,13 @@ fn put_in_place(config: &Config, socket: &str) -> anyhow::Result<()> {
         socket: settings.socket.clone(),
         space: settings.space.clone(),
     };
-    log_copy::vfs::register("log-copy", &folder, settings, true)?;
+    if let Err(err) = log_copy::vfs::register("log-copy", &folder, settings, true) {
+        if log_copy::space::is_no_place(&err) {
+            // Nothing is wrong here, and its exit status says so to whoever starts it again.
+            log_copy::space::end_without_place(&err);
+        }
+        return Err(err.into());
+    }
     let _ = FILES.set(files);
     IN_PLACE.store(true, Ordering::Release);
     Ok(())
