@@ -2,6 +2,7 @@
 //! A Space asks what the second place lacks, or what it lacks itself.
 
 use super::compare::{Here, any_has, compare, lacks_one, takes_away, touched_goes_whole, usable};
+use super::links::Link;
 use super::{Home, HomeAct, OPEN_PATIENCE, Phase};
 use crate::chain::is_late;
 use crate::rules::{Rule, holds};
@@ -94,8 +95,9 @@ impl Home {
             || any_has(&open, Trust::Touched)
             || any_has(&open, Trust::Unproven);
         let low = copies.as_ref().is_none_or(|it| it.at.run < open.level);
-        // The files here may be older than they look, and an emptied copy does not speak for a silent one.
-        let only_silent = !all_said && counting().all(|link| link.standing().is_none());
+        // Every copy that counts had the last level run: one without it was emptied, and does not speak for a silent one.
+        let was_emptied = |link: &Link| link.standing().is_none_or(|it| it.at.run < open.level);
+        let only_silent = !all_said && counting().all(was_emptied);
         if !self.who.store && holds(Rule::WhoHasAll, only_silent) {
             return self.has_place(false, acts);
         }
