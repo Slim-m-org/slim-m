@@ -923,10 +923,12 @@ A server release tags it with the same version as the server, so `SLIMM_VERSION`
 A client merge to `main` moves its `latest`.
 `curl https://<SLIMM_API_DOMAIN>/app/version.json` names a build once it is serving.
 
-Cost, measured with server 0.131.0's image on amd64: WEB_COST
+Cost, measured on amd64: the image is 50 MB to download and 176 MB on disk.
+The idle container uses 4 MB of memory on a 2 core machine and 25 MB on a 32 core one, since nginx starts a worker for each core; its limit is 128 MB.
 
 **To switch it off,** set `SLIMM_WEB_CLIENT=0` in `.env` and run `docker compose up -d`.
 No `web` container runs, `/app/` answers 502, and the pages offer the apps only.
+Compose still downloads the image.
 Remove the line, or set it to `1`, to bring it back.
 
 **Your own proxy instead of Caddy:** send `/app` and everything under `/app/` to `web` on port 8080, and every other path to `server` on port 8080.
@@ -1070,6 +1072,7 @@ On 2026-11-19 a 0.30.0 deployment went straight to 0.113.0, 154 migrations, in a
 A `COMPOSE_PROFILES=web` line may stay or go.
 If you added an `/app` block to `deploy/Caddyfile` yourself, `git pull` refuses to overwrite it: run `git checkout deploy/Caddyfile` first, since the file now has the rule.
 To stay without it, see [Web client image](#web-client-image-slim-m-web).
+The web image of a new release is published some minutes after the server's; if `up` reports it as not found, try again later.
 
 **Upgrading from before 0.66.0, voice needs one line.**
 Voice moved out of `docker-compose.yml` into the overlay in that release.
