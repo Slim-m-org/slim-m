@@ -29,11 +29,14 @@ class AdminSetupGate extends ConsumerWidget {
     final showing = (setup.active || naming) && !welcoming;
     return Stack(
       children: [
-        // The shell stays mounted so sync carries on; nothing under the setup takes focus or taps.
+        // The shell stays mounted so sync carries on; nothing under the setup takes focus, taps or a screen reader.
         Positioned.fill(
-          child: ExcludeFocus(
+          child: ExcludeSemantics(
             excluding: showing,
-            child: IgnorePointer(ignoring: showing, child: child),
+            child: ExcludeFocus(
+              excluding: showing,
+              child: IgnorePointer(ignoring: showing, child: child),
+            ),
           ),
         ),
         if (showing)

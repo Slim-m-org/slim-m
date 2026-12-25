@@ -48,7 +48,7 @@ impl Store {
     ) -> anyhow::Result<Option<Invite>> {
         let now = now_ms();
         let least = terms.expires_at.map(|at| now + (at - now) / 2);
-        let most = terms.expires_at.map(|at| at + CLOCK_SLACK_MS);
+        let most = terms.expires_at.map(|at| at.saturating_add(CLOCK_SLACK_MS));
         let code = sqlx::query_scalar!(
             r#"SELECT code AS "code!"
                FROM invites

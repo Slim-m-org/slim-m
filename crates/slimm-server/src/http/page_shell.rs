@@ -115,7 +115,7 @@ a.btn:focus-visible,button.btn:focus-visible{outline:2px solid var(--accent);out
 font:600 15px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\
 overflow-wrap:anywhere;user-select:all}\
 .brand{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:16px;\
-color:var(--muted);font-size:14px;font-weight:600}.brand svg{width:16px;height:16px}\
+color:var(--muted);font-size:14px;font-weight:600}.brand svg{width:16px;height:16px;color:var(--accent)}\
 [hidden]{display:none!important}.foot{margin-top:20px}.foot a{color:var(--muted)}\
 .note{margin-top:8px}.get{margin-top:16px}.note a{display:inline-block;padding:2px 4px;color:var(--muted)}\
 .on-touch{display:none}\

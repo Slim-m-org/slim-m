@@ -75,6 +75,19 @@ void main() {
       expect(find.text('Lamplight is ready'), findsOneWidget);
     });
 
+    testWidgets('what lies behind it stays out of a screen reader', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _home(tester, setup: SetupFacts(spaceName: unnamedSpace));
+      expect(find.semantics.byLabel(_asks), findsOne);
+      expect(find.semantics.byLabel(_list), findsNothing);
+
+      await _tap(tester, 'Skip');
+      expect(find.semantics.byLabel(_list), findsOne);
+      semantics.dispose();
+    });
+
     testWidgets('a refused name stays on the page and says so', (tester) async {
       await _home(
         tester,

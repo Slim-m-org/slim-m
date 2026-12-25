@@ -33,6 +33,7 @@ import 'features/voice/widgets/popout_host.dart';
 import 'features/members/widgets/moderation_error_host.dart';
 import 'features/modules/widgets/game_window_layer.dart';
 import 'widgets/toast_overlay.dart';
+import 'widgets/steady_page_semantics.dart';
 
 /// The one wrapper every top-level `MaterialApp` in this app must apply.
 ///
@@ -56,7 +57,7 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
   builder: (context, ref, _) {
     final densityWrapped = ListTileTheme.merge(
       dense: !AppTouchTargets.of(context),
-      child: child ?? const SizedBox.shrink(),
+      child: SteadyPageSemantics(child: child ?? const SizedBox.shrink()),
     );
     final motionChoice = ref.watch(motionPreferenceControllerProvider);
     final lockedPhone = ref.watch(portraitLockedPhoneProvider);

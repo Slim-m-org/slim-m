@@ -838,6 +838,7 @@
 "test/features/channels/thread_open_presentation_test.dart": 0.8,
 "test/features/channels/thread_parent_live_test.dart": 0.6,
 "test/features/channels/thread_screen_test.dart": 2.7,
+"test/features/channels/tooltip_keeps_semantics_place_test.dart": 2.4,
 "test/features/channels/touch_targets_test.dart": 0.9,
 "test/features/channels/turned_phone_density_test.dart": 3.0,
 "test/features/channels/unlisted_channel_test.dart": 1.8,
