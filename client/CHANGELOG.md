@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.163.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.163.0...client-v0.163.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* bundled pushes from new people, running calls in the dm list and a smoother first hosting day ([#2702](https://github.com/Slim-m-org/slim-m/issues/2702)) ([afbe4e9](https://github.com/Slim-m-org/slim-m/commit/afbe4e9756214d4c96a2792005562af5aec0a59c))
+* **client:** games shared as a window on windows keep their picture ([#2700](https://github.com/Slim-m-org/slim-m/issues/2700)) ([5f911d0](https://github.com/Slim-m-org/slim-m/commit/5f911d0bfb761c28f7c002ea4d31566a5a10a30c))
+
 ## [0.163.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.162.0...client-v0.163.0) (2026-12-25)
 
 
