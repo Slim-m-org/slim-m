@@ -39,6 +39,14 @@ pub enum Engine {
 }
 
 impl Engine {
+    /// The engine's name, as `ready` tells the server.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Whisper(_) => "whisper.cpp",
+            Self::Parakeet { .. } => "parakeet",
+        }
+    }
+
     /// How calls are cut into utterances for this engine.
     pub fn cutter(&self) -> Cutter {
         match self {
@@ -151,6 +159,7 @@ mod tests {
         ]);
         let config = Config::from_map(&set).unwrap();
         assert_eq!(config.engine.cutter(), Cutter::Silero("/m/vad.onnx".into()));
+        assert_eq!(config.engine.name(), "parakeet");
         set.insert("WHISPER_LANGUAGE".into(), "en".into());
         assert!(Config::from_map(&set).is_ok());
         set.insert("WHISPER_LANGUAGE".into(), "de".into());

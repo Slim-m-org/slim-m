@@ -244,7 +244,7 @@ async fn serve(control: &Control, mut socket: WebSocket) {
     let (reports, mut outgoing) = unbounded_channel::<Report>();
     let ready = Report::Ready {
         version: env!("CARGO_PKG_VERSION").into(),
-        engine: "whisper.cpp".into(),
+        engine: control.config.engine.name().into(),
         model: control.pool.model().into(),
         max_sessions: control.config.max_sessions,
     };
