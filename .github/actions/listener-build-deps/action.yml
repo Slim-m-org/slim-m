@@ -32,6 +32,7 @@ runs:
           echo "CXX=clang++-21"
           echo "LIBCLANG_PATH=/usr/lib/llvm-21/lib"
           echo "SHERPA_ONNX_LIB_DIR=$RUNNER_TEMP/sherpa/lib"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sherpa/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           echo "GGML_NATIVE=OFF"
           echo "GGML_AVX=ON"
           echo "GGML_AVX2=ON"

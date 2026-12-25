@@ -14,6 +14,11 @@ class ListenerSherpaLibrary(unittest.TestCase):
         exported = re.findall(r'^\s*echo "SHERPA_ONNX_(\w+)=(.*)"$', action, re.M)
         self.assertEqual(exported, [("LIB_DIR", "$RUNNER_TEMP/sherpa/lib")])
 
+    def test_a_build_restored_from_the_cache_finds_the_library_when_it_runs(self):
+        action = (REPO / ".github/actions/listener-build-deps/action.yml").read_text()
+        paths = re.findall(r'^\s*echo "LD_LIBRARY_PATH=([^:$"]*\$?[^:$"]*)', action, re.M)
+        self.assertEqual(paths, ["$RUNNER_TEMP/sherpa/lib"])
+
     def test_the_library_is_the_version_the_crate_was_written_for(self):
         script = (REPO / "docker/listener-sherpa.sh").read_text()
         manifest = (REPO / "crates/slimm-listener/Cargo.toml").read_text()
