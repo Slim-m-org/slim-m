@@ -81,7 +81,8 @@ impl Store {
 }
 
 /// Whether a live channel is filed in the section, or any other row names it: a rule, a mute, a
-/// sub-section. A deleted channel keeps its section's id and does not count.
+/// sub-section, a module, or a change to it that was taken back since. A deleted channel keeps its
+/// section's id and does not count.
 async fn is_used(conn: &mut SqliteConnection, section: ChannelCategoryId) -> anyhow::Result<bool> {
     let places: Vec<(String, String)> = sqlx::query_as(
         r#"SELECT t.name, f."from" FROM sqlite_schema t JOIN pragma_foreign_key_list(t.name) f
@@ -100,9 +101,13 @@ async fn is_used(conn: &mut SqliteConnection, section: ChannelCategoryId) -> any
         }
     }
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM channels WHERE category_id = ? AND deleted_at IS NULL)",
+        "SELECT EXISTS (SELECT 1 FROM channels WHERE category_id = ?1 AND deleted_at IS NULL)
+             OR EXISTS (SELECT 1 FROM admin_audit_log WHERE target_id = ?2)
+             OR EXISTS (SELECT 1 FROM module_settings WHERE instr(value, ?2) > 0)
+             OR EXISTS (SELECT 1 FROM module_kv WHERE instr(key, ?2) > 0 OR instr(value, ?2) > 0)",
     )
     .bind(section)
+    .bind(section.to_string())
     .fetch_one(conn)
     .await?)
 }

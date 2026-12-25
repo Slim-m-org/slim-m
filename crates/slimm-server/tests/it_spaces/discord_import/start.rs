@@ -181,6 +181,14 @@ async fn a_starting_section_somebody_did_anything_with_stays() {
           WHERE c.name = 'Text' AND r.is_everyone = 1",
         "UPDATE channels SET name = 'lobby',
             category_id = (SELECT id FROM channel_categories WHERE name = 'Text')",
+        "INSERT INTO category_mutes (user_id, category_id, created_at)
+         SELECT u.id, c.id, 1 FROM channel_categories c, (SELECT id FROM users LIMIT 1) u
+          WHERE c.name = 'Text'",
+        // Renamed, or given rights, and put back since.
+        "INSERT INTO admin_audit_log (action, target_id, created_at)
+         SELECT 'category.update', lower(substr(hex(id), 1, 8) || '-' || substr(hex(id), 9, 4) || '-' ||
+                substr(hex(id), 13, 4) || '-' || substr(hex(id), 17, 4) || '-' || substr(hex(id), 21)), 1
+           FROM channel_categories WHERE name = 'Text'",
     ];
     for (n, sql) in changes.into_iter().enumerate() {
         let (side, _) = begun(&format!("import-sections-used-{n}")).await;
