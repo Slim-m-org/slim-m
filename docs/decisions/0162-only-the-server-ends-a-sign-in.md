@@ -36,6 +36,11 @@ It already stayed signed in through restarts, 502, 503 and 504 answers, web page
 
 A server from before the codes sends the text alone, and that still signs out.
 Any other 401 keeps the sign-in.
+
+`session_unknown` and `session_cookie_missing` keep it for 30 days from its last renewal and then sign out as expired.
+By then the browser has dropped the cookie and later the server has swept the token, so neither can say "expired" any more, and what the device stored must not stay readable for ever.
+A browser tab that is told its cookie is missing also looks at the shared stored sign-in first: when that is gone too, another tab signed out.
+
 The code tells a thief nothing useful: it is only given to somebody who already holds the token, and the token no longer works.
 
 A kept sign-in that is refused is shown as such in the channel list, with "Sign in again" beside it.
@@ -67,6 +72,7 @@ On Linux the secrets file is flushed again after it is renamed, so a power loss 
 
 The sign-in screen gives the reason in one sentence and fills in the username, also after a restart.
 Both are kept in the preferences of the device; Sign Out and a deleted account forget the username.
+Sign Out counts as the person's own end whatever the server answers meanwhile, and another tab of the browser does not show the name either.
 
 An end the person did not ask for keeps their drafts and unsent messages in the local store, with its owner's id.
 Anybody else who signs in there clears them first, as before.
@@ -78,3 +84,5 @@ Settings were never touched by a sign-out.
 - Two separate processes that share one stored token look exactly like a thief, and both are signed out.
   The desktop app runs once, browser tabs share a lock, and no background process refreshes, so this takes a copied profile.
 - The key stores of Android and Windows delete an entry they cannot decrypt, inside the plugin.
+  Android has an option against it (`resetOnError`), but then a key that is lost for good fails every read and write until a reinstall.
+  Windows has none.

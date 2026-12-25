@@ -236,7 +236,11 @@ class PendingSignOuts extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<_Outcome> _finish(PendingSignOut entry) async {
     final session = SessionStore(
-      tokens: TokenPair.fromStoredJson({'user_id': entry.userId}),
+      // Dated now, or a database that does not know it for a while would count as an expired sign-in.
+      tokens: TokenPair.fromStoredJson({
+        'user_id': entry.userId,
+        'access_expires_at': clock.now().millisecondsSinceEpoch,
+      }),
     );
     final client = _client(Uri.parse(entry.origin), session);
     try {

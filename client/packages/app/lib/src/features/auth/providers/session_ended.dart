@@ -69,9 +69,9 @@ final sessionEndedProvider = Provider<EndedSession?>((ref) {
       forget(asKey);
       _save(ref, whyKey, end.name);
       return EndedSession(end, null);
-    // The tab that ended it knows why, and has saved it for the next start.
+    // The tab that ended it knows why; after Sign Out there the name is forgotten, which this tab's copy does not show.
     case SessionEnd.otherTab:
-      break;
+      return EndedSession(end, null);
     default:
       if (now != null) _save(ref, whyKey, end.name);
   }

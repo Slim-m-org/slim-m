@@ -137,7 +137,8 @@ Future<void> signOutVia(
   bool deleteTrial = false,
   api.SessionEnd end = api.SessionEnd.byUser,
 }) async {
-  final userId = read(sessionProvider).tokens?.userId;
+  final session = read(sessionProvider)..endingAs = end;
+  final userId = session.tokens?.userId;
   final outOfTime = Completer<void>();
   final deadline = Timer(signOutDeadline, outOfTime.complete);
   final ended = _EndOnServer(read, deleteTrial: deleteTrial, end: end);
@@ -169,6 +170,7 @@ Future<void> signOutVia(
     }
   } finally {
     deadline.cancel();
+    session.endingAs = null;
   }
   if (!ended.confirmed && otherAccountNeedsPushKey(read)) {
     await replaceDevicePushKey(read);

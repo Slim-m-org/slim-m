@@ -36,25 +36,33 @@ const _invalidCredentials = 'invalid credentials';
 
 /// How recently a pair can have been renewed for "expired" to be a clock that is wrong.
 ///
-/// The server keeps a sign-in 30 days from its last renewal.
+/// Well below [_signInLasts].
 const _renewedLately = Duration(days: 7);
+
+/// How long the server and a browser's cookie keep a sign-in from its last renewal.
+const _signInLasts = Duration(days: 30);
 
 /// The end [refusal] of a refresh of [held] states, or null when it does not say the sign-in is over.
 ///
 /// Null covers a login page or proxy answering 401, a database that does not know the token, a
 /// request that arrived without its cookie, and any word this build does not know: the very same
-/// sign-in may be accepted later.
+/// sign-in may be accepted later. Not once its 30 days are over, when the server has swept the
+/// token and the browser its cookie: then neither can say "expired" any more.
 SessionEnd? sessionEndStatedBy(UnauthorizedException refusal, TokenPair held) =>
     switch (refusal.code) {
       'session_signed_out' => SessionEnd.signedOut,
-      'session_expired' => _wasRenewedLately(held) ? null : SessionEnd.expired,
+      'session_expired' =>
+        _renewedWithin(_renewedLately, held) ? null : SessionEnd.expired,
+      'session_unknown' ||
+      'session_cookie_missing' =>
+        _renewedWithin(_signInLasts, held) ? null : SessionEnd.expired,
       'session_reused' => SessionEnd.reused,
       'account_deleted' => SessionEnd.accountDeleted,
       null when refusal.message == _invalidCredentials => SessionEnd.refused,
       _ => null,
     };
 
-bool _wasRenewedLately(TokenPair held) {
+bool _renewedWithin(Duration time, TokenPair held) {
   final lapsed = DateTime.fromMillisecondsSinceEpoch(held.accessExpiresAt);
-  return DateTime.now().difference(lapsed) < _renewedLately;
+  return DateTime.now().difference(lapsed) < time;
 }

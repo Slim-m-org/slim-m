@@ -91,6 +91,7 @@ _rig({
   Uri? mismatchedAt,
   Duration reply = Duration.zero,
   Future<IdentityMismatch?>? answering,
+  http.Response Function()? answer,
 }) {
   final calls = <String>[];
   final session = api.SessionStore(tokens: _tokens);
@@ -126,7 +127,7 @@ _rig({
         mockApiOverride((request) async {
           calls.add('${request.method} ${request.url.path}');
           await Future<void>.delayed(reply);
-          return http.Response('', 204);
+          return answer?.call() ?? http.Response('', 204);
         }),
       channelJoinMutedProvider.overrideWithValue((_) async => false),
       voiceControllerProvider.overrideWith(
@@ -155,6 +156,30 @@ void main() {
     final logout = rig.calls.indexOf('POST /auth/logout');
     expect(discard, isNonNegative);
     expect(logout, greaterThan(discard));
+  });
+
+  test('Sign Out is the person\'s own end though the server says first that it '
+      'is over', () async {
+    final rig = _rig(
+      answer: () => http.Response(
+        '{"error":"invalid credentials","code":"session_signed_out"}',
+        401,
+      ),
+    );
+    final ends = <api.SessionEnd?>[];
+    final watch = rig.session.changes.listen(
+      (_) => ends.add(rig.session.lastEnd),
+    );
+    addTearDown(watch.cancel);
+
+    await signOutVia(rig.container.read);
+    await pumpEventQueue();
+    expect(ends.toSet(), {api.SessionEnd.byUser});
+
+    rig.session
+      ..set(_tokens)
+      ..clear(end: api.SessionEnd.expired);
+    expect(rig.session.lastEnd, api.SessionEnd.expired);
   });
 
   test(

@@ -111,6 +111,37 @@ void main() {
     }
   });
 
+  test('a sign-in whose 30 days are over ends once the server has swept it',
+      () async {
+    for (final code in ['session_unknown', 'session_cookie_missing']) {
+      for (final (days, signedIn) in [(31, false), (29, true)]) {
+        final session =
+            SessionStore(tokens: _pair(1, renewed: Duration(days: days)));
+        final api = _api(session, (_) async => _refusal(code));
+
+        await expectLater(api.refresh(), throwsA(isA<UnauthorizedException>()));
+
+        expect(session.isSignedIn, signedIn, reason: '$code, $days days');
+        expect(session.lastEnd, signedIn ? isNull : SessionEnd.expired);
+      }
+    }
+  });
+
+  test('a cookie gone together with the stored sign-in is another tab\'s end',
+      () async {
+    for (final stored in [null, _pair(1)]) {
+      final session =
+          SessionStore(tokens: _pair(1), sync: _Shared(() => stored));
+      final api =
+          _api(session, (_) async => _refusal('session_cookie_missing'));
+
+      await expectLater(api.refresh(), throwsA(isA<UnauthorizedException>()));
+
+      expect(session.isSignedIn, stored != null);
+      expect(session.lastEnd, stored != null ? isNull : SessionEnd.otherTab);
+    }
+  });
+
   test('a refusal that ends nothing is not asked for again at once, then is',
       () {
     fakeAsync((async) {

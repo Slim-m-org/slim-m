@@ -144,6 +144,9 @@ class SessionStore {
 
   SessionEnd? _lastEnd;
 
+  /// Set while the person signs out: whatever the server answers meanwhile, they ended it.
+  SessionEnd? endingAs;
+
   /// Why the session last ended, or null when it never has or somebody signed in since.
   SessionEnd? get lastEnd => isSignedIn ? null : _lastEnd;
 
@@ -155,7 +158,7 @@ class SessionStore {
     String reason = signedOutByUser,
     SessionEnd end = SessionEnd.byUser,
   }) {
-    _lastEnd = end;
+    _lastEnd = endingAs ?? end;
     _lastEndReason = reason;
     _endings.add(reason);
     set(null);

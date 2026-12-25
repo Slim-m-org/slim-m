@@ -210,17 +210,24 @@ void main() {
   });
 
   test('a 401 that may not be from the server does not finish it', () {
-    server.refreshStatus = 401;
-    run((time, pending) {
-      unawaited(pending.record(_server, 'ann'));
-      time.elapse(const Duration(seconds: 6));
-      expect(pending.waitsFor(_server), isTrue);
+    for (final refusal in [
+      server.refusal,
+      '{"error":"invalid credentials","code":"session_unknown"}',
+    ]) {
+      server
+        ..refreshStatus = 401
+        ..refusal = refusal;
+      run((time, pending) {
+        unawaited(pending.record(_server, 'ann'));
+        time.elapse(const Duration(seconds: 6));
+        expect(pending.waitsFor(_server), isTrue);
 
-      server.refreshStatus = 200;
-      time.elapse(const Duration(minutes: 1));
-      expect(server.calls.last, '/auth/logout');
-      expect(pending.waitsFor(_server), isFalse);
-    });
+        server.refreshStatus = 200;
+        time.elapse(const Duration(minutes: 1));
+        expect(server.calls.last, '/auth/logout');
+        expect(pending.waitsFor(_server), isFalse);
+      });
+    }
   });
 
   test('somebody who signed in again is not signed out', () {

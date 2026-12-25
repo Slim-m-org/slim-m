@@ -113,6 +113,19 @@ void main() {
     }
   });
 
+  test(
+    'a sign-out in another tab does not leave the name in this one',
+    () async {
+      final container = _launch(signedIn: true);
+      addTearDown(container.dispose);
+      await ended(container);
+      container.read(sessionProvider).adopt(null);
+      final here = await ended(container);
+      expect(here?.end, SessionEnd.otherTab);
+      expect(here?.username, isNull);
+    },
+  );
+
   test('every end is one sentence, and the person\'s own is none', () {
     for (final end in SessionEnd.values) {
       final sentence = sessionEndSentence(end);

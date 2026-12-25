@@ -206,7 +206,11 @@ extension SlimmApiAuth on SlimmApi {
       if (identical(session.tokens, current)) {
         final end = sessionEndStatedBy(refusal, current);
         if (end == null) {
-          session.noteRefusal(refusal);
+          // A tab that slept through another tab's Sign Out finds the cookie gone with the stored sign-in.
+          if (refusal.code == 'session_cookie_missing') {
+            await session.reloadFromStorage();
+          }
+          if (identical(session.tokens, current)) session.noteRefusal(refusal);
         } else {
           session.clear(reason: session.describeRejection(), end: end);
         }
