@@ -94,9 +94,9 @@ impl Home {
             || any_has(&open, Trust::Touched)
             || any_has(&open, Trust::Unproven);
         let low = copies.as_ref().is_none_or(|it| it.at.run < open.level);
-        // The files here may be older than they look, so whoever has everything must be heard.
-        let nobody_said = some_count && counting().all(|link| link.said.is_none());
-        if !self.who.store && holds(Rule::WhoHasAll, nobody_said) {
+        // The files here may be older than they look, and an emptied copy does not speak for a silent one.
+        let only_silent = !all_said && counting().all(|link| link.standing().is_none());
+        if !self.who.store && holds(Rule::WhoHasAll, only_silent) {
             return self.has_place(false, acts);
         }
         let only_store = holds(Rule::WhoHasAll, self.who.store);

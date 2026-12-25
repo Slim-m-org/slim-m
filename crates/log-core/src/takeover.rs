@@ -202,6 +202,12 @@ impl TakeOver {
         matches!(self.phase, Phase::Done)
     }
 
+    /// How far it has to reach, and the old homes with files that may hold more than they can say.
+    pub fn waits_for(&self) -> (Option<Position>, Vec<&HostId>) {
+        let hosts = self.at_rest.keys().map(|(host, _)| host);
+        (self.must, hosts.collect())
+    }
+
     pub fn step(&mut self, now: Moment, event: TakeEvent) -> Vec<TakeAct> {
         let mut acts = Vec::new();
         match event {
