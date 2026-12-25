@@ -114,10 +114,9 @@ impl World {
     /// A server of its own on the same database, which knows nothing of the first one's pushes.
     pub(super) fn next_server(&self) -> AppState {
         let push = push_config(&self.relay_url);
-        AppState {
-            push: PushSender::with_debounce_window_ms(&push, SHORT_DEBOUNCE_MS).unwrap(),
-            ..self.state.clone()
-        }
+        let mut next = self.state.clone();
+        next.push = PushSender::with_debounce_window_ms(&push, SHORT_DEBOUNCE_MS).unwrap();
+        next
     }
 
     pub(super) async fn waiting(&self) -> i64 {
