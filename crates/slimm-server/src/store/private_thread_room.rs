@@ -7,7 +7,7 @@ use super::channel_settings::settings_update;
 use super::pool_access::Turn;
 use super::threads::MAX_THREADS_PER_CHANNEL;
 use super::{ChannelPatch, Store};
-use crate::ids::{ChannelId, UserId};
+use crate::ids::ChannelId;
 
 const MAX_OPEN_PER_MAKER: i64 = 250;
 const MAX_OPEN_IN_SERVER: i64 = 2000;
@@ -124,25 +124,12 @@ impl std::fmt::Display for NoPlaceToReopen {
 impl std::error::Error for NoPlaceToReopen {}
 
 /// Refuses a bot's or a webhook's message in a thread that was put away and has no place to be
-/// open again, as the message would open it. A person's always goes through.
+/// open again, as the message would open it. A person's always goes through: whoever stores the
+/// message asks only when the sender and the thread are such.
 pub(super) async fn refuse_reopening(
     db: &mut sqlx::SqliteConnection,
     thread: ChannelId,
-    author: UserId,
 ) -> anyhow::Result<()> {
-    // Asked for every message, and hardly any goes to such a thread.
-    let is_asked: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM discord_channel_extras WHERE channel_id = ?
-             AND json_extract(body, '$.thread.archived_at') IS NOT NULL)
-         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND (is_bot = 1 OR is_webhook = 1))",
-    )
-    .bind(thread)
-    .bind(author)
-    .fetch_one(&mut *db)
-    .await?;
-    if !is_asked {
-        return Ok(());
-    }
     let room = room(db, thread).await?;
     let room = room.filter(|room| !room.is_open && !room.is_locked);
     match room.and_then(|room| room.full) {

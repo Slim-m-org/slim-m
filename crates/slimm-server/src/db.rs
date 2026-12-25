@@ -22,7 +22,7 @@ mod scratch;
 pub(crate) const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// SQLite's recommended cap on the rows `PRAGMA optimize` reads per index, so analysing a big table stays cheap.
-const ANALYSIS_LIMIT: u32 = 400;
+pub(crate) const ANALYSIS_LIMIT: u32 = 400;
 
 /// Cap on the write-ahead log file kept after a checkpoint, so one large transaction does not
 /// leave the data volume inflated until restart.

@@ -27,7 +27,8 @@ const MADE_HERE: [(&str, &str); 6] = [
 ];
 
 /// Inserts into a table of the first kind that make the id themselves.
-const MAKES_ITS_OWN: [(&str, &str, &str); 7] = [
+const MAKES_ITS_OWN: [(&str, &str, &str); 8] = [
+    ("store/bootstrap.rs", "add_voice_channel", "channels"),
     ("store/bootstrap.rs", "claim_in", "channels"),
     ("store/bootstrap.rs", "claim_in", "roles"),
     ("store/dms.rs", "open_dm", "channels"),

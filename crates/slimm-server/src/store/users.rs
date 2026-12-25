@@ -225,7 +225,7 @@ impl Store {
             builder.push(" WHERE id = ");
             builder.push_bind(user_id);
             builder.push(" AND deleted_at IS NULL");
-            builder.build().execute(&self.pool).await?.rows_affected()
+            builder.build().execute(&self.writer).await?.rows_affected()
         } else {
             let exists = sqlx::query_scalar!(
                 r#"SELECT 1 AS "one!: i64" FROM users WHERE id = ? AND deleted_at IS NULL"#,

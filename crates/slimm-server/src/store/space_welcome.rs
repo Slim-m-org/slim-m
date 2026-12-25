@@ -71,7 +71,7 @@ impl Store {
             welcome.message,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set space welcome")?;
         Ok(())

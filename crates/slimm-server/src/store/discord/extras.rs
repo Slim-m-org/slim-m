@@ -19,7 +19,7 @@ impl Store {
         let Some(body) = body else {
             sqlx::query("DELETE FROM discord_message_extras WHERE message_id = ?")
                 .bind(message_id)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             return Ok(());
         };
@@ -30,7 +30,7 @@ impl Store {
         .bind(message_id)
         .bind(body)
         .bind(now_ms())
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -63,7 +63,7 @@ impl Store {
              AND NOT EXISTS (SELECT 1 FROM messages WHERE id = message_id)",
         )
         .bind(now_ms() - UNSENT_AFTER_MS)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(gone.rows_affected())
     }

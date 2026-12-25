@@ -23,6 +23,9 @@ const _expectedVersion = 1;
 /// Generous over delivery latency, short enough to refuse a replayed payload.
 const pushEnvelopeStaleAfter = Duration(minutes: 10);
 
+/// Stands for "All messages" where a channel id is named.
+const allMessagesChannelId = 'all-messages';
+
 const _optionalStrings = [
   'channel_id',
   'message_id',
@@ -78,7 +81,9 @@ class PushEnvelope {
       for (final key in _optionalStrings) {
         if (json[key] != null && json[key] is! String) return null;
       }
-      if (json['sent_at'] != null && json['sent_at'] is! int) return null;
+      for (final key in ['sent_at', 'summary']) {
+        if (json[key] != null && json[key] is! int) return null;
+      }
       return PushEnvelope._(json);
     } on Object catch (error, stack) {
       AppLog.swallowed(LogTag.push, 'Unreadable push envelope', error, stack);
@@ -86,8 +91,14 @@ class PushEnvelope {
     }
   }
 
-  String? get channelId => _json['channel_id'] as String?;
+  /// Where a tap goes. A summary names one of its conversations only for apps that do not know it.
+  String? get channelId => summaryCount == null
+      ? _json['channel_id'] as String?
+      : allMessagesChannelId;
   int? get sentAt => _json['sent_at'] as int?;
+
+  /// How many new conversations this one push stands for, or null for any other push.
+  int? get summaryCount => _json['summary'] as int?;
   String? get ringId => _json['ring_id'] as String?;
   String? get callerName => _json['caller_name'] as String?;
 

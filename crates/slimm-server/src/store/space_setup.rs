@@ -42,7 +42,7 @@ impl Store {
             "UPDATE space_settings SET setup_done_at = COALESCE(setup_done_at, ?) WHERE id = 1",
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("complete space setup")?;
         Ok(())

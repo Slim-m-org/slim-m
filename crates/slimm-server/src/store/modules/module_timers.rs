@@ -82,7 +82,7 @@ impl Store {
         .bind(module_id)
         .bind(command)
         .bind(key)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)
@@ -130,7 +130,7 @@ impl Store {
         .bind(&timer.command)
         .bind(&timer.key)
         .bind(now)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&self.writer)
         .await?;
         row.map(|row| {
             Ok(DueTimer {
@@ -155,7 +155,7 @@ impl Store {
         .bind(&timer.input)
         .bind(timer.channel_id)
         .bind(timer.run_at)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Look after your slim-m server</title>
+<meta name="description" content="Backups, restoring, updates, limits and moving to another computer, for people who run a slim-m server.">
+<link rel="canonical" href="https://slim-m.space/host/care/">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2226" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="slim-m">
+<meta property="og:url" content="https://slim-m.space/host/care/">
+<meta property="og:title" content="Look after your slim-m server">
+<meta property="og:description" content="Backups, restoring, updates, limits and moving to another computer, for people who run a slim-m server.">
+<meta property="og:image" content="https://slim-m.space/home/img/share-board.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
+<link rel="stylesheet" href="/home/home.css?v=ec1f19f4">
+<link rel="stylesheet" href="/home/guide.css?v=719963f8">
+</head>
+<body>
+<!--email_off-->
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+<div class="wrap">
+<a class="brand" href="/">
+<svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
+slim-m</a>
+<nav aria-label="Pages">
+<a class="more" href="/move/">Move from Discord</a>
+<a class="more" href="/host/">Host your own</a>
+<a href="/start/app/">Get the app</a>
+</nav>
+</div>
+</header>
+
+<main id="main">
+<div class="guide-top">
+<div class="wrap">
+<h1>Look after your server</h1>
+<p>Backups, updates and storage. Run all commands in the <code>slim-m</code> folder on the server.</p>
+</div>
+</div>
+
+<div class="wrap guide">
+<nav class="contents" aria-labelledby="contents-title">
+<h2 id="contents-title">On this page</h2>
+<ul>
+<li><a href="#backup">Backups</a></li>
+<li><a href="#restore">Restoring</a></li>
+<li><a href="#update">Updates</a></li>
+<li><a href="#limits">Storage and limits</a></li>
+<li><a href="#moving">Moving to a new computer</a></li>
+<li><a href="/host/#broken">Troubleshooting</a></li>
+</ul>
+</nav>
+
+<div class="article">
+<section id="backup" aria-labelledby="backup-title">
+<h2 id="backup-title">Backups</h2>
+<ol class="steps">
+<li>
+<h3>Turn on nightly backups</h3>
+<p>They run at 03:00 UTC and are kept for 14 days.</p>
+<pre class="commands" tabindex="0" aria-label="Commands to turn on backups"><code>sudo mkdir -p /srv/slimm-backups &amp;&amp; cat &gt;&gt; .env &lt;&lt;EOF
+COMPOSE_PROFILES=backup
+SLIMM_BACKUP_DIR=/srv/slimm-backups
+EOF</code></pre>
+<p>Then start the backup service:</p>
+<pre class="commands" tabindex="0" aria-label="Command to start the backup service"><code>docker compose up -d</code></pre>
+</li>
+<li>
+<h3>Make one now and test it</h3>
+<pre class="commands" tabindex="0" aria-label="Commands to take and check a backup"><code>docker compose run --rm --no-deps backup python3 /scripts/backup.py \
+  --backup-root /backup --database-path /data/slimm.db \
+  --media-dir /data/media --modules-dir /data/modules &amp;&amp; \
+docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
+  --backup-root /backup</code></pre>
+<p>This also restores the backup to a separate location to test it. It should end with <code>PASS</code>.</p>
+</li>
+<li>
+<h3>Save the key</h3>
+<p>The server encrypts some data with a key that isn't in the backup. You need it to restore.</p>
+<pre class="commands" tabindex="0" aria-label="Command to save the key"><code>docker compose exec -T server slimm-server export-data-key &gt; data-key.b64 &amp;&amp; \
+chmod 600 data-key.b64</code></pre>
+<p>Note the checksum it prints.</p>
+</li>
+<li>
+<h3>Keep a copy somewhere else</h3>
+<p>Pack the backup into one file:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to pack the backup"><code>sudo tar czf ~/slimm-backup.tar.gz -C /srv slimm-backups &amp;&amp; \
+sudo chown $USER ~/slimm-backup.tar.gz</code></pre>
+<p>Then, in a terminal on <em>your own</em> computer, download the backup, the settings and the key. Use your own username and address.</p>
+<pre class="commands" tabindex="0" aria-label="Commands to copy the backup to your own computer"><code>scp root@chat.example.com:slimm-backup.tar.gz . &amp;&amp; \
+scp root@chat.example.com:slim-m/.env slimm.env &amp;&amp; \
+scp root@chat.example.com:slim-m/data-key.b64 .</code></pre>
+<p>If PowerShell complains about <code>&amp;&amp;</code>, run the lines one at a time without it. Treat these files like passwords: anyone who has them can read your messages.</p>
+<p>Once the key is safe, open "Storage" in the Space settings and type the checksum below the "Server alert" about it.</p>
+</li>
+</ol>
+</section>
+
+<section id="restore" aria-labelledby="restore-title">
+<h2 id="restore-title">Restoring</h2>
+<p>This restores the latest backup. Anything posted since then is lost, and everyone has to sign in again.</p>
+<pre class="commands" tabindex="0" aria-label="Commands to restore the newest backup"><code>docker compose down &amp;&amp; \
+SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" \
+  docker compose run --rm restore --force \
+  --data-key-file /key --skip-key-check &amp;&amp; \
+docker compose up -d</code></pre>
+<p>The key isn't checked, so make sure it's the one from this server. The old database is kept, not deleted.</p>
+</section>
+
+<section id="update" aria-labelledby="update-title">
+<h2 id="update-title">Updates</h2>
+<ol class="steps">
+<li>
+<h3>Back up, then get the new files</h3>
+<pre class="commands" tabindex="0" aria-label="Commands to back up and fetch the new files"><code>docker compose run --rm --no-deps backup python3 /scripts/backup.py \
+  --backup-root /backup --database-path /data/slimm.db \
+  --media-dir /data/media --modules-dir /data/modules &amp;&amp; \
+git pull &amp;&amp; \
+nano .env</code></pre>
+<p>In the editor, set <code>SLIMM_VERSION</code> to the latest <code>server-v</code> number from the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>.</p>
+</li>
+<li>
+<h3>Start the new version</h3>
+<pre class="commands" tabindex="0" aria-label="Command to start the new version"><code>docker compose up -d --remove-orphans</code></pre>
+<p>To go back to an older version, you also need to restore the backup. See the <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#if-an-upgrade-goes-wrong">steps for rolling back</a>.</p>
+</li>
+</ol>
+</section>
+
+<section id="limits" aria-labelledby="limits-title">
+<h2 id="limits-title">Storage and limits</h2>
+<div class="table">
+<table>
+<tbody>
+<tr><th scope="row">Total file storage</th><td>The example settings stop at 2 GB. To change that, edit <code>SLIMM_MAX_TOTAL_ATTACHMENT_BYTES</code> in <code>.env</code> (in bytes), then run <code>docker compose up -d</code>.</td></tr>
+<tr><th scope="row">Single file</th><td>1 GB</td></tr>
+<tr><th scope="row">Members, messages, emoji</th><td>No limit. A Space can set its own limit for emoji.</td></tr>
+<tr><th scope="row">Connected at once</th><td>1024 devices</td></tr>
+<tr><th scope="row">Shared screen</th><td>720p, 1080p, 1440p or 2160p at 15, 30, 60 or 120 fps. 120 fps needs the desktop app and a hardware video encoder.</td></tr>
+<tr><th scope="row">Upload per shared screen</th><td>Up to 12 Mbit/s for 1080p at 60 fps, up to 50 for 2160p at 60. The server needs this much again for each viewer.</td></tr>
+<tr><th scope="row">Memory</th><td>The server uses about 36 MB of memory with nobody connected, measured on version 0.128.0 without calls.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Admins get a warning when less than 10% and less than 20 GB of the disk is free, or less than 2 GB. Messages aren't end-to-end encrypted, so whoever runs the server can read them. Let your members know.</p>
+</section>
+
+<section id="moving" aria-labelledby="moving-title">
+<h2 id="moving-title">Moving to a new computer</h2>
+<ol class="steps">
+<li>
+<h3>Stop the old server and back it up</h3>
+<pre class="commands" tabindex="0" aria-label="Commands for the old computer"><code>docker compose stop server &amp;&amp; \
+docker compose run --rm --no-deps backup python3 /scripts/backup.py \
+  --backup-root /backup --database-path /data/slimm.db \
+  --media-dir /data/media --modules-dir /data/modules &amp;&amp; \
+sudo tar czf ~/slimm-backup.tar.gz -C /srv slimm-backups &amp;&amp; \
+sudo chown $USER ~/slimm-backup.tar.gz</code></pre>
+<p>Download the three files to your own computer, as described under <a href="#backup">Backups</a>.</p>
+</li>
+<li>
+<h3>Prepare the new computer</h3>
+<p>Follow the first two steps of <a href="/host/#install">Set it up</a>. Don't start the server yet.</p>
+</li>
+<li>
+<h3>Copy the files over</h3>
+<p>From your own computer, using the new computer's address:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to send the files to the new computer"><code>scp slimm-backup.tar.gz root@203.0.113.20: &amp;&amp; \
+scp slimm.env root@203.0.113.20:slim-m/.env &amp;&amp; \
+scp data-key.b64 root@203.0.113.20:slim-m/</code></pre>
+</li>
+<li>
+<h3>Restore and start</h3>
+<p>On the new computer, in the <code>slim-m</code> folder:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to restore on the new computer"><code>sudo tar xzf ~/slimm-backup.tar.gz -C /srv &amp;&amp; \
+SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" \
+  docker compose run --rm restore \
+  --data-key-file /key --skip-key-check &amp;&amp; \
+docker compose up -d</code></pre>
+</li>
+<li>
+<h3>Point your domain at it</h3>
+<p>Change both DNS records to the new address. The apps will reconnect by themselves. Then run <code>docker compose down</code> on the old one.</p>
+</li>
+</ol>
+</section>
+</div>
+</div>
+</main>
+
+<footer>
+<div class="wrap">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/move/">Move from Discord</a></li>
+<li><a href="/host/">Host your own</a></li>
+<li><a href="/support">Support</a></li>
+<li><a href="/privacy">Privacy</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
+<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
+</ul>
+</div>
+</footer>
+<!--/email_off-->
+</body>
+</html>

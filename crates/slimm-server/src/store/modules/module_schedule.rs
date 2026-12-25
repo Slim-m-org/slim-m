@@ -82,7 +82,7 @@ impl Store {
             channel,
             module_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)
@@ -159,7 +159,7 @@ impl Store {
             json,
             module_id
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)
@@ -196,7 +196,7 @@ impl Store {
             command,
             at
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

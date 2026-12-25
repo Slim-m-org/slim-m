@@ -47,7 +47,7 @@ impl Store {
     /// the loser reports [`Bootstrap::AlreadySetUp`].
     pub async fn bootstrap_deployment(&self, user_id: UserId) -> anyhow::Result<Bootstrap> {
         let mut tx = self.begin_write().await?;
-        let outcome = claim_in(&mut tx, user_id).await?;
+        let outcome = claim_in(&mut tx, user_id, false).await?;
         tx.commit().await?;
         Ok(outcome)
     }
@@ -129,9 +129,11 @@ pub(super) async fn channels_in<'e>(
 /// can make it part of the same commit as the account that claims. The
 /// `@everyone` insert is the first statement and its partial unique index is
 /// the claim: a second claimant sees a unique violation and changes nothing.
+/// With `calls`, the Space also begins with a voice channel.
 pub(super) async fn claim_in(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     user_id: UserId,
+    calls: bool,
 ) -> anyhow::Result<Bootstrap> {
     let now = now_ms();
 
@@ -203,5 +205,36 @@ pub(super) async fn claim_in(
     .execute(&mut **tx)
     .await?;
 
+    if calls {
+        add_voice_channel(tx, now).await?;
+    }
+
     Ok(Bootstrap::Claimed)
+}
+
+/// The voice channel a new Space with calls begins with, as one made in the app: canvas on.
+async fn add_voice_channel(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    now: i64,
+) -> anyhow::Result<()> {
+    let channel_id = ChannelId::generate();
+    sqlx::query!(
+        "INSERT INTO channels (id, name, kind, created_at, category_id, canvas_enabled)
+             VALUES (?, 'General', 'voice', ?,
+             (SELECT id FROM channel_categories WHERE name = 'Voice' AND deleted_at IS NULL
+              ORDER BY position LIMIT 1), 1)",
+        channel_id,
+        now
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO channel_seq_counters (channel_id, stream, next_seq)
+             VALUES (?, 'message', 1), (?, 'canvas', 1)",
+        channel_id,
+        channel_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }

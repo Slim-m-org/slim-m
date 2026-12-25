@@ -90,9 +90,11 @@ impl Monitor {
         let livekit = self.livekit.observe(now, reachable);
         self.settle(AlertKind::Livekit, "", livekit).await;
 
-        let disk = watch::free_bytes(&self.settings.data_dir)
+        let disk = watch::disk_bytes(&self.settings.data_dir)
             .filter(|_| !self.settings.managed)
-            .and_then(|free| watch::disk_problem(free, self.settings.min_disk_free_mb));
+            .and_then(|(free, total)| {
+                watch::disk_problem(free, total, self.settings.min_disk_free_mb)
+            });
         self.settle(AlertKind::DiskLow, "", disk).await;
 
         self.settle_sweeps(now, uptime).await;

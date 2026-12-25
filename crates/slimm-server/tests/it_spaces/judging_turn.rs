@@ -16,8 +16,9 @@ use crate::support::app::TestApp;
 const SOON: Duration = Duration::from_secs(3);
 
 async fn write_plainly(app: &TestApp) {
-    let same = sqlx::query("UPDATE users SET display_name = display_name");
-    same.execute(&app.pool).await.unwrap();
+    let nothing = InteractionId(uuid::Uuid::now_v7());
+    let written = app.store.mark_interaction_answered(nothing).await;
+    written.unwrap();
 }
 
 #[tokio::test]
@@ -33,7 +34,7 @@ async fn the_holder_reads_while_plain_writes_wait_for_it() {
         assert!(held.contains(Permissions::ADMINISTRATOR));
         let nothing = InteractionId(uuid::Uuid::now_v7());
         let written = turn.store().mark_interaction_answered(nothing).await;
-        // Refused at once, too, where a write would first wait at the gate for writers.
+        // Refused at once, too, where it would otherwise wait in line behind itself.
         let turned = tokio::time::timeout(SOON, turn.store().turn()).await;
         assert!(turned.expect("waits for itself").is_err());
         drop(turn);
@@ -132,10 +133,10 @@ async fn judged_routes_answer_beside_plain_writes_and_with_one_connection() {
     };
     tokio::join!(writes, changes);
 
-    // The turn takes the last one, so a judge who asks for another of them has none.
+    // One is left to read with, so whoever asks for a second while holding it has none.
     let mut taken = Vec::new();
     for _ in 1..app.store.pool_stats().max {
-        taken.push(app.pool.acquire().await.unwrap());
+        taken.push(app.store.begin_read().await.unwrap());
     }
     change_things(&app, "second").await;
 }
@@ -201,10 +202,10 @@ async fn overwrites_change_beside_plain_writes_and_with_one_connection() {
     };
     tokio::join!(writes, changes);
 
-    // The turn takes the last one, so a judge who asks for another of them has none.
+    // One is left to read with, so whoever asks for a second while holding it has none.
     let mut taken = Vec::new();
     for _ in 1..app.store.pool_stats().max {
-        taken.push(app.pool.acquire().await.unwrap());
+        taken.push(app.store.begin_read().await.unwrap());
     }
     change_overwrites(&app, places).await;
 }

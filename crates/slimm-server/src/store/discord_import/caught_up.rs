@@ -72,7 +72,7 @@ impl Store {
     pub(crate) async fn forget_caught_up(&self, channel: Snowflake) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM discord_caught_up WHERE channel = ?")
             .bind(to_column(channel))
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

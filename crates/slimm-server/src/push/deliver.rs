@@ -11,10 +11,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::ids::{ChannelId, DeviceId, MessageId, UserId};
-use crate::store::{Store, now_ms};
+use crate::store::{PushTarget, Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
 use super::debounce::{Asking, Covering, Debounce, Opened, Trigger};
+use super::new_contacts::{self, Closing, Held, NewContacts, Telling};
 use super::outbox::{Outbox, Outcome};
 use super::read_clear::ReadClearGate;
 use super::resend::{self, Resend};
@@ -28,7 +29,12 @@ use super::{Enabled, SentMessage, compose};
 const FOREGROUND_FRESHNESS_MS: i64 = crate::viewing::FOREGROUND_FRESHNESS.as_millis() as i64;
 
 /// What every push of this process shares.
-type Gates = (Arc<Debounce>, Arc<ReadClearGate>, Arc<Outbox>);
+type Gates = (
+    Arc<Debounce>,
+    Arc<ReadClearGate>,
+    Arc<Outbox>,
+    Arc<NewContacts>,
+);
 
 /// What a try knows from the one before it; nothing for the first.
 #[derive(Default)]
@@ -73,9 +79,11 @@ pub(super) async fn deliver(
 ) -> Outcome {
     let channel_id = sent.channel_id;
     let mut skips = SkipSummary::default();
-    let outcome = deliver_inner(enabled, gates, store.clone(), (sent, again), &mut skips).await;
+    let mut tellings = Vec::new();
+    let notes = (&mut skips, &mut tellings);
+    let outcome = deliver_inner(enabled, gates, store.clone(), (sent, again), notes).await;
     log_skips(&store, channel_id, &skips).await;
-    outcome
+    outcome.held_until(tellings)
 }
 
 /// One info line of counts per push event in a channel, so "no notification" is diagnosable from
@@ -112,10 +120,10 @@ fn log_skip_detail(channel_id: ChannelId, user_id: UserId, reasons: &[SkipReason
 
 async fn deliver_inner(
     enabled: Arc<Enabled>,
-    (debounce, read_clear, outbox): Gates,
+    (debounce, read_clear, outbox, contacts): Gates,
     store: Store,
     (sent, again): (SentMessage, Again),
-    skips: &mut SkipSummary,
+    (skips, tellings): (&mut SkipSummary, &mut Vec<Telling>),
 ) -> Outcome {
     let (channel_id, message_id) = (sent.channel_id, sent.message_id);
     let (recipients, mentioned) = match compose::audience(&store, &sent, again.here.clone()).await {
@@ -175,6 +183,14 @@ async fn deliver_inner(
         let age_ms = target.lifecycle_reported_at.map(|at| now - at);
         skips.note_foreground_device(target.user_id, target.device_id, age_ms);
     }
+    let flood = Flood {
+        enabled: &enabled,
+        contacts: &contacts,
+        outbox: &outbox,
+        store: &store,
+        sent: &sent,
+    };
+    *tellings = flood.hold_back(&mut targets, &mentioned).await;
     if targets.is_empty() {
         return Outcome::Settled;
     }
@@ -247,6 +263,83 @@ async fn deliver_inner(
     let mut waiting = sent.waiting;
     waiting.extend(left_by_others(message_id, covered).await);
     Outcome::of(waiting, sent.was_answered)
+}
+
+/// What decides whether a push waits for a summary; see [`new_contacts`].
+struct Flood<'a> {
+    enabled: &'a Arc<Enabled>,
+    contacts: &'a Arc<NewContacts>,
+    outbox: &'a Arc<Outbox>,
+    store: &'a Store,
+    sent: &'a SentMessage,
+}
+
+impl Flood<'_> {
+    /// Takes out of `targets` the devices that hear of this new conversation in their summary, and
+    /// answers the summaries to wait for. A mention is never held, and a failed lookup pushes as usual.
+    async fn hold_back(
+        &self,
+        targets: &mut Vec<PushTarget>,
+        mentioned: &HashSet<UserId>,
+    ) -> Vec<Telling> {
+        let mut tellings = Vec::new();
+        let channel_id = self.sent.channel_id;
+        // Asked once here, so a message in a server channel costs no query per recipient.
+        let channel = self.store.channel(channel_id).await;
+        if !matches!(channel, Ok(Some(channel)) if channel.kind == "dm") {
+            return tellings;
+        }
+        let mut first: HashMap<UserId, bool> = HashMap::new();
+        let mut kept = Vec::with_capacity(targets.len());
+        for target in targets.drain(..) {
+            let user_id = target.user_id;
+            if mentioned.contains(&user_id) {
+                kept.push(target);
+                continue;
+            }
+            let is_first = match first.get(&user_id) {
+                Some(&is_first) => is_first,
+                None => {
+                    let author_id = self.sent.author_id;
+                    let found = self.store.is_first_contact(channel_id, author_id, user_id);
+                    let is_first = found.await.unwrap_or_else(|err| {
+                        tracing::warn!(error = %err, "push: could not tell whether a sender is new");
+                        false
+                    });
+                    *first.entry(user_id).or_insert(is_first)
+                }
+            };
+            if !is_first || !self.is_held(&target, &mut tellings) {
+                kept.push(target);
+            }
+        }
+        *targets = kept;
+        tellings
+    }
+
+    fn is_held(&self, target: &PushTarget, tellings: &mut Vec<Telling>) -> bool {
+        let held = Held {
+            author_id: self.sent.author_id,
+            message_id: self.sent.message_id,
+            seq: self.sent.seq,
+        };
+        let place = self
+            .contacts
+            .place(target.device_id, self.sent.channel_id, held);
+        if place.opened {
+            tokio::spawn(new_contacts::close(Closing {
+                enabled: self.enabled.clone(),
+                contacts: self.contacts.clone(),
+                outbox: self.outbox.clone(),
+                store: self.store.clone(),
+                presence: self.sent.presence.clone(),
+                user_id: target.user_id,
+                device_id: target.device_id,
+            }));
+        }
+        tellings.extend(place.telling);
+        place.is_held
+    }
 }
 
 /// The devices whose push for the whole burst did not get through after all.

@@ -146,7 +146,7 @@ async fn the_sweep_keeps_the_invite_a_member_registered_with() {
         .await
         .unwrap();
     let carol = store
-        .register_account("carol", "Carol", "h", Some(&registered_with.code))
+        .register_account("carol", "Carol", "h", Some(&registered_with.code), false)
         .await
         .unwrap();
     let later = store

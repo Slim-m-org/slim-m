@@ -46,7 +46,7 @@ impl Store {
             description,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set space description")?;
         Ok(())
@@ -60,7 +60,7 @@ impl Store {
             updated_at,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set space banner")?;
         Ok(())
@@ -74,7 +74,7 @@ impl Store {
             updated_at,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set space icon")?;
         Ok(())

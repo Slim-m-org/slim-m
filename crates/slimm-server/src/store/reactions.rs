@@ -146,7 +146,7 @@ impl Store {
             user_id,
             emoji
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(removed > 0)

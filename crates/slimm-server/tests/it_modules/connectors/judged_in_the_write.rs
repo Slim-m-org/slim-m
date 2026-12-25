@@ -99,7 +99,7 @@ async fn a_connector_installs_and_is_rekeyed_with_one_connection() {
     w.as_token(&ops.token, "GET", "/roles", None).await;
     let mut taken = Vec::new();
     for _ in 1..w.store.pool_stats().max {
-        taken.push(w.pool.acquire().await.unwrap());
+        taken.push(w.store.begin_read().await.unwrap());
     }
     for (path, body) in [("install", Some(body)), ("connector-token", None)] {
         let from = Instant::now();

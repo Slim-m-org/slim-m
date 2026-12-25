@@ -104,7 +104,7 @@ impl Store {
         .bind(command.id)
         .bind(command.bot_id)
         .bind(&command.custom_id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         match taken.rows_affected() {
             0 => Ok(None),

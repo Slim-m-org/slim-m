@@ -20,6 +20,7 @@ mod emoji_import;
 mod emoji_limit;
 mod emoji_refusal;
 mod ephemeral_messages;
+mod first_read_marks;
 mod forward_backfill;
 mod gif_hardening;
 mod gif_picker;

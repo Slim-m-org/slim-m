@@ -27,7 +27,7 @@ impl Store {
         id: CanvasObjectId,
         bounds: (f64, f64, f64, f64),
     ) -> Result<bool, PlaceError> {
-        move_canvas_object_query(&self.pool, id, bounds).await
+        move_canvas_object_query(&self.writer, id, bounds).await
     }
 
     /// Whether `user` could move this live, unlocked object right now: the same

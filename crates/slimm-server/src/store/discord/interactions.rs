@@ -35,7 +35,7 @@ impl Store {
         .bind(id)
         .bind(i64::from(reply))
         .bind(ephemeral)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(done.rows_affected() == 1)
     }
@@ -46,7 +46,7 @@ impl Store {
             "DELETE FROM discord_interactions WHERE interaction_id = ? AND original_id IS NULL",
         )
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -70,7 +70,7 @@ impl Store {
         sqlx::query("UPDATE discord_interactions SET promised_id = ? WHERE interaction_id = ?")
             .bind(promised)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -93,7 +93,7 @@ impl Store {
         )
         .bind(id)
         .bind(promised)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok((taken.rows_affected() == 1).then_some((promised, given.ephemeral)))
     }
@@ -109,7 +109,7 @@ impl Store {
         sqlx::query(sql)
             .bind(message)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -118,7 +118,7 @@ impl Store {
         sqlx::query("UPDATE discord_interactions SET modal = ? WHERE interaction_id = ?")
             .bind(modal)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -137,7 +137,7 @@ impl Store {
             "UPDATE discord_interactions SET followups = followups + 1 WHERE interaction_id = ?",
         )
         .bind(id)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
