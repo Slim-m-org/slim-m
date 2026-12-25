@@ -14,6 +14,7 @@ import '../../settings/widgets/settings_empty.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/admin_alerts.dart';
+import 'data_key_confirm.dart';
 
 class AdminAlertsCard extends ConsumerStatefulWidget {
   const AdminAlertsCard({super.key});
@@ -48,7 +49,10 @@ class _AdminAlertsCardState extends ConsumerState<AdminAlertsCard>
             icon: AppIcons.check,
             title: 'Nothing needs attention.',
           ),
-        for (final alert in alerts.alerts) _AlertRow(alert: alert),
+        for (final alert in alerts.alerts) ...[
+          _AlertRow(alert: alert),
+          if (asksForDataKeyChecksum(alert)) const DataKeyConfirm(),
+        ],
         SettingsToggleRow(
           key: const Key('admin-alerts-mute'),
           label: 'Mute alerts',

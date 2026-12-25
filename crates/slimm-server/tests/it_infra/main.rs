@@ -114,5 +114,6 @@ mod username_collision_migration;
 mod version;
 mod version_canvas_scoped_clear;
 mod version_routes_once;
+mod webhook_proxy_hint;
 mod write_pool;
 mod writes_finish;

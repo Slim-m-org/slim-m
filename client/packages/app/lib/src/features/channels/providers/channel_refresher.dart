@@ -20,13 +20,16 @@ import '../../../providers/rate_limit_retry.dart';
 /// their read markers, deduplicating a concurrent caller into the refresh
 /// already running rather than starting a second.
 class ChannelRefresher {
-  ChannelRefresher({this.onLost, this.onCategoriesNest});
+  ChannelRefresher({this.onLost, this.onCategoriesNest, this.onDmCalls});
 
   /// Told the channels a refresh dropped because the server stopped listing them, by id with their name.
   final void Function(Map<String, String> lost)? onLost;
 
   /// Told whether a non-empty category listing came from a server that nests them.
   final void Function(bool nests)? onCategoriesNest;
+
+  /// Told the direct messages the listing says have a call running.
+  final void Function(List<String> channelIds)? onDmCalls;
 
   Future<void>? _inFlight;
   Completer<void>? _trailing;
@@ -91,6 +94,10 @@ class ChannelRefresher {
     };
     await store.replaceChannels(all, alsoKeep: arrived);
     if (!isCurrent()) return;
+    onDmCalls?.call([
+      for (final dm in dms)
+        if (dm.inCall) dm.channelId,
+    ]);
     final lost = lostChannels(
       [
         for (final c in held)
