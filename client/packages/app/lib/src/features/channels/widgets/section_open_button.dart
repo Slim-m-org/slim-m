@@ -92,7 +92,7 @@ class SectionOpenButton extends StatelessWidget {
     return options.firstWhere(
       (o) => widthOf(o) <= room,
       orElse: () =>
-          (chevron: open.more && touch, count: unread > 0 ? '$unread' : null),
+          (chevron: open.more && touch, count: unread > 0 ? '+$unread' : null),
     );
   }
 

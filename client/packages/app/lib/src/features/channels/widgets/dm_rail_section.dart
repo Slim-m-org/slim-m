@@ -60,6 +60,10 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
   /// What was drawn last, which is what a resting pointer keeps.
   List<String> _shown = const [];
 
+  /// The rows as built, reused while nothing in them changed: with "All" a
+  /// message in one conversation would otherwise rebuild every other row.
+  final _built = <String, (Channel, bool, bool, Widget)>{};
+
   /// Its row stays listed while it holds the keyboard.
   String? _focused;
 
@@ -157,6 +161,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
     _shown = ids;
 
     final shown = ids.toSet();
+    _built.removeWhere((id, _) => !shown.contains(id));
     final hiddenUnread = unread.where((id) => !shown.contains(id)).length;
 
     return Column(
@@ -183,7 +188,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (i, id) in ids.indexed)
-                _ordered(i, ValueKey(id), _row(byId[id]!)),
+                _ordered(i, ValueKey(id), _rowAt(i, byId[id]!)),
             ],
           ),
         ),
@@ -199,8 +204,27 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
     child: child,
   );
 
-  Widget _row(Channel channel) {
+  Widget _rowAt(int index, Channel channel) {
     final selected = channel.id == widget.selectedId;
+    final asksForCall = index < railDmUnreadCap;
+    if (_built[channel.id] case (
+      final was,
+      final wasSelected,
+      final asked,
+      final row,
+    ) when was == channel && wasSelected == selected && asked == asksForCall) {
+      return row;
+    }
+    final row = _row(channel, selected: selected, asksForCall: asksForCall);
+    _built[channel.id] = (channel, selected, asksForCall, row);
+    return row;
+  }
+
+  Widget _row(
+    Channel channel, {
+    required bool selected,
+    required bool asksForCall,
+  }) {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -217,6 +241,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
         child: DmRow(
           channel: channel,
           selected: selected,
+          asksForCall: asksForCall,
           onMenuVisible: (visible) {
             if (visible) {
               _menuOpen = channel.id;

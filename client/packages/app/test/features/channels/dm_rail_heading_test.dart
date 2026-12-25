@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/channels/providers/dm_list.dart';
+import 'package:slimm_app/src/features/channels/providers/rail_width_preference.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -161,6 +162,28 @@ void main() {
       );
     });
     handle.dispose();
+  });
+
+  testWidgets('the narrowest rail says plus, so the count is not read as a '
+      'total', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    final fixture = await pumpDmShell(
+      tester,
+      size: _desktop,
+      route: '/channels/c-general',
+    );
+    await withFixtureTeardown(tester, fixture, () async {
+      fixture.container
+          .read(railWidthControllerProvider.notifier)
+          .preview(railMinWidth);
+      for (var i = 0; i < 24; i++) {
+        await sayInDm(fixture.container, i);
+      }
+      await dmFrames(tester);
+      expect(inRail('+12'), findsOneWidget);
+      final name = tester.renderObject<RenderParagraph>(dmHeading);
+      expect(name.didExceedMaxLines, isFalse);
+    });
   });
 
   testWidgets('the heading is a button a keyboard reaches before the rows', (

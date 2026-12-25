@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/channels/providers/dm_list.dart';
@@ -40,4 +41,18 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt(railDmRowsKey), railDmRowsAll);
   });
+
+  for (final (stored, rows) in [
+    ('many', railDmRows),
+    (0, 1),
+    (999, railDmRowsAll),
+  ]) {
+    test('a stored $stored restores as $rows', () async {
+      SharedPreferences.setMockInitialValues({railDmRowsKey: stored});
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container.read(railDmRowsControllerProvider.notifier).restore();
+      expect(container.read(railDmRowsControllerProvider), rows);
+    });
+  }
 }

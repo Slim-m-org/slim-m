@@ -92,7 +92,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpDmShell(
     ],
   );
   final store = await fixture.container.read(storeProvider.future);
-  // The fixture's own conversation would take one of the eight rows.
+  // The fixture's own conversation would take one of the rows.
   for (final held in await store.allChannels()) {
     if (held.kind == 'dm') await store.removeChannel(held.id);
   }
