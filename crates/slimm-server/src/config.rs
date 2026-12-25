@@ -312,7 +312,7 @@ pub struct Config {
     #[serde(default = "default_pre_update_keep_days")]
     pub pre_update_keep_days: NonZeroU32,
 
-    /// Free space on the data volume, in MiB, under which admins are alerted. 0 turns the alert off.
+    /// Free MiB on the data volume under which admins are alerted whatever its size; see `admin_alerts::watch`. 0 turns the alert off.
     #[serde(default = "default_alert_min_disk_free_mb")]
     pub alert_min_disk_free_mb: u64,
 
@@ -340,7 +340,7 @@ fn default_log_max_bytes() -> u64 {
 }
 
 fn default_alert_min_disk_free_mb() -> u64 {
-    1024
+    2048
 }
 
 fn default_port() -> u16 {

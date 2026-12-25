@@ -35,18 +35,32 @@ impl LivekitWatch {
     }
 }
 
-/// Free bytes on the filesystem holding `path`, or `None` when it cannot be read.
-pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
-    crate::capacity::host::disk_bytes(path).map(|(free, _)| free)
+/// Free and total bytes of the filesystem holding `path`, or `None` when it cannot be read.
+pub fn disk_bytes(path: &std::path::Path) -> Option<(u64, u64)> {
+    crate::capacity::host::disk_bytes(path)
 }
 
-/// The problem when `free` is under the threshold. A threshold of 0 turns the check off.
-pub fn disk_problem(free: u64, min_free_mb: u64) -> Option<String> {
-    let min_free = min_free_mb.saturating_mul(1024 * 1024);
-    (min_free > 0 && free < min_free).then(|| {
+/// Under [`LOW_DISK_SHARE_PERCENT`] of a disk, it is low only under this much free too.
+const LOW_DISK_BYTES: u64 = 20 * GIB;
+const LOW_DISK_SHARE_PERCENT: u64 = 10;
+const GIB: u64 = 1024 * 1024 * 1024;
+
+/// The problem when the disk is low: under 10% and under 20 GB free, or under the floor.
+///
+/// A floor of 0 turns the check off. The app's setup tips use the same rule with the default
+/// floor (`capacity_guidance.dart`): change both together.
+pub fn disk_problem(free: u64, total: u64, floor_mb: u64) -> Option<String> {
+    if floor_mb == 0 {
+        return None;
+    }
+    let under_floor = free < floor_mb.saturating_mul(1024 * 1024);
+    let under_share =
+        free < LOW_DISK_BYTES && free.saturating_mul(100) < total * LOW_DISK_SHARE_PERCENT;
+    (under_floor || under_share).then(|| {
         format!(
-            "Only {} MB are free on the data disk; the alert threshold is {min_free_mb} MB.",
-            free / (1024 * 1024)
+            "Only {} MB of {} MB are free on the data disk.",
+            free / (1024 * 1024),
+            total / (1024 * 1024)
         )
     })
 }
@@ -171,20 +185,35 @@ mod tests {
         assert_eq!(watch.observe(i64::MAX / 2, None), None);
     }
 
+    // The same cases as the client's setup tips in `capacity_guidance_test.dart`.
     #[test]
-    fn disk_alert_fires_below_the_threshold_only() {
-        assert!(disk_problem(10 * 1024 * 1024, 100).is_some());
-        assert_eq!(disk_problem(100 * 1024 * 1024, 100), None);
+    fn a_disk_is_low_by_share_and_size_together_or_under_the_floor() {
+        let gib = |n: f64| (n * 1024.0 * 1024.0 * 1024.0) as u64;
+        for (name, free, total, low) in [
+            ("a new small server", 18.0, 25.0, false),
+            ("a large disk with a small share free", 30.0, 500.0, false),
+            ("under 10% and under 20 GB", 15.0, 500.0, true),
+            ("under 20 GB on a half empty disk", 19.0, 38.0, false),
+            (
+                "under 2 GB however much that is of the disk",
+                1.5,
+                8.0,
+                true,
+            ),
+        ] {
+            let problem = disk_problem(gib(free), gib(total), 2048);
+            assert_eq!(problem.is_some(), low, "{name}: {problem:?}");
+        }
     }
 
     #[test]
     fn a_zero_threshold_turns_the_disk_alert_off() {
-        assert_eq!(disk_problem(0, 0), None);
+        assert_eq!(disk_problem(0, 100, 0), None);
     }
 
     #[test]
     fn the_data_directory_reports_some_free_space() {
-        assert!(free_bytes(&std::env::temp_dir()).is_some());
+        assert!(disk_bytes(&std::env::temp_dir()).is_some());
     }
 
     #[test]
