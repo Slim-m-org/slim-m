@@ -240,4 +240,23 @@ void main() {
       lessThanOrEqualTo(tester.getRect(find.text('Priya')).top),
     );
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('at 100 percent a row is still 24 tall', (tester) async {
+    await tester.pumpWidget(
+      _harness(
+        VoiceState(
+          channelId: 'ch-1',
+          state: VoiceSessionState.connected,
+          participants: [
+            _participant('u-me', 'Me', muted: true, screenSharing: true),
+            _participant('u-priya', 'Priya'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    final me = tester.getRect(find.text('Me'));
+    final priya = tester.getRect(find.text('Priya'));
+    expect(priya.top - me.top, 24);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

@@ -26,21 +26,34 @@ impl Call {
     /// call of at least [`MIN_LISTED_CALL_MS`] that either two people joined or
     /// something happened in. `left_behind` is that something from outside the
     /// events (a canvas placement, a transcript); a screen share counts by itself.
-    pub fn is_listed(&self, left_behind: bool) -> bool {
-        let Some(end) = self.ended_at else {
-            return true;
-        };
-        end - self.started_at >= MIN_LISTED_CALL_MS && (left_behind || !self.is_quiet_solo())
+    pub fn is_listed(&self, bots: &HashSet<UserId>, left_behind: bool) -> bool {
+        self.ended_at.is_none() || self.is_long() && (left_behind || !self.is_quiet_solo(bots))
     }
 
-    /// Only one person ever joined, and no screen was shared.
-    pub fn is_quiet_solo(&self) -> bool {
+    /// Whether only something left behind would list this finished call.
+    pub fn needs_a_trace(&self, bots: &HashSet<UserId>) -> bool {
+        self.ended_at.is_some() && self.is_long() && self.is_quiet_solo(bots)
+    }
+
+    fn is_long(&self) -> bool {
+        self.ended_at
+            .is_some_and(|end| end - self.started_at >= MIN_LISTED_CALL_MS)
+    }
+
+    /// No more than one person ever joined, and no screen was shared. A bot is no
+    /// second person: someone alone with the music is still alone.
+    fn is_quiet_solo(&self, bots: &HashSet<UserId>) -> bool {
         let shared = self
             .events
             .iter()
             .any(|e| e.kind == VoiceEventKind::ShareStarted);
-        let first = self.events.first().map(|e| e.user_id);
-        !shared && self.events.iter().all(|e| Some(e.user_id) == first)
+        let mut people = self
+            .events
+            .iter()
+            .map(|e| e.user_id)
+            .filter(|id| !bots.contains(id));
+        let first = people.next();
+        !shared && people.all(|id| Some(id) == first)
     }
 }
 
@@ -258,7 +271,10 @@ mod tests {
             ev(20 * minute, 2, Joined),
         ];
         let calls = segment(&events, &HashSet::from([user(2)]));
-        let listed: Vec<_> = calls.iter().map(|c| c.is_listed(true)).collect();
+        let listed: Vec<_> = calls
+            .iter()
+            .map(|c| c.is_listed(&HashSet::new(), true))
+            .collect();
         assert_eq!(listed, [true, true, false], "newest first");
     }
 
@@ -274,15 +290,15 @@ mod tests {
             ev(50 * M + 1, 1, Joined),
             ev(90 * M, 1, Left),
         ]);
-        assert!(!call.is_listed(false));
+        assert!(!call.is_listed(&HashSet::new(), false));
     }
 
     #[test]
     fn a_solo_call_with_a_share_or_something_left_behind_is_listed() {
         let shared = only_call(&[ev(0, 1, Joined), ev(M, 1, ShareStarted), ev(5 * M, 1, Left)]);
-        assert!(shared.is_listed(false));
+        assert!(shared.is_listed(&HashSet::new(), false));
         let drew = only_call(&[ev(0, 1, Joined), ev(5 * M, 1, Left)]);
-        assert!(drew.is_listed(true));
+        assert!(drew.is_listed(&HashSet::new(), true));
     }
 
     #[test]
@@ -293,13 +309,43 @@ mod tests {
             ev(M + 1, 2, Left),
             ev(3 * M, 1, Left),
         ]);
-        assert!(call.is_listed(false));
+        assert!(call.is_listed(&HashSet::new(), false));
+    }
+
+    #[test]
+    fn a_bot_is_no_second_person_but_its_stream_counts() {
+        let bots = HashSet::from([user(9)]);
+        let music = only_call(&[
+            ev(0, 1, Joined),
+            ev(M, 9, Joined),
+            ev(9 * M, 1, Left),
+            ev(9 * M + 1, 9, Left),
+        ]);
+        assert!(!music.is_listed(&bots, false));
+        assert!(music.needs_a_trace(&bots));
+        let film = only_call(&[
+            ev(0, 9, Joined),
+            ev(1, 1, Joined),
+            ev(M, 9, ShareStarted),
+            ev(9 * M, 1, Left),
+            ev(9 * M + 1, 9, Left),
+        ]);
+        assert!(film.is_listed(&bots, false));
+        let pair = only_call(&[
+            ev(0, 9, Joined),
+            ev(1, 1, Joined),
+            ev(2, 2, Joined),
+            ev(9 * M, 1, Left),
+            ev(9 * M + 1, 2, Left),
+            ev(9 * M + 2, 9, Left),
+        ]);
+        assert!(pair.is_listed(&bots, false));
     }
 
     #[test]
     fn a_solo_call_still_going_is_listed() {
         let calls = segment(&[ev(0, 1, Joined)], &HashSet::from([user(1)]));
-        assert!(calls[0].is_listed(false));
+        assert!(calls[0].is_listed(&HashSet::new(), false));
     }
 
     #[test]

@@ -4,11 +4,12 @@
 
 use std::collections::BTreeSet;
 
+use crate::call_history::{RECONNECT_GRACE_MS, began_at};
 use crate::hub::{Event, Hub};
 use crate::ids::{ChannelId, UserId};
 use crate::store::{self, SessionScope, Store, VoiceSession};
 use crate::sweeps::spawn_sweep;
-use crate::voice::{OpenCall, VoiceError, VoiceService};
+use crate::voice::{RoomParticipant, VoiceError, VoiceService};
 
 /// How often voice sessions past their retention are deleted.
 const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
@@ -39,42 +40,39 @@ pub async fn close_stale_sessions(store: &Store, hub: &Hub, stale: &[(UserId, Ch
     }
 }
 
-/// How old an answered call without a length may be and still be the one going on now.
-const OPEN_CALL_LOOKBACK_MS: i64 = 24 * 60 * 60 * 1000;
-
-/// Takes up the DM calls a restart left going, so their records still get a length when they end.
+/// Takes up the answered DM call that `members` are still on, so its record gets a length when it
+/// ends.
 ///
-/// Only a call the SFU still lists somebody on: one that ended while the server was down has no
-/// known end.
-async fn resume_answered_calls(store: &Store, voice: &VoiceService) {
-    let since = store::now_ms() - OPEN_CALL_LOOKBACK_MS;
-    let unfinished = match store.unfinished_answered_calls(since).await {
-        Ok(calls) => calls,
-        Err(err) => {
-            tracing::warn!(%err, "could not look for calls still going");
-            return;
-        }
+/// Its people count as on the call from here: until their next beat a first leave would read as
+/// the last one, and one whose leave was missed meanwhile goes stale like any other.
+async fn resume_answered_call(
+    store: &Store,
+    voice: &VoiceService,
+    channel_id: ChannelId,
+    members: &[RoomParticipant],
+) -> anyhow::Result<()> {
+    let ids: Vec<UserId> = members.iter().map(|m| m.user_id).collect();
+    let Some(open) = store.unfinished_answered_call(channel_id).await? else {
+        return Ok(());
     };
-    for (channel_id, message_id, answered_at_ms) in unfinished {
-        match voice.list_participants(channel_id).await {
-            Ok(members) if members.is_empty() => {}
-            Ok(_) => {
-                let open = OpenCall {
-                    message_id,
-                    answered_at_ms,
-                };
-                // Nothing is open this early, so there is no call it takes over from.
-                let _ = voice.open_calls().begin(channel_id, open);
-            }
-            Err(err) => {
-                tracing::warn!(
-                    ?err,
-                    "the sfu did not answer at startup, so calls still going keep no length"
-                );
-                return;
-            }
+    let bots = store.bot_user_ids(&ids).await?;
+    let people = || members.iter().filter(|m| !bots.contains(&m.user_id));
+    let Some(earliest_join) = people().filter_map(|m| m.joined_at_ms).min() else {
+        return Ok(());
+    };
+    // Whoever is there may have come after that call ended unseen; its length must not reach to them.
+    let latest_start = open.answered_at_ms + RECONNECT_GRACE_MS;
+    if earliest_join > latest_start
+        && began_at(&store.voice_events(channel_id).await?, earliest_join) > latest_start
+    {
+        return Ok(());
+    }
+    if voice.open_calls().resume(channel_id, open) {
+        for member in people() {
+            voice.record_heartbeat_reporting_new(member.user_id, channel_id);
         }
     }
+    Ok(())
 }
 
 /// Closes every session left open by a previous run, since the leaves that
@@ -84,7 +82,6 @@ async fn resume_answered_calls(store: &Store, voice: &VoiceService) {
 /// Tells modules about the closes, so call this once their consumer is subscribed. A call the
 /// SFU did not answer for stays closed until [`retry_deferred_reopens`] reaches it.
 pub async fn reconcile_on_startup(store: &Store, voice: &VoiceService, hub: &Hub) {
-    resume_answered_calls(store, voice).await;
     let at = store::now_ms();
     let closed = match store.close_voice_sessions(SessionScope::Everyone, at).await {
         Ok(closed) => closed,
@@ -131,6 +128,7 @@ async fn reopen_live(store: &Store, voice: &VoiceService, closed: &[VoiceSession
     reopened
 }
 
+/// One read of the call's members serves both its sessions and its record.
 async fn reopen_channel(
     store: &Store,
     voice: &VoiceService,
@@ -138,7 +136,8 @@ async fn reopen_channel(
     at: i64,
 ) -> Result<u64, VoiceError> {
     let mut reopened = 0;
-    for member in voice.list_participants(channel_id).await? {
+    let members = voice.list_participants(channel_id).await?;
+    for member in &members {
         match store
             .open_voice_session(channel_id, member.user_id, &member.sid, at)
             .await
@@ -146,6 +145,9 @@ async fn reopen_channel(
             Ok(opened) => reopened += u64::from(opened),
             Err(err) => tracing::warn!(%err, "could not carry a voice session over a restart"),
         }
+    }
+    if let Err(err) = resume_answered_call(store, voice, channel_id, &members).await {
+        tracing::warn!(%err, %channel_id, "could not take up a call still going");
     }
     Ok(reopened)
 }

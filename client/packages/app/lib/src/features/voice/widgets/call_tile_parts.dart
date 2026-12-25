@@ -51,8 +51,10 @@ class CallTileLayout {
     final nameBand = AppSpacing.s12 + textScaler.scale(_kNameLine);
     final captionRow = AppSpacing.s8 + textScaler.scale(_kCaptionLine);
     final hearsBand = textScaler.scale(_kHearsRow);
+    // Only larger text leaves parts out; at the normal size every tile stays as it was.
+    final enlarged = textScaler.scale(_kNameLine) > _kNameLine;
     // Too short for a line of this text size: the avatar alone, clear of the badge.
-    if (height < nameBand) {
+    if (enlarged && height < nameBand) {
       return CallTileLayout._(
         avatarSize: AppAvatarSize.s24,
         avatarFits: height >= AppAvatarSize.s24 + AppSpacing.s4,
@@ -90,10 +92,10 @@ class CallTileLayout {
         height -
         (hasCaption && !captionInLabel ? captionRow : 0) -
         (nameBand + (hearsRow ? hearsBand : 0) + lift);
-    final avatarSize = gap < AppAvatarSize.s32
+    final avatarSize = enlarged && gap < AppAvatarSize.s32
         ? AppAvatarSize.s24
         : AppAvatarSize.largestWithin(hearsRow ? room - hearsBand : room);
-    final avatarFits = gap >= AppAvatarSize.s24;
+    final avatarFits = !enlarged || gap >= AppAvatarSize.s24;
     // In the corner a word only goes where it stays clear of the avatar.
     final cornerRoom = (width - avatarSize) / 2 - AppSpacing.s8;
     final paired = marks.length > 1;
@@ -103,7 +105,8 @@ class CallTileLayout {
       avatarFits: avatarFits,
       nameFits: true,
       captionBesideName:
-          captionInLabel && width >= textScaler.scale(_kCaptionBesideNameWidth),
+          captionInLabel &&
+          (!enlarged || width >= textScaler.scale(_kCaptionBesideNameWidth)),
       captionRow: captionRow,
       nameBand: nameBand,
       hearsBand: hearsBand,
@@ -132,7 +135,7 @@ class CallTileLayout {
 
   final double avatarSize;
 
-  /// Whether the avatar stands clear of the name; a tile too short leaves it out.
+  /// Whether the avatar stands clear of the name; with larger text a tile too short leaves it out.
   final bool avatarFits;
 
   /// Whether the tile is tall enough to write the name in at all.

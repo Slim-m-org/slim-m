@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/voice/providers/voice_call_history.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_idle/call_details_sections.dart';
 
 import 'call_history_idle_harness.dart';
@@ -109,4 +110,36 @@ void main() {
     expect(earlier.contains(tester.getCenter(row(oldest))), isTrue);
     expect(running.bottom, lessThan(earlier.top));
   });
+
+  testWidgets(
+    'a running call that ends moves to Earlier while the page is open',
+    (tester) async {
+      final start = historyNow - 7 * historyMin;
+      final older = historyCall(
+        historyNow - 90 * historyMin,
+        historyNow - 80 * historyMin,
+      );
+      final calls = [historyCall(start, null), older];
+      final container = await pumpHistoryIdle(tester, history: _history(calls));
+      final row = find.byKey(ValueKey('call-history-row-$start'));
+      await tester.tap(
+        find.byKey(ValueKey('call-history-row-${older.startedAt}')),
+      );
+      await tester.pump();
+      expect(
+        find.descendant(of: find.byKey(callRunningBoxKey), matching: row),
+        findsOneWidget,
+      );
+
+      calls[0] = historyCall(start, historyNow);
+      container.invalidate(voiceCallHistoryProvider('voice-1'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(callRunningBoxKey), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(callEarlierBoxKey), matching: row),
+        findsOneWidget,
+      );
+    },
+  );
 }

@@ -22,7 +22,12 @@ const _ada = VoiceParticipant(
   isCameraOn: true,
 );
 
-Widget _tile(double width, double height, VoiceParticipant p) => ProviderScope(
+Widget _tile(
+  double width,
+  double height,
+  VoiceParticipant p, {
+  void Function(BuildContext)? onTap,
+}) => ProviderScope(
   overrides: [
     userProfileProvider('u-ada').overrideWith((ref) async => null),
     localPreviewPausedProvider.overrideWithValue(false),
@@ -36,6 +41,7 @@ Widget _tile(double width, double height, VoiceParticipant p) => ProviderScope(
           participant: p,
           width: width,
           height: height,
+          onTap: onTap,
           cameraView: const SizedBox.expand(),
         ),
       ),
@@ -105,7 +111,8 @@ void main() {
       isScreenSharing: false,
       isCameraOn: true,
     );
-    await tester.pumpWidget(_tile(64, 36, muted));
+    var opened = 0;
+    await tester.pumpWidget(_tile(64, 36, muted, onTap: (_) => opened++));
     await tester.pump();
     expect(find.text('Ada'), findsNothing);
     expect(find.byKey(cameraStartingKey), findsNothing);
@@ -114,5 +121,19 @@ void main() {
     expect(avatar.top, greaterThanOrEqualTo(0));
     expect(avatar.bottom, lessThanOrEqualTo(36));
     expect(avatar.right, lessThanOrEqualTo(badge.left));
+    // The name is off the tile, so a screen reader and the profile a tap opens must still give it.
+    expect(find.bySemanticsLabel('Ada, muted'), findsOneWidget);
+    await tester.tapAt(avatar.center);
+    expect(opened, 1);
+  });
+
+  testWidgets('at 100 percent a short tile keeps its face and its caption', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_tile(70, 56, _ada));
+    await tester.pump();
+    final avatar = tester.getRect(find.byKey(callTileAvatarKey));
+    expect(avatar, const Rect.fromLTRB(19, 0, 51, 20));
+    expect(tester.getRect(find.byKey(cameraStartingKey)).width, 15);
   });
 }

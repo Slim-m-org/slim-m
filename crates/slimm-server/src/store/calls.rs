@@ -29,6 +29,7 @@ use super::messages::row::{NewRow, insert_message_row};
 use super::read_state::mark_read_by_author;
 use super::{Message, Sent, Store, Wake, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::voice::OpenCall;
 
 /// How a DM call ended, and how long it lasted if it happened at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,29 +52,25 @@ pub struct CallLength {
 }
 
 impl Store {
-    /// Each DM's newest answered call since `since`, where it still has no length:
-    /// `(channel, record, answered at)`.
-    pub async fn unfinished_answered_calls(
+    /// The newest answered call in `channel_id`, where it still has no length.
+    pub async fn unfinished_answered_call(
         &self,
-        since: i64,
-    ) -> anyhow::Result<Vec<(ChannelId, MessageId, i64)>> {
-        let rows = sqlx::query!(
-            r#"SELECT c.channel_id AS "channel_id!: ChannelId",
-                      c.message_id AS "message_id!: MessageId",
-                      c.created_at AS "created_at!"
-               FROM call_records c
-               WHERE c.outcome = 'answered' AND c.duration_ms IS NULL AND c.created_at >= ?
-                 AND NOT EXISTS (SELECT 1 FROM call_records n
-                                 WHERE n.channel_id = c.channel_id AND n.outcome = 'answered'
-                                   AND n.created_at > c.created_at)"#,
-            since
+        channel_id: ChannelId,
+    ) -> anyhow::Result<Option<OpenCall>> {
+        let newest = sqlx::query!(
+            r#"SELECT message_id AS "message_id!: MessageId", duration_ms, created_at
+               FROM call_records WHERE channel_id = ? AND outcome = 'answered'
+               ORDER BY created_at DESC LIMIT 1"#,
+            channel_id
         )
-        .fetch_all(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| (r.channel_id, r.message_id, r.created_at))
-            .collect())
+        Ok(newest
+            .filter(|row| row.duration_ms.is_none())
+            .map(|row| OpenCall {
+                message_id: row.message_id,
+                answered_at_ms: row.created_at,
+            }))
     }
 
     /// Gives an answered call's record its length, unless it already holds one at least as long.
