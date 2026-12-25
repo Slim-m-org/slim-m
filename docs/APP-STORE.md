@@ -162,11 +162,11 @@ The order below keeps every page whole at each step.
 
 1. Copy `home/` to `site/html/`.
    Nothing links to it yet, and nothing needs a restart.
-2. Let the site's router answer below `/home/` too, on both host names.
+2. Let the site's router answer for `/home/`, `/host`, `/move` and `/start` too, on both host names.
    The App Store listing still names the older one for `/privacy` and `/support`, so it stays:
 
    ```yaml
-      - "traefik.http.routers.slimm-site.rule=(Host(`slim-m.space`) || Host(`slim.${DOMAIN:-npc-server.top}`)) && (PathPrefix(`/home/`) || PathPrefix(`/privacy`) || PathPrefix(`/support`))"
+      - "traefik.http.routers.slimm-site.rule=(Host(`slim-m.space`) || Host(`slim.${DOMAIN:-npc-server.top}`)) && (PathPrefix(`/home/`) || PathPrefix(`/privacy`) || PathPrefix(`/support`) || PathPrefix(`/host`) || PathPrefix(`/move`) || PathPrefix(`/start`))"
       - "traefik.http.routers.slimm-site.priority=1000"
    ```
 

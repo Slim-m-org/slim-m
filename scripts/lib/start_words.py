@@ -55,15 +55,25 @@ FOOTER = """<footer>
 </div>
 </footer>"""
 
+ABOUT = "slim-m is a group chat with voice channels, screen sharing and a canvas the whole call can draw on. Every group has its own Space."
+
 PAGE = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
+<meta name="description" content="{about}">
 <link rel="canonical" href="https://slim-m.space{address}">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2226" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="slim-m">
+<meta property="og:url" content="https://slim-m.space{address}">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{about}">
+<meta property="og:image" content="https://slim-m.space/home/img/share-board.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -94,9 +104,8 @@ COPY_NOTE = """
 BOT_NOTE = """
 <p class="aside">Either way, the bot only reads, and only the Discord server's owner can approve the copy. Our bot doesn't keep any messages. They go straight into your Space.</p>"""
 
-JOIN_LEAD = "Paste your invite link or the address of the Space."
 JOIN = """<form class="paste" id="paste" hidden novalidate>
-<label for="invite">Invite link or address</label>
+<label for="invite">Paste your invite link or the address of the Space</label>
 <div class="line">
 <input id="invite" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="chat.example.com/invite/..." aria-describedby="wrong">
 <button class="btn main" type="submit">Continue</button>
@@ -111,7 +120,7 @@ JOIN = """<form class="paste" id="paste" hidden novalidate>
 </section>
 <section class="else">
 <h2>No invite?</h2>
-<p>Ask the person who runs the Space for one. Or take a look around the <a href="/app/">official Space</a>. It's open to everyone and runs in your browser.</p>
+<p>Ask the person who runs the Space for one. Or join the <a href="/app/">official Space</a>. Anyone can make an account there, right in the browser.</p>
 </section>"""
 
 APP = f"""<ul class="systems-list" id="systems">
@@ -142,8 +151,8 @@ APP = f"""<ul class="systems-list" id="systems">
 </section>"""
 
 LOOK_FIRST = """
-<p class="aside">Want to see it first? The <a href="/app/">official Space</a> is open to everyone.</p>"""
-SERVER_LEAD = "You need a computer that stays on. Setup takes about half an hour."
+<p class="aside">Want to see it first? Anyone can join the <a href="/app/">official Space</a>.</p>"""
+SERVER_LEAD = "To invite people, you need a computer that stays on and a domain name."
 SERVER_LEAD_DISCORD = "First you set up your Space. Then your own bot copies your Discord server into it."
 OWN_BOT_NEXT = """
 <p class="aside"><a href="/move/">How copying works</a></p>"""
@@ -156,10 +165,14 @@ MORE = SIZES[-1] + 1
 
 
 def plans(signup: str, source: str) -> str:
-    sizes = "\n".join(f'<li><a href="?people={n}" data-people="{n}">{n}</a></li>' for n in SIZES)
+    # Without scripts a size goes straight on to the sign-up; plans.js turns it into a choice on the page.
+    def to_signup(people: int) -> str:
+        return html.escape(f"{signup}&people={people}")
+
+    sizes = "\n".join(f'<li><a href="{to_signup(n)}" data-people="{n}">{n}</a></li>' for n in SIZES)
     return f"""<ul class="sizes" id="sizes" aria-label="Active people">
 {sizes}
-<li><a href="?people={MORE}" data-people="{MORE}">More</a></li>
+<li><a href="{to_signup(MORE)}" data-people="{MORE}">More</a></li>
 </ul>
 <section id="plans" data-plans="{html.escape(source)}" data-signup="{html.escape(signup)}" aria-labelledby="plans-title">
 <h2 id="plans-title">Plans</h2>

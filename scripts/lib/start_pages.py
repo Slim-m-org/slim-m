@@ -98,7 +98,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         head = [f'<link rel="stylesheet" href="{stamped(f"home/{n}.css")}">' for n in ("base", "home", "start", *styles)]
         head += [f'<script src="{stamped(f"home/{n}.js")}" defer></script>' for n in scripts]
         found[f"{path[1:]}index.html"] = words.PAGE.format(
-            title=title, address=path, head="\n".join(head), question=question,
+            title=title, about=words.ABOUT, address=path, head="\n".join(head), question=question,
             header=words.HEADER.replace(f'href="{path}"', f'href="{path}" aria-current="page"'), footer=words.FOOTER,
             lead=f"\n<p>{lead}</p>" if lead else "",
             back=f'<a class="back" href="{back}">{words.icon("back")}Back</a>\n' if back else "", body=body)
@@ -107,7 +107,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         ("/start/join/", "join", "Join a Space", "I have an invite."),
         ("/start/own/", "own", "Start my own", "A new Space for your group."),
     ]) + words.WHAT_IS_A_SPACE, back="/")
-    add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN, lead=words.JOIN_LEAD,
+    add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN,
         back="/start/", scripts=("start",))
     add("/start/app/", "Get the slim-m app", "Get the app", words.APP, back="/", scripts=("os", "start"))
 
@@ -128,7 +128,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         if switches.hosting:
             before = f"/start/{way.name}/"
             server = "/start/own-bot/server/" if way.name == "our-bot" else f"{before}server/"
-            free = "Free. You use your own bot to copy your server." if way.name == "our-bot" else "Free. Takes about half an hour to set up."
+            free = "Free. You use your own bot to copy your server." if way.name == "our-bot" else "Free. You set it up and keep it running."
             add(before, "Where your slim-m Space runs", "Where should your Space run?", answers([
                 (f"{before}plan/", "cloud", "Hosted by us", "Nothing to install. Pay by month or by year."),
                 (server, "server", "On my own hardware", free),

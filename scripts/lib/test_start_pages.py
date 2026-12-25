@@ -51,6 +51,26 @@ class StartPages(unittest.TestCase):
         for path, page in pages(HOSTED).items():
             self.assertNotRegex(page, r"(?i)\bour bot\b", path)
 
+    def test_the_pages_written_by_hand_never_offer_what_a_switch_decides(self) -> None:
+        for page in SITE.rglob("*.html"):
+            if "start" not in page.relative_to(SITE).parts:
+                self.assertNotRegex(page.read_text(encoding="utf-8"), r"(?i)hosted by us|\bour bot\b|sign-up page", page)
+
+    def test_every_page_has_a_preview_and_a_description(self) -> None:
+        written = {name: (SITE / name).read_text(encoding="utf-8")
+                   for name in ("index.html", "host/index.html", "host/care/index.html", "move/index.html")}
+        for name, page in {**pages(BOTH), **written}.items():
+            for needed in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="canonical"'):
+                self.assertIn(needed, page, name)
+
+    def test_the_old_anchors_still_lead_somewhere(self) -> None:
+        old = {"index.html": "get host move", "host/index.html": "need rented home install calls invite backup update limits moving broken try",
+               "move/index.html": "need time copied privacy steps people bots again undo broken"}
+        for name, anchors in old.items():
+            page = (SITE / name).read_text(encoding="utf-8")
+            for anchor in anchors.split():
+                self.assertIn(f'id="{anchor}"', page, name)
+
     def test_every_link_leads_to_a_page_or_a_file(self) -> None:
         for name, state in STATES.items():
             found = pages(state)
@@ -87,7 +107,7 @@ class StartPages(unittest.TestCase):
             self.assertIn(f"{SIGNUP}?{hints}", html.unescape(both[f"/start/{way}/plan/"]))
         self.assertIn("/host/?from=discord&bot=own&on=home", links(pages(OFF)["/start/own-bot/server/"]))
         for size in (*SIZES, start_words.MORE):
-            self.assertIn(f"?people={size}", links(both["/start/fresh/plan/"]))
+            self.assertIn(f"{SIGNUP}?from=fresh&people={size}", links(both["/start/fresh/plan/"]))
 
     def test_our_bot_needs_hosting_and_hosting_needs_its_addresses(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

@@ -66,3 +66,4 @@ Without a `contact` there is no "Need more?", and while `calls` is false "(comin
 The page marks the first plan whose `good_for` is at least the chosen size, and puts it first on a phone.
 A number above the largest plan shows "Need more?" with the mail address first.
 If the answer does not come or has another shape, it links to the sign-up instead.
+Without scripts a size is a link to the sign-up too.
