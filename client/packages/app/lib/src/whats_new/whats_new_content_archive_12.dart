@@ -382,4 +382,15 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.165.0',
+    headline: 'A shorter list of direct messages',
+    points: [
+      WhatsNewPoint(
+        'The channel list shows your five newest direct messages. Tap the '
+        'Direct messages heading for the rest, or choose the number in '
+        'Appearance settings.',
+      ),
+    ],
+  ),
 ];

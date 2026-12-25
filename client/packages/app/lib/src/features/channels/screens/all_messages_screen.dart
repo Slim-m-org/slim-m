@@ -50,9 +50,9 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
     return Scaffold(
       key: const ValueKey('all-messages-screen'),
       appBar: AppBar(
-        title: const Text('All messages'),
+        title: const Text('Direct messages'),
         leading: const BackToButton(
-          tooltip: 'Close All messages',
+          tooltip: 'Close direct messages',
           fallback: Routes.channels,
         ),
       ),

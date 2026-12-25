@@ -46,7 +46,7 @@ String? channelRouteForTap(String? channelId) {
   return Routes.channel(channelId, openChat: true);
 }
 
-/// All messages goes over the current screen, so its back returns there.
+/// The direct messages screen goes over the current one, so its back returns there.
 void _show(GoRouter router, String route) {
   if (route != Routes.directMessages) return router.go(route);
   final shown = router.routerDelegate.currentConfiguration.uri.path;

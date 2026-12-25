@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_platform/platform.dart' show allMessagesChannelId;
 
-/// Stands for "All messages" where a payload names a channel.
+/// Stands for the direct messages screen where a payload names a channel.
 const allMessagesTarget = allMessagesChannelId;
 
 class NotificationTarget {

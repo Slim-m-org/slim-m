@@ -30,6 +30,7 @@ class SectionLabel extends StatefulWidget {
     this.collapsed = false,
     this.indicator,
     this.onToggle,
+    this.open,
     this.muted = false,
   });
 
@@ -42,6 +43,10 @@ class SectionLabel extends StatefulWidget {
   /// uncategorised bucket); otherwise pressing the header calls it.
   final VoidCallback? onToggle;
   final bool collapsed;
+
+  /// Makes the header a button to everything its section lists, with the count
+  /// of unread ones the section left out. Not together with [onToggle].
+  final ({VoidCallback onOpen, int unread})? open;
 
   /// The dot a folded header shows for the rows it hides; null or all false shows none.
   final ({bool unread, bool mentioned})? indicator;
@@ -103,7 +108,10 @@ class _SectionLabelState extends State<SectionLabel> {
     // At pointer width the dot shares the hover-revealed glyph's slot, as a row's dot shares its kebab's.
     final slotsDot = !touch && widget.trailingBuilder != null;
     final dot = slotsDot ? _indicatorDot(tokens, widget.indicator) : null;
-    final label = onToggle == null
+    final open = widget.open;
+    final label = open != null
+        ? _OpenButton(name: widget.text, open: open, child: title)
+        : onToggle == null
         ? title
         : _FoldButton(
             collapsed: widget.collapsed,
@@ -122,8 +130,9 @@ class _SectionLabelState extends State<SectionLabel> {
       onExit: (_) => setState(() => _hovered = false),
       child: Padding(
         // Mirrors AppListRow's horizontal padding, so header and row text share a left edge.
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.s8,
+        padding: EdgeInsets.fromLTRB(
+          // The open button insets its own text, so its hover fill lines up with a row's.
+          open == null ? AppSpacing.s8 : 0,
           AppSpacing.s4,
           AppSpacing.s8,
           0,
@@ -158,7 +167,7 @@ class _SectionLabelState extends State<SectionLabel> {
   /// A full touch target tall, but with the text hugging its own rows, so the
   /// gap above a header reads wider than the gap below it.
   Widget _touchHeader(Widget label, Widget? trailing) {
-    final hugged = widget.onToggle == null
+    final hugged = widget.onToggle == null && widget.open == null
         ? Align(
             alignment: Alignment.bottomLeft,
             child: Padding(
@@ -168,7 +177,10 @@ class _SectionLabelState extends State<SectionLabel> {
           )
         : label;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+      padding: EdgeInsets.only(
+        left: widget.open == null ? AppSpacing.s8 : 0,
+        right: AppSpacing.s8,
+      ),
       child: SizedBox(
         height: AppSizes.rowTouch,
         child: Row(
@@ -378,6 +390,74 @@ class _FoldButton extends StatelessWidget {
                     child: dot,
                   ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The header as a button: the name, then how many unread are not listed.
+class _OpenButton extends StatelessWidget {
+  const _OpenButton({
+    required this.name,
+    required this.open,
+    required this.child,
+  });
+
+  final String name;
+  final ({VoidCallback onOpen, int unread}) open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final touch = AppTouchTargets.of(context);
+    final unread = open.unread;
+    // No `header: true`, for the reason _FoldButton gives.
+    return Semantics(
+      container: true,
+      button: true,
+      label: unread > 0 ? '$name, $unread unread not listed' : name,
+      hint: 'Show all',
+      excludeSemantics: true,
+      onTap: open.onOpen,
+      // Its own material, or the rail's fill paints over the hover.
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: open.onOpen,
+          hoverColor: tokens.surfaceRaised,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSizes.rowPointer),
+            child: Align(
+              alignment: touch ? Alignment.bottomLeft : Alignment.centerLeft,
+              heightFactor: touch ? null : 1,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: AppSpacing.s8,
+                  bottom: touch ? AppSpacing.s8 : 0,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  spacing: AppSpacing.s8,
+                  children: [
+                    Flexible(child: child),
+                    if (unread > 0)
+                      Text(
+                        '$unread unread',
+                        maxLines: 1,
+                        style: AppText.caption.copyWith(
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
