@@ -342,7 +342,8 @@ On every native platform libmpv never talks to a server itself.
 The first read is made before the player is opened, so a file that cannot be loaded shows the usual error with Retry.
 Reads are streamed with backpressure and nothing is written to disk by the relay.
 `relay_player.dart` builds the player for it, and direct play from Jellyfin uses the same pair.
-Turning on libmpv's own `tls-verify` was the alternative: the bundled builds use mbedTLS, which reads no system certificate store, so each platform would have needed an exported CA file, and private authorities with it.
+Connections made by libmpv itself were the alternative: the bundled builds use mbedTLS, which reads no system certificate store, so each platform would need an exported CA file, and private authorities with it.
+A `Media` carries a name instead of the local address (`relay_address.dart`), and the player opens nothing but the file it is given: `access-references` and `ytdl` are off, so playlists and other files that only point elsewhere do not play.
 On macOS the sandbox needs `com.apple.security.network.server` for the loopback listener.
 
 The web backend is different again: `media_kit` embeds a plain HTML `<video>` element there rather than `libmpv`, and that element cannot carry the app's own bearer-token header the way a native network request can - see `attachment_video_source.dart`'s own doc comment for how each platform actually gets authenticated bytes to the player.

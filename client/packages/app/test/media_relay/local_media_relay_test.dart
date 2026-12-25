@@ -148,6 +148,24 @@ void main() {
     await expectLater(_get(relay.uri), throwsA(isA<SocketException>()));
   });
 
+  test('closing also ends a read that was still being opened', () async {
+    final upstream = _Upstream(length: 100);
+    final opening = Completer<void>();
+    final opened = Completer<void>();
+    final relay = await _relay((range) async {
+      if (range == 'bytes=0-') return _bytes([1]);
+      opening.complete();
+      await opened.future;
+      return upstream.answer;
+    });
+    final reading = _get(relay.uri, range: 'bytes=5-');
+    unawaited(reading.then((_) {}, onError: (_) {}));
+    await opening.future;
+    relay.close();
+    opened.complete();
+    await pollUntil(() => upstream.cancelled, reason: 'still held open');
+  });
+
   test('comes back on the same address after losing its listener', () async {
     final relay = await _relay((_) async => _bytes([1, 2]));
     await relay.debugLoseListener();

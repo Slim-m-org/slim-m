@@ -51,7 +51,7 @@ class MediaKitDirectPlayer implements DirectPlayer {
     if (_disposed) return relay.close();
     _relay?.close();
     _relay = relay;
-    await _player.open(Media(relay.uri.toString(), start: start), play: false);
+    await _player.open(Media(relay.playerUri, start: start), play: false);
   }
 
   @override

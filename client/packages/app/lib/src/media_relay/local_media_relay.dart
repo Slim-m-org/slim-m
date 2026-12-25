@@ -16,6 +16,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:slimm_api/api.dart' as api;
 
+import 'relay_address.dart';
+
 /// Asks the real source for a `Range` header value, or the whole file on null.
 typedef RelayFetch = Future<api.AttachmentDownload> Function(String? range);
 
@@ -54,7 +56,10 @@ class LocalMediaRelay {
   AppLifecycleListener? _lifecycle;
   bool _closed = false;
 
-  /// The address to give the player; whoever does not know it gets a 404.
+  /// What a `Media` for `createRelayPlayer` carries; see `relay_address.dart`.
+  late final String playerUri = nameRelayAddress(uri.toString());
+
+  /// The address that is read; whoever does not know it gets a 404.
   Uri get uri => Uri(
     scheme: 'http',
     host: InternetAddress.loopbackIPv4.address,
@@ -91,6 +96,7 @@ class LocalMediaRelay {
       api.reportFailure(api.LogTag.media, 'read the media', error, stack);
       return _refuse(response, HttpStatus.badGateway);
     }
+    if (_closed) return _discard(media);
     try {
       response.statusCode = media.statusCode;
       response
@@ -177,6 +183,7 @@ class LocalMediaRelay {
   void close() {
     if (_closed) return;
     _closed = true;
+    forgetRelayAddress(playerUri);
     _lifecycle?.dispose();
     if (_first case final unread?) _discard(unread);
     _first = null;

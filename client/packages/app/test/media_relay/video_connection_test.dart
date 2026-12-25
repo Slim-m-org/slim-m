@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Video requests use the app's checked connection: a real libmpv plays and
-/// seeks through it, and a server that fails the check is never asked.
+/// Video requests use the app's own HTTP client: a real libmpv plays and seeks
+/// through it, with the certificate rules of every other request.
 @Timeout(Duration(minutes: 2))
 library;
 
@@ -124,7 +124,7 @@ void main() {
     );
     final media = await _open(_secureClient(server, trustingTestAuthority()));
     expect(media.httpHeaders, isNull);
-    expect(Uri.parse(media.uri).host, '127.0.0.1');
+    expect(media.uri, startsWith('fd://0/relay-'));
 
     final player = await _player();
     await player.open(media);
@@ -179,8 +179,9 @@ void main() {
   for (final (name, head) in [
     ('playlist', '#EXTM3U\n#EXTINF:1,x\n'),
     ('segment list', '#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,x\n'),
+    ('edit list', '# mpv EDL v0\n'),
   ]) {
-    test('addresses in a $name file are read without the session', () async {
+    test('addresses named by a file are not read: $name', () async {
       final other = await MediaServer.start(body: silentWav(seconds: 1));
       final server = await MediaServer.start(
         body: '${head}http://localhost:${other.port}/x.ts\n'.codeUnits,
@@ -193,18 +194,16 @@ void main() {
         () => errors.isNotEmpty || other.seen.isNotEmpty,
         reason: 'the player never gave a verdict',
       );
-      expect({
-        for (final r in other.seen) r.authorization,
-      }, isNot(contains('Bearer a')));
+      expect(other.seen, isEmpty);
     });
   }
 
-  test('the player reaches the local address without a proxy', () async {
+  test('the player reads only the local address, and by itself', () async {
     final player = await _player();
-    expect(
-      await (player.platform as dynamic).getProperty('http-proxy'),
-      'none',
-    );
+    final mpv = player.platform as dynamic;
+    expect(await mpv.getProperty('http-proxy'), 'none');
+    expect(await mpv.getProperty('access-references'), 'no');
+    expect(await mpv.getProperty('ytdl'), 'no');
   });
 
   test('direct play keeps its credential on the media server', () async {
@@ -265,7 +264,7 @@ void main() {
 
     final player = await _player();
     await player.open(
-      Media(relay.uri.toString(), start: const Duration(seconds: 60)),
+      Media(relay.playerUri, start: const Duration(seconds: 60)),
     );
     await pollUntil(
       () => player.state.position > const Duration(seconds: 60),

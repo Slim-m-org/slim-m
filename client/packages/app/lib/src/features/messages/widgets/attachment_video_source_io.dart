@@ -35,7 +35,7 @@ class _NativeAttachmentVideoSource implements AttachmentVideoSource {
     _retired = _relay;
     _relay = relay;
     if (_disposed) dispose();
-    return Media(relay.uri.toString());
+    return Media(relay.playerUri);
   }
 
   @override
