@@ -112,6 +112,35 @@ async fn the_host_copies_pauses_and_goes_on_without_a_code() {
     let (status, invite) = host(&side, "POST", "/hosted/move/invite", Value::Null).await;
     assert_eq!(status, StatusCode::CREATED);
     assert!(invite["code"].as_str().unwrap().len() >= 6);
+    let left: i64 =
+        sqlx::query_scalar("SELECT expires_at - created_at FROM invites WHERE code = ?")
+            .bind(invite["code"].as_str().unwrap())
+            .fetch_one(&side.pool)
+            .await
+            .unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    assert!((29 * day..=31 * day).contains(&left), "{left}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_with_a_bot_of_the_owners_own_is_none_of_the_hosts() {
+    let side = hosted("import-hosted-own", 100).await;
+    host(&side, "POST", MOVE, wish(&side, "none")).await;
+    let hold = |token: Option<&'static str>| {
+        sqlx::query("UPDATE discord_imports SET token = ?, state = 'paused'")
+            .bind(token)
+            .execute(&side.pool)
+    };
+    hold(Some("their.own.token")).await.unwrap();
+    for (method, path) in [("DELETE", MOVE), ("POST", "/hosted/move/pause")] {
+        let (status, _) = host(&side, method, path, Value::Null).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{method} {path}");
+    }
+    // Ours, after the gate closed.
+    hold(None).await.unwrap();
+    let (status, said) = host(&side, "DELETE", MOVE, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert_eq!(said["import"]["state"], "cancelled");
 }
 
 #[tokio::test(flavor = "multi_thread")]

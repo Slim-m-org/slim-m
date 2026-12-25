@@ -28,3 +28,6 @@ Not copied this way, because the bot asks for no right to it: private threads, b
 
 `files: newest` waits until all messages are here, fetches the newest files first, keeps a tenth of the room free and leaves out the rest.
 The report says how many were left out, and a later copy with more room brings them.
+
+Pausing and stopping only concern a copy of the host. One with a bot of the owner's own answers 409 and goes on.
+The invite works for 30 days, as long as the one the app makes for the same text.

@@ -115,6 +115,31 @@ impl Imports {
         }
     }
 
+    /// The host has no say over a copy with a bot of the owner's own.
+    async fn is_of_the_host(&self, state: &AppState) -> Result<(), Refusal> {
+        let last = state.store.latest_discord_import().await?;
+        let Some(open) = last.filter(|import| !import.state.is_over()) else {
+            return Ok(());
+        };
+        // A copy whose key the gate refused after the end holds none.
+        match state.store.discord_import_token(open.id).await? {
+            Some(token) if Some(token.as_str()) != self.gate_key() => {
+                Err(Refusal::Conflict("another copy is not finished"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub async fn pause_hosted(&self, state: &AppState) -> Result<Status, Refusal> {
+        self.is_of_the_host(state).await?;
+        self.pause(state).await
+    }
+
+    pub async fn cancel_hosted(&self, state: &AppState) -> Result<Status, Refusal> {
+        self.is_of_the_host(state).await?;
+        self.cancel(state).await
+    }
+
     async fn is_wished(
         &self,
         state: &AppState,

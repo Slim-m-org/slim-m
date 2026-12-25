@@ -18,9 +18,11 @@ use super::error::ApiError;
 use super::extract::{Json, LIVEKIT_WEBHOOK, RateLimited};
 use crate::discord::import::{HostedFiles, Wish};
 use crate::ids::UserId;
-use crate::store::InviteTerms;
+use crate::store::{InviteTerms, now_ms};
 
 const BODY_LIMIT: usize = 16 * 1024;
+/// As long as an invite that the app makes for the same text.
+const INVITE_LASTS_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const NOBODY: &str = "nobody has an account in this Space yet";
 
 pub fn routes() -> Router<AppState> {
@@ -134,13 +136,13 @@ async fn copy(
 }
 
 async fn pause(_: Host, State(state): State<AppState>) -> Result<Json<HostedMoveDto>, ApiError> {
-    state.discord_imports.pause(&state).await?;
+    state.discord_imports.pause_hosted(&state).await?;
     about(&state).await
 }
 
 /// What is copied stays.
 async fn cancel(_: Host, State(state): State<AppState>) -> Result<Json<HostedMoveDto>, ApiError> {
-    state.discord_imports.cancel(&state).await?;
+    state.discord_imports.cancel_hosted(&state).await?;
     about(&state).await
 }
 
@@ -155,7 +157,10 @@ async fn invite(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<InviteDto>), ApiError> {
     let by = owner(&state).await?.ok_or(ApiError::Conflict(NOBODY))?;
-    let terms = InviteTerms::default();
+    let terms = InviteTerms {
+        expires_at: Some(now_ms() + INVITE_LASTS_MS),
+        ..InviteTerms::default()
+    };
     let made = state.store.create_invite_capped(by, terms, i64::MAX);
     let code = made.await?.ok_or(ApiError::Conflict(NOBODY))?.code;
     Ok((StatusCode::CREATED, Json(InviteDto { code })))
