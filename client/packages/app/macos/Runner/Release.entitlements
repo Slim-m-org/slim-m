@@ -8,6 +8,10 @@
 	     server. Under App Sandbox this must be declared explicitly. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Inbound, on the loopback address only: local_media_relay.dart serves
+	     videos to the player inside this app. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 	<!-- livekit_client/flutter_webrtc need this to open a mic for a voice call. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>

@@ -17,6 +17,7 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'create_channel_sheet.dart';
+import 'section_open_button.dart';
 
 /// How far below a touch header's middle its hugging label centres: the
 /// bottom inset plus half the label's line, off the 4dp grid for that reason.
@@ -30,6 +31,7 @@ class SectionLabel extends StatefulWidget {
     this.collapsed = false,
     this.indicator,
     this.onToggle,
+    this.open,
     this.muted = false,
   });
 
@@ -42,6 +44,10 @@ class SectionLabel extends StatefulWidget {
   /// uncategorised bucket); otherwise pressing the header calls it.
   final VoidCallback? onToggle;
   final bool collapsed;
+
+  /// Makes the header a button to everything its section lists: whether any are
+  /// left out, and how many of those are unread. Not together with [onToggle].
+  final ({VoidCallback onOpen, bool more, int unread})? open;
 
   /// The dot a folded header shows for the rows it hides; null or all false shows none.
   final ({bool unread, bool mentioned})? indicator;
@@ -103,7 +109,10 @@ class _SectionLabelState extends State<SectionLabel> {
     // At pointer width the dot shares the hover-revealed glyph's slot, as a row's dot shares its kebab's.
     final slotsDot = !touch && widget.trailingBuilder != null;
     final dot = slotsDot ? _indicatorDot(tokens, widget.indicator) : null;
-    final label = onToggle == null
+    final open = widget.open;
+    final label = open != null
+        ? SectionOpenButton(name: widget.text, open: open, child: title)
+        : onToggle == null
         ? title
         : _FoldButton(
             collapsed: widget.collapsed,
@@ -122,8 +131,9 @@ class _SectionLabelState extends State<SectionLabel> {
       onExit: (_) => setState(() => _hovered = false),
       child: Padding(
         // Mirrors AppListRow's horizontal padding, so header and row text share a left edge.
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.s8,
+        padding: EdgeInsets.fromLTRB(
+          // The open button insets its own text, so its hover fill lines up with a row's.
+          open == null ? AppSpacing.s8 : 0,
           AppSpacing.s4,
           AppSpacing.s8,
           0,
@@ -158,7 +168,7 @@ class _SectionLabelState extends State<SectionLabel> {
   /// A full touch target tall, but with the text hugging its own rows, so the
   /// gap above a header reads wider than the gap below it.
   Widget _touchHeader(Widget label, Widget? trailing) {
-    final hugged = widget.onToggle == null
+    final hugged = widget.onToggle == null && widget.open == null
         ? Align(
             alignment: Alignment.bottomLeft,
             child: Padding(
@@ -168,7 +178,10 @@ class _SectionLabelState extends State<SectionLabel> {
           )
         : label;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+      padding: EdgeInsets.only(
+        left: widget.open == null ? AppSpacing.s8 : 0,
+        right: AppSpacing.s8,
+      ),
       child: SizedBox(
         height: AppSizes.rowTouch,
         child: Row(

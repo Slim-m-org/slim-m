@@ -352,6 +352,15 @@ The Flatpak manifest (`packaging/flatpak/top.npcserver.slimm.yaml`) shipped this
 
 The portable Linux tarball does not bundle `libmpv.so.2`, and this was decided rather than overlooked: a fresh Ubuntu 24.04 does not start `slimm_app` until `libmpv2` is installed, but Debian and Ubuntu build `libmpv2` under GPL-2+ (its `debian/copyright` lists `GPL-2+` alongside LGPL-2.1+) and it depends on roughly fifty packages including ffmpeg, which are GPL in the same builds. Shipping those next to a PolyForm Noncommercial client is not licence-clean, and an LGPL-only mpv/ffmpeg build would mean compiling and maintaining our own copies for every distribution. Instead the tarball ships a `slim-m` launcher (`packaging/linux/slim-m`) that runs `ldd` over the binary and every plugin, and prints the distro-specific package to install (`libmpv2` on Debian/Ubuntu and openSUSE, `mpv-libs` on Fedora, `mpv` on Arch) before exiting. Checked on the four test VMs against the released 0.87.0 tarball: Ubuntu 24.04 without `libmpv2` prints the message and, once installed, opens the window; openSUSE Tumbleweed and Arch report `libmpv.so.2` as their only missing library, and Fedora already has everything. `libjvm.so` shows as unresolved on every distribution because `libdartjni.so` links it, and is ignored since the app does not use the JVM bridge on Linux.
 
+On every native platform libmpv never talks to a server itself.
+`packages/app/lib/src/media_relay/local_media_relay.dart` listens on a loopback port under a random path and answers each of the player's range reads through the app's own HTTP client, so certificates, a private authority the system trusts, the direct route, proxies and token refresh work as they do for any other request, and the player holds no header.
+The first read is made before the player is opened, so a file that cannot be loaded shows the usual error with Retry.
+Reads are streamed with backpressure and nothing is written to disk by the relay.
+`relay_player.dart` builds the player for it, and direct play from Jellyfin uses the same pair.
+Connections made by libmpv itself were the alternative: the bundled builds use mbedTLS, which reads no system certificate store, so each platform would need an exported CA file, and private authorities with it.
+A `Media` carries a name instead of the local address (`relay_address.dart`), and the player opens nothing but the file it is given: `access-references` and `ytdl` are off, so playlists and other files that only point elsewhere do not play.
+On macOS the sandbox needs `com.apple.security.network.server` for the loopback listener.
+
 The web backend is different again: `media_kit` embeds a plain HTML `<video>` element there rather than `libmpv`, and that element cannot carry the app's own bearer-token header the way a native network request can - see `attachment_video_source.dart`'s own doc comment for how each platform actually gets authenticated bytes to the player.
 
 ### `qr_flutter`, for the TOTP enrolment QR

@@ -14,6 +14,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
+import 'same_server_get.dart';
+
 /// Thrown when the media server turns down a sign-in.
 class JellyfinSignInRefused implements Exception {
   const JellyfinSignInRefused();
@@ -43,42 +45,12 @@ class JellyfinDirectClient {
       'MediaBrowser ${token == null ? '' : 'Token="$token", '}'
       'Client="slim-m", Device="slim-m", DeviceId="$deviceId", Version="1"';
 
-  static const int _maxRedirects = 3;
-
-  /// A GET that follows a redirect only within the server it was sent to.
   Future<http.Response> _get(
     Uri uri, {
     Map<String, String> headers = const {},
-  }) async {
-    var at = uri;
-    for (var hop = 0; ; hop++) {
-      final request = http.Request('GET', at)
-        ..followRedirects = false
-        ..headers.addAll(headers);
-      final response = await http.Response.fromStream(
-        await _http.send(request),
-      );
-      final location = response.headers['location'];
-      if (response.statusCode < 300 ||
-          response.statusCode >= 400 ||
-          location == null ||
-          hop == _maxRedirects) {
-        return response;
-      }
-      final next = at.resolve(location);
-      if (!_sameServer(at, next)) return response;
-      at = next;
-    }
-  }
-
-  /// The same host and port, or that host's move from http to https.
-  static bool _sameServer(Uri from, Uri to) =>
-      from.host == to.host &&
-      (from.origin == to.origin ||
-          (from.scheme == 'http' &&
-              to.scheme == 'https' &&
-              from.port == 80 &&
-              to.port == 443));
+  }) async => http.Response.fromStream(
+    await sameServerGet(_http, uri, headers: headers),
+  );
 
   /// Whether the media server answers at [baseUrl] from this device.
   Future<bool> reachable(String baseUrl) async {

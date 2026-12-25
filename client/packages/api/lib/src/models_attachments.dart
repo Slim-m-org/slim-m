@@ -194,6 +194,9 @@ class AttachmentDownload {
     required this.body,
     required this.contentType,
     this.contentLength,
+    this.statusCode = 200,
+    this.contentRange,
+    this.acceptRanges,
   });
 
   final Stream<List<int>> body;
@@ -201,4 +204,13 @@ class AttachmentDownload {
 
   /// Null when the server did not say, in which case progress has no total.
   final int? contentLength;
+
+  /// 206 when the server answered the byte range that was asked for.
+  final int statusCode;
+
+  /// The `Content-Range` of a 206, null otherwise.
+  final String? contentRange;
+
+  /// The `Accept-Ranges` the server sent, null when it said nothing.
+  final String? acceptRanges;
 }
