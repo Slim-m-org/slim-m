@@ -18034,7 +18034,9 @@ components:
         Code `cannot_save_now`: nothing can be saved for the moment and nothing
         of the request was, while reading goes on. Any route that changes
         something can answer it, on a deployment whose commits wait for a
-        second host.
+        second host. Only a sent message may still be stored after it, when
+        its commit waited for eight seconds: sent again with the same `id` it
+        is answered with the stored one, and never stored twice.
       headers:
         Retry-After:
           description: Seconds to wait before retrying. Sent for lack of an in-flight request slot and with `cannot_save_now`.

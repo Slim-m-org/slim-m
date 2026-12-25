@@ -173,6 +173,11 @@ pub(crate) fn refuses() -> bool {
     IN_PLACE.load(Ordering::Acquire) && log_copy::vfs::refuses()
 }
 
+/// Since when a commit waits for the second host, the one that does so longest.
+pub(crate) fn held_up_since() -> Option<std::time::Instant> {
+    log_copy::vfs::held_up_since()
+}
+
 /// Whether SQLite gave this up for that reason: nothing of it was written.
 pub(crate) fn is_refusal(err: &anyhow::Error) -> bool {
     let refused = |err: &sqlx::Error| {

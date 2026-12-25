@@ -258,7 +258,7 @@ async fn whoever_queues_too_long_behind_a_slow_copy_hears_to_try_again() {
     let owner = register(&server).await;
     start_is_over(&space).await;
     let main = log_core::DbFile::new("slimm.db").unwrap();
-    space.copy.fault(&main, Fault::Late(Duration::from_secs(8)));
+    space.copy.fault(&main, Fault::Late(Duration::from_secs(7)));
     let all = (0..3).map(|k| {
         let (address, owner) = (server.address(), owner.clone());
         async move { rig::send_to(&address, &owner, k).await }
@@ -268,6 +268,57 @@ async fn whoever_queues_too_long_behind_a_slow_copy_hears_to_try_again() {
     assert_eq!(all[0], 200, "{all:?}");
     assert_eq!(all[2], 503, "{all:?}");
     assert!(all.iter().all(|it| [200, 503].contains(it)), "{all:?}");
+}
+
+/// The app sends again by itself after a 503 and not after the 504 of the request timeout.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_that_waits_long_for_the_copy_is_sent_again_and_stored_once() {
+    let space = Space::new("slimm-second-place-late");
+    let server = space.start();
+    let owner = register(&server).await;
+    start_is_over(&space).await;
+    let messages = format!("/channels/{}/messages", owner.channel);
+    let ask = |method: &'static str, body: Option<serde_json::Value>| {
+        let (address, path, token) = (server.address(), messages.clone(), owner.token.clone());
+        async move { call(&address, method, &path, &token, body).await }
+    };
+    let main = log_core::DbFile::new("slimm.db").unwrap();
+    space
+        .copy
+        .fault(&main, Fault::Late(Duration::from_secs(14)));
+    let message = json!({ "id": uuid::Uuid::now_v7(), "content": "only once" });
+
+    let began = Instant::now();
+    let (status, refusal) = ask("POST", Some(message.clone())).await;
+    let took = began.elapsed();
+    assert_eq!(status, 503, "after {took:?}: {refusal}");
+    assert_eq!(refusal["code"], "cannot_save_now", "{refusal}");
+    assert_eq!(refusal["retry_after_seconds"], 2, "{refusal}");
+    assert!((7..11).contains(&took.as_secs()), "after {took:?}");
+    // The commit still waits, so this one is answered without another wait.
+    let began = Instant::now();
+    assert_eq!(ask("POST", Some(message.clone())).await.0, 503);
+    assert!(began.elapsed() < Duration::from_secs(2), "it waited");
+
+    space.copy.fault(&main, Fault::None);
+    let stored = loop {
+        let (status, answer) = ask("POST", Some(message.clone())).await;
+        match status {
+            200 => break answer,
+            503 if began.elapsed() < Duration::from_secs(40) => {}
+            _ => panic!("{status}: {answer}"),
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    assert_eq!(stored["id"], message["id"], "{stored}");
+    let (_, found) = ask("GET", None).await;
+    assert_eq!(found.to_string().matches("only once").count(), 1, "{found}");
+    // What was sent the first time is what is there, not a later try.
+    let (_, again) = ask("POST", Some(message)).await;
+    assert_eq!(
+        (&again["seq"], &again["created_at"]),
+        (&stored["seq"], &stored["created_at"])
+    );
 }
 
 #[test]
