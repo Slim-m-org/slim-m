@@ -77,7 +77,7 @@ struct Inner {
     config: Config,
     state: AppState,
     now: Mutex<State>,
-    intake: tokio::sync::Mutex<Option<Intake>>,
+    intake: Arc<tokio::sync::Mutex<Option<Intake>>>,
 }
 
 #[derive(Clone)]
@@ -128,7 +128,7 @@ impl Desk {
             config: config.clone(),
             state: state.clone(),
             now: Mutex::new(now),
-            intake: tokio::sync::Mutex::new(intake),
+            intake: Arc::new(tokio::sync::Mutex::new(intake)),
         }));
         if let Some(ready) = ready.filter(|_| is_taking) {
             tracing::warn!("a move was cut off while the Space took its place; going on");
@@ -149,7 +149,7 @@ impl Desk {
 
     /// Begins with a pack, or goes on with it. Another one takes the place of what came of the last.
     pub(super) async fn begin(&self, said: Announced) -> Result<State, No> {
-        let mut intake = self.0.intake.lock().await;
+        let mut intake = self.0.intake.clone().lock_owned().await;
         match self.state() {
             State::Receiving { pack, bytes, .. } if pack == said.pack && bytes == said.bytes => {
                 return Ok(self.state());
@@ -177,49 +177,47 @@ impl Desk {
                 )));
             }
         }
-        let folder = self.0.folder.clone();
-        let begun =
-            tokio::task::spawn_blocking(move || Intake::begin(&folder, said.pack, said.bytes));
-        let begun = begun.await??;
-        self.set(receiving(&begun));
-        *intake = Some(begun);
-        Ok(self.state())
+        let this = self.clone();
+        let begun = tokio::task::spawn_blocking(move || {
+            let begun = Intake::begin(&this.0.folder, said.pack, said.bytes)?;
+            this.set(receiving(&begun));
+            *intake = Some(begun);
+            Ok(this.state())
+        });
+        begun.await?
     }
 
-    /// Takes the bytes from `at` on, and says how far it is.
+    /// Takes the bytes from `at` on, and says how far it is. Whoever sends may be gone before they
+    /// are on the disk, so the turn is held by the work and not by the request.
     pub(super) async fn put(&self, at: u64, bytes: Vec<u8>) -> Result<u64, No> {
-        let mut turn = self.0.intake.lock().await;
-        let State::Receiving { .. } = self.state() else {
-            return Err(No::Because("no pack is expected now".into()));
-        };
-        let mut intake = turn.take().context("no pack was announced")?;
+        let mut turn = self.0.intake.clone().lock_owned().await;
+        let this = self.clone();
+        tokio::task::spawn_blocking(move || match (this.state(), turn.as_mut()) {
+            (State::Receiving { .. }, Some(intake)) => this.take_piece(intake, at, &bytes),
+            _ => Err(No::Because("no pack is expected now".into())),
+        })
+        .await?
+    }
+
+    fn take_piece(&self, intake: &mut Intake, at: u64, bytes: &[u8]) -> Result<u64, No> {
         if intake.at != at {
-            let wanted = intake.at;
-            *turn = Some(intake);
-            return Err(No::NotThere(wanted));
+            return Err(No::NotThere(intake.at));
         }
-        let folder = self.0.folder.clone();
-        let done = tokio::task::spawn_blocking(move || {
-            let taken = intake.take(&folder, &bytes);
-            (intake, taken)
-        });
-        let (intake, taken) = done.await?;
-        let reached = intake.at;
+        let taken = intake.take(&self.0.folder, bytes);
         let full = |error: &anyhow::Error| {
             let error = error.downcast_ref::<std::io::Error>();
             error.is_some_and(|error| error.kind() == std::io::ErrorKind::StorageFull)
         };
         match &taken {
-            Ok(()) => self.set(receiving(&intake)),
+            Ok(()) => self.set(receiving(intake)),
             // Whoever sends tries a disk again later, but a bad pack stays bad.
             Err(error) if error.is::<std::io::Error>() && !full(error) => {}
             Err(error) => self.set(State::Refused {
                 error: format!("{error:#}"),
             }),
         }
-        *turn = Some(intake);
         taken?;
-        Ok(reached)
+        Ok(intake.at)
     }
 
     /// Looks at the whole pack and lets it take its place. `Taking` can no longer be turned back.

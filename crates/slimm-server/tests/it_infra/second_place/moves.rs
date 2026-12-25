@@ -188,7 +188,19 @@ async fn arrived(space: &mut Space, pack: &[u8], key: &DataKey) -> Value {
     );
     let (status, said) = put(&server, half + 1, vec![0; 9]).await;
     assert_eq!((status, &said["at"]), (409, &json!(half)));
-    assert_eq!(put(&server, half, pack[half..].to_vec()).await.0, 200);
+    let mut at = half;
+    // Lines that break at any moment, while a piece is on its way or is being written.
+    for k in 0..40 {
+        let end = pack.len().min(at + 20_000);
+        let sent = put(&server, at, pack[at..end].to_vec());
+        let _ = tokio::time::timeout(Duration::from_micros(k * 150), sent).await;
+        let (_, said) = announced(&server, pack, ours).await;
+        at = usize::try_from(said["at"].as_u64().unwrap()).unwrap();
+    }
+    while at < pack.len() {
+        let (_, said) = put(&server, at, pack[at..].to_vec()).await;
+        at = usize::try_from(said["at"].as_u64().unwrap_or_else(|| panic!("{said}"))).unwrap();
+    }
     let finish = json!({ "key": key.to_base64() });
     assert_eq!(
         ask(&server, "POST", "/move/in/finish", Some(finish))
