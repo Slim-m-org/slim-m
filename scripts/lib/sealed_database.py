@@ -40,6 +40,22 @@ def is_sealed(path):
     return bool(head) and head != PLAIN_HEADER
 
 
+def has_sealed_header(path):
+    """Whether the file is an encrypted database of whole pages, and not a damaged plain one.
+
+    The encryption leaves bytes 16 to 23 as SQLite writes them: the page size, and at the end
+    three numbers that never change.
+    """
+    if not is_sealed(path):
+        return False
+    with Path(path).open("rb") as handle:
+        head = handle.read(24)
+    page = int.from_bytes(head[16:18], "big")
+    page = 65536 if page == 1 else page
+    is_page = page >= 512 and page & (page - 1) == 0
+    return is_page and head[21:24] == b"\x40\x20\x20" and Path(path).stat().st_size % page == 0
+
+
 def is_sealed_snapshot(path):
     """An encrypted copy the server made, not a damaged plain one, which begins as strangely."""
     return is_sealed(path) and facts_path(path).is_file()

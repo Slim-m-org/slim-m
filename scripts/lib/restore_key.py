@@ -160,10 +160,30 @@ def vet(snapshot, args, runner=None):
     refusal = unreadable(key, args)
     if refusal:
         return Vetting(refusal)
+    return _checked(snapshot, key, args, runner) or _unchecked(args)
+
+
+def vet_encrypted_copy(copy, args, runner=None):
+    """The Vetting for a copy the server made of its encrypted database before an update.
+
+    It is under the key the server runs on now, since a change of key deletes the copies. So a key
+    nobody can check here stops nothing.
+    """
+    key = _key_to_check(args)
+    if key and not Path(key).is_file():
+        return Vetting(f"no key file at {key}, so nothing was restored")
+    checked = _checked(copy, key, args, runner) if key else None
+    return checked or Vetting(note=(
+        "the copy is encrypted and its key was not checked here. The server needs the data key it "
+        "ran on until now, in SLIMM_DATA_KEY_FILE or SLIMM_DATA_KEY_FD, and does not start without it"))
+
+
+def _checked(snapshot, key, args, runner):
+    """What the server's own check said of `key`, or None when nothing here can run it."""
     command = check_command(snapshot, key, args.check_data_key_with, args.server_image,
                             media=args.backup_root)
     if command is None:
-        return _unchecked(args)
+        return None
     result = (runner or subprocess.run)(command, capture_output=True, text=True)
     if result.returncode == 0:
         said = (result.stdout or "").strip()
