@@ -62,6 +62,11 @@ Amended 2026-11-15, after dropping a client's signal socket around a microphone 
   The SDK re-applies the old answer to the new offer, which fails on the m-line order every time, and it retried that ten times over about 50 s.
 - An offer still unanswered 5 s after a resume completed, over a live signal socket, asks for a full restart the way a failed negotiation does.
   An offer sent in the gap between the socket closing and the resume starting is dropped, and a publisher with no remote description waits for its answer for the rest of the call: nothing published afterwards reaches the server.
+- An offer livekit still holds back although the answer it waits for has been applied is sent (added 2026-12-25).
+  2.13.1 reads the signaling state and then awaits the remote description before it notes that another offer is due; an answer applied in between has already looked for that note, so the offer is never sent.
+  Every join meets this window, because the first offer carries only data channels and the microphone is published while its answer is on the way: the call then looked connected with the microphone on, and nobody heard it.
+  `OwedOfferWatch` acts on those two signalling facts only, never on whether anything is audible.
+  livekit_client 2.14.0 fixes the order itself, so the watch goes when we move there.
 - A closed engine never reports a full reconnect in progress (amended 2026-11-19).
   `Room` drops an engine disconnect while a full reconnect runs, but a server leave can close the engine during one: a resume that timed out while the SFU was stalled still connects once the SFU is back, and the `DUPLICATE_IDENTITY` leave the restart's own join earns it arrives on that stale socket.
   The engine then closed, skipped every later attempt, and the room never emitted `RoomDisconnectedEvent`, so the call stayed on screen with no connection behind it until the person left and rejoined.
