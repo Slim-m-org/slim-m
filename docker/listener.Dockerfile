@@ -73,6 +73,8 @@ ENV LISTENER_ENGINE=auto \
 EXPOSE 9400
 VOLUME ["/models"]
 USER listener
+# The listener ends on an interrupt; the default signal went unanswered until docker killed it ten seconds later.
+STOPSIGNAL SIGINT
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
     CMD ["curl", "-fsS", "http://127.0.0.1:9400/healthz"]
 ENTRYPOINT ["/usr/local/bin/listener-entrypoint"]
