@@ -16,7 +16,7 @@ use super::rig::{Owner, Server, Space, plain, register, send, send_to};
 
 const WRITERS: usize = 4;
 
-fn sealed(prefix: &str) -> (Space, DataKey) {
+pub(super) fn sealed(prefix: &str) -> (Space, DataKey) {
     let mut space = Space::new(prefix);
     let key = DataKey::ephemeral();
     space.settings = vec![

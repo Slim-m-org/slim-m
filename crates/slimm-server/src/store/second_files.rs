@@ -40,6 +40,17 @@ impl Store {
         Ok(rows.fetch_all(&self.pool).await?)
     }
 
+    /// Every file the second place has as it is now, and whether it is a picture.
+    pub async fn second_files_kept(&self) -> anyhow::Result<Vec<(String, bool)>> {
+        let sql = format!(
+            "{WANTED} SELECT name, is_picture FROM wanted WHERE EXISTS
+                 (SELECT 1 FROM second_files s WHERE s.name = wanted.name AND s.sha256 = wanted.sha256)"
+        );
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
     /// A time for a new copy of `name`, later than that of every earlier one.
     pub async fn begin_second_file(&self, name: &str) -> anyhow::Result<i64> {
         let at = sqlx::query_scalar(

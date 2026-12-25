@@ -6,9 +6,11 @@ use std::io;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-const BLOCK: usize = 512;
+pub(crate) const BLOCK: usize = 512;
 const COPY_CHUNK: usize = 64 * 1024;
 const MAX_OCTAL_SIZE: u64 = 0o77777777777;
+const NAME_BYTES: usize = 100;
+const FOLDER_BYTES: usize = 155;
 
 pub struct TarWriter<W> {
     out: W,
@@ -86,15 +88,25 @@ impl<W: AsyncWrite + Unpin> TarWriter<W> {
     }
 }
 
-fn header_block(name: &str, size: u64, mtime: u64) -> io::Result<[u8; BLOCK]> {
+/// The folder a name that is too long for its own field goes with, and what is left of the name.
+fn split(name: &str) -> (&str, &str) {
+    if name.len() <= NAME_BYTES {
+        return ("", name);
+    }
+    name.rsplit_once('/').unwrap_or(("", name))
+}
+
+pub(crate) fn header_block(name: &str, size: u64, mtime: u64) -> io::Result<[u8; BLOCK]> {
+    let (folder, name) = split(name);
     let name = name.as_bytes();
-    if name.is_empty() || name.len() > 100 {
+    if name.is_empty() || name.len() > NAME_BYTES || folder.len() > FOLDER_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "a tar entry name must be 1 to 100 bytes",
+            "a tar entry name must be 1 to 100 bytes, and its folder at most 155",
         ));
     }
     let mut block = [0u8; BLOCK];
+    block[345..345 + folder.len()].copy_from_slice(folder.as_bytes());
     block[..name.len()].copy_from_slice(name);
     put_octal(&mut block[100..108], 0o644);
     put_octal(&mut block[108..116], 0);

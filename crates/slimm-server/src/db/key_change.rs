@@ -81,7 +81,7 @@ async fn files_after(
     sealed: bool,
     key: &DataKey,
 ) -> anyhow::Result<usize> {
-    let options = SqliteConnectOptions::new().filename(path);
+    let options = options_for(path);
     let file_key = sealed.then(|| DatabaseKey::main(key));
     let pool = cipher::small_pool(options, file_key).await?;
     let store = Store::new(pool.clone()).with_data_key(key.clone());
@@ -93,7 +93,7 @@ async fn files_after(
 /// Whether a plain database already seals its values with `new`. It cannot tell by itself, and one
 /// value that no key opens says nothing.
 async fn has_changed(path: &Path, old: &DataKey, new: &DataKey) -> anyhow::Result<bool> {
-    let pool = cipher::small_pool(SqliteConnectOptions::new().filename(path), None).await?;
+    let pool = cipher::small_pool(options_for(path), None).await?;
     let store = Store::new(pool.clone());
     let changed = async {
         if store.probe_key_before(new).await? == Probe::Opens {
@@ -160,6 +160,14 @@ fn prepare_module(path: &Path, id: &str, old: &DataKey, new: &DataKey) -> anyhow
     rewrite::copy_stopped(path, Some(&from), &ready, Some(&to))
 }
 
+fn options_for(path: &Path) -> SqliteConnectOptions {
+    let options = SqliteConnectOptions::new().filename(path);
+    match super::second_place::layer_beside(path) {
+        Some(layer) => options.vfs(layer),
+        None => options,
+    }
+}
+
 fn finish_modules(config: &Config, key: &DataKey) -> anyhow::Result<()> {
     for (id, path) in sealing::module_files(config)? {
         finish_module(&path, &DatabaseKey::module(key, &id))?;
@@ -202,7 +210,7 @@ async fn reseal(
     (old, new): (&DataKey, &DataKey),
     leave_unreadable: bool,
 ) -> anyhow::Result<Vec<String>> {
-    let options = SqliteConnectOptions::new().filename(copy);
+    let options = options_for(copy);
     let pool = cipher::small_pool(options, file_key.cloned()).await?;
     let store = Store::new(pool.clone()).with_data_key(old.clone());
     let done = store.reseal_under(new, leave_unreadable).await;

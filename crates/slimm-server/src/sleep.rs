@@ -24,7 +24,7 @@ use std::time::Duration;
 use anyhow::Context;
 use tokio::sync::watch;
 
-use control::ControlSocket;
+pub(crate) use control::ControlSocket;
 use door::Doorbell;
 pub(crate) use door::{Door, Next};
 pub use due::next_due;

@@ -27,7 +27,7 @@ mod attachment_ids;
 mod attachment_limit;
 mod attachment_original;
 mod attachment_preview;
-mod attachment_range;
+pub(crate) mod attachment_range;
 mod attachment_uploads;
 mod attachment_voice;
 mod attachments;

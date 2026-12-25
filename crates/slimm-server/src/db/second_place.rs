@@ -113,6 +113,16 @@ pub(crate) fn put_in_place_if_set(config: &Config) -> anyhow::Result<bool> {
     Ok(true)
 }
 
+/// SQLite's own file layer, with encryption and without the second place.
+pub(super) const PLAIN_LAYER: &str = "multipleciphers-unix";
+
+/// For a database at `path` that arrives and is not part of the Space yet: the layer to open it with,
+/// because the one of the second place takes only the server's own.
+pub(super) fn layer_beside(path: &Path) -> Option<&'static str> {
+    let arrives = path.ancestors().any(|folder| folder.ends_with("moving/in"));
+    (arrives && IN_PLACE.load(Ordering::Acquire)).then_some(PLAIN_LAYER)
+}
+
 pub(super) fn is_set() -> bool {
     setting(SOCKET).is_some()
 }

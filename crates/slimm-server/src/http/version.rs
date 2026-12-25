@@ -252,6 +252,18 @@ pub(crate) struct LinkedServices {
     pub(crate) claim: bool,
 }
 
+impl LinkedServices {
+    /// For a server nobody can be in yet.
+    pub(crate) fn none(config: &crate::config::Config) -> Self {
+        Self {
+            discord: false,
+            steam: false,
+            managed: config.managed,
+            claim: false,
+        }
+    }
+}
+
 /// The body of `/version`, also for whoever answers it while this server sleeps.
 pub(crate) async fn answer(state: &AppState, links: LinkedServices) -> Result<Version, ApiError> {
     let identity = state.store.server_identity().await?;

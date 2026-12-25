@@ -95,6 +95,7 @@ mod moderation_audit;
 mod moderation_history;
 mod module_data_dir;
 mod modules;
+mod moved_counts;
 mod scene_refresh;
 use modules::{module_health, module_kv, module_permissions, module_stats};
 mod attachment_text;

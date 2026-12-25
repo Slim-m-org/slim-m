@@ -200,6 +200,31 @@ impl SecondFiles {
         }
     }
 
+    /// Fetches every file that is not here, as after the host was lost.
+    pub(crate) async fn bring_all(&self) -> anyhow::Result<()> {
+        for (name, is_picture) in self.0.store.second_files_kept().await? {
+            let (this, dir) = (self.clone(), self.folder(is_picture).to_owned());
+            tokio::task::spawn_blocking(move || match dir.join(&name).exists() {
+                true => Ok(true),
+                false => this.bring(&dir, &name),
+            })
+            .await??;
+        }
+        Ok(())
+    }
+
+    /// Sends all that is not there yet, for a Space that just came in.
+    pub(crate) async fn send_all(&self) -> anyhow::Result<()> {
+        loop {
+            let missing = self.0.store.second_files_missing(PASS).await?;
+            if missing.is_empty() {
+                return Ok(());
+            }
+            let sent = missing.iter().map(|name| self.send(name));
+            futures_util::future::try_join_all(sent).await?;
+        }
+    }
+
     /// Sends what is not there yet and drops what nobody needs, soon after the start and every minute.
     pub fn spawn_sweep(&self) {
         let this = self.clone();

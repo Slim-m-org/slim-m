@@ -6,7 +6,7 @@ mod build;
 mod member;
 mod space;
 mod sweep;
-mod tar;
+pub(crate) mod tar;
 
 use tokio::sync::Semaphore;
 
