@@ -156,7 +156,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 - A read that goes past the native routes to the store is listed with what checked it in `tests/it_infra/compat_reads_gate.rs`, and a new one fails there until it is.
 - `/gateway/bot` is not enough for discord.py, which opens `gateway.discord.gg` by itself. That name has to be changed to the Space's address too.
 - **A bot is in the Space from the moment it is made**, before it first connects, so it never sees the server arrive while it runs.
-  Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
+  Some set a server up only then. `POST /bots/{botId}/announce` tells its open connections that it left and, a second later, that it joined, on a person's click with Manage Server and never by itself; nothing changes in the Space.
 - **A bot with Move Members moves whoever is in a call, however high they stand, the owner included** (decided 2026-12-23 without the owner of slim-m, open for them to overrule).
   Bots that make a room for whoever joins a channel need it, and the first to try one is usually the owner.
   The person has to be allowed into the other channel, and the bot has to see both and hold the right in both.
