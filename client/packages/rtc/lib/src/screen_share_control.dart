@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'broadcast_bridge.dart';
+import 'portal_share_choice.dart' show ShareAbandoned;
 import 'screen_share.dart';
 import 'share_audio_isolation.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
@@ -189,6 +190,9 @@ class ScreenShareControl {
       return isSharing()
           ? ScreenShareOutcome.started
           : ScreenShareOutcome.pendingBroadcast;
+    } on ShareAbandoned {
+      await _isolation?.end();
+      return ScreenShareOutcome.stopped;
     } catch (e, stack) {
       await _isolation?.end();
       reportFailure(LogTag.voice, 'start sharing the screen', e, stack);

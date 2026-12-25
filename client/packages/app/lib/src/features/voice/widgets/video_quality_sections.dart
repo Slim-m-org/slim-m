@@ -163,7 +163,7 @@ class VideoQualitySection extends ConsumerWidget {
             if (supportsAudio)
               SettingsToggleRow(
                 label: 'Share device audio',
-                description: note ?? 'Includes sound playing on this device.',
+                description: note ?? shareAudioDescription(),
                 value: settings.screenShareIncludeAudio,
                 semanticLabel: 'Share audio with a screen share',
                 onChanged: notifier.setScreenShareIncludeAudio,

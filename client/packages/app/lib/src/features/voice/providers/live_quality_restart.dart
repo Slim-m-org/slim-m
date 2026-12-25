@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_rtc/rtc.dart' show dropShareSourcePictures;
 
 import '../../../providers/providers.dart' show apiProvider;
 import 'screen_share_ceiling.dart';
@@ -116,12 +117,15 @@ class LiveQualityRestart {
     }
   }
 
-  /// The screen the share is on, if it is still listed; null when it is gone.
+  /// The source the share is on, if it is still listed; null when it is gone.
+  /// A minimized window is not listed, and a screen must never take its place.
   Future<String?> _reusableSource(VoiceController controller) async {
     final sources = await controller.video.screenShareSources();
+    dropShareSourcePictures();
     final last = controller.share.lastShareSourceId;
     if (last != null && sources.any((s) => s.id == last)) return last;
-    return sources.length == 1 ? sources.first.id : null;
+    final sharedScreen = controller.share.lastShareSource?.isScreen ?? true;
+    return sharedScreen && sources.length == 1 ? sources.first.id : null;
   }
 
   Future<void> _restartCamera() async {

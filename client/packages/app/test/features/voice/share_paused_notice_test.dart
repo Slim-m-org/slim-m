@@ -244,6 +244,29 @@ void main() {
     await _leave(tester);
   });
 
+  testWidgets('an open chooser is said before anything is shared', (
+    tester,
+  ) async {
+    final session = await _sharing(tester);
+    await _harness.container
+        .read(voiceControllerProvider.notifier)
+        .share
+        .setScreenShare(false);
+    session.shareCalls.clear();
+
+    await _say(tester, session, SharePauseState.nothingChosen);
+    expect(find.text(nothingSharedMessage), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(StatusPill.surfaceKey),
+        matching: find.text('Stop sharing'),
+      ),
+    );
+    await tester.pump();
+    expect(session.shareCalls.single.enabled, isFalse);
+    await _leave(tester);
+  });
+
   testWidgets('a share that never had a picture is said so', (tester) async {
     final session = await _sharing(tester);
 

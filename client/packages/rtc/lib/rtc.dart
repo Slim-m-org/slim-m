@@ -47,6 +47,9 @@ export 'src/camera_frame_scope.dart';
 export 'src/camera_switching.dart';
 export 'src/desktop_sources.dart';
 export 'src/portal_monitor.dart';
+export 'src/portal_share_choice.dart' show localShareSurface;
+export 'src/share_source_pictures.dart'
+    show dropShareSourcePictures, shareSourcePictures;
 export 'src/first_frame_gate.dart' show FirstFrameTracker;
 export 'src/join_timings.dart';
 export 'src/input_gate.dart'

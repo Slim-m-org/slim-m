@@ -38,6 +38,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as webrtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'screen_share.dart';
+import 'share_portal.dart';
+import 'share_source_pictures.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// The title of the app's own screen overlay and call panel windows, as the Windows runner names them.
@@ -56,15 +58,12 @@ abstract class DesktopSources {
   /// Whether presenting several enumerated sources for a person to choose
   /// between is a real choice, worth its own picker.
   ///
-  /// False on Linux. `list` still has to run there (see the class doc), but
-  /// on a Wayland session the real choice happens in xdg-desktop-portal's
-  /// own picker, which negotiates the capture independently of whatever id
-  /// this app hands it - asking here too is a second dialog for one choice,
-  /// which is what PR #348's own re-entrancy fix left open as an unverified
-  /// native-side possibility, and what "still two popups" confirmed. On X11
-  /// this branch was never reachable anyway: enumerating has only ever
-  /// returned the one merged screen. macOS and Windows have no such native
-  /// picker of their own, so this app's sheet stays their only one.
+  /// False on Linux under Wayland. `list` still has to run there (see the
+  /// class doc), but the real choice, of a screen or a window, happens in
+  /// xdg-desktop-portal's own picker, which negotiates the capture
+  /// independently of whatever id this app hands it - asking here too is a
+  /// second dialog for one choice. X11, macOS and Windows have no such native
+  /// picker, so this app's sheet is their only one.
   bool get sourcePickerUseful;
 
   Future<List<ScreenShareSource>> list();
@@ -85,23 +84,27 @@ abstract class DesktopSources {
 const _webrtcChannel = MethodChannel('FlutterWebRTC.Method');
 
 class WebrtcDesktopSources implements DesktopSources {
-  /// [isLinux] and [isWindows] exist so a test can drive those branches.
-  const WebrtcDesktopSources({bool? isLinux, bool? isWindows})
+  /// [isLinux], [isWindows] and [viaPortal] exist so a test can drive those branches.
+  const WebrtcDesktopSources({bool? isLinux, bool? isWindows, bool? viaPortal})
       : _isLinux = isLinux,
-        _isWindows = isWindows;
+        _isWindows = isWindows,
+        _viaPortal = viaPortal;
 
   final bool? _isLinux;
   final bool? _isWindows;
+  final bool? _viaPortal;
 
   bool get _linux => _isLinux ?? lk.lkPlatformIs(lk.PlatformType.linux);
 
   bool get _windows => _isWindows ?? lk.lkPlatformIs(lk.PlatformType.windows);
 
+  bool get _portal => _linux && (_viaPortal ?? sharesThroughPortal());
+
   @override
   bool get required => lk.lkPlatformIsDesktop();
 
   @override
-  bool get sourcePickerUseful => !_linux;
+  bool get sourcePickerUseful => !_portal;
 
   @override
   Stream<String> get captureErrors => required
@@ -133,15 +136,16 @@ class WebrtcDesktopSources implements DesktopSources {
     }
   }
 
-  /// Windows are listed too except on Linux, and on Windows the applications that have one; screens first, then applications, then windows ([ScreenShareSource]); untitled windows and the app's own overlay left out.
+  /// Windows are listed too except under Wayland, where the portal lists them and asking the plugin crashed, and on Windows the applications that have one; screens first, then applications, then windows ([ScreenShareSource]); untitled windows and the app's own overlay left out.
   /// On Wayland the plugin must hold back libwebrtc's portal session for this list, or the first share shows the chooser twice (`scripts/linux-portal-probe/run.sh`).
   @override
   Future<List<ScreenShareSource>> list() async {
     if (!required) return const [];
-    if (_linux) await _dropPortalSession();
+    if (_portal) await _dropPortalSession();
+    if (_linux && !_portal) collectShareSourcePictures();
     final types = [
       webrtc.SourceType.Screen,
-      if (!_linux) webrtc.SourceType.Window,
+      if (!_portal) webrtc.SourceType.Window,
       if (_windows) webrtc.SourceType.Application,
     ];
     final sources = await webrtc.desktopCapturer.getSources(types: types);

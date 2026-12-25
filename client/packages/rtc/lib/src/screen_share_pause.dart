@@ -15,6 +15,9 @@ enum SharePauseState {
   /// The share had a picture and has none for now; viewers see the last one.
   paused,
 
+  /// The same, for a shared window that is minimized or hidden.
+  windowHidden,
+
   /// The share has never had a picture and its screen has given none for too long.
   noPicture,
 
@@ -34,12 +37,14 @@ class SharePauseWatch {
     required Stream<String> Function() errors,
     required Future<bool> Function() hasSentPicture,
     bool Function()? systemChooser,
+    bool Function(String sourceId)? sharesWindow,
     this.grace = const Duration(seconds: 1),
     this.noPictureLimit = const Duration(seconds: 45),
   })  : _pausedEvents = paused,
         _resumedEvents = resumed,
         _errorEvents = errors,
         _systemChooser = systemChooser,
+        _sharesWindow = sharesWindow,
         _hasSentPicture = hasSentPicture;
 
   final Stream<String> Function() _pausedEvents;
@@ -47,6 +52,7 @@ class SharePauseWatch {
   final Stream<String> Function() _errorEvents;
   final Future<bool> Function() _hasSentPicture;
   final bool Function()? _systemChooser;
+  final bool Function(String sourceId)? _sharesWindow;
   final Duration grace;
   final Duration noPictureLimit;
 
@@ -110,7 +116,14 @@ class SharePauseWatch {
     _pictured = true;
     _noPictureTimer?.cancel();
     _noPictureTimer = null;
-    if (_state != SharePauseState.paused) _set(SharePauseState.none);
+    if (_state != _pausedState) _set(SharePauseState.none);
+  }
+
+  SharePauseState get _pausedState {
+    final source = _sourceId;
+    return source != null && (_sharesWindow?.call(source) ?? false)
+        ? SharePauseState.windowHidden
+        : SharePauseState.paused;
   }
 
   void _onPaused(String sourceId) {
@@ -130,7 +143,7 @@ class SharePauseWatch {
     final pictured = _pictured || await _readPicture();
     if (generation != _generation) return;
     _timer = null;
-    if (pictured) _set(SharePauseState.paused);
+    if (pictured) _set(_pausedState);
   }
 
   Future<void> _giveUp(int generation) async {
@@ -139,7 +152,7 @@ class SharePauseWatch {
     _noPictureTimer = null;
     if (_pictured || sent) {
       _pictured = true;
-      _set(SharePauseState.paused);
+      _set(_pausedState);
     } else {
       _set((_systemChooser?.call() ?? false)
           ? SharePauseState.nothingChosen
@@ -192,6 +205,7 @@ class SharePauseWatch {
       switch (state) {
         SharePauseState.none => 'The shared screen is no longer waited for',
         SharePauseState.paused => 'The shared screen is paused',
+        SharePauseState.windowHidden => 'The shared window is hidden',
         SharePauseState.noPicture ||
         SharePauseState.nothingChosen =>
           'The screen share still has no picture',

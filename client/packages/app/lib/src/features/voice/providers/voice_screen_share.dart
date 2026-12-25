@@ -9,6 +9,15 @@ import 'call_foreground_keeper.dart';
 import 'voice_state.dart';
 import 'voice_state_access.dart';
 
+/// [source] corrected to what the Linux portal's chooser answered: the app asked
+/// for "a screen", and a window may have been picked. Unchanged without an answer.
+ScreenShareSource? sourceAsPicked(
+  ScreenShareSource? source,
+  ShareSurface? picked,
+) => source == null || !source.isScreen || picked != ShareSurface.window
+    ? source
+    : ScreenShareSource(id: source.id, name: 'Window', isWindow: true);
+
 /// Screen sharing's start/stop outcome handling and the broadcast deadline.
 class VoiceScreenShare {
   VoiceScreenShare(
@@ -21,7 +30,13 @@ class VoiceScreenShare {
     _pauses = _session.screenSharePause.listen(
       (pause) => _access.state = _current.copyWith(sharePause: pause),
     );
+    localShareSurface.addListener(_onPortalChoice);
   }
+
+  void _onPortalChoice() => lastShareSource = sourceAsPicked(
+    lastShareSource,
+    localShareSurface.value,
+  );
 
   late final StreamSubscription<SharePauseState> _pauses;
 
@@ -166,7 +181,7 @@ class VoiceScreenShare {
   void reportShareSourceLost({required bool shown}) {
     _log('The share source is gone; sharing stopped (shown: $shown)');
     if (shown) {
-      _shareEnded('The window you were sharing closed, so sharing stopped.');
+      _shareEnded(_lostWhy);
       return;
     }
     _access.state = _current.copyWith(
@@ -174,6 +189,16 @@ class VoiceScreenShare {
       shareAudio: ShareAudio.none,
       nothingWasShared: true,
     );
+  }
+
+  /// The portal ends a closed window and a stop from the desktop's own indicator alike.
+  String get _lostWhy {
+    if (lastShareSource?.isScreen ?? false) {
+      return 'Sharing was stopped outside slim-m.';
+    }
+    return _session.screenShareSourcePickerUseful
+        ? 'The window you were sharing closed, so sharing stopped.'
+        : 'Sharing stopped: the window closed, or it was stopped outside slim-m.';
   }
 
   void dismissNothingShared() {
@@ -245,6 +270,7 @@ class VoiceScreenShare {
 
   void dispose() {
     cancelBroadcastDeadline();
+    localShareSurface.removeListener(_onPortalChoice);
     unawaited(_pauses.cancel());
   }
 
