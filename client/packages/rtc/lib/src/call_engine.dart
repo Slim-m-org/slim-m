@@ -169,3 +169,6 @@ class CallClosedWhileConnecting implements Exception {
   @override
   String toString() => 'The call closed before it finished connecting';
 }
+
+/// Sends [room]'s SFU a fresh offer, so its answer is read again without a track being touched.
+Future<void> negotiateAgain(lk.Room? room) async => room?.engine.negotiate();

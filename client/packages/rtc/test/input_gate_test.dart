@@ -52,6 +52,7 @@ void main() {
       'strongNoiseSuppression': false,
       'strongestNoiseSuppression': false,
       'levelAfterSuppression': false,
+      'lowDelay': false,
     });
   });
 

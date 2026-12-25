@@ -23,6 +23,7 @@ class VoiceInputGateHost {
     required this.diag,
     required this.reopenCapture,
     this.mayConfigure = _always,
+    this.lowDelay = _never,
   });
 
   final void Function() refresh;
@@ -31,9 +32,13 @@ class VoiceInputGateHost {
 
   /// False while another account's call owns the process-wide native gate.
   final bool Function() mayConfigure;
+
+  /// Whether the gate gives up its lookahead; see `LowDelayCall`.
+  final bool Function() lowDelay;
 }
 
 bool _always() => true;
+bool _never() => false;
 
 /// Owns the gate's settings and pushes them to the native [InputGateMonitor].
 class VoiceInputGate {
@@ -178,6 +183,7 @@ class VoiceInputGate {
       strongNoiseSuppression: strong.nativeStrong,
       strongestNoiseSuppression: strong.nativeStrongest,
       levelAfterSuppression: levelsNatively,
+      lowDelay: _host.lowDelay(),
     );
   }
 }

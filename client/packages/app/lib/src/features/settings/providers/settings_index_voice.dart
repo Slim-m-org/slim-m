@@ -253,6 +253,14 @@ const voiceSettingsIndex = <SettingsEntry>[
     conditional: true,
     available: _inputGate,
   ),
+  SettingsEntry(
+    'voice',
+    'Low delay',
+    description: 'Others hear you sooner, with less noise removed.',
+    keywords: ['latency', 'lag', 'delay', 'fast'],
+    conditional: true,
+    available: _inputGate,
+  ),
 ];
 
 bool _desktop() => isDesktopHost;

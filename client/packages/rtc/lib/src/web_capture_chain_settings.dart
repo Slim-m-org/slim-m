@@ -10,6 +10,7 @@ class WebCaptureChainSettings {
   bool _dynamics = false;
   bool _levelAfterSuppression = false;
   bool _strong = false;
+  bool _lowDelay = false;
 
   /// Takes the `setInputGate` map; Strongest is desktop only and ignored.
   void update(Object? args) {
@@ -20,6 +21,7 @@ class WebCaptureChainSettings {
     _dynamics = args['dynamics'] == true;
     _levelAfterSuppression = args['levelAfterSuppression'] == true;
     _strong = args['strongNoiseSuppression'] == true;
+    _lowDelay = args['lowDelay'] == true;
   }
 
   /// What the worklet's `configure` message carries.
@@ -30,5 +32,6 @@ class WebCaptureChainSettings {
         'dynamics': _dynamics,
         'levelAfterSuppression': _levelAfterSuppression,
         'strongNoiseSuppression': _strong,
+        'lowDelay': _lowDelay,
       };
 }

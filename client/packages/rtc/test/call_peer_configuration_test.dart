@@ -74,5 +74,12 @@ void main() {
     test('other native hosts keep LiveKit\'s own factory', () {
       expect(callPeerFactory(web: false, windows: false), isNull);
     });
+
+    test('every host wraps its peers once a frame length can be asked for', () {
+      for (final web in [true, false]) {
+        expect(callPeerFactory(web: web, windows: false, frameMs: () => null),
+            isNotNull);
+      }
+    });
   });
 }

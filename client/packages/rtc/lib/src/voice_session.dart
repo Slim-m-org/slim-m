@@ -239,6 +239,9 @@ class VoiceSession {
   Future<void> setVoiceProcessing(VoiceProcessing next) =>
       _core.processing.set(next, inCall: _core.flow.room != null);
 
+  /// Trades a little sound quality and bandwidth for less delay, live in a call; see [LowDelayCall].
+  Future<void> setLowDelay(bool enabled) => _core.lowDelay.set(enabled);
+
   // Microphone input gate and level.
 
   bool get supportsInputGate => _core.micGate.supported;

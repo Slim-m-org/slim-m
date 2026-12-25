@@ -47,6 +47,11 @@ enum NoiseSuppressionChoice {
   ];
 }
 
+/// What runs while low delay is on, whatever is chosen: Strong and Strongest hold the sound back.
+///
+/// A remover that holds it back for less than about 10 ms can take this place.
+const kLowDelayNoiseSuppression = NoiseSuppressionChoice.standard;
+
 /// A choice's plain name.
 String noiseSuppressionName(NoiseSuppressionChoice choice) => switch (choice) {
   NoiseSuppressionChoice.spaceDefault => 'Space default',
