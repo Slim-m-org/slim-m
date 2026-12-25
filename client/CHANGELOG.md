@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.163.1...client-v0.164.0) (2026-12-25)
+
+
+### Features
+
+* a shorter way into a space, and a clearer move from discord ([#2706](https://github.com/Slim-m-org/slim-m/issues/2706)) ([9269dc1](https://github.com/Slim-m-org/slim-m/commit/9269dc116929942aa5a14dfd335f17ba40fe4a41))
+
 ## [0.163.1](https://github.com/Slim-m-org/slim-m/compare/client-v0.163.0...client-v0.163.1) (2026-12-25)
 
 
