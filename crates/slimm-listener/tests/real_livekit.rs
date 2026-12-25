@@ -8,11 +8,11 @@
 //! `LISTENER_TEST_MODEL` (a ggml model file), plus `LISTENER_TEST_WAV_SCRIPT`
 //! (`scripts/lib/make_fake_voice.py`) for the first test and
 //! `LISTENER_TEST_SPEECH_WAV` (espeak-ng speech) for the two transcribed
-//! ones. Without them each test passes at once.
-#![cfg(all(feature = "livekit-room", feature = "whisper"))]
+//! ones. Without them each test passes at once. `LISTENER_TEST_PARAKEET`
+//! (`<model folder>,<silero file>`) runs the same tests on Parakeet.
+#![cfg(all(feature = "livekit-room", feature = "parakeet", feature = "whisper"))]
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -25,10 +25,12 @@ use livekit::webrtc::audio_frame::AudioFrame;
 use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::audio_source::{AudioSourceOptions, RtcAudioSource};
 use sha2::Sha256;
+use slimm_listener::parakeet::ParakeetTranscriber;
 use slimm_listener::protocol::Report;
 use slimm_listener::room::{LiveKitRoom, RoomEvent as Seen, RoomSource, TrackRef};
 use slimm_listener::session::{Params, SessionCommand, run};
-use slimm_listener::stt::Pool;
+use slimm_listener::stt::{Pool, Transcriber};
+use slimm_listener::voice::Cutter;
 use slimm_listener::whisper::WhisperTranscriber;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -36,6 +38,19 @@ const KEY: &str = "devkey";
 const SECRET: &str = "secret";
 const ROOM: &str = "listener-real-test";
 const RATE: usize = 48_000;
+
+/// The engine under test and how it cuts speech: whisper with `model`, or Parakeet where it is set.
+fn engine(model: &str) -> (Arc<dyn Transcriber>, Cutter) {
+    if let Ok(parakeet) = std::env::var("LISTENER_TEST_PARAKEET") {
+        let (folder, detector) = parakeet
+            .split_once(',')
+            .expect("<model folder>,<silero file>");
+        let loaded = ParakeetTranscriber::load(folder.as_ref()).expect("the model loads");
+        return (Arc::new(loaded), Cutter::Silero(detector.into()));
+    }
+    let loaded = WhisperTranscriber::load(model.as_ref()).expect("the model loads");
+    (Arc::new(loaded), Cutter::Loudness)
+}
 
 /// A development-server token for `identity`.
 fn token(identity: &str, can_publish: bool, hidden: bool) -> String {
@@ -158,15 +173,15 @@ async fn audio_frames_come_only_from_included_identities() {
         inner: room,
         heard: Arc::clone(&heard),
     };
-    let transcriber = WhisperTranscriber::load(&PathBuf::from(model)).expect("the model loads");
-    let pool = Arc::new(Pool::new(Arc::new(transcriber), 2));
+    let (transcriber, cutter) = engine(&model);
+    let pool = Arc::new(Pool::new(transcriber, 2));
     let (commands, feed) = unbounded_channel();
     let (reports, mut seen) = unbounded_channel::<Report>();
     let params = Params {
         id: "real".into(),
         include: ["alice".to_owned()].into(),
         language: Some("en".into()),
-        cutter: slimm_listener::voice::Cutter::Loudness,
+        cutter,
     };
     let session = tokio::spawn(run(params, spy, feed, pool, reports));
 
@@ -248,15 +263,15 @@ async fn speech_comes_back_as_words(who: &str, publishes: Publishes) {
         inner: room,
         heard: Arc::clone(&heard),
     };
-    let transcriber = WhisperTranscriber::load(&PathBuf::from(model)).expect("the model loads");
-    let pool = Arc::new(Pool::new(Arc::new(transcriber), 2));
+    let (transcriber, cutter) = engine(&model);
+    let pool = Arc::new(Pool::new(transcriber, 2));
     let (commands, feed) = unbounded_channel();
     let (reports, mut seen) = unbounded_channel::<Report>();
     let params = Params {
         id: who.into(),
         include: [who.to_owned()].into(),
         language: Some("en".into()),
-        cutter: slimm_listener::voice::Cutter::Loudness,
+        cutter,
     };
     let session = tokio::spawn(run(params, spy, feed, pool, reports));
 
