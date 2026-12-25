@@ -25,9 +25,62 @@ String _location(WidgetTester tester) => GoRouter.of(
 
 final _screen = find.byKey(const ValueKey('all-messages-screen'));
 
+Finder get _chevron => find.descendant(
+  of: find.byKey(ChannelRail.surfaceKey),
+  matching: find.byIcon(AppIcons.chevronRight),
+);
+
 Finder get _plus => find.bySemanticsLabel('New group message');
 
 void main() {
+  testWidgets('a chevron says the heading opens more only when some are left '
+      'out', (tester) async {
+    final fixture = await pumpDmShell(
+      tester,
+      size: _phone,
+      route: '/channels',
+      count: 6,
+    );
+    await withFixtureTeardown(tester, fixture, () async {
+      expect(_chevron, findsOneWidget);
+      expect(
+        tester.getRect(_chevron).left - tester.getRect(dmHeading).right,
+        AppSpacing.s4,
+      );
+      await fixture.container
+          .read(railDmRowsControllerProvider.notifier)
+          .select(6);
+      await dmFrames(tester);
+      expect(_chevron, findsNothing);
+    });
+  });
+
+  testWidgets('a narrow phone at 130 per cent keeps the whole count beside the '
+      'add button', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    final fixture = await pumpDmShell(
+      tester,
+      size: const Size(360, 800),
+      route: '/channels',
+      textScaler: const TextScaler.linear(1.3),
+    );
+    await withFixtureTeardown(tester, fixture, () async {
+      for (var i = 0; i < 24; i++) {
+        await sayInDm(fixture.container, i);
+      }
+      await dmFrames(tester);
+      expect(tester.takeException(), isNull);
+      final count = find.text('12 more unread');
+      expect(count, findsOneWidget);
+      expect(
+        tester.getRect(count).right,
+        lessThanOrEqualTo(tester.getRect(_plus).left),
+      );
+      final name = tester.renderObject<RenderParagraph>(dmHeading);
+      expect(name.didExceedMaxLines, isFalse);
+    });
+  });
+
   testWidgets('a chosen ten lists ten', (tester) async {
     final fixture = await pumpDmShell(
       tester,
@@ -51,6 +104,7 @@ void main() {
     );
     await withFixtureTeardown(tester, fixture, () async {
       expect(builtDmRows(20), 20);
+      expect(_chevron, findsNothing);
       await tester.tap(dmHeading);
       await dmFrames(tester);
       expect(_screen, findsOneWidget);
@@ -81,6 +135,7 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
+    await tester.runAsync(loadRealFonts);
     final fixture = await pumpDmShell(
       tester,
       size: _desktop,
@@ -92,11 +147,13 @@ void main() {
         await sayInDm(fixture.container, i);
       }
       await dmFrames(tester);
-      expect(find.text('3 unread'), findsOneWidget);
+      expect(find.text('3 more unread'), findsOneWidget);
+      // The default desktop rail has no room for both, and the words win.
+      expect(_chevron, findsNothing);
       expect(
         tester.getSemantics(dmHeading),
         matchesSemantics(
-          label: 'Direct messages, 3 unread not listed',
+          label: 'Direct messages, 3 more unread',
           hint: 'Show all',
           isButton: true,
           hasTapAction: true,

@@ -112,19 +112,23 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpDmShell(
       ),
   ]);
   final app = MaterialApp.router(
+    debugShowCheckedModeBanner: false,
     theme: buildTheme(Brightness.dark, AppTokens.dark),
     routerConfig: fixtureRouter(route),
     builder: appChromeBuilder,
   );
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: fixture.container,
-      child: textScaler == null
-          ? app
-          : MediaQuery(
-              data: MediaQueryData(size: size, textScaler: textScaler),
-              child: app,
-            ),
+    RepaintBoundary(
+      key: snapshotBoundary,
+      child: UncontrolledProviderScope(
+        container: fixture.container,
+        child: textScaler == null
+            ? app
+            : MediaQuery(
+                data: MediaQueryData(size: size, textScaler: textScaler),
+                child: app,
+              ),
+      ),
     ),
   );
   await dmFrames(tester);

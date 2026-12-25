@@ -12,6 +12,7 @@ import 'package:slimm_app/src/features/channels/providers/dm_list.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 
+import '../support/dm_rail_harness.dart';
 import '../ui_snapshot_support.dart';
 
 const _names = [
@@ -102,6 +103,25 @@ void main() {
       );
     });
   }
+
+  testWidgets('hidden unread on a narrow phone at 130 per cent', (
+    tester,
+  ) async {
+    final fixture = await pumpDmShell(
+      tester,
+      size: const Size(360, 800),
+      route: '/channels',
+      textScaler: const TextScaler.linear(1.3),
+    );
+    await withFixtureTeardown(tester, fixture, () async {
+      for (var i = 0; i < 24; i++) {
+        await sayInDm(fixture.container, i);
+      }
+      await dmFrames(tester);
+      expect(find.text('12 more unread'), findsOneWidget);
+      await writeSnapshot(tester, 'dm-rail-unread-360-text130');
+    });
+  });
 
   for (final viewport in const ['phone-portrait', 'laptop-1280']) {
     testWidgets('the setting at $viewport', (tester) async {

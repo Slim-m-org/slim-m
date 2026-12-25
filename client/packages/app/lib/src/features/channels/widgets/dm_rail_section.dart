@@ -166,6 +166,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
           'Direct messages',
           open: (
             onOpen: () => context.push(Routes.directMessages),
+            more: ids.length < sorted.length,
             unread: hiddenUnread,
           ),
           trailingBuilder: (revealed, onFocusChange) => SectionAddGlyph(
