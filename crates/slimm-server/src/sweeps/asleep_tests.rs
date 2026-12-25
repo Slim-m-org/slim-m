@@ -232,19 +232,24 @@ async fn copied_messages_ring_the_poll_ends() {
 
     let author = store.create_user("ada", "Ada").await.unwrap().id;
     let target = store.create_channel("votes", "text").await.unwrap().id;
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO messages (id, channel_id, seq, author_id, content, created_at, deleted_at) \
-         VALUES (?, ?, 1, ?, '', 0, 1)",
-    )
-    .bind(id)
-    .bind(target)
-    .bind(author)
-    .execute(&space.pool)
-    .await
-    .unwrap();
-    let gone = PlacedMessage {
+    let id = MessageId::generate();
+    let plain = NewMessage {
+        channel_id: target,
+        author_id: author,
         id,
+        content: "x",
+        attachment_ids: &[],
+        spoiler_ids: &[],
+        reply_to_id: None,
+        forward: None,
+    };
+    store.send_message(plain).await.unwrap();
+    sqlx::query("UPDATE messages SET deleted_at = 1")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+    let gone = PlacedMessage {
+        id: id.0,
         snowflake: Snowflake(2),
         author: None,
         shown_as: None,
