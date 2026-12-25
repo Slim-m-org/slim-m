@@ -115,6 +115,11 @@ jobs:
           tags: slimm-listener:smoke
           cache-from: type=gha,scope=listener
           cache-to: type=gha,mode=max,scope=listener
+      # 811 MB of models that change only with the pins in these two files.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: listener-models
+          key: listener-models-${{ hashFiles('docker/listener-entrypoint.sh', 'docker/listener.Dockerfile') }}
       # The finished image, because sherpa-onnx and libwebrtc can clash only once they share a process.
       - name: each engine writes down one spoken clip
-        run: bash scripts/listener-image-smoke.sh slimm-listener:smoke
+        run: bash scripts/listener-image-smoke.sh slimm-listener:smoke listener-models
