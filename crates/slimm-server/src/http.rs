@@ -82,6 +82,7 @@ mod error;
 mod escalation;
 mod extract;
 mod first_overwrites;
+mod front_page;
 pub mod get_app;
 pub mod gifs;
 mod group_dms;
@@ -384,6 +385,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(soundboard::routes())
         .merge(screen_stamps::routes())
         .merge(invites::routes())
+        .merge(front_page::routes())
         .merge(invite_page::routes())
         .merge(get_app::routes())
         .merge(space_link_previews::routes())

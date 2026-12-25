@@ -59,7 +59,7 @@ async fn page(
     Ok(response)
 }
 
-fn user_agent(parts: &Parts) -> &str {
+pub(super) fn user_agent(parts: &Parts) -> &str {
     parts
         .headers
         .get(header::USER_AGENT)
@@ -151,7 +151,7 @@ pub(super) fn landing_page(landing: &Landing) -> String {
 const APP_STORE_URL: &str = "https://apps.apple.com/app/id6794496135";
 
 /// Where the app comes from, as a quiet line under the buttons.
-fn download_section(visitor: Visitor) -> String {
+pub(super) fn download_section(visitor: Visitor) -> String {
     let store = app_store_link("Get it on the App Store");
     match visitor {
         Visitor::Desktop(system) => {

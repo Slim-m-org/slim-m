@@ -60,6 +60,7 @@ const PUBLIC: &[(&str, &str)] = &[
         "checkUsername",
         "the sign-in screen asks whether a name has an account",
     ),
+    ("spaceFrontPage", "the page at the bare address"),
     ("inviteLandingPage", "the shareable page for an invite"),
     ("getClientDownload", "the download button on that page"),
     ("getInviteBanner", "the landing page's banner"),
