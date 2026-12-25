@@ -32,6 +32,7 @@ class StaleTokenReopener {
 
   final _subscriptions = <StreamSubscription<Object>>[];
   bool _reopening = false;
+  bool _disposed = false;
 
   void start() {
     _subscriptions
@@ -50,7 +51,7 @@ class StaleTokenReopener {
   /// Reopens when the open-time token has rotated; returns whether it did, so
   /// a caller seeing a playback error knows it is already being handled.
   bool reopenIfStale() {
-    if (_reopening || !source.isStale(apiClient)) return false;
+    if (_disposed || _reopening || !source.isStale(apiClient)) return false;
     unawaited(_reopen());
     return true;
   }
@@ -64,8 +65,19 @@ class StaleTokenReopener {
         attachment: attachment,
         onProgress: (_) {},
       );
+      if (_disposed) return;
       await player.open(Media(media.uri, start: position));
     } catch (error, stack) {
+      // The player goes with its message, also while a reopen is under way.
+      if (_disposed) {
+        api.AppLog.swallowed(
+          api.LogTag.media,
+          'The video closed while it reopened',
+          error,
+          stack,
+        );
+        return;
+      }
       api.reportFailure(api.LogTag.media, 'reopen the video', error, stack);
       onFailure();
     } finally {
@@ -74,6 +86,7 @@ class StaleTokenReopener {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

@@ -6,6 +6,7 @@
 /// short generated WAV from a loopback server started inside the test.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_reopen.dart';
+import 'package:slimm_app/src/features/messages/widgets/attachment_video_source.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_source_io.dart';
 import 'package:slimm_app/src/media_relay/relay_player.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
@@ -56,6 +58,31 @@ api.TokenPair _tokens(String access) => api.TokenPair(
   refreshToken: 'r',
   accessExpiresAt: 0,
 );
+
+/// Holds every open until the test lets it go on.
+class _HeldSource implements AttachmentVideoSource {
+  final held = Completer<Media>();
+  final asked = Completer<void>();
+
+  @override
+  Future<Media> open({
+    required api.SlimmApi apiClient,
+    required api.Attachment attachment,
+    required void Function(double? progress) onProgress,
+  }) {
+    asked.complete();
+    return held.future;
+  }
+
+  @override
+  bool isStale(api.SlimmApi apiClient) => true;
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {}
+}
 
 void main() {
   setUpAll(MediaKit.ensureInitialized);
@@ -201,5 +228,37 @@ void main() {
       reason: 'requests seen: $seen',
     );
     expect(seen, contains('Bearer tokB'), reason: 'requests seen: $seen');
+  });
+
+  test('a video closed while it reopens reports no failure', () async {
+    final client = api.SlimmApi(
+      baseUrl: Uri.parse('http://127.0.0.1:9'),
+      session: api.SessionStore(tokens: _tokens('tokA')),
+    );
+    addTearDown(client.close);
+    var failures = 0;
+    for (final late in [true, false]) {
+      final player = createRelayPlayer();
+      final source = _HeldSource();
+      final reopener = StaleTokenReopener(
+        player: player,
+        source: source,
+        apiClient: client,
+        attachment: _video,
+        onFailure: () => failures++,
+      );
+      expect(reopener.reopenIfStale(), isTrue);
+      await source.asked.future;
+      await reopener.dispose();
+      await player.dispose();
+      if (late) {
+        source.held.complete(Media('fd://0/relay-none'));
+      } else {
+        source.held.completeError(StateError('gone'));
+      }
+      await pumpEventQueue();
+      expect(reopener.reopenIfStale(), isFalse);
+    }
+    expect(failures, 0);
   });
 }
