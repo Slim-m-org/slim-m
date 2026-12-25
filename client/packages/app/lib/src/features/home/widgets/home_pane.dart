@@ -10,6 +10,7 @@ import '../../../whats_new/providers/whats_new_controller.dart';
 import '../../../routing/breakpoints.dart';
 import '../../../widgets/space_icon.dart';
 import '../../../providers/server_info.dart';
+import '../../admin_setup/widgets/owner_checklist.dart';
 import '../../first_run/providers/first_run_controller.dart';
 import 'home_shortcuts.dart';
 import 'home_unread.dart';
@@ -49,6 +50,7 @@ class _HomePaneState extends ConsumerState<HomePane> {
     final offered = ref.watch(
       firstRunControllerProvider.select((s) => s.offered && !s.active),
     );
+    final owns = watchOwnerChecklist(ref);
     final info = ref.watch(serverInfoProvider).valueOrNull;
     final name = info?.displayName ?? _fallbackName;
     final description = info?.spaceDescription?.trim();
@@ -70,18 +72,29 @@ class _HomePaneState extends ConsumerState<HomePane> {
                   spacing: AppSpacing.s24,
                   children: [
                     _Identity(
-                      title: offered ? 'Welcome to $name' : name,
+                      title: owns
+                          ? '$name is ready'
+                          : offered
+                          ? 'Welcome to $name'
+                          : name,
                       subtitle: (description?.isNotEmpty ?? false)
                           ? description!
+                          : owns
+                          ? 'Invite friends, or say hello in a channel.'
                           : offered
                           ? 'A short setup gets your profile and alerts ready.'
                           : 'Pick a channel to start reading.',
                       iconUpdatedAt: iconUpdatedAt,
                     ),
-                    if (offered) const _SetupOffer(),
+                    if (owns)
+                      const OwnerChecklist()
+                    else if (offered)
+                      const _SetupOffer(),
                     const HomeUpdateCard(),
-                    if (!offered) const HomeUnread(),
-                    if (!offered && keyboard) const HomeShortcuts(),
+                    if (!offered && !owns) ...[
+                      const HomeUnread(),
+                      if (keyboard) const HomeShortcuts(),
+                    ],
                   ],
                 ),
               ),

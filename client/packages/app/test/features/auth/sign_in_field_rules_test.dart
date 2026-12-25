@@ -106,7 +106,7 @@ void main() {
     testWidgets('password', (tester) async {
       await _pumpSignIn(tester);
 
-      expect(find.text(passwordRule), findsNothing);
+      expect(find.text(newAccountPasswordRule), findsNothing);
     });
 
     testWidgets('the screen carries no helper text on any field', (
@@ -155,7 +155,10 @@ void main() {
       await _pumpSignIn(tester);
       await toCreateAccount(tester);
 
-      expect(find.text('At least 8 characters.'), findsOneWidget);
+      expect(
+        find.text('A new password, at least 8 characters.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('display name is not asked for at all', (tester) async {
@@ -174,7 +177,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(usernameRule), findsNothing);
-      expect(find.text(passwordRule), findsNothing);
+      expect(find.text(newAccountPasswordRule), findsNothing);
     });
   });
 
@@ -207,8 +210,8 @@ void main() {
         reason: 'the wire message is expected to carry the length rule',
       );
       expect(
-        passwordRule,
-        contains(minimum!),
+        [passwordRule, newAccountPasswordRule],
+        everyElement(contains(minimum!)),
         reason:
             'the helper and the rejection must agree; if this fails the server '
             'rule moved and sign_in_screen.dart still advertises the old one',
@@ -269,7 +272,6 @@ void main() {
           body: SignInCredentialFields(
             username: TextEditingController(),
             password: TextEditingController(),
-            confirmPassword: TextEditingController(),
             creatingAccount: true,
             busy: false,
             errorFor: (field) =>
@@ -284,14 +286,14 @@ void main() {
     testWidgets('no error: the hint shows', (tester) async {
       await pumpFields(tester, passwordError: null);
 
-      expect(find.text(passwordRule), findsOneWidget);
+      expect(find.text(newAccountPasswordRule), findsOneWidget);
     });
 
     testWidgets('an error replaces the hint', (tester) async {
       await pumpFields(tester, passwordError: 'Password is too short.');
 
       expect(find.text('Password is too short.'), findsOneWidget);
-      expect(find.text(passwordRule), findsNothing);
+      expect(find.text(newAccountPasswordRule), findsNothing);
     });
   });
 
@@ -305,7 +307,6 @@ void main() {
           body: SignInCredentialFields(
             username: TextEditingController(),
             password: TextEditingController(),
-            confirmPassword: TextEditingController(),
             creatingAccount: false,
             usernameInvalid: true,
             busy: false,

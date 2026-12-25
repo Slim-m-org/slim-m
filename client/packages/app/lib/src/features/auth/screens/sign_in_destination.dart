@@ -23,6 +23,7 @@ class SignInDestination extends StatelessWidget {
     required this.status,
     this.error,
     this.errorAction,
+    this.invitedTo,
   });
 
   final String title;
@@ -38,6 +39,9 @@ class SignInDestination extends StatelessWidget {
   /// What can be done about [error]; nothing comes between the two.
   final Widget? errorAction;
 
+  /// The Space an invite is for, drawn above the title in the chip's place.
+  final Widget? invitedTo;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -46,6 +50,10 @@ class SignInDestination extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (invitedTo case final card?) ...[
+          card,
+          const SizedBox(height: AppSpacing.s24),
+        ],
         Text(
           title,
           style: AppText.title.copyWith(
@@ -54,7 +62,9 @@ class SignInDestination extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.s8),
-        if (version case final version?)
+        if (invitedTo != null)
+          const SizedBox.shrink()
+        else if (version case final version?)
           ServerIdentityChip(
             spaceName: version.displayName,
             host: host,

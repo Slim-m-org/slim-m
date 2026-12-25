@@ -7,7 +7,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart' show Channel, hasMessageFrom;
 
+import '../../../permissions.dart';
 import '../../../providers/providers.dart';
+import '../../../sync/providers/sync_status.dart';
+import '../../move_server/providers/move_server.dart';
 import 'first_run_rules.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
@@ -20,9 +23,26 @@ final firstRunClockProvider = Provider<DateTime Function()>(
 );
 
 /// [offered] is whether setup is still owed on this device, for the home to offer it.
-typedef FirstRunState = ({bool active, bool replay, bool offered});
+///
+/// [landing] is a new member still to be taken into the conversation. That is
+/// what greets them; setup waits on the home until they ask for it.
+typedef FirstRunState = ({
+  bool active,
+  bool replay,
+  bool offered,
+  bool landing,
+});
 
-const _idle = (active: false, replay: false, offered: false);
+const _idle = (active: false, replay: false, offered: false, landing: false);
+
+/// Where a [FirstRunState.landing] member goes, once the first sync has brought the channels.
+final firstRunLandingProvider = StreamProvider.autoDispose<Channel?>((
+  ref,
+) async* {
+  if (!ref.watch(initialSyncCompleteProvider)) return;
+  final store = await ref.watch(storeProvider.future);
+  yield* store.watchRailChannels().map(pickLandingChannel);
+});
 
 class FirstRunController extends StateNotifier<FirstRunState> {
   FirstRunController(this._ref) : super(_idle) {
@@ -46,8 +66,9 @@ class FirstRunController extends StateNotifier<FirstRunState> {
       final space = _space = '${_ref.read(chosenServerProvider)}';
       final account = _account = me.id;
       // A trial account is not asked to set anything up until it is kept.
-      if (me.trial) return;
-      final done = prefs.getBool(firstRunDoneKey(space, account)) ?? false;
+      final done =
+          !me.trial &&
+          (prefs.getBool(firstRunDoneKey(space, account)) ?? false);
       final wrote = await hasMessageFrom(store, account);
       final due = firstRunDue(
         done: done,
@@ -55,8 +76,16 @@ class FirstRunController extends StateNotifier<FirstRunState> {
         hasOwnMessages: wrote,
         now: _ref.read(firstRunClockProvider)(),
       );
+      // Whoever runs the Space starts on its home, where their own list is.
+      final runsIt = me.heldPermissions.hasPermission(Perm.manageServer);
+      final told = due && !me.trial && await _hasCopiedPeople();
       if (!mounted) return;
-      state = (active: due, replay: false, offered: !done && !wrote);
+      state = (
+        active: told,
+        replay: false,
+        offered: !me.trial && !done && !wrote,
+        landing: due && !told && !runsIt,
+      );
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.ui,
@@ -69,16 +98,62 @@ class FirstRunController extends StateNotifier<FirstRunState> {
     }
   }
 
+  /// Whether old messages from Discord wait here for their writers, which the
+  /// welcome step tells somebody new before they start writing as a stranger.
+  Future<bool> _hasCopiedPeople() async {
+    // Listened to, since nothing on screen holds it while it is asked.
+    final asked = _ref.container.listen(
+      hasCopiedPeopleProvider.future,
+      (_, _) {},
+    );
+    try {
+      return await asked.read();
+    } catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.ui,
+        'Could not ask for people copied from Discord; skipping the welcome',
+        error,
+        stack,
+      );
+      return false;
+    } finally {
+      asked.close();
+    }
+  }
+
   /// Opens setup for the first time, so finishing or skipping it is remembered.
-  void start() => state = (active: true, replay: false, offered: state.offered);
+  void start() => state = (
+    active: true,
+    replay: false,
+    offered: state.offered,
+    landing: false,
+  );
 
   /// Opens setup again from Settings, whatever was saved.
-  void replay() => state = (active: true, replay: true, offered: state.offered);
+  void replay() => state = (
+    active: true,
+    replay: true,
+    offered: state.offered,
+    landing: false,
+  );
+
+  /// The new member is in the conversation, or went somewhere by themselves.
+  void landed() => state = (
+    active: state.active,
+    replay: state.replay,
+    offered: state.offered,
+    landing: false,
+  );
 
   /// Closes the flow for good; a replay writes nothing.
   Future<void> complete() async {
     final replay = state.replay;
-    state = (active: false, replay: false, offered: replay && state.offered);
+    state = (
+      active: false,
+      replay: false,
+      offered: replay && state.offered,
+      landing: false,
+    );
     if (replay) return;
     final space = _space;
     final account = _account;

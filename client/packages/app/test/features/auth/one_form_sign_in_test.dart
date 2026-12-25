@@ -85,17 +85,12 @@ Future<void> _wait(WidgetTester tester) async {
 }
 
 /// The form as a fresh install reaches it: a Space never signed in to before.
-Future<ProviderContainer> _open(
-  WidgetTester tester,
-  _Space space, {
-  String? invite,
-}) async {
+Future<ProviderContainer> _open(WidgetTester tester, _Space space) async {
   final client = MockClient(space.answer);
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       serverUrlProvider.overrideWith((ref) => _address),
-      pendingInviteProvider.overrideWith((ref) => invite),
       firstContactServersProvider.overrideWith(
         (ref) => {identityHandleFor(_address)},
       ),
@@ -133,11 +128,12 @@ Future<ProviderContainer> _open(
 Future<void> _continueAs(
   WidgetTester tester,
   String username,
-  String password,
-) async {
+  String password, {
+  String button = 'Continue',
+}) async {
   await tester.enterText(_input('Username'), username);
   await tester.enterText(_input('Password'), password);
-  await tester.tap(_button('Continue'));
+  await tester.tap(_button(button));
   await _wait(tester);
 }
 
@@ -150,7 +146,7 @@ void main() {
     await _open(tester, _Space());
 
     expect(find.text('Sign in or create an account'), findsOneWidget);
-    expect(_input('Confirm password'), findsNothing);
+    expect(find.text('Create your account'), findsNothing);
     expect(_button('Create an account instead'), findsOneWidget);
   });
 
@@ -175,7 +171,7 @@ void main() {
     // The password stayed here: only the name was asked about.
     expect(space.calls, ['/auth/username/check']);
     expect(container.read(sessionProvider).tokens, isNull);
-    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
     expect(
       find.text(
         'No account named rbsheehy on Hearth. Check the spelling, or create '
@@ -186,7 +182,12 @@ void main() {
 
     await tester.tap(_button('I already have an account'));
     await _wait(tester);
-    await _continueAs(tester, 'rbsheeh', 'the real password');
+    await _continueAs(
+      tester,
+      'rbsheeh',
+      'the real password',
+      button: 'Sign in',
+    );
 
     expect(space.calls, [
       '/auth/username/check',
@@ -209,8 +210,7 @@ void main() {
       find.text('No account named rbsheehy. Check the spelling.'),
       findsOneWidget,
     );
-    expect(_input('Confirm password'), findsNothing);
-    expect(find.text('Create an account'), findsNothing);
+    expect(find.text('Create your account'), findsNothing);
     expect(_button('Create an account instead'), findsOneWidget);
 
     await tester.enterText(_input('Username'), 'rbsheeh');
@@ -218,20 +218,12 @@ void main() {
     expect(find.textContaining('No account named'), findsNothing);
   });
 
-  testWidgets('a new username creates the account once the password is '
-      'entered twice', (tester) async {
+  testWidgets('a new username creates the account with the password already '
+      'typed', (tester) async {
     final space = _Space();
     final container = await _open(tester, space);
     await _continueAs(tester, 'dana', 'long enough pw');
 
-    await tester.enterText(_input('Confirm password'), 'long enough pv');
-    await tester.tap(_button('Create account'));
-    await _wait(tester);
-
-    expect(find.text('The passwords do not match.'), findsOneWidget);
-    expect(space.calls, ['/auth/username/check']);
-
-    await tester.enterText(_input('Confirm password'), 'long enough pw');
     await tester.tap(_button('Create account'));
     await _wait(tester);
 
@@ -254,7 +246,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(_input('Confirm password'), findsNothing);
+    expect(find.text('Create your account'), findsNothing);
   });
 
   testWidgets('editing the name on the create step drops the notice about '
@@ -290,20 +282,8 @@ void main() {
       await tester.tap(_button('Create an account instead'));
       await _wait(tester);
 
-      expect(find.text('Create an account'), findsOneWidget);
+      expect(find.text('Create your account'), findsOneWidget);
       expect(find.textContaining('No account named'), findsNothing);
     });
-  });
-
-  testWidgets('an invite says that the password is a new one, for here only', (
-    tester,
-  ) async {
-    final words = find.textContaining('New here?');
-    await _open(tester, _Space(), invite: 'abc234');
-    expect(find.text('Sign in or create an account'), findsOneWidget);
-    expect(words, findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    await _open(tester, _Space());
-    expect(words, findsNothing);
   });
 }

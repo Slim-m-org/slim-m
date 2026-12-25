@@ -26,9 +26,9 @@ import 'sign_in_claim.dart';
 import 'sign_in_connect.dart';
 import 'sign_in_failures.dart';
 import 'sign_in_fields.dart';
-import '../widgets/server_warnings_modal.dart';
 import '../widgets/sign_in_error.dart';
 import '../../../invite_link.dart';
+import 'sign_in_invited_card.dart';
 import 'sign_in_join_steps.dart';
 import 'sign_in_probe_controller.dart';
 import 'sign_in_server_probe.dart';
@@ -36,8 +36,8 @@ import 'sign_in_wording.dart';
 
 /// Sign in or create an account on a chosen server, from one form: the
 /// server says whether the username exists, and only a name with no account
-/// opens the step that creates one (decision 0130). Opening on either mode by
-/// guess made second accounts for people signing back in on a new device.
+/// opens the step that creates one (decision 0130), since a guess made second
+/// accounts for people on a new device. An invite is for somebody new, so it is no guess.
 ///
 /// The server address is part of this screen rather than buried in settings,
 /// because self-hosting is the normal case: which server you are on is a
@@ -76,9 +76,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       !isPageServer(ref.read(serverUrlProvider), ref.read(webPageProvider));
   final _username = TextEditingController();
   final _password = TextEditingController();
-  final _confirmPassword = TextEditingController();
 
-  late bool _creatingAccount = ref.read(pendingTrialChoiceProvider) == true;
+  late bool _creatingAccount =
+      _invited || ref.read(pendingTrialChoiceProvider) == true;
 
   /// Set when the person took a full account where a trial was offered.
   late bool _trialDeclined = ref.read(pendingTrialChoiceProvider) == false;
@@ -153,7 +153,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     _invite.dispose();
     _username.dispose();
     _password.dispose();
-    _confirmPassword.dispose();
     super.dispose();
   }
 
@@ -262,12 +261,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final missing = missingCredential(
       username: _username.text,
       password: _password.text,
-      confirmPassword: _creatingAccount ? _confirmPassword.text : null,
       passwordless: _trial,
     );
     if (missing != null) return setState(() => _show(missing));
-    if (_creatingAccount && !await _acknowledgedWarnings()) return;
-    if (!mounted) return;
     final username = _username.text.trim();
     var accountFound = false;
 
@@ -339,7 +335,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     setState(() {
       _creatingAccount = true;
       _noAccountNamed = username;
-      _confirmPassword.clear();
     });
     // Creating waits on the server, so a failed answer is worth asking again.
     if (_probe.probed == null) unawaited(_checkServer());
@@ -350,7 +345,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     _clearErrorOn(const {
       SignInErrorField.username,
       SignInErrorField.password,
-      SignInErrorField.confirmPassword,
       SignInErrorField.credentials,
       SignInErrorField.form,
     });
@@ -381,13 +375,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     return address;
   }
 
-  /// Joining is where server warnings matter; signing in never asks.
-  Future<bool> _acknowledgedWarnings() {
-    final warnings = serverWarningsFor(_probe.probed);
-    if (warnings.isEmpty) return Future.value(true);
-    return confirmServerWarnings(context, warnings);
-  }
-
   /// Whether this run met the server for the first time just before this
   /// screen; read once, so a sign-in that pins the key does not retitle it.
   late final bool _firstContact = ref
@@ -397,7 +384,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final readOnly = _probe.probed?.readOnly ?? false;
-    final firstContact = _firstContact && !readOnly;
+    // Somebody who said they have an account is signing in, not choosing.
+    final firstContact = _firstContact && !readOnly && !_modeChosen;
     final identityStatus =
         _probe.identityStatus ?? ServerIdentityStatus.unknown;
     final stage = _stage;
@@ -407,6 +395,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       ref.read(webPageProvider),
       ref.read(claimTokenProvider),
     );
+    final target = probeTarget(_server.text);
+    final community = ref.watch(pendingInviteCommunityProvider);
+    final invitedTo = community != null && _invite.acceptedFor(target)
+        ? SignInInvitedCard(
+            server: target!,
+            code: _invite.codeFor(target)!,
+            community: community,
+          )
+        : null;
     final serverError =
         _errorFor(SignInErrorField.server) ??
         (_creatingAccount && _probe.failureAsked ? _probe.failure : null);
@@ -414,7 +411,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     return OnboardingShell(
       // Creating an account is the last of the join steps; signing back in to
       // a server you already trust is one act and gets no stepper.
-      step: _creatingAccount ? OnboardingStep.identity : null,
+      step: _creatingAccount && !_invited && _probe.probed?.claimed != false
+          ? OnboardingStep.identity
+          : null,
       version: ref.watch(appInfoProvider).valueOrNull?.version,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -434,7 +433,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 firstContact && identityStatus == ServerIdentityStatus.confirmed
                 ? ServerIdentityStatus.unknown
                 : identityStatus,
-            expanded: _addressExpanded,
+            expanded: _addressExpanded && invitedTo == null,
+            invitedTo: invitedTo,
             controller: _server,
             focusNode: _probe.focusNode,
             server: probeTarget(_server.text),
@@ -458,12 +458,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               busy: _busy,
               noAccountNamed: _noAccountNamed,
               invited: _invited,
+              showsInvite: invitedTo != null,
               onInviteChanged: _onInviteEdited,
               onInviteSubmit: _checkInvite,
               showAccount: stage == JoinStage.account,
               username: _username,
               password: _password,
-              confirmPassword: _confirmPassword,
               trial: _trial,
               usernameInvalid: _error?.field == SignInErrorField.credentials,
               errorFor: _errorFor,

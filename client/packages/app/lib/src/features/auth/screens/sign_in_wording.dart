@@ -13,7 +13,7 @@ import '../../../widgets/server_notice.dart';
 /// the person may as easily be new as returning.
 String signInTitle({required bool creating, required bool firstContact}) =>
     creating
-    ? 'Create an account'
+    ? 'Create your account'
     : firstContact
     ? 'Sign in or create an account'
     : 'Welcome back';
@@ -26,11 +26,11 @@ String signInAction({required bool creating, required bool firstContact}) =>
     : 'Sign in';
 
 /// Whether the form starts on creating: nobody can have an account on an
-/// unclaimed Space, and a server too old to say who exists is told by an invite.
+/// unclaimed Space, and an invite is for somebody new (decision 0130).
 bool opensOnCreating(Version? version, {required bool invited}) =>
     version != null &&
     !version.readOnly &&
-    (version.claimed == false || (invited && !version.usernameCheck));
+    (version.claimed == false || invited);
 
 /// Says the typed name has no account before one is made, which is where a
 /// misremembered username gets caught.
@@ -48,20 +48,6 @@ class NoAccountNotice extends StatelessWidget {
     message:
         'No account named $username on ${space ?? 'this Space'}. '
         'Check the spelling, or create it here.',
-  );
-}
-
-/// Tells somebody with an invite that this form makes their account as well;
-/// it asks for a password, and they may take that for the one they have elsewhere.
-class NewHereNotice extends StatelessWidget {
-  const NewHereNotice({super.key});
-
-  @override
-  Widget build(BuildContext context) => const ServerNotice(
-    icon: AppIcons.info,
-    message:
-        'New here? Choose a username and a new password. '
-        'The account is for this Space only.',
   );
 }
 

@@ -49,18 +49,16 @@ class SignInServerField extends StatelessWidget {
 }
 
 /// What is worth knowing before the credentials: an invite may be needed, the
-/// typed name has no account yet, or this Space cannot send push.
+/// typed name has no account yet, what joining this server means, or this Space
+/// cannot send push.
 class SignInNotices extends StatelessWidget {
   const SignInNotices({
     super.key,
     required this.probed,
     required this.creatingAccount,
     this.noAccountNamed,
-    this.invited = false,
+    this.push = true,
   });
-
-  /// Somebody came with an invite, so they may well be new here.
-  final bool invited;
 
   /// What the server said about itself, or null while it has not.
   final Version? probed;
@@ -69,26 +67,58 @@ class SignInNotices extends StatelessWidget {
   /// The username the server said has no account, while the create step is open.
   final String? noAccountNamed;
 
+  /// Whether to say that push is missing; somebody invited has nothing to choose by it.
+  final bool push;
+
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (invited && !creatingAccount) const NewHereNotice(),
       if (probed case final version? when creatingAccount)
         InviteRequiredNotice(version: version),
       if (noAccountNamed case final name? when creatingAccount)
         NoAccountNotice(username: name, space: probed?.displayName),
+      if (creatingAccount)
+        for (final warning in serverWarningsFor(probed))
+          ServerNotice(icon: warning.icon, message: warning.message),
       // Somebody else runs a managed server, so nothing about push is anyone's to act on here.
-      if (probed?.pushEnabled == false && probed?.managed != true)
+      if (push && probed?.pushEnabled == false && probed?.managed != true)
         const ServerNotice(
           icon: AppIcons.notificationsOff,
           message:
               'This Space cannot send push notifications. '
-              'You can still use it, but phones will only see '
-              'new messages while the app is open.',
+              'Phones see new messages while the app is open.',
         ),
     ],
+  );
+}
+
+/// Every warning that applies to joining [version]'s server, in reading order.
+List<ServerWarning> serverWarningsFor(Version? version) => [
+  if (version != null) ...[
+    ?safetyWarning(version),
+    if (version.claimed == false)
+      const ServerWarning(
+        AppIcons.invite,
+        "The first account becomes this Space's administrator.",
+      ),
+  ],
+];
+
+/// What using an invite agrees to, said where the button is.
+class JoinTermsLine extends StatelessWidget {
+  const JoinTermsLine({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.s16),
+    child: Text(
+      'By joining, you accept the terms of use for this Space.',
+      style: AppText.caption.copyWith(
+        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+      ),
+    ),
   );
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Puts the admin setup above the shell once the member welcome is out of the way.
+/// Puts the owner's one question, and the whole setup when they open it, above the shell once the member welcome is out of the way.
 ///
-/// Not while the Space is read only: it could not be finished or skipped, and would lock the owner out of the app.
+/// The question waits while the Space is read only, since no answer could be saved.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,6 +12,7 @@ import '../../../providers/server_info.dart';
 import '../../first_run/providers/first_run_controller.dart';
 import '../providers/admin_setup_controller.dart';
 import 'admin_setup_flow.dart';
+import 'space_name_page.dart';
 
 class AdminSetupGate extends ConsumerWidget {
   const AdminSetupGate({required this.child, super.key});
@@ -21,12 +22,11 @@ class AdminSetupGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final setup = ref.watch(adminSetupControllerProvider);
-    final active =
-        setup.active && (setup.replay || !ref.watch(readOnlySpaceProvider));
+    final naming = setup.naming && !ref.watch(readOnlySpaceProvider);
     final welcoming = ref.watch(
       firstRunControllerProvider.select((s) => s.active),
     );
-    final showing = active && !welcoming;
+    final showing = (setup.active || naming) && !welcoming;
     return Stack(
       children: [
         // The shell stays mounted so sync carries on; nothing under the setup takes focus or taps.
@@ -37,8 +37,13 @@ class AdminSetupGate extends ConsumerWidget {
           ),
         ),
         if (showing)
-          const Positioned.fill(
-            child: AppFadeIn(offset: 0, child: AdminSetupFlow()),
+          Positioned.fill(
+            child: AppFadeIn(
+              offset: 0,
+              child: setup.active
+                  ? const AdminSetupFlow()
+                  : const SpaceNamePage(),
+            ),
           ),
       ],
     );

@@ -109,9 +109,9 @@ final copiedPeopleProvider = FutureProvider.autoDispose
 
 /// Whether somebody new here may find their own old messages from Discord.
 final hasCopiedPeopleProvider = FutureProvider.autoDispose<bool>((ref) async {
-  final links =
-      ref.watch(serverInfoProvider).valueOrNull?.discordLinkEnabled ?? false;
-  if (!links && !ref.watch(claimCodesOfferedProvider)) return false;
+  final info = await ref.watch(serverInfoProvider.future);
+  final codes = info.capabilities?.contains(discordClaimCodes) ?? false;
+  if (!codes && !(info.discordLinkEnabled ?? false)) return false;
   final people = await ref
       .watch(apiProvider)
       .listImportedPeople(limit: 1, peopleOnly: true);
