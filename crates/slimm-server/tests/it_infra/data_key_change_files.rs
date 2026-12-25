@@ -99,6 +99,7 @@ impl World {
         let upload = self.media("uploads/0198a1c4-0000-7000-8000-000000000000");
         std::fs::create_dir_all(&upload).unwrap();
         std::fs::write(upload.join("data.sealed"), b"half of it").unwrap();
+        store.close().await;
         pool.close().await;
         all
     }
@@ -132,6 +133,7 @@ impl World {
         assert_eq!(files(&self.media("attachments")), all.len() + 1);
         assert_eq!(files(&self.media("previews")), 0);
         assert_eq!(files(&self.media("uploads")), 0);
+        store.close().await;
         pool.close().await;
     }
 }

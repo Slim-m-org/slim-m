@@ -24,11 +24,13 @@ pub async fn finish(pool: &SqlitePool, database: &Path) -> anyhow::Result<()> {
     if !tokio::fs::try_exists(&asked).await.unwrap_or(false) {
         return Ok(());
     }
-    let mut tx = crate::store::Store::new(pool.clone()).begin_write().await?;
+    let store = crate::store::Store::new(pool.clone());
+    let mut tx = store.begin_write().await?;
     for statement in STATEMENTS {
         sqlx::query(statement).execute(&mut *tx).await?;
     }
     tx.commit().await?;
+    store.close().await;
     tokio::fs::remove_file(&asked)
         .await
         .with_context(|| format!("removing {}", asked.display()))?;

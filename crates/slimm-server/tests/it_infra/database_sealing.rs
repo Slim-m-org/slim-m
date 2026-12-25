@@ -44,6 +44,7 @@ async fn write_secret(pool: &SqlitePool) {
             .await
             .unwrap();
     }
+    store.close().await;
 }
 
 async fn secrets(pool: &SqlitePool) -> i64 {
@@ -259,11 +260,10 @@ async fn a_changed_key_opens_everything_and_the_old_one_nothing() {
     let pool = start(&before).await.unwrap();
     write_secret(&pool).await;
     make_module(&dir, Some(&old)).await.unwrap();
-    let user = Store::new(pool.clone())
-        .live_user_id_by_username("ada")
-        .await
-        .unwrap()
-        .unwrap();
+    let store = Store::new(pool.clone());
+    let user = store.live_user_id_by_username("ada").await.unwrap();
+    let user = user.unwrap();
+    store.close().await;
     sqlx::query("INSERT INTO user_totp_factors (user_id, secret, created_at) VALUES (?, ?, 1)")
         .bind(user)
         .bind(old.seal(&user.to_string(), "JBSWY3DPEHPK3PXP").unwrap())
