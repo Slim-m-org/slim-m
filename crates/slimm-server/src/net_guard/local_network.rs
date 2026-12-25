@@ -3,10 +3,10 @@
 
 use std::net::IpAddr;
 
-use super::lan::{is_lan, unmapped};
+use super::lan::{is_lan, is_tailnet, unmapped};
 
 /// Whether `ip` is an address a client reaches this server from on a network the operator
-/// owns: loopback, the LAN ranges, link-local (v4 and v6), ULA and CGNAT (100.64.0.0/10).
+/// owns: loopback, the LAN ranges, link-local (v4 and v6), ULA (Tailscale's included) and CGNAT (100.64.0.0/10).
 pub fn is_local_network(ip: IpAddr) -> bool {
     let ip = unmapped(ip);
     if ip.is_loopback() || is_lan(ip) {
@@ -17,7 +17,7 @@ pub fn is_local_network(ip: IpAddr) -> bool {
             let [a, b, ..] = v4.octets();
             v4.is_link_local() || (a == 100 && (64..128).contains(&b))
         }
-        IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80 || is_tailnet(v6),
     }
 }
 
@@ -40,6 +40,7 @@ mod tests {
             "169.254.1.1",
             "fe80::1",
             "fd00::7",
+            "fd7a:115c:a1e0::53",
             "100.64.0.1",
             "100.127.255.254",
             "::ffff:192.168.1.9",

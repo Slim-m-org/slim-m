@@ -5,7 +5,8 @@
 
 use std::net::{IpAddr, Ipv6Addr};
 
-use super::{Cidr, is_docker_interface};
+use super::Cidr;
+use super::linux::is_docker_interface;
 
 struct Held {
     address: Ipv6Addr,
@@ -41,6 +42,20 @@ pub(super) fn own_ranges(if_inet6: &str, ipv6_route: &str, isolated: bool) -> Ve
         }
     }
     ranges
+}
+
+/// Every address the host holds.
+pub(super) fn held(if_inet6: &str) -> Vec<Ipv6Addr> {
+    let held = held_addresses(if_inet6).into_iter();
+    held.map(|held| held.address).collect()
+}
+
+pub(super) fn default_routers(ipv6_route: &str) -> Vec<Ipv6Addr> {
+    routes(ipv6_route)
+        .into_iter()
+        .filter(|route| route.prefix == 0 && !route.next_hop.is_unspecified())
+        .map(|route| route.next_hop)
+        .collect()
 }
 
 fn network(address: Ipv6Addr, prefix: u8) -> Cidr {
@@ -173,7 +188,7 @@ fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000
     }
 
     #[test]
-    fn nothing_is_refused_when_the_kernel_tables_cannot_be_read() {
+    fn unreadable_lines_yield_no_range() {
         assert!(own_ranges("", "", false).is_empty());
         assert!(own_ranges("garbage\n12 34", "nonsense here\n", false).is_empty());
         let oversized = "fdc0ffee00000001000000000000000a 05 ff 00 80 br-ab12cd\n";
