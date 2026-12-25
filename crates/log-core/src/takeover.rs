@@ -380,12 +380,20 @@ impl TakeOver {
         });
     }
 
-    /// An old home that is still there, and can have the Space back, has something that is not in this.
-    fn old_has_more(&self, chain: Option<&Chain>) -> bool {
+    /// An old home that is still there, and can have the Space back, has something that is not in this. `own`: the
+    /// files here are what counts, and then only a later run is more.
+    fn old_has_more(&self, chain: Option<&Chain>, own: Option<OwnFiles>) -> bool {
         let there = self.orders.from.iter().filter(|old| !old.lost);
         let mut there =
             there.filter_map(|old| self.at_rest.get(&(old.host.clone(), old.generation)));
-        there.any(|files| !chain.is_some_and(|chain| has_all_of(&chain.standing, files)))
+        there.any(|files| match own {
+            Some(own) => !own.reach(Some(Position {
+                epoch: files.epoch,
+                run: files.level,
+                k: 0,
+            })),
+            None => !chain.is_some_and(|chain| has_all_of(&chain.standing, files)),
+        })
     }
 
     fn gathered(
@@ -411,7 +419,8 @@ impl TakeOver {
             && self.own.is_some_and(|own| own.reach(must))
             && !holds(Rule::OlderFilesShow, is_unsure);
         let short = (head < must && !own_has_it) || {
-            let old_has_more = !own_is_last && self.old_has_more(chain.as_deref());
+            let own = self.own.filter(|_| own_is_last);
+            let old_has_more = self.old_has_more(chain.as_deref(), own);
             holds(Rule::OldHomeTells, old_has_more)
         };
         if short {
