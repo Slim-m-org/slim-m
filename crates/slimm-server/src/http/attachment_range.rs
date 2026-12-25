@@ -23,7 +23,7 @@ use super::error::ApiError;
 const STREAM_CHUNK: usize = 64 * 1024;
 
 /// The byte range a `Range` header resolves to against a known total length.
-enum ByteRange {
+pub(crate) enum ByteRange {
     /// No usable range: serve the whole body as `200`. Covers an absent header
     /// and, per RFC 9110, a header this server chooses not to honour (a
     /// multi-range request, or a syntactically invalid one), which a client
@@ -66,7 +66,7 @@ fn parse_spec(header: Option<&str>) -> Option<RangeSpec> {
 }
 
 /// Resolves a `Range` request-header value against `total`.
-fn parse_range(header: Option<&str>, total: u64) -> ByteRange {
+pub(crate) fn parse_range(header: Option<&str>, total: u64) -> ByteRange {
     let Some(spec) = parse_spec(header) else {
         return ByteRange::Full;
     };

@@ -33,7 +33,7 @@ const COPIER: &str = "another process";
 /// Reads the open database for a copy of it, and never closes what it opened; its log holds no locks.
 const NEVER_CLOSED: &str = "never closed";
 
-const KNOWN: [(&str, usize, &str); 40] = [
+const KNOWN: [(&str, usize, &str); 45] = [
     ("src/admin_alerts/backup_status.rs", 1, NO_DATABASE),
     (
         "src/call_audio/commands/moderation/measured.rs",
@@ -51,6 +51,7 @@ const KNOWN: [(&str, usize, &str); 40] = [
     ("src/db/cipher.rs", 2, BEFORE_OPENING),
     ("src/db/key_change.rs", 3, BEFORE_OPENING),
     ("src/db/leftovers.rs", 2, COPY),
+    ("src/db/moving.rs", 1, BEFORE_OPENING),
     ("src/db/pre_update.rs", 3, COPY),
     ("src/db/pre_update/folder.rs", 4, COPY),
     ("src/db/pre_update/pages.rs", 2, NEVER_CLOSED),
@@ -66,6 +67,10 @@ const KNOWN: [(&str, usize, &str); 40] = [
     ("src/logging/files.rs", 1, NO_DATABASE),
     ("src/logging/recent.rs", 2, NO_DATABASE),
     ("src/module_runtime/data_file.rs", 2, COPY),
+    ("src/moving/arrive.rs", 4, NO_DATABASE),
+    ("src/moving/intake.rs", 5, BEFORE_OPENING),
+    ("src/moving/out.rs", 1, NO_DATABASE),
+    ("src/moving/pack.rs", 2, COPY),
     ("src/net_guard/lan.rs", 3, NO_DATABASE),
     ("src/process_metrics.rs", 1, NO_DATABASE),
     ("src/sleep/listening.rs", 1, NO_DATABASE),

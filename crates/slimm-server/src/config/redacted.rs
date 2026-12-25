@@ -77,6 +77,7 @@ impl fmt::Debug for Config {
             steam_redirect_uri,
             backup_status_dir,
             claim_token,
+            move_pack,
             pre_update_copy,
             pre_update_keep_days,
             managed,
@@ -144,6 +145,7 @@ impl fmt::Debug for Config {
             .field("steam_redirect_uri", steam_redirect_uri)
             .field("backup_status_dir", backup_status_dir)
             .field("claim_token", &Redacted(claim_token))
+            .field("move_pack", &Redacted(move_pack))
             .field("pre_update_copy", pre_update_copy)
             .field("pre_update_keep_days", pre_update_keep_days)
             .field("managed", managed)

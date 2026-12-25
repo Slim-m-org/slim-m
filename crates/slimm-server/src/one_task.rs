@@ -175,7 +175,7 @@ async fn is_whole(database: &mut SqliteConnection) -> anyhow::Result<()> {
 
 /// The newest migration, when every one of this version is applied, unchanged, and none it does not
 /// know.
-async fn has_this_schema(database: &mut SqliteConnection) -> anyhow::Result<i64> {
+pub(crate) async fn has_this_schema(database: &mut SqliteConnection) -> anyhow::Result<i64> {
     let applied: Vec<(i64, bool, Vec<u8>)> =
         sqlx::query_as("SELECT version, success, checksum FROM _sqlx_migrations")
             .fetch_all(database)

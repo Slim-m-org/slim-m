@@ -52,6 +52,7 @@ pub mod media;
 mod mention_directness_backfill;
 pub mod mentions;
 pub mod module_runtime;
+mod moving;
 mod net_guard;
 pub mod notifications;
 mod one_task;
@@ -194,6 +195,12 @@ async fn serve(
     let left = sleep::begin(&config)?;
     let handed_down = sleep::handed_down(&config)?;
     let control = sleep::handed_down_control(&config)?;
+    let asked = moving::Asked::of(&config)?;
+    let is_arriving = asked.as_ref().is_some_and(moving::Asked::is_arriving);
+    if is_arriving {
+        sleep::work::never_pass();
+    }
+    moving::clear(&config, asked.as_ref()).await;
     if handed_down
         .as_ref()
         .is_some_and(serve::Listener::is_without_addresses)
@@ -345,6 +352,17 @@ async fn serve(
         client_downloads: http::get_app::ClientDownloads::new(),
     };
     log_copy::trace::now("the state is there");
+    if let Some(moving) = asked.as_ref().filter(|_| is_arriving) {
+        tracing::warn!("a Space is moving in here, and nobody is let in until it has");
+        let router = moving::mount(http::router(state.clone()), moving, &state, &config)?;
+        let served = Served {
+            app: cors.apply(router),
+            listener: sleep::listener(&config, handed_down).await?,
+            links: http::LinkedServices::none(&config),
+            max_connections: serve::MAX_CONNECTIONS,
+        };
+        return served.until_the_end(&state, &config, control).await;
+    }
     sleep::restore(&state, &config, left).await;
     http::module_compat::disable_incompatible(&state).await;
     jobs::spawn_promised_deletions(&state);
@@ -364,7 +382,6 @@ async fn serve(
         http::steam_presence::spawn(state.clone(), steam.clone());
     }
     log_copy::trace::now("everything else runs");
-    let push = state.push.clone();
     let listener = sleep::listener(&config, handed_down).await?;
     let router = http::router(state.clone());
     let router = match state.media.second_files() {
@@ -402,21 +419,48 @@ async fn serve(
     if config.managed {
         router = router.layer(axum::Extension(http::Managed));
     }
-    let app = cors.apply(router);
-    tracing::info!(addr = %listener, version = env!("CARGO_PKG_VERSION"), "slim-m server listening");
-
+    if let Some(moving) = &asked {
+        router = moving::mount(router, moving, &state, &config)?;
+    }
     let max_connections = fd_limit.map_or(serve::MAX_CONNECTIONS, |limit| {
         limit.connection_cap(serve::MAX_CONNECTIONS)
     });
-    // Last, because a supervisor takes an answer there for a server that is ready.
-    let (door, sleeper) = sleep::listen(&state, &config, (control, links))?;
-    log_copy::trace::now("ready");
-    let ends = (door, shutdown_signal(), push.finish_up());
-    let ended = serve::serve(listener, app, ends, max_connections).await?;
-    if ended == serve::Ended::Asleep {
-        sleeper.finished().await;
+    let served = Served {
+        app: cors.apply(router),
+        listener,
+        links,
+        max_connections,
+    };
+    served.until_the_end(&state, &config, control).await
+}
+
+/// Everything a server that is ready needs to answer.
+struct Served {
+    app: axum::Router,
+    listener: serve::Listener,
+    links: http::LinkedServices,
+    max_connections: usize,
+}
+
+impl Served {
+    async fn until_the_end(
+        self,
+        state: &state::AppState,
+        config: &config::Config,
+        control: Option<sleep::ControlSocket>,
+    ) -> anyhow::Result<()> {
+        let version = env!("CARGO_PKG_VERSION");
+        tracing::info!(addr = %self.listener, version, "slim-m server listening");
+        // Last, because a supervisor takes an answer there for a server that is ready.
+        let (door, sleeper) = sleep::listen(state, config, (control, self.links))?;
+        log_copy::trace::now("ready");
+        let ends = (door, shutdown_signal(), state.push.finish_up());
+        let ended = serve::serve(self.listener, self.app, ends, self.max_connections).await?;
+        if ended == serve::Ended::Asleep {
+            sleeper.finished().await;
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn log_fd_limit(limit: Option<fd_limit::FdLimit>) {

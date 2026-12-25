@@ -470,6 +470,32 @@ Clearing what nobody is promised, such as expired tokens or files on no message,
 After a sleep the sweeps do not wait half a minute before an overdue pass, as they do after a crash.
 A poll's end is told once, and a module timer or schedule is claimed before it runs, so a kill in the middle of that run loses it and never repeats it.
 
+## Moving a Space
+
+A hosted Space leaves with everything, and one from somebody's own machine comes in (`src/moving/`).
+Both happen inside the server of that Space, so nothing outside of its walls ever opens a database.
+`SLIMM_MOVE_PACK` starts either way: `out:` or `in:` and the SHA-256, in hex, of a word that every request below has to carry as its bearer token.
+It is meant for whoever hosts the Space, so these routes are not in `schema/openapi.yaml` and do not exist without the setting.
+
+Out: `POST /move/out` takes a list of `{name, text}` to put beside the data, and packs in the background while the server is read only.
+`GET /move/out` says `none`, `making`, `ready` with `bytes`, `sha256` and `left_out`, or `failed`.
+`GET /move/out/pack` gives the file and goes on after a broken connection (`Range` with `If-Range`).
+The file is a plain tar: `slimm-pack.json` first, the database, the uploads as they lie on the disk, the module databases, and `SHA256SUMS` last.
+An encrypted Space stays encrypted in it, and its data key is not in it.
+A module database that is damaged is left out and named in `left_out`.
+
+In: `POST /move/in` announces `{pack, bytes, version, database_bytes}`, `PUT /move/in/data?at=N` adds a piece and answers with the place to go on from, and `POST /move/in/finish` takes the data key.
+Until the Space is in, every other route answers 503 with the code `moving_in`.
+What arrives is hostile until shown otherwise:
+
+- Only regular files under names of a fixed shape are taken from the tar, and never more bytes than were announced.
+- No database that arrives becomes ours. It is opened with `trusted_schema` off, checked, and only values of tables and columns that our own migrations made are copied into a new database. Triggers, views and tables of its own stay behind.
+- That copy is made once as a rehearsal. Only when it worked, all foreign keys hold and nobody else uses the Space here (or `may_replace` allows it) does the same copy go into the real database.
+- Uploads are checked against `SHA256SUMS`, and a database has to unlock with the key that was sent.
+
+A stop at any point goes on at the next start, from the bytes that are there or from the note that says which copy was running.
+The hosted side then encrypts everything anew with the key of the new Space.
+
 ## Metrics endpoint
 
 `crates/slimm-server/src/http/metrics.rs`

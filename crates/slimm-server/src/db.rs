@@ -20,6 +20,7 @@ use crate::config::Config;
 pub mod cipher;
 pub mod key_change;
 pub(crate) mod leftovers;
+pub(crate) mod moving;
 pub mod pre_update;
 pub mod restored;
 mod rewrite;

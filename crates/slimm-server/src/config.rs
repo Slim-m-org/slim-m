@@ -335,6 +335,9 @@ pub struct Config {
     #[serde(default, deserialize_with = "off_unless")]
     pub read_only: bool,
 
+    /// `out:` or `in:` and the SHA-256 of the word that opens it, see [`crate::moving`].
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub move_pack: Option<String>,
     /// Somebody else runs this machine: `/version` says so and hints only its operator can act on stay quiet.
     #[serde(default, deserialize_with = "off_unless")]
     pub managed: bool,
@@ -486,6 +489,7 @@ impl Default for Config {
             steam_redirect_uri: None,
             backup_status_dir: None,
             claim_token: None,
+            move_pack: None,
             managed: false,
             read_only: false,
             space_name: None,

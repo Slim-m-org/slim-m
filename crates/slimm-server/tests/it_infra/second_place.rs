@@ -6,6 +6,7 @@
 //! this test binary again as `inside::child`.
 
 mod inside;
+mod moves;
 mod pre_update;
 mod rig;
 mod sealed;

@@ -400,6 +400,8 @@ fn uri(
         .collect();
     let named = |(name, value): &(&str, &str)| format!("{name}={value}");
     let mut query: Vec<String> = query.iter().map(named).collect();
+    let layer = super::second_place::layer_beside(Path::new(path));
+    query.extend(layer.map(|layer| format!("vfs={layer}")));
     let key = key.map(DatabaseKey::raw_form);
     query.extend(key.iter().map(|key| format!("key={}", key.as_str())));
     let joined = Zeroizing::new(query.join("&"));

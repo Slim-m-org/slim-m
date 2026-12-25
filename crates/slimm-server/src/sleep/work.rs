@@ -45,6 +45,8 @@ struct State {
     passes: usize,
     /// While the server decides, no pass begins.
     is_closing: bool,
+    /// This process is not for running a Space, so no pass begins at all.
+    is_without_passes: bool,
     /// Sockets of before the sleep are still on their way back.
     is_expecting: bool,
     /// Nobody has been here since a sleep, so there is nothing in memory to wait out.
@@ -62,6 +64,7 @@ impl Work {
                 kept: BTreeMap::new(),
                 passes: 0,
                 is_closing: false,
+                is_without_passes: false,
                 is_expecting: false,
                 is_untouched: false,
             }),
@@ -199,13 +202,18 @@ pub(crate) struct Pass(());
 
 pub(crate) async fn pass() -> Pass {
     let begin = |state: &mut State| {
-        let may_begin = !state.is_closing && !state.is_expecting;
+        let may_begin = !state.is_closing && !state.is_expecting && !state.is_without_passes;
         may_begin.then(|| {
             state.passes += 1;
             Pass(())
         })
     };
     until(begin).await
+}
+
+/// For a process that never runs the background sweeps.
+pub(crate) fn never_pass() {
+    WORK.lock().is_without_passes = true;
 }
 
 /// Looks again after every change until `look` finds something.
