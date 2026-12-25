@@ -42,7 +42,7 @@ typedef _Landing = ({
 enum _InviteField { server, code, form }
 
 /// Redeeming an invite: check the code against the server before asking anyone
-/// to fill in a signup form, and accept the terms at the point of joining.
+/// to fill in a signup form.
 class InviteDialog extends ConsumerStatefulWidget {
   const InviteDialog({this.initial, this.fullScreen = false, super.key});
 
@@ -62,7 +62,6 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     text: widget.initial?.server.toString() ?? '',
   );
   late final _code = TextEditingController(text: widget.initial?.code ?? '');
-  bool _accepted = false;
   bool _busy = false;
 
   /// Shown under the field it is about, the way sign-in shows its own.
@@ -211,20 +210,6 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     dismissAppSheet(context, (landing.server, landing.code));
   }
 
-  /// Terms are accepted at the point of joining - where the decision actually is, not buried in settings.
-  Widget _termsTile() => CheckboxListTile(
-    value: _accepted,
-    onChanged: (v) => setState(() => _accepted = v ?? false),
-    contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    title: Text(
-      'I accept the terms of use for this Space.',
-      style: AppText.caption.copyWith(
-        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
-      ),
-    ),
-  );
-
   Widget _buildLanding(_Landing landing) {
     final community = landing.community;
     return InviteLandingView(
@@ -232,8 +217,6 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
       onBack: () => setState(() => _landing = null),
       onJoin: () => _finish(landing, trial: false),
       onTry: landing.trial ? () => _finish(landing, trial: true) : null,
-      terms: _termsTile(),
-      actionsEnabled: _accepted,
       card: InviteLandingCard(
         name: community.name,
         memberCount: community.memberCount,

@@ -154,8 +154,6 @@ void main() {
       await tester.enterText(_input('Invite code'), 'CODE123');
       await tester.tap(find.text('Continue'));
       await pumpFrames(tester, frames: 20);
-      await tester.tap(find.text('I accept the terms of use for this Space.'));
-      await tester.pump();
 
       expect(find.text('Nia invited you to'), findsOneWidget);
       final last = find.widgetWithText(AppButton, 'Back');
