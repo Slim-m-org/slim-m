@@ -197,7 +197,8 @@ async fn serve(
     let control = sleep::handed_down_control(&config)?;
     let asked = moving::Asked::of(&config)?;
     let is_arriving = asked.as_ref().is_some_and(moving::Asked::is_arriving);
-    if is_arriving {
+    let is_cut_off = !is_arriving && moving::is_cut_off(&config);
+    if is_arriving || is_cut_off {
         sleep::work::never_pass();
     }
     moving::clear(&config, asked.as_ref()).await;
@@ -362,6 +363,11 @@ async fn serve(
             max_connections: serve::MAX_CONNECTIONS,
         };
         return served.until_the_end(&state, &config, control).await;
+    }
+    if is_cut_off {
+        moving::end_cut_off(&state, &config).await;
+        // Much of what was read until here was of the Space before.
+        anyhow::bail!("the Space that was moving in is here now, and the server has to start anew");
     }
     sleep::restore(&state, &config, left).await;
     http::module_compat::disable_incompatible(&state).await;

@@ -28,6 +28,12 @@ const COMMIT_BYTES: usize = 4 * 1024 * 1024;
 /// Of this version, or facts about where the Space was: the target keeps its own.
 const NOT_TAKEN: [&str; 3] = ["_sqlx_migrations", "second_files", "data_exports"];
 
+/// Rows that name a file with more than letters, digits, dots, dashes and underscores in it.
+const NAMES_ELSEWHERE: &str = "WITH named (name) AS (
+     SELECT stored_name FROM sealed_blobs UNION ALL SELECT stored_name FROM lost_sealed_blobs
+     UNION ALL SELECT name FROM profile_files UNION ALL SELECT stored_name FROM profile_files)
+     SELECT count(*) FROM named WHERE name = '' OR name GLOB '.*' OR name GLOB '*[^A-Za-z0-9._-]*'";
+
 pub(crate) struct Copies {
     /// By id.
     pub(crate) modules: Vec<String>,
@@ -109,6 +115,8 @@ async fn admitted(pool: &SqlitePool) -> anyhow::Result<()> {
         known <= newest,
         "the Space was run by a newer version than there is here"
     );
+    let known = known.context("this is not the database of a Space")?;
+    own_programs(pool, known).await?;
     super::MIGRATIONS
         .run(pool)
         .await
@@ -116,6 +124,36 @@ async fn admitted(pool: &SqlitePool) -> anyhow::Result<()> {
     let mut one = pool.acquire().await?;
     crate::one_task::has_this_schema(&mut one).await?;
     Ok(())
+}
+
+/// Puts the triggers and views of our own migrations up to `version` in place of all that came, so
+/// that nothing a stranger wrote runs while the later migrations and a new key change rows.
+async fn own_programs(arrived: &SqlitePool, version: i64) -> anyhow::Result<()> {
+    let ours = small_pool(beside(Path::new(":memory:")), None).await?;
+    super::MIGRATIONS.run_to(version, &ours).await?;
+    let came: Vec<(String, String)> = sqlx::query_as(
+        "SELECT type, name FROM sqlite_schema WHERE type IN ('trigger', 'view') ORDER BY type",
+    )
+    .fetch_all(arrived)
+    .await?;
+    let made: Vec<String> = sqlx::query_scalar(
+        "SELECT sql FROM sqlite_schema WHERE type IN ('trigger', 'view') ORDER BY type DESC, rowid",
+    )
+    .fetch_all(&ours)
+    .await?;
+    ours.close().await;
+    let mut change = arrived.begin().await?;
+    for (kind, name) in came {
+        let sql = format!("DROP {kind} IF EXISTS {}", quoted(&name));
+        let drop = sqlx::raw_sql(sqlx::AssertSqlSafe(sql));
+        drop.execute(&mut *change).await?;
+    }
+    for sql in made {
+        let make = sqlx::raw_sql(sqlx::AssertSqlSafe(sql));
+        let made = make.execute(&mut *change).await;
+        made.context("the tables are not those of its version")?;
+    }
+    Ok(change.commit().await?)
 }
 
 /// The key for the file at `path`, which this process does not have open, if it needs one.
@@ -157,6 +195,11 @@ pub(crate) async fn rehearse(
         replace_rows(&old, &new, &new)?;
         let check = new.text("PRAGMA quick_check(1)")?;
         ensure!(check == "ok", "the copied database is damaged: {check}");
+        let elsewhere = new.count(NAMES_ELSEWHERE)?;
+        ensure!(
+            elsewhere == 0,
+            "a stored file in the database has a name that leads elsewhere"
+        );
         let orphans = new.count("SELECT count(*) FROM pragma_foreign_key_check")?;
         if orphans > 0 {
             tracing::warn!(
@@ -399,3 +442,6 @@ pub(crate) async fn counted(path: &Path, key: &DataKey) -> anyhow::Result<(i64, 
 pub(crate) fn forget(copy: &Path) -> anyhow::Result<()> {
     Ok(rewrite::remove_copy(copy)?)
 }
+
+#[cfg(test)]
+mod tests;

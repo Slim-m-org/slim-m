@@ -168,8 +168,9 @@ async fn announced(server: &Server, pack: &[u8], version: &str) -> (u16, Value) 
     ask(server, "POST", "/move/in", Some(said)).await
 }
 
-/// Sends the pack with a kill in the middle, and the end of it with another.
-async fn arrived(space: &mut Space, pack: &[u8], key: &DataKey) -> Value {
+/// Sends the pack with a kill in the middle, and the end of it with another. Answers what the server
+/// says at the end, or nothing if the next start does not ask for the move any more.
+async fn arrived(space: &mut Space, pack: &[u8], key: &DataKey, asks_on: bool) -> Value {
     moving(space, "in");
     let ours = env!("CARGO_PKG_VERSION");
     let server = space.start();
@@ -233,6 +234,11 @@ async fn arrived(space: &mut Space, pack: &[u8], key: &DataKey) -> Value {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     server.kill();
+    if !asks_on {
+        settled(space);
+        end_without_asking(space);
+        return Value::Null;
+    }
 
     let mut server = space.start();
     let said = until(&server, "/move/in", "done").await;
@@ -241,6 +247,18 @@ async fn arrived(space: &mut Space, pack: &[u8], key: &DataKey) -> Value {
     server.stop();
     settled(space);
     said
+}
+
+/// A server that finds a move cut off ends it first and then stops, for a start on all of the Space.
+fn end_without_asking(space: &Space) {
+    let into = std::fs::read_dir(space.dir.join("data/moving").join("in")).unwrap();
+    let folder = into.flatten().next().unwrap().path();
+    assert!(folder.join("ready.json").exists() || folder.join("done.json").exists());
+    if !folder.join("done.json").exists() {
+        let ended = space.command().env("SLIMM_PORT", "0").status().unwrap();
+        assert!(!ended.success());
+        assert!(folder.join("done.json").exists());
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -257,7 +275,7 @@ async fn a_space_leaves_arrives_elsewhere_and_comes_back() {
     let pack = packed(&mut old).await;
 
     let (mut new, new_key) = sealed("slimm-move-in");
-    let said = arrived(&mut new, &pack, &old_key).await;
+    let said = arrived(&mut new, &pack, &old_key, true).await;
     assert_eq!(
         (&said["people"], &said["messages"]),
         (&json!(1), &json!(30))
@@ -281,10 +299,12 @@ async fn a_space_leaves_arrives_elsewhere_and_comes_back() {
     server.stop();
 
     let back = packed(&mut new).await;
-    let said = arrived(&mut old, &back, &new_key).await;
-    assert_eq!(said["messages"], 31);
+    arrived(&mut old, &back, &new_key, false).await;
     same(&rows(&new, &new_key).await, &rows(&old, &old_key).await);
     assert!(!Path::new(&old.dir.join("data/moving/out")).exists());
+    let mut server = old.start();
+    assert_eq!(send(&server, &owner, 31).await, 200);
+    server.stop();
 }
 
 /// A pack of `parts`, with a list of sums that fits them.
@@ -384,6 +404,11 @@ async fn a_crafted_pack_changes_nothing_and_leads_nowhere() {
         "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (999999, 'later', 1, x'00', 1)",
     )
     .await;
+    let elsewhere = database(
+        &space,
+        "INSERT INTO profile_files (name, stored_name, stored_size, stored_sha256) VALUES ('../../slimm.db', '../../slimm.db', 1, zeroblob(32))",
+    )
+    .await;
     let mut torn = good.clone();
     torn[8192..12288].fill(0xa5);
     let facts = json!({ "format": 1, "version": "0.1.0", "database_bytes": 1, "files": 0, "files_bytes": 0 });
@@ -409,6 +434,7 @@ async fn a_crafted_pack_changes_nothing_and_leads_nowhere() {
         (&good, "nobody is in"),
         (&newer, "newer version"),
         (&torn, "damaged"),
+        (&elsewhere, "leads elsewhere"),
         (&b"no database at all".repeat(400), "data key"),
     ] {
         let pack = crafted(&[facts, ("data/slimm.db", b'0', database)]);

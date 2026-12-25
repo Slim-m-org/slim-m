@@ -17,7 +17,7 @@ use crate::moving::out::Facts;
 const NOTE: &str = "intake.json";
 /// Small files that are read whole.
 const MOST_FACTS: u64 = 64 * 1024;
-const MOST_SUMS: u64 = 512 * 1024 * 1024;
+const MOST_SUMS: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Current {

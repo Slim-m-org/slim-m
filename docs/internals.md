@@ -490,10 +490,12 @@ What arrives is hostile until shown otherwise:
 
 - Only regular files under names of a fixed shape are taken from the tar, and never more bytes than were announced.
 - No database that arrives becomes ours. It is opened with `trusted_schema` off, checked, and only values of tables and columns that our own migrations made are copied into a new database. Triggers, views and tables of its own stay behind.
+  Before the later migrations run in it, its triggers and views are replaced by those of our migrations up to its version.
 - That copy is made once as a rehearsal. Only when it worked and nobody else uses the Space here (or `may_replace` allows it) does the same copy go into the real database.
 - Uploads are checked against `SHA256SUMS`, and a database has to unlock with the key that was sent.
 
 A stop at any point goes on at the next start, from the bytes that are there or from the note that says which copy was running.
+A start without the setting finds that note too: it ends the copy first and then stops, so that the next start reads all of the Space.
 The hosted side then encrypts everything anew with the key of the new Space.
 
 ## Metrics endpoint

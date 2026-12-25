@@ -91,7 +91,8 @@ fn folder(config: &Config, way: Way) -> PathBuf {
 /// Deletes what moves of before left, except what `asked` goes on with. Nothing is asked for in nearly every start.
 pub(crate) async fn clear(config: &Config, asked: Option<&Asked>) {
     for way in [Way::Out, Way::In] {
-        if asked.is_some_and(|asked| asked.way == way) {
+        let goes_on = asked.is_some_and(|asked| asked.way == way);
+        if goes_on || way == Way::In && is_cut_off(config) {
             continue;
         }
         match tokio::fs::remove_dir_all(folder(config, way)).await {
@@ -101,6 +102,16 @@ pub(crate) async fn clear(config: &Config, asked: Option<&Asked>) {
             _ => {}
         }
     }
+}
+
+/// Whether a Space was taking its place here when the server stopped. That can only go on.
+pub(crate) fn is_cut_off(config: &Config) -> bool {
+    arrive::cut_off(config).is_some()
+}
+
+/// For a start that no longer asks for that move.
+pub(crate) async fn end_cut_off(state: &AppState, config: &Config) {
+    arrive::end_cut_off(state, config).await;
 }
 
 /// The routes of a move: beside `router` when the Space leaves, instead of it while one arrives.

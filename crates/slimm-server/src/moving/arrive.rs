@@ -114,32 +114,33 @@ impl Desk {
     pub(super) fn open(state: &AppState, config: &Config, asked: &Asked) -> anyhow::Result<Self> {
         let folder = super::folder(config, Way::In).join(asked.id());
         std::fs::create_dir_all(&folder)?;
+        let this = Self::at(folder, state, config);
+        if let Some(ready) = report(&this.0.folder, REPORT)
+            && matches!(this.state(), State::Taking)
+        {
+            tracing::warn!("a move was cut off while the Space took its place; going on");
+            let desk = this.clone();
+            crate::sleep::work::spawn("move", async move { desk.take(ready).await });
+        }
+        Ok(this)
+    }
+
+    fn at(folder: PathBuf, state: &AppState, config: &Config) -> Self {
         let intake = Intake::read(&folder);
-        let report = |name| {
-            let text = std::fs::read(folder.join(name)).ok()?;
-            serde_json::from_slice::<Report>(&text).ok()
-        };
-        let (done, ready) = (report(DONE), report(REPORT));
+        let (done, ready) = (report(&folder, DONE), report(&folder, REPORT));
         let now = match (&done, &ready, &intake) {
             (Some(done), _, _) => State::Done(done.clone()),
             (_, Some(_), _) => State::Taking,
             (_, _, Some(intake)) => receiving(intake),
             _ => State::Empty,
         };
-        let is_taking = matches!(now, State::Taking);
-        let this = Self(Arc::new(Inner {
+        Self(Arc::new(Inner {
             folder,
             config: config.clone(),
             state: state.clone(),
             now: Mutex::new(now),
             intake: Arc::new(tokio::sync::Mutex::new(intake)),
-        }));
-        if let Some(ready) = ready.filter(|_| is_taking) {
-            tracing::warn!("a move was cut off while the Space took its place; going on");
-            let desk = this.clone();
-            crate::sleep::work::spawn("move", async move { desk.take(ready).await });
-        }
-        Ok(this)
+        }))
     }
 
     pub(super) fn state(&self) -> State {
@@ -423,6 +424,29 @@ impl Desk {
         std::fs::remove_dir_all(folder.join("data"))?;
         std::fs::remove_file(folder.join(REPORT))?;
         crate::db::moving::forget(&folder.join(READY))
+    }
+}
+
+fn report(folder: &Path, name: &str) -> Option<Report> {
+    let text = std::fs::read(folder.join(name)).ok()?;
+    serde_json::from_slice(&text).ok()
+}
+
+/// The folder of a move that was cut off while it took its place here.
+pub(super) fn cut_off(config: &Config) -> Option<PathBuf> {
+    let all = std::fs::read_dir(super::folder(config, Way::In)).ok()?;
+    let mut folders = all.filter_map(|entry| Some(entry.ok()?.path()));
+    folders.find(|it| report(it, REPORT).is_some() && report(it, DONE).is_none())
+}
+
+/// Ends what [`cut_off`] found. What is in the database without it is part of one Space and part of another.
+pub(super) async fn end_cut_off(state: &AppState, config: &Config) {
+    let Some(folder) = cut_off(config) else {
+        return;
+    };
+    if let Some(ready) = report(&folder, REPORT) {
+        tracing::warn!("a move was cut off and nobody asks for it any more; ending it first");
+        Desk::at(folder, state, config).take(ready).await;
     }
 }
 
