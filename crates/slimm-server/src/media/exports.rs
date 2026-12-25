@@ -134,3 +134,27 @@ impl Media {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::AsyncWriteExt;
+
+    use super::*;
+    use crate::media::durable::SYNCED;
+
+    #[tokio::test]
+    async fn an_archive_is_on_the_disk_before_it_counts_as_finished() {
+        let media = Media::for_tests();
+        let mut part = media.create_export_part("job").unwrap();
+        part.write_all(b"archive").await.unwrap();
+        part.shutdown().await.unwrap();
+        media.finish_export_part("job").await.unwrap();
+
+        assert!(media.has_export_archive("job"));
+        let synced = SYNCED.lock().unwrap();
+        let at = |path: PathBuf| synced.iter().position(|one| *one == path);
+        let bytes = at(media.exports_dir.join("job.tar.part")).expect("its bytes");
+        let name = at(media.exports_dir.clone()).expect("its name");
+        assert!(bytes < name);
+    }
+}

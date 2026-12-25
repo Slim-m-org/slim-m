@@ -11,12 +11,15 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 
+use super::loose_writes::Loosened;
+
 /// SQLite's own measure for when folding is worth it.
 const WORTH_IT_PAGES: i64 = 1_000;
 
 /// The log starts over only when it is folded to its end, which never happens beside somebody who
-/// goes on writing. From this length the writing connection folds what little is left.
-const TOO_LONG_PAGES: i64 = (crate::db::WAL_SIZE_LIMIT_BYTES / 4_096).cast_signed();
+/// goes on writing. From this length the writing connection folds what little is left. Every commit
+/// waits for the log to be on the disk, and that takes three times as long while the file grows.
+const TOO_LONG_PAGES: i64 = 2 * WORTH_IT_PAGES;
 
 const PAUSE: Duration = Duration::from_millis(50);
 
@@ -26,6 +29,7 @@ const REST_AFTER: Duration = Duration::from_secs(20);
 
 struct Folding {
     folder: SqlitePool,
+    loosened: Loosened,
     is_running: AtomicBool,
     is_too_long: AtomicBool,
     is_resting: AtomicBool,
@@ -33,18 +37,25 @@ struct Folding {
     rest_after: Duration,
 }
 
-/// Has every write that ends look after the log, with the work done on `folder`.
+/// Has every write that ends look after the log, with the work done on `folder`, and the next one
+/// wait for the disk again.
 pub(super) fn after_each_write(
     writer: SqlitePoolOptions,
     folder: &SqlitePool,
+    loosened: &Loosened,
 ) -> SqlitePoolOptions {
-    Arc::new(Folding::on(folder)).after_each_write(writer)
+    let folding = Folding {
+        loosened: loosened.clone(),
+        ..Folding::on(folder)
+    };
+    Arc::new(folding).after_each_write(writer)
 }
 
 impl Folding {
     fn on(folder: &SqlitePool) -> Self {
         Self {
             folder: folder.clone(),
+            loosened: Loosened::default(),
             is_running: AtomicBool::new(false),
             is_too_long: AtomicBool::new(false),
             is_resting: AtomicBool::new(false),
@@ -57,6 +68,7 @@ impl Folding {
         writer.after_release(move |conn, _| {
             let folding = self.clone();
             Box::pin(async move {
+                folding.loosened.tighten(&mut *conn).await?;
                 if folding.is_too_long.swap(false, Ordering::Relaxed) {
                     fold(&mut *conn).await?;
                 }
@@ -224,6 +236,17 @@ mod tests {
         rig.write("INSERT INTO lab VALUES (1)").await;
         let (pages, _) = rig.log().await;
         assert!(pages < WORTH_IT_PAGES, "{pages}");
+    }
+
+    #[tokio::test]
+    async fn a_log_of_some_megabytes_is_too_long_already() {
+        let rig = Rig::new().await;
+        rig.folding.is_running.store(true, Ordering::Release);
+        for _ in 0..2 {
+            rig.write(MANY_PAGES).await;
+        }
+        rig.folding.fold_if_worth_it().await.unwrap();
+        assert!(rig.folding.is_too_long.load(Ordering::Relaxed));
     }
 
     #[tokio::test]

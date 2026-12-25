@@ -12,7 +12,7 @@ use std::time::Duration;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, SqlitePool};
 
-use super::{Store, log_folding};
+use super::{Store, log_folding, loose_writes::Loosened};
 
 /// A snapshot of [`Store::pool_stats`]: how many of the pool's connections
 /// are open at all, and how many of those are currently checked out.
@@ -30,6 +30,7 @@ pub(super) struct Pools {
     pub(super) writer: SqlitePool,
     /// One connection that folds the log: see [`log_folding`].
     pub(super) folder: SqlitePool,
+    pub(super) loosened: Loosened,
 }
 
 pub(super) fn split(pool: &SqlitePool) -> Pools {
@@ -50,12 +51,14 @@ pub(super) fn split(pool: &SqlitePool) -> Pools {
         // Closing it analyses tables, which everybody in line would wait for.
         .idle_timeout(None)
         .max_lifetime(None);
-    let writer = log_folding::after_each_write(writer, &folder)
+    let loosened = Loosened::default();
+    let writer = log_folding::after_each_write(writer, &folder, &loosened)
         .connect_lazy_with(options.pragma("wal_autocheckpoint", "0"));
     Pools {
         readers,
         writer,
         folder,
+        loosened,
     }
 }
 
