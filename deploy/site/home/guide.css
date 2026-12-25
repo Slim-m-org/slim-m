@@ -156,7 +156,7 @@
 }
 
 .article {
-  max-width: 44rem;
+  max-width: 42rem;
   overflow-wrap: break-word;
 }
 
@@ -182,6 +182,10 @@
 
 .article h3 {
   margin-top: 2rem;
+}
+
+.article p {
+  max-width: none;
 }
 
 .article p,

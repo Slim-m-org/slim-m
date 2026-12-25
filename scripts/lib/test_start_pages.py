@@ -141,8 +141,8 @@ class PastedInvites(unittest.TestCase):
                              capture_output=True, text=True, check=True)
         return json.loads(run.stdout)
 
-    def test_an_invite_opens_the_app_or_its_own_page(self) -> None:
-        both = ["slimm://join?server=https%3A%2F%2Fchat.example&code=abc234", "https://chat.example/invite/abc234"]
+    def test_an_invite_opens_its_own_page_or_the_app(self) -> None:
+        both = ["https://chat.example/invite/abc234", "slimm://join?server=https%3A%2F%2Fchat.example&code=abc234"]
         for given in self.read("https://chat.example/invite/abc234", "  chat.example/invite/abc234/ ",
                                "https://chat.example/invite/abc234?utm=1#x",
                                "slimm://join?server=https%3A%2F%2Fchat.example&code=abc234",

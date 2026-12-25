@@ -145,6 +145,6 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The simplest start."),
             (guide("home"), "home", "A computer at home", "Your router has to let people in."),
             (guide("try"), "try", "Just trying it out", "On this computer, only for you, without calls."),
-        ]) + (words.OWN_BOT_NEXT if way.discord else ""),
+        ]) + (words.OWN_BOT_NEXT if way.discord else words.LOOK_FIRST),
             lead=words.SERVER_LEAD_DISCORD if way.discord else words.SERVER_LEAD, back=before)
     return found

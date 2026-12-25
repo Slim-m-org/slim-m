@@ -106,6 +106,7 @@
 
 .plan dt {
   color: var(--soft);
+  white-space: nowrap;
 }
 
 .plan dd {

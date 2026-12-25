@@ -55,9 +55,9 @@
     const price = make("p", "", "price");
     price.append(make("strong", plan[every]), ` a ${every}`);
     const facts = make("dl");
-    row(facts, "Good for people", `about ${plan.good_for.toLocaleString("en")}`);
+    row(facts, "People", `about ${plan.good_for.toLocaleString("en")}`);
     row(facts, "Storage", plan.storage);
-    row(facts, "People in a call", plan.in_call.toLocaleString("en"));
+    row(facts, "In one call", plan.in_call.toLocaleString("en"));
     row(facts, "Second copy", plan.second_copy);
     const go = make("a", `Choose ${plan.name}`, chosen ? "btn main" : "btn");
     go.href = signup({ plan: plan.id, every });

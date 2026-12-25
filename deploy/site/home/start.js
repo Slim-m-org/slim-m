@@ -78,10 +78,10 @@
       const page = `${place.server}/invite/${encodeURIComponent(place.code)}`;
       title.textContent = `Your invite to ${host}`;
       choices.replaceChildren(
-        link("Open in the app", `slimm://join?${query}`, "btn main"),
-        link("Continue in the browser", page, "btn"),
+        link("Open the invite", page, "btn main"),
+        link("I have the app", `slimm://join?${query}`, "btn"),
       );
-      note.replaceChildren("Nothing happens? Then the app is not installed yet. ", app);
+      note.replaceChildren("The invite page shows the Space, and has the app for your device.");
     } else {
       title.textContent = host;
       choices.replaceChildren(link("Open in the browser", `${place.server}/app/`, "btn main"));

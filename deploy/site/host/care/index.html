@@ -11,9 +11,9 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=00417373">
+<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
 <link rel="stylesheet" href="/home/home.css?v=d1e04b3c">
-<link rel="stylesheet" href="/home/guide.css?v=28665de8">
+<link rel="stylesheet" href="/home/guide.css?v=63c332a5">
 </head>
 <body>
 <!--email_off-->
@@ -77,7 +77,7 @@ docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
 </li>
 <li>
 <h3>Save the key</h3>
-<p>The server locks some things with a key that is not in the backup. You need it to restore.</p>
+<p>The server locks some things with a key that is not in the backup. A restored server needs it.</p>
 <pre class="commands" tabindex="0" aria-label="Command to save the key"><code>docker compose exec -T server slimm-server export-data-key &gt; data-key.b64 &amp;&amp; \
 chmod 600 data-key.b64</code></pre>
 </li>

@@ -95,7 +95,7 @@ BOT_NOTE = """
 <p class="aside">Either bot only reads, and only the owner of the Discord server can allow it. Our bot keeps no messages, they go straight into your Space.</p>"""
 
 JOIN_LEAD = "Paste the invite link you got, or the address of the Space."
-JOIN = f"""<form class="paste" id="paste" hidden novalidate>
+JOIN = """<form class="paste" id="paste" hidden novalidate>
 <label for="invite">Invite link or address</label>
 <div class="line">
 <input id="invite" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="chat.example.com/invite/..." aria-describedby="wrong">
@@ -141,6 +141,8 @@ APP = f"""<ul class="systems-list" id="systems">
 <p>Something in the way? The <a href="{NOTES}">install notes</a> cover every system.</p>
 </section>"""
 
+LOOK_FIRST = """
+<p class="aside">Want to see it first? The <a href="/app/">official Space</a> is open to everyone.</p>"""
 SERVER_LEAD = "You need a computer that stays on. The guide takes about half an hour."
 SERVER_LEAD_DISCORD = "First you set up the Space, then a small bot of your own copies the Discord server into it."
 OWN_BOT_NEXT = """
