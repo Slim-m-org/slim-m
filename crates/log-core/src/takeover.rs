@@ -28,6 +28,8 @@ pub enum TakeEvent {
         head: Option<Position>,
         /// Only from a home that began anew and does not know [`Home::knows`](crate::Home::knows).
         files: Option<AtRest>,
+        /// Up to there a takeover brought everything to it.
+        placed: Option<Position>,
     },
     /// The `closed` mark of a host that was declared lost was looked for in this store.
     Mark {
@@ -132,9 +134,18 @@ pub struct OwnFiles {
     /// The last epoch in which this host took the Space over, and nothing while the files are those
     /// of a trial. A run of it that was never level brought only what lies here.
     pub ran: Option<Epoch>,
+    /// The home here said at its end what was confirmed, and nothing began anew since. Otherwise
+    /// the files may be older ones of the same run, and only somebody else can tell.
+    pub knows: bool,
 }
 
 impl OwnFiles {
+    /// Whether these files can be from before `told`, although it is of their last run.
+    fn may_lack(&self, told: Option<Position>) -> bool {
+        let is_same = |at: Position| at.in_run() == (self.epoch, self.level);
+        !self.knows && self.placed.is_none() && told.is_some_and(is_same)
+    }
+
     fn reach(&self, at: Option<Position>) -> bool {
         let before = |ran: Epoch| self.placed.is_none_or(|placed| placed.epoch < ran);
         let is_own = |ran: Epoch| at.is_some_and(|at| at.epoch == ran) && before(ran);
@@ -158,6 +169,8 @@ pub struct TakeOver {
     marks: BTreeSet<(HostId, u64, u64)>,
     /// The highest position that control or an old home named.
     must: Option<Position>,
+    /// The highest position that a takeover brought to an old home.
+    told: Option<Position>,
     /// What old homes have that do not know how much of it was confirmed.
     at_rest: BTreeMap<(HostId, u64), AtRest>,
     tried: Moment,
@@ -180,6 +193,7 @@ impl TakeOver {
         let n = numbers.take();
         let mut take = Self {
             must: orders.head,
+            told: None,
             orders,
             own,
             phase: Phase::Saving(n),
@@ -230,11 +244,12 @@ impl TakeOver {
                 below,
                 head,
                 files,
+                placed,
             } => {
                 if !holds(Rule::ClosedEpoch, below < self.orders.epoch) {
-                    self.must = self
-                        .must
-                        .max(head.filter(|at| at.epoch < self.orders.epoch));
+                    let before = |at: &Position| at.epoch < self.orders.epoch;
+                    self.told = self.told.max(placed.filter(before));
+                    self.must = self.must.max(head.filter(before)).max(self.told);
                     if let Some(files) = files {
                         self.at_rest.insert((host.clone(), generation), files);
                     }
@@ -391,7 +406,10 @@ impl TakeOver {
             .must
             .max(chain.as_ref().and_then(|chain| chain.short_of));
         let own_is_last = self.own.is_some_and(|own| own.reach(head));
-        let own_has_it = own_is_last && self.own.is_some_and(|own| own.reach(must));
+        let is_unsure = self.own.is_some_and(|own| own.may_lack(self.told)) && head < self.told;
+        let own_has_it = own_is_last
+            && self.own.is_some_and(|own| own.reach(must))
+            && !holds(Rule::OlderFilesShow, is_unsure);
         let short = (head < must && !own_has_it) || {
             let old_has_more = !own_is_last && self.old_has_more(chain.as_deref());
             holds(Rule::OldHomeTells, old_has_more)

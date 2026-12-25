@@ -153,6 +153,8 @@ rules! {
     LateRuns,
     /// A former home that takes over keeps its own files if no later run counts.
     OwnDiskCounts,
+    /// Files that nobody vouches for do not count against what an old home has of their run.
+    OlderFilesShow,
 }
 
 #[cfg(not(feature = "broken-rules"))]

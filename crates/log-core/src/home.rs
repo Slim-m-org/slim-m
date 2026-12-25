@@ -200,6 +200,11 @@ impl Home {
         self.tail.has_beginning()
     }
 
+    /// It heard that somebody else is the home, or was closed: nothing is handed on any more.
+    pub fn is_over(&self) -> bool {
+        matches!(self.phase, Phase::Closed)
+    }
+
     /// Whether [`Home::close`] can be believed. If not, whoever asked is told [`crate::AtRest`] too.
     pub fn knows(&self) -> bool {
         self.knows
