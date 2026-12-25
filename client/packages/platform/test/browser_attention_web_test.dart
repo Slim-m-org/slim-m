@@ -27,4 +27,17 @@ void main() {
     tab.setUnread(0);
     expect(web.document.title, 'slim-m');
   });
+
+  test('two signed-in accounts share the one title', () async {
+    web.document.title = 'slim-m';
+    final first = BrowserAttention(), second = BrowserAttention();
+    // Checked first: two watchers of one title never let the page go on.
+    expect(identical(first, second), isTrue);
+    first.setUnread(1);
+    second.setUnread(1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(web.document.title, '(1) slim-m');
+    second.setUnread(0);
+    expect(web.document.title, 'slim-m');
+  });
 }
