@@ -172,11 +172,15 @@ def follow_and_bring_everyone(a, b):
 
     _ctrl_wheel(a, -100, notches=2)
     _wait_zoom(b, lambda z: not _near(z, fit), "stopped following early")
-    _ctrl_wheel(b, -100, notches=1)
+    # Out, not in: the follow can land b at the 400% cap, where zooming in changes nothing and so ends nothing.
+    followed = _settled_zoom(b)
+    _ctrl_wheel(b, 100, notches=3)
+    _wait_zoom(b, lambda z: z < followed, f"its own wheel never zoomed out from {followed}%")
     wait_until(lambda: b.find("Following"), lambda found: not found,
                "b still follows after its own zoom", 15)
     assert _follow_label(b), "b's follow control did not come back"
     own = zoom_percent(b)
+    assert not _near(own, fit), "b's own zoom is too close to the fit to tell a stray follow from staying put"
     a.click(L.FIT_VIEW)
     time.sleep(1.5)
     assert _near(zoom_percent(b), own), "b followed a after it stopped following"

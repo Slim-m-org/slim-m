@@ -287,14 +287,15 @@ section p {
 }
 
 footer {
-  padding-block: 1.5rem 2.5rem;
+  padding-block: 0.75rem;
+  font-size: 0.875rem;
 }
 
 footer ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 1.5rem;
-  margin: 0.25rem 0 0;
+  gap: 0 1.125rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -302,7 +303,14 @@ footer ul {
 footer li a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 32px;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+footer li a:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 @media (min-width: 34rem) {
