@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""The start pages of the website: one question on a page, and the answers so far are the address.
+
+`/start/own-bot/server/` is "start my own", "bring a Discord server", "my own bot", "own hardware".
+So a sent link, the back button and a browser without scripts all keep the choices.
+"""
+import hashlib
+import html
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+
+import start_words as words
+
+ROOT = Path(__file__).resolve().parents[2]
+START = ROOT / "deploy/start"
+
+
+@dataclass(frozen=True)
+class Switches:
+    hosting: bool = False
+    our_bot: bool = False
+    signup: str = ""
+    plans: str = ""
+
+
+@dataclass(frozen=True)
+class Way:
+    """How somebody comes to their Space: the name in the address, and what the sign-up is told."""
+
+    name: str
+    back: str
+    hints: dict[str, str]
+
+    @property
+    def discord(self) -> bool:
+        return self.hints["from"] == "discord"
+
+
+def read_switches(path: Path) -> Switches:
+    given = Switches(**tomllib.loads(path.read_text(encoding="utf-8")))
+    if given.our_bot and not given.hosting:
+        raise ValueError("our_bot needs hosting: our bot writes into a Space we host")
+    if given.hosting:
+        for name in ("signup", "plans"):
+            address = getattr(given, name)
+            if not re.fullmatch(r"(https://[\w.-]+)?/[\w./-]*", address):
+                raise ValueError(f"hosting is on, so {name} has to be an https address or a path")
+    return given
+
+
+def policy_host(switches: Switches) -> str:
+    """What `connect-src` in nginx.conf has to allow for the plans, or nothing."""
+    if not switches.hosting:
+        return ""
+    address = urlsplit(switches.plans)
+    return f"https://{address.netloc}" if address.netloc else "'self'"
+
+
+def ways(switches: Switches) -> list[Way]:
+    found = [Way("fresh", "/start/own/", {"from": "fresh"})]
+    asked = "/start/discord/" if switches.our_bot else "/start/own/"
+    if switches.our_bot:
+        found.append(Way("our-bot", asked, {"from": "discord", "bot": "ours"}))
+    found.append(Way("own-bot", asked, {"from": "discord", "bot": "own"}))
+    return found
+
+
+def first_step(way: Way, switches: Switches) -> str:
+    return f"/start/{way.name}/" if switches.hosting else f"/start/{way.name}/server/"
+
+
+def answers(rows: list[tuple[str, str, str, str]]) -> str:
+    items = "\n".join(
+        f'<li><a class="answer" href="{html.escape(href)}">{words.icon(name)}'
+        f"<span><strong>{title}</strong><span>{line}</span></span></a></li>"
+        for href, name, title, line in rows
+    )
+    return f'<ul class="answers">\n{items}\n</ul>'
+
+
+def files(switches: Switches, site: Path) -> dict[str, str]:
+    """Every file the switches ask for, by its path below the site's folder."""
+    found: dict[str, str] = {}
+    if switches.hosting:
+        for name in ("plans.js", "plans.css"):
+            found[f"home/{name}"] = (START / name).read_text(encoding="utf-8")
+
+    def stamped(name: str) -> str:
+        text = found.get(name)
+        data = text.encode() if text is not None else (site / name).read_bytes()
+        return f"/{name}?v={hashlib.sha256(data).hexdigest()[:8]}"
+
+    def add(path: str, title: str, question: str, body: str, *, lead: str = "", back: str = "",
+            scripts: tuple[str, ...] = (), styles: tuple[str, ...] = ()) -> None:
+        head = [f'<link rel="stylesheet" href="{stamped(f"home/{n}.css")}">' for n in ("base", "home", "start", *styles)]
+        head += [f'<script src="{stamped(f"home/{n}.js")}" defer></script>' for n in scripts]
+        found[f"{path[1:]}index.html"] = words.PAGE.format(
+            title=title, about=words.ABOUT, address=path, head="\n".join(head), question=question,
+            header=words.HEADER.replace(f'href="{path}"', f'href="{path}" aria-current="page"'), footer=words.FOOTER,
+            lead=f"\n<p>{lead}</p>" if lead else "",
+            back=f'<a class="back" href="{back}">{words.icon("back")}Back</a>\n' if back else "", body=body)
+
+    add("/start/", "Get started with slim-m", "What would you like to do?", answers([
+        ("/start/join/", "join", "Join a Space", "I have an invite."),
+        ("/start/own/", "own", "Start my own", "A new Space for your group."),
+    ]) + words.WHAT_IS_A_SPACE, back="/")
+    add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN,
+        back="/start/", scripts=("start",))
+    add("/start/app/", "Get the slim-m app", "Get the app", words.APP, back="/", scripts=("os", "start"))
+
+    ways_in = ways(switches)
+    fresh, own_bot = ways_in[0], ways_in[-1]
+    add("/start/own/", "Start your own Space on slim-m", "Are you moving from Discord?", answers([
+        ("/start/discord/" if switches.our_bot else first_step(own_bot, switches), "copy", "Yes, copy my server",
+         "Bring your channels, roles, emoji and old messages."),
+        (first_step(fresh, switches), "own", "No, start fresh", "Begin with an empty Space. You can still copy a server later."),
+    ]) + words.COPY_NOTE, back="/start/")
+    if switches.our_bot:
+        add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
+            ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),
+            ("/start/own-bot/", "bot", "My own bot", "Create one on Discord with a short guide."),
+        ]) + words.BOT_NOTE, back="/start/own/")
+    for way in ways_in:
+        before = way.back
+        if switches.hosting:
+            before = f"/start/{way.name}/"
+            server = "/start/own-bot/server/" if way.name == "our-bot" else f"{before}server/"
+            free = "Free. You use your own bot to copy your server." if way.name == "our-bot" else "Free. You set it up and keep it running."
+            add(before, "Where your slim-m Space runs", "Where should your Space run?", answers([
+                (f"{before}plan/", "cloud", "Hosted by us", "Nothing to install. Pay by month or by year."),
+                (server, "server", "On my own hardware", free),
+            ]), back=way.back)
+            add(f"{before}plan/", "A plan for your slim-m Space", words.PLAN_QUESTION,
+                words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD_DISCORD if way.discord else words.PLAN_LEAD,
+                back=before, scripts=("plans",), styles=("plans",))
+        if way.name == "our-bot":
+            continue
+        def guide(on: str, hints: dict[str, str] = way.hints) -> str:
+            return f"/host/?{urlencode({**hints, 'on': on})}"
+
+        add(f"/start/{way.name}/server/", "Run your own slim-m Space", "Where will it run?", answers([
+            (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The easiest way to start."),
+            (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
+            (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
+        ]) + (words.OWN_BOT_NEXT if way.discord else words.LOOK_FIRST),
+            lead=words.SERVER_LEAD_DISCORD if way.discord else words.SERVER_LEAD, back=before)
+    return found
