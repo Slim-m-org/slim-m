@@ -391,6 +391,9 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'Direct messages heading for the rest, or choose the number in '
         'Appearance settings.',
       ),
+      WhatsNewPoint(
+        'A video that cannot be loaded now says why and offers Retry.',
+      ),
     ],
   ),
 ];
