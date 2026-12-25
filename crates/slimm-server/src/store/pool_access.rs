@@ -6,7 +6,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use sqlx::sqlite::SqlitePoolOptions;
 
 use super::Store;
 
@@ -49,7 +48,9 @@ impl Judging {
     fn beside(&self, pool: &SqlitePool) -> SqlitePool {
         let open = || {
             let options = pool.connect_options().as_ref().clone();
-            SqlitePoolOptions::new()
+            // The pool's own settings, for with them comes the key of an encrypted database.
+            pool.options()
+                .clone()
                 .max_connections(Self::CONNECTIONS)
                 .acquire_timeout(crate::db::ACQUIRE_TIMEOUT)
                 .idle_timeout(Duration::from_secs(60))
