@@ -3,6 +3,7 @@
 library;
 
 import 'package:slimm_platform/platform.dart';
+import 'package:slimm_rtc/rtc.dart' show supportsInputGate;
 
 import '../../../routing/routes.dart' show desktopPane;
 
@@ -265,4 +266,4 @@ const voiceSettingsIndex = <SettingsEntry>[
 
 bool _desktop() => isDesktopHost;
 
-bool _inputGate() => isLinuxHost || isWindowsHost;
+bool _inputGate() => supportsInputGate;

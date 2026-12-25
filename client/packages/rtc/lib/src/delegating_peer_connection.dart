@@ -128,12 +128,16 @@ class DelegatingPeerConnection extends rtc.RTCPeerConnection {
   Future<rtc.RTCSessionDescription> createOffer([
     Map<String, dynamic>? constraints,
   ]) =>
-      inner.createOffer(constraints ?? const {});
+      constraints == null
+          ? inner.createOffer()
+          : inner.createOffer(constraints);
   @override
   Future<rtc.RTCSessionDescription> createAnswer([
     Map<String, dynamic>? constraints,
   ]) =>
-      inner.createAnswer(constraints ?? const {});
+      constraints == null
+          ? inner.createAnswer()
+          : inner.createAnswer(constraints);
   @override
   Future<void> addStream(rtc.MediaStream stream) => inner.addStream(stream);
   @override

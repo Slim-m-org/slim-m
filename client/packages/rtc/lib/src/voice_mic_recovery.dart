@@ -31,6 +31,7 @@ class VoiceMicRecoveryHost {
     required this.refresh,
     required this.diag,
     required this.openCaptureOptions,
+    required this.captureReopens,
     required this.forgetUnplugged,
     required this.followPreferred,
     required this.selectInput,
@@ -48,6 +49,9 @@ class VoiceMicRecoveryHost {
   final void Function(String line, {LogLevel level}) diag;
   final lk.AudioCaptureOptions Function({required bool reopen})
       openCaptureOptions;
+
+  /// An open capture is about to be closed and opened again.
+  final void Function() captureReopens;
   final Future<void> Function() forgetUnplugged;
   final void Function() followPreferred;
 
@@ -491,6 +495,7 @@ class VoiceMicRecovery {
     _lostUnpublished = false;
     if (!mic.hasTrack) return _recovery.recoverNow(reason);
     try {
+      _host.captureReopens();
       await mic.restart(switching.captureOptions());
       // The reopened capture is live, and a mute that landed meanwhile already muted the publication.
       if (!micWanted) {

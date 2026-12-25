@@ -159,13 +159,14 @@ class VoiceInputSettings {
     _spaceDefaultTimer = null;
   }
 
-  void _applyNoiseSuppression() {
+  void _applyNoiseSuppression({bool keepCapture = false}) {
     final wanted = _lowDelay ? kLowDelayNoiseSuppression : _noiseSuppression;
     _session.setStrongNoiseSuppression(
       wanted.isStrong(spaceStrong: _spaceStrongNoiseSuppression),
       strongest: wanted.isStrongest(
         supported: _ref.read(strongestSupportedProvider),
       ),
+      keepCapture: keepCapture || _lowDelay,
     );
   }
 
@@ -174,11 +175,11 @@ class VoiceInputSettings {
   /// Seeds low delay before any call.
   Future<void> restoreLowDelay() async => setLowDelay(await loadLowDelay(_ref));
 
-  /// Live, in-call equivalent of [restoreLowDelay]; the saved noise suppression choice is set aside, not changed.
+  /// Live, in-call equivalent of [restoreLowDelay]; the saved noise suppression choice is set aside, not changed, and the microphone stays open.
   Future<void> setLowDelay(bool on) async {
     if (on == _lowDelay) return;
     _lowDelay = on;
-    _applyNoiseSuppression();
+    _applyNoiseSuppression(keepCapture: true);
     await _session.setLowDelay(on);
   }
 

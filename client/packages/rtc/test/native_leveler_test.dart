@@ -152,6 +152,38 @@ void main() {
     expect(gate.configured.last['levelAfterSuppression'], isTrue);
   });
 
+  test('low delay sets Strong aside and back without reopening the capture',
+      () async {
+    final (session, mic, gate) = await _joined();
+    session.setStrongNoiseSuppression(true);
+    await _settle();
+    expect(mic.restarts, hasLength(1));
+
+    session.setStrongNoiseSuppression(false, keepCapture: true);
+    await _settle();
+    expect(gate.configured.last['strongNoiseSuppression'], isFalse);
+    expect(gate.configured.last['levelAfterSuppression'], isTrue,
+        reason: 'the open capture has no auto gain');
+
+    session.setStrongNoiseSuppression(true, keepCapture: true);
+    await _settle();
+    expect(gate.configured.last['strongNoiseSuppression'], isTrue);
+    expect(mic.restarts, hasLength(1));
+  });
+
+  test('a capture that reopens anyway hands levelling over', () async {
+    final (session, mic, gate) = await _joined();
+    session.setStrongNoiseSuppression(true);
+    await _settle();
+    session.setStrongNoiseSuppression(false, keepCapture: true);
+
+    await session.resetMicrophone();
+    await _settle();
+
+    expect(mic.restarts.last.autoGainControl, isTrue);
+    expect(gate.configured.last['levelAfterSuppression'], isFalse);
+  });
+
   test('without a native chain the capture keeps auto gain', () async {
     final (session, mic, _) = await _joined(nativeGate: false);
     session.setStrongNoiseSuppression(true);

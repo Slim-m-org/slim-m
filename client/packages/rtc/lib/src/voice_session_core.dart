@@ -14,7 +14,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 import 'audio_devices.dart';
 import 'audio_engine_line.dart';
 import 'broadcast_bridge.dart';
-import 'call_engine.dart' show negotiateAgain;
+import 'call_engine.dart' show negotiable, negotiateAgain;
 import 'camera_switching.dart' show CameraTrackFactory;
 import 'camera_devices.dart';
 import 'camera_join.dart';
@@ -156,6 +156,7 @@ class VoiceSessionCore {
         refresh: refresh,
         diag: diag,
         openCaptureOptions: openCaptureOptions,
+        captureReopens: () => micGate.settleLevelling(),
         forgetUnplugged: devices.forgetUnplugged,
         followPreferred: devices.followPreferred,
         selectInput: (device) => devices.selectInput(device, remember: false),
@@ -287,7 +288,7 @@ class VoiceSessionCore {
   late final lowDelay = LowDelayCall(
     LowDelayCallHost(
       applyGate: () => micGate.apply(),
-      sending: () => flow.room != null && mic.hasTrack,
+      sending: () => negotiable(flow.room) && mic.hasTrack,
       renegotiate: () => negotiateAgain(flow.room),
       diag: diag,
     ),
@@ -307,11 +308,14 @@ class VoiceSessionCore {
   /// subscribed, at the size shown, so several video tiles do not cost the
   /// same as all at full size, plus whatever microphone/speaker Voice
   /// Settings has chosen; see [VoiceAudioDevices].
-  lk.Room _buildRoom() => buildRoomWithStartBitrate(
-        devices.switching.roomOptions(receiveRoomOptions()),
-        signal: signal,
-        frameMs: () => lowDelay.frameMs,
-      );
+  lk.Room _buildRoom() {
+    micGate.settleLevelling();
+    return buildRoomWithStartBitrate(
+      devices.switching.roomOptions(receiveRoomOptions()),
+      signal: signal,
+      frameMs: () => lowDelay.frameMs,
+    );
+  }
 
   void noteError(Object error) => lastError = error;
 
@@ -326,8 +330,10 @@ class VoiceSessionCore {
       runReported(action, fallback, run, noteError);
 
   /// What the next microphone open captures with; see [VoiceAudioDevices.openCaptureOptions].
-  lk.AudioCaptureOptions openCaptureOptions({required bool reopen}) =>
-      devices.openCaptureOptions(reopen: reopen);
+  lk.AudioCaptureOptions openCaptureOptions({required bool reopen}) {
+    if (reopen || !mic.hasTrack) micGate.settleLevelling();
+    return devices.openCaptureOptions(reopen: reopen);
+  }
 
   lk.AudioCaptureOptions plainOpenOptions() =>
       openCaptureOptions(reopen: false);

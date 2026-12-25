@@ -170,5 +170,9 @@ class CallClosedWhileConnecting implements Exception {
   String toString() => 'The call closed before it finished connecting';
 }
 
+/// Whether [room] can negotiate now. A resume or restart makes an offer of its own, and one more, unanswered when the socket drops, would turn a resume into a full restart.
+bool negotiable(lk.Room? room) =>
+    room?.connectionState == lk.ConnectionState.connected;
+
 /// Sends [room]'s SFU a fresh offer, so its answer is read again without a track being touched.
 Future<void> negotiateAgain(lk.Room? room) async => room?.engine.negotiate();

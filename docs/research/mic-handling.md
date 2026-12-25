@@ -770,7 +770,7 @@ Everything up to the gate is the same in every launch to within a millisecond or
 
 | Lever | Gain | Price | Kept |
 |---|---|---|---|
-| Gate without its lookahead | 20 ms, every launch | a soft word start can lose 10 to 20 ms while the gate is closed | in Low delay, and whenever the gate is off |
+| Gate without its lookahead | 20 ms, every launch | a soft word start can lose 10 to 20 ms while the gate is closed | in Low delay |
 | Opus frames of 10 ms | about 10 ms (the 30 below less the 20 of the gate) | 34 kbps more upload per person, a little processor | in Low delay |
 | Standard instead of Strong | 20 ms | less noise removed | in Low delay |
 | Standard instead of Strongest | 31 ms | less noise removed | in Low delay |

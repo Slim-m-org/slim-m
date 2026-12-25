@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show LogLevel;
+import 'package:slimm_rtc/src/call_engine.dart';
 import 'package:slimm_rtc/src/low_delay_call.dart';
+
+import 'support/session_fakes.dart';
+
+class _RoomIn extends ConnectlessRoom {
+  _RoomIn(this.connectionState);
+
+  @override
+  final lk.ConnectionState connectionState;
+}
 
 void main() {
   late List<String> steps;
@@ -53,5 +64,12 @@ void main() {
     await call.set(true);
     expect(steps, ['gate true', 'negotiate 10', 'warned']);
     expect(call.on, isTrue);
+  });
+
+  test('no offer is added while the call reconnects', () {
+    for (final state in lk.ConnectionState.values) {
+      expect(negotiable(_RoomIn(state)), state == lk.ConnectionState.connected);
+    }
+    expect(negotiable(null), isFalse);
   });
 }

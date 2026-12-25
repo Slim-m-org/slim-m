@@ -275,8 +275,16 @@ class VoiceSession {
       _core.micGate.setEvenOutLoudSounds(enabled);
 
   /// Runs rnnoise on the microphone ahead of the gate; [strongest] adds DeepFilterNet.
-  void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) =>
-      _core.micGate.setStrongNoiseSuppression(enabled, strongest: strongest);
+  void setStrongNoiseSuppression(
+    bool enabled, {
+    bool strongest = false,
+    bool keepCapture = false,
+  }) =>
+      _core.micGate.setStrongNoiseSuppression(
+        enabled,
+        strongest: strongest,
+        keepCapture: keepCapture,
+      );
 
   // Audio devices.
 

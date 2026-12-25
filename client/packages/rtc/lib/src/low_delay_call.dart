@@ -23,7 +23,7 @@ class LowDelayCallHost {
   /// Sends the input gate its settings again, [LowDelayCall.on] among them.
   final Future<void> Function() applyGate;
 
-  /// Whether a microphone is published, so an answer has set its frame length already.
+  /// Whether a microphone is published over a live connection, so no answer to come will set its frame length.
   final bool Function() sending;
 
   /// Has the SFU answer again, which is when a new frame length is read.

@@ -61,7 +61,14 @@ mixin VideoQualityRecorder {
 
   bool? lastStrongestNoiseSuppression;
 
-  void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) {
+  bool? lastKeptCapture;
+
+  void setStrongNoiseSuppression(
+    bool enabled, {
+    bool strongest = false,
+    bool keepCapture = false,
+  }) {
+    lastKeptCapture = keepCapture;
     lastStrongNoiseSuppression = enabled;
     lastStrongestNoiseSuppression = strongest;
   }

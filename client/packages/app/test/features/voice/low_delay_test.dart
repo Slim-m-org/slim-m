@@ -87,12 +87,14 @@ void main() {
     await _flip(tester);
     expect(session.lastStrongNoiseSuppression, isFalse);
     expect(session.lastStrongestNoiseSuppression, isFalse);
+    expect(session.lastKeptCapture, isTrue);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(noiseSuppressionKey), 'strongest');
 
     await _flip(tester);
     expect(session.lastLowDelay, isFalse);
     expect(session.lastStrongestNoiseSuppression, isTrue);
+    expect(session.lastKeptCapture, isTrue);
   });
 
   testWidgets('a noise choice made meanwhile applies once it is off', (
@@ -103,6 +105,7 @@ void main() {
     final noise = _container(tester).read(noiseSuppressionProvider.notifier);
     await noise.set(NoiseSuppressionChoice.strong);
     expect(session.lastStrongNoiseSuppression, isFalse);
+    expect(session.lastKeptCapture, isTrue);
 
     await _flip(tester);
     expect(session.lastStrongNoiseSuppression, isTrue);
@@ -142,5 +145,20 @@ void main() {
     expect(after.microphoneEnabled, before.microphoneEnabled);
     expect(session.lastVoiceProcessing, isNull);
     await voice.leave();
+  });
+
+  testWidgets('it fits a phone with text at twice the size', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester);
+
+    final text = find.text('Others hear you sooner, with less noise removed.');
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(text).right, lessThanOrEqualTo(320));
+    await _flip(tester);
+    expect(tester.takeException(), isNull);
   });
 }

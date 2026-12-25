@@ -14,8 +14,8 @@ The same chain runs on Linux, Windows, Android, iPhone and in a browser; see "Ph
 The gate measures each frame's RMS level in dBFS and, when the frame is below the threshold and has been for longer than a 300 ms hold, replaces it with silence through a 60 ms fade.
 Opening takes a 5 ms fade.
 The audio leaves the gate two frames (20 ms) behind the decision, so the gate is already open when the frame that opened it comes out and a soft start of a word is kept: a synthetic fricative at -45 dBFS leading into a vowel keeps about 83% of its last 20 ms, against none without the delay.
-That costs 20 ms of capture latency while the gate is on.
-With the gate off (push-to-talk) or in Low delay the audio leaves at once; a switch during a call is blended over one 10 ms frame, so it makes no click.
+That costs 20 ms of capture latency, with the gate on or off, so the delay never changes when the gate is toggled.
+In Low delay the audio leaves at once; a switch during a call is blended over one 10 ms frame, so it makes no click.
 Once open, frames up to 5 dB under the threshold still keep it open, so a word fading out does not flutter the gate at the line.
 Silence is not cheap on the wire now that DTX is off: a closed gate sends about 5.7 KB a second of payload (66 kbps with headers), and DTX would cut that to about 140 bytes a second but brings back clipping on tones, so it stays off (docs/research/voice-idle-bandwidth-2026-11-02.md).
 
@@ -40,7 +40,7 @@ It changes what this device sends, so the others in the call hear this person so
 
 - The gate decides on the frame it is about to send instead of two frames ahead, so a soft start of a word can lose its first 10 to 20 ms while the gate is closed.
 - Opus frames are 10 ms instead of 20 ms. libwebrtc reads the length from `a=ptime` in the remote description, so `ShortFramesPeerConnection` writes that line into the media server's answer, and a change during a call negotiates once more without touching the microphone. Twice the packets cost about 35 kbps more upload per person.
-- Standard runs in place of Strong and Strongest, which hold the sound back by 20 and 31 ms. The saved choice is kept and returns with the switch. `kLowDelayNoiseSuppression` names what runs meanwhile, so a remover that waits less can take that place.
+- Standard runs in place of Strong and Strongest, which hold the sound back by 20 and 31 ms. The saved choice is kept and returns with the switch. The microphone stays open: whichever of libwebrtc's auto gain and the chain's leveler had this capture keeps it until the capture next reopens by itself or the noise choice changes. Without a suppressor the leveler holds the lift it had learned. `kLowDelayNoiseSuppression` names what runs meanwhile, so a remover that waits less can take that place.
 
 Echo cancellation stays on: it costs about 9 ms, and without it people on speakers send the call back to itself.
 A shared screen's stereo sound keeps its 20 ms frames.
@@ -302,7 +302,7 @@ Verified against the code on 2026-10-27.
 | Noise suppression (Space default, Standard, Strong) | Live | Needs the capture chain (everywhere but macOS). A chain flag, no restart, and libwebrtc's suppression is on either way. The Space default is reread every minute. |
 | Input sensitivity, automatic sensitivity, even out loud | Live | Native gate flags, no restart. |
 | Push to talk | Live | |
-| Low delay | Live | A gate flag and a new offer for the frame length; the capture is not reopened unless Strong or Strongest is set aside, which hands levelling back to libwebrtc's auto gain. |
+| Low delay | Live | A gate flag and a new offer for the frame length; the capture is never reopened. While the call reconnects no offer is added, since the reconnect makes one. |
 | Per-person voice and screen volume, local mute | Live | Reapplied on every room event; the debug log has a `Volume x...` line per push (applied, failed, or already applied and skipped). |
 | Deafen | Live | |
 | Watching quality (including Data saver) | Live | |
