@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0159 - Parakeet writes down English calls, whisper everything else
 
-Status: proposed
+Status: accepted
 Date: 2026-12-24
 
 ## Context

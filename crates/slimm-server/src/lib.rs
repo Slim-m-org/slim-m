@@ -188,6 +188,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
     let pool = db::open(&config).await?;
+    db::pre_update::spawn_expiry(&config);
 
     let store = store::Store::new(pool)
         .with_avatars_dir(std::path::Path::new(&config.attachments_dir).join("avatars"));

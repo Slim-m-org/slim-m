@@ -74,6 +74,7 @@ mod permissions_batch_cost;
 mod permissions_webhook_batch;
 mod plain_http_edge;
 mod post_commit_failures;
+mod pre_update_copy;
 mod private_surface;
 mod profile_file_ledger;
 mod rate_limit_coverage;

@@ -259,6 +259,18 @@ async fn a_database_copy_and_a_fresh_key_cannot_sign_a_handshake() {
 }
 
 #[tokio::test]
+async fn sealing_waits_for_the_copy_made_before_an_update() {
+    let rig = rig(outside()).await;
+    let copy = "pre-update/slimm-step0227-for200-20261224T120000Z.db";
+    std::fs::create_dir(rig.dir.join("pre-update")).unwrap();
+    std::fs::write(rig.dir.join(copy), b"old").unwrap();
+
+    let waiting = rig.store.seal_identity_seed_if_recoverable().await.unwrap();
+
+    assert_eq!(waiting, SealOutcome::StrayCopies(vec![copy.to_owned()]));
+}
+
+#[tokio::test]
 async fn sealing_waits_for_old_database_copies_unless_they_are_kept() {
     let rig = rig(outside()).await;
     std::fs::write(rig.dir.join("slimm.db.bak-tickets"), b"old").unwrap();

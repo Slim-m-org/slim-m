@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.163.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.162.0...client-v0.163.0) (2026-12-25)
+
+
+### Features
+
+* **client:** share one window on linux ([#2697](https://github.com/Slim-m-org/slim-m/issues/2697)) ([7581720](https://github.com/Slim-m-org/slim-m/commit/7581720f4ec1da0eaab7499a51a3f9fc3b01634a))
+
+
+### Bug Fixes
+
+* **client:** finger sized rows on turned phones, and a clearer call bar ([#2694](https://github.com/Slim-m-org/slim-m/issues/2694)) ([33ce58e](https://github.com/Slim-m-org/slim-m/commit/33ce58eaace4ec2df9334a5da016fd3019a910bb))
+
 ## [0.162.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.161.0...client-v0.162.0) (2026-12-24)
 
 
