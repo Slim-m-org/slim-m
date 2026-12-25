@@ -783,9 +783,10 @@ The host resolves the name itself and refuses the whole request if any address i
 **Local network.** Some modules talk to a device at home, such as a NAS or a media server.
 For that the manifest sets `"local": true` and the admin gives a second, separate approval at install.
 That approval lifts only the private network ranges: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and IPv6 `fc00::/7` without Tailscale's `fd7a:115c:a1e0::/48`.
-A public IPv6 address of another device in the server's own network needs the approval too, and link previews do not fetch from it.
-The operator can name exceptions in `SLIMM_OUTBOUND_ALLOW`.
-It never reaches loopback, link-local addresses, the cloud metadata address, the server's own addresses, or the Docker network the server runs on, so a module cannot call the slim server back or reach a neighbouring container.
+A public IPv6 address in the server's own network needs the approval too.
+The operator can name exceptions in `SLIMM_OUTBOUND_ALLOW`, for modules with this approval only.
+It never reaches loopback, link-local addresses, the cloud metadata address, the server's own private addresses, or the Docker network the server runs on, so by default a module cannot reach a neighbouring container.
+A public address the server holds itself is reachable with the approval unless the operator denies it, so do not count on the slim server being out of a module's reach.
 
 ### `schedule`
 

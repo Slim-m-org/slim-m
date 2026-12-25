@@ -25,7 +25,7 @@ mod local_network;
 
 #[doc(hidden)]
 pub use lan::treat_loopback_as_lan_for_tests;
-pub use lan::{Cidr, LanGuardResolver, OwnAddresses, allowed_with_local_approval};
+pub use lan::{Cidr, LanGuardResolver, all_allowed_with_local_approval, check_settings};
 pub use local_network::is_local_network;
 
 /// The reqwest DNS resolver that fails a whole request closed if any address
@@ -44,7 +44,10 @@ impl Resolve for GuardResolver {
                 .await
                 .map_err(|err| -> Box<dyn std::error::Error + Send + Sync> { Box::new(err) })?
                 .collect();
-            let blocked = !allow_private && resolved.iter().any(|a| is_blocked(a.ip()));
+            let ips: Vec<IpAddr> = resolved.iter().map(SocketAddr::ip).collect();
+            let blocked = !allow_private
+                && (ips.iter().any(|ip| is_reserved(*ip))
+                    || tokio::task::spawn_blocking(move || lan::any_next_door(&ips)).await?);
             if resolved.is_empty() || blocked {
                 return Err("blocked address refused".into());
             }
@@ -56,7 +59,7 @@ impl Resolve for GuardResolver {
 /// Whether this server must never dial `ip`: a reserved range, or a public address in one of its
 /// own networks, which is a device beside it behind the same firewall.
 pub fn is_blocked(ip: IpAddr) -> bool {
-    is_reserved(ip) || lan::is_next_door(ip)
+    is_reserved(ip) || lan::any_next_door(&[ip])
 }
 
 /// Whether [ip] falls in any range that is never a place on the internet: loopback,
