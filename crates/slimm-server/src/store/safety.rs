@@ -202,7 +202,7 @@ impl Store {
             blocked,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?
         .rows_affected();
         Ok(affected > 0)

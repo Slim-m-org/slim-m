@@ -135,7 +135,7 @@ impl Store {
     /// hold the raw seed. Safe to call whenever the answer may have changed.
     pub async fn seal_identity_seed_if_recoverable(&self) -> anyhow::Result<SealOutcome> {
         if seed::is_sealed(&self.pool).await? {
-            seed::settle_owed_truncation(&self.pool).await?;
+            seed::settle_owed_truncation(&self.writer).await?;
             return Ok(SealOutcome::NothingToSeal);
         }
         if !self.data_key_recoverable().await? {
@@ -145,7 +145,7 @@ impl Store {
         if !strays.is_empty() && !self.key_origin.as_deref().is_some_and(|o| o.keep_db_copies) {
             return Ok(SealOutcome::StrayCopies(strays));
         }
-        Ok(if seed::seal(&self.pool, &self.data_key).await? {
+        Ok(if seed::seal(&self.writer, &self.data_key).await? {
             SealOutcome::Sealed
         } else {
             SealOutcome::NothingToSeal
@@ -239,7 +239,7 @@ impl Store {
              SLIMM_DATA_KEY_ALLOW_NEW=1: the server then gets a new identity and every member \
              must re-pin it"
         );
-        let identity = seed::remint(&self.pool).await?;
+        let identity = seed::remint(&self.writer).await?;
         self.meta_set(REMINTED_AT_META, &now_ms().to_string())
             .await?;
         self.meta_set(REMINTED_FINGERPRINT_META, &identity.fingerprint_hex())
@@ -378,7 +378,7 @@ impl Store {
             key,
             value
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

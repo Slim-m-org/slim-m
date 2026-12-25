@@ -318,7 +318,7 @@ impl Store {
             now,
             expires_at
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok((ticket, expires_at))
     }

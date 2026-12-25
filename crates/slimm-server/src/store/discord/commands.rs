@@ -169,7 +169,7 @@ impl Store {
         .bind(Uuid::now_v7())
         .bind(id)
         .bind(now_ms())
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         self.discord_commands.changed();
         Ok(done.rows_affected() == 1)
@@ -178,7 +178,7 @@ impl Store {
     pub async fn delete_discord_command(&self, id: Uuid) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM discord_commands WHERE id = ?")
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         self.discord_commands.changed();
         Ok(())

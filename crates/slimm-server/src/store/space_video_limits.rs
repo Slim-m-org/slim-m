@@ -76,7 +76,7 @@ impl Store {
             limits.max_bitrate_kbps,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set video limits")?;
         Ok(())

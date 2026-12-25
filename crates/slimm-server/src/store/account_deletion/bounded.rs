@@ -153,7 +153,7 @@ async fn clear_message_authorship(store: &Store, user_id: UserId) -> anyhow::Res
                 OR subject_id IN (SELECT id FROM messages WHERE author_id = ?1))",
         user_id
     )
-    .execute(&store.pool)
+    .execute(&store.writer)
     .await?;
     loop {
         let mut tx = store.begin_write().await?;

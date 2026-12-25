@@ -63,7 +63,7 @@ impl Store {
                 .bind(placement.stored_name)
                 .bind(i64::try_from(placement.stored_size)?)
                 .bind(placement.stored_sha256.to_vec())
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?
                 .rows_affected();
                 anyhow::ensure!(
@@ -75,13 +75,13 @@ impl Store {
                 sqlx::query("DELETE FROM sealed_blobs WHERE sha256 = ? AND suffix = ?")
                     .bind(sha256)
                     .bind(suffix)
-                    .execute(&self.pool)
+                    .execute(&self.writer)
                     .await?;
             }
             LedgerChange::RemovedStored { stored_name } => {
                 sqlx::query("DELETE FROM sealed_blobs WHERE stored_name = ?")
                     .bind(stored_name)
-                    .execute(&self.pool)
+                    .execute(&self.writer)
                     .await?;
             }
             change @ (LedgerChange::ProfilePlaced { .. } | LedgerChange::ProfileRemoved { .. }) => {

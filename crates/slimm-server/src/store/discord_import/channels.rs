@@ -197,7 +197,7 @@ impl Store {
         sqlx::query("UPDATE discord_channels SET state = ? WHERE snowflake = ?")
             .bind(state.as_str())
             .bind(to_column(id))
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -231,7 +231,7 @@ impl Store {
         sqlx::query("UPDATE discord_channels SET expected = ? WHERE snowflake = ?")
             .bind(expected)
             .bind(to_column(id))
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }
@@ -320,7 +320,7 @@ impl Store {
               WHERE guild_id = ? AND state = 'checking' AND reopened = 1",
         )
         .bind(guild)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }
@@ -338,7 +338,7 @@ impl Store {
         )
         .bind(seen_at)
         .bind(serde_json::to_string(&channels)?)
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await?;
         Ok(())
     }

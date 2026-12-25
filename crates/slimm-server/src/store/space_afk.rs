@@ -79,7 +79,7 @@ impl Store {
             settings.channel_id,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set afk settings")?;
         Ok(())

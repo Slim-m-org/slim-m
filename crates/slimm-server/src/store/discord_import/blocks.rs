@@ -207,7 +207,7 @@ impl Store {
                       WHERE owner_id = ? AND state IN ('done', 'failed', 'cancelled')",
                 )
                 .bind(owner)
-                .execute(&self.pool)
+                .execute(&self.writer)
                 .await?;
             }
         }

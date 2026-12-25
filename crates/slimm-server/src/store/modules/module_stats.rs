@@ -73,7 +73,7 @@ impl Store {
         result: &RunResult,
         timing: impl Into<RunTiming>,
     ) -> anyhow::Result<()> {
-        let mut conn = self.pool.acquire().await?;
+        let mut conn = self.writer.acquire().await?;
         let mut run = RunTally::default();
         run.add(result, timing.into());
         record_runs_in(&mut conn, (module_id, command), &run).await

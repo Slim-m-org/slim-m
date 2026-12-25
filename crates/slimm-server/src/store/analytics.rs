@@ -99,7 +99,7 @@ impl Store {
             value,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set analytics_enabled")?;
         Ok(())
@@ -125,7 +125,7 @@ impl Store {
                 now,
                 rss_bytes
             )
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await
             .context("insert metrics sample")?;
         }
@@ -133,7 +133,7 @@ impl Store {
             "DELETE FROM space_metrics_samples WHERE sampled_at < ?",
             cutoff
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("prune metrics samples")?;
         Ok(())

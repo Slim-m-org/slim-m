@@ -76,7 +76,7 @@ impl Store {
         sqlx::query("DELETE FROM discord_id_overrides WHERE kind = ? AND id = ?")
             .bind(kind as i64)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&self.writer)
             .await?;
         Ok(())
     }

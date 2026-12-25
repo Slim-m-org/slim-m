@@ -24,7 +24,7 @@ impl Store {
             enabled,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await
         .context("set link previews override")?;
         Ok(())

@@ -225,8 +225,7 @@ fn bulk_refusal(err: BulkAddError, names: &[String]) -> ApiError {
     let refused = match err {
         BulkAddError::Items(refused) => refused,
         BulkAddError::Storage(err) => {
-            tracing::error!(error = %err, "failed to store a bulk-uploaded emoji");
-            return ApiError::Internal;
+            return err.context("failed to store a bulk-uploaded emoji").into();
         }
     };
     let mut items = Vec::with_capacity(refused.len());
@@ -297,15 +296,15 @@ fn said(err: &AddError) -> Option<(StatusCode, &'static str)> {
             StatusCode::CONFLICT,
             "this Space is at its custom emoji limit",
         ),
-        AddError::Storage(err) => {
-            tracing::error!(error = %err, "failed to store an emoji");
-            return None;
-        }
+        AddError::Storage(_) => return None,
     };
     Some((status, message))
 }
 
 fn refusal(err: AddError) -> ApiError {
+    if let AddError::Storage(err) = err {
+        return err.context("failed to store an emoji").into();
+    }
     match said(&err) {
         Some((status, message)) => ApiError::Coded {
             status,

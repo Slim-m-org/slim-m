@@ -165,7 +165,7 @@ impl Store {
             password_hash,
             now
         )
-        .execute(&self.pool)
+        .execute(&self.writer)
         .await;
 
         match result {
