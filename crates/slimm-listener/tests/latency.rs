@@ -13,7 +13,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slimm_listener::endpoint::{Endpointer, SAMPLE_RATE};
-use slimm_listener::stt::{Meta, Pool, WhisperTranscriber, Work};
+use slimm_listener::stt::{Meta, Pool, Work};
+use slimm_listener::whisper::WhisperTranscriber;
 use tokio::sync::mpsc::unbounded_channel;
 
 /// The silence the endpointer waits for before it calls an utterance done.

@@ -39,6 +39,7 @@ mod live {
                     language,
                     reports,
                     pool,
+                    cutter,
                 } = launch;
                 match LiveKitRoom::connect(&livekit_url, &token).await {
                     Ok(room) => {
@@ -46,6 +47,7 @@ mod live {
                             id: session,
                             include,
                             language,
+                            cutter,
                         };
                         run(params, room, feed, pool, reports).await;
                     }

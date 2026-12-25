@@ -168,12 +168,13 @@ mod tests {
         let config = Arc::new(Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             secret: SECRET.into(),
-            model: "m".into(),
+            engine: crate::config::Engine::Whisper("m".into()),
             language: Some("en".into()),
             threads: 1,
             whisper_threads: 1,
             max_sessions: 1,
             piper: None,
+            release_after: None,
         });
         let pool = Arc::new(Pool::new(transcriber, 1));
         Control::new(config, pool, Arc::new(NoSessions)).router()
