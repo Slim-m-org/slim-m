@@ -463,7 +463,7 @@ Restoring such a backup into an empty volume needs `--allow-missing-files`, and 
 
 The data key is not in the backup, on purpose.
 It opens the stored two-factor secrets and, once sealed, the server's identity, so a database restored without it cannot sign as this server.
-Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints into the admin prompt.
+Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints in the app under Space settings, Storage, below the data key alert.
 `restore.py` refuses a sealed database without `--data-key-file`, and checks the key against the restored database by running `slimm-server check-data-key` from the server image (`--server-image`, or `--check-data-key-with` for another way to run it).
 Put the key back during a restore with:
 

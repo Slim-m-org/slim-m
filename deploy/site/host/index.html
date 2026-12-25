@@ -301,7 +301,7 @@ docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
 <p>The server locks some things, like two factor codes, with a key that is not part of the backup. Without it a restored server is not quite the same server.</p>
 <pre class="commands" tabindex="0" aria-label="Command to save the key"><code>docker compose exec -T server slimm-server export-data-key &gt; data-key.b64 &amp;&amp; \
 chmod 600 data-key.b64</code></pre>
-<p>It prints a checksum, which the app can't take yet. Admins also see a "Server alert" about this key in the app, you can dismiss it once your copy is somewhere safe.</p>
+<p>It prints a checksum. Once your copy is somewhere safe, open the "Server alert" about this key in the app and type the checksum below it.</p>
 </li>
 <li>
 <h3>Copy it all somewhere else</h3>

@@ -293,7 +293,7 @@ While the key lives only in the data volume, losing the volume loses it, so the 
 
 1. Run `docker compose exec server slimm-server export-data-key > data-key.b64`.
    The key goes to the file and its checksum goes to your terminal.
-   Store the file somewhere that is not this server, and type the checksum into the confirmation prompt (`POST /space/data-key/confirm`).
+   Store the file somewhere that is not this server, and type the checksum in the app under Space settings, Storage, below the data key alert (or send it to `POST /space/data-key/confirm`).
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
    Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file> --media-dir /data/media` from the server image, and only afterwards delete `/data/slimm-data.key`.

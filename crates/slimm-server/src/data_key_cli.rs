@@ -26,7 +26,7 @@ pub async fn export_data_key() -> anyhow::Result<()> {
     println!("{}", key.to_base64());
     eprintln!("key source: {}", origin.describe());
     eprintln!(
-        "checksum: {} (type it into Settings once the key is stored off this server)",
+        "checksum: {} (once the key is stored off this server, type it in Space settings, Storage)",
         key.checksum()
     );
     Ok(())
