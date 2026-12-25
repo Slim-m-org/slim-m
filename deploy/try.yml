@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+# A trial on this computer only: http://localhost:8080, in the browser or the app. No calls.
+#
+#   SLIMM_VERSION=<server release> docker compose -f try.yml up -d
+#   docker compose -f try.yml down -v
+#
+# A real deployment is docker-compose.yml at the repository root; see deploy/README.md.
+name: slimm-try
+
+services:
+  server:
+    image: ghcr.io/slim-m-org/slim-m-server:${SLIMM_VERSION:-latest}
+    environment:
+      SLIMM_TRUST_PROXY_HOPS: "1"
+    volumes:
+      - data:/data
+
+  web:
+    image: ghcr.io/slim-m-org/slim-m-web:${SLIMM_VERSION:-latest}
+
+  # Puts the server and the web client on one address, as deploy/Caddyfile does.
+  caddy:
+    image: caddy:2.11.4-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
+    ports:
+      - "127.0.0.1:8080:8080"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+
+configs:
+  caddyfile:
+    content: |
+      :8080 {
+      	@webclient path /app /app/*
+      	handle @webclient {
+      		reverse_proxy web:8080
+      	}
+      	handle {
+      		reverse_proxy server:8080
+      	}
+      }
+
+volumes:
+  data:

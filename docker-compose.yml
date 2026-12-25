@@ -2,13 +2,15 @@
 #
 # Production self-host example for slim-m: a small friend-group deployment.
 #
-# Two services always run:
+# Three services always run:
 #   server     the slim-m home server (this repo's binary), embedded
 #              SQLite on a named volume, reachable only through Caddy.
+#   web        the web client at /app/ on the same address; SLIMM_WEB_CLIENT=0
+#              in .env switches it off.
 #   caddy      the only thing bound to 443. Terminates TLS automatically
 #              (Let's Encrypt) for the API domain.
 #
-# Five more are opt-in, each behind a compose profile named in
+# Four more are opt-in, each behind a compose profile named in
 # COMPOSE_PROFILES (see deploy/.env.example and deploy/README.md), and
 # `restore` is a one-off tool run by hand (docs/OPERATING.md):
 #   litestream continuously streams the SQLite file to S3-compatible
@@ -16,7 +18,6 @@
 #   listener   the call-audio listener.
 #   voice-bridge  lets Discord voice bots into calls.
 #   backup     a nightly verified backup of the database, media and modules.
-#   web        the web client, routed from your own proxy.
 #
 # Text chat is the whole of this file, and that is a complete deployment. The
 # server treats a missing SFU as a normal configuration rather than an error
@@ -244,6 +245,9 @@ services:
     # change what a fresh pull runs; check hub.docker.com/_/caddy/tags for newer patches.
     image: caddy:2.11.4-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
     restart: unless-stopped
+    # Follows deploy/Caddyfile, so that `up -d` after an update restarts Caddy, which reads it only at start.
+    labels:
+      space.slim-m.caddyfile: "de7451651d1d"
     depends_on:
       server:
         condition: service_healthy
@@ -386,16 +390,20 @@ services:
     # nginx keeps its pid and temp files here.
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
-    # Opt-in (COMPOSE_PROFILES=web); pinned by the same SLIMM_VERSION as the server, routed from your proxy: deploy/README.md.
+    # Pinned by the same SLIMM_VERSION as the server, so both update together; deploy/README.md, Web client image.
     image: ghcr.io/slim-m-org/slim-m-web:${SLIMM_VERSION:-latest}
-    profiles:
-      - web
     restart: unless-stopped
     labels:
       # A host running Watchtower with label-enable follows this tag, as it does the server's.
       com.centurylinklabs.watchtower.enable: "true"
     expose:
       - "8080"
+    deploy:
+      # SLIMM_WEB_CLIENT=0 in .env runs none of it.
+      replicas: ${SLIMM_WEB_CLIENT:-1}
+      resources:
+        limits:
+          memory: 128M
 
 networks:
   # Server, listener and LiveKit's API hop; no route out, see deploy/README.md "Networks".

@@ -11,6 +11,8 @@ on:
       - "docker-compose.voice.yml"
       - "deploy/**"
       - "docker/server.Dockerfile"
+      - "docker/web-nginx.conf"
+      - "docker/web-security-headers.conf"
       - ".github/workflows/compose-smoke.yml"
   pull_request:
     paths:
@@ -18,6 +20,8 @@ on:
       - "docker-compose.voice.yml"
       - "deploy/**"
       - "docker/server.Dockerfile"
+      - "docker/web-nginx.conf"
+      - "docker/web-security-headers.conf"
       - ".github/workflows/compose-smoke.yml"
   schedule:
     # Weekly, so a broken upstream image is found before a self-hoster finds it.
@@ -85,6 +89,55 @@ jobs:
             exit 1
           }
           echo "text-only deployment is healthy with voice off"
+
+      - name: the web client answers on the same address
+        run: |
+          set -euo pipefail
+          # The published web image: its own workflows build it, this one checks the wiring to it.
+          image="$(grep -oE 'ghcr\.io/[a-z0-9-]+/slim-m-web' docker-compose.yml | head -n1)"
+          docker pull "${image:?no slim-m-web image in docker-compose.yml}:latest"
+          docker tag "$image:latest" "$image:smoke"
+          docker compose up -d
+          # Caddy signs for localhost itself, hence -k.
+          ask() { curl -ksS --max-time 10 "$@"; }
+          for _ in $(seq 1 60); do
+            ask -f https://localhost/app/version.json >/dev/null 2>&1 && break
+            sleep 2
+          done
+          ask -f https://localhost/app/version.json | grep -q '"build"' || {
+            echo "::error::/app/ does not answer"
+            docker compose logs caddy web
+            exit 1
+          }
+          ask -f https://localhost/app/ | grep -q flutter_bootstrap.js
+          ask -f https://localhost/ | grep -q 'Open in browser'
+          # A path that only begins like /app is the server's; only nginx sends x-frame-options.
+          if ask -D - -o /dev/null https://localhost/appx | grep -qi '^x-frame-options'; then
+            echo "::error::/appx was answered by the web client"
+            exit 1
+          fi
+
+      - name: the web client can be switched off
+        run: |
+          set -euo pipefail
+          SLIMM_WEB_CLIENT=0 docker compose up -d
+          [ -z "$(docker compose ps -q web)" ] || { echo "::error::web still runs"; exit 1; }
+          code=$(curl -ksS --max-time 10 -o /dev/null -w '%{http_code}' https://localhost/app/version.json)
+          [ "$code" = "502" ] || { echo "::error::/app/version.json answered $code with web off"; exit 1; }
+          curl -ksS --max-time 10 -f https://localhost/version | grep -q '"name":"slim-m"'
+
+      - name: the trial on one computer starts
+        run: |
+          set -euo pipefail
+          docker compose down -v
+          SLIMM_VERSION=smoke docker compose -f deploy/try.yml up -d
+          for _ in $(seq 1 60); do
+            curl -sf --max-time 5 http://localhost:8080/app/version.json >/dev/null && break
+            sleep 2
+          done
+          curl -sSf --max-time 10 http://localhost:8080/app/version.json | grep -q '"build"'
+          curl -sSf --max-time 10 http://localhost:8080/version | grep -q '"name":"slim-m"'
+          SLIMM_VERSION=smoke docker compose -f deploy/try.yml down -v
 
       - name: tear the text-only stack down
         run: docker compose down -v

@@ -496,8 +496,9 @@ Take a backup immediately before upgrading, because migrations only go forward.
 
 ## The web client image
 
-`ghcr.io/slim-m-org/slim-m-web` is nginx plus a release web build, off by default.
-Turn it on with `COMPOSE_PROFILES=web` and route `/app` to it from your proxy.
+`ghcr.io/slim-m-org/slim-m-web` is nginx plus a release web build.
+The compose stack runs it and Caddy serves it at `/app/`; `SLIMM_WEB_CLIENT=0` in `.env` switches it off.
+With your own proxy, route `/app` and `/app/` to it.
 It follows `SLIMM_VERSION` like the server.
 If it fails to load channels, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-web-client-says-could-not-load-channels).
 [deploy/README.md](../deploy/README.md#web-client-image-slim-m-web) has the Caddy block and the rollback.
