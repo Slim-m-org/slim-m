@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
-# 0157 - Parakeet writes down English calls, whisper everything else
+# 0159 - Parakeet writes down English calls, whisper everything else
 
 Status: proposed
 Date: 2026-12-24
@@ -27,5 +27,6 @@ Whoever runs the listener accepts that agreement by using the model.
 ## Consequences
 
 - A server that already set `WHISPER_LANGUAGE=en` moves to Parakeet with its next image and downloads 663 MB once.
+- When Parakeet cannot be fetched, the listener starts with whisper and says so, because captions from the older engine are better than none.
 - sherpa-onnx is linked as a shared library, because its static build crashes beside libwebrtc.
 - The image is published for amd64 only, as before.

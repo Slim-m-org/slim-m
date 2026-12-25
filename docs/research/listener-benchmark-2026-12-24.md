@@ -1,7 +1,7 @@
 # Listener benchmark: what speech recognition costs, and what it gets right (2026-12-24)
 
 The owner asked for proof that transcription uses six cores, and for it to get lighter without getting worse.
-This note holds the measurements behind decision 0157.
+This note holds the measurements behind decision 0159.
 
 ## Short answer
 

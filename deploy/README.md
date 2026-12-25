@@ -194,7 +194,7 @@ To turn it on:
 
 ### The speech model
 
-There are two engines, and `LISTENER_ENGINE` picks one (decision 0157).
+There are two engines, and `LISTENER_ENGINE` picks one (decision 0159).
 
 - `parakeet`, for English only: one core per phrase, and it computes only the sound there is.
 - `whisper`, for every other language and as the way back: it computes 30 s of sound for every phrase, however short.
@@ -205,6 +205,14 @@ An English server should set `WHISPER_LANGUAGE=en`; it gets fewer word errors at
 The first start downloads the model once from Hugging Face into the `listener_models` volume and checks it against pinned sha256 sums: about 663 MB for Parakeet, about 148 MB for whisper's `ggml-base.bin`.
 That download is the only traffic the listener makes of its own, and it carries no audio.
 To avoid it, put the files at `/models/parakeet-unified-en-0.6b/` or `/models/ggml-base.bin` in that volume first.
+If Parakeet cannot be fetched, the listener says so in its log and starts with whisper, and tries again at its next start.
+A Parakeet file that does not match its checksum is fetched again.
+
+**Updating a listener from before 2026-12-25.**
+With `WHISPER_LANGUAGE=en` it moves to Parakeet by itself, downloads the 663 MB at its first start and no longer uses `WHISPER_MODEL`, `WHISPER_MODEL_URL` or `WHISPER_THREADS`.
+Every other language, and no language, stays on whisper with the same settings as before.
+`LISTENER_ENGINE=whisper` goes back, and the old model is still in the volume.
+If you took the listener off `default`, give it a way out for that first start, or it stays on whisper.
 
 Parakeet is licensed by NVIDIA Corporation under the NVIDIA Open Model License, and by running it you accept that agreement.
 The agreement and the notice are beside the model and in the image at `/usr/share/licenses/slimm-listener/`.
