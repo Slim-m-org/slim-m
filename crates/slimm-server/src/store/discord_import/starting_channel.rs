@@ -111,6 +111,7 @@ async fn is_known_somewhere(
     }
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM moderation_audit_log WHERE channel_id = ?1)
+             OR EXISTS (SELECT 1 FROM interactions WHERE channel_id = ?1)
              OR EXISTS (SELECT 1 FROM module_settings WHERE instr(value, ?2) > 0)
              OR EXISTS (SELECT 1 FROM module_kv WHERE instr(key, ?2) > 0 OR instr(value, ?2) > 0)",
     )

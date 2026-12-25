@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
+import 'move_server_news.dart' show latestDiscordImportProvider;
 
 /// How often a copy that goes on is asked for; tests shrink it.
 final moveServerPollIntervalProvider = Provider<Duration>(
@@ -150,6 +151,7 @@ class MoveServerActions {
       return await write;
     } finally {
       _ref.invalidate(discordImportProvider);
+      _ref.invalidate(latestDiscordImportProvider);
     }
   }
 

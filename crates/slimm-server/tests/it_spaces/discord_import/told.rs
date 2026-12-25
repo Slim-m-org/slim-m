@@ -63,14 +63,24 @@ impl Phone {
         Self { secret, got }
     }
 
-    async fn first_title(&self) -> String {
+    fn titles(&self) -> Vec<String> {
+        let title = |message: &Value| {
+            let sealed = BASE64.decode(message["payload"].as_str().unwrap());
+            let words = self.secret.unseal(&sealed.unwrap()).unwrap();
+            let words: Value = serde_json::from_slice(&words).unwrap();
+            words["title"].as_str().unwrap().to_owned()
+        };
+        self.got.lock().unwrap().iter().map(title).collect()
+    }
+
+    /// The one title there is, once a second one had the time to come.
+    async fn only_title(&self) -> String {
         for _ in 0..200 {
-            let first = self.got.lock().unwrap().first().cloned();
-            if let Some(message) = first {
-                let sealed = BASE64.decode(message["payload"].as_str().unwrap());
-                let words = self.secret.unseal(&sealed.unwrap()).unwrap();
-                let words: Value = serde_json::from_slice(&words).unwrap();
-                return words["title"].as_str().unwrap().to_owned();
+            if !self.titles().is_empty() {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let mut titles = self.titles();
+                assert_eq!(titles.len(), 1, "{titles:?}");
+                return titles.remove(0);
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -91,7 +101,7 @@ async fn the_owner_is_told_when_the_copy_is_done() {
     side.with_keeper().await;
     let phone = Phone::of_owner(&mut side).await;
     side.copy(Options::default()).await;
-    assert_eq!(phone.first_title().await, "Your server is here");
+    assert_eq!(phone.only_title().await, "Your server is here");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -105,6 +115,20 @@ async fn the_owner_is_told_when_discord_refuses_the_token_halfway() {
     side.until(|s| s.progress.messages > 200).await;
     let other = Some("another.token.for-tests".to_owned());
     side.fake.faults().change(|plan| plan.new_token = other);
-    let title = phone.first_title().await;
+    let title = phone.only_title().await;
     assert_eq!(title, "The copy from Discord has paused");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_is_told_once_when_the_agreement_ends() {
+    let mut side = Side::new("import-told-ended", Spec::default()).await;
+    side.with_keeper().await;
+    let phone = Phone::of_owner(&mut side).await;
+    side.begin_agreed().await;
+    side.fake.faults().change(|plan| plan.latency_ms = 20);
+    side.start(Options::default()).await;
+    side.until(|s| s.progress.messages > 200).await;
+    let owner = side.fake.owner();
+    side.fake.command(owner, "stop", None).await.unwrap();
+    assert_eq!(phone.only_title().await, "The copy from Discord has ended");
 }

@@ -279,11 +279,11 @@ impl Store {
         &self,
         id: Uuid,
         (code, problem): (&str, &str),
-    ) -> anyhow::Result<()> {
-        sqlx::query(
+    ) -> anyhow::Result<bool> {
+        let done = sqlx::query(
             "UPDATE discord_imports SET state = CASE state WHEN 'running' THEN 'paused' ELSE state END,
                     token = NULL, problem_code = ?, problem = ?, updated_at = ?
-              WHERE id = ? AND state IN ('waiting', 'ready', 'running', 'paused')",
+              WHERE id = ? AND token IS NOT NULL AND state IN ('waiting', 'ready', 'running', 'paused')",
         )
         .bind(code)
         .bind(problem)
@@ -291,7 +291,7 @@ impl Store {
         .bind(id)
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(done.rows_affected() == 1)
     }
 
     /// Another token of the same bot, for a copy that waits for one.

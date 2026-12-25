@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/widgets/channel_grouping.dart';
+import 'package:slimm_app/src/features/channels/widgets/channel_move.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_reorder.dart'
     show kRailRowInset;
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_sections.dart';
@@ -120,12 +121,29 @@ void main() {
     expect(find.text('stray'), findsOneWidget);
   });
 
-  test('next and previous channel step over them, but for the open one', () {
-    List<String> ids({String? openId}) => [
-      for (final c in orderedChannels(_channels, const [], openId: openId))
+  test('next and previous channel stop at those the rail shows', () {
+    List<String> ids({bool Function(Channel)? shows}) => [
+      for (final c in orderedChannels(_channels, const [], showsThread: shows))
         c.id,
     ];
     expect(ids(), ['help', 'random']);
-    expect(ids(openId: 'quiet ticket'), ['help', 'quiet ticket', 'random']);
+    expect(ids(shows: (thread) => thread.id == 'waiting ticket'), [
+      'help',
+      'waiting ticket',
+      'random',
+    ]);
+  });
+
+  test('a step up or down goes past the threads of a neighbour', () {
+    final sections = [(null, channelsByCategory(_channels)[null]!)];
+    List<String>? order(String id, int delta) => groupsAfterStep(
+      sections,
+      id,
+      delta,
+    )?.single.channelIds.where((id) => !id.endsWith('ticket')).toList();
+    expect(order('help', 1), ['random', 'help']);
+    expect(order('random', -1), ['random', 'help']);
+    expect(order('help', -1), isNull);
+    expect(order('random', 1), isNull);
   });
 }

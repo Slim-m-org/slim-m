@@ -29,7 +29,11 @@ class MoveServerSteps extends StatelessWidget {
             _StepLine(
               step,
               place: step.index.compareTo(now.index),
-              count: stepCount(step, import.progress),
+              count: stepCount(
+                step,
+                import.progress,
+                isDone: step.index < now.index,
+              ),
             ),
         ],
       ),

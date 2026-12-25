@@ -207,8 +207,9 @@ impl Imports {
             return Ok(());
         }
         let why = Problem::from(ReadError::Token);
-        state.store.refuse_discord_token(id, why.kept()).await?;
-        super::tell::owner(state, id);
+        if state.store.refuse_discord_token(id, why.kept()).await? {
+            super::tell::owner(state, id);
+        }
         live.take_if(|live| live.id == id);
         Ok(())
     }

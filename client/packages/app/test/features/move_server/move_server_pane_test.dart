@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart' show DiscordImportProgress;
 import 'package:slimm_app/src/features/move_server/providers/move_server_steps.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 
@@ -250,6 +251,12 @@ void main() {
     );
     expect(find.text('40,000 of 1,200,000'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('a finished step names no number that looks short', () {
+    final progress = DiscordImportProgress.fromJson(progressJson);
+    expect(stepCount(MoveStep.messages, progress), '1,200 of 4,000');
+    expect(stepCount(MoveStep.messages, progress, isDone: true), '1,200');
   });
 
   testWidgets('a running copy counts, pauses, and says why it stands still', (

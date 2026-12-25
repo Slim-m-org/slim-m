@@ -12,11 +12,14 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../features/accounts/widgets/account_shortcuts.dart';
+import '../features/channels/providers/channel_notification_overrides_controller.dart';
 import '../features/channels/providers/dm_list.dart';
 import '../features/channels/widgets/channel_grouping.dart';
 import '../features/channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../features/channels/widgets/rail_notes_button.dart';
+import '../features/channels/widgets/rail_view.dart' show RailIndicatorLit;
 import '../features/composer/providers/composer_focus.dart';
+import '../features/messages/providers/unread_indicator_rules.dart';
 import '../features/messages/widgets/inbox_sheet.dart';
 import '../features/palette/widgets/command_palette.dart';
 import '../features/screen_overlay/widgets/call_overlay_shortcut.dart';
@@ -113,7 +116,15 @@ Future<void> _cycleChannel(
     channels,
     categories,
     directMessages: railDmsNow(container, channels, openId: current),
-    openId: current,
+    showsThread: (thread) =>
+        thread.id == current ||
+        unreadIndicatorForChannel(
+          thread,
+          channelOverride: container
+              .read(channelNotificationOverridesProvider)
+              .effectiveFor(thread),
+          isDm: false,
+        ).lit,
   ).where((c) => c.createsRooms != true).toList();
   if (ordered.isEmpty) return;
   final index = ordered.indexWhere((c) => c.id == current);

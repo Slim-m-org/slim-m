@@ -59,28 +59,33 @@ double wholeShare(DiscordImport import) {
 }
 
 /// What is counted at [step]; null where a number would say nothing yet.
-String? stepCount(MoveStep step, DiscordImportProgress progress) =>
-    switch (step) {
-      MoveStep.channels when progress.channels > 0 =>
-        '${formatCount(progress.channels)} with threads',
-      MoveStep.messages when progress.messagesToCheck > 0 =>
-        '${formatCount(progress.messagesChecked)} of '
-            '${formatCount(progress.messagesToCheck)}',
-      MoveStep.messages when progress.messagesExpected > progress.messages =>
-        '${formatCount(progress.messages)} of '
-            '${formatCount(progress.messagesExpected)}',
-      MoveStep.messages when progress.messages > 0 => formatCount(
-        progress.messages,
-      ),
-      MoveStep.files when progress.filesWaiting > 0 => [
-        '${formatCount(progress.filesWaiting)} left',
-        if (progress.filesFailed > 0)
-          '${formatCount(progress.filesFailed)} failed',
-      ].join(', '),
-      MoveStep.files when progress.filesFailed > 0 =>
-        '${formatCount(progress.filesFailed)} failed',
-      _ => null,
-    };
+/// What was expected at Discord is not exact, so once a step [isDone] only what
+/// is here is told.
+String? stepCount(
+  MoveStep step,
+  DiscordImportProgress progress, {
+  bool isDone = false,
+}) => switch (step) {
+  MoveStep.channels when progress.channels > 0 =>
+    '${formatCount(progress.channels)} with threads',
+  MoveStep.messages when !isDone && progress.messagesToCheck > 0 =>
+    '${formatCount(progress.messagesChecked)} of '
+        '${formatCount(progress.messagesToCheck)}',
+  MoveStep.messages
+      when !isDone && progress.messagesExpected > progress.messages =>
+    '${formatCount(progress.messages)} of '
+        '${formatCount(progress.messagesExpected)}',
+  MoveStep.messages when progress.messages > 0 => formatCount(
+    progress.messages,
+  ),
+  MoveStep.files when progress.filesWaiting > 0 => [
+    '${formatCount(progress.filesWaiting)} left',
+    if (progress.filesFailed > 0) '${formatCount(progress.filesFailed)} failed',
+  ].join(', '),
+  MoveStep.files when progress.filesFailed > 0 =>
+    '${formatCount(progress.filesFailed)} failed',
+  _ => null,
+};
 
 /// The time left counts messages alone, so it is told during those only, and
 /// not while nothing comes.

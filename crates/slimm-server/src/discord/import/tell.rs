@@ -6,19 +6,27 @@ use uuid::Uuid;
 
 use crate::push::AdminAlertPush;
 use crate::state::AppState;
-use crate::store::discord_import::ImportState;
+use crate::store::discord_import::{ImportState, Phase};
 
 /// Nothing for a copy that goes on, or that somebody here stopped.
-fn words(state: ImportState, has_problem: bool, name: &str) -> Option<AdminAlertPush> {
-    let name = if name.is_empty() { "Your server" } else { name };
+fn words(
+    (state, phase): (ImportState, Phase),
+    has_problem: bool,
+    name: &str,
+) -> Option<AdminAlertPush> {
+    let name = if name.is_empty() { "your server" } else { name };
     let (title, body) = match state {
         ImportState::Done => (
             "Your server is here",
-            format!("{name} is copied. Open Move from Discord to invite your people."),
+            format!("The copy of {name} is done. Open Move from Discord to invite your people."),
         ),
         ImportState::Paused if has_problem => (
             "The copy from Discord has paused",
             format!("Nothing of {name} is lost. Open Move from Discord to see why."),
+        ),
+        ImportState::Failed if phase == Phase::Agreement => (
+            "Nothing was copied from Discord",
+            format!("The copy of {name} ended before it began. Open Move from Discord to see why."),
         ),
         ImportState::Failed => (
             "The copy from Discord has ended",
@@ -46,7 +54,11 @@ async fn tell(state: &AppState, id: Uuid) -> anyhow::Result<()> {
     else {
         return Ok(());
     };
-    if let Some(push) = words(import.state, import.problem.is_some(), &import.guild_name) {
+    if let Some(push) = words(
+        (import.state, import.phase),
+        import.problem.is_some(),
+        &import.guild_name,
+    ) {
         state
             .push
             .notify_admin_alert(store.clone(), vec![owner], push);
@@ -60,13 +72,17 @@ mod tests {
 
     #[test]
     fn only_what_happened_without_the_owner_is_told() {
-        let title = |state, has_problem| words(state, has_problem, "Harbour").map(|w| w.title);
+        let title = |state, has_problem| {
+            words((state, Phase::History), has_problem, "Harbour").map(|w| w.title)
+        };
         assert_eq!(
             title(ImportState::Done, false).as_deref(),
             Some("Your server is here")
         );
         assert!(title(ImportState::Paused, true).is_some());
         assert!(title(ImportState::Failed, true).is_some());
+        let unbegun = words((ImportState::Failed, Phase::Agreement), true, "");
+        assert_eq!(unbegun.unwrap().title, "Nothing was copied from Discord");
         assert_eq!(title(ImportState::Paused, false), None, "paused by hand");
         assert_eq!(title(ImportState::Running, false), None);
         assert_eq!(title(ImportState::Cancelled, false), None);

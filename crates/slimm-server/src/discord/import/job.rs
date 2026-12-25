@@ -162,7 +162,7 @@ impl Job {
                     tokio::time::sleep(wait).await;
                 }
                 answer => {
-                    if answer.is_ok() {
+                    if !matches!(answer, Err(ReadError::Unavailable(_) | ReadError::Busy(_))) {
                         self.patience.heard();
                     }
                     return answer;

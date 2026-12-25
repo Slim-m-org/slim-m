@@ -37,39 +37,41 @@ Map<String?, List<Channel>> channelsByCategory(List<Channel> channels) {
   return byCategory.map((id, bucket) => MapEntry(id, _nestedInOrder(bucket)));
 }
 
-/// Whether [channel] is a temporary room whose lobby, or a private thread
-/// whose channel, sits in [bucket], so the rail draws it one step in under that
-/// row (decision 0065).
-bool isNestedRow(Channel channel, List<Channel> bucket) =>
-    bucket.any((c) => _isUnder(channel, c));
+/// Which rows of one listing sit under another: a copied server can bring
+/// thousands of private threads, so each row's host is looked up, not searched.
+class RowHosts {
+  RowHosts(Iterable<Channel> listed)
+    : _makesRooms = {for (final c in listed) c.id: c.createsRooms == true};
 
-bool _isUnder(Channel channel, Channel other) =>
-    other.id == channel.privateUnder ||
-    (other.createsRooms == true && other.id == channel.roomLobbyId);
+  final Map<String, bool> _makesRooms;
 
-/// Whether [channel] is a private thread of a channel among [listed]. Like any
-/// other thread it is found in that channel, not in the rail.
-bool isThreadOfListed(Channel channel, Iterable<Channel> listed) =>
-    channel.privateUnder != null &&
-    listed.any((c) => c.id == channel.privateUnder);
+  /// Whether [channel] is a private thread of a listed channel. Like any other
+  /// thread it is found in that channel, not in the rail.
+  bool isThread(Channel channel) =>
+      _makesRooms.containsKey(channel.privateUnder);
+
+  /// The listed row [channel] belongs under: a private thread's channel, or a
+  /// temporary room's lobby (decision 0065).
+  String? of(Channel channel) {
+    if (isThread(channel)) return channel.privateUnder;
+    return _makesRooms[channel.roomLobbyId] == true
+        ? channel.roomLobbyId
+        : null;
+  }
+}
 
 /// Server positions put a room below its lobby, but a drag or a second lobby
 /// can interleave them; the rail follows the row's own link instead.
 List<Channel> _nestedInOrder(List<Channel> bucket) {
-  final hosts = {for (final c in bucket) c.id: c.createsRooms == true};
-  String? hostOf(Channel c) {
-    if (hosts.containsKey(c.privateUnder)) return c.privateUnder;
-    return hosts[c.roomLobbyId] == true ? c.roomLobbyId : null;
-  }
-
+  final hosts = RowHosts(bucket);
   final under = <String, List<Channel>>{};
   for (final c in bucket) {
-    if (hostOf(c) case final host?) (under[host] ??= []).add(c);
+    if (hosts.of(c) case final host?) (under[host] ??= []).add(c);
   }
   if (under.isEmpty) return bucket;
   return [
     for (final c in bucket)
-      if (hostOf(c) == null) ...[c, ...?under[c.id]],
+      if (hosts.of(c) == null) ...[c, ...?under[c.id]],
   ];
 }
 
@@ -78,20 +80,21 @@ List<Channel> _nestedInOrder(List<Channel> bucket) {
 /// uncategorised first, then each of [categories] in tree order (a parent's
 /// own channels before its sub-categories') - mixed kind within a bucket,
 /// ordered by the channel's own position. Notes is not a row, so cycling
-/// never lands on it, nor on a private thread other than [openId].
+/// never lands on it, nor on a private thread the rail hides ([showsThread]).
 List<Channel> orderedChannels(
   List<Channel> channels,
   List<ChannelCategoryRow> categories, {
   List<Channel>? directMessages,
-  String? openId,
+  bool Function(Channel thread)? showsThread,
 }) {
+  final hosts = RowHosts(channels);
   final byCategory = channelsByCategory(
     channels
         .where(
           (c) =>
               c.kind != dmChannelKind &&
               c.parentMessageId == null &&
-              (c.id == openId || !isThreadOfListed(c, channels)),
+              (!hosts.isThread(c) || (showsThread?.call(c) ?? false)),
         )
         .toList(),
   );

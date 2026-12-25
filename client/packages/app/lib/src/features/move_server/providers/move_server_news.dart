@@ -46,6 +46,11 @@ MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
       words: 'The copy of $name has paused. Nothing is lost.',
       isGood: false,
     ),
+    DiscordImportState.failed when import.phase == 'agreement' => (
+      key: key,
+      words: 'The copy of $name ended before it began.',
+      isGood: false,
+    ),
     DiscordImportState.failed => (
       key: key,
       words: 'The copy of $name has ended. What is here stays.',
@@ -55,7 +60,8 @@ MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
   };
 }
 
-final _latestImportProvider = FutureProvider.autoDispose<DiscordImport?>((
+/// The newest copy, for this news alone. Whatever starts one asks again here.
+final latestDiscordImportProvider = FutureProvider.autoDispose<DiscordImport?>((
   ref,
 ) async {
   ref.watch(syncResyncProvider);
@@ -76,10 +82,15 @@ final _latestImportProvider = FutureProvider.autoDispose<DiscordImport?>((
 
   try {
     final import = (await ref.watch(apiProvider).getDiscordImport()).import;
-    if (import?.state == DiscordImportState.running) askAgain();
+    if (import?.state == DiscordImportState.running) {
+      askAgain();
+      final container = ref.container;
+      unawaited(_forgetMoveServerNews(container, import!.id));
+    }
     return import;
   } on ApiException catch (error, stack) {
-    // The page of the copy tells of failures; a server that cannot copy is one of them.
+    // The page of the copy tells of failures; one that passes must not end the asking.
+    if (error is! NotFoundException && error is! ForbiddenException) askAgain();
     AppLog.swallowed(LogTag.ui, 'ask how the copy goes', error, stack);
     return null;
   }
@@ -93,7 +104,7 @@ final _seenProvider = FutureProvider<Set<String>>((ref) async {
 
 final moveServerNewsProvider = Provider.autoDispose<MoveServerNews?>((ref) {
   final news = newsOf(
-    ref.watch(_latestImportProvider).valueOrNull,
+    ref.watch(latestDiscordImportProvider).valueOrNull,
     now: DateTime.now(),
   );
   final seen = ref.watch(_seenProvider).valueOrNull;
@@ -105,5 +116,18 @@ Future<void> sawMoveServerNews(ProviderContainer container, String key) async {
   final prefs = await container.read(preferencesProvider.future);
   final seen = {...?prefs.getStringList(_seenKey), key};
   await prefs.setStringList(_seenKey, [...seen]);
+  container.invalidate(_seenProvider);
+}
+
+/// A copy that goes on can stop again for the same reason, which is news again.
+Future<void> _forgetMoveServerNews(
+  ProviderContainer container,
+  String importId,
+) async {
+  final prefs = await container.read(preferencesProvider.future);
+  final seen = prefs.getStringList(_seenKey) ?? const [];
+  final kept = seen.where((key) => !key.startsWith('$importId:')).toList();
+  if (kept.length == seen.length) return;
+  await prefs.setStringList(_seenKey, kept);
   container.invalidate(_seenProvider);
 }

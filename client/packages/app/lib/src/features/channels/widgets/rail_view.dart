@@ -8,11 +8,11 @@ import 'package:slimm_data/data.dart';
 import '../../messages/providers/unread_indicator_rules.dart';
 import '../providers/channel_notification_overrides_controller.dart';
 import 'category_tree.dart';
-import 'channel_grouping.dart' show isNestedRow, isThreadOfListed;
+import 'channel_grouping.dart' show RowHosts;
 import 'channel_rail_reorder.dart' show ChannelSection;
 
 class RailView {
-  const RailView({
+  RailView({
     required this.sections,
     required this.byCategory,
     required this.tree,
@@ -27,6 +27,11 @@ class RailView {
   final Set<String> collapsed;
   final ChannelNotificationOverridesState overrides;
   final String? selectedId;
+
+  late final Map<String?, RowHosts> _hosts = {
+    for (final MapEntry(:key, :value) in byCategory.entries)
+      key: RowHosts(value),
+  };
 
   UnreadIndicator indicatorOf(Channel channel) => unreadIndicatorForChannel(
     channel,
@@ -50,7 +55,7 @@ class RailView {
       !surfaced(channel);
 
   bool _isThread(Channel channel) =>
-      isThreadOfListed(channel, byCategory[channel.categoryId] ?? const []);
+      _hosts[channel.categoryId]?.isThread(channel) ?? false;
 
   /// A sub-category under a folded parent keeps its heading only above a surfaced row.
   bool headerHidden(ChannelCategoryRow category) {
@@ -64,7 +69,7 @@ class RailView {
 
   /// A temporary room or private thread listed under its own row, one step further in.
   bool nested(Channel channel) =>
-      isNestedRow(channel, byCategory[channel.categoryId] ?? const []);
+      _hosts[channel.categoryId]?.of(channel) != null;
 
   /// A category's own channels and every one of its sub-categories'.
   List<Channel> channelsBeneath(ChannelCategoryRow category) => [

@@ -72,7 +72,8 @@ pub async fn go_on(state: &AppState, tried_for: Duration) -> bool {
         let store = &state.store;
         let paused = store.pause_discord_import(import.id, Some(why.kept()));
         match paused.await {
-            Ok(_) => super::tell::owner(state, import.id),
+            Ok(true) => super::tell::owner(state, import.id),
+            Ok(false) => {}
             Err(err) => {
                 tracing::error!(error = %err, "a Discord import that cannot go on still says it runs");
             }
