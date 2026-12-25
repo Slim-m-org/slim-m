@@ -22,6 +22,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::alarm::Alarm;
 use crate::ids::{ChannelId, UserId};
 
 /// Mirrors `voice_controller.dart`'s `voiceHeartbeatInterval` default. Kept as
@@ -51,11 +52,25 @@ pub const IN_CALL_WITHIN: Duration =
 #[derive(Clone, Default)]
 pub struct CallHeartbeats {
     state: Arc<Mutex<HashMap<(UserId, ChannelId), Instant>>>,
+    alarm: Alarm,
 }
 
 impl CallHeartbeats {
+    #[cfg(test)]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Heartbeats that ring `alarm`, so the sweep over them can sleep while there are none.
+    pub(crate) fn ringing(alarm: Alarm) -> Self {
+        Self {
+            alarm,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        lock(&self.state).is_empty()
     }
 
     /// Records a heartbeat now, creating the entry on its first one. A test's
@@ -64,6 +79,7 @@ impl CallHeartbeats {
     /// plus the answer to whether it was the first one.
     pub fn record_at(&self, user_id: UserId, channel_id: ChannelId, now: Instant) {
         lock(&self.state).insert((user_id, channel_id), now);
+        self.alarm.ring();
     }
 
     /// [`Self::record_at`] with the real clock, reporting whether the entry
@@ -85,9 +101,11 @@ impl CallHeartbeats {
         channel_id: ChannelId,
         now: Instant,
     ) -> bool {
-        lock(&self.state)
+        let new = lock(&self.state)
             .insert((user_id, channel_id), now)
-            .is_none()
+            .is_none();
+        self.alarm.ring();
+        new
     }
 
     /// Whether an entry exists at all, regardless of freshness. For a test

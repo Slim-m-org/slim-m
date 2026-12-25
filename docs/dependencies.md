@@ -150,6 +150,21 @@ jemalloc fixes its page size at build time and refuses to start on a kernel whos
 The arm64 image and release binary therefore build with `JEMALLOC_SYS_WITH_LG_PAGE=16` (64K), since 16K page kernels (the Raspberry Pi 5's default) and 64K ones (some arm servers) are both real self-host targets; amd64 pins the native 12 (4K).
 The image's builder stage gains `make`, which `tikv-jemalloc-sys` needs to build the bundled jemalloc.
 
+## An idle server
+
+A server nobody uses should not wake the processor, because many of them share one machine.
+Measured 2026-12-25 with static musl builds over ten quiet minutes on 32 cores, an empty database: 1986 wakeups and 49 ms of processor time a minute fell to 118 and 2.2 ms.
+With 8 clients connected and saying nothing: 2050 and 51 ms fell to 320 and 3.5 ms.
+Resident memory did not move (33 MB idle, 36 with the clients).
+
+All of it came from timers; with every periodic task off the server woke 5 times a minute, and jemalloc's background thread only follows what they allocate.
+A scene redraw looked up its two queries every second, which was about half.
+
+A sweep for work that somebody has to create first sleeps until there is some (`sweeps/when_due.rs`).
+It keeps the ticks it had, so nothing runs later than before.
+Whoever creates the work rings the sweep's `Alarm` after storing it: a new writer of such work must do the same, or the sweep only finds it ten minutes later.
+The admin alert monitor looks every five minutes instead of every 30 seconds while nobody is connected.
+
 ## The release profile
 
 `opt-level = "z"`, LTO, one codegen unit, stripped, and `panic = "unwind"` so a request panic answers 500.

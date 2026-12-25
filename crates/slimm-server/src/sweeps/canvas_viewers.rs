@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::spawn_sweep;
+use super::spawn_while_busy;
 use crate::hub::{CanvasEvent, Event, Hub};
 
 /// How often marked viewer pairs are turned into frames; a toggle storm inside one tick costs one frame per pair.
@@ -11,10 +11,17 @@ pub const VIEWER_FLUSH_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Runs the viewer flush in the background.
 pub fn spawn_canvas_viewer_flush(hub: Hub) {
-    spawn_sweep(VIEWER_FLUSH_INTERVAL, move || {
-        let hub = hub.clone();
-        async move { flush_canvas_viewers(&hub) }
-    });
+    let viewers = hub.canvas_viewers().clone();
+    let alarm = viewers.alarm().clone();
+    spawn_while_busy(
+        VIEWER_FLUSH_INTERVAL,
+        alarm,
+        move || viewers.has_changes(),
+        move || {
+            let hub = hub.clone();
+            async move { flush_canvas_viewers(&hub) }
+        },
+    );
 }
 
 /// One flush pass: publishes each pair whose shown state moved since the last pass.

@@ -11,7 +11,7 @@ use crate::store::now_ms;
 
 /// How long an app may stand empty before its message goes.
 pub const IDLE_MS: i64 = 10 * 60 * 1000;
-const SWEEP_EVERY: Duration = Duration::from_secs(30);
+const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) fn spawn_sweep(state: AppState) {
     crate::sweeps::spawn_sweep(SWEEP_EVERY, move || {

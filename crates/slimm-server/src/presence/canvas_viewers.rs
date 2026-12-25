@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::Visibility;
+use crate::alarm::Alarm;
 use crate::ids::{ChannelId, UserId};
 use crate::store::now_ms;
 
@@ -49,9 +50,20 @@ struct Inner {
 #[derive(Clone, Default)]
 pub struct CanvasViewers {
     inner: Arc<Mutex<Inner>>,
+    alarm: Alarm,
 }
 
 impl CanvasViewers {
+    /// Rung when a pair becomes dirty, for the flush that sleeps until then.
+    pub(crate) fn alarm(&self) -> &Alarm {
+        &self.alarm
+    }
+
+    /// Whether a flush has anything to look at.
+    pub(crate) fn has_changes(&self) -> bool {
+        !lock(&self.inner).dirty.is_empty()
+    }
+
     /// The boards `connection` currently counts as viewing.
     pub fn channels_of(&self, connection: u64) -> HashSet<ChannelId> {
         lock(&self.inner)
@@ -95,6 +107,8 @@ impl CanvasViewers {
                 .connections
                 .insert(connection, Connection { user_id, channels });
         }
+        drop(inner);
+        self.alarm.ring();
     }
 
     /// Clears everything a connection reported, on every exit path of its socket.
@@ -106,6 +120,8 @@ impl CanvasViewers {
         for channel_id in gone.channels {
             inner.detach(gone.user_id, connection, channel_id);
         }
+        drop(inner);
+        self.alarm.ring();
     }
 
     /// Marks every pair a user is viewing dirty, for a visibility change at `now_ms`.
@@ -123,6 +139,8 @@ impl CanvasViewers {
             }
         }
         inner.dirty.extend(pairs);
+        drop(inner);
+        self.alarm.ring();
     }
 
     /// Drops a board's entries and forgets what was published for it, without a frame: clients
