@@ -346,6 +346,9 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'window is called a window, and it lights up while its sharer talks.',
       ),
       WhatsNewPoint(
+        'On Linux you can share one window instead of the whole screen.',
+      ),
+      WhatsNewPoint(
         'Two people in a call on a wide window now sit side by side.',
       ),
       WhatsNewPoint('Screen readers now name the sliders in calls properly.'),

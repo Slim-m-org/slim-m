@@ -340,3 +340,20 @@ fn managed_is_off_unless_it_is_said_and_a_typo_stops_the_start() {
     assert!(!read("off").unwrap());
     assert!(read("yes please").is_err());
 }
+
+#[test]
+fn an_update_copies_the_database_unless_said_otherwise_and_keeps_it_a_fortnight() {
+    let read = |name: &str, said: &str| {
+        let said = [(format!("SLIMM_PRE_UPDATE_{name}"), said.to_owned())];
+        envy::prefixed("SLIMM_").from_iter::<_, Config>(said)
+    };
+    let default = Config::default();
+    assert_eq!(default.pre_update_copy, PreUpdateCopy::On);
+    assert_eq!(default.pre_update_keep_days.get(), 14);
+    let copy = |said| read("COPY", said).map(|config| config.pre_update_copy);
+    assert_eq!(copy("").unwrap(), PreUpdateCopy::On);
+    assert_eq!(copy("required").unwrap(), PreUpdateCopy::Required);
+    assert_eq!(copy("off").unwrap(), PreUpdateCopy::Off);
+    assert!(copy("no thanks").is_err());
+    assert!(read("KEEP_DAYS", "0").is_err());
+}

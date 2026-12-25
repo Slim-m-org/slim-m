@@ -63,3 +63,26 @@ pub(super) fn switch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Resul
         Some(_) => Err(serde::de::Error::custom("expected on or off")),
     }
 }
+
+/// Whether an update copies the database first (`SLIMM_PRE_UPDATE_COPY`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PreUpdateCopy {
+    /// Copy it, and update without one when that fails.
+    #[default]
+    On,
+    /// Copy it, and stop the start when that fails.
+    Required,
+    Off,
+}
+
+pub(super) fn pre_update_copy<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<PreUpdateCopy, D::Error> {
+    let said = blank_as_none(deserializer)?.map(|said| said.to_ascii_lowercase());
+    match said.as_deref() {
+        None | Some("on") => Ok(PreUpdateCopy::On),
+        Some("required") => Ok(PreUpdateCopy::Required),
+        Some("off") => Ok(PreUpdateCopy::Off),
+        Some(_) => Err(serde::de::Error::custom("expected on, required or off")),
+    }
+}

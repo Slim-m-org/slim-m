@@ -20,6 +20,7 @@ use crate::config::Config;
 pub mod cipher;
 pub mod key_change;
 pub(crate) mod leftovers;
+pub mod pre_update;
 pub mod restored;
 mod rewrite;
 mod scratch;
@@ -91,6 +92,7 @@ pub async fn connect_with_key(
     let mut first = pool.acquire().await.context("opening the database")?;
     crate::one_task::refuse_older(config, &mut first).await?;
     drop(first);
+    pre_update::before_migrations(&pool, config, &MIGRATIONS).await?;
     MIGRATIONS
         .run(&pool)
         .await

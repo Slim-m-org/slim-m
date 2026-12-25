@@ -55,6 +55,7 @@ pub mod module_runtime;
 mod net_guard;
 pub mod notifications;
 mod one_task;
+mod operator_cli;
 pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
@@ -90,6 +91,7 @@ pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_wor
 pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub use database_cli::{change_data_key, export_database, unseal_database};
+pub use operator_cli::{clear_totp, import_emoji};
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
@@ -215,6 +217,7 @@ async fn serve(
     log_fd_limit(fd_limit);
     let database = db::open_settled(&config).await?;
     log_copy::trace::now("the database is open");
+    db::pre_update::spawn_expiry(&config);
 
     let store = store::Store::new(database.pool)
         .with_encrypted_modules(database.encrypted)
@@ -431,66 +434,6 @@ fn log_fd_limit(limit: Option<fd_limit::FdLimit>) {
             soft = limit.soft,
             "the open file limit is too low for the live connection cap; raise the container's nofile ulimit"
         );
-    }
-}
-
-/// Imports a directory of images as custom emoji, printing a line per file.
-///
-/// Reads the same `SLIMM_`-prefixed configuration [`run`] does and opens the
-/// same database, data key and blob directory through the same wiring, so an
-/// operator points it at a deployment by running it where the server runs, and
-/// what it writes is sealed and recorded exactly as an upload would be. It is
-/// safe to run against a live server: SQLite in WAL mode takes concurrent
-/// writers from separate processes, and every emoji is its own transaction.
-///
-/// Errors if any file did not end up as an emoji, so a script sees a non-zero
-/// exit rather than having to parse the report.
-pub async fn import_emoji(dir: &std::path::Path) -> anyhow::Result<()> {
-    init_tracing_to_stderr();
-    let config = config::Config::from_env_with_key()?;
-    let (store, media) = blob_sealing::open_for_tool(&config).await?;
-
-    let report = emoji::import::import_directory(&store, &media, dir).await?;
-    print!("{report}");
-
-    if !report.is_clean() {
-        anyhow::bail!(
-            "{} of {} files are not emoji",
-            report.unimported(),
-            report.files.len()
-        );
-    }
-    Ok(())
-}
-
-/// Clears a member's second factor straight in the database, for an operator
-/// who has file access and no administrator able to sign in.
-///
-/// Does what `DELETE /admin/users/{id}/totp` does: removes the factor and its
-/// recovery codes, revokes every session, and writes a `totp_cleared` audit row
-/// with no actor, since nobody was signed in. Safe beside a running server for
-/// the same reason [`import_emoji`] is.
-pub async fn clear_totp(username: &str) -> anyhow::Result<()> {
-    init_tracing_to_stderr();
-    let config = config::Config::from_env_with_key()?;
-    let pool = db::open(&config).await?;
-    let store = store::Store::new(pool);
-
-    let Some(user_id) = store.live_user_id_by_username(username).await? else {
-        anyhow::bail!("no account is named {username:?}");
-    };
-    match store.clear_totp_factor(None, user_id).await {
-        Ok(revoked) => {
-            println!(
-                "cleared two-factor for {username}; signed out {} session(s)",
-                revoked.len()
-            );
-            Ok(())
-        }
-        Err(store::TotpError::NotEnrolled) => {
-            anyhow::bail!("{username:?} has no two-factor authentication to clear")
-        }
-        Err(other) => anyhow::bail!("could not clear two-factor for {username:?}: {other:?}"),
     }
 }
 

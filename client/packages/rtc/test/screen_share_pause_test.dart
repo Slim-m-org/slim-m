@@ -18,6 +18,7 @@ class _Capture {
     resumed: () => resumed.stream,
     errors: () => errors.stream,
     systemChooser: () => chooser,
+    sharesWindow: (id) => id.startsWith('w'),
     hasSentPicture: () async => sent,
   );
 
@@ -196,6 +197,17 @@ void main() {
       capture.paused.add('1');
       async.elapse(_long);
       expect(capture.watch.state, SharePauseState.paused);
+    });
+  });
+
+  test('a hidden window is told apart from a screen that is gone', () {
+    run((async, capture) {
+      capture.share('w1');
+      capture.paused.add('w1');
+      async.elapse(_long);
+      expect(capture.watch.state, SharePauseState.windowHidden);
+      capture.resumed.add('w1');
+      expect(capture.watch.state, SharePauseState.none);
     });
   });
 }

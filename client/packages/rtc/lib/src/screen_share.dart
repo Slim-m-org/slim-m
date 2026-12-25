@@ -171,7 +171,7 @@ ScreenShareFit fitMeasured(
     );
 
 /// A screen the OS will let this app capture; on Windows and macOS also a window.
-/// Linux lists screens only: enumerating windows through libwebrtc's capturer segfaults on Fedora Wayland (exit 139), which Dart cannot catch, and the portal picker chooses there.
+/// Under Wayland only a stand-in screen is listed: the portal's chooser picks a screen or a window, and libwebrtc's window capturer would crash there.
 class ScreenShareSource {
   const ScreenShareSource({
     required this.id,

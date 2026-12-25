@@ -22,6 +22,7 @@ const TICK: Duration = Duration::from_secs(30);
 /// The backup alert subjects beside the run itself (subject "").
 const SEALING_PAUSED: &str = "sealing_paused";
 const PROFILE_PICTURES: &str = "profile_pictures";
+const PRE_UPDATE: &str = "pre_update";
 
 /// The data key problems that are fixed on the machine itself, not in the app.
 const HOST_DATA_KEY_SUBJECTS: [&str; 4] = ["volume", "stale_file", "stray_copies", "plain_copies"];
@@ -105,6 +106,9 @@ impl Monitor {
         let pictures = watch::unproven_pictures_problem(&self.media.unproven_profile_files());
         self.settle(AlertKind::Backup, PROFILE_PICTURES, pictures)
             .await;
+        let uncopied = crate::db::pre_update::skipped_problem(&self.settings.data_dir)
+            .filter(|_| !self.settings.managed);
+        self.settle(AlertKind::Backup, PRE_UPDATE, uncopied).await;
 
         let relay = watch::relay_problem(self.push.relay_consecutive_failures());
         self.settle(AlertKind::PushRelay, "", relay).await;

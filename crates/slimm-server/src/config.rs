@@ -6,6 +6,7 @@
 //! nothing more.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::num::NonZeroU32;
 
 use serde::Deserialize;
 
@@ -342,6 +343,13 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub space_name: Option<String>,
 
+    /// The copy of the database made before an update changes it; see [`crate::db::pre_update`].
+    #[serde(default, deserialize_with = "pre_update_copy")]
+    pub pre_update_copy: PreUpdateCopy,
+    /// How many days such a copy stays.
+    #[serde(default = "default_pre_update_keep_days")]
+    pub pre_update_keep_days: NonZeroU32,
+
     /// Free space on the data volume, in MiB, under which admins are alerted. 0 turns the alert off.
     #[serde(default = "default_alert_min_disk_free_mb")]
     pub alert_min_disk_free_mb: u64,
@@ -355,6 +363,10 @@ pub struct Config {
     /// Most bytes the log files hold together; 0 keeps logs on stdout only.
     #[serde(default = "default_log_max_bytes")]
     pub log_max_bytes: u64,
+}
+
+fn default_pre_update_keep_days() -> NonZeroU32 {
+    NonZeroU32::new(14).expect("not zero")
 }
 
 fn default_log_keep_days() -> u32 {
@@ -477,6 +489,8 @@ impl Default for Config {
             managed: false,
             read_only: false,
             space_name: None,
+            pre_update_copy: PreUpdateCopy::default(),
+            pre_update_keep_days: default_pre_update_keep_days(),
             alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
             log_dir: None,
             log_keep_days: default_log_keep_days(),
@@ -532,7 +546,9 @@ mod deserialize;
 mod livekit;
 mod redacted;
 
-use deserialize::{blank_as_none, empty_as_none, off_unless, on, switch};
+use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};
+
+pub use deserialize::PreUpdateCopy;
 
 pub use call_sidecars::{BridgeSettings, ListenerSettings, MIN_SIDECAR_SECRET_CHARS};
 

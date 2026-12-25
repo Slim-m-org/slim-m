@@ -99,6 +99,9 @@ services:
       SLIMM_LINK_PREVIEWS: ${SLIMM_LINK_PREVIEWS:-false}
       SLIMM_CLAIM_TOKEN: ${SLIMM_CLAIM_TOKEN:-}
       SLIMM_MANAGED: ${SLIMM_MANAGED:-}
+      # The copy of the database made before an update: on, required or off; docs/OPERATING.md, Updating.
+      SLIMM_PRE_UPDATE_COPY: ${SLIMM_PRE_UPDATE_COPY:-on}
+      SLIMM_PRE_UPDATE_KEEP_DAYS: ${SLIMM_PRE_UPDATE_KEEP_DAYS:-14}
       SLIMM_READ_ONLY: ${SLIMM_READ_ONLY:-}
       SLIMM_SPACE_NAME: ${SLIMM_SPACE_NAME:-}
       # Call audio (decision 0105): blank leaves it off. The listener profile below runs the service.

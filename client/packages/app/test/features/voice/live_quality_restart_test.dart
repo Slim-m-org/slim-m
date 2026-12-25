@@ -78,6 +78,30 @@ void main() {
       await controller.leave();
     });
 
+    test('a hidden window is not traded for the only screen', () async {
+      const window = ScreenShareSource(id: 'w', name: 'Notes', isWindow: true);
+      final (controller, settings, session) = await sharing(
+        FakeSession(
+          needsSource: true,
+          sources: _screens.take(1).toList(),
+          sourcePickerUseful: true,
+        ),
+        startShare: false,
+      );
+      await controller.share.setScreenShare(
+        true,
+        sourceId: window.id,
+        source: window,
+      );
+      session.shareCalls.clear();
+      await settings.setScreenShareFps(ScreenShareFps.fps60);
+      await Future<void>.delayed(_settle);
+
+      expect(session.shareCalls, isEmpty);
+      expect(harness.container.read(shareSettingsPendingProvider), isTrue);
+      await controller.leave();
+    });
+
     test('a burst of changes restarts once with the last value', () async {
       final (controller, settings, session) = await sharing(desktop());
       await settings.setScreenShareResolution(ScreenShareResolution.p720);
