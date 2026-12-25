@@ -328,10 +328,8 @@ async fn a_killed_server_leaves_the_held_conversations_to_the_next_one() {
     // Answered pushes are taken out a moment later.
     tokio::time::sleep(Duration::from_millis(300)).await;
 
-    let next = AppState {
-        push: PushSender::with_debounce_window_ms(&world.config, 50).unwrap(),
-        ..world.state.clone()
-    };
+    let mut next = world.state.clone();
+    next.push = PushSender::with_debounce_window_ms(&world.config, 50).unwrap();
     outbox::pass(&next, now_ms() + 1).await.unwrap();
     settle(&world).await;
 
