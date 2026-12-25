@@ -97,6 +97,8 @@ const Map<String, String> _allowlist = {
       '_send call to match',
   'GET /get/{}': 'a redirect a browser follows, opened by address like '
       '/invite/{code}, never fetched by the client',
+  'GET /': 'an HTML page a browser loads from the bare address, never this '
+      'client',
   'GET /invite/{}': 'an HTML page a browser loads from a shared https link, '
       'never this client',
   'GET /links/steam/callback': 'where Steam sends the member\'s browser '

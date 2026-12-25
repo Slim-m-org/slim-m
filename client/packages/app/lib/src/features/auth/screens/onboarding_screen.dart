@@ -16,6 +16,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../default_server.dart';
 import '../../../deep_links.dart';
 import '../../../providers/providers.dart';
+import '../../../server_address_reduction.dart';
+import '../../../server_scheme_policy.dart';
 import '../../accounts/widgets/add_server_cancel.dart';
 import 'invite_dialog.dart';
 import 'invite_link_check.dart';
@@ -50,6 +52,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         if (invite == null || !context.mounted) return;
         ref.read(tappedInviteProvider.notifier).state = null;
         unawaited(_linkFlow(invite));
+      });
+    }
+    final space = ref.watch(tappedSpaceProvider) != null;
+    if (space) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final server = ref.read(tappedSpaceProvider);
+        if (server == null || !context.mounted) return;
+        ref.read(tappedSpaceProvider.notifier).state = null;
+        unawaited(_spaceFlow(server));
       });
     }
     if (tapped || _opening) return const _OpeningInvite();
@@ -123,6 +134,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       widget.onServerChosen(opened.server, invite.code);
     } else if (mounted) {
       setState(() => _opening = false);
+    }
+  }
+
+  /// A link to a Space without a code goes to its sign-in, past the same checks a typed address clears.
+  Future<void> _spaceFlow(Uri address) async {
+    if (requireSecureScheme(address) != null) return;
+    final server = reduceServerAddress(address);
+    final noTrial = ref.read(pendingTrialChoiceProvider.notifier);
+    if (await confirmServerIdentity(context, ref, server)) {
+      noTrial.state = null;
+      widget.onServerChosen(server, null);
     }
   }
 

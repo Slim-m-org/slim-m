@@ -77,6 +77,17 @@ String buildDeepInviteLink({required Uri server, required String code}) => Uri(
   return (server: server, code: code);
 }
 
+/// The Space a `slimm://join?server=` link without a code names, which is what
+/// the page at a Space's bare address opens.
+Uri? parseSpaceLink(Uri uri) {
+  if (!isInviteLinkUri(uri)) return null;
+  final query = queryOrNull(uri);
+  if (query == null || (query['code']?.trim() ?? '').isNotEmpty) return null;
+  final server = Uri.tryParse(query['server']?.trim() ?? '');
+  final web = server?.scheme == 'https' || server?.scheme == 'http';
+  return web && server!.host.isNotEmpty ? server : null;
+}
+
 ({Uri server, String code})? _parseWebInvite(Uri uri) {
   final segments = pathSegmentsOrNull(uri)?.where((s) => s.isNotEmpty).toList();
   if (uri.host.isEmpty ||

@@ -188,6 +188,17 @@ class DeepLinkListener {
     unawaited(_finishLink(target, handBack));
   }
 
+  void _deliverSpace(Uri server) {
+    final host = _host;
+    if (host != null) {
+      unawaited(openSpace(host, server, showJoin: showJoinFlow));
+      return;
+    }
+    if (_home.read(sessionProvider).isSignedIn) return;
+    _home.read(tappedSpaceProvider.notifier).state = server;
+    _home.read(routerProvider).go(Routes.onboarding);
+  }
+
   void _deliver(Uri uri) {
     final onScreen = _host?.active?.container ?? _home;
     if (isSpotifyCallback(uri)) {
@@ -200,6 +211,11 @@ class DeepLinkListener {
       return;
     }
     final host = _host;
+    final space = parseSpaceLink(uri);
+    if (space != null) {
+      _deliverSpace(space);
+      return;
+    }
     if (host != null && _routeAcrossAccounts(host, uri)) return;
     _followInSession(onScreen, uri);
   }
