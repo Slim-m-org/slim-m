@@ -4,6 +4,7 @@ library;
 
 import 'package:drift/drift.dart';
 
+import 'connection/unsent_carry_over.dart';
 import 'database.dart';
 import 'message_store.dart';
 
@@ -46,12 +47,21 @@ Future<bool> isStoreOf(MessageStore store, String userId) async {
 
 /// Clears [store] after [userId] left it, unless it has since become somebody else's.
 ///
+/// With [keepUnsent] what only this device has, drafts and unsent messages, waits there for [userId];
+/// [settleStoreOwner] still removes it when somebody else signs in instead.
+///
 /// Returns the ids of the channels that were cleared, or null when the store was kept.
-Future<List<String>?> clearStoreOf(MessageStore store, String userId) =>
+Future<List<String>?> clearStoreOf(
+  MessageStore store,
+  String userId, {
+  bool keepUnsent = false,
+}) =>
     store.db.transaction(() async {
       if (!await isStoreOf(store, userId)) return null;
       final cleared = [for (final c in await store.allChannels()) c.id];
+      final unsent = keepUnsent ? await UnsentCarryOver.read(store.db) : null;
       await store.clear();
+      await unsent?.writeTo(store.db);
       return cleared;
     });
 

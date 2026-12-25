@@ -26,6 +26,7 @@ import '../../../providers/web_session.dart';
 import '../../auth/providers/new_device_alert.dart';
 import '../../auth/providers/pending_sign_outs.dart';
 import '../../auth/providers/server_identity_recheck.dart';
+import '../../auth/providers/session_ended.dart';
 import '../../channels/providers/channel_notification_overrides_controller.dart';
 import '../../members/providers/activity_publisher.dart';
 import '../../members/providers/presence_activity_reporter.dart';
@@ -78,6 +79,8 @@ void startAccountServices(ProviderContainer container) {
   container.listen(callRestoreWatchProvider, (_, _) {});
   container.listen(debugLogDetailProvider, (_, _) {});
   container.listen(newDeviceAlertProvider, (_, _) {});
+  container.listen(sessionEndedProvider, (_, _) {});
+  container.listen(rememberUsernameProvider, (_, _) {});
   // Only a browser signs out in a way it cannot finish alone.
   if (container.read(webPageProvider) != null) {
     container.read(pendingSignOutsProvider).start();
@@ -128,11 +131,16 @@ Future<void> replaceDevicePushKey(ProviderReader read) async {
 /// A server whose key changed is not talked to: its identity gate would hold
 /// every call until somebody chose, so the session is cleared here instead.
 /// That includes a mismatch found while the calls are already waiting.
-Future<void> signOutVia(ProviderReader read, {bool deleteTrial = false}) async {
+/// [end] is [api.SessionEnd.signInAgain] when the same person means to come straight back.
+Future<void> signOutVia(
+  ProviderReader read, {
+  bool deleteTrial = false,
+  api.SessionEnd end = api.SessionEnd.byUser,
+}) async {
   final userId = read(sessionProvider).tokens?.userId;
   final outOfTime = Completer<void>();
   final deadline = Timer(signOutDeadline, outOfTime.complete);
-  final ended = _EndOnServer(read, deleteTrial: deleteTrial);
+  final ended = _EndOnServer(read, deleteTrial: deleteTrial, end: end);
   try {
     // Both at once, so a stop abandoned here can never land after the next sign-in has started.
     final left = read(voiceControllerProvider.notifier).leave();
@@ -148,16 +156,16 @@ Future<void> signOutVia(ProviderReader read, {bool deleteTrial = false}) async {
         return const [];
       },
     );
-    final end = _mismatchedHere(read)
+    final answer = _mismatchedHere(read)
         ? _End.mismatched
         : await ended.run(outOfTime.future);
-    if (end != _End.answered) {
+    if (answer != _End.answered) {
       ended.abandon();
-      if (end == _End.outOfTime) await ended.rememberUnfinished();
+      if (answer == _End.outOfTime) await ended.rememberUnfinished();
       await read(
         pushControllerProvider.notifier,
       ).forgetLocally(keepDeviceKey: otherAccountNeedsPushKey(read));
-      read(sessionProvider).clear();
+      read(sessionProvider).clear(end: end);
     }
   } finally {
     deadline.cancel();
@@ -187,10 +195,11 @@ enum _End { answered, mismatched, outOfTime }
 
 /// Ending the session on the server, which can be given up on between its calls.
 class _EndOnServer {
-  _EndOnServer(this._read, {required this.deleteTrial});
+  _EndOnServer(this._read, {required this.deleteTrial, required this.end});
 
   final ProviderReader _read;
   final bool deleteTrial;
+  final api.SessionEnd end;
   bool _abandoned = false;
   Future<void>? _giveUp;
 
@@ -242,7 +251,7 @@ class _EndOnServer {
       // Only a browser's late reply can harm, by removing the cookie of the next sign-in.
       await (deleteTrial
           ? client.deleteAccount()
-          : client.logout(abort: client.webSession ? _giveUp : null));
+          : client.logout(abort: client.webSession ? _giveUp : null, end: end));
       confirmed = true;
     } on api.ApiException catch (error, stack) {
       api.reportFailure(
@@ -253,10 +262,13 @@ class _EndOnServer {
       );
       // Given up on already: the session here may by now be somebody else's.
       if (_abandoned) return;
-      confirmed = error is api.UnauthorizedException;
+      // Only a server that said the sign-in is over has ended it; any other 401 leaves it alive there.
+      confirmed =
+          error is api.UnauthorizedException &&
+          !_read(sessionProvider).isSignedIn;
       if (!confirmed) await rememberUnfinished();
       // The session may already be gone; clear locally either way.
-      _read(sessionProvider).clear();
+      _read(sessionProvider).clear(end: end);
     }
   }
 

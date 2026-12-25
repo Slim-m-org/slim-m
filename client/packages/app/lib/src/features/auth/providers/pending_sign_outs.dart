@@ -251,9 +251,11 @@ class PendingSignOuts extends ChangeNotifier with WidgetsBindingObserver {
         }
       });
       return _Outcome.done;
-    } on UnauthorizedException {
-      // The session is over, and the refusal took the cookie with it.
-      return _Outcome.done;
+    } on UnauthorizedException catch (refusal) {
+      // Over on the server, or no cookie left to end it with; anything else may not be the server's word.
+      final over =
+          !session.isSignedIn || refusal.code == 'session_cookie_missing';
+      return over ? _Outcome.done : _Outcome.refused;
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.auth,

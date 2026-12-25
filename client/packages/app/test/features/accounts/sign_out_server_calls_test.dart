@@ -335,7 +335,11 @@ void main() {
           pushControllerProvider.overrideWith((ref) => _NoopPush(ref)),
           storeProvider.overrideWith((ref) async => throw StateError('n/a')),
           mockApiOverride(
-            (request) async => request.url.path == '/auth/logout'
+            (request) async =>
+                const {
+                  '/auth/logout',
+                  '/auth/refresh',
+                }.contains(request.url.path)
                 ? logout()
                 : http.Response('', 204),
           ),
@@ -372,6 +376,17 @@ void main() {
       signIn(container);
       await pumpEventQueue();
       expect(pending.waitsFor(fakeBaseUrl), isFalse);
+    });
+
+    test('is remembered when something in front refused it', () async {
+      final container = browser(() => http.Response('<html>', 401));
+      signIn(container);
+      await signOutVia(container.read);
+      expect(container.read(sessionProvider).isSignedIn, isFalse);
+      expect(
+        container.read(pendingSignOutsProvider).waitsFor(fakeBaseUrl),
+        isTrue,
+      );
     });
 
     test('is not remembered when the server took it', () async {

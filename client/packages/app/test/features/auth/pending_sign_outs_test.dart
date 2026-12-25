@@ -27,6 +27,7 @@ class _Server {
   final calls = <String>[];
   bool down = false;
   int refreshStatus = 200;
+  String refusal = '{}';
   Completer<void>? holdRefresh;
 
   Future<http.Response> answer(http.Request request) async {
@@ -43,7 +44,9 @@ class _Server {
       return http.Response('{}', 400);
     }
     await holdRefresh?.future;
-    if (refreshStatus != 200) return http.Response('{}', refreshStatus);
+    if (refreshStatus != 200) {
+      return http.Response(refusal, refreshStatus);
+    }
     return http.Response(
       jsonEncode({
         'user_id': 'ann',
@@ -191,12 +194,31 @@ void main() {
     });
   });
 
-  test('a refused refresh means the session is already over', () {
+  test('a refresh refused for good, or with no cookie left, finishes it', () {
+    for (final code in ['session_signed_out', 'session_cookie_missing']) {
+      server
+        ..calls.clear()
+        ..refreshStatus = 401
+        ..refusal = '{"error":"invalid credentials","code":"$code"}';
+      run((time, pending) {
+        unawaited(pending.record(_server, 'ann'));
+        time.elapse(const Duration(seconds: 6));
+        expect(server.calls, ['/auth/refresh']);
+        expect(pending.waitsFor(_server), isFalse, reason: code);
+      });
+    }
+  });
+
+  test('a 401 that may not be from the server does not finish it', () {
     server.refreshStatus = 401;
     run((time, pending) {
       unawaited(pending.record(_server, 'ann'));
       time.elapse(const Duration(seconds: 6));
-      expect(server.calls, ['/auth/refresh']);
+      expect(pending.waitsFor(_server), isTrue);
+
+      server.refreshStatus = 200;
+      time.elapse(const Duration(minutes: 1));
+      expect(server.calls.last, '/auth/logout');
       expect(pending.waitsFor(_server), isFalse);
     });
   });

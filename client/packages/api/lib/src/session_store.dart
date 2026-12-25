@@ -4,14 +4,23 @@ library;
 
 import 'dart:async';
 
+import 'exceptions.dart';
 import 'logging/app_log.dart';
 import 'logging/failure.dart';
 import 'models.dart';
+import 'session_end.dart';
 
 /// How long a rotation waits on the platform key store before carrying on without it.
 ///
 /// Every 401 retry funnels through one rotation, so a wedged key store must cost one slow rotation, never every later request.
 const storageDeadline = Duration(seconds: 5);
+
+/// How long a refusal that did not end the session answers for the server.
+///
+/// Without it every request of the app sends its own refresh, which the server then rate limits.
+const refusalStands = Duration(seconds: 15);
+
+const _firstWriteAgain = Duration(seconds: 5);
 
 /// Holds the current session and hands out the access token.
 ///
@@ -24,7 +33,9 @@ class SessionStore {
     Future<void> Function(TokenPair?)? onChange,
     this.sync,
     this.peers,
+    DateTime Function() now = DateTime.now,
   })  : _tokens = tokens,
+        _now = now,
         _onChange = onChange;
 
   /// How this session coordinates with other tabs sharing its storage; null where one process owns it.
@@ -58,6 +69,28 @@ class SessionStore {
   void _hold(TokenPair? tokens) {
     if (tokens != null && tokens.userId != _tokens?.userId) _signIns++;
     _tokens = tokens;
+    _refusal = null;
+  }
+
+  final DateTime Function() _now;
+  UnauthorizedException? _refusal;
+  DateTime? _refusedAt;
+
+  /// Records a refresh the server refused without saying that the sign-in is over.
+  void noteRefusal(UnauthorizedException refusal) {
+    _refusal = refusal;
+    _refusedAt = _now();
+    AppLog.warning(LogTag.auth,
+        'A refresh was refused without ending the sign-in; keeping it',
+        context: {'code': refusal.code ?? 'none'});
+  }
+
+  /// The refusal of a moment ago, which every call would otherwise ask the server for again.
+  UnauthorizedException? get standingRefusal {
+    final at = _refusedAt;
+    if (_refusal == null || at == null) return null;
+    final age = _now().difference(at);
+    return age.isNegative || age >= refusalStands ? null : _refusal;
   }
 
   /// In-memory and announced immediately, same as always: nothing here
@@ -67,26 +100,62 @@ class SessionStore {
   void set(TokenPair? tokens) {
     _hold(tokens);
     _changes.add(tokens);
-    if (_onChange case final onChange?) {
-      // Caught, or an uncaught error here would poison every later onChange (see FileKeyStore).
-      _pending = _pending.then((_) => onChange(tokens)).catchError(ignoreError(
-          LogTag.net, 'A listener for session changes threw; ignoring it'));
-    }
+    unawaited(_write(tokens));
+  }
+
+  /// Persists [tokens] ahead of [adopt] taking them up, waiting [storageDeadline] at most.
+  ///
+  /// Whether they are known to have landed; a write that failed is repeated until one does.
+  Future<bool> store(TokenPair tokens) =>
+      _write(tokens).timeout(storageDeadline, onTimeout: () => false);
+
+  int _writes = 0;
+  int _failedWrites = 0;
+  Timer? _writeAgain;
+
+  Future<bool> _write(TokenPair? tokens) {
+    final onChange = _onChange;
+    if (onChange == null) return Future.value(true);
+    final write = ++_writes;
+    _writeAgain?.cancel();
+    // Caught, or an error here would poison every later write (see FileKeyStore).
+    final landed = _pending.then((_) => onChange(tokens)).then((_) {
+      _failedWrites = 0;
+      return true;
+    }, onError: (Object error, StackTrace stack) {
+      reportFailure(LogTag.auth, 'save the sign-in', error, stack);
+      if (write == _writes) _writeLater();
+      return false;
+    });
+    _pending = landed;
+    return landed;
+  }
+
+  /// A full disk or a locked key store passes; until then storage holds a token the server has replaced.
+  void _writeLater() {
+    if (_changes.isClosed) return;
+    final wait = _firstWriteAgain * (1 << _failedWrites.clamp(0, 6));
+    _failedWrites++;
+    _writeAgain = Timer(wait, () => unawaited(_write(_tokens)));
   }
 
   /// The [lastEndReason] of a sign-out the person asked for themselves.
   static const signedOutByUser = 'signed out';
 
-  /// Whether the session last ended without the person asking in this tab: a
-  /// refresh the server rejected, or a sign-out taken up from another tab.
-  bool get endedByServer =>
-      _lastEndReason != null && _lastEndReason != signedOutByUser;
+  SessionEnd? _lastEnd;
+
+  /// Why the session last ended, or null when it never has or somebody signed in since.
+  SessionEnd? get lastEnd => isSignedIn ? null : _lastEnd;
 
   /// Ends the session. [reason] is recorded on [lastEndReason] and announced
   /// on [endings] so the app can say *why* somebody was signed out - the one
   /// thing a person who has just been thrown back to the sign-in screen
   /// cannot otherwise find out.
-  void clear({String reason = signedOutByUser}) {
+  void clear({
+    String reason = signedOutByUser,
+    SessionEnd end = SessionEnd.byUser,
+  }) {
+    _lastEnd = end;
     _lastEndReason = reason;
     _endings.add(reason);
     set(null);
@@ -135,30 +204,27 @@ class SessionStore {
   /// Resolves once every [_onChange] triggered by [set] so far has settled,
   /// whether it succeeded or failed.
   ///
-  /// [SlimmApiAuth._refreshOnce] awaits this after rotating: the server has
-  /// already spent the old refresh token by the time a new one comes back, so
-  /// a process death between that response and the new token reaching disk
-  /// replays the old, now-spent one on the next launch and gets read as
-  /// reuse. Awaiting this closes that window down to the write itself.
-  ///
   /// It never completes before the write does, so anything awaiting it
   /// inherits the key store's worst case and must bound its own wait. A
-  /// failed write is fine and resolves normally; only a hung one is a
-  /// problem, and every 401 retry funnels through that same rotation.
+  /// failed write resolves normally; only a hung one is a problem.
   Future<void> get settled => _pending;
 
-  Future<void> dispose() => Future.wait([_changes.close(), _endings.close()]);
+  Future<void> dispose() {
+    _writeAgain?.cancel();
+    return Future.wait([_changes.close(), _endings.close()]);
+  }
 
   /// The [lastEndReason] of a sign-out taken up from another tab.
   static const signedOutInAnotherTab = 'signed out in another tab';
 
   /// Takes up the pair another tab stored, or its sign-out.
   ///
-  /// Memory only: the other tab already wrote it, and writing it back would
-  /// race that tab's next rotation.
+  /// Memory only: whoever minted it already wrote it, and writing it back
+  /// would race another tab's next rotation.
   void adopt(TokenPair? tokens, {String reason = signedOutInAnotherTab}) {
     _hold(tokens);
     if (tokens == null) {
+      _lastEnd = SessionEnd.otherTab;
       _lastEndReason = reason;
       _endings.add(reason);
     }
@@ -191,7 +257,8 @@ class SessionStore {
       other.userId == held.userId &&
       other.accessToken.isNotEmpty &&
       other.accessToken != held.accessToken &&
-      other.accessExpiresAt > held.accessExpiresAt &&
+      (held.accessToken.isEmpty ||
+          other.accessExpiresAt > held.accessExpiresAt) &&
       other.accessExpiresAt >
           DateTime.now().millisecondsSinceEpoch + _peerTokenMargin;
 
@@ -208,10 +275,10 @@ class SessionStore {
     final source = sync;
     final held = _tokens;
     if (source == null || held == null) return null;
-    // A write still pending past the deadline means storage may hold an older pair than this one.
+    // A write still pending past the deadline, or failed, means storage holds an older pair than this one.
     var written = true;
     await settled.timeout(storageDeadline, onTimeout: () => written = false);
-    if (!written) return null;
+    if (!written || _failedWrites > 0) return null;
     final TokenPair? stored;
     try {
       stored = await source.readStored().timeout(storageDeadline);

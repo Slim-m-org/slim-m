@@ -8,28 +8,42 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show SessionStore;
+import 'package:slimm_api/api.dart' show SessionEnd;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/providers.dart';
 import '../../../widgets/server_notice.dart';
+import '../providers/session_ended.dart';
+
+/// The one sentence for [end], or null when the person knows why themselves.
+String? sessionEndSentence(SessionEnd end) => switch (end) {
+  SessionEnd.byUser || SessionEnd.signInAgain => null,
+  SessionEnd.otherTab => 'You were signed out in another tab.',
+  SessionEnd.signedOut =>
+    'You were signed out because your password changed or this device was '
+        'signed out from another device or by an admin.',
+  SessionEnd.expired =>
+    'You were signed out because this device had not been used for more than '
+        '30 days.',
+  SessionEnd.reused =>
+    'You were signed out to be safe, because an old copy of this sign-in was '
+        'used again.',
+  SessionEnd.accountDeleted =>
+    'You were signed out because this account was deleted.',
+  SessionEnd.refused =>
+    'You were signed out because the server no longer accepts this sign-in.',
+};
 
 class SessionEndedNotice extends ConsumerWidget {
   const SessionEndedNotice({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(sessionProvider);
-    if (!session.endedByServer) return const SizedBox.shrink();
+    final ended = ref.watch(sessionEndedProvider);
+    final sentence = ended == null ? null : sessionEndSentence(ended.end);
+    if (sentence == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-      child: ServerNotice(
-        icon: AppIcons.signOut,
-        message: session.lastEndReason == SessionStore.signedOutInAnotherTab
-            ? 'You were signed out in another tab. Sign in again to carry on.'
-            : 'You were signed out. This device was signed out from another '
-                  'device, or its session expired. Sign in again to carry on.',
-      ),
+      child: ServerNotice(icon: AppIcons.signOut, message: sentence),
     );
   }
 }

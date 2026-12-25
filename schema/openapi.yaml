@@ -518,9 +518,14 @@ paths:
       description: >
         Rotation is single-use: the presented token is spent and a new pair
         issued. Replaying a long-spent token is treated as a leak and revokes
-        the whole family and its session. A replay moments after a successful
-        rotation is treated as the client racing itself and is denied without
-        revoking anything.
+        the whole family and its session. A token whose rotation the client
+        never confirmed, because the answer was lost, still works.
+        A 401 names its reason in `code`. `session_signed_out`,
+        `session_expired`, `session_reused` and `account_deleted` say that this
+        sign-in is over. `session_unknown` (this database never issued the
+        token, as after a restored backup) and `session_cookie_missing` do not
+        say so, and neither does a 401 with none of these codes: a client keeps
+        the sign-in and asks again later.
         The access token a rotation replaces keeps working for 30 seconds
         (or until its own expiry, if sooner), so a request already in flight,
         or a second process sharing the session, does not fail the moment one
@@ -18388,7 +18393,10 @@ components:
             (one never issued or since revoked by a sign-out, device removal,
             password change or detected token reuse, so sign in again) and
             `bad_credentials` (a sign-in that did not verify, whatever the
-            reason). The two token codes also send `WWW-Authenticate: Bearer
+            reason), and from `refresh` one of `session_signed_out`,
+            `session_expired`, `session_reused`, `account_deleted`,
+            `session_unknown` and `session_cookie_missing`, which that route
+            explains. The two token codes also send `WWW-Authenticate: Bearer
             error="invalid_token"`; the `error` text stays `invalid credentials`
             throughout. Absent on every
             other error; read an unknown value as a refusal for another reason.

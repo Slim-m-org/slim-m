@@ -24,6 +24,7 @@ import 'package:slimm_app/src/features/channels/screens/conversation_pane.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_text_controller.dart';
 import 'package:slimm_app/src/features/messages/providers/pending_reply.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/sync/providers/sync_session_end.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart' show CrossTab;
@@ -38,6 +39,12 @@ api.TokenPair _tokens(String userId) => api.TokenPair(
   accessToken: 'a-$userId',
   refreshToken: 'r-$userId',
   accessExpiresAt: 0,
+);
+
+/// The harness's sync never starts, so its part of a sign-out is called by hand.
+final _clearAsSyncDoes = Provider(
+  (ref) =>
+      () => clearSessionState(ref, leaver: 'alice'),
 );
 
 final _field = find.byWidgetPredicate(
@@ -439,5 +446,28 @@ void main() {
       expect(drafts.draftFor('c1'), isEmpty);
       expect(await store.drafts(), isEmpty);
     });
+  });
+
+  testWidgets('a draft outlives an end nobody asked for, and not a sign-out', (
+    tester,
+  ) async {
+    for (final (end, kept) in [
+      (api.SessionEnd.signedOut, true),
+      (api.SessionEnd.byUser, false),
+    ]) {
+      final tab = await _aliceIn(tester, screens['the pane']!);
+      await tester.enterText(_field, _words);
+      await tab.settle();
+      tab.session.clear(end: end);
+      unawaited(tab.container.read(_clearAsSyncDoes)());
+      await tab.settle();
+
+      expect(await tab.onDisk(), kept ? {'c1': _words} : isEmpty);
+
+      tab.session.set(_tokens('alice'));
+      await tab.settle();
+      expect(tab.drafts.draftFor('c1'), kept ? _words : isEmpty);
+      await teardown(tester, tab.container, tab.db);
+    }
   });
 }
