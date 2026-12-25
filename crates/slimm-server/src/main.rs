@@ -8,10 +8,12 @@
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 /// Hands a burst's freed pages back to the system within about a second
-/// instead of jemalloc's default ten.
+/// instead of jemalloc's default ten. Few arenas and small thread caches keep an
+/// idle server small on a machine with many cores; see docs/dependencies.md.
 #[unsafe(export_name = "_rjem_malloc_conf")]
-pub static MALLOC_CONF: &[u8; 63] =
-    b"background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:1000\0";
+pub static MALLOC_CONF: &[u8; 113] =
+    b"background_thread:true,narenas:2,tcache_max:4096,lg_tcache_nslots_mul:-1,\
+      dirty_decay_ms:1000,muzzy_decay_ms:1000\0";
 
 const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
      export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>] | \

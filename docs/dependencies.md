@@ -138,6 +138,14 @@ jemalloc idles at 17 MB and settles at 39 MB after 1.2 million deliveries, again
 Its config is compiled in (`_rjem_malloc_conf`): a background thread and one-second decay, so a burst's freed pages go back within a second or so.
 A glibc build without it kept 60 MB after the same burst, and never returned it.
 
+Three more settings are for many mostly idle servers on one machine.
+By default jemalloc makes four arenas per core, so on 32 cores every thread of the server had one of its own, at about 250 KB of bookkeeping each: 13 of the 21 MB that jemalloc held in an idle server.
+`narenas:2` lets all threads share two, and `tcache_max:4096` with `lg_tcache_nslots_mul:-1` keeps less in the caches of threads that sleep.
+Measured 2026-12-25 with static musl builds on a database of 6,000 messages, five starts each, as private memory without the program's own file: 22.3 MB fell to 16.4 five minutes after the start, and 39.6 to 25.4 five minutes after a burst of 4,000 messages.
+Held to four cores, where there are fewer arenas to save, it was 18.3 to 15.2 and 24.5 to 21.2.
+Messages sent per second stayed the same with 8 and with 32 senders.
+The connection that `store/log_folding.rs` closes at rest is in these numbers, with 0.1 MB on 32 cores and 0.6 on four.
+
 jemalloc fixes its page size at build time and refuses to start on a kernel whose pages are bigger.
 The arm64 image and release binary therefore build with `JEMALLOC_SYS_WITH_LG_PAGE=16` (64K), since 16K page kernels (the Raspberry Pi 5's default) and 64K ones (some arm servers) are both real self-host targets; amd64 pins the native 12 (4K).
 The image's builder stage gains `make`, which `tikv-jemalloc-sys` needs to build the bundled jemalloc.

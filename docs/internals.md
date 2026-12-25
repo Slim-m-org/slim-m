@@ -102,6 +102,8 @@ What follows from it:
 - SQLite folds the write-ahead log into the database every thousand pages, on the connection that wrote the last of them, and waits for the disk.
   With one such connection everybody would wait along, and on a busy disk that made one writer slower than several.
   So it is switched off there, and `store/log_folding.rs` does it after a write, on a connection of its own.
+  That one is closed 20 seconds after the last write: an open connection holds about 0.6 MB, most of it its own copy of the schema.
+  The connections that read stay open: closing them saved 1 to 2 MB more and made an app that comes back wait 28 ms instead of 12 for its first requests (p99).
   The log starts over only once it is folded to its end, which never happens beside somebody who goes on writing, so past `WAL_SIZE_LIMIT_BYTES` the writing connection folds the rest.
 - A long transaction holds up everybody who sends, as it did with SQLite's own lock, so sweeps and copies work in batches.
 
