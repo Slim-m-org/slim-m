@@ -18,6 +18,7 @@ class DmConversation {
     required this.unread,
     required this.createdAt,
     this.group,
+    this.inCall = false,
   });
 
   final String channelId;
@@ -35,11 +36,16 @@ class DmConversation {
 
   bool get isGroup => group != null;
 
+  /// Somebody else was in a call here when the list was read. Only the listing says so, and a
+  /// server without the flag never does.
+  final bool inCall;
+
   factory DmConversation.fromJson(Map<String, dynamic> json) => DmConversation(
         channelId: json['channel_id'] as String,
         user: UserProfile.fromJson(json['user'] as Map<String, dynamic>),
         unread: json['unread'] as int,
         createdAt: json['created_at'] as int,
+        inCall: json['in_call'] == true,
         group: json['group'] == null
             ? null
             : GroupDmInfo.fromJson(json['group'] as Map<String, dynamic>),

@@ -147,6 +147,46 @@ class GuideCommands(unittest.TestCase):
         ])
 
 
+class ServerFacts(unittest.TestCase):
+    def test_the_disk_warning_is_the_rule_in_the_code(self) -> None:
+        watch = read("crates/slimm-server/src/admin_alerts/watch.rs")
+        size, share, floor = (int(re.search(pattern, watch).group(1)) for pattern in (
+            r"LOW_DISK_BYTES: u64 = (\d+) \* GIB", r"LOW_DISK_SHARE_PERCENT: u64 = (\d+)", r"DEFAULT_MIN_DISK_FREE_MB: u64 = (\d+)"))
+        self.assertIn(f"less than {share}% and less than {size} GB of the disk is free, or less than {floor // 1024} GB", HOST)
+
+    def test_the_checksum_is_typed_where_the_app_asks_for_it(self) -> None:
+        self.assertIn('type the checksum below the "Server alert"', HOST)
+        alerts = "client/packages/app/lib/src/features/admin_alerts/widgets/"
+        self.assertIn("'Server alert: '", read(alerts + "admin_alert_banner_host.dart"))
+        self.assertIn("DataKeyConfirm()", read(alerts + "admin_alerts_card.dart"))
+
+    def test_a_restore_with_the_key_names_the_flag_it_needs(self) -> None:
+        keyed = [box for box in boxes(HOST) if "--data-key-file /key" in box]
+        self.assertEqual(len(keyed), 2)
+        for box in keyed:
+            self.assertIn("--skip-key-check", box)
+
+
+class ReadmeCommands(unittest.TestCase):
+    def test_a_block_with_compose_run_survives_being_pasted_whole(self) -> None:
+        blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", read("deploy/README.md"))
+        self.assertGreater(len(blocks), 5)
+        for block in blocks:
+            if not re.search(r"docker compose (run|exec)", block):
+                continue
+            for line in block.strip().splitlines()[:-1]:
+                self.assertRegex(line, r"(\\|&&)$", f"a pasted block would lose what follows: {line}")
+
+    def test_restore_says_what_a_sealed_database_needs(self) -> None:
+        text = read("deploy/README.md")
+        section = text[text.index("### Restoring a backup"):text.index("**When the backup lacks a file.**")]
+        self.assertIn("--skip-key-check", section)
+        keyed = re.findall(r"docker compose run --rm restore[^\n]*--data-key-file /key[^\n]*", text)
+        self.assertTrue(keyed)
+        for command in keyed:
+            self.assertIn("--skip-key-check", command)
+
+
 class MoveFacts(unittest.TestCase):
     def test_the_words_it_quotes_are_the_ones_on_screen(self) -> None:
         app = "".join(

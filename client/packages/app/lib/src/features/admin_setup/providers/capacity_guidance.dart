@@ -15,10 +15,15 @@ const capacityGuidanceUrl =
 
 const _gib = 1024 * 1024 * 1024;
 
-/// Below this much free disk, uploads are worth bounding.
+// The disk rule of the server's alert (`admin_alerts/watch.rs`): change both together.
+
+/// Under this much free, a disk is low whatever its size.
+const lowDiskFloorBytes = 2 * _gib;
+
+/// Under [lowDiskShare] of the volume, a disk is low only under this much free too.
 const lowDiskBytes = 20 * _gib;
 
-/// A volume with less than this share free is low however large it is.
+/// The share of the volume that has to stay free.
 const lowDiskShare = 0.1;
 
 /// At or under this many cores, a screen share competes with chat for the processor.
@@ -113,8 +118,8 @@ bool _diskIsLow(api.SpaceCapacity capacity) {
   final free = capacity.diskFreeBytes;
   if (free == null) return false;
   final total = capacity.diskTotalBytes;
-  return free < lowDiskBytes ||
-      (total != null && total > 0 && free < total * lowDiskShare);
+  return free < lowDiskFloorBytes ||
+      (total != null && free < lowDiskBytes && free < total * lowDiskShare);
 }
 
 /// The settings this hardware argues for, each tied to the step that sets it.

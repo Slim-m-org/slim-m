@@ -43,6 +43,14 @@ def call(base, path, body, token=None):
         sys.exit(f"{path} failed {exc.code}: {exc.read()[:300].decode()}")
 
 
+def drop_starter_voice_channel(base, token):
+    """The scenarios click "general" by name, which the voice channel of a new Space answers too."""
+    api = e2e_api.Api(base, token)
+    for channel in api.channels():
+        if channel["kind"] == "voice":
+            api.call("DELETE", f"/channels/{channel['id']}")
+
+
 def main():
     base = local_base(sys.argv[1])
     # Minted per run rather than written down, so nothing here is a credential
@@ -61,6 +69,7 @@ def main():
         "username": "bob", "display_name": "Bob", "password": secret,
         "device_name": "e2e-b", "invite_code": invite})
 
+    drop_starter_voice_channel(base, token)
     channel = call(base, "/channels", {"name": CHANNEL, "kind": "voice"}, token)
     print(f'VOICE_ROOM="channel-{channel["id"]}"')
     print(f'VOICE_CHANNEL_NAME="{CHANNEL}"')

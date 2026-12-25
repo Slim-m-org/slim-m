@@ -52,5 +52,5 @@ Video is limited by uplink bandwidth, not by anything here.
 
 The client suggests, next to the setting it concerns:
 
-- Free disk under 20 GB, or under 10% of the volume: photo compression and a retention window.
+- A low disk (under 10% of the volume and under 20 GB free, or under 2 GB free): photo compression and a retention window.
 - Two cores or fewer: a lower screen share limit.

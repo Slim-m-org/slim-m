@@ -313,7 +313,13 @@ async fn a_removed_members_registration_invite_shows_in_the_removals_list() {
 
     let invite = s.create_invite(admin.id, None, None, None).await.unwrap();
     let joiner = s
-        .register_account("evader", "Evader", "not-a-real-hash", Some(&invite.code))
+        .register_account(
+            "evader",
+            "Evader",
+            "not-a-real-hash",
+            Some(&invite.code),
+            false,
+        )
         .await
         .unwrap();
 

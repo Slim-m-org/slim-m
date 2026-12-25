@@ -20,6 +20,14 @@ So the back button, a sent link and a browser without scripts all keep the choic
 After a change run `scripts/build-start-pages.py`.
 `scripts/lib/test_start_pages.py` fails when the pages are not what the switches say, and walks every link in all three states.
 
+## What the host needs
+
+The site's router has to send `/start` to the site container, next to `/host` and `/move`; until then the slim-m server answers 404 there.
+Do that before copying the pages, and use the same rule for both host names, since `/support` on the older one links to `/host/` and `/start/` too.
+The full rule is in [APP-STORE.md](APP-STORE.md#the-first-launch).
+Changed labels need `docker compose up -d` for the service, a restart does not pick them up.
+`nginx.conf` stays as it is while both switches are off.
+
 ## The switches
 
 - `hosting` adds "Hosted by us" and the plan step.

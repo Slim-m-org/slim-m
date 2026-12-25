@@ -103,7 +103,7 @@ async fn a_code_used_at_registration_cannot_be_redeemed_again() {
 
     // Joining with the code spends one use and records the redemption.
     let joiner = store
-        .register_account("joiner", "J", "h", Some(&invite.code))
+        .register_account("joiner", "J", "h", Some(&invite.code), false)
         .await
         .unwrap();
     assert_eq!(uses(&store, &invite.code).await, 1);

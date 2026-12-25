@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::http::request::Parts;
 
+use crate::net_guard::is_local_network;
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(super) enum Mismatch {
     /// A proxy is forwarding but no hops are trusted: callers share the proxy's address.
@@ -36,6 +38,12 @@ pub(super) fn mismatch(
     }
 }
 
+/// The call server posts its webhooks straight to this one, past the proxy, so a
+/// delivery from the private network without the header says nothing about the setting.
+fn from_the_call_server(path: &str, entries: usize, peer: Option<std::net::IpAddr>) -> bool {
+    path == "/voice/webhook" && entries == 0 && peer.is_some_and(is_local_network)
+}
+
 static WARNED_NOT_TRUSTED: AtomicBool = AtomicBool::new(false);
 static WARNED_TOO_FEW: AtomicBool = AtomicBool::new(false);
 static WARNED_PEER: AtomicBool = AtomicBool::new(false);
@@ -49,6 +57,9 @@ pub(super) fn observe(parts: &Parts, trusted_hops: usize, peer: Option<(std::net
         .map_or(0, |header| {
             header.split(',').filter(|e| !e.trim().is_empty()).count()
         });
+    if from_the_call_server(parts.uri.path(), entries, peer.map(|(ip, _)| ip)) {
+        return;
+    }
     let Some(found) = mismatch(entries, trusted_hops, peer.map(|(_, trusted)| trusted)) else {
         return;
     };
@@ -96,5 +107,15 @@ mod tests {
         assert_eq!(mismatch(1, 1, Some(true)), None);
         assert_eq!(mismatch(1, 1, None), None);
         assert_eq!(mismatch(0, 1, Some(false)), Some(Mismatch::TooFewEntries));
+    }
+
+    #[test]
+    fn only_a_private_webhook_without_the_header_is_the_call_server() {
+        let ip = |text: &str| Some(text.parse().unwrap());
+        assert!(from_the_call_server("/voice/webhook", 0, ip("172.20.0.3")));
+        assert!(!from_the_call_server("/auth/login", 0, ip("172.20.0.3")));
+        assert!(!from_the_call_server("/voice/webhook", 0, ip("8.8.8.8")));
+        assert!(!from_the_call_server("/voice/webhook", 1, ip("172.20.0.3")));
+        assert!(!from_the_call_server("/voice/webhook", 0, None));
     }
 }
