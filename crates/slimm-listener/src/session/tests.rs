@@ -73,6 +73,7 @@ fn rig_with(include: &[&str], transcriber: Arc<dyn Transcriber>) -> Rig {
         id: "s1".into(),
         include: include.iter().map(|s| (*s).to_owned()).collect(),
         language: None,
+        cutter: crate::voice::Cutter::Loudness,
     };
     let pool = Arc::new(Pool::new(transcriber, 2));
     let task = tokio::spawn(run(params, room, command_feed, pool, reports_tx));
@@ -355,6 +356,7 @@ async fn a_backlog_that_stays_full_ends_the_session_with_overload() {
         id: "s1".into(),
         include: ["alice".to_owned()].into(),
         language: None,
+        cutter: crate::voice::Cutter::Loudness,
     };
     let pool = Arc::new(Pool::new(Arc::new(Stuck), 1));
     let task = tokio::spawn(run(params, room, command_feed, pool, reports_tx));

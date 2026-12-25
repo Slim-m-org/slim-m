@@ -27,3 +27,12 @@ The goal was always that nobody else productizes this, and PolyForm says that di
 `deny.toml` still gates dependency licenses to permissive ones, and matters more now rather than less.
 slim-m is not open source, so it cannot take on a copyleft dependency's source-disclosure obligation.
 `dbus` and `nm` stay named exceptions for MPL-2.0, which is per-file copyleft on those files and reaches neither half of slim-m.
+
+## Third-party parts the listener ships or downloads
+
+| part | licence | where |
+|---|---|---|
+| Parakeet unified, downloaded by the listener | NVIDIA Open Model License | [agreement](LICENSES/NVIDIA-Open-Model-License.txt), [notice](docker/listener-notice.txt) |
+| Silero VAD, in the image | MIT | [text](LICENSES/silero-vad-MIT.txt) |
+| sherpa-onnx, in the image | Apache-2.0 | [text](LICENSES/sherpa-onnx-Apache-2.0.txt) |
+| ONNX Runtime, in the image | MIT | [text](LICENSES/onnxruntime-MIT.txt) |
