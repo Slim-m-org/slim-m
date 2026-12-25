@@ -24,12 +24,14 @@ runs:
         read -ra extra <<<"$EXTRA_PACKAGES"
         sudo apt-get install -y --no-install-recommends clang-21 cmake libclang-21-dev libglib2.0-dev "${extra[@]}"
         bash "$GITHUB_WORKSPACE/docker/listener-sherpa.sh" "$RUNNER_TEMP/sherpa"
+        # Unpacked outside target/, because the Rust cache empties the folder the crate would unpack into and a restored build then has nothing to link.
+        tar -xjf "$RUNNER_TEMP"/sherpa/*.tar.bz2 -C "$RUNNER_TEMP/sherpa" --strip-components=1
         # whisper.cpp otherwise builds for this runner's own CPU, and a job that restores the build on another runner dies with SIGILL.
         {
           echo "CC=clang-21"
           echo "CXX=clang++-21"
           echo "LIBCLANG_PATH=/usr/lib/llvm-21/lib"
-          echo "SHERPA_ONNX_ARCHIVE_DIR=$RUNNER_TEMP/sherpa"
+          echo "SHERPA_ONNX_LIB_DIR=$RUNNER_TEMP/sherpa/lib"
           echo "GGML_NATIVE=OFF"
           echo "GGML_AVX=ON"
           echo "GGML_AVX2=ON"
