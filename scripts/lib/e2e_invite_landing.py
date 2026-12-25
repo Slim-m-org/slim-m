@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""The invite landing page, set by an admin and read by someone signed out.
+"""The invite landing page, set by an admin, then used by someone signed out.
 
 The admin fills the description, banner and icon in Space settings > Invites.
 A browser with its storage wiped then opens "I have an invite" with a fresh
-code, and the card it shows must carry what the admin set. The server is asked
-what it holds at both ends, so a card that renders from stale local state fails.
+code, and the form that follows must name the Space and let them join with it.
+The server is asked what it holds at both ends, so a card that renders from
+stale local state fails.
 """
 import time
 
@@ -58,6 +59,23 @@ def admin_sets_the_landing_page(admin_client, admin_api, picture):
     return text, settings
 
 
+def _joins_with_the_form(client, server):
+    """A new account through the form, then gone again: later scenarios count two members."""
+    username, password = f"guest{int(time.time())}", "guest-password-1"
+    client.type_into(L.USERNAME, username)
+    client.type_into(L.PASSWORD, password)
+    client.click(L.CREATE_ACCOUNT, settle=1)
+    client.wait_url("#/channels")
+    client.wait_for(L.COMPOSER)
+    client.shot("invite-joined")
+
+    api = Api(server)
+    api.login(username, password, "e2e-invite")
+    assert api.me()["username"] == username
+    assert api.status("DELETE", "/account", {"password": password}) == 200
+    print("  a new account joined with it and landed in a channel")
+
+
 def signed_out_sees_the_card(client, sign_in, server, secret, admin_client,
                              admin_api, picture):
     text, _ = admin_sets_the_landing_page(admin_client, admin_api, picture)
@@ -69,12 +87,10 @@ def signed_out_sees_the_card(client, sign_in, server, secret, admin_client,
         client.type_into(L.INVITE_SERVER, server)
         client.type_into(L.INVITE_CODE, code)
         client.click(L.INVITE_CONTINUE, settle=4)
-        client.wait_for(text)
-        client.click(L.ACCEPT_TERMS, settle=1)
+        client.wait_for(L.JOIN_TERMS)
         client.wait_for(f"{members} members")
         client.shot("invite-landing-card")
-        print(f"  a signed-out browser saw the description and "
-              f"{members} members on the landing card")
+        print(f"  a signed-out browser saw {members} members above the form")
 
         check = Api(server).call("GET", f"/invites/{code}/check")
         community = check["community"]
@@ -82,7 +98,8 @@ def signed_out_sees_the_card(client, sign_in, server, secret, admin_client,
         assert community["member_count"] == members, community
         assert community["banner_updated_at"], community
         assert community["icon_updated_at"], community
-        print("  and /invites/{code}/check carries the same card")
+        print("  and /invites/{code}/check carries what the admin set")
+        _joins_with_the_form(client, server)
     finally:
         e2e_session.sign_back_in_as_bob(client, sign_in, server, secret)
         _clear_landing_page(admin_api)
