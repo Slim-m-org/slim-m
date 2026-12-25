@@ -224,6 +224,7 @@ mod search_dates;
 mod server_logs;
 mod session_revocation;
 mod sign_in_alert;
+mod slow_store;
 mod space;
 mod space_afk;
 mod space_banner;
@@ -489,7 +490,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .route_layer(axum::middleware::from_fn(route_timing::record))
         // Outer to the line above, so its `Extension` is on the request already.
         .layer(Extension(route_timings));
-    let app = finish_writes(app, REQUEST_TIMEOUT);
+    let app = finish_writes(app, REQUEST_TIMEOUT)
+        .layer(axum::middleware::from_fn(slow_store::answer_in_time));
     // Bounded, and the socket and the liveness probe are deliberately outside this.
     let app = cap_inflight(app, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT)
         .layer(TimeoutLayer::with_status_code(

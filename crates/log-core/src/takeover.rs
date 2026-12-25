@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::home::AGAIN_EVERY;
 use crate::home::has_all_of;
+use crate::home::{AGAIN_EVERY, LARGE_LOST_AFTER};
 use crate::rules::{Rule, holds};
 use crate::{
     AtRest, Chain, Epoch, HostId, Millis, Moment, Numbers, OldHome, Position, Run, ServerVersion,
@@ -320,8 +320,7 @@ impl TakeOver {
                 }
             }
             Phase::Waiting if again => self.gather(now, acts),
-            // The answer may have been lost with the process that was asked.
-            Phase::Gathering(_) if now.since(self.tried) >= 10 * AGAIN_EVERY => {
+            Phase::Gathering(_) if now.since(self.tried) >= LARGE_LOST_AFTER => {
                 self.gather(now, acts);
             }
             _ => {}

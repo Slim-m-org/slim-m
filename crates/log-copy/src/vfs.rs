@@ -44,6 +44,11 @@ pub fn refuses() -> bool {
     LAYER.get().is_some_and(|layer| layer.space.refuses())
 }
 
+/// Since when a commit waits for the second place, the one that does so longest.
+pub fn held_up_since() -> Option<Instant> {
+    held::longest()
+}
+
 struct Layer {
     real: *mut sqlite3_vfs,
     root: PathBuf,
@@ -137,6 +142,7 @@ macro_rules! real {
 }
 
 mod files;
+mod held;
 mod index;
 mod log;
 

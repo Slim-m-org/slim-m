@@ -5,7 +5,7 @@
 mod store;
 mod words;
 
-use crate::home::{AGAIN_EVERY, LOST_AFTER};
+use crate::home::{AGAIN_EVERY, LARGE_LOST_AFTER, LOST_AFTER};
 use crate::rules::{Rule, holds};
 use crate::{
     Begin, Entry, Epoch, Heap, LogReply, Millis, Misfit, Moment, Numbers, Position, Record,
@@ -242,7 +242,7 @@ impl Copy {
         }
         self.gap = false;
         self.lacks = false;
-        self.waiting_bytes = self.waiting_bytes.saturating_add(entry.len);
+        self.waiting_bytes = self.waiting_bytes.saturating_add(entry.room());
         self.waiting.push(entry);
     }
 
@@ -344,7 +344,7 @@ impl Copy {
     fn failed(&mut self, now: Moment, n: u64, acts: &mut Vec<CopyAct>) {
         self.full_until = Some(now + AGAIN_EVERY);
         if let Some(writing) = self.writing.take_if(|it| it.n == n) {
-            let bytes: u64 = writing.entries.iter().map(|entry| entry.len).sum();
+            let bytes: u64 = writing.entries.iter().map(Entry::room).sum();
             self.waiting_bytes = self.waiting_bytes.saturating_add(bytes);
             let later = std::mem::replace(&mut self.waiting, writing.entries);
             self.waiting.extend(later);

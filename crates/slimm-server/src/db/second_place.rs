@@ -163,7 +163,13 @@ fn put_in_place(config: &Config, socket: &str) -> anyhow::Result<()> {
         socket: settings.socket.clone(),
         space: settings.space.clone(),
     };
-    log_copy::vfs::register("log-copy", &folder, settings, true)?;
+    if let Err(err) = log_copy::vfs::register("log-copy", &folder, settings, true) {
+        if log_copy::space::is_no_place(&err) {
+            // Nothing is wrong here, and its exit status says so to whoever starts it again.
+            log_copy::space::end_without_place(&err);
+        }
+        return Err(err.into());
+    }
     let _ = FILES.set(files);
     IN_PLACE.store(true, Ordering::Release);
     Ok(())
@@ -181,6 +187,11 @@ fn number(name: &'static str) -> anyhow::Result<Option<u64>> {
 /// Whether nothing can be written for a while, because the second host cannot be reached.
 pub(crate) fn refuses() -> bool {
     IN_PLACE.load(Ordering::Acquire) && log_copy::vfs::refuses()
+}
+
+/// Since when a commit waits for the second host, the one that does so longest.
+pub(crate) fn held_up_since() -> Option<std::time::Instant> {
+    log_copy::vfs::held_up_since()
 }
 
 /// Whether SQLite gave this up for that reason: nothing of it was written.

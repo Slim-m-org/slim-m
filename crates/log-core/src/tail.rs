@@ -45,6 +45,7 @@ impl Tail {
         self.begin
     }
 
+    /// With the room that each record takes besides its bytes.
     pub fn bytes(&self) -> u64 {
         self.bytes
     }
@@ -62,7 +63,7 @@ impl Tail {
     }
 
     pub fn push(&mut self, entry: Entry) {
-        self.bytes = self.bytes.saturating_add(entry.len);
+        self.bytes = self.bytes.saturating_add(entry.room());
         self.entries.push_back(entry);
     }
 
@@ -73,7 +74,7 @@ impl Tail {
                 *self = Self::after(Some(after));
             }
             while let Some(gone) = self.entries.pop_back_if(|entry| entry.at > after) {
-                self.bytes = self.bytes.saturating_sub(gone.len);
+                self.bytes = self.bytes.saturating_sub(gone.room());
             }
             self.stored = self.stored.map(|at| at.min(after));
             match self.begin {
@@ -131,7 +132,7 @@ impl Tail {
             return;
         }
         while let Some(gone) = self.entries.pop_front_if(|entry| entry.at <= at) {
-            self.bytes = self.bytes.saturating_sub(gone.len);
+            self.bytes = self.bytes.saturating_sub(gone.room());
         }
         self.begin = Begin::After(at);
         self.stored = self.stored.filter(|stored| *stored >= at);

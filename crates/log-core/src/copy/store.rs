@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A copy and the store: putting there what is new, and filling a hole from there.
 
-use super::{AGAIN_EVERY, Applying, COPY_PUT_EVERY, Copy, CopyAct, LOST_AFTER};
+use super::{AGAIN_EVERY, Applying, COPY_PUT_EVERY, Copy, CopyAct, LARGE_LOST_AFTER, LOST_AFTER};
 use crate::{Begin, Chain, Entry, LogReply, Millis, Moment, Position, StoreHas, StoreSays};
 
 #[derive(Debug, Clone, Default)]
@@ -9,6 +9,8 @@ pub struct Upload {
     reading: Option<(u64, Moment)>,
     read_at: Option<Moment>,
     put: Option<(u64, Position, Moment)>,
+    /// What is on its way is a whole state.
+    puts_state: bool,
     put_at: Option<Moment>,
     /// The store was asked and has nothing that leads up to what is kept here.
     lacks_beginning: bool,
@@ -85,10 +87,14 @@ impl Copy {
         let upload = &mut self.upload;
         upload
             .reading
-            .take_if(|(_, at)| over(Some(*at), LOST_AFTER, now));
+            .take_if(|(_, at)| over(Some(*at), LARGE_LOST_AFTER, now));
+        let lost_after = match upload.puts_state {
+            true => LARGE_LOST_AFTER,
+            false => LOST_AFTER,
+        };
         upload
             .put
-            .take_if(|(.., at)| over(Some(*at), LOST_AFTER, now));
+            .take_if(|(.., at)| over(Some(*at), lost_after, now));
         let needs_look = !self.tail.has_beginning() && self.tail.begin() != Begin::Nowhere;
         let look = self.lacks || (needs_look && !self.upload.lacks_beginning);
         if look && self.upload.reading.is_none() && over(self.upload.read_at, AGAIN_EVERY, now) {
@@ -115,6 +121,7 @@ impl Copy {
         if let Some(last) = entries.last() {
             let n = self.number();
             self.upload.put = Some((n, last.at, now));
+            self.upload.puts_state = false;
             self.upload.put_at = Some(now);
             acts.push(CopyAct::Put {
                 n,
@@ -132,6 +139,7 @@ impl Copy {
         if let Some(state) = state.filter(|_| self.is_clean()) {
             let (n, state) = (self.number(), Box::new(state));
             self.upload.put = Some((n, state.at, now));
+            self.upload.puts_state = true;
             self.upload.put_at = Some(now);
             acts.push(CopyAct::PutState {
                 n,

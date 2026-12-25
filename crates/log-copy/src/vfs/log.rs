@@ -10,7 +10,7 @@ use libsqlite3_sys::sqlite3_file;
 use log_core::{DbFile, SpaceEvent};
 
 use super::files::{self, read};
-use super::{Kept, LAYER};
+use super::{Kept, LAYER, held};
 use crate::notes::Follows;
 use crate::space::Space;
 use crate::trace;
@@ -121,7 +121,9 @@ impl Log {
         trace::took(began, || format!("the sync of a commit, {len} bytes"));
         let began = Instant::now();
         let at = layer.space.hand_over(change, bytes);
+        let waits = held::Waits::new(at, began);
         layer.space.wait_for_commit(at);
+        drop(waits);
         trace::took(began, || format!("the second place of {at}"));
         if known.is_none() {
             layer.space.note_new(&self.shared.file)?;

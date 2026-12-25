@@ -21,6 +21,16 @@ pub struct Entry {
     pub settled: Option<Position>,
 }
 
+/// What a record without bytes takes in memory and at the front of a segment, at the most.
+const EACH: u64 = 1 << 10;
+
+impl Entry {
+    /// What it counts wherever something has a limit, or very many without bytes would have none.
+    pub fn room(&self) -> u64 {
+        self.len.saturating_add(EACH)
+    }
+}
+
 /// Does not follow from what is there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Misfit {

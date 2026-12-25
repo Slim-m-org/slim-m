@@ -34,6 +34,9 @@ pub const PUT_EVERY: Millis = 100;
 pub const AGAIN_EVERY: Millis = 1_000;
 /// An answer of the store that takes longer is not waited for any more.
 pub const LOST_AFTER: Millis = 10_000;
+/// The same for whatever can be a lot of bytes on a thin line. Whoever is asked for that always answers,
+/// and one that begins again before it is through never is.
+pub const LARGE_LOST_AFTER: Millis = 1_800_000;
 /// First value for [`Home::new`]: what one Space may keep in the copier's memory.
 pub const TAIL_LIMIT: u64 = 64 << 20;
 
