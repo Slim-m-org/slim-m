@@ -24932,6 +24932,11 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds the DM channel was first opened.
+        in_call:
+          type: boolean
+          description: >-
+            Sent by `GET /dms` only, and only when true: somebody other than the caller is in a
+            call here. Who appears offline is left out, as in the voice roster.
         group:
           type: object
           description: Present only for a group DM (decision 0095).
