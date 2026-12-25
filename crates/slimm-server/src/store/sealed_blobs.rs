@@ -5,11 +5,19 @@ use super::Store;
 use crate::media::{BlobLedger, LedgerChange, Placement};
 
 /// A content blob and the file that holds it from now on.
-pub(crate) struct MovedBlob {
+pub(crate) struct PlacedBlob {
     pub(crate) sha256: [u8; 32],
     pub(crate) suffix: String,
     pub(crate) to: Placement,
 }
+
+const PLACE: &str = "INSERT INTO sealed_blobs
+         (sha256, suffix, stored_name, stored_size, stored_sha256)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (sha256, suffix) DO UPDATE SET
+         stored_size = excluded.stored_size,
+         stored_sha256 = excluded.stored_sha256
+     WHERE sealed_blobs.stored_name = excluded.stored_name";
 
 impl Store {
     /// The ledger a [`crate::media::Media`] records its sealed blobs in.
@@ -56,23 +64,15 @@ impl Store {
                 suffix,
                 placement,
             } => {
-                let applied = sqlx::query(
-                    "INSERT INTO sealed_blobs
-                         (sha256, suffix, stored_name, stored_size, stored_sha256)
-                     VALUES (?, ?, ?, ?, ?)
-                     ON CONFLICT (sha256, suffix) DO UPDATE SET
-                         stored_size = excluded.stored_size,
-                         stored_sha256 = excluded.stored_sha256
-                     WHERE sealed_blobs.stored_name = excluded.stored_name",
-                )
-                .bind(sha256)
-                .bind(suffix)
-                .bind(placement.stored_name)
-                .bind(i64::try_from(placement.stored_size)?)
-                .bind(placement.stored_sha256.to_vec())
-                .execute(&self.pool)
-                .await?
-                .rows_affected();
+                let applied = sqlx::query(PLACE)
+                    .bind(sha256)
+                    .bind(suffix)
+                    .bind(placement.stored_name)
+                    .bind(i64::try_from(placement.stored_size)?)
+                    .bind(placement.stored_sha256.to_vec())
+                    .execute(&self.pool)
+                    .await?
+                    .rows_affected();
                 anyhow::ensure!(
                     applied == 1,
                     "a sealed_blobs row already names another file for this content"
@@ -98,9 +98,31 @@ impl Store {
         Ok(())
     }
 
+    /// Records blobs that are sealed now, all in one commit; each file is in its place before.
+    pub(crate) async fn place_sealed_blobs(&self, placed: &[PlacedBlob]) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        for blob in placed {
+            let applied = sqlx::query(PLACE)
+                .bind(&blob.sha256[..])
+                .bind(&blob.suffix)
+                .bind(&blob.to.stored_name)
+                .bind(i64::try_from(blob.to.stored_size)?)
+                .bind(blob.to.stored_sha256.to_vec())
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+            anyhow::ensure!(
+                applied == 1,
+                "a sealed_blobs row already names another file for this content"
+            );
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Points each row at the file its content has now, all in one commit. Only for a change of the
     /// data key, where the copy under the new name is whole before.
-    pub(crate) async fn move_sealed_blobs(&self, moved: &[MovedBlob]) -> anyhow::Result<()> {
+    pub(crate) async fn move_sealed_blobs(&self, moved: &[PlacedBlob]) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
         for blob in moved {
             sqlx::query(

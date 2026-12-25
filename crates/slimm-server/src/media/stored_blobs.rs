@@ -138,7 +138,12 @@ impl Media {
 
     /// Whether the plain copy of `sha256_hex` with `suffix` is `size` bytes and, for an attachment,
     /// hashes to its name; a missing one has nothing to contradict it.
-    async fn plain_agrees(&self, sha256_hex: &str, suffix: &str, size: u64) -> io::Result<bool> {
+    pub(super) async fn plain_agrees(
+        &self,
+        sha256_hex: &str,
+        suffix: &str,
+        size: u64,
+    ) -> io::Result<bool> {
         let dir = self.attachments_dir.clone();
         let name = OwnedName::content(sha256_hex, suffix);
         let wanted = sha256_hex.to_owned();

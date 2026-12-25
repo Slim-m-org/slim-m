@@ -6,13 +6,14 @@ use std::path::Path;
 use sqlx::Executor;
 
 use super::MEDIA;
-use crate::blob_seal_sweep::{PassOutcome, SweepSettings, SweepState, run_blob_seal_pass};
+use crate::blob_rekey::{GROUP, GROUP_BYTES};
+use crate::blob_seal_sweep::{
+    PassOutcome, SweepSettings, SweepState, recorded_size, run_blob_seal_pass,
+};
 use crate::data_key::DataKey;
+use crate::media::together::PlainBlob;
 use crate::media::{Media, Sealing};
 use crate::store::Store;
-
-/// Files sealed side by side while nobody is here yet.
-const AT_ONCE: usize = 4;
 
 /// Seals what lies in `folder` while its rows are still in the database at `ready`, which only this
 /// host has: in that of the Space each row would wait for the other host. Done again after a stop.
@@ -27,7 +28,10 @@ pub(super) async fn ahead(folder: &Path, ready: &Path, key: &DataKey) -> anyhow:
     let sealed = match Media::new(folder.join(MEDIA), u64::MAX) {
         Ok(media) => {
             let media = media.with_sealing(sealing).with_ledger(store.blob_ledger());
-            all(&store, &media).await
+            match in_groups(&store, &media).await {
+                Ok(()) => all(&store, &media).await,
+                failed => failed,
+            }
         }
         Err(error) => Err(error.into()),
     };
@@ -36,11 +40,50 @@ pub(super) async fn ahead(folder: &Path, ready: &Path, key: &DataKey) -> anyhow:
     sealed.and(folded_in.map(drop).map_err(Into::into))
 }
 
+/// Seals attachments many to a commit. What does not fit its row, and pictures, are left to [`all`].
+async fn in_groups(store: &Store, media: &Media) -> anyhow::Result<()> {
+    let mut group = Group::default();
+    for (sha256, attachment, original) in store.unsealed_attachments(i64::MAX).await? {
+        for is_original in [false, true] {
+            let wanted = if is_original { original } else { attachment };
+            let size = recorded_size(store, &sha256, is_original).await?;
+            let (Some(size), Ok(sha256)) = (size.filter(|_| wanted), sha256.as_slice().try_into())
+            else {
+                continue;
+            };
+            group.bytes += size;
+            group.blobs.push(PlainBlob {
+                sha256,
+                is_original,
+                size,
+            });
+            if group.blobs.len() >= GROUP || group.bytes >= GROUP_BYTES {
+                std::mem::take(&mut group).seal(store, media).await?;
+            }
+        }
+    }
+    group.seal(store, media).await
+}
+
+/// Its files are there twice until its commit.
+#[derive(Default)]
+struct Group {
+    blobs: Vec<PlainBlob>,
+    bytes: u64,
+}
+
+impl Group {
+    async fn seal(self, store: &Store, media: &Media) -> anyhow::Result<()> {
+        let sealed = media.seal_beside(self.blobs).await?;
+        store.place_sealed_blobs(&sealed).await?;
+        Ok(media.drop_plain(sealed).await?)
+    }
+}
+
 pub(super) async fn all(store: &Store, media: &Media) -> anyhow::Result<()> {
     let settings = SweepSettings {
-        bytes_per_sec: 0,
+        bytes_per_sec: u64::MAX,
         backup_status_dir: None,
-        at_once: AT_ONCE,
     };
     let mut sweep = SweepState::default();
     loop {
@@ -80,6 +123,13 @@ mod tests {
                 .unwrap();
             std::fs::write(files.join(to_hex(&sha)), bytes).unwrap();
         }
+        // One that was damaged already must not get the name of what it was.
+        let damaged = Sha256::digest([200; 1000]);
+        store
+            .store_attachment(&damaged, 1000, "text/plain", "a.txt", None)
+            .await
+            .unwrap();
+        std::fs::write(files.join(to_hex(&damaged)), [201; 1000]).unwrap();
         pool.close().await;
         admit(&came, None).await.unwrap();
         rehearse(&came, &ready, &key, true).await.unwrap();
@@ -97,6 +147,7 @@ mod tests {
                 assert!(!files.join(&hex).exists());
                 assert_eq!(&media.read_attachment(&hex).await.unwrap(), bytes);
             }
+            assert!(media.read_attachment(&to_hex(&damaged)).await.is_err());
             pool.close().await;
         }
         assert_eq!(rows[0].len(), contents.len());

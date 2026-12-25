@@ -56,7 +56,6 @@ fn report(dir: &Path, finished_at_ms: i64, free: i64) -> SweepSettings {
     SweepSettings {
         bytes_per_sec: 0,
         backup_status_dir: Some(dir.display().to_string()),
-        at_once: 1,
     }
 }
 
@@ -95,7 +94,6 @@ async fn only_media_still_stored_plain_needs_room_on_the_backup_target() {
     let no_backup = SweepSettings {
         bytes_per_sec: 0,
         backup_status_dir: None,
-        at_once: 1,
     };
     assert!(matches!(
         pass(&store, &media, &no_backup).await,

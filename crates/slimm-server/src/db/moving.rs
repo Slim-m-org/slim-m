@@ -4,8 +4,8 @@
 //!
 //! A database that arrives was made by a stranger. It is opened beside the server's own one, and
 //! only values go from it into tables that this version made itself, so no trigger, view or odd
-//! table in it is ever part of the Space. They go in many small commits, because with a second
-//! place each commit is in memory once and waits for the other host.
+//! table in it is ever part of the Space. They go in commits of a few MiB, because with a second
+//! place each commit is in memory once, and waits for the other host however small it is.
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +25,8 @@ use link::Link;
 
 /// Rows go over until a commit has about so much.
 const COMMIT_BYTES: usize = 4 * 1024 * 1024;
+/// What a deleted row counts for in that.
+const DELETED_ROW: usize = 200;
 /// Of this version, or facts about where the Space was: the target keeps its own.
 const NOT_TAKEN: [&str; 3] = ["_sqlx_migrations", "second_files", "data_exports"];
 
@@ -231,6 +233,7 @@ fn replace_rows(old: &Link, new: &Link, made: &Link) -> anyhow::Result<()> {
         "the copy to take from has no triggers"
     );
     new.run("PRAGMA foreign_keys = OFF")?;
+    let mut commits = Commits::begin(new)?;
     // They would write a second time what the tables they write to bring along.
     for (name, _) in new.pairs("SELECT name, '' FROM sqlite_schema WHERE type = 'trigger'")? {
         new.run(&format!("DROP TRIGGER {}", quoted(&name)))?;
@@ -238,15 +241,43 @@ fn replace_rows(old: &Link, new: &Link, made: &Link) -> anyhow::Result<()> {
     let tables = tables(new)?;
     for table in &tables {
         new.run(&format!("DELETE FROM {}", quoted(table)))?;
+        let rows = usize::try_from(new.count("SELECT changes()")?)?;
+        commits.wrote(rows.saturating_mul(DELETED_ROW))?;
     }
     for table in &tables {
-        copy_table(old, new, table).with_context(|| format!("the rows of {table}"))?;
+        copy_table(old, &mut commits, table).with_context(|| format!("the rows of {table}"))?;
     }
-    new.run("BEGIN IMMEDIATE")?;
     for (_, sql) in &triggers {
         new.run(sql)?;
     }
-    new.run("COMMIT")
+    commits.end()
+}
+
+/// What is written to a database, cut into commits of about [`COMMIT_BYTES`] wherever that falls.
+struct Commits<'a> {
+    to: &'a Link,
+    bytes: usize,
+}
+
+impl<'a> Commits<'a> {
+    fn begin(to: &'a Link) -> anyhow::Result<Self> {
+        to.run("BEGIN IMMEDIATE")?;
+        Ok(Self { to, bytes: 0 })
+    }
+
+    fn wrote(&mut self, bytes: usize) -> anyhow::Result<()> {
+        self.bytes = self.bytes.saturating_add(bytes);
+        if self.bytes >= COMMIT_BYTES {
+            self.to.run("COMMIT")?;
+            self.to.run("BEGIN IMMEDIATE")?;
+            self.bytes = 0;
+        }
+        Ok(())
+    }
+
+    fn end(self) -> anyhow::Result<()> {
+        self.to.run("COMMIT")
+    }
 }
 
 /// Every table that holds rows itself: those behind a search index count, the index does not.
@@ -261,7 +292,8 @@ fn tables(of: &Link) -> anyhow::Result<Vec<String>> {
         .collect())
 }
 
-fn copy_table(old: &Link, new: &Link, table: &str) -> anyhow::Result<()> {
+fn copy_table(old: &Link, commits: &mut Commits<'_>, table: &str) -> anyhow::Result<()> {
+    let new = commits.to;
     let named = quoted(table);
     let columns = new.pairs(&format!(
         "SELECT name, '' FROM pragma_table_xinfo({}) WHERE hidden = 0",
@@ -290,17 +322,10 @@ fn copy_table(old: &Link, new: &Link, table: &str) -> anyhow::Result<()> {
     let order = if has_rowid { " ORDER BY rowid" } else { "" };
     let mut read = old.prepare(&format!("SELECT {list} FROM {named}{order}"))?;
     let mut write = new.prepare(&format!("INSERT INTO {named} ({list}) VALUES ({marks})"))?;
-    new.run("BEGIN IMMEDIATE")?;
-    let mut bytes = 0;
     while read.step()? {
-        bytes += write.insert_row_of(&read)?;
-        if bytes >= COMMIT_BYTES {
-            new.run("COMMIT")?;
-            new.run("BEGIN IMMEDIATE")?;
-            bytes = 0;
-        }
+        commits.wrote(write.insert_row_of(&read)?)?;
     }
-    new.run("COMMIT")
+    Ok(())
 }
 
 /// Every module database in `folder`, by its module's id.
@@ -389,16 +414,17 @@ fn copy_module(old: &Link, new: &Link) -> anyhow::Result<()> {
         bail!("it has a kind of table that no module may have");
     }
     new.run("PRAGMA foreign_keys = OFF")?;
+    let mut commits = Commits::begin(new)?;
     for (_, sql) in made("'table'")? {
         new.run(&sql)?;
     }
     for table in tables(new)? {
-        copy_table(old, new, &table)?;
+        copy_table(old, &mut commits, &table)?;
     }
     for (_, sql) in made("'index', 'view', 'trigger'")? {
         new.run(&sql)?;
     }
-    Ok(())
+    commits.end()
 }
 
 fn quoted(name: &str) -> String {
