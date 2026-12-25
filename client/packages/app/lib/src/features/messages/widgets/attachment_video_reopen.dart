@@ -2,11 +2,10 @@
 /// Reopens a native video with the current access token when playback starts
 /// after the token it was opened with rotated.
 ///
-/// libmpv keeps sending the one header it was given for every later range
-/// request, so a video left paused past the access token's lifetime would
-/// otherwise 401 on its next read and stall without raising an error. A seek
-/// or a cache refill well into playback hits the same wall, so a stall or an
-/// error while the token is stale reopens too.
+/// Every read already uses the token of the moment, but a video left paused
+/// past the access token's lifetime has usually lost the connection it was
+/// reading from, and libmpv then stalls or ends early without raising an
+/// error. So a start, a stall or an error while the token is stale reopens.
 library;
 
 import 'dart:async';
@@ -65,9 +64,7 @@ class StaleTokenReopener {
         attachment: attachment,
         onProgress: (_) {},
       );
-      await player.open(
-        Media(media.uri, httpHeaders: media.httpHeaders, start: position),
-      );
+      await player.open(Media(media.uri, start: position));
     } catch (error, stack) {
       api.reportFailure(api.LogTag.media, 'reopen the video', error, stack);
       onFailure();

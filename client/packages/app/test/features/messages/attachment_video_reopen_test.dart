@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The native source hands libmpv one fixed bearer header, so a video opened
-/// before the access token rotated must reopen with the current token when
-/// playback starts; otherwise its next range request is a 401.
+/// A video opened before the access token rotated must reopen when playback
+/// starts, and every read after the rotation must carry the current token.
 ///
 /// Like the sibling player test this needs a real libmpv, and it serves a
 /// short generated WAV from a loopback server started inside the test.
@@ -15,6 +14,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_reopen.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_source_io.dart';
+import 'package:slimm_app/src/media_relay/relay_player.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
 const _video = api.Attachment(
@@ -80,7 +80,7 @@ void main() {
     );
     addTearDown(client.close);
 
-    final player = Player();
+    final player = createRelayPlayer();
     addTearDown(player.dispose);
     final platform = player.platform as dynamic;
     await platform.setProperty('vo', 'null');
@@ -160,7 +160,7 @@ void main() {
     );
     addTearDown(client.close);
 
-    final player = Player();
+    final player = createRelayPlayer();
     addTearDown(player.dispose);
     final platform = player.platform as dynamic;
     await platform.setProperty('vo', 'null');

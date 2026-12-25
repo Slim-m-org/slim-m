@@ -3,13 +3,12 @@
 /// authenticated attachment bytes to `package:media_kit`.
 ///
 /// Attachment bytes are behind auth: the endpoint needs a bearer header, so a
-/// bare URL cannot be handed to a player and trusted to work. Every native
-/// platform `media_kit_video` wraps (mpv on Android/Linux/Windows,
-/// `AVPlayer` on iOS/macOS) can attach a custom HTTP header to a network
-/// source, so `attachment_video_source_io.dart` hands the player the
-/// attachment endpoint directly with the header attached: real streaming,
-/// range requests and all (`crates/slimm-server/src/http/attachment_range.rs`
-/// already serves them), no upfront fetch.
+/// bare URL cannot be handed to a player and trusted to work. On every native
+/// platform `attachment_video_source_io.dart` hands libmpv an address on this
+/// device instead, served by `media_relay/local_media_relay.dart` through the
+/// app's own HTTP client: real streaming, range requests and all
+/// (`crates/slimm-server/src/http/attachment_range.rs` already serves them),
+/// no upfront fetch.
 ///
 /// The web backend cannot: it embeds a plain HTML `<video>` element, and a
 /// browser gives that element no way to attach a header of its own (checked

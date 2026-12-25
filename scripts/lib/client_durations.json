@@ -2476,6 +2476,8 @@
 "test/gates/whats_new_gate_test.dart": 1.2,
 "test/gates/windows_youtube_capture_gate_test.dart": 0.3,
 "test/gates/wording_gate_test.dart": 1.2,
+"test/media_relay/local_media_relay_test.dart": 1.5,
+"test/media_relay/video_connection_test.dart": 3.0,
 "test/home_shell_canvas_end_drawer_test.dart": 1.7,
 "test/home_shell_canvas_semantics_order_test.dart": 1.8,
 "test/home_shell_canvas_test.dart": 3.1,
