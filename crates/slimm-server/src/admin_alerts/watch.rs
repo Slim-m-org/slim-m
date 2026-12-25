@@ -44,8 +44,11 @@ pub fn disk_bytes(path: &std::path::Path) -> Option<(u64, u64)> {
 const LOW_DISK_BYTES: u64 = 20 * GIB;
 const LOW_DISK_SHARE_PERCENT: u64 = 10;
 const GIB: u64 = 1024 * 1024 * 1024;
+/// The floor when the operator set none, in MiB.
+pub const DEFAULT_MIN_DISK_FREE_MB: u64 = 2048;
 
-/// The problem when the disk is low: under 10% and under 20 GB free, or under the floor.
+/// The problem when the disk is low: under the floor, or with the default one also under 10% and
+/// under 20 GB free. An operator who chose a floor hears of nothing above it.
 ///
 /// A floor of 0 turns the check off. The app's setup tips use the same rule with the default
 /// floor (`capacity_guidance.dart`): change both together.
@@ -54,8 +57,9 @@ pub fn disk_problem(free: u64, total: u64, floor_mb: u64) -> Option<String> {
         return None;
     }
     let under_floor = free < floor_mb.saturating_mul(1024 * 1024);
-    let under_share =
-        free < LOW_DISK_BYTES && free.saturating_mul(100) < total * LOW_DISK_SHARE_PERCENT;
+    let under_share = floor_mb == DEFAULT_MIN_DISK_FREE_MB
+        && free < LOW_DISK_BYTES
+        && free.saturating_mul(100) < total * LOW_DISK_SHARE_PERCENT;
     (under_floor || under_share).then(|| {
         format!(
             "Only {} MB of {} MB are free on the data disk.",
@@ -204,6 +208,14 @@ mod tests {
             let problem = disk_problem(gib(free), gib(total), 2048);
             assert_eq!(problem.is_some(), low, "{name}: {problem:?}");
         }
+    }
+
+    #[test]
+    fn a_floor_the_operator_chose_is_the_whole_rule() {
+        let (free, total) = (3 * GIB, 100 * GIB);
+        assert!(disk_problem(free, total, DEFAULT_MIN_DISK_FREE_MB).is_some());
+        assert_eq!(disk_problem(free, total, 1024), None);
+        assert!(disk_problem(free, total, 4096).is_some());
     }
 
     #[test]
