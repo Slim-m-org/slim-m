@@ -69,7 +69,9 @@ Claiming with one:
 
 The code itself:
 
-- It works once, runs out after a short time, and is stored as a hash.
+- It works once, for three days, and is stored as a hash.
+  It has 125 random bits, and an account has eight tries and then one every five minutes, so it is not guessed in that time.
+  The sheet says the end as a weekday.
 - It dies when the person links Discord, when what they wrote is erased, and when the copy is removed.
 - A wrong, used or old code is a 404 with the same words, and tries are limited for both routes together.
 - Handing out and claiming are both in the audit log, without the code.

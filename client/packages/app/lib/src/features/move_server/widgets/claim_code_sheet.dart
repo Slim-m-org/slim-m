@@ -54,6 +54,7 @@ Future<void> showIssueClaimCodeSheet(
     context,
     title: title,
     issued: code,
+    lastsDays: true,
     whenSpent: 'They enter it under $connectionsPlace.',
   );
 }
