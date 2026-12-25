@@ -330,19 +330,29 @@ It checks that the newest snapshot exists, that every retained `*.age` file is a
 It does not check authentication tags.
 Do that by hand, with the identity, now and then and after every change to the setup:
 
+The identity is on the server only for the length of the drill, so run the second block straight after the first, also when the first one fails:
+
 ```bash
-cp backup-identity.txt deploy/age/            # only for the length of the drill
+cp backup-identity.txt deploy/age/ && \
 docker compose run --rm --no-deps backup python3 /scripts/restore-drill.py \
   --backup-root /backup --age-identity /age/backup-identity.txt
+```
+
+```bash
 rm deploy/age/backup-identity.txt
 ```
 
 The drill decrypts the newest snapshot and module files into a scratch directory under the backup directory, runs the usual checks, and removes the scratch.
 A real restore is the same flag on the restore service, with the server stopped:
 
+Add `--force` over an existing database, and remove the identity again with the second block:
+
 ```bash
-cp backup-identity.txt deploy/age/
-docker compose run --rm restore --age-identity /age/backup-identity.txt   # add --force over an existing database
+cp backup-identity.txt deploy/age/ && \
+docker compose run --rm restore --age-identity /age/backup-identity.txt
+```
+
+```bash
 rm deploy/age/backup-identity.txt
 ```
 
@@ -434,10 +444,12 @@ Run it after every backup, or at least on a schedule of its own - a backup nobod
 Restoring is one command into an empty data volume, with the server stopped:
 
 ```bash
-docker compose down
-docker compose run --rm restore
+docker compose down && \
+docker compose run --rm restore && \
 docker compose up -d
 ```
+
+Once the server has sealed something with its data key, this is refused; use the command with the key below, which adds `--data-key-file /key --skip-key-check`.
 
 `restore` is a service that only ever runs by hand.
 It checks the backup the way the drill does and restores nothing if that fails, then places the newest snapshot as the database with every file it references, owned by the server's user.
@@ -463,17 +475,18 @@ Restoring such a backup into an empty volume needs `--allow-missing-files`, and 
 
 The data key is not in the backup, on purpose.
 It opens the stored two-factor secrets and, once sealed, the server's identity, so a database restored without it cannot sign as this server.
-Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints into the admin prompt.
+Export it from a running deployment with `docker compose exec server slimm-server export-data-key > data-key.b64`, keep the file with your other secrets, and type the checksum it prints in the app under Space settings, Storage, below the data key alert.
 `restore.py` refuses a sealed database without `--data-key-file`, and checks the key against the restored database by running `slimm-server check-data-key` from the server image (`--server-image`, or `--check-data-key-with` for another way to run it).
 Put the key back during a restore with:
 
 ```bash
-SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore --data-key-file /key
+SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore --data-key-file /key --skip-key-check
 ```
 
+`--skip-key-check` is needed once something is sealed, because the restore container cannot check the key; make sure the file is the key of this server.
+
 If your deployment holds the key in `SLIMM_DATA_KEY` or `SLIMM_DATA_KEY_FILE`, add `--key-in-environment`: the file is then only checked and never copied into the data directory.
-The restore container has no docker, so it cannot check the key and refuses a sealed database until you add `--skip-key-check`.
-Either run the restore from a host with docker so the key is checked first, or run the `check-data-key` command it prints yourself and then repeat the restore with `--skip-key-check`.
+To have the key checked first, leave `--skip-key-check` off: either run the restore from a host with docker, or run the `check-data-key` command the refusal prints yourself and then repeat the restore with the flag.
 Run on a host, the check runs as the key file's owner, and an unreadable key file is reported as unreadable rather than as a wrong key.
 A key file the restore would copy into the data directory but cannot read is refused before anything is written.
 The check passes a key an earlier start allowed with `SLIMM_DATA_KEY_ALLOW_NEW=1`, as the server does, opens the sealed profile pictures in the backup, and the restore prints what it said, including what the key cannot open.
@@ -1020,9 +1033,14 @@ The whole upgrade, in order:
 ```bash
 docker compose run --rm --no-deps backup python3 /scripts/backup.py \
   --backup-root /backup --database-path /data/slimm.db \
-  --media-dir /data/media --modules-dir /data/modules
-git pull
-# set SLIMM_VERSION in .env to the release you run (required)
+  --media-dir /data/media --modules-dir /data/modules && \
+git pull && \
+nano .env
+```
+
+Set `SLIMM_VERSION` to the release you run (required), save, then start it:
+
+```bash
 docker compose up -d --remove-orphans
 ```
 

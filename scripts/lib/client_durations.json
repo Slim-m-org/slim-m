@@ -239,6 +239,7 @@
 "test/features/accounts/switcher_sign_out_unsent_test.dart": 1.3,
 "test/features/accounts/upload_pill_stack_test.dart": 1.0,
 "test/features/admin_alerts/admin_alert_banner_test.dart": 1.3,
+"test/features/admin_alerts/data_key_confirm_test.dart": 1.5,
 "test/features/admin_alerts/storage_alerts_test.dart": 1.5,
 "test/features/admin_setup/admin_setup_account_switch_test.dart": 0.6,
 "test/features/admin_setup/admin_setup_flow_test.dart": 10.7,

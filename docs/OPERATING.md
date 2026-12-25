@@ -68,7 +68,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_CODE_RUNNER_URL` | unset | Base URL of a Piston instance you run. Unset means no Run button on code blocks. | yes |
 | `SLIMM_MEMORY_LIMIT_BYTES` | the cgroup limit | Overrides the memory ceiling the server refuses new WebSocket connections near. With no limit found, connections are always admitted. | yes |
 | `SLIMM_BACKUP_STATUS_DIR` | unset | Where the backup container writes `status.json`, read-only here. Unset, Storage shows backups as not set up. | yes, `/backup-status` |
-| `SLIMM_ALERT_MIN_DISK_FREE_MB` | `1024` | Free MiB on the data disk under which admins are alerted. `0` turns the alert off. | yes |
+| `SLIMM_ALERT_MIN_DISK_FREE_MB` | `2048` | Free MiB on the data disk under which admins are alerted whatever its size. Above it they are alerted when under 10% and under 20 GB are free. `0` turns the alert off. | yes |
 | `SLIMM_PRE_UPDATE_COPY` | `on` | Copy the database before an update changes it ([Updating](#updating)). `required` stops the start when no copy can be made, instead of updating without one. `off` makes none, for a machine whose operator already copies the database before every update. Any other word stops startup. | yes |
 | `SLIMM_PRE_UPDATE_KEEP_DAYS` | `14` | Days before such a copy is deleted. At least 1. | yes |
 | `SLIMM_CRASH_DUMPS` | unset, no dumps | Set to `on` to let a crash leave a dump and a debugger of the server's own user attach. See [Crash dumps](#crash-dumps). | yes |
@@ -112,7 +112,7 @@ A dump written while it is on holds everything above, so delete it once you are 
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is under `SLIMM_ALERT_MIN_DISK_FREE_MB`, a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is low (under 10% and under 20 GB free, or under `SLIMM_ALERT_MIN_DISK_FREE_MB`), a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
@@ -293,7 +293,7 @@ While the key lives only in the data volume, losing the volume loses it, so the 
 
 1. Run `docker compose exec server slimm-server export-data-key > data-key.b64`.
    The key goes to the file and its checksum goes to your terminal.
-   Store the file somewhere that is not this server, and type the checksum into the confirmation prompt (`POST /space/data-key/confirm`).
+   Store the file somewhere that is not this server, and type the checksum in the app under Space settings, Storage, below the data key alert (or send it to `POST /space/data-key/confirm`).
 2. Or move the key out of the volume: save it to a file the host keeps (mode 0400, readable by uid 65532), mount it as a Docker secret, and set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` (or put the value in `SLIMM_DATA_KEY`).
    Put the variable in the compose file or its override, because Watchtower keeps only what the running container has.
    Then run `slimm-server check-data-key --db /data/slimm.db --key-file <that file> --media-dir /data/media` from the server image, and only afterwards delete `/data/slimm-data.key`.

@@ -147,6 +147,26 @@ class GuideCommands(unittest.TestCase):
         ])
 
 
+class ReadmeCommands(unittest.TestCase):
+    def test_a_block_with_compose_run_survives_being_pasted_whole(self) -> None:
+        blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", read("deploy/README.md"))
+        self.assertGreater(len(blocks), 5)
+        for block in blocks:
+            if not re.search(r"docker compose (run|exec)", block):
+                continue
+            for line in block.strip().splitlines()[:-1]:
+                self.assertRegex(line, r"(\\|&&)$", f"a pasted block would lose what follows: {line}")
+
+    def test_restore_says_what_a_sealed_database_needs(self) -> None:
+        text = read("deploy/README.md")
+        section = text[text.index("### Restoring a backup"):text.index("**When the backup lacks a file.**")]
+        self.assertIn("--skip-key-check", section)
+        keyed = re.findall(r"docker compose run --rm restore[^\n]*--data-key-file /key[^\n]*", text)
+        self.assertTrue(keyed)
+        for command in keyed:
+            self.assertIn("--skip-key-check", command)
+
+
 class MoveFacts(unittest.TestCase):
     def test_the_words_it_quotes_are_the_ones_on_screen(self) -> None:
         app = "".join(

@@ -137,7 +137,7 @@ async fn name_new_space(store: &store::Store, name: Option<&str>) -> anyhow::Res
 /// Says so, loudly, while the deployment has no administrator yet.
 ///
 /// The first account to register claims the deployment: it is granted the
-/// admin role and seeds `@everyone` and a general channel. Until that
+/// admin role and seeds `@everyone` and the first channels. Until that
 /// happens the invite gate is skipped entirely, because there is nobody to
 /// issue an invite. So between `docker compose up` and the operator getting
 /// round to registering, whoever reaches `/auth/register` first becomes the
