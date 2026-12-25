@@ -70,6 +70,8 @@ pub struct Home {
     tail_limit: u64,
     /// The tail was full and a record was not taken.
     refused: bool,
+    /// The last record that came and was not taken, for whatever reason: what was answered alone may be in it.
+    lacks: Option<Position>,
     confirmed: Option<Position>,
     /// The highest confirmed position that is not inside a trial.
     counted: Option<Position>,
@@ -117,6 +119,7 @@ impl Home {
             tail: Tail::default(),
             tail_limit,
             refused: false,
+            lacks: None,
             confirmed: None,
             counted: None,
             changed: None,
@@ -145,6 +148,26 @@ impl Home {
         self.orders.epoch
     }
 
+    /// What is kept here because the store may lack it, with the room that each record takes.
+    pub fn kept(&self) -> u64 {
+        self.tail.bytes()
+    }
+
+    /// Whoever has many homes shares its memory among them. Counts from the next step on.
+    pub fn keep_up_to(&mut self, limit: u64) {
+        self.tail_limit = limit;
+    }
+
+    /// Whether so much more stays under the limit. Without room for 0 the next record is not taken, and sent again.
+    pub fn has_room_for(&self, more: u64) -> bool {
+        self.tail.bytes().saturating_add(more) <= self.tail_limit
+    }
+
+    /// A record was not taken, and the Space waits for the word that there is room again.
+    pub fn is_refusing(&self) -> bool {
+        self.refused
+    }
+
     pub fn confirmed(&self) -> Option<Position> {
         self.confirmed
     }
@@ -165,10 +188,11 @@ impl Home {
         self.tail.stored().max(self.by_store)
     }
 
-    /// Whether every record that ever came here is where whoever takes over finds it, also those nobody
+    /// Whether every record that ever came here, taken or not, is where whoever takes over finds it, also those nobody
     /// was told of: in the store, or where it was confirmed.
     pub fn is_handed_on(&self) -> bool {
-        self.walk.last() <= self.stored().max(self.confirmed)
+        let last = self.walk.last();
+        self.lacks <= last && last <= self.stored().max(self.confirmed)
     }
 
     /// Whether the store can take what lies here. Without the beginning only a new run could mend that.
@@ -313,6 +337,7 @@ impl Home {
         };
         if self.tail.bytes() > self.tail_limit {
             self.refused = true;
+            self.lacks = self.lacks.max(Some(entry.at));
             return;
         }
         match self.walk.take(entry) {
@@ -333,6 +358,7 @@ impl Home {
                 }
             }
             Err(_) => {
+                self.lacks = self.lacks.max(Some(entry.at));
                 let head = self.walk.last();
                 acts.push(HomeAct::Reply(LogReply::Gap { head }));
                 return;
