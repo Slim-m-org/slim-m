@@ -113,6 +113,7 @@ Future<void> _cycleChannel(
     channels,
     categories,
     directMessages: railDmsNow(container, channels, openId: current),
+    openId: current,
   ).where((c) => c.createsRooms != true).toList();
   if (ordered.isEmpty) return;
   final index = ordered.indexWhere((c) => c.id == current);

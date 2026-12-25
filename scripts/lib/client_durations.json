@@ -674,6 +674,7 @@
 "test/features/channels/channel_rail_name_width_test.dart": 1.1,
 "test/features/channels/channel_rail_nested_drag_test.dart": 1.2,
 "test/features/channels/channel_rail_nested_test.dart": 1.4,
+"test/features/channels/channel_rail_private_threads_test.dart": 1.0,
 "test/features/channels/channel_rail_reorder_carry_removed_test.dart": 0.8,
 "test/features/channels/channel_rail_reorder_error_placement_test.dart": 1.7,
 "test/features/channels/channel_rail_reorder_test.dart": 1.4,
