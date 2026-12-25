@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use tokio::sync::{Notify, watch};
 
+use super::new_contacts::Telling;
 use super::{PushSender, SentMessage, deliver};
 use crate::http::panic_guard;
 use crate::ids::{ChannelId, DeviceId, MessageId};
@@ -32,14 +33,14 @@ const SETTLE_TOGETHER: Duration = Duration::from_millis(100);
 const REMOVE_AGAIN: Duration = Duration::from_secs(1);
 /// How long a stop waits for the relay once every request and write has ended: enough for one that
 /// answers, and what it cuts off has its row.
-pub(super) const STOP_WAITS: Duration = Duration::from_secs(1);
+const STOP_WAITS: Duration = Duration::from_secs(1);
 /// How much of that a request under way gets, so there is time left to write down who is still open.
 const STOP_ASKS: Duration = Duration::from_millis(700);
 /// How much later than planned a new try may start, so servers do not all come back at once.
 const LATE_PERCENT: u64 = 25;
 
 /// How one try to push a message ended.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(super) enum Outcome {
     /// Everybody it is for was woken or needs no wake.
     Settled,
@@ -49,6 +50,11 @@ pub(super) enum Outcome {
         waiting: Option<Vec<DeviceId>>,
         /// Whether the relay answered, so that others need not wait.
         was_answered: bool,
+    },
+    /// Some devices hear of it in a summary that is not out yet; the others are as in `rest`.
+    Held {
+        tellings: Vec<Telling>,
+        rest: Box<Outcome>,
     },
 }
 
@@ -68,6 +74,58 @@ impl Outcome {
             was_answered,
         }
     }
+
+    pub(super) fn held_until(self, tellings: Vec<Telling>) -> Self {
+        if tellings.is_empty() {
+            return self;
+        }
+        Self::Held {
+            tellings,
+            rest: Box::new(self),
+        }
+    }
+
+    /// Whether the relay did not answer, so that others would only wait for it too.
+    fn is_relay_silent(&self) -> bool {
+        match self {
+            Self::Settled => false,
+            Self::Unsent { was_answered, .. } => !was_answered,
+            Self::Held { rest, .. } => rest.is_relay_silent(),
+        }
+    }
+
+    /// Waits for the summaries, and answers the devices still to be woken.
+    async fn left(self) -> Left {
+        let (tellings, rest) = match self {
+            Self::Held { tellings, rest } => (tellings, *rest),
+            rest => (Vec::new(), rest),
+        };
+        let mut untold = Vec::new();
+        for telling in tellings {
+            let device_id = telling.device_id;
+            if !telling.was_told().await {
+                untold.push(device_id);
+            }
+        }
+        match rest {
+            Self::Unsent { waiting: None, .. } => Left::SameAgain,
+            Self::Unsent {
+                waiting: Some(waiting),
+                ..
+            } => {
+                untold.extend(waiting);
+                Left::Devices(untold)
+            }
+            _ => Left::Devices(untold),
+        }
+    }
+}
+
+/// Whom a try leaves to be woken.
+enum Left {
+    /// Whoever the try was for.
+    SameAgain,
+    Devices(Vec<DeviceId>),
 }
 
 /// One try in a task of its own: a panic outside a request would end the whole server, and the
@@ -158,19 +216,18 @@ impl Outbox {
     }
 
     pub(super) async fn finish(self: Arc<Self>, store: Store, id: MessageId, outcome: Outcome) {
-        match outcome {
-            Outcome::Settled => self.settle(store, id).await,
-            Outcome::Unsent { waiting, .. } => {
-                let waiting = waiting.as_deref();
-                let late = |channel| self.late_percent(channel);
-                match store.postpone_push(id, waiting, &late).await {
-                    Ok(true) => self.has_postponed.notify_one(),
-                    Ok(false) => log_given_up(1),
-                    Err(err) => tracing::warn!(error = %err, "push: could not plan another try"),
-                }
-                self.end(id);
-            }
+        let waiting = match outcome.left().await {
+            Left::Devices(devices) if devices.is_empty() => return self.settle(store, id).await,
+            Left::Devices(devices) => Some(devices),
+            Left::SameAgain => None,
+        };
+        let late = |channel| self.late_percent(channel);
+        match store.postpone_push(id, waiting.as_deref(), &late).await {
+            Ok(true) => self.has_postponed.notify_one(),
+            Ok(false) => log_given_up(1),
+            Err(err) => tracing::warn!(error = %err, "push: could not plan another try"),
         }
+        self.end(id);
     }
 
     /// Whoever comes first waits and takes out what the others leave in the meantime.
@@ -274,13 +331,7 @@ pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<bool> {
                 Outcome::NOT_TRIED
             }
         };
-        let may_go_on = !matches!(
-            outcome,
-            Outcome::Unsent {
-                was_answered: false,
-                ..
-            }
-        );
+        let may_go_on = !outcome.is_relay_silent();
         tokio::spawn(outbox.clone().finish(state.store.clone(), id, outcome));
         if !may_go_on {
             return Ok(false);

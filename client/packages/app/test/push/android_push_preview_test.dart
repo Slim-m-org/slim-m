@@ -277,7 +277,7 @@ void main() {
             'domain': 'slim-m.push.v1',
             'version': 1,
             'kind': 'message',
-            'channel_id': 'all-messages',
+            'channel_id': 'conversation-$count',
             'summary': count,
             'sender': 'New messages',
             'body': '$count new conversations',

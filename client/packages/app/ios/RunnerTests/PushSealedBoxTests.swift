@@ -271,6 +271,18 @@ final class PushSealedBoxTests: XCTestCase {
     XCTAssertEqual(noChannel.applied(to: UNMutableNotificationContent()).threadIdentifier, "")
   }
 
+  func testTheSummaryOfNewConversationsOpensAllMessages() throws {
+    let json = """
+      {"domain":"slim-m.push.v1","version":1,"kind":"message","channel_id":"channel-1",
+      "summary":7,"sender":"New messages","body":"7 new conversations"}
+      """
+    let envelope = try XCTUnwrap(PushEnvelope.decode(Array(json.utf8)))
+    let applied = envelope.applied(to: UNMutableNotificationContent())
+    XCTAssertEqual(applied.userInfo[PushEnvelope.channelIdKey] as? String, "all-messages")
+    XCTAssertEqual(applied.threadIdentifier, "all-messages")
+    XCTAssertEqual(applied.body, "7 new conversations")
+  }
+
   /// The real, fixture-driven end of this: an envelope actually sealed by
   /// `crypto_box` with no `sent_at` field at all (the exact bytes a
   /// pre-this-field server produced) still opens and still previews, proving

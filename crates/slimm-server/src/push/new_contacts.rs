@@ -2,7 +2,8 @@
 //! First messages from many new people at once. Each device hears the first [`ALONE`] new
 //! conversations of a window as usual; the rest are held and told as one count when it closes.
 //!
-//! Held in memory only: a restart forgets it, and a stop sends what is held.
+//! The message that made a conversation wait keeps its row in [`super::outbox`] until the summary
+//! is out, so neither a killed server nor an unreachable relay loses it. A stop sends what is held.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -25,9 +26,6 @@ const ALONE: usize = 3;
 pub(super) const DEFAULT_WINDOW: Duration = Duration::from_secs(60);
 /// The most conversations one window counts, which bounds what a flood can make us hold.
 const MAX_HELD: usize = 500;
-/// What the app opens All messages for, in place of a channel id.
-const ALL_MESSAGES: &str = "all-messages";
-
 /// The newest message of a held conversation, enough to ask again whether it is still wanted.
 #[derive(Clone, Copy)]
 pub(super) struct Held {
@@ -36,17 +34,34 @@ pub(super) struct Held {
     pub(super) seq: Seq,
 }
 
-#[derive(Default)]
 struct Window {
     alone: Vec<ChannelId>,
     held: HashMap<ChannelId, Held>,
+    /// Says true once the summary is out; dropped without that, it did not get through.
+    is_told: watch::Sender<bool>,
+}
+
+/// The summary a held message waits for.
+#[derive(Debug)]
+pub(super) struct Telling {
+    pub(super) device_id: DeviceId,
+    is_told: watch::Receiver<bool>,
+}
+
+impl Telling {
+    /// Whether the summary got through, as soon as that is known.
+    pub(super) async fn was_told(mut self) -> bool {
+        self.is_told.wait_for(|is_told| *is_told).await.is_ok()
+    }
 }
 
 /// Where a new conversation's message goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 pub(super) struct Place {
-    /// Whether it waits for the summary instead of being pushed.
+    /// Whether the summary stands for it, so it is not pushed.
     pub(super) is_held: bool,
+    /// Only for the first held message of a conversation, which bounds how many wait.
+    pub(super) telling: Option<Telling>,
     /// Whether it opened the window, so the caller has to see it closed.
     pub(super) opened: bool,
 }
@@ -54,8 +69,6 @@ pub(super) struct Place {
 pub(super) struct NewContacts {
     window: Duration,
     devices: Mutex<HashMap<DeviceId, Window>>,
-    /// Windows holding something that has not been sent yet.
-    unsent: watch::Sender<usize>,
 }
 
 impl NewContacts {
@@ -63,37 +76,38 @@ impl NewContacts {
         Self {
             window,
             devices: Mutex::default(),
-            unsent: watch::Sender::new(0),
         }
     }
 
     pub(super) fn place(&self, device_id: DeviceId, channel_id: ChannelId, held: Held) -> Place {
         let mut devices = self.lock();
         let opened = !devices.contains_key(&device_id);
-        let window = devices.entry(device_id).or_default();
+        let window = devices.entry(device_id).or_insert_with(|| Window {
+            alone: Vec::new(),
+            held: HashMap::new(),
+            is_told: watch::Sender::new(false),
+        });
         if !window.alone.contains(&channel_id) && window.alone.len() < ALONE {
             window.alone.push(channel_id);
         }
         let is_held = !window.alone.contains(&channel_id);
         let has_room = window.held.len() < MAX_HELD || window.held.contains_key(&channel_id);
-        if is_held && has_room {
-            if window.held.is_empty() {
-                self.unsent.send_modify(|count| *count += 1);
-            }
-            window.held.insert(channel_id, held);
+        let mut telling = None;
+        if is_held && has_room && window.held.insert(channel_id, held).is_none() {
+            telling = Some(Telling {
+                device_id,
+                is_told: window.is_told.subscribe(),
+            });
         }
-        Place { is_held, opened }
+        Place {
+            is_held,
+            telling,
+            opened,
+        }
     }
 
-    fn take(&self, device_id: DeviceId) -> HashMap<ChannelId, Held> {
-        let window = self.lock().remove(&device_id);
-        window.map(|window| window.held).unwrap_or_default()
-    }
-
-    /// Ends once no window holds anything unsent.
-    pub(super) async fn all_sent(&self) {
-        // The sender lives in `self`, so the wait cannot fail.
-        let _ = self.unsent.subscribe().wait_for(|count| *count == 0).await;
+    fn take(&self, device_id: DeviceId) -> Option<Window> {
+        self.lock().remove(&device_id)
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<DeviceId, Window>> {
@@ -106,8 +120,10 @@ struct SummaryEnvelope {
     domain: &'static str,
     version: u8,
     kind: PushKind,
-    channel_id: &'static str,
+    /// One of the held conversations: an app that does not know `summary` opens it on a tap.
+    channel_id: String,
     sent_at: i64,
+    /// How many conversations there are; an app that knows it opens All messages.
     summary: usize,
     /// `sender` and `body` are how an app that does not know `summary` shows it; they name nobody.
     sender: &'static str,
@@ -115,13 +131,13 @@ struct SummaryEnvelope {
 }
 
 impl SummaryEnvelope {
-    fn new(count: usize) -> Self {
+    fn new(count: usize, newest: ChannelId) -> Self {
         let plural = if count == 1 { "" } else { "s" };
         Self {
             domain: DOMAIN,
             version: ENVELOPE_VERSION,
             kind: PushKind::Message,
-            channel_id: ALL_MESSAGES,
+            channel_id: newest.to_string(),
             sent_at: now_ms(),
             summary: count,
             sender: "New messages",
@@ -147,35 +163,42 @@ pub(super) async fn close(closing: Closing) {
         () = tokio::time::sleep(closing.contacts.window) => {}
         () = closing.outbox.stopping() => {}
     }
-    let held = closing.contacts.take(closing.device_id);
-    if held.is_empty() {
+    let Some(Window { held, is_told, .. }) = closing.contacts.take(closing.device_id) else {
         return;
+    };
+    match send_summary(&closing, held).await {
+        Ok(true) => drop(is_told.send_replace(true)),
+        Ok(false) => tracing::info!("push: the relay did not take a summary; tried again later"),
+        Err(err) => tracing::warn!(error = %err, "push: could not send a summary"),
     }
-    if let Err(err) = send_summary(&closing, held).await {
-        tracing::warn!(error = %err, "push: could not send a summary");
-    }
-    closing.contacts.unsent.send_modify(|count| *count -= 1);
 }
 
-async fn send_summary(closing: &Closing, held: HashMap<ChannelId, Held>) -> anyhow::Result<()> {
-    let mut count = 0;
+/// False when the relay did not take it for now.
+async fn send_summary(closing: &Closing, held: HashMap<ChannelId, Held>) -> anyhow::Result<bool> {
+    let mut wanted = Vec::new();
     for (channel_id, held) in held {
-        count += usize::from(is_still_wanted(closing, channel_id, held).await?);
+        if is_still_wanted(closing, channel_id, held).await? {
+            wanted.push((held.message_id.0, channel_id));
+        }
     }
-    if count == 0 {
-        return Ok(());
-    }
+    let Some(&(_, newest)) = wanted.iter().max_by_key(|(message_id, _)| *message_id) else {
+        return Ok(true);
+    };
     let now = now_ms();
     let targets = closing.store.push_targets(&[closing.user_id]).await?;
-    let plaintext = serde_json::to_vec(&SummaryEnvelope::new(count))?;
+    let plaintext = serde_json::to_vec(&SummaryEnvelope::new(wanted.len(), newest))?;
     let messages: Vec<_> = targets
         .iter()
         .filter(|target| target.device_id == closing.device_id)
         .filter(|target| !deliver::is_foreground_and_recent(target, now))
         .filter_map(|target| seal_to(target, TokenSlot::Push, PushKind::Message, &plaintext))
         .collect();
-    dispatch::send_and_prune(&closing.enabled, &closing.store, &messages, "summary").await;
-    Ok(())
+    if messages.is_empty() {
+        return Ok(true);
+    }
+    let sent =
+        dispatch::send_and_prune(&closing.enabled, &closing.store, &messages, "summary").await;
+    Ok(sent.was_answered && sent.waiting.is_empty())
 }
 
 /// Read, answered, deleted, blocked or muted meanwhile, a conversation leaves the count.
@@ -188,9 +211,6 @@ async fn is_still_wanted(
     let Some(message) = store.message(held.message_id).await? else {
         return Ok(false);
     };
-    if !store.is_first_contact(channel_id, user_id).await? {
-        return Ok(false);
-    }
     let sent = SentMessage {
         channel_id,
         author_id: held.author_id,
@@ -221,6 +241,21 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn only_the_first_message_of_a_held_conversation_waits_and_learns_how_it_ended() {
+        let contacts = NewContacts::new(DEFAULT_WINDOW);
+        let (device, channel) = (DeviceId::generate(), ChannelId::generate());
+        for _ in 0..ALONE {
+            let place = contacts.place(device, ChannelId::generate(), held());
+            assert!(place.telling.is_none());
+        }
+        let first = contacts.place(device, channel, held()).telling.unwrap();
+        let second = contacts.place(device, channel, held());
+        assert!(second.is_held && second.telling.is_none());
+        drop(contacts.take(device));
+        assert!(!first.was_told().await);
+    }
+
     #[test]
     fn the_first_three_conversations_stay_alone_and_the_window_holds_a_bounded_rest() {
         let contacts = NewContacts::new(DEFAULT_WINDOW);
@@ -239,7 +274,7 @@ mod tests {
                     .is_held
             );
         }
-        assert_eq!(contacts.take(device).len(), MAX_HELD);
+        assert_eq!(contacts.take(device).unwrap().held.len(), MAX_HELD);
         assert!(contacts.lock().is_empty());
     }
 }

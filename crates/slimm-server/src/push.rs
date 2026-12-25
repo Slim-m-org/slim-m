@@ -307,17 +307,10 @@ impl PushSender {
         });
     }
 
-    /// For the end of a stop; see [`outbox`]. The caller limits how long. Summaries still held
-    /// are sent now.
+    /// For the end of a stop; see [`outbox`]. The caller limits how long. The summaries
+    /// still held go out now, since the messages in them count as being pushed.
     pub async fn finish_up(&self) {
         self.outbox.finish_up().await;
-        let sent = self.new_contacts.all_sent();
-        if tokio::time::timeout(outbox::STOP_WAITS, sent)
-            .await
-            .is_err()
-        {
-            tracing::info!("push: a summary of new conversations was not sent before the stop");
-        }
     }
 
     /// Considers pushing a wake for a DM call ring that was just started.

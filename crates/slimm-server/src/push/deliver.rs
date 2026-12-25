@@ -15,7 +15,7 @@ use crate::store::{PushTarget, Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
 use super::debounce::{Asking, Covering, Debounce, Opened, Trigger};
-use super::new_contacts::{self, Closing, Held, NewContacts};
+use super::new_contacts::{self, Closing, Held, NewContacts, Telling};
 use super::outbox::{Outbox, Outcome};
 use super::read_clear::ReadClearGate;
 use super::resend::{self, Resend};
@@ -79,9 +79,11 @@ pub(super) async fn deliver(
 ) -> Outcome {
     let channel_id = sent.channel_id;
     let mut skips = SkipSummary::default();
-    let outcome = deliver_inner(enabled, gates, store.clone(), (sent, again), &mut skips).await;
+    let mut tellings = Vec::new();
+    let notes = (&mut skips, &mut tellings);
+    let outcome = deliver_inner(enabled, gates, store.clone(), (sent, again), notes).await;
     log_skips(&store, channel_id, &skips).await;
-    outcome
+    outcome.held_until(tellings)
 }
 
 /// One info line of counts per push event in a channel, so "no notification" is diagnosable from
@@ -121,7 +123,7 @@ async fn deliver_inner(
     (debounce, read_clear, outbox, contacts): Gates,
     store: Store,
     (sent, again): (SentMessage, Again),
-    skips: &mut SkipSummary,
+    (skips, tellings): (&mut SkipSummary, &mut Vec<Telling>),
 ) -> Outcome {
     let (channel_id, message_id) = (sent.channel_id, sent.message_id);
     let (recipients, mentioned) = match compose::audience(&store, &sent, again.here.clone()).await {
@@ -188,7 +190,7 @@ async fn deliver_inner(
         store: &store,
         sent: &sent,
     };
-    flood.hold_back(&mut targets, &mentioned).await;
+    *tellings = flood.hold_back(&mut targets, &mentioned).await;
     if targets.is_empty() {
         return Outcome::Settled;
     }
@@ -273,14 +275,19 @@ struct Flood<'a> {
 }
 
 impl Flood<'_> {
-    /// Takes out of `targets` the devices that hear of this new conversation in their summary.
-    /// A mention is never held, and a failed lookup pushes as usual.
-    async fn hold_back(&self, targets: &mut Vec<PushTarget>, mentioned: &HashSet<UserId>) {
+    /// Takes out of `targets` the devices that hear of this new conversation in their summary, and
+    /// answers the summaries to wait for. A mention is never held, and a failed lookup pushes as usual.
+    async fn hold_back(
+        &self,
+        targets: &mut Vec<PushTarget>,
+        mentioned: &HashSet<UserId>,
+    ) -> Vec<Telling> {
+        let mut tellings = Vec::new();
         let channel_id = self.sent.channel_id;
         // Asked once here, so a message in a server channel costs no query per recipient.
         let channel = self.store.channel(channel_id).await;
         if !matches!(channel, Ok(Some(channel)) if channel.kind == "dm") {
-            return;
+            return tellings;
         }
         let mut first: HashMap<UserId, bool> = HashMap::new();
         let mut kept = Vec::with_capacity(targets.len());
@@ -293,22 +300,24 @@ impl Flood<'_> {
             let is_first = match first.get(&user_id) {
                 Some(&is_first) => is_first,
                 None => {
-                    let found = self.store.is_first_contact(channel_id, user_id).await;
-                    let is_first = found.unwrap_or_else(|err| {
+                    let author_id = self.sent.author_id;
+                    let found = self.store.is_first_contact(channel_id, author_id, user_id);
+                    let is_first = found.await.unwrap_or_else(|err| {
                         tracing::warn!(error = %err, "push: could not tell whether a sender is new");
                         false
                     });
                     *first.entry(user_id).or_insert(is_first)
                 }
             };
-            if !is_first || !self.is_held(&target) {
+            if !is_first || !self.is_held(&target, &mut tellings) {
                 kept.push(target);
             }
         }
         *targets = kept;
+        tellings
     }
 
-    fn is_held(&self, target: &PushTarget) -> bool {
+    fn is_held(&self, target: &PushTarget, tellings: &mut Vec<Telling>) -> bool {
         let held = Held {
             author_id: self.sent.author_id,
             message_id: self.sent.message_id,
@@ -328,6 +337,7 @@ impl Flood<'_> {
                 device_id: target.device_id,
             }));
         }
+        tellings.extend(place.telling);
         place.is_held
     }
 }

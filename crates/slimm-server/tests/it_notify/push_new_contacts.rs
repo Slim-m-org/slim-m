@@ -2,9 +2,11 @@
 //! First messages from many new people reach a phone as three pushes and one summary.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use crypto_box::SecretKey;
@@ -13,7 +15,8 @@ use slimm_server::config::Config;
 use slimm_server::db;
 use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
-use slimm_server::push::PushSender;
+use slimm_server::push::{PushSender, outbox};
+use slimm_server::state::AppState;
 use slimm_server::store::Store;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
@@ -25,9 +28,12 @@ const WINDOW: Duration = Duration::from_millis(1500);
 
 struct World {
     app: Router,
+    state: AppState,
+    config: Config,
     store: Store,
     push: PushSender,
     sent: Arc<Mutex<Vec<Value>>>,
+    is_down: Arc<AtomicBool>,
     reader: Person,
     phone: SecretKey,
     _guard: crate::support::TestDbGuard,
@@ -38,28 +44,34 @@ struct Person {
     token: String,
 }
 
-async fn capturing_relay() -> (Arc<Mutex<Vec<Value>>>, String) {
-    let sent = Arc::new(Mutex::new(Vec::new()));
+/// What it took, and whether it refuses everything for now.
+type Relay = (Arc<Mutex<Vec<Value>>>, Arc<AtomicBool>);
+
+async fn capturing_relay() -> (Relay, String) {
+    let relay = Relay::default();
     let router = Router::new()
         .route(
             "/v1/send",
             post(
-                |State(sent): State<Arc<Mutex<Vec<Value>>>>, Json(body): Json<Value>| async move {
+                |State((sent, is_down)): State<Relay>, Json(body): Json<Value>| async move {
+                    if is_down.load(Ordering::SeqCst) {
+                        return Err(StatusCode::SERVICE_UNAVAILABLE);
+                    }
                     let messages = body["messages"].as_array().cloned().unwrap_or_default();
                     let results: Vec<Value> = messages
                         .iter()
                         .map(|m| json!({ "token": m["token"], "status": "delivered" }))
                         .collect();
                     sent.lock().await.extend(messages);
-                    Json(json!({ "results": results }))
+                    Ok(Json(json!({ "results": results })))
                 },
             ),
         )
-        .with_state(sent.clone());
+        .with_state(relay.clone());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    (sent, format!("http://{addr}"))
+    (relay, format!("http://{addr}"))
 }
 
 async fn person(store: &Store, name: &str) -> Person {
@@ -79,7 +91,7 @@ async fn world(window: Duration) -> World {
     let store = Store::new(db::connect(&config).await.expect("connect + migrate"));
     let everyone = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     store.create_role("everyone", everyone, true).await.unwrap();
-    let (sent, relay_url) = capturing_relay().await;
+    let ((sent, is_down), relay_url) = capturing_relay().await;
     let config = Config {
         push_relay_url: Some(relay_url),
         push_relay_key: Some("test-relay-key".to_owned()),
@@ -88,16 +100,20 @@ async fn world(window: Duration) -> World {
     let push = PushSender::with_debounce_window_ms(&config, 50)
         .expect("push sender")
         .with_new_contact_window(window);
-    let app = crate::support::app::builder(store.clone())
+    let state = crate::support::app::builder(store.clone())
         .push(push.clone())
-        .router();
+        .build();
+    let app = slimm_server::http::router(state.clone());
     let reader = person(&store, "reader").await;
     let phone = register_push(&app, &reader.token, "phone", false).await;
     World {
         app,
+        state,
+        config,
         store,
         push,
         sent,
+        is_down,
         reader,
         phone,
         _guard: guard,
@@ -193,7 +209,11 @@ async fn ten_strangers_are_three_pushes_and_one_summary_that_names_nobody() {
     let summary = summaries(&got);
     assert_eq!(summary.len(), 1);
     assert_eq!(summary[0]["summary"], 7);
-    assert_eq!(summary[0]["channel_id"], "all-messages");
+    let newest = &people[5].1;
+    assert_eq!(
+        summary[0]["channel_id"], *newest,
+        "an app that does not know the summary opens a real conversation"
+    );
     assert_eq!(summary[0]["sender"], "New messages");
     assert_eq!(summary[0]["body"], "7 new conversations");
     let text = summary[0].to_string();
@@ -293,4 +313,65 @@ async fn a_server_that_stops_sends_the_summary_it_still_holds() {
     let got = envelopes(&world, "phone", &world.phone).await;
     assert_eq!(got.len(), 4, "{got:#?}");
     assert_eq!(summaries(&got)[0]["summary"], 2);
+}
+
+fn now_ms() -> i64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.unwrap().as_millis() as i64
+}
+
+#[tokio::test]
+async fn a_killed_server_leaves_the_held_conversations_to_the_next_one() {
+    let world = world(Duration::from_secs(600)).await;
+    strangers(&world, 0..5).await;
+    assert_eq!(envelopes(&world, "phone", &world.phone).await.len(), 3);
+    // Answered pushes are taken out a moment later.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let next = AppState {
+        push: PushSender::with_debounce_window_ms(&world.config, 50).unwrap(),
+        ..world.state.clone()
+    };
+    outbox::pass(&next, now_ms() + 1).await.unwrap();
+    settle(&world).await;
+
+    let got = envelopes(&world, "phone", &world.phone).await;
+    assert_eq!(got.len(), 5, "{got:#?}");
+}
+
+#[tokio::test]
+async fn a_summary_the_relay_did_not_take_is_tried_again() {
+    let world = world(WINDOW).await;
+    strangers(&world, 0..5).await;
+    world.is_down.store(true, Ordering::SeqCst);
+    tokio::time::sleep(WINDOW + Duration::from_secs(2)).await;
+    assert_eq!(envelopes(&world, "phone", &world.phone).await.len(), 3);
+
+    world.is_down.store(false, Ordering::SeqCst);
+    outbox::pass(&world.state, now_ms() + 1).await.unwrap();
+    settle(&world).await;
+
+    let got = envelopes(&world, "phone", &world.phone).await;
+    assert_eq!(got.len(), 5, "{got:#?}");
+}
+
+#[tokio::test]
+async fn a_new_group_of_somebody_talked_to_is_not_bundled() {
+    let world = world(Duration::from_secs(600)).await;
+    let friend = person(&world.store, "friend").await;
+    let third = person(&world.store, "third").await;
+    let pair = write(&world, &friend, world.reader.id, "hi").await;
+    say(&world, &world.reader, &pair, "hi back").await;
+    strangers(&world, 0..4).await;
+    world.sent.lock().await.clear();
+
+    let members = json!({ "user_ids": [world.reader.id.to_string(), third.id.to_string()] });
+    let group = call(&world, "POST", "/dms/groups", &friend.token, Some(members)).await;
+    let group = group["channel_id"].as_str().unwrap();
+    say(&world, &friend, group, "all of us").await;
+    settle(&world).await;
+
+    let got = envelopes(&world, "phone", &world.phone).await;
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert_eq!(got[0]["channel_id"], *group);
 }

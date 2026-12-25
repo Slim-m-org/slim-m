@@ -4,6 +4,7 @@
 use sqlx::QueryBuilder;
 
 use super::Store;
+use super::dms::normalize_pair;
 use super::read_state::UNREAD_COUNT_CAP;
 use crate::ids::{ChannelId, UserId};
 
@@ -71,19 +72,26 @@ impl Store {
         Ok(states)
     }
 
-    /// Whether `user_id` never wrote in this direct conversation and never read it.
+    /// Whether `user_id` never wrote in this direct conversation, never read it, and never wrote
+    /// to `author_id` alone either, who may only have made a new group.
     pub async fn is_first_contact(
         &self,
         channel_id: ChannelId,
+        author_id: UserId,
         user_id: UserId,
     ) -> anyhow::Result<bool> {
+        let (user_a, user_b) = normalize_pair(author_id, user_id);
         let first = sqlx::query_scalar(
             "SELECT NOT EXISTS (SELECT 1 FROM read_states
                     WHERE channel_id = ?1 AND user_id = ?2 AND last_read_seq > 0)
                 AND NOT EXISTS (SELECT 1 FROM messages
-                    WHERE channel_id = ?1 AND author_id = ?2)",
+                    WHERE channel_id = ?1 AND author_id = ?2)
+                AND NOT EXISTS (SELECT 1 FROM dm_channels pair
+                    JOIN messages ON messages.channel_id = pair.channel_id
+                    WHERE pair.user_a = ?3 AND pair.user_b = ?4 AND messages.author_id = ?2)",
         );
         let first = first.bind(channel_id).bind(user_id);
+        let first = first.bind(user_a).bind(user_b);
         Ok(first.fetch_one(&self.pool).await?)
     }
 }
