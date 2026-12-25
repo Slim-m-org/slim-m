@@ -152,7 +152,8 @@ impl Store {
         })
     }
 
-    /// `slimm.db*` files beside the live database other than it, its WAL and its shared memory.
+    /// `slimm.db*` files beside the live database other than it, its WAL and its shared memory, and
+    /// the copies made before an update.
     fn stray_database_copies(&self) -> Vec<String> {
         let Some(origin) = &self.key_origin else {
             return Vec::new();
@@ -175,6 +176,7 @@ impl Store {
             .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
             .filter(|file| file.starts_with(name) && !live.contains(file))
             .collect();
+        found.extend(crate::db::pre_update::copies_beside(&origin.database_path));
         found.sort();
         found
     }
