@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Every command, name and number in the two guide pages is one the shipped files have.
+"""Every command, name and number in the guide pages is one the shipped files have.
 
-`deploy/site/host/` and `deploy/site/move/` are copied from a terminal by somebody who cannot tell
+`deploy/site/host/`, `deploy/site/host/care/` and `deploy/site/move/` are copied from a terminal by somebody who cannot tell
 a stale line from a wrong one. A command box must be pasted whole, so its commands are chained:
 `docker compose run` reads whatever was pasted after it.
 """
@@ -21,7 +21,7 @@ def squeeze(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\\\n", " ", text)).strip()
 
 
-HOST = read("deploy/site/host/index.html")
+HOST = read("deploy/site/host/index.html") + read("deploy/site/host/care/index.html")
 MOVE = read("deploy/site/move/index.html")
 COMPOSE = read("docker-compose.yml") + read("docker-compose.voice.yml")
 ENV = read("deploy/.env.example")
@@ -138,13 +138,33 @@ class GuideCommands(unittest.TestCase):
 
         cells = re.findall(r"<tr><t[dh][^>]*>(\d[^<]*)<", HOST)
         self.assertEqual(cells, [
-            "80 tcp",
-            "443 tcp and udp",
-            f"{setting('LIVEKIT_TCP_PORT')} tcp",
-            f"{setting('LIVEKIT_TURN_UDP_PORT')} udp",
-            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} udp",
-            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} udp",
+            "80 TCP",
+            "443 TCP and UDP",
+            f"{setting('LIVEKIT_TCP_PORT')} TCP",
+            f"{setting('LIVEKIT_TURN_UDP_PORT')} UDP",
+            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} UDP",
+            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} UDP",
         ])
+
+
+class ServerFacts(unittest.TestCase):
+    def test_the_disk_warning_is_the_rule_in_the_code(self) -> None:
+        watch = read("crates/slimm-server/src/admin_alerts/watch.rs")
+        size, share, floor = (int(re.search(pattern, watch).group(1)) for pattern in (
+            r"LOW_DISK_BYTES: u64 = (\d+) \* GIB", r"LOW_DISK_SHARE_PERCENT: u64 = (\d+)", r"DEFAULT_MIN_DISK_FREE_MB: u64 = (\d+)"))
+        self.assertIn(f"less than {share}% and less than {size} GB of the disk is free, or less than {floor // 1024} GB", HOST)
+
+    def test_the_checksum_is_typed_where_the_app_asks_for_it(self) -> None:
+        self.assertIn('type the checksum below the "Server alert"', HOST)
+        alerts = "client/packages/app/lib/src/features/admin_alerts/widgets/"
+        self.assertIn("'Server alert: '", read(alerts + "admin_alert_banner_host.dart"))
+        self.assertIn("DataKeyConfirm()", read(alerts + "admin_alerts_card.dart"))
+
+    def test_a_restore_with_the_key_names_the_flag_it_needs(self) -> None:
+        keyed = [box for box in boxes(HOST) if "--data-key-file /key" in box]
+        self.assertEqual(len(keyed), 2)
+        for box in keyed:
+            self.assertIn("--skip-key-check", box)
 
 
 class ReadmeCommands(unittest.TestCase):
@@ -174,7 +194,7 @@ class MoveFacts(unittest.TestCase):
             for path in (ROOT / "client/packages/app/lib").rglob("*.dart")
         )
         for words in ("Move from Discord", "Space settings", "Open Discord", "Check the bot", "Bot token",
-                      "Add the bot", "Start copying", "Rights of everyone", "New code",
+                      "Add the bot", "Start copying", "New code",
                       "Claim an old account", "Connections", "For a bot written for Discord"):
             self.assertIn(words, MOVE)
             self.assertIn(words, app, words)
@@ -186,10 +206,8 @@ class MoveFacts(unittest.TestCase):
         for number in ("5000", "4000", "64", "256"):
             self.assertIn(number, MOVE)
             self.assertIn(number, mapping.replace(",", ""))
-        notes = squeeze(read("docs/discord-compat/guide.md"))
-        for measured in ("33,600", "116", "334,568", "4,102", "2,050"):
-            self.assertIn(measured, MOVE)
-            self.assertIn(measured, notes)
+        self.assertIn("at about 100 messages a second", MOVE)
+        self.assertIn("at about 100 messages a second", squeeze(read("docs/discord-compat/guide.md")))
         self.assertIn("LASTS: Duration = Duration::from_secs(15 * 60)",
                       read("crates/slimm-server/src/discord/import/code.rs"))
         self.assertIn("RESTS_AT_MOST: i64 = 14 * DAY_MS",

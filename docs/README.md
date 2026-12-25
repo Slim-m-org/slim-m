@@ -33,6 +33,7 @@ Tasks and the backlog live on the Planka board, not here; these files hold the r
 - [e2e.md](e2e.md): the end-to-end harness (real LiveKit, server and two browsers).
 - [soak-harness.md](soak-harness.md): hours of a desktop session in minutes, and a report of what the app still holds at the end.
 - [RELEASING.md](RELEASING.md): the release runbook; [APP-STORE.md](APP-STORE.md) for the iOS listing and review.
+- [START-PAGES.md](START-PAGES.md): the website's start pages, their two switches, and what the sign-up gets.
 - [dependencies.md](dependencies.md): why each dependency is there.
 - [internals.md](internals.md): how and why individual modules work, moved out of long doc comments.
 - [search.md](search.md): the message search grammar (`from:`, `in:`, `has:`, dates) and where each part lives.
