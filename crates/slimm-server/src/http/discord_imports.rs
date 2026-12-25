@@ -23,7 +23,8 @@ use crate::discord::import::{self, Imports, Options, Refusal};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::SessionContext;
-use shapes::{ChannelDto, CopiedDto, HeldBackDto, ImportDto, OptionsDto, OverviewDto, snowflake};
+use shapes::{ChannelDto, CopiedDto, HeldBackDto, OptionsDto, OverviewDto};
+pub(super) use shapes::{ImportDto, snowflake};
 
 /// Room for a list of a few thousand chosen channels.
 const BODY_LIMIT: usize = 128 * 1024;

@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, Query, enforce};
+use super::hosted_link::Host;
 use super::invite_page::request_origin;
 use super::link_handoff::{self, handoff_page};
 use super::linked_avatar;
@@ -58,11 +59,19 @@ struct DiscordApp {
     cdn_base: String,
     http: reqwest::Client,
     avatar_http: reqwest::Client,
+    /// Asks Discord in place of this server.
+    host: Option<Host>,
 }
 
 impl DiscordLinks {
-    /// `None` unless the client id, secret and redirect URI are all set.
+    /// `None` unless the client id, secret and redirect URI are all set, or somebody hosts this server.
     pub fn new(config: &Config) -> anyhow::Result<Option<Self>> {
+        if config.discord_client_id.is_none()
+            && let Some(host) = Host::new(config)?
+        {
+            let places = (DISCORD_API, DISCORD_CDN);
+            return Ok(Some(Self::build(("", "", ""), places, false, Some(host))?));
+        }
         let (Some(id), Some(secret), Some(redirect)) = (
             config.discord_client_id.as_deref(),
             config.discord_client_secret.as_deref(),
@@ -74,6 +83,7 @@ impl DiscordLinks {
             (id, secret, redirect),
             (DISCORD_API, DISCORD_CDN),
             false,
+            None,
         )?))
     }
 
@@ -89,6 +99,7 @@ impl DiscordLinks {
             (client_id, client_secret, redirect_uri),
             (api_base, api_base),
             true,
+            None,
         )
     }
 
@@ -96,6 +107,7 @@ impl DiscordLinks {
         (client_id, client_secret, redirect_uri): (&str, &str, &str),
         (api_base, cdn_base): (&str, &str),
         allow_private: bool,
+        host: Option<Host>,
     ) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
             .timeout(DISCORD_TIMEOUT)
@@ -109,12 +121,16 @@ impl DiscordLinks {
                 cdn_base: cdn_base.trim_end_matches('/').to_owned(),
                 http,
                 avatar_http: linked_avatar::build_client(allow_private),
+                host,
             }),
         })
     }
 
     fn authorize_url(&self, state: &str) -> String {
         let app = &self.inner;
+        if let Some(host) = &app.host {
+            return host.way(state);
+        }
         let mut url =
             url::Url::parse("https://discord.com/oauth2/authorize").expect("a constant URL parses");
         url.query_pairs_mut()
@@ -125,6 +141,17 @@ impl DiscordLinks {
             .append_pair("state", state)
             .append_pair("prompt", "none");
         url.into()
+    }
+
+    /// Who came back to `callback`, or nothing when Discord sent no code.
+    async fn who(&self, state: &str, query: &CallbackQuery) -> Option<anyhow::Result<DiscordUser>> {
+        if let Some(host) = &self.inner.host {
+            let (who, proof) = (query.who.as_deref()?, query.proof.as_deref()?);
+            return Some(host.read(state, who, proof));
+        }
+        let code = query.code.as_deref();
+        let code = code.filter(|code| !code.is_empty() && code.len() <= 256)?;
+        Some(self.identify(code).await)
     }
 
     async fn identify(&self, code: &str) -> anyhow::Result<DiscordUser> {
@@ -175,7 +202,7 @@ struct TokenResponse {
 }
 
 #[derive(Deserialize)]
-struct DiscordUser {
+pub(super) struct DiscordUser {
     id: String,
     username: String,
     global_name: Option<String>,
@@ -257,6 +284,9 @@ struct CallbackQuery {
     code: Option<String>,
     state: Option<String>,
     error: Option<String>,
+    /// In place of a code from Discord: what the host says about who came, and its proof.
+    who: Option<String>,
+    proof: Option<String>,
 }
 
 /// What the browser tab shows when there is nothing to hand back. Fixed text
@@ -279,7 +309,7 @@ async fn callback(
             "Discord linking is not set up on this server.",
         ));
     };
-    let Some(link_state) = query.state.filter(|s| s.len() <= 128) else {
+    let Some(link_state) = query.state.clone().filter(|s| s.len() <= 128) else {
         return Ok(page(
             StatusCode::BAD_REQUEST,
             "This link is not valid. Start again from slim-m.",
@@ -297,13 +327,13 @@ async fn callback(
             "Linking was cancelled. You can close this tab.",
         ));
     }
-    let Some(code) = query.code.filter(|c| !c.is_empty() && c.len() <= 256) else {
+    let Some(user) = discord.who(&link_state, &query).await else {
         return Ok(page(
             StatusCode::BAD_REQUEST,
             "Discord sent no code. Start again from slim-m.",
         ));
     };
-    let user = match discord.identify(&code).await {
+    let user = match user {
         Ok(user) => user,
         Err(error) => {
             tracing::warn!(%error, "discord link: could not read the account");

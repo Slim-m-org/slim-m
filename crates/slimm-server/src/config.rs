@@ -5,7 +5,7 @@
 //! minimal: a single Docker Compose deployment sets a handful of variables and
 //! nothing more.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 
 use serde::Deserialize;
@@ -287,6 +287,16 @@ pub struct Config {
     pub discord_api_url: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_cdn_url: Option<String>,
+    /// The gate of whoever hosts this server, through which it copies with their bot, and the key
+    /// it is known by there. Both or neither (docs/discord-compat/hosted-move.md).
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub move_gate_url: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub move_gate_key: Option<String>,
+    /// The page of whoever hosts this server where members say who they are at Discord. With
+    /// `move_gate_key` it turns linking on without an application of this server's own.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub discord_link_url: Option<String>,
 
     /// A Unix socket on which a program on this machine may ask the server to end while nobody
     /// needs it (docs/internals.md, "Sleeping between visits"). Blank, the default, means never.
@@ -365,56 +375,6 @@ pub struct Config {
     pub log_max_bytes: u64,
 }
 
-fn default_pre_update_keep_days() -> NonZeroU32 {
-    NonZeroU32::new(14).expect("not zero")
-}
-
-fn default_log_keep_days() -> u32 {
-    14
-}
-
-fn default_log_max_bytes() -> u64 {
-    256 * 1024 * 1024
-}
-
-fn default_alert_min_disk_free_mb() -> u64 {
-    1024
-}
-
-fn default_port() -> u16 {
-    8080
-}
-
-fn default_bind_address() -> IpAddr {
-    IpAddr::V4(Ipv4Addr::UNSPECIFIED)
-}
-
-fn default_database_path() -> String {
-    "data/slimm.db".to_owned()
-}
-
-fn default_hash_concurrency() -> usize {
-    4
-}
-
-fn default_blob_sweep_bytes_per_sec() -> u64 {
-    16 * 1024 * 1024
-}
-
-fn default_attachments_dir() -> String {
-    "data/media".to_owned()
-}
-
-/// 1 GiB, forty times Discord's free 25 MiB. Safe as a default because a
-/// self-hosted operator owns the disk, can bound total use with
-/// `SLIMM_MAX_TOTAL_ATTACHMENT_BYTES`, and can lower this per instance. The
-/// upload path streams the body to disk while hashing it (see
-/// `http::attachments::upload`), so a ceiling this high costs a bounded amount
-/// of memory per upload rather than one that scales with the file's size.
-fn default_attachment_max_bytes() -> u64 {
-    1024 * 1024 * 1024
-}
-
 /// The official module registry's home since the move to the Slim-m-org
 /// GitHub organisation.
 pub const OFFICIAL_ADDONS_REPO: &str = "Slim-m-org/slim-addons";
@@ -422,10 +382,6 @@ pub const OFFICIAL_ADDONS_REPO: &str = "Slim-m-org/slim-addons";
 /// Where the official registry lived before that move, kept as a fallback
 /// because the Dock does not follow redirects.
 pub const LEGACY_ADDONS_REPO: &str = "NC1107/slim-addons";
-
-fn default_addons_repo() -> String {
-    OFFICIAL_ADDONS_REPO.to_owned()
-}
 
 impl Default for Config {
     fn default() -> Self {
@@ -476,6 +432,9 @@ impl Default for Config {
             discord_api: on(),
             discord_api_url: None,
             discord_cdn_url: None,
+            move_gate_url: None,
+            move_gate_key: None,
+            discord_link_url: None,
             control_socket: None,
             control_fd: None,
             listen_fd: None,
@@ -542,10 +501,17 @@ impl Config {
 }
 
 mod call_sidecars;
+mod defaults;
 mod deserialize;
 mod livekit;
 mod redacted;
 
+use defaults::{
+    default_addons_repo, default_alert_min_disk_free_mb, default_attachment_max_bytes,
+    default_attachments_dir, default_bind_address, default_blob_sweep_bytes_per_sec,
+    default_database_path, default_hash_concurrency, default_log_keep_days, default_log_max_bytes,
+    default_port, default_pre_update_keep_days,
+};
 use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};
 
 pub use deserialize::PreUpdateCopy;

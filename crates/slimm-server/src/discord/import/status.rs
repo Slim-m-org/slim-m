@@ -215,6 +215,7 @@ impl Imports {
     async fn status_of(&self, state: &AppState, import: Import) -> anyhow::Result<Status> {
         let code = self.0.code.of(import.id);
         let progress = report::progress(&state.store, &import).await?;
+        let is_hosted = self.is_hosted(state, import.id).await?;
         let private_places = privates::places(&state.store, import.guild_id).await?;
         Ok(Status {
             id: import.id,
@@ -236,7 +237,10 @@ impl Imports {
             space: import.space,
             problem: import.problem,
             problem_code: import.problem_code,
-            invite: import.application.filter(|_| import.has_token).map(invite),
+            invite: import
+                .application
+                .filter(|_| import.has_token && !is_hosted)
+                .map(invite),
             created_at: import.created_at,
             finished_at: import.finished_at,
         })

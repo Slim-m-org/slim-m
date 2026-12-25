@@ -156,6 +156,21 @@ const Map<String, String> _allowlist = {
       'itself, verified by its own JWT signature rather than a session - '
       'the same "no client binding by design" shape as POST /webhooks/{}/{} '
       'above. See docs/decisions/0032-voice-participant-webhooks.md',
+  'GET /hosted/move': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
+  'POST /hosted/move': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
+  'DELETE /hosted/move': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
+  'POST /hosted/move/pause': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
+  'POST /hosted/move/invite': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
   'GET /channels/{}/pins/count': 'the pins sheet shows no count, so the '
       'client binding was removed as dead; the server route stays',
   'PUT /channels/{}/overwrites/{}/{}': 'the permissions grid always saves '

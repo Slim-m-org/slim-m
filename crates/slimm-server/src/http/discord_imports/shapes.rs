@@ -104,7 +104,7 @@ pub(super) struct HeldBackDto {
 }
 
 #[derive(Serialize)]
-pub(super) struct ImportDto {
+pub(in crate::http) struct ImportDto {
     pub id: String,
     /// waiting, ready, running, paused, done, cancelled or failed.
     pub state: &'static str,
@@ -135,7 +135,7 @@ pub(super) struct ImportDto {
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
-pub(super) struct OptionsDto {
+pub(in crate::http) struct OptionsDto {
     pub channels: Option<Vec<String>>,
     pub identity: bool,
     pub private_threads: bool,
@@ -179,6 +179,7 @@ impl TryFrom<OptionsDto> for Options {
             identity: dto.identity,
             private_threads: dto.private_threads,
             files: dto.files,
+            files_that_fit: false,
             avatars: dto.avatars,
             everyone_rights: dto.everyone_rights,
             check: dto.check,
@@ -252,6 +253,6 @@ impl From<Choice> for ChannelDto {
     }
 }
 
-pub(super) fn snowflake(raw: &str) -> Result<Snowflake, ApiError> {
+pub(in crate::http) fn snowflake(raw: &str) -> Result<Snowflake, ApiError> {
     Snowflake::parse(raw).ok_or(ApiError::BadRequest("that is not a Discord id"))
 }

@@ -23,6 +23,8 @@ pub struct Spec {
     pub threads_every: u64,
     /// Off leaves only plain text and replies, for speed runs of the text path.
     pub files: bool,
+    /// Text channels beside those of [`LAYOUT`], each as large as a small one there.
+    pub more: u64,
 }
 
 impl Default for Spec {
@@ -34,6 +36,7 @@ impl Default for Spec {
             biggest: 0.28,
             threads_every: 150,
             files: true,
+            more: 0,
         }
     }
 }
@@ -164,7 +167,8 @@ impl World {
             .iter()
             .filter(|l| l.0 != 15 && l.0 != 16)
             .map(|l| l.3)
-            .sum();
+            .sum::<u64>()
+            + self.spec.more * 7;
         for (n, (kind, name, category, weight)) in LAYOUT.iter().enumerate() {
             let size = match *kind {
                 4 | 14 | 15 | 16 => 0,
@@ -181,6 +185,21 @@ impl World {
                 size,
                 start_ms: FIRST_MS,
                 step_ms: (span / size.max(1)).max(2),
+                form: Form::Channel,
+                archived: false,
+            });
+        }
+        for n in 0..self.spec.more {
+            let size = rest * 7 / weights;
+            self.channels.push(Chan {
+                id: id(15, n),
+                kind: 0,
+                name: format!("room-{}", n + 1),
+                parent: Some(self.channels[1].id),
+                position: LAYOUT.len() as u64 + n,
+                size,
+                start_ms: FIRST_MS,
+                step_ms: ((LAST_MS - FIRST_MS) / size.max(1)).max(2),
                 form: Form::Channel,
                 archived: false,
             });

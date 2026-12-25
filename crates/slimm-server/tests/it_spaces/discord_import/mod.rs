@@ -14,6 +14,7 @@ mod files;
 mod forwards;
 mod found;
 mod gone;
+mod hosted;
 mod judged;
 mod live;
 mod owner;

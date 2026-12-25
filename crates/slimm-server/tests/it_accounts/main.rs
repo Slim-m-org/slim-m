@@ -41,6 +41,7 @@ mod device_last_seen;
 mod device_version_refresh;
 mod discord_link;
 mod discord_link_avatar;
+mod discord_link_hosted;
 mod display_name_trim;
 mod download_links;
 mod download_links_resume;

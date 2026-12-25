@@ -15,7 +15,9 @@ mod erase;
 mod expire;
 mod family;
 mod files;
+mod files_that_fit;
 mod gone;
+mod hosted;
 mod job;
 mod last_time;
 mod layout;
@@ -53,6 +55,7 @@ pub(crate) use erase::{announce_claim, erase_in};
 pub use erase::{claimed, erase, sweep};
 pub(crate) use expire::RESTS_AT_MOST_MS;
 pub use expire::expire;
+pub use hosted::{HostedFiles, Wish};
 pub use job::{Check, Options};
 pub(crate) use names::Search;
 pub use report::{Difference, Progress, Report};
@@ -86,6 +89,8 @@ struct Inner {
     config: ReaderConfig,
     /// This server's own address, where whoever runs it has set one.
     address: Option<String>,
+    /// Where the bot of whoever hosts this server is reached, if somebody does.
+    gate: Option<hosted::Gate>,
     /// Never held while Discord is asked.
     live: Mutex<Option<Live>>,
     /// Held by whoever signs the bot in.
@@ -115,7 +120,7 @@ impl Imports {
             reader.file_origins = vec![reader.cdn.clone()];
         }
         let address = config.discord_redirect_uri.as_deref().and_then(origin_of);
-        Self::known_as(reader, address)
+        Self::made(reader, address, hosted::Gate::new(config))
     }
 
     /// For tests: a request that should not be made reaches nobody, least of all Discord.
@@ -134,9 +139,19 @@ impl Imports {
     }
 
     pub fn known_as(config: ReaderConfig, address: Option<String>) -> Self {
+        Self::made(config, address, None)
+    }
+
+    /// For tests: a server that is hosted, with the address of the gate and its key there.
+    pub fn hosted(config: ReaderConfig, (url, key): (String, String)) -> Self {
+        Self::made(config, None, Some(hosted::Gate { url, key }))
+    }
+
+    fn made(config: ReaderConfig, address: Option<String>, gate: Option<hosted::Gate>) -> Self {
         let inner = Inner {
             config,
             address,
+            gate,
             live: Mutex::default(),
             turn: Mutex::default(),
             cancelled: Notify::new(),

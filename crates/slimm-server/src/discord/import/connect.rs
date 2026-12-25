@@ -75,6 +75,13 @@ impl Imports {
             needs_content: wanted.needs_content,
             ..self.0.config.clone()
         };
+        let config = match &self.0.gate {
+            Some(gate) if gate.key == token => ReaderConfig {
+                api: gate.url.clone(),
+                ..config
+            },
+            _ => config,
+        };
         let connected = Reader::connect_with(Token::new(token), config, self.on_stop(state)).await;
         connected.map_err(|err| match err {
             ReadError::NoContent => Refusal::Discord(NO_CONTENT.to_owned()),

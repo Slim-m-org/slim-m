@@ -44,6 +44,8 @@ pub struct Options {
     pub identity: bool,
     pub private_threads: bool,
     pub files: bool,
+    /// Fetches the newest files first, and leaves out what this server has no room for.
+    pub files_that_fit: bool,
     pub avatars: bool,
     /// Give everyone the rights they have on Discord although this Space is in use.
     pub everyone_rights: bool,
@@ -57,6 +59,7 @@ impl Default for Options {
             identity: true,
             private_threads: true,
             files: true,
+            files_that_fit: false,
             avatars: true,
             everyone_rights: false,
             check: Check::Counts,

@@ -267,6 +267,10 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
     while fake.faults().read(is_held) {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    let is_whole = !asked.iter().any(|(key, _)| *key == "channel_id");
+    if is_whole {
+        return search_all(&fake, query.contains("has=file"), (above, below));
+    }
     // A channel's threads are counted with it, as on Discord.
     let opened: Vec<Chan> = fake.opened().into_iter().map(|(chan, ..)| chan).collect();
     let made = fake.made();
@@ -291,6 +295,30 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
         + fake.faults().read(|plan| plan.miscounts_by);
     Json(json!({ "total_results": total, "messages": [], "doing_deep_historical_index": false }))
         .into_response()
+}
+
+/// Over the whole server: how many messages there are, or the newest ones that carry a file.
+fn search_all(fake: &Fake, with_files: bool, (above, below): (u64, u64)) -> Response {
+    let world = fake.world();
+    let all = world.channels.iter().flat_map(|chan| {
+        let ids = fake.visible(chan).into_iter();
+        ids.filter(|id| *id > above && *id < below)
+            .map(move |id| (id, chan))
+    });
+    if !with_files {
+        return Json(json!({ "total_results": all.count(), "messages": [] })).into_response();
+    }
+    let read = all.filter_map(|(id, chan)| Some((id, fake.message_now(chan.id, id)?)));
+    let mut found: Vec<(u64, Value)> = read
+        .filter(|(_, message)| {
+            message["attachments"]
+                .as_array()
+                .is_some_and(|it| !it.is_empty())
+        })
+        .collect();
+    found.sort_unstable_by_key(|(id, _)| std::cmp::Reverse(*id));
+    let some: Vec<Value> = found.iter().take(25).map(|(_, it)| json!([it])).collect();
+    Json(json!({ "total_results": found.len(), "messages": some })).into_response()
 }
 
 pub async fn say(

@@ -93,6 +93,15 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         job.note("reply_without_original", "replies", &detail)
             .await?;
     }
+    let left_out = store.left_out_discord_files().await?;
+    if left_out > 0 {
+        let detail = "older files that this server has no room for";
+        let left_out = Note {
+            count: left_out,
+            ..note("files_left_out", "files", detail)
+        };
+        store.note_discord_import(job.id, &[left_out]).await?;
+    }
     for (_, name, why) in store.failed_discord_files(FAILED_FILES_SHOWN).await? {
         job.note("file_missing", &name, &why).await?;
     }
