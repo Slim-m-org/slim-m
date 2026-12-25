@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::spawn_sweep;
+use super::spawn_while_busy;
 use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -18,10 +18,17 @@ const AFK_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 const AFK_MOVER_NAME: &str = "The AFK timeout";
 
 pub(crate) fn spawn_afk_sweep(store: Store, voice: VoiceService, hub: Hub) {
-    spawn_sweep(AFK_SWEEP_INTERVAL, move || {
-        let (store, voice, hub) = (store.clone(), voice.clone(), hub.clone());
-        async move { afk_pass_at(&store, &voice, &hub, Instant::now()).await }
-    });
+    let alarm = voice.afk().alarm().clone();
+    let tracked = voice.clone();
+    spawn_while_busy(
+        AFK_SWEEP_INTERVAL,
+        alarm,
+        move || !tracked.afk().is_empty(),
+        move || {
+            let (store, voice, hub) = (store.clone(), voice.clone(), hub.clone());
+            async move { afk_pass_at(&store, &voice, &hub, Instant::now()).await }
+        },
+    );
 }
 
 /// One pass of the AFK sweep as of `now`.

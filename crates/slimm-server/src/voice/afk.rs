@@ -13,11 +13,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::alarm::Alarm;
 use crate::ids::{ChannelId, UserId};
 
 #[derive(Clone, Default)]
 pub struct AfkTracker {
     last_spoke: Arc<Mutex<HashMap<(UserId, ChannelId), Instant>>>,
+    alarm: Alarm,
 }
 
 impl AfkTracker {
@@ -25,6 +27,15 @@ impl AfkTracker {
         self.last_spoke
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Rung by a report, for the sweep that sleeps while nobody is tracked.
+    pub(crate) fn alarm(&self) -> &Alarm {
+        &self.alarm
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lock().is_empty()
     }
 
     /// A report from the call member; `speaking` resets the clock, a quiet one only starts it.
@@ -35,6 +46,8 @@ impl AfkTracker {
         } else {
             tracked.entry((user, channel)).or_insert(now);
         }
+        drop(tracked);
+        self.alarm.ring();
     }
 
     pub fn report(&self, user: UserId, channel: ChannelId, speaking: bool) {

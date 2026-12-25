@@ -324,6 +324,7 @@ impl Store {
             false => None,
         };
         tx.commit().await?;
+        self.alarms.poll_end.ring();
         Ok(Sent {
             message,
             fresh: true,

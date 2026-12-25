@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.132.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.131.0...server-v0.132.0) (2026-12-25)
+
+
+### Features
+
+* a shorter way into a space, and a clearer move from discord ([#2706](https://github.com/Slim-m-org/slim-m/issues/2706)) ([9269dc1](https://github.com/Slim-m-org/slim-m/commit/9269dc116929942aa5a14dfd335f17ba40fe4a41))
+
+
+### Performance Improvements
+
+* **server:** faster sends in busy spaces, and no discord work where nobody uses it ([#2704](https://github.com/Slim-m-org/slim-m/issues/2704)) ([0f5d8e7](https://github.com/Slim-m-org/slim-m/commit/0f5d8e74927b2804828fababae1760244b21979e))
+* **server:** let an idle server sleep instead of looking all the time ([#2708](https://github.com/Slim-m-org/slim-m/issues/2708)) ([d35030f](https://github.com/Slim-m-org/slim-m/commit/d35030f1dd7ed7a67c9448785a8900683440a2d1))
+
 ## [0.131.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.130.0...server-v0.131.0) (2026-12-25)
 
 

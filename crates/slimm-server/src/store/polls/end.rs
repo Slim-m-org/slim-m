@@ -63,6 +63,15 @@ impl Store {
         }))
     }
 
+    /// When the earliest poll whose end nobody was told runs out, in ms.
+    pub(crate) async fn next_poll_end_at(&self) -> anyhow::Result<Option<i64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT MIN(close_at) FROM polls WHERE end_told = 0 AND close_at IS NOT NULL",
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// Takes the polls that ran out since `since` and were not told yet, oldest first; each
     /// comes back once. Those that ran out before it count as told from now on.
     pub async fn take_ended_polls(&self, since: i64) -> anyhow::Result<Vec<EndedPoll>> {
