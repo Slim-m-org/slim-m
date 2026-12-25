@@ -158,15 +158,11 @@ impl Copy {
                 self.stores = stores;
             }
             CopyEvent::AskHead { since } if since == self.since => {
-                let safe = self
-                    .walk
-                    .standing
-                    .as_ref()
-                    .filter(|it| Some(it.at) <= self.safe);
-                let state = safe.cloned().or_else(|| self.state_upto(self.safe?));
-                let head = state.map(|it| it.head(self.space.clone(), since, None));
                 self.gap = false;
-                acts.push(CopyAct::Head(head));
+                if let Some(state) = self.safe_state() {
+                    let head = state.map(|it| it.head(self.space.clone(), since, None));
+                    acts.push(CopyAct::Head(head));
+                }
             }
             CopyEvent::AskHead { .. } => {}
             CopyEvent::Record { since, entry } if since == self.since => {
@@ -285,6 +281,21 @@ impl Copy {
     /// Whether the databases are exactly what their note says.
     fn is_clean(&self) -> bool {
         self.applying.is_none() && self.ordered == self.applied.as_ref().map(|state| state.at)
+    }
+
+    /// What is safe here, or `None` while that cannot be said: a run that began anew has replaced it, and is
+    /// not on the disk yet. Less must not be said, for the home would take it for all there is.
+    fn safe_state(&self) -> Option<Option<Standing>> {
+        let standing = self.walk.standing.as_ref();
+        let (Some(standing), Some(safe)) = (standing, self.safe) else {
+            return Some(None);
+        };
+        if standing.at <= safe {
+            return Some(Some(standing.clone()));
+        }
+        let kept = self.state_upto(safe);
+        let is_all = kept.as_ref().is_some_and(|state| state.at == safe);
+        (is_all || !holds(Rule::SaysAllOrWaits, true)).then_some(kept)
     }
 
     /// The state behind a record that is kept here.

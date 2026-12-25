@@ -117,6 +117,8 @@ rules! {
     TouchedAfterFailure,
     /// A copy answers only for what is forced to disk.
     SyncBeforeSafe,
+    /// A copy that cannot say all that is safe there says nothing, and is asked again.
+    SaysAllOrWaits,
     /// A copy writes only settled records into its databases.
     SettledOnly,
     /// A copy never goes back below what was ordered into its databases, whether that step ended or not.
