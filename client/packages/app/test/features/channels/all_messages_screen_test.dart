@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// All messages: every direct message newest first, searchable by name,
+/// The direct messages screen: every conversation newest first, searchable by name,
 /// nickname, username or group name, with those who left.
 library;
 

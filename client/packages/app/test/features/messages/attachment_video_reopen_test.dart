@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The native source hands libmpv one fixed bearer header, so a video opened
-/// before the access token rotated must reopen with the current token when
-/// playback starts; otherwise its next range request is a 401.
+/// A video opened before the access token rotated must reopen when playback
+/// starts, and every read after the rotation must carry the current token.
 ///
 /// Like the sibling player test this needs a real libmpv, and it serves a
 /// short generated WAV from a loopback server started inside the test.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,7 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_reopen.dart';
+import 'package:slimm_app/src/features/messages/widgets/attachment_video_source.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_source_io.dart';
+import 'package:slimm_app/src/media_relay/relay_player.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
 const _video = api.Attachment(
@@ -57,6 +59,31 @@ api.TokenPair _tokens(String access) => api.TokenPair(
   accessExpiresAt: 0,
 );
 
+/// Holds every open until the test lets it go on.
+class _HeldSource implements AttachmentVideoSource {
+  final held = Completer<Media>();
+  final asked = Completer<void>();
+
+  @override
+  Future<Media> open({
+    required api.SlimmApi apiClient,
+    required api.Attachment attachment,
+    required void Function(double? progress) onProgress,
+  }) {
+    asked.complete();
+    return held.future;
+  }
+
+  @override
+  bool isStale(api.SlimmApi apiClient) => true;
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {}
+}
+
 void main() {
   setUpAll(MediaKit.ensureInitialized);
 
@@ -80,7 +107,7 @@ void main() {
     );
     addTearDown(client.close);
 
-    final player = Player();
+    final player = createRelayPlayer();
     addTearDown(player.dispose);
     final platform = player.platform as dynamic;
     await platform.setProperty('vo', 'null');
@@ -160,7 +187,7 @@ void main() {
     );
     addTearDown(client.close);
 
-    final player = Player();
+    final player = createRelayPlayer();
     addTearDown(player.dispose);
     final platform = player.platform as dynamic;
     await platform.setProperty('vo', 'null');
@@ -201,5 +228,37 @@ void main() {
       reason: 'requests seen: $seen',
     );
     expect(seen, contains('Bearer tokB'), reason: 'requests seen: $seen');
+  });
+
+  test('a video closed while it reopens reports no failure', () async {
+    final client = api.SlimmApi(
+      baseUrl: Uri.parse('http://127.0.0.1:9'),
+      session: api.SessionStore(tokens: _tokens('tokA')),
+    );
+    addTearDown(client.close);
+    var failures = 0;
+    for (final late in [true, false]) {
+      final player = createRelayPlayer();
+      final source = _HeldSource();
+      final reopener = StaleTokenReopener(
+        player: player,
+        source: source,
+        apiClient: client,
+        attachment: _video,
+        onFailure: () => failures++,
+      );
+      expect(reopener.reopenIfStale(), isTrue);
+      await source.asked.future;
+      await reopener.dispose();
+      await player.dispose();
+      if (late) {
+        source.held.complete(Media('fd://0/relay-none'));
+      } else {
+        source.held.completeError(StateError('gone'));
+      }
+      await pumpEventQueue();
+      expect(reopener.reopenIfStale(), isFalse);
+    }
+    expect(failures, 0);
   });
 }

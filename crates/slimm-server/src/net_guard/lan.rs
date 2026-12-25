@@ -5,16 +5,51 @@
 //! stay refused, and so do the server's own addresses, its docker host, every
 //! docker bridge network it can see and the operator's deny list, which are
 //! private ranges too but are not "a device at home".
+//!
+//! The operator can name addresses in `SLIMM_OUTBOUND_ALLOW` that are open to an approved module
+//! even where they would count as this server's. It opens nothing to link previews, which any
+//! member can ask for: `SLIMM_LINK_PREVIEW_ALLOW` does that, for public addresses only. Nothing
+//! else reserved is lifted.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tokio::net::lookup_host;
 
-use super::is_blocked;
+use super::is_reserved;
 
+#[cfg(any(target_vendor = "apple", test))]
+mod apple_routes;
+#[cfg(any(windows, target_vendor = "apple", test))]
+mod interfaces;
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+mod near;
+mod refusal_log;
+mod settings;
+#[cfg(any(target_os = "linux", test))]
 mod v6;
+
+#[cfg(target_vendor = "apple")]
+#[path = "lan/apple.rs"]
+mod system;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(windows)]
+#[path = "lan/windows.rs"]
+mod system;
+/// Any other system: nothing is known, so no private address is let through.
+#[cfg(not(any(target_os = "linux", windows, target_vendor = "apple")))]
+mod system {
+    pub(super) fn read() -> Option<super::OwnAddresses> {
+        None
+    }
+}
+
+pub(super) use near::any_next_door;
+use refusal_log::RefusalLog;
+use settings::{can_be_opened, is_cloud_metadata, settings};
 
 /// Lets an integration test dial the loopback listener a fake upstream binds to.
 static LOOPBACK_AS_LAN_FOR_TESTS: AtomicBool = AtomicBool::new(false);
@@ -41,16 +76,30 @@ impl Cidr {
         }
     }
 
-    /// `10.0.0.5` or `10.0.0.0/24`; `None` for anything else.
+    /// `10.0.0.5` or `10.0.0.0/24`; `None` for anything else. A mapped IPv4 range may count its
+    /// prefix in either family, `::ffff:10.0.0.0/120` or `/24`.
     pub fn parse(text: &str) -> Option<Self> {
         let (addr, prefix) = match text.split_once('/') {
             Some((addr, prefix)) => (addr, Some(prefix.parse::<u8>().ok()?)),
             None => (text, None),
         };
-        let network: IpAddr = unmapped(addr.trim().parse().ok()?);
+        let written: IpAddr = addr.trim().parse().ok()?;
+        let network = unmapped(written);
         let max = if network.is_ipv4() { 32 } else { 128 };
-        let prefix = prefix.unwrap_or(max);
+        let prefix = match prefix {
+            Some(prefix) if written != network && prefix >= 96 => prefix - 96,
+            prefix => prefix.unwrap_or(max),
+        };
         (prefix <= max).then_some(Self { network, prefix })
+    }
+
+    /// Whether the address it was written with is the first one in the range.
+    fn starts_at_its_network(&self) -> bool {
+        let (address, bits) = match self.network {
+            IpAddr::V4(v4) => (u128::from(u32::from(v4)), 32),
+            IpAddr::V6(v6) => (u128::from(v6), 128),
+        };
+        address.trailing_zeros().min(bits) >= bits - u32::from(self.prefix)
     }
 
     pub fn contains(&self, ip: IpAddr) -> bool {
@@ -65,33 +114,9 @@ impl Cidr {
     }
 }
 
-/// `SLIMM_MODULE_LAN_DENY`: comma separated IPs or CIDRs a LAN-approved module may never dial.
-fn parse_denied(raw: &str) -> Vec<Cidr> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .filter_map(|entry| {
-            let parsed = Cidr::parse(entry);
-            if parsed.is_none() {
-                tracing::warn!(
-                    entry,
-                    "SLIMM_MODULE_LAN_DENY entry is not an IP or CIDR; ignoring it"
-                );
-            }
-            parsed
-        })
-        .collect()
-}
-
-/// The IP literal hosts of `SLIMM_DIRECT_ADDRESSES` (`host:port` entries): the docker host's own
-/// LAN address, which a module must not reach through the server's container.
-fn direct_hosts(raw: &str) -> Vec<IpAddr> {
-    raw.split(',')
-        .filter_map(|entry| {
-            let host = entry.trim().rsplit_once(':')?.0.trim_matches(['[', ']']);
-            host.parse().ok()
-        })
-        .collect()
+/// Reads the operator's settings about outbound addresses, which reports mistakes in them.
+pub fn check_settings() {
+    settings();
 }
 
 /// Addresses and networks that are the server itself, its host or its container networks,
@@ -99,6 +124,16 @@ fn direct_hosts(raw: &str) -> Vec<IpAddr> {
 #[derive(Debug, Default, Clone)]
 pub struct OwnAddresses {
     denied: Vec<Cidr>,
+    /// The networks in which a public address is a neighbour; see [`near`].
+    links: Vec<Cidr>,
+    /// The public addresses this computer holds itself.
+    held_public: Vec<IpAddr>,
+    /// `SLIMM_MODULE_LAN_DENY`, which is in `denied` too.
+    denied_by_operator: Vec<Cidr>,
+    /// What the operator named in `SLIMM_OUTBOUND_ALLOW`.
+    allowed: Vec<Cidr>,
+    /// What the operator named in `SLIMM_LINK_PREVIEW_ALLOW`.
+    public: Vec<Cidr>,
 }
 
 impl OwnAddresses {
@@ -116,7 +151,10 @@ impl OwnAddresses {
                 });
             }
         }
-        Self { denied }
+        Self {
+            denied,
+            ..Self::default()
+        }
     }
 
     /// Adds operator-chosen hosts and networks that stay refused.
@@ -125,82 +163,47 @@ impl OwnAddresses {
         self
     }
 
-    /// What this host answers on right now (read from the kernel on Linux, v4 and v6), every
-    /// docker bridge network the process can see, the `SLIMM_DIRECT_ADDRESSES` hosts and the
-    /// `SLIMM_MODULE_LAN_DENY` list.
+    fn with_settings(mut self, settings: &settings::Settings) -> Self {
+        self.allowed.extend(&settings.allowed);
+        self.public.extend(&settings.public);
+        self.denied
+            .extend(settings.denied.iter().chain(&settings.host));
+        self.denied_by_operator.extend(&settings.denied);
+        self
+    }
+
+    /// What this host answers on right now with its routers and its docker networks, the
+    /// `SLIMM_DIRECT_ADDRESSES` hosts and the `SLIMM_MODULE_LAN_DENY` list. Every private
+    /// address when the system does not say.
     pub fn detect() -> Self {
-        let mut found = local_ipv4s("/proc/net/fib_trie");
-        found.extend(default_gateway("/proc/net/route"));
-        let direct = std::env::var("SLIMM_DIRECT_ADDRESSES").unwrap_or_default();
-        let operator = std::env::var("SLIMM_MODULE_LAN_DENY").unwrap_or_default();
-        let read = |path| std::fs::read_to_string(path).unwrap_or_default();
-        let docker_host = std::env::var("SLIMM_DOCKER_HOST_ADDRESS").unwrap_or_default();
-        let routes = read("/proc/net/route");
-        let (if_inet6, ipv6_route) = (read("/proc/net/if_inet6"), read("/proc/net/ipv6_route"));
-        let isolated = in_container() && !sees_docker_interface(&routes, &if_inet6);
-        Self::new(found.into_iter().map(IpAddr::V4))
-            .with_denied(bridge_networks(&routes, isolated))
-            .with_denied(v6::own_ranges(&if_inet6, &ipv6_route, isolated))
-            .with_denied(direct_hosts(&direct).into_iter().map(Cidr::host))
-            .with_denied(parse_denied(&docker_host))
-            .with_denied(parse_denied(&operator))
+        system::read()
+            .unwrap_or_else(Self::unknown)
+            .with_settings(settings())
+    }
+
+    /// Nobody knows which private addresses are the server's own, so all of them may be.
+    fn unknown() -> Self {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!(
+                "this computer's own addresses and routers cannot be read; modules stay out of \
+                 the local network except for what SLIMM_OUTBOUND_ALLOW names"
+            );
+        });
+        let everything = [
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+        ];
+        Self::default().with_denied(everything.map(|network| Cidr { network, prefix: 0 }))
     }
 
     fn covers(&self, ip: IpAddr) -> bool {
-        self.denied.iter().any(|cidr| cidr.contains(ip))
+        any_contains(&self.denied, ip)
     }
 }
 
-/// Whether this process runs in a container, where every directly connected network is a
-/// docker network whatever its interface or address range.
-fn in_container() -> bool {
-    ["/.dockerenv", "/run/.containerenv"]
-        .iter()
-        .any(|path| std::path::Path::new(path).exists())
-}
-
-/// A container on host networking sees the host's docker bridges and its real LAN, so its
-/// directly connected networks are not all docker networks.
-fn sees_docker_interface(route_table: &str, if_inet6: &str) -> bool {
-    let v4 = route_table
-        .lines()
-        .skip(1)
-        .filter_map(|line| line.split_whitespace().next());
-    let v6 = if_inet6
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(5));
-    v4.chain(v6).any(is_docker_interface)
-}
-
-/// Directly connected routes that are docker networks: a `br-`/`docker` interface, any network
-/// inside docker's 172.16/12 pool, or every direct network when `isolated` in a bridged container.
-fn bridge_networks(route_table: &str, isolated: bool) -> Vec<Cidr> {
-    route_table
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let mut cols = line.split_whitespace();
-            let (iface, destination, gateway) = (cols.next()?, cols.next()?, cols.next()?);
-            let mask = cols.nth(4)?;
-            let network = Ipv4Addr::from(u32::from_str_radix(destination, 16).ok()?.swap_bytes());
-            let prefix = u32::from_str_radix(mask, 16)
-                .ok()?
-                .swap_bytes()
-                .count_ones();
-            let direct = u32::from_str_radix(gateway, 16).ok()? == 0;
-            let docker = is_docker_interface(iface);
-            (direct && prefix > 0 && (docker || isolated || in_docker_range(network))).then_some(
-                Cidr {
-                    network: IpAddr::V4(network),
-                    prefix: prefix as u8,
-                },
-            )
-        })
-        .collect()
-}
-
-fn is_docker_interface(name: &str) -> bool {
-    name.starts_with("br-") || name.starts_with("docker")
+fn any_contains(ranges: &[Cidr], ip: IpAddr) -> bool {
+    ranges.iter().any(|cidr| cidr.contains(ip))
 }
 
 /// Docker's default bridge networks live in 172.16/12.
@@ -214,9 +217,15 @@ pub(super) fn is_lan(ip: IpAddr) -> bool {
         IpAddr::V4(v4) => is_lan_v4(v4),
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => is_lan_v4(v4),
-            None => (v6.segments()[0] & 0xfe00) == 0xfc00,
+            None => (v6.segments()[0] & 0xfe00) == 0xfc00 && !is_tailnet(v6),
         },
     }
+}
+
+/// Tailscale's own range, refused like the 100.64/10 it uses for IPv4: those are other people's
+/// and other places' computers, not devices at home.
+pub(super) fn is_tailnet(ip: Ipv6Addr) -> bool {
+    ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0]
 }
 
 fn is_lan_v4(ip: Ipv4Addr) -> bool {
@@ -231,16 +240,44 @@ pub(super) fn unmapped(ip: IpAddr) -> IpAddr {
     }
 }
 
-/// Whether a module holding the local network approval may dial `ip`: any
-/// public address, or a private LAN address that is not this server's own.
+/// Whether a module holding the local network approval may dial `ip`: a public address, this
+/// server's own included unless the operator denied it, or a private LAN address that is not
+/// this server's own.
 pub fn allowed_with_local_approval(ip: IpAddr, own: &OwnAddresses) -> bool {
     if LOOPBACK_AS_LAN_FOR_TESTS.load(Ordering::SeqCst) && ip.is_loopback() {
         return true;
     }
-    if !is_blocked(ip) {
+    if is_cloud_metadata(ip) {
+        return false;
+    }
+    if any_contains(&own.allowed, ip) && can_be_opened(ip) {
         return true;
     }
-    is_lan(ip) && !own.covers(unmapped(ip))
+    let near = own.is_next_door(ip);
+    let held = own.held_public.contains(&ip) && !any_contains(&own.denied_by_operator, ip);
+    if !is_reserved(ip) && (!near || held) {
+        return true;
+    }
+    (near || is_lan(ip)) && !own.covers(unmapped(ip))
+}
+
+/// Whether a module holding the local network approval may dial all of `addresses` right now.
+/// Asks the system, so it may take a moment.
+pub fn all_allowed_with_local_approval(addresses: &[IpAddr]) -> bool {
+    static LOG: RefusalLog = RefusalLog::new();
+    let own = OwnAddresses::detect();
+    let refused = |ip: &&IpAddr| !allowed_with_local_approval(**ip, &own);
+    let Some(ip) = addresses.iter().find(refused) else {
+        return true;
+    };
+    if can_be_opened(*ip) {
+        LOG.tell(
+            *ip,
+            "SLIMM_OUTBOUND_ALLOW",
+            "a module was kept from an address that counts as this server's own or is denied",
+        );
+    }
+    false
 }
 
 /// As [`super::GuardResolver`], but lifting only the private LAN ranges.
@@ -254,11 +291,10 @@ impl Resolve for LanGuardResolver {
                 .await
                 .map_err(|err| -> Box<dyn std::error::Error + Send + Sync> { Box::new(err) })?
                 .collect();
-            let own = OwnAddresses::detect();
-            let refused = resolved
-                .iter()
-                .any(|a| !allowed_with_local_approval(a.ip(), &own));
-            if resolved.is_empty() || refused {
+            let ips: Vec<IpAddr> = resolved.iter().map(SocketAddr::ip).collect();
+            let allowed =
+                tokio::task::spawn_blocking(move || all_allowed_with_local_approval(&ips)).await?;
+            if resolved.is_empty() || !allowed {
                 return Err("blocked address refused".into());
             }
             Ok(Box::new(resolved.into_iter()) as Addrs)
@@ -266,49 +302,9 @@ impl Resolve for LanGuardResolver {
     }
 }
 
-/// Every `/32 host LOCAL` entry in a Linux `fib_trie`: the host's own addresses.
-fn local_ipv4s(path: &str) -> Vec<Ipv4Addr> {
-    std::fs::read_to_string(path)
-        .map(|text| parse_fib_trie(&text))
-        .unwrap_or_default()
-}
-
-fn parse_fib_trie(text: &str) -> Vec<Ipv4Addr> {
-    let mut last: Option<Ipv4Addr> = None;
-    let mut found = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if let Some(addr) = line.strip_prefix("|-- ") {
-            last = addr.parse().ok();
-        } else if line.starts_with("/32 host LOCAL")
-            && let Some(addr) = last
-        {
-            found.push(addr);
-        }
-    }
-    found
-}
-
-fn default_gateway(path: &str) -> Option<Ipv4Addr> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| parse_default_gateway(&text))
-}
-
-fn parse_default_gateway(text: &str) -> Option<Ipv4Addr> {
-    text.lines().skip(1).find_map(|line| {
-        let mut cols = line.split_whitespace();
-        let (_iface, destination, gateway) = (cols.next()?, cols.next()?, cols.next()?);
-        if destination != "00000000" {
-            return None;
-        }
-        let raw = u32::from_str_radix(gateway, 16).ok()?;
-        Some(Ipv4Addr::from(raw.to_le_bytes()))
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    use super::settings::{direct_hosts, parse_list};
     use super::*;
 
     fn ip(text: &str) -> IpAddr {
@@ -343,6 +339,7 @@ mod tests {
             "0.0.0.0",
             "100.64.0.1",
             "::ffff:127.0.0.1",
+            "fd7a:115c:a1e0::53",
         ] {
             assert!(!allowed_with_local_approval(ip(text), &own()), "{text}");
         }
@@ -370,7 +367,8 @@ mod tests {
                     .into_iter()
                     .map(Cidr::host),
             )
-            .with_denied(parse_denied(
+            .with_denied(parse_list(
+                "test",
                 "192.168.1.0/24, 10.9.9.9, nonsense, 10.1.0.0/99",
             ));
         for text in [
@@ -388,58 +386,8 @@ mod tests {
     }
 
     #[test]
-    fn every_docker_bridge_network_in_the_route_table_is_refused() {
-        let route = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
-            eth0\t00000000\t010011AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n\
-            eth0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n\
-            br-ab12\t0002A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n\
-            eth1\t0000000A\t00000000\t0001\t0\t0\t0\t000000FF\t0\t0\t0\n\
-            eth2\t000014AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
-        let own = OwnAddresses::default().with_denied(bridge_networks(route, false));
-        for text in ["172.17.0.9", "192.168.2.40", "172.20.3.4"] {
-            assert!(!allowed_with_local_approval(ip(text), &own), "{text}");
-        }
-        assert!(allowed_with_local_approval(ip("10.5.5.5"), &own));
-        assert!(allowed_with_local_approval(ip("192.168.1.5"), &own));
-    }
-
-    const BRIDGED_ROUTE: &str = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
-        eth0\t00000000\t0100590A\t0003\t0\t0\t0\t00000000\t0\t0\t0\n\
-        eth0\t0000590A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n\
-        eth0\t0030A8C0\t00000000\t0001\t0\t0\t0\t00F0FFFF\t0\t0\t0\n";
-
-    #[test]
-    fn a_bridged_containers_own_network_is_refused_whatever_its_range() {
-        let own = OwnAddresses::default().with_denied(bridge_networks(BRIDGED_ROUTE, true));
-        for text in ["10.89.0.7", "192.168.48.9", "192.168.63.250"] {
-            assert!(!allowed_with_local_approval(ip(text), &own), "{text}");
-        }
-        for text in ["192.168.1.5", "10.5.5.5", "192.168.64.1"] {
-            assert!(allowed_with_local_approval(ip(text), &own), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_host_networked_container_keeps_its_lan_reachable() {
-        let own = OwnAddresses::default().with_denied(bridge_networks(BRIDGED_ROUTE, false));
-        assert!(allowed_with_local_approval(ip("10.89.0.7"), &own));
-        assert!(allowed_with_local_approval(ip("192.168.48.9"), &own));
-    }
-
-    #[test]
-    fn docker_interfaces_mark_a_host_networked_container() {
-        let host = "Iface\tDestination\nenp3s0\t0000A8C0\ndocker0\t000011AC\n";
-        assert!(sees_docker_interface(host, ""));
-        assert!(sees_docker_interface("", "fd00 02 40 00 80 br-ab12\n"));
-        assert!(!sees_docker_interface(
-            BRIDGED_ROUTE,
-            "fd00 02 40 00 80 eth0\n"
-        ));
-    }
-
-    #[test]
     fn the_configured_docker_host_address_stays_refused() {
-        let own = OwnAddresses::default().with_denied(parse_denied("192.168.1.50, fd00::50"));
+        let own = OwnAddresses::default().with_denied(parse_list("test", "192.168.1.50, fd00::50"));
         for text in ["192.168.1.50", "fd00::50"] {
             assert!(!allowed_with_local_approval(ip(text), &own), "{text}");
         }
@@ -452,23 +400,34 @@ mod tests {
     }
 
     #[test]
-    fn the_fib_trie_yields_only_local_host_entries() {
-        let trie = "Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n     +-- 10.0.0.0/24 2 0 2\n        |-- 10.0.0.0\n           /32 link BROADCAST\n           /24 link UNICAST\n        |-- 10.0.0.5\n           /32 host LOCAL\n";
-        assert_eq!(parse_fib_trie(trie), vec![Ipv4Addr::new(10, 0, 0, 5)]);
-    }
-
-    #[test]
-    fn the_default_route_yields_its_gateway() {
-        let route = "Iface\tDestination\tGateway\tFlags\neth0\t00000000\t010011AC\t0003\neth0\t0000FEA9\t00000000\t0001\n";
-        assert_eq!(
-            parse_default_gateway(route),
-            Some(Ipv4Addr::new(172, 17, 0, 1))
-        );
+    fn no_private_address_is_let_through_while_the_own_ones_are_unknown() {
+        let own = OwnAddresses::unknown();
+        for text in ["192.168.1.1", "10.0.0.5", "172.20.0.1", "fd12::5"] {
+            assert!(!allowed_with_local_approval(ip(text), &own), "{text}");
+        }
+        assert!(allowed_with_local_approval(ip("1.1.1.1"), &own));
     }
 
     #[tokio::test]
     async fn the_lan_resolver_refuses_a_name_that_resolves_to_loopback() {
         let refused = LanGuardResolver.resolve("localhost".parse().unwrap()).await;
         assert!(refused.is_err());
+    }
+
+    #[test]
+    fn local_approval_never_admits_a_metadata_service_in_the_private_range() {
+        for text in ["fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254"] {
+            assert!(!allowed_with_local_approval(ip(text), &own()), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_mapped_range_counts_its_prefix_in_either_family() {
+        for text in ["::ffff:10.0.0.0/104", "::ffff:10.0.0.0/8"] {
+            let range = Cidr::parse(text).unwrap();
+            assert!(range.contains(ip("10.9.9.9")), "{text}");
+            assert!(!range.contains(ip("11.0.0.1")), "{text}");
+        }
+        assert!(Cidr::parse("::ffff:10.0.0.0/64").is_none());
     }
 }

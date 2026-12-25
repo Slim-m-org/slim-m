@@ -30,9 +30,13 @@ class SettingsSliderRow extends StatelessWidget {
     this.inline = false,
     this.divisions,
     this.sliderKey,
+    this.description,
   });
 
   final String label;
+
+  /// A line under the label saying what the setting governs.
+  final String? description;
   final String valueLabel;
   final double value;
   final double min;
@@ -116,6 +120,11 @@ class SettingsSliderRow extends StatelessWidget {
             ],
           ),
         ),
+        if (parts.description case final description?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(_inset, 2, _inset, 0),
+            child: description,
+          ),
         _TouchReach(
           child: Padding(
             padding: EdgeInsets.only(
@@ -151,6 +160,14 @@ class _Parts {
 
   Widget get label =>
       Text(row.label, style: AppText.ui.copyWith(color: tokens.textPrimary));
+
+  Widget? get description => switch (row.description) {
+    final text? => Text(
+      text,
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+    ),
+    null => null,
+  };
 
   Widget get value => Text(
     row.valueLabel,

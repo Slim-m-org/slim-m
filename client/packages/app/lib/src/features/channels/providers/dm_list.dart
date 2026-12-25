@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Which direct messages the rail lists, in what order, and what is left for
-/// "All messages". Newest activity first everywhere, as `GET /dms` sorts them.
+/// Which direct messages the rail lists, in what order, and how many this
+/// device asked for. Newest activity first everywhere, as `GET /dms` sorts them.
 library;
 
 import 'dart:math' as math;
@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 
+import '../../../providers/preference_controller.dart';
 import '../../../providers/providers.dart';
 import '../../messages/providers/unread_indicator_rules.dart';
 import '../../voice/providers/dm_call_activity.dart';
@@ -16,11 +17,29 @@ import 'channel_drafts.dart';
 import 'channel_notification_overrides_controller.dart';
 import 'dms.dart';
 
-/// Rows the rail aims for.
-const railDmRows = 8;
+/// Rows the rail aims for unless this device chose another number.
+const railDmRows = 5;
 
-/// The most rows unread conversations can push it to.
+/// The largest number that can be chosen; one past it is "All".
+const railDmRowsMax = 50;
+const railDmRowsAll = railDmRowsMax + 1;
+
+/// The most rows unread conversations can push it to, unless more were chosen.
 const railDmUnreadCap = 12;
+
+const railDmRowsKey = 'slimm.appearance.dm_rail_rows';
+
+class RailDmRowsController extends IntPreferenceController {
+  RailDmRowsController(super.ref)
+    : super(
+        storageKey: railDmRowsKey,
+        fallback: railDmRows,
+        normalise: (v) => v.clamp(1, railDmRowsAll),
+      );
+}
+
+final railDmRowsControllerProvider =
+    StateNotifierProvider<RailDmRowsController, int>(RailDmRowsController.new);
 
 /// Every direct message's last activity, by channel id. Not autoDispose: the
 /// rail is rebuilt with its drawer and would flash unsorted each time.
@@ -72,26 +91,21 @@ Set<String> unreadDmIds(
       channel.id,
 };
 
-/// The rail's rows out of [sorted]: every [pinned] one, then the newest unread
-/// up to [railDmUnreadCap] rows, then the newest of the rest up to [railDmRows].
+/// The rail's rows out of [sorted]: the newest [rows], on top of them every
+/// [pinned] one, then the newest unread up to [railDmUnreadCap] rows in all.
 Set<String> selectRailDms(
   List<String> sorted, {
   required Set<String> unread,
   required Set<String> pinned,
+  int rows = railDmRows,
 }) {
-  if (sorted.length <= railDmRows) return sorted.toSet();
-  final chosen = {
-    for (final id in sorted)
-      if (pinned.contains(id)) id,
-  };
-  void fill(Iterable<String> from, int upTo) {
-    final room = math.max(0, upTo - chosen.length);
-    chosen.addAll(from.where((id) => !chosen.contains(id)).take(room));
-  }
-
-  fill(sorted.where(unread.contains), railDmUnreadCap);
-  fill(sorted, railDmRows);
-  return chosen;
+  if (rows >= railDmRowsAll || sorted.length <= rows) return sorted.toSet();
+  final chosen = {...sorted.take(rows), ...sorted.where(pinned.contains)};
+  final room = math.max(0, math.max(railDmUnreadCap, rows) - chosen.length);
+  final waiting = sorted.where(
+    (id) => unread.contains(id) && !chosen.contains(id),
+  );
+  return {...chosen, ...waiting.take(room)};
 }
 
 /// [previous]'s order, held while somebody points at it: what is gone leaves,
@@ -127,6 +141,7 @@ List<Channel> railDmsNow(
   final calls = container.read(dmCallActivityProvider);
   final shown = selectRailDms(
     [for (final c in sorted) c.id],
+    rows: container.read(railDmRowsControllerProvider),
     unread: unreadDmIds(sorted, overrides.overrideFor),
     pinned: {
       ?openId,

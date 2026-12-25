@@ -23,7 +23,8 @@ import 'watch_room.dart';
 const String _enabledKey = 'watch.direct_play.enabled';
 
 final directPlayerFactoryProvider = Provider<DirectPlayer Function()>(
-  (ref) => MediaKitDirectPlayer.new,
+  (ref) =>
+      () => MediaKitDirectPlayer(ref.read(directPlayHttpProvider)),
 );
 
 final directPlayHttpProvider = Provider<http.Client>((ref) {

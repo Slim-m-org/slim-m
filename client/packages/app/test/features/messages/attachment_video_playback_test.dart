@@ -15,6 +15,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_playback.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_source_io.dart';
+import 'package:slimm_app/src/media_relay/relay_player.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
 import 'attachment_video_fakes.dart';
@@ -37,7 +38,7 @@ Future<List<String>> _failuresFor(void Function(HttpResponse) answer) async {
   );
   addTearDown(client.close);
 
-  final player = Player();
+  final player = createRelayPlayer();
   final platform = player.platform as dynamic;
   await platform.setProperty('vo', 'null');
   await platform.setProperty('ao', 'null');
@@ -68,19 +69,24 @@ const _verdictWait = Duration(seconds: 90);
 void main() {
   setUpAll(MediaKit.ensureInitialized);
 
-  test('a dead link is reported once the player settles', () async {
-    final failures = await _failuresFor((response) {
-      response.statusCode = 404;
-      response.close().catchError((_) {});
-    });
+  test(
+    'a link that dies while it plays is reported once the player settles',
+    () async {
+      var opened = false;
+      final failures = await _failuresFor((response) {
+        if (opened) response.statusCode = 404;
+        opened = true;
+        response.close().catchError((_) {});
+      });
 
-    await pollUntil(
-      () => failures.isNotEmpty,
-      timeout: _verdictWait,
-      reason: 'a 404 never surfaced as Could not play',
-    );
-    expect(failures, ['Could not play']);
-  });
+      await pollUntil(
+        () => failures.isNotEmpty,
+        timeout: _verdictWait,
+        reason: 'a 404 never surfaced as Could not play',
+      );
+      expect(failures, ['Could not play']);
+    },
+  );
 
   test(
     'a file that is not a video is reported once the player settles',
