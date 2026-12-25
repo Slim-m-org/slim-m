@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -49,6 +50,13 @@ class RestorePreUpdateCopyTest(RestoreTestCase):
         self.assertEqual((self.data_dir / "media" / "avatars" / "space-icon").read_bytes(), b"icon")
         self.assertEqual(len(list(self.data_dir.glob("slimm.db.before-restore-*"))), 1)
         self.assertTrue(self.copy.is_file())
+
+    def test_the_copy_is_on_the_disk_before_it_says_so(self):
+        with mock.patch.object(restore_lib.os, "sync") as sync:
+            code, output = self._restore("--before-migration", str(self.upgraded_to), "--force")
+
+        self.assertEqual(code, 0, output)
+        sync.assert_called_once_with()
 
     def test_no_backup_at_all_is_needed(self):
         args = restore_lib.parse_args(

@@ -17,3 +17,10 @@ async fn sqlite_is_built_without_memory_statistics() {
         "compile options: {options:?}"
     );
 }
+
+/// SQLite does not list this one. Without it each commit is flushed with fsync, three times as slow.
+#[test]
+fn sqlite_is_built_to_flush_with_fdatasync() {
+    let flags = option_env!("LIBSQLITE3_FLAGS").unwrap_or_default();
+    assert!(flags.contains("-DHAVE_FDATASYNC=1"), "flags: {flags:?}");
+}
