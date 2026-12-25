@@ -13,7 +13,7 @@ const WITH_A_CONNECTION: &str = "works for an open connection, which keeps the s
 const TAKES_A_PASS: &str = "takes a pass for every look";
 const LOSES_NOTHING: &str = "what it shows or caches is made again";
 
-const MAY_BE_CUT: [(&str, usize, &str); 43] = [
+const MAY_BE_CUT: [(&str, usize, &str); 44] = [
     ("admin_alerts/monitor.rs", 1, TAKES_A_PASS),
     ("blob_seal_sweep.rs", 1, TAKES_A_PASS),
     ("blob_sealing.rs", 1, TAKES_A_PASS),
@@ -22,6 +22,7 @@ const MAY_BE_CUT: [(&str, usize, &str); 43] = [
     ("call_audio/runtime.rs", 3, WITH_A_CALL),
     ("call_audio/spoken_marks.rs", 1, WITH_A_CALL),
     ("call_audio/transcript.rs", 1, WITH_A_CALL),
+    ("db/pre_update/folder.rs", 1, TAKES_A_PASS),
     (
         "db/snapshot.rs",
         1,

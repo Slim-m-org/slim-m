@@ -34,6 +34,8 @@ pub struct Left {
     pub files: usize,
     /// Stored values and module databases the old key did not open, as an operator knows them.
     pub unreadable: Vec<String>,
+    /// How many copies made before updates were deleted, which only the old key fits.
+    pub copies_gone: usize,
 }
 
 /// Changes the key `old`, which the server runs on now, to `new`. Finishes an earlier change to
@@ -60,16 +62,16 @@ pub async fn change(
     } else {
         has_changed(&path, old, new).await?
     };
-    let mut unreadable = Vec::new();
+    let mut left = Left::default();
     if !is_done {
         // An earlier change may still need the key before `old` for some files.
         files_after(config, &path, sealed, old).await?;
         let keys = (old, new);
-        unreadable = rewrite_databases(config, &path, sealed, keys, leave_unreadable).await?;
+        left = rewrite_databases(config, &path, sealed, keys, leave_unreadable).await?;
     }
     finish_modules(config, new)?;
-    let files = files_after(config, &path, sealed, new).await?;
-    Ok(Left { files, unreadable })
+    left.files = files_after(config, &path, sealed, new).await?;
+    Ok(left)
 }
 
 /// Seals the media files that are still under the key before `key`, if there are any.
@@ -110,11 +112,11 @@ async fn rewrite_databases(
     sealed: bool,
     (old, new): (&DataKey, &DataKey),
     leave_unreadable: bool,
-) -> anyhow::Result<Vec<String>> {
+) -> anyhow::Result<Left> {
     let modules = sealing::module_files(config)?;
     let (path, old, new) = (path.to_owned(), old.clone(), new.clone());
     tokio::task::spawn_blocking(move || {
-        let mut left = Vec::new();
+        let mut left = Left::default();
         for (id, module) in &modules {
             let Err(error) = prepare_module(module, id, &old, &new) else {
                 continue;
@@ -128,14 +130,17 @@ async fn rewrite_databases(
                 "the present key does not open the data of the module {id}, or it is damaged: \
                  {error:#}. {GO_ON}"
             );
-            left.push(format!("the data of the module {id}"));
+            left.unreadable.push(format!("the data of the module {id}"));
         }
         let from = sealed.then(|| DatabaseKey::main(&old));
         let to = sealed.then(|| DatabaseKey::main(&new));
         let runtime = tokio::runtime::Handle::current();
         rewrite::in_place_with(&path, from.as_ref(), to.as_ref(), |copy| {
             let keys = (&old, &new);
-            left.extend(runtime.block_on(reseal(copy, to.as_ref(), keys, leave_unreadable))?);
+            let resealed = runtime.block_on(reseal(copy, to.as_ref(), keys, leave_unreadable))?;
+            left.unreadable.extend(resealed);
+            // Not after the swap, where a kill would leave copies that no key here opens.
+            left.copies_gone = super::pre_update::remove_all(&path);
             Ok(())
         })?;
         Ok(left)

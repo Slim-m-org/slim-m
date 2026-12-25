@@ -16,9 +16,12 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 
 use crate::config::Config;
+use crate::db::leftovers::is_readable;
+use crate::sleep::work;
 
 pub const FOLDER: &str = "pre-update";
 pub(super) const UNFINISHED: &str = ".partial";
+const PREFIX: &str = "slimm-step";
 const KEPT: usize = 2;
 const TIME: &str = "%Y%m%dT%H%M%SZ";
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -71,12 +74,12 @@ pub(super) fn sync(folder: &Path) {
 
 pub(super) fn name(from: i64, steps: usize) -> String {
     let now = Timestamp::now().to_zoned(TimeZone::UTC);
-    format!("slimm-step{from:04}-for{steps}-{}.db", now.strftime(TIME))
+    format!("{PREFIX}{from:04}-for{steps}-{}.db", now.strftime(TIME))
 }
 
 fn parse(path: PathBuf) -> Option<Copy> {
     let name = path.file_name()?.to_str()?;
-    let rest = name.strip_prefix("slimm-step")?.strip_suffix(".db")?;
+    let rest = name.strip_prefix(PREFIX)?.strip_suffix(".db")?;
     let (from, rest) = rest.split_once("-for")?;
     let (steps, taken) = rest.split_once('-')?;
     let taken = DateTime::strptime(TIME, taken).ok()?;
@@ -121,6 +124,23 @@ pub(super) fn remove_unfinished(folder: &Path) {
     }
 }
 
+/// Every file of a copy, finished or not, with the log or journal beside it.
+pub(super) fn of_copies(folder: &Path) -> Vec<PathBuf> {
+    let mut found = files(folder);
+    found.retain(|path| {
+        let name = path.file_name().and_then(std::ffi::OsStr::to_str);
+        name.is_some_and(|name| name.starts_with(PREFIX))
+    });
+    found
+}
+
+/// Those of [`of_copies`] that anybody with the disk can read.
+pub(super) fn readable(folder: &Path) -> Vec<PathBuf> {
+    let mut found = of_copies(folder);
+    found.retain(|path| is_readable(path));
+    found
+}
+
 pub(super) fn keep_newest(folder: &Path) {
     for old in copies(folder).into_iter().skip(KEPT) {
         remove(&old.path);
@@ -148,14 +168,19 @@ pub fn expire(folder: &Path, keep_days: u32) {
     }
 }
 
-/// [`expire`] for as long as the server runs, a read-only one too.
+/// [`expire`] for as long as the server runs, a read-only one too. Called once the database is
+/// open, when the only copy of this start is made: without a folder by then there is nothing to do.
 pub fn spawn_expiry(config: &Config) {
     let folder = beside(Path::new(&config.database_path));
+    if !folder.is_dir() {
+        return;
+    }
     let keep_days = config.pre_update_keep_days.get();
     tokio::spawn(async move {
         let mut look = tokio::time::interval(LOOK_EVERY);
         loop {
             look.tick().await;
+            let _pass = work::pass().await;
             expire(&folder, keep_days);
         }
     });

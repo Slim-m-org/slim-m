@@ -57,6 +57,13 @@ pub async fn change_data_key(new_key_file: &str, leave_unreadable: bool) -> anyh
             left.files
         );
     }
+    if left.copies_gone > 0 {
+        println!(
+            "deleted {} copies made before earlier updates, which only the old key fits; the next \
+             update makes a new one",
+            left.copies_gone
+        );
+    }
     println!(
         "ok: the key is changed. Put the new one where the server reads it, {}, before the next \
          start. Its checksum is {}. Backups made before now still need the old key",

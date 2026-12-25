@@ -113,9 +113,13 @@ pub(crate) fn put_in_place_if_set(config: &Config) -> anyhow::Result<bool> {
     Ok(true)
 }
 
+pub(super) fn is_set() -> bool {
+    setting(SOCKET).is_some()
+}
+
 /// A command-line tool would take the server's place at the second host, and the server could write no more.
 pub(super) fn refuse_beside_a_server() -> anyhow::Result<()> {
-    if setting(SOCKET).is_some() && !IN_PLACE.load(Ordering::Acquire) {
+    if is_set() && !IN_PLACE.load(Ordering::Acquire) {
         bail!("this command cannot open a database whose commits go to a second host ({SOCKET})");
     }
     Ok(())

@@ -158,7 +158,9 @@ pub async fn settle(config: &Config) -> anyhow::Result<Vec<String>> {
         );
     }
     if state_of(&path)? == FileState::Sealed {
-        return settle_modules(config, &path, &required_key(config)?).await;
+        let key = required_key(config)?;
+        super::pre_update::remove_readable(&path, &DatabaseKey::main(&key)).await?;
+        return settle_modules(config, &path, &key).await;
     }
     Ok(Vec::new())
 }

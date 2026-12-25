@@ -30,8 +30,10 @@ const BEFORE_OPENING: &str = "before anything has it open";
 const COPY: &str = "a copy or a folder";
 /// Runs in the copier, which has no SQLite.
 const COPIER: &str = "another process";
+/// Reads the open database for a copy of it, and never closes what it opened; its log holds no locks.
+const NEVER_CLOSED: &str = "never closed";
 
-const KNOWN: [(&str, usize, &str); 37] = [
+const KNOWN: [(&str, usize, &str); 40] = [
     ("src/admin_alerts/backup_status.rs", 1, NO_DATABASE),
     (
         "src/call_audio/commands/moderation/measured.rs",
@@ -48,7 +50,10 @@ const KNOWN: [(&str, usize, &str); 37] = [
     ("src/db.rs", 3, BEFORE_OPENING),
     ("src/db/cipher.rs", 2, BEFORE_OPENING),
     ("src/db/key_change.rs", 3, BEFORE_OPENING),
-    ("src/db/leftovers.rs", 1, COPY),
+    ("src/db/leftovers.rs", 2, COPY),
+    ("src/db/pre_update.rs", 3, COPY),
+    ("src/db/pre_update/folder.rs", 4, COPY),
+    ("src/db/pre_update/pages.rs", 2, NEVER_CLOSED),
     ("src/db/rewrite.rs", 5, COPY),
     ("src/db/sealing.rs", 8, BEFORE_OPENING),
     ("src/db/second_place.rs", 3, COPY),
