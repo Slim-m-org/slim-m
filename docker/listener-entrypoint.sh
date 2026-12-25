@@ -7,7 +7,10 @@ set -eu
 # fetch <url> <file> <sha256>: a file already there is used as it is.
 fetch() {
     [ -f "$2" ] && return 0
-    curl -fsSL --retry 3 -o "$2.part" "$1" || return 1
+    if ! curl -fsSL --retry 3 -o "$2.part" "$1"; then
+        rm -f "$2.part"
+        return 1
+    fi
     if [ "$(sha256sum "$2.part" | cut -d' ' -f1)" != "$3" ]; then
         rm -f "$2.part"
         echo "$1 does not match its pinned sha256" >&2
@@ -16,24 +19,48 @@ fetch() {
     mv "$2.part" "$2"
 }
 
+# parakeet_file <name> <sha256>: like fetch, but a damaged file is fetched again, since the engine cannot start with one.
+parakeet_file() {
+    file="$PARAKEET_MODEL/$1"
+    if [ -f "$file" ] && [ "$(sha256sum "$file" | cut -d' ' -f1)" != "$2" ]; then
+        echo "$file is damaged, fetching it again" >&2
+        rm -f "$file" || return 1
+    fi
+    fetch "$PARAKEET_MODEL_URL/$1" "$file" "$2"
+}
+
+fetch_parakeet() {
+    mkdir -p "$PARAKEET_MODEL" \
+        && parakeet_file encoder.int8.onnx 6716910b7a0833997fec7a410494c995d70124001a0e9b66d6370d6aced577e0 \
+        && parakeet_file decoder.int8.onnx a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6 \
+        && parakeet_file joiner.int8.onnx 869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a \
+        && parakeet_file tokens.txt dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff || return 1
+    # A folder mounted read-only already has the model, and must not stop the start.
+    cp /usr/share/licenses/slimm-listener/NVIDIA-Open-Model-License.txt /usr/share/licenses/slimm-listener/Notice.txt "$PARAKEET_MODEL/" || true
+}
+
 # Parakeet writes English only, so by default it serves only a community that set English.
 case "${LISTENER_ENGINE:-auto}:${WHISPER_LANGUAGE:-auto}" in
     auto:en) LISTENER_ENGINE=parakeet ;;
     auto:*) LISTENER_ENGINE=whisper ;;
 esac
-export LISTENER_ENGINE
 
 if [ "$LISTENER_ENGINE" = parakeet ]; then
     echo "using the speech model from $PARAKEET_MODEL_URL, downloaded once"
-    mkdir -p "$PARAKEET_MODEL"
-    fetch "$PARAKEET_MODEL_URL/encoder.int8.onnx" "$PARAKEET_MODEL/encoder.int8.onnx" 6716910b7a0833997fec7a410494c995d70124001a0e9b66d6370d6aced577e0
-    fetch "$PARAKEET_MODEL_URL/decoder.int8.onnx" "$PARAKEET_MODEL/decoder.int8.onnx" a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6
-    fetch "$PARAKEET_MODEL_URL/joiner.int8.onnx" "$PARAKEET_MODEL/joiner.int8.onnx" 869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a
-    fetch "$PARAKEET_MODEL_URL/tokens.txt" "$PARAKEET_MODEL/tokens.txt" dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff
-    cp /usr/share/licenses/slimm-listener/NVIDIA-Open-Model-License.txt /usr/share/licenses/slimm-listener/Notice.txt "$PARAKEET_MODEL/"
-else
+    if ! fetch_parakeet; then
+        echo "Parakeet could not be fetched, so whisper writes the captions until the next start; is there a way out to the internet, and 700 MB free on the volume?" >&2
+        LISTENER_ENGINE=whisper
+    fi
+fi
+export LISTENER_ENGINE
+
+if [ "$LISTENER_ENGINE" = whisper ]; then
     echo "using the speech model from $WHISPER_MODEL_URL, downloaded once"
-    fetch "$WHISPER_MODEL_URL" "$WHISPER_MODEL" "$WHISPER_MODEL_SHA256"
+    # Waiting here instead of exiting, or the restart policy asks the download site again every few seconds.
+    until fetch "$WHISPER_MODEL_URL" "$WHISPER_MODEL" "$WHISPER_MODEL_SHA256"; do
+        echo "the speech model could not be fetched; trying again in five minutes" >&2
+        sleep 300
+    done
 fi
 
 # Text to speech (decision 0142) is optional: PIPER_MODEL= (empty) leaves it off, and a voice that cannot be fetched does not stop the listener.
