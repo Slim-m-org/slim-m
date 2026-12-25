@@ -20,10 +20,10 @@
   const note = document.getElementById("found-note");
 
   const problems = {
-    empty: "Paste the invite link or the address first.",
-    discord: "This is an invite for Discord. Ask for one to the Space on slim-m.",
-    code: "This is only the code. You also need the address of the Space, or the whole link.",
-    shape: "This does not look like an invite link or an address.",
+    empty: "Paste an invite link or address first.",
+    discord: "That's a Discord invite. Ask for an invite to the slim-m Space.",
+    code: "That's just the code. Paste the full link, or the address of the Space.",
+    shape: "That doesn't look like an invite link or an address.",
   };
 
   function web(text) {
@@ -81,13 +81,13 @@
         link("Open the invite", page, "btn main"),
         link("I have the app", `slimm://join?${query}`, "btn"),
       );
-      note.replaceChildren("The invite page shows the Space, and has the app for your device.");
+      note.replaceChildren("The invite page shows you the Space and the app for your device.");
     } else {
       title.textContent = host;
       choices.replaceChildren(link("Open in the browser", `${place.server}/app/`, "btn main"));
       note.replaceChildren(
-        `If this Space has no web version, use the app: choose "Connect to a Space" and enter ${host}. `,
-        "Most Spaces also ask for an invite code. ",
+        `If the browser version doesn't open, use the app: choose "Connect to a Space" and enter ${host}. `,
+        "You'll usually need an invite code too. ",
         app,
       );
     }

@@ -8,6 +8,8 @@
   const more = document.getElementById("more");
   const asked = new URLSearchParams(location.search);
   const people = /^\d{1,6}$/.test(asked.get("people") || "") ? Number(asked.get("people")) : 0;
+  const sizes = Array.from(document.querySelectorAll("[data-people]"), (link) => Number(link.dataset.people));
+  const size = people && (sizes.find((one) => one >= people) || sizes.at(-1));
   const every = asked.get("every") === "year" ? "year" : "month";
 
   function here(changes) {
@@ -36,10 +38,11 @@
     return address.href;
   }
 
-  const texts = ["id", "name", "month", "year", "storage", "second_copy"];
+  const texts = ["id", "name", "month", "year", "storage", "backups", "second_copy"];
   const numbers = ["good_for", "in_call"];
   function fits(plan) {
-    return texts.every((key) => typeof plan[key] === "string") && numbers.every((key) => Number.isInteger(plan[key]));
+    return texts.every((key) => typeof plan[key] === "string") &&
+      numbers.every((key) => Number.isInteger(plan[key]));
   }
 
   function row(list, name, value) {
@@ -48,7 +51,7 @@
     list.append(pair);
   }
 
-  function card(plan, chosen) {
+  function card(plan, chosen, calls) {
     const item = make("li", "", chosen ? "plan fits" : "plan");
     if (chosen) item.append(make("p", `Fits ${people.toLocaleString("en")} people`, "fits-note"));
     item.append(make("h3", plan.name));
@@ -57,46 +60,59 @@
     const facts = make("dl");
     row(facts, "People", `about ${plan.good_for.toLocaleString("en")}`);
     row(facts, "Storage", plan.storage);
-    row(facts, "In one call", plan.in_call.toLocaleString("en"));
-    row(facts, "Second copy", plan.second_copy);
+    row(facts, "In one call", plan.in_call.toLocaleString("en") + (calls ? "" : " (coming)"));
+    row(facts, "Backups", plan.backups);
+    row(facts, "Live second copy", plan.second_copy);
     const go = make("a", `Choose ${plan.name}`, chosen ? "btn main" : "btn");
     go.href = signup({ plan: plan.id, every });
     item.append(price, facts, go);
     return item;
   }
 
-  function mail(contact) {
+  function mail(contact, most) {
     const body = [
-      `People: ${people || ""}`,
+      `People active in a normal week: ${people > most + 1 ? people : people > most ? `more than ${most}` : people || ""}`,
       "Storage: ",
       "People in one call: ",
-      `Discord server to bring along: ${box.dataset.signup.includes("from=discord") ? "yes" : "no"}`,
+      `Moving from Discord: ${box.dataset.signup.includes("from=discord") ? "yes" : "no"}`,
     ].join("\n");
-    const link = make("a", "Write to us");
+    const link = make("a", "email us");
     link.href = `mailto:${contact}?subject=${encodeURIComponent("A larger Space")}&body=${encodeURIComponent(body)}`;
-    more.replaceChildren("Need more, like 10,000 people or a lot of storage? ", link);
+    more.querySelector("p").replaceChildren("For larger groups or extra storage, ", link, " and we'll work out a plan with you.");
     more.hidden = false;
   }
 
   function show(answer) {
     if (!Array.isArray(answer.plans) || !answer.plans.length || !answer.plans.every(fits)) throw new Error("shape");
+    const plans = answer.plans;
     const best = people && answer.plans.find((plan) => plan.good_for >= people);
-    list.replaceChildren(...answer.plans.map((plan) => card(plan, plan === best)));
-    note.textContent = people && !best
-      ? "This is more than our plans are made for. Write to us and we find a way."
-      : "How many people a plan is good for is an estimate.";
-    if (/^[\w.+-]+@[\w.-]+$/.test(answer.contact || "")) mail(answer.contact);
+    const beyond = people && !best;
+    // On a phone the plan that fits stands first, and the reading order follows.
+    const narrow = matchMedia("(max-width: 47.99rem)");
+    const place = () => {
+      const order = narrow.matches && best ? [best, ...plans.filter((plan) => plan !== best)] : plans;
+      list.replaceChildren(...order.map((plan) => card(plan, plan === best, answer.calls !== false)));
+    };
+    place();
+    narrow.addEventListener("change", place);
+    note.textContent = beyond
+      ? "That's more than our largest plan is made for."
+      : "Members and messages are never limited. The group sizes are estimates.";
+    const copy = document.getElementById("copy-note");
+    copy.hidden = false;
+    if (!beyond) copy.after(more);
+    if (/^[\w.+-]+@[\w.-]+$/.test(answer.contact || "")) mail(answer.contact, plans.at(-1).good_for);
     document.getElementById("every").hidden = false;
     document.getElementById("straight").hidden = true;
   }
 
-  mark("people", people);
+  mark("people", size);
   mark("every", every);
   document.querySelector("#straight a").href = signup({ every });
   fetch(box.dataset.plans, { credentials: "omit" })
     .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))))
     .then(show)
     .catch(() => {
-      note.textContent = "The plans did not load here. The sign-up shows them too.";
+      note.textContent = "The plans didn't load. You can see them on the sign-up page.";
     });
 })();

@@ -86,7 +86,7 @@ class StartPages(unittest.TestCase):
         for way, hints in (("fresh", "from=fresh"), ("our-bot", "from=discord&bot=ours"), ("own-bot", "from=discord&bot=own")):
             self.assertIn(f"{SIGNUP}?{hints}", html.unescape(both[f"/start/{way}/plan/"]))
         self.assertIn("/host/?from=discord&bot=own&on=home", links(pages(OFF)["/start/own-bot/server/"]))
-        for size in SIZES:
+        for size in (*SIZES, start_words.MORE):
             self.assertIn(f"?people={size}", links(both["/start/fresh/plan/"]))
 
     def test_our_bot_needs_hosting_and_hosting_needs_its_addresses(self) -> None:

@@ -104,7 +104,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             back=f'<a class="back" href="{back}">{words.icon("back")}Back</a>\n' if back else "", body=body)
 
     add("/start/", "Get started with slim-m", "What would you like to do?", answers([
-        ("/start/join/", "join", "Join a Space", "Somebody invited you."),
+        ("/start/join/", "join", "Join a Space", "I have an invite."),
         ("/start/own/", "own", "Start my own", "A new Space for your group."),
     ]) + words.WHAT_IS_A_SPACE, back="/")
     add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN, lead=words.JOIN_LEAD,
@@ -113,28 +113,28 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
 
     ways_in = ways(switches)
     fresh, own_bot = ways_in[0], ways_in[-1]
-    add("/start/own/", "Start your own Space on slim-m", "Bring a Discord server along?", answers([
-        ("/start/discord/" if switches.our_bot else first_step(own_bot, switches), "copy", "Yes, bring it along",
-         "Channels, roles, emoji and old messages."),
-        (first_step(fresh, switches), "own", "No, start fresh", "An empty Space. You can still copy one later."),
+    add("/start/own/", "Start your own Space on slim-m", "Are you moving from Discord?", answers([
+        ("/start/discord/" if switches.our_bot else first_step(own_bot, switches), "copy", "Yes, copy my server",
+         "Bring your channels, roles, emoji and old messages."),
+        (first_step(fresh, switches), "own", "No, start fresh", "Begin with an empty Space. You can still copy a server later."),
     ]) + words.COPY_NOTE, back="/start/")
     if switches.our_bot:
-        add("/start/discord/", "Bring your Discord server to slim-m", "Who runs the bot that copies it?", answers([
-            ("/start/our-bot/", "ours", "Our bot", "Recommended. You add it on Discord, we do the rest."),
-            ("/start/own-bot/", "bot", "My own bot", "You create one on Discord, with a short guide."),
+        add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
+            ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),
+            ("/start/own-bot/", "bot", "My own bot", "Create one on Discord with a short guide."),
         ]) + words.BOT_NOTE, back="/start/own/")
     for way in ways_in:
         before = way.back
         if switches.hosting:
             before = f"/start/{way.name}/"
             server = "/start/own-bot/server/" if way.name == "our-bot" else f"{before}server/"
-            free = "Free, copied with a bot of your own." if way.name == "our-bot" else "Free. It takes about half an hour."
+            free = "Free. You use your own bot to copy your server." if way.name == "our-bot" else "Free. Takes about half an hour to set up."
             add(before, "Where your slim-m Space runs", "Where should your Space run?", answers([
-                (f"{before}plan/", "cloud", "Hosted by us", "Nothing to install. Paid by month or year."),
+                (f"{before}plan/", "cloud", "Hosted by us", "Nothing to install. Pay by month or by year."),
                 (server, "server", "On my own hardware", free),
             ]), back=way.back)
-            add(f"{before}plan/", "A plan for your slim-m Space", "How big is your group?",
-                words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD,
+            add(f"{before}plan/", "A plan for your slim-m Space", words.PLAN_QUESTION,
+                words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD_DISCORD if way.discord else words.PLAN_LEAD,
                 back=before, scripts=("plans",), styles=("plans",))
         if way.name == "our-bot":
             continue
@@ -142,9 +142,9 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             return f"/host/?{urlencode({**hints, 'on': on})}"
 
         add(f"/start/{way.name}/server/", "Run your own slim-m Space", "Where will it run?", answers([
-            (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The simplest start."),
-            (guide("home"), "home", "A computer at home", "Your router has to let people in."),
-            (guide("try"), "try", "Just trying it out", "On this computer, only for you, without calls."),
+            (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The easiest way to start."),
+            (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
+            (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
         ]) + (words.OWN_BOT_NEXT if way.discord else words.LOOK_FIRST),
             lead=words.SERVER_LEAD_DISCORD if way.discord else words.SERVER_LEAD, back=before)
     return found

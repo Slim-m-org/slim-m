@@ -40,21 +40,29 @@ To switch it off again, do the same backwards, and delete `start/` on the host b
 A person goes on by a plain link: `<signup>?from=discord|fresh&bot=ours|own&people=N&plan=<id>&every=month|year`.
 All of these are hints.
 `bot` is only there with `from=discord`, and `people` only if a size was chosen.
+It is the number of people who are active in a normal week (10, 25, 50, 100, 150, or 151 for "More"), not the member count.
 
 `plans` answers with JSON, the smallest plan first.
 Prices never stand in this repository.
 
 ```json
 {
-  "contact": "an address for people who need more",
+  "contact": "an address for people who need more, or null",
+  "calls": true,
   "plans": [
     {
       "id": "small", "name": "Small", "month": "0 EUR", "year": "0 EUR",
-      "good_for": 50, "storage": "20 GB", "in_call": 10, "second_copy": "Every night"
+      "good_for": 25, "storage": "10 GB", "in_call": 10,
+      "backups": "All the time", "second_copy": "No"
     }
   ]
 }
 ```
 
-The page marks the first plan whose `good_for` is at least the chosen size.
+`good_for` counts active people.
+The texts are shown as they come.
+Without a `contact` there is no "Need more?", and while `calls` is false "(coming)" stands behind the number of people in a call.
+
+The page marks the first plan whose `good_for` is at least the chosen size, and puts it first on a phone.
+A number above the largest plan shows "Need more?" with the mail address first.
 If the answer does not come or has another shape, it links to the sign-up instead.

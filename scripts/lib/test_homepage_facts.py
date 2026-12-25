@@ -64,23 +64,23 @@ class HomepageFacts(unittest.TestCase):
         factors = one("crates/slimm-server/src/config.rs",
                       r"fn default_attachment_max_bytes\(\) -> u64 \{\s*([\d *]+?)\s*\}")
         most = math.prod(int(factor) for factor in factors.split("*"))
-        self.assertIn(f"One file {most / 1024 ** 3:g} GB", TEXT)
+        self.assertIn(f"Single file {most / 1024 ** 3:g} GB", TEXT)
         example = int(one("deploy/.env.example", r"\nSLIMM_MAX_TOTAL_ATTACHMENT_BYTES=(\d+)\n"))
         self.assertIn(f"The example settings stop at {example / 1024 ** 3:g} GB", TEXT)
 
     def test_connections(self) -> None:
         most = one("crates/slimm-server/src/hub.rs", r"const MAX_CONNECTIONS: \w+ = (\d+);")
-        self.assertIn(f"Connected at the same time {most} devices", TEXT)
+        self.assertIn(f"Connected at once {most} devices", TEXT)
 
     def test_custom_emoji(self) -> None:
         store = (ROOT / "crates/slimm-server/src/store/emoji.rs").read_text(encoding="utf-8")
         self.assertNotIn("MAX_CUSTOM_EMOJI", store)
-        self.assertIn("Members, messages, emoji No limit. A Space can set its own for emoji", TEXT)
+        self.assertIn("Members, messages, emoji No limit. A Space can set its own limit for emoji", TEXT)
         self.assertIn("/space/emoji-limit", (ROOT / "schema/openapi.yaml").read_text(encoding="utf-8"))
 
     def test_idle_memory_is_the_measured_figure_of_the_version_it_names(self) -> None:
         # The 36 MB are from the 0.128.0 baseline of 2026-12-20, a GitHub ubuntu-24.04 runner with 4 cpus.
-        megabytes, version = re.findall(r"takes about (\d+) MB of memory, measured on version ([\d.]+\d)", TEXT)[0]
+        megabytes, version = re.findall(r"uses about (\d+) MB of memory with nobody connected, measured on version ([\d.]+\d)", TEXT)[0]
         baseline = json.loads((ROOT / f"perf/baselines/{version}.json").read_text(encoding="utf-8"))
         idle = next(m["value"] for m in baseline["metrics"] if m["name"] == "idle_rss_musl")
         self.assertAlmostEqual(idle * 1024 / 1_000_000, int(megabytes), delta=0.5)

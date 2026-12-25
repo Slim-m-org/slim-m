@@ -45,13 +45,24 @@
   margin-top: 2.5rem;
 }
 
+#plans-note:empty {
+  display: none;
+}
+
 #plans-note {
-  min-height: 1.6em;
   color: var(--soft);
 }
 
 .every {
   margin-top: 1rem;
+}
+
+#more {
+  margin-top: 1.5rem;
+}
+
+#more p {
+  margin: 0.25rem 0 0;
 }
 
 .plan-list {
@@ -98,8 +109,8 @@
 
 .plan dl div {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   padding-block: 0.5rem;
   border-top: 1px solid var(--line);
 }
@@ -110,12 +121,26 @@
 }
 
 .plan dd {
-  margin: 0;
+  margin: 0 0 0 auto;
   text-align: right;
 }
 
 .plan .btn {
   margin-top: auto;
+}
+
+/* Three in a row on a phone, as on the sign-up. */
+@media (max-width: 29.99rem) {
+  .sizes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sizes a {
+    display: flex;
+    min-width: 0;
+    padding: 0 0.25rem;
+  }
 }
 
 @media (min-width: 48rem) {

@@ -12,8 +12,8 @@
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=d1e04b3c">
-<link rel="stylesheet" href="/home/guide.css?v=63c332a5">
+<link rel="stylesheet" href="/home/home.css?v=ec1f19f4">
+<link rel="stylesheet" href="/home/guide.css?v=719963f8">
 <script src="/home/kept.js?v=19a92f74"></script>
 </head>
 <body>
@@ -36,13 +36,13 @@ slim-m</a>
 <div class="guide-top">
 <div class="wrap">
 <h1>Host your own Space</h1>
-<p>Install Docker, copy a few lines, make your account. Every step is written out.</p>
-<p class="kept">You are bringing a Discord server along. Set up the Space first, the <a href="/move/">copy</a> is the next step.</p>
-<p class="chosen">You see only the steps for your choice. <a href="/host/">Show the whole guide</a></p>
+<p>Install Docker, paste in a few commands and create your account. This guide covers every step.</p>
+<p class="kept">You're moving from Discord. Set up your Space first, then <a href="/move/">copy your server</a>.</p>
+<p class="chosen">These are the steps for your setup. <a href="/host/">Show the full guide</a></p>
 <ul class="ways">
-<li><a href="#rented"><strong>A rented server</strong><span>A few euros or dollars a month. The simplest start.</span></a></li>
-<li><a href="#home"><strong>A computer at home</strong><span>Your router has to let people in.</span></a></li>
-<li><a href="#try"><strong>Just trying it out</strong><span>On this computer, only for you, without calls.</span></a></li>
+<li><a href="#rented"><strong>A rented server</strong><span>A few euros or dollars a month. The easiest way to start.</span></a></li>
+<li><a href="#home"><strong>A computer at home</strong><span>You'll need to open ports on your router.</span></a></li>
+<li><a href="#try"><strong>Just trying it out</strong><span>On this computer, just for you, without calls.</span></a></li>
 </ul>
 </div>
 </div>
@@ -57,8 +57,8 @@ slim-m</a>
 <li class="for-server"><a href="#install">Set it up</a></li>
 <li class="for-server"><a href="#calls">Add calls</a></li>
 <li class="for-server"><a href="#invite">Invite people</a></li>
-<li class="for-server"><a href="#next">What comes next</a></li>
-<li class="for-server"><a href="#broken">If it does not work</a></li>
+<li class="for-server"><a href="#next">What's next</a></li>
+<li class="for-server"><a href="#broken">Troubleshooting</a></li>
 <li class="for-try"><a href="#try">Just trying it out</a></li>
 </ul>
 </nav>
@@ -67,46 +67,46 @@ slim-m</a>
 <section class="for-server" id="need" aria-labelledby="need-title">
 <h2 id="need-title">What you need</h2>
 <ul>
-<li>A computer that stays on, with Ubuntu 24.04. 2 processor cores, 2 GB of memory and 40 GB of disk are enough for a group of friends.</li>
-<li>A domain name, like <code>example.com</code>. You use two names under it: <code>chat.example.com</code> for the app and <code>calls.example.com</code> for calls.</li>
-<li>These ports, open to the internet. For text chat alone, 80 and 443 are enough.</li>
+<li>A computer that stays on, running Ubuntu 24.04. For a group of friends, 2 CPU cores, 2 GB of memory and 40 GB of disk space are enough.</li>
+<li>A domain name, like <code>example.com</code>. You'll use two names under it: <code>chat.example.com</code> for the app and <code>calls.example.com</code> for calls.</li>
+<li>These ports open to the internet. If you only want text chat, 80 and 443 are enough.</li>
 </ul>
 <div class="table">
 <table>
-<thead><tr><th scope="col">Port</th><th scope="col">What it is for</th></tr></thead>
+<thead><tr><th scope="col">Port</th><th scope="col">What it's for</th></tr></thead>
 <tbody>
-<tr><td>80 tcp</td><td>The certificate for https</td></tr>
-<tr><td>443 tcp and udp</td><td>The app</td></tr>
-<tr><td>7881 tcp</td><td>Calls, where udp is blocked</td></tr>
-<tr><td>3478 udp</td><td>Calls, behind strict routers</td></tr>
-<tr><td>30000 to 30100 udp</td><td>Calls, behind strict routers</td></tr>
-<tr><td>50000 to 50100 udp</td><td>Calls, sound and picture</td></tr>
+<tr><td>80 TCP</td><td>HTTPS certificate</td></tr>
+<tr><td>443 TCP and UDP</td><td>The app</td></tr>
+<tr><td>7881 TCP</td><td>Calls, when UDP is blocked</td></tr>
+<tr><td>3478 UDP</td><td>Calls, behind strict routers</td></tr>
+<tr><td>30000 to 30100 UDP</td><td>Calls, behind strict routers</td></tr>
+<tr><td>50000 to 50100 UDP</td><td>Calls, audio and video</td></tr>
 </tbody>
 </table>
 </div>
-<p>Wherever you see <code>example.com</code> below, type your own name.</p>
+<p>Replace <code>example.com</code> with your own domain everywhere below.</p>
 </section>
 
 <section class="for-rented" id="rented" aria-labelledby="rented-title">
 <h2 id="rented-title">A rented server</h2>
 <ol class="steps">
 <li>
-<h3>Rent it</h3>
-<p>Any hosting company, with Ubuntu 24.04. You get an address like <code>203.0.113.10</code> and a way to sign in.</p>
+<h3>Rent a server</h3>
+<p>Any hosting company will do. Choose Ubuntu 24.04. You'll get an address like <code>203.0.113.10</code> and sign-in details.</p>
 </li>
 <li>
-<h3>Point your names at it</h3>
-<p>In the DNS settings of your domain, add two records of type A, <code>chat</code> and <code>calls</code>, with that address.</p>
+<h3>Point your domain at it</h3>
+<p>In your domain's DNS settings, add two A records, <code>chat</code> and <code>calls</code>, with that address.</p>
 </li>
 <li>
 <h3>Open the ports</h3>
-<p>If the hosting company has a firewall, allow the ports from the table there.</p>
+<p>If your hosting company has a firewall, allow the ports listed above.</p>
 </li>
 <li>
 <h3>Sign in</h3>
-<p>Open a terminal on your own computer and type this, with the user name you were given.</p>
+<p>Open a terminal on your own computer and run this with the username you were given.</p>
 <pre class="commands" tabindex="0" aria-label="Command to sign in to the server"><code>ssh root@203.0.113.10</code></pre>
-<p>Everything below goes into that window. Go on with <a href="#install">Set it up</a>.</p>
+<p>Run everything below in that window. Next: <a href="#install">Set it up</a>.</p>
 </li>
 </ol>
 </section>
@@ -116,63 +116,63 @@ slim-m</a>
 <ol class="steps">
 <li>
 <h3>Check that people can reach you</h3>
-<p>Compare the internet (WAN) address in your router with what a "what is my ip" search shows. If they differ, your provider shares one address between homes and nobody can reach you. Ask for your own address, or rent a server.</p>
+<p>Find the internet (WAN) address in your router's settings, then search the web for "what is my IP". If the two don't match, your provider shares one address between several homes and people can't reach you. Ask for a public address, or rent a server.</p>
 </li>
 <li>
 <h3>Install Ubuntu 24.04</h3>
-<p>Server or desktop. Turn off sleep.</p>
+<p>Server or Desktop, either is fine. Turn off sleep mode.</p>
 </li>
 <li>
 <h3>Forward the ports</h3>
-<p>In the router, give the computer a fixed address and forward the ports from the table to it.</p>
+<p>In your router, give the computer a fixed address and forward the ports listed above to it.</p>
 </li>
 <li>
-<h3>Point your names at your home</h3>
-<p>In the DNS settings of your domain, add two records of type A, <code>chat</code> and <code>calls</code>, with your internet address. If that address changes now and then, look for "dynamic DNS" in your router.</p>
-<p>Go on with <a href="#install">Set it up</a>, in a terminal on that computer.</p>
+<h3>Point your domain at your home</h3>
+<p>In your domain's DNS settings, add two A records, <code>chat</code> and <code>calls</code>, with your internet address. If that address changes from time to time, look for "dynamic DNS" in your router.</p>
+<p>Next: <a href="#install">Set it up</a>, in a terminal on that computer.</p>
 </li>
 </ol>
 </section>
 
 <section class="for-server" id="install" aria-labelledby="install-title">
 <h2 id="install-title">Set it up</h2>
-<p>Paste each box whole into the terminal and press enter.</p>
+<p>Copy each box in full, paste it into the terminal and press Enter.</p>
 <ol class="steps">
 <li>
 <h3>Install Docker and Git</h3>
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
 sudo apt install -y docker.io docker-compose-v2 git &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Then type <code>exit</code> and sign in again, so that the last line counts. On a desktop, log out and back in.</p>
+<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
 </li>
 <li>
 <h3>Get the files</h3>
 <pre class="commands" tabindex="0" aria-label="Commands to get the files"><code>git clone https://github.com/Slim-m-org/slim-m.git &amp;&amp; \
 cd slim-m &amp;&amp; \
 cp deploy/.env.example .env</code></pre>
-<p>Stay in this <code>slim-m</code> folder. When you come back later, type <code>cd slim-m</code> first.</p>
+<p>Stay in this <code>slim-m</code> folder. If you come back later, run <code>cd slim-m</code> first.</p>
 </li>
 <li>
 <h3>Fill in three settings</h3>
 <pre class="commands" tabindex="0" aria-label="Command to edit the settings"><code>nano .env</code></pre>
-<p>Find these lines and put your own values after the <code>=</code>, without spaces.</p>
+<p>Find these lines and enter your own values after the <code>=</code>, with no spaces.</p>
 <pre class="commands" tabindex="0" aria-label="The three settings to fill in"><code>SLIMM_VERSION=0.130.0
 SLIMM_API_DOMAIN=chat.example.com
 ACME_EMAIL=you@example.com</code></pre>
-<p>The version is the number after the newest <code>server-v</code> on the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>. Save with ctrl+o and enter, leave with ctrl+x.</p>
+<p>For the version, use the number after the latest <code>server-v</code> on the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>. Press Ctrl+O and Enter to save, then Ctrl+X to exit.</p>
 </li>
 <li>
 <h3>Start it</h3>
 <pre class="commands" tabindex="0" aria-label="Commands to start the server"><code>docker compose up -d &amp;&amp; \
 docker compose ps</code></pre>
-<p>After about half a minute <code>server</code> and <code>caddy</code> say healthy. Then <code>https://chat.example.com/healthz</code> shows <code>ok</code> in a browser.</p>
+<p>After about 30 seconds, <code>server</code> and <code>caddy</code> should be listed as healthy. Open <code>https://chat.example.com/healthz</code> in a browser and you should see <code>ok</code>.</p>
 </li>
 <li>
-<h3>Make your account right away</h3>
-<p><strong>The first account owns the server.</strong> Make it before you tell anyone the address.</p>
-<p><a href="/start/app/">Get the app</a>, choose "Connect to a Space" and type <code>https://chat.example.com</code>. Write the password down, there is no recovery by email.</p>
+<h3>Create your account right away</h3>
+<p><strong>The first account owns the server.</strong> Create it before you share the address.</p>
+<p><a href="/start/app/">Get the app</a>, choose "Connect to a Space" and enter <code>https://chat.example.com</code>. Keep your password safe: it can't be recovered by email.</p>
 <details class="look">
-<summary>Show the screen</summary>
+<summary>Show screenshot</summary>
 <div class="figures">
 <figure>
 <picture>
@@ -196,11 +196,11 @@ docker compose ps</code></pre>
 
 <section class="for-server" id="calls" aria-labelledby="calls-title">
 <h2 id="calls-title">Add calls</h2>
-<p>Calls and screen sharing are a second part. It needs the <code>calls</code> name and the call ports.</p>
+<p>Calls and screen sharing run as a separate service. It needs the <code>calls</code> name and the call ports.</p>
 <ol class="steps">
 <li>
 <h3>Add the settings</h3>
-<p>Change <code>calls.example.com</code> to your own name, then paste the box once.</p>
+<p>Change <code>calls.example.com</code> to your own name, then paste this in once.</p>
 <pre class="commands" tabindex="0" aria-label="Command that adds the call settings"><code>cat &gt;&gt; .env &lt;&lt;EOF
 COMPOSE_FILE=docker-compose.yml:docker-compose.voice.yml
 LIVEKIT_DOMAIN=calls.example.com
@@ -212,11 +212,11 @@ EOF</code></pre>
 <h3>Start it</h3>
 <pre class="commands" tabindex="0" aria-label="Commands to start the calls part"><code>docker compose up -d &amp;&amp; \
 docker compose ps</code></pre>
-<p>Now <code>livekit</code> is in the list too.</p>
+<p>You should now see <code>livekit</code> in the list too.</p>
 </li>
 <li>
 <h3>Try a call</h3>
-<p>In the app, press the plus next to "Voice", type a name and choose "Create channel". Test it with somebody outside your own network.</p>
+<p>In the app, press the plus next to "Voice", enter a name and choose "Create channel". Test it with someone outside your own network.</p>
 </li>
 </ol>
 </section>
@@ -225,85 +225,85 @@ docker compose ps</code></pre>
 <h2 id="invite-title">Invite people</h2>
 <ol>
 <li>Open the menu of your Space (its name at the top) and choose "Invite a friend". It copies a link.</li>
-<li>Send it to one person. It works once, for 24 hours.</li>
+<li>Send it to one person. It works once and expires after 24 hours.</li>
 <li>They open the link and press "Open in slim-m".</li>
 </ol>
-<p>Links for several people, or that last longer, are in the Space settings under "Invites".</p>
+<p>For links that work for more people or last longer, go to "Invites" in the Space settings.</p>
 </section>
 
 <section class="for-server" id="next" aria-labelledby="next-title">
-<h2 id="next-title">What comes next</h2>
+<h2 id="next-title">What's next</h2>
 <ul>
-<li id="backup"><a href="/host/care/#backup">Turn on backups</a>, and try one.</li>
-<li id="update"><a href="/host/care/#update">Update</a> now and then. Updates carry security fixes.</li>
-<li id="limits"><a href="/host/care/#limits">Storage and limits</a>, before you bring many files.</li>
-<li><a href="/move/">Bring a Discord server along</a>.</li>
+<li id="backup"><a href="/host/care/#backup">Turn on backups</a> and test one.</li>
+<li id="update"><a href="/host/care/#update">Update</a> regularly to get security fixes.</li>
+<li id="limits"><a href="/host/care/#limits">Check storage and limits</a> before you add lots of files.</li>
+<li><a href="/move/">Move your Discord server over</a>.</li>
 <li id="moving"><a href="/host/care/#moving">Move to another computer</a>.</li>
 </ul>
 </section>
 
 <section id="broken" class="for-server" aria-labelledby="broken-title">
-<h2 id="broken-title">If it does not work</h2>
-<p><code>docker compose logs server</code> shows what a part is saying. Use <code>caddy</code> or <code>livekit</code> in place of <code>server</code> for the others.</p>
+<h2 id="broken-title">Troubleshooting</h2>
+<p><code>docker compose logs server</code> shows the server's log. For the other services, replace <code>server</code> with <code>caddy</code> or <code>livekit</code>.</p>
 <details>
-<summary>Permission denied when I type docker</summary>
-<p>Sign out and in again once.</p>
+<summary>I get "permission denied" when I run docker</summary>
+<p>Sign out and back in.</p>
 </details>
 <details>
-<summary>It says set something in .env</summary>
-<p>That line is still empty. Fill it in and run <code>docker compose up -d</code> again, in the <code>slim-m</code> folder.</p>
+<summary>It tells me to set something in .env</summary>
+<p>That setting is still empty. Fill it in and run <code>docker compose up -d</code> again, in the <code>slim-m</code> folder.</p>
 </details>
 <details>
-<summary>The page does not load, or the browser warns about the certificate</summary>
-<p><code>ping chat.example.com</code> has to show your address, and ports 80 and 443 have to be open. Then look at <code>docker compose logs caddy</code>. It tries again on its own.</p>
+<summary>The page doesn't load, or the browser warns about the certificate</summary>
+<p>Check that <code>ping chat.example.com</code> shows your address and that ports 80 and 443 are open. Then check <code>docker compose logs caddy</code>. It retries by itself.</p>
 </details>
 <details>
-<summary>It works at home but not from outside, or the other way round</summary>
-<p>Not from outside: a port is not forwarded, or your provider shares your address (cgnat). Not at home: your router does not lead you to your own address from inside. Some have a setting for it, called hairpin or NAT loopback.</p>
+<summary>It works at home but not from outside, or the other way around</summary>
+<p>If it fails from outside, a port isn't forwarded or your provider shares your address (CGNAT). If it fails at home, your router can't reach its own public address from inside. Some routers have a setting for this, called hairpin or NAT loopback.</p>
 </details>
 <details>
-<summary>The call connects but there is no sound</summary>
-<p>Almost always the ports: 50000 to 50100 udp, 30000 to 30100 udp, 3478 udp and 7881 tcp. For a server that is only used at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
+<summary>The call connects, but there's no sound</summary>
+<p>It's almost always the ports: 50000 to 50100 UDP, 30000 to 30100 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
 </details>
 <details>
 <summary>livekit keeps restarting</summary>
-<p>Look at <code>docker compose logs livekit</code>. The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#voice-and-screen-share">notes on calls</a> cover the usual reasons.</p>
+<p>Check <code>docker compose logs livekit</code>. The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#voice-and-screen-share">notes on calls</a> cover the usual causes.</p>
 </details>
 <details>
-<summary>I cannot open ports at all</summary>
-<p>A rented server is the simple answer. The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#if-you-are-behind-cgnat-or-have-no-public-ip">other choices</a> carry text chat, but not always calls.</p>
+<summary>I can't open ports at all</summary>
+<p>A rented server is the easiest solution. The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#if-you-are-behind-cgnat-or-have-no-public-ip">other options</a> work for text chat, but not always for calls.</p>
 </details>
 <details>
-<summary>I lost the password of the only admin</summary>
-<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#signing-in">operating notes</a> say what can be done from the server. With a second admin, ask them for a reset code.</p>
+<summary>I lost the password for the only admin account</summary>
+<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#signing-in">operating notes</a> explain what you can do from the server. If there is another admin, ask them for a reset code.</p>
 </details>
 <details>
 <summary>Something else</summary>
-<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/TROUBLESHOOTING.md">troubleshooting page</a> is sorted by what you see. You can also <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your <code>.env</code> or key there.</p>
+<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/TROUBLESHOOTING.md">troubleshooting page</a> is organized by symptom. You can also <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your <code>.env</code> or key there.</p>
 </details>
 </section>
 
 <section class="for-try" id="try" aria-labelledby="try-title">
 <h2 id="try-title">Just trying it out</h2>
-<p>On Linux, Mac or Windows. Only this computer can reach it, and there are no calls.</p>
+<p>Works on Linux, Mac and Windows. Only this computer can connect, and calls are not included.</p>
 <ol class="steps">
 <li>
 <h3>Install Docker</h3>
-<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> on Mac or Windows. On Ubuntu, the first box of <a href="/host/#install">Set it up</a>.</p>
+<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> on Mac or Windows. On Ubuntu, use the first command in <a href="/host/#install">Set it up</a>.</p>
 </li>
 <li>
 <h3>Start it</h3>
-<p>Put the newest <code>server-v</code> number from the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a> in place of <code>0.130.0</code>.</p>
+<p>Replace <code>0.130.0</code> with the latest <code>server-v</code> number from the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>.</p>
 <pre class="commands" tabindex="0" aria-label="Command to try the server"><code>docker run -d --name slimm-try \
   -p 127.0.0.1:8080:8080 -v slimm_try:/data \
   ghcr.io/slim-m-org/slim-m-server:0.130.0</code></pre>
 </li>
 <li>
 <h3>Open the app</h3>
-<p><a href="/start/app/">Get the app</a>, choose "Connect to a Space" and type <code>http://localhost:8080</code>.</p>
+<p><a href="/start/app/">Get the app</a>, choose "Connect to a Space" and enter <code>http://localhost:8080</code>.</p>
 </li>
 <li>
-<h3>Remove it when you are done</h3>
+<h3>Remove it when you're done</h3>
 <pre class="commands" tabindex="0" aria-label="Commands to remove the trial"><code>docker rm -f slimm-try &amp;&amp; \
 docker volume rm slimm_try</code></pre>
 </li>

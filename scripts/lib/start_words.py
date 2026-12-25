@@ -86,15 +86,15 @@ PAGE = """<!doctype html>
 """
 
 WHAT_IS_A_SPACE = """
-<p class="aside">A Space is one group's own place, with its channels, calls and people.</p>"""
+<p class="aside">A Space is your group's own place, with its own channels, calls and members.</p>"""
 
 COPY_NOTE = """
-<p class="aside">Copying only reads. Nothing changes on Discord. <a href="/move/">What comes along</a></p>"""
+<p class="aside">Your Discord server stays as it is. <a href="/move/">What gets copied</a></p>"""
 
 BOT_NOTE = """
-<p class="aside">Either bot only reads, and only the owner of the Discord server can allow it. Our bot keeps no messages, they go straight into your Space.</p>"""
+<p class="aside">Either way, the bot only reads, and only the Discord server's owner can approve the copy. Our bot doesn't keep any messages. They go straight into your Space.</p>"""
 
-JOIN_LEAD = "Paste the invite link you got, or the address of the Space."
+JOIN_LEAD = "Paste your invite link or the address of the Space."
 JOIN = """<form class="paste" id="paste" hidden novalidate>
 <label for="invite">Invite link or address</label>
 <div class="line">
@@ -103,7 +103,7 @@ JOIN = """<form class="paste" id="paste" hidden novalidate>
 </div>
 <p class="wrong" id="wrong" role="alert"></p>
 </form>
-<noscript><p class="aside">Open your invite link in this browser. It shows the Space and lets you join.</p></noscript>
+<noscript><p class="aside">Open your invite link in this browser to see the Space and join.</p></noscript>
 <section class="found" id="found" hidden aria-labelledby="found-title">
 <h2 id="found-title" tabindex="-1"></h2>
 <div class="choices" id="choices"></div>
@@ -111,18 +111,18 @@ JOIN = """<form class="paste" id="paste" hidden novalidate>
 </section>
 <section class="else">
 <h2>No invite?</h2>
-<p>Ask the person who runs the Space for one. Or look around in the <a href="/app/">official Space</a>, it is open to everyone and runs in the browser.</p>
+<p>Ask the person who runs the Space for one. Or take a look around the <a href="/app/">official Space</a>. It's open to everyone and runs in your browser.</p>
 </section>"""
 
 APP = f"""<ul class="systems-list" id="systems">
 <li data-system="windows"><h2>Windows</h2>
 <a class="btn" href="/get/windows">Download for Windows</a>
-<p>The app is not signed yet, so Windows shows "Windows protected your PC". Click <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
+<p>The app isn't signed yet, so Windows shows "Windows protected your PC". Click <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
 <li data-system="macos"><h2>Mac</h2>
 <a class="btn" href="/get/macos">Download for Mac</a>
-<p>The app is not signed yet, so macOS blocks it the first time:</p>
+<p>The app isn't signed yet, so macOS blocks it the first time:</p>
 <ol>
-<li>Open the app once and close the warning.</li>
+<li>Open the app and close the warning.</li>
 <li>Go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and scroll down.</li>
 <li>Click <strong>Open Anyway</strong>, then <strong>Open</strong>.</li>
 </ol></li>
@@ -133,38 +133,43 @@ APP = f"""<ul class="systems-list" id="systems">
 <p>Android asks whether your browser may install apps. Allow it, then open the file.</p></li>
 <li data-system="linux"><h2>Linux</h2>
 <a class="btn" href="/get/linux">Download for Linux</a>
-<p>A Flatpak, an rpm and a tarball.</p></li>
+<p>Available as a Flatpak, RPM or tarball.</p></li>
 </ul>
 <section class="else">
-<h2>Then</h2>
+<h2>What's next</h2>
 <p>Open your invite link and choose "Open in slim-m". No invite yet? <a href="/start/join/">Join a Space</a></p>
-<p>Something in the way? The <a href="{NOTES}">install notes</a> cover every system.</p>
+<p>Having trouble? See the <a href="{NOTES}">install notes</a>.</p>
 </section>"""
 
 LOOK_FIRST = """
 <p class="aside">Want to see it first? The <a href="/app/">official Space</a> is open to everyone.</p>"""
-SERVER_LEAD = "You need a computer that stays on. The guide takes about half an hour."
-SERVER_LEAD_DISCORD = "First you set up the Space, then a small bot of your own copies the Discord server into it."
+SERVER_LEAD = "You need a computer that stays on. Setup takes about half an hour."
+SERVER_LEAD_DISCORD = "First you set up your Space. Then your own bot copies your Discord server into it."
 OWN_BOT_NEXT = """
-<p class="aside">The bot is the second step. <a href="/move/">How the copy works</a></p>"""
+<p class="aside"><a href="/move/">How copying works</a></p>"""
 
-PLAN_LEAD = "Members and messages are never limited. The size only helps to find a plan."
-SIZES = (25, 50, 100, 250, 500, 1000)
+PLAN_QUESTION = "How many people are active in a normal week?"
+PLAN_LEAD = "Count the people who write or talk, not everyone who joined."
+PLAN_LEAD_DISCORD = "Count the people who write or talk. Usually far fewer than the member count."
+SIZES = (10, 25, 50, 100, 150)
+MORE = SIZES[-1] + 1
 
 
 def plans(signup: str, source: str) -> str:
-    sizes = "\n".join(f'<li><a href="?people={n}" data-people="{n}">{n:,}</a></li>' for n in SIZES)
-    return f"""<ul class="sizes" id="sizes" aria-label="People in your group">
+    sizes = "\n".join(f'<li><a href="?people={n}" data-people="{n}">{n}</a></li>' for n in SIZES)
+    return f"""<ul class="sizes" id="sizes" aria-label="Active people">
 {sizes}
+<li><a href="?people={MORE}" data-people="{MORE}">More</a></li>
 </ul>
 <section id="plans" data-plans="{html.escape(source)}" data-signup="{html.escape(signup)}" aria-labelledby="plans-title">
 <h2 id="plans-title">Plans</h2>
 <p id="plans-note" role="status"></p>
-<ul class="every" id="every" hidden aria-label="Paid by">
+<div id="more" hidden><h3>Need more?</h3><p></p></div>
+<ul class="every" id="every" hidden aria-label="Billing">
 <li><a href="?every=month" data-every="month">By month</a></li>
 <li><a href="?every=year" data-every="year">By year</a></li>
 </ul>
 <ul class="plan-list" id="plan-list"></ul>
-<p class="aside" id="more" hidden></p>
+<p class="aside" id="copy-note" hidden>A live second copy means that every message is on two machines at once.</p>
 <p class="aside" id="straight"><a class="btn" href="{html.escape(signup)}">See the plans</a></p>
 </section>"""

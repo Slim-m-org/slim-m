@@ -138,12 +138,12 @@ class GuideCommands(unittest.TestCase):
 
         cells = re.findall(r"<tr><t[dh][^>]*>(\d[^<]*)<", HOST)
         self.assertEqual(cells, [
-            "80 tcp",
-            "443 tcp and udp",
-            f"{setting('LIVEKIT_TCP_PORT')} tcp",
-            f"{setting('LIVEKIT_TURN_UDP_PORT')} udp",
-            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} udp",
-            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} udp",
+            "80 TCP",
+            "443 TCP and UDP",
+            f"{setting('LIVEKIT_TCP_PORT')} TCP",
+            f"{setting('LIVEKIT_TURN_UDP_PORT')} UDP",
+            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} UDP",
+            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} UDP",
         ])
 
 

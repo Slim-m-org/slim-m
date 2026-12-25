@@ -96,6 +96,7 @@
 
   position: relative;
   overflow: hidden;
+  padding-bottom: 2.5rem;
   border-bottom: 1px solid var(--line);
 }
 
@@ -175,27 +176,6 @@
   border-radius: 10px;
   background: var(--sunken);
   box-shadow: var(--shadow);
-}
-
-/* The first picture leaves the page to the right and at the bottom. `--cut` is the share of its width that is seen,
-   and each value falls into a gap between two columns of the board. */
-.shot.main {
-  --seen: calc(100vw - var(--gutter));
-  --cut: 0.885;
-
-  width: calc(var(--seen) / var(--cut));
-  aspect-ratio: 390 / 463;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  box-shadow: var(--shadow);
-}
-
-.shot.main img {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 
 /* Sections */
@@ -326,10 +306,29 @@ footer li a {
 }
 
 @media (min-width: 34rem) {
+  .hero {
+    padding-bottom: 0;
+  }
+
+  /* The first picture leaves the page to the right and at the bottom. `--cut` is the share of its width that is seen,
+     and each value falls into a gap between two columns of the board. A phone shows its own picture whole. */
   .shot.main {
+    --seen: calc(100vw - var(--gutter));
     --cut: 0.668;
 
+    width: calc(var(--seen) / var(--cut));
     aspect-ratio: 1440 / 786;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    box-shadow: var(--shadow);
+  }
+
+  .shot.main img {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 
