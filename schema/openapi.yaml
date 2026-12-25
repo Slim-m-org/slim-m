@@ -2673,7 +2673,8 @@ paths:
         Without CREATE_INVITE, while the space lets members invite, the
         invite defaults to one use and 24 hours, may not exceed 10 uses or
         7 days, and may not grant a role. With `reuse`, the caller's live invite
-        of the same limits and no role is returned instead of a new one. A
+        of the same limits and no role, with at least half the asked for time
+        left and no more than it, is returned instead of a new one. A
         `role_grant` is checked as `assignRole` checks a grant, the role ladder,
         the bot-role lock and the two-factor policy included. A timed-out
         caller is refused (code `timed_out`).
@@ -18502,6 +18503,11 @@ components:
             Whether registering here needs `claim_token`: the operator set
             `SLIMM_CLAIM_TOKEN` and nobody owns the server yet. Absent on older
             servers, read as false.
+        voice_enabled:
+          type: boolean
+          description: >
+            Whether calls work on this deployment, so a client leaves out call
+            settings where they do not. Absent on older servers, read as true.
         managed:
           type: boolean
           description: >
