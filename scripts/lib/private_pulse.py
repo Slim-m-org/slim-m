@@ -13,6 +13,17 @@ import time
 
 from desktop_audio import _stop_group
 
+# Without these the private wireplumber probes the owner's sound cards, cameras and Bluetooth.
+NO_HARDWARE = """wireplumber.profiles = {
+  main = {
+    hardware.audio = disabled
+    hardware.bluetooth = disabled
+    hardware.video-capture = disabled
+  }
+}
+"""
+# Fedora's own config looks for AirPlay speakers on the network, whatever the private directories say.
+NO_NETWORK_SPEAKERS = "context.properties = {\n  module.raop = false\n}\n"
 START = "pipewire & sleep 1; wireplumber & sleep 2; pipewire-pulse & wait"
 
 
@@ -24,6 +35,14 @@ def _private_env(root):
                      ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")):
         env[var] = os.path.join(root, sub)
         os.makedirs(env[var], exist_ok=True)
+    folder = os.path.join(root, "config", "wireplumber", "wireplumber.conf.d")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "no-hardware.conf"), "w") as fh:
+        fh.write(NO_HARDWARE)
+    pipewire = os.path.join(env["XDG_CONFIG_HOME"], "pipewire", "pipewire.conf.d")
+    os.makedirs(pipewire, exist_ok=True)
+    with open(os.path.join(pipewire, "90-no-network-speakers.conf"), "w") as fh:
+        fh.write(NO_NETWORK_SPEAKERS)
     return env
 
 
