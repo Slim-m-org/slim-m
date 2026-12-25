@@ -277,6 +277,11 @@ impl Flood<'_> {
     /// A mention is never held, and a failed lookup pushes as usual.
     async fn hold_back(&self, targets: &mut Vec<PushTarget>, mentioned: &HashSet<UserId>) {
         let channel_id = self.sent.channel_id;
+        // Asked once here, so a message in a server channel costs no query per recipient.
+        let channel = self.store.channel(channel_id).await;
+        if !matches!(channel, Ok(Some(channel)) if channel.kind == "dm") {
+            return;
+        }
         let mut first: HashMap<UserId, bool> = HashMap::new();
         let mut kept = Vec::with_capacity(targets.len());
         for target in targets.drain(..) {
