@@ -20,6 +20,7 @@ mod job;
 mod last_time;
 mod layout;
 mod live;
+mod make_way;
 mod map;
 mod names;
 mod pace;

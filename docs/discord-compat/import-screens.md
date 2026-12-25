@@ -133,6 +133,7 @@ Without any report it is the last copy that brought messages.
 | `nearly_all_gone` | Discord showed nothing in nearly every channel, also when the copy looked again. Every one of those channels is a question, also the small ones, and nothing was deleted. |
 | `channel_gone` | A channel or thread was deleted on Discord and is still here; see Questions. |
 | `starting_channel` | The unused `#general` this Space began with was removed. Nothing to do. |
+| `starting_section` | The empty "Text" or "Voice" section this Space began with was removed. Nothing to do. |
 | `everyone_held_back`, `everyone_kept` | What everyone may do on Discord and not here. |
 | `rule_rights` | Rights over others that a channel's rules gave to everyone, to one person, or to a role that members here already have. They were left out. |
 | `repaired` | `count` messages the first reading missed and a second one added. Nothing to do; what it could not fix is `no_room`, `lost` or `count`. |

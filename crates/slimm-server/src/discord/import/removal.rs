@@ -108,6 +108,10 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
 /// Before anything goes, so that the Space is never without a channel.
 async fn reopen_start(state: &AppState, guild: i64) -> anyhow::Result<()> {
     let store = &state.store;
+    // Before the channel, which goes back into its section.
+    if store.reopen_starting_sections(guild).await? {
+        state.hub.publish(Event::CategoryChanged);
+    }
     let _in_order = state.hub.channel_news().await;
     let Some(id) = store.reopen_starting_channel(guild).await? else {
         return Ok(());
