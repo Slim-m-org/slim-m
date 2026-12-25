@@ -165,3 +165,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0156](0156-switching-the-discord-api-off.md) | `SLIMM_DISCORD_API=off` closes the compatible API | accepted |
 | [0158](0158-copy-the-database-before-an-update.md) | The database is copied before an update changes it | accepted |
 | [0159](0159-parakeet-writes-english-calls.md) | Parakeet writes down English calls, whisper everything else | accepted |
+| [0160](0160-the-first-minutes.md) | The first minutes ask for as little as they can | accepted |
