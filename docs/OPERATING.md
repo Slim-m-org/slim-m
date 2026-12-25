@@ -552,6 +552,8 @@ It is not a backup: it lies on the same disk and holds no media files.
 An update may need free space on the data disk of up to twice the size of the database; with less it stops, says so, and goes on at the next start once there is room.
 If you want to hold clients to a minimum version after an upgrade, set `SLIMM_MIN_CLIENT_VERSION`, and only when an old client genuinely cannot work against the new server.
 
+A call-audio listener with `WHISPER_LANGUAGE=en` moves to another speech model with its next image and downloads 663 MB once; [deploy/README.md](../deploy/README.md#the-speech-model) has what changes and how to go back.
+
 ### Before the version that can copy a discord server
 
 For its release notes, and to know before updating:

@@ -103,12 +103,13 @@ async fn start_with(max_sessions: u32, silence: Duration) -> (String, Arc<Fake>)
     let config = Arc::new(Config {
         listen: "127.0.0.1:0".parse().unwrap(),
         secret: SECRET.into(),
-        model: "m".into(),
+        engine: crate::config::Engine::Whisper("m".into()),
         language: None,
         threads: 1,
         whisper_threads: 1,
         max_sessions,
         piper: None,
+        release_after: None,
     });
     let fake = Arc::new(Fake::default());
     let pool = Arc::new(Pool::new(Arc::new(Silent), 1));
