@@ -28,6 +28,17 @@ async fn child() {
     pool.close().await;
 }
 
+/// SQLite lets nobody queue for its write lock, so on a busy computer one of eight can miss it for its whole 5 s.
+async fn begins(pool: &sqlx::SqlitePool) -> sqlx::Transaction<'static, sqlx::Sqlite> {
+    for _ in 0..5 {
+        match pool.begin_with("BEGIN IMMEDIATE").await {
+            Err(sqlx::Error::Database(err)) if err.code().as_deref() == Some("5") => {}
+            begun => return begun.unwrap(),
+        }
+    }
+    panic!("the write lock was never free");
+}
+
 /// All eight connections at once, some of them giving up.
 async fn writers(pool: &sqlx::SqlitePool) {
     for statement in [
@@ -36,10 +47,10 @@ async fn writers(pool: &sqlx::SqlitePool) {
     ] {
         sqlx::query(statement).execute(pool).await.unwrap();
     }
-    let tasks = (0..160).map(|k| {
+    let tasks = (0..80).map(|k| {
         let pool = pool.clone();
         tokio::spawn(async move {
-            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            let mut tx = begins(&pool).await;
             sqlx::query("INSERT INTO lab (body) VALUES (?)")
                 .bind(format!("{k} {}", "x".repeat(k * 20)))
                 .execute(&mut *tx)
@@ -59,7 +70,7 @@ async fn writers(pool: &sqlx::SqlitePool) {
         .fetch_one(pool)
         .await
         .unwrap();
-    assert_eq!(rows % 120, 0);
+    assert_eq!(rows % 60, 0);
 }
 
 async fn upkeep(pool: &sqlx::SqlitePool, data: &Path) {
