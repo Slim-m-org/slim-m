@@ -70,4 +70,21 @@ impl Store {
         }
         Ok(states)
     }
+
+    /// A direct conversation `user_id` never wrote in and never read.
+    pub async fn is_first_contact(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+    ) -> anyhow::Result<bool> {
+        let first = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM channels WHERE id = ?1 AND kind = 'dm')
+                AND NOT EXISTS (SELECT 1 FROM read_states
+                    WHERE channel_id = ?1 AND user_id = ?2 AND last_read_seq > 0)
+                AND NOT EXISTS (SELECT 1 FROM messages
+                    WHERE channel_id = ?1 AND author_id = ?2)",
+        );
+        let first = first.bind(channel_id).bind(user_id);
+        Ok(first.fetch_one(&self.pool).await?)
+    }
 }

@@ -32,7 +32,7 @@ const SETTLE_TOGETHER: Duration = Duration::from_millis(100);
 const REMOVE_AGAIN: Duration = Duration::from_secs(1);
 /// How long a stop waits for the relay once every request and write has ended: enough for one that
 /// answers, and what it cuts off has its row.
-const STOP_WAITS: Duration = Duration::from_secs(1);
+pub(super) const STOP_WAITS: Duration = Duration::from_secs(1);
 /// How much of that a request under way gets, so there is time left to write down who is still open.
 const STOP_ASKS: Duration = Duration::from_millis(700);
 /// How much later than planned a new try may start, so servers do not all come back at once.
@@ -330,9 +330,10 @@ async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
         debounce,
         read_clear,
         outbox,
+        new_contacts,
         ..
     } = state.push.clone();
-    let gates = (debounce, read_clear, outbox);
+    let gates = (debounce, read_clear, outbox, new_contacts);
     let again = deliver::Again {
         only: only.map(|devices| devices.into_iter().zip(0..).collect()),
         here: Some(wake.here.unwrap_or_default().into_iter().collect()),

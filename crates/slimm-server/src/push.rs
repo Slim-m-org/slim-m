@@ -53,6 +53,7 @@ mod deliver;
 mod dispatch;
 mod envelope;
 mod mention_grammar;
+mod new_contacts;
 pub mod outbox;
 mod preview_text;
 mod read_clear;
@@ -99,6 +100,7 @@ pub struct PushSender {
     debounce: Arc<Debounce>,
     read_clear: Arc<read_clear::ReadClearGate>,
     outbox: Arc<outbox::Outbox>,
+    new_contacts: Arc<new_contacts::NewContacts>,
 }
 
 struct Enabled {
@@ -193,12 +195,19 @@ impl PushSender {
             debounce: Arc::new(Debounce::new(window_ms)),
             read_clear: Arc::new(read_clear::ReadClearGate::new(read_clear::DEFAULT_WINDOW)),
             outbox: Arc::default(),
+            new_contacts: Arc::new(new_contacts::NewContacts::new(new_contacts::DEFAULT_WINDOW)),
         })
     }
 
     /// [`Self::new`] with an explicit window for collapsing reads, so tests need not wait it out.
     pub fn with_read_clear_window(mut self, window: Duration) -> Self {
         self.read_clear = Arc::new(read_clear::ReadClearGate::new(window));
+        self
+    }
+
+    /// [`Self::new`] with an explicit window for new conversations, so tests need not wait a minute.
+    pub fn with_new_contact_window(mut self, window: Duration) -> Self {
+        self.new_contacts = Arc::new(new_contacts::NewContacts::new(window));
         self
     }
 
@@ -211,6 +220,7 @@ impl PushSender {
             debounce: Arc::new(Debounce::new(DEFAULT_DEBOUNCE_WINDOW_MS)),
             read_clear: Arc::new(read_clear::ReadClearGate::new(read_clear::DEFAULT_WINDOW)),
             outbox: Arc::default(),
+            new_contacts: Arc::new(new_contacts::NewContacts::new(new_contacts::DEFAULT_WINDOW)),
         }
     }
 
@@ -287,6 +297,7 @@ impl PushSender {
             self.debounce.clone(),
             self.read_clear.clone(),
             outbox.clone(),
+            self.new_contacts.clone(),
         );
         tokio::spawn(async move {
             let first = deliver::Again::default();
@@ -296,9 +307,17 @@ impl PushSender {
         });
     }
 
-    /// For the end of a stop; see [`outbox`]. The caller limits how long.
+    /// For the end of a stop; see [`outbox`]. The caller limits how long. Summaries still held
+    /// are sent now.
     pub async fn finish_up(&self) {
         self.outbox.finish_up().await;
+        let sent = self.new_contacts.all_sent();
+        if tokio::time::timeout(outbox::STOP_WAITS, sent)
+            .await
+            .is_err()
+        {
+            tracing::info!("push: a summary of new conversations was not sent before the stop");
+        }
     }
 
     /// Considers pushing a wake for a DM call ring that was just started.
