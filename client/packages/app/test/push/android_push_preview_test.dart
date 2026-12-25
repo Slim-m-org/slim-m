@@ -267,6 +267,53 @@ void main() {
       );
     });
 
+    test('the summary of new conversations keeps one id, alerts once and '
+        'opens All messages', () async {
+      final shown = _RecordingNotifications();
+      Future<void> summary(int count) async => showPush(
+        {
+          'kind': 'message',
+          'payload': _payload({
+            'domain': 'slim-m.push.v1',
+            'version': 1,
+            'kind': 'message',
+            'channel_id': 'conversation-$count',
+            'summary': count,
+            'sender': 'New messages',
+            'body': '$count new conversations',
+            'sent_at': DateTime.now().millisecondsSinceEpoch,
+          }),
+        },
+        keys: await _store(),
+        notifications: shown,
+        calls: _RecordingCalls(),
+      );
+
+      await summary(7);
+      final first = shown.id;
+      await summary(9);
+
+      expect(shown.id, first);
+      expect(shown.quiet, isTrue, reason: 'an update must not sound again');
+      expect(shown.text, '9 new conversations');
+      expect(
+        NotificationTarget.decode(shown.payload)?.channelId,
+        allMessagesTarget,
+      );
+    });
+
+    test('an ordinary message alerts every time', () async {
+      final shown = _RecordingNotifications();
+      await showPush(
+        {'kind': 'message', 'payload': _payload(_envelope())},
+        keys: await _store(),
+        notifications: shown,
+        calls: _RecordingCalls(),
+      );
+
+      expect(shown.quiet, isFalse);
+    });
+
     test('a ring shows the caller and the ring id', () async {
       final calls = _RecordingCalls();
       await showPush(
@@ -321,6 +368,9 @@ void main() {
 
 class _RecordingNotifications implements LocalNotifications {
   String? payload;
+  String? text;
+  int? id;
+  bool quiet = false;
 
   @override
   Future<void> show(
@@ -330,7 +380,12 @@ class _RecordingNotifications implements LocalNotifications {
     String? payload,
     int? id,
     bool quiet = false,
-  }) async => this.payload = payload;
+  }) async {
+    this.payload = payload;
+    this.text = text;
+    this.id = id;
+    this.quiet = quiet;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();

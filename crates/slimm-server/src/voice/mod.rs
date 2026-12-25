@@ -396,6 +396,12 @@ impl VoiceService {
         self.heartbeats.contains(user_id, channel_id)
     }
 
+    /// Who is beating on which call right now, from memory and without asking the SFU.
+    pub fn beating(&self) -> Vec<(UserId, ChannelId)> {
+        self.heartbeats
+            .fresh_at(heartbeat::STALE_AFTER, std::time::Instant::now())
+    }
+
     /// Every `(user, channel)` call with a heartbeat on record, for re-checking who may stay.
     pub fn calls(&self) -> Vec<(UserId, ChannelId)> {
         self.heartbeats.sessions()

@@ -34,7 +34,7 @@
 openapi: 3.1.0
 info:
   title: slim-m API
-  version: 0.130.0 # x-release-please-version
+  version: 0.131.0 # x-release-please-version
   description: >
     The server surface: liveness, auth with opaque rotating tokens, channel
     management, text messaging with reactions, polls, deletion, and full-text
@@ -265,8 +265,9 @@ paths:
       description: >
         The first account to register on an unclaimed deployment also claims it,
         seeding the @everyone role, an admin role granted to that account, and a
-        general channel. While `/version` says `claim_token_required`, that
-        first registration must send `claim_token`.
+        general channel (plus a voice channel when calls are set up). While
+        `/version` says `claim_token_required`, that first registration must
+        send `claim_token`.
 
 
         After that claim, joining is by invitation: `invite_code` is required,
@@ -24932,6 +24933,11 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds the DM channel was first opened.
+        in_call:
+          type: boolean
+          description: >-
+            Sent by `GET /dms` only, and only when true: somebody other than the caller is in a
+            call here. Who appears offline is left out, as in the voice roster.
         group:
           type: object
           description: Present only for a group DM (decision 0095).

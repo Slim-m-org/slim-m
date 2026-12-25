@@ -19,7 +19,7 @@ async fn queued_writers_leave_the_read_connections_free() {
             let store = store.clone();
             tokio::spawn(async move {
                 store
-                    .register_account(&format!("writer{n}"), "w", "hash", None)
+                    .register_account(&format!("writer{n}"), "w", "hash", None, false)
                     .await
                     .map(|_| ())
             })

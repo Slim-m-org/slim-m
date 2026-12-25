@@ -124,7 +124,7 @@ services:
       # Only for recovery after every two-factor secret was cleared; docs/OPERATING.md, The data key.
       SLIMM_DATA_KEY_ALLOW_NEW: ${SLIMM_DATA_KEY_ALLOW_NEW:-}
       # Alerts: free MiB on the data disk under which admins are told (0 is off); the status dir is the backup profile output.
-      SLIMM_ALERT_MIN_DISK_FREE_MB: ${SLIMM_ALERT_MIN_DISK_FREE_MB:-1024}
+      SLIMM_ALERT_MIN_DISK_FREE_MB: ${SLIMM_ALERT_MIN_DISK_FREE_MB:-2048}
       SLIMM_BACKUP_STATUS_DIR: /backup-status
       # No SLIMM_LIVEKIT_* here on purpose, and absent rather than empty: the
       # server reads an unset trio as "no SFU" and answers 501 for every voice
