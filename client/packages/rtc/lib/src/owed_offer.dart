@@ -12,6 +12,7 @@ class OwedOfferWatch {
     required this.send,
     this.interval = const Duration(milliseconds: 50),
     this.window = const Duration(seconds: 5),
+    this.slowInterval = const Duration(seconds: 1),
   });
 
   /// Whether livekit is holding an offer back until an answer arrives.
@@ -25,28 +26,42 @@ class OwedOfferWatch {
   /// How long after a request an offer may still be parked.
   final Duration window;
 
+  /// The pace once [window] has passed and the answer is still out, which a stalled server can make last for the rest of the call.
+  final Duration slowInterval;
+
   Timer? _timer;
   int _ticksLeft = 0;
+  bool _waitingSlowly = false;
 
   void watch() {
-    _ticksLeft = window.inMicroseconds ~/ interval.inMicroseconds;
+    _openWindow();
+    if (_waitingSlowly) cancel();
     _timer ??= Timer(interval, _check);
   }
 
+  void _openWindow() =>
+      _ticksLeft = window.inMicroseconds ~/ interval.inMicroseconds;
+
   Future<void> _check() async {
     final mine = _timer;
-    if (parked()) {
-      // The answer may have been applied, and the offer sent, during the wait.
-      if (await answered() && identical(mine, _timer) && parked()) send();
-    } else {
-      _ticksLeft--;
+    _waitingSlowly = false;
+    if (_ticksLeft > 0) _ticksLeft--;
+    // The answer may have been applied, and the offer sent, during the wait.
+    if (parked() && await answered() && identical(mine, _timer) && parked()) {
+      send();
+      // The offer just sent can be parked and lost in its turn.
+      _openWindow();
     }
     if (!identical(mine, _timer)) return;
-    _timer = _ticksLeft > 0 ? Timer(interval, _check) : null;
+    _waitingSlowly = _ticksLeft == 0 && parked();
+    _timer = _ticksLeft > 0 || _waitingSlowly
+        ? Timer(_waitingSlowly ? slowInterval : interval, _check)
+        : null;
   }
 
   void cancel() {
     _timer?.cancel();
     _timer = null;
+    _waitingSlowly = false;
   }
 }
