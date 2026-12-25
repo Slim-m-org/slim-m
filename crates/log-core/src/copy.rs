@@ -5,7 +5,7 @@
 mod store;
 mod words;
 
-use crate::home::{AGAIN_EVERY, LOST_AFTER};
+use crate::home::{AGAIN_EVERY, LARGE_LOST_AFTER, LOST_AFTER};
 use crate::rules::{Rule, holds};
 use crate::{
     Begin, Entry, Epoch, Heap, LogReply, Millis, Misfit, Moment, Numbers, Position, Record,

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The home's side of the store: what it has, putting the tail there, and the own `closed` mark.
 
-use super::{AGAIN_EVERY, Home, HomeAct, LOST_AFTER, PUT_EVERY, Phase, StoreHas, StoreSays};
+use super::{
+    AGAIN_EVERY, Home, HomeAct, LARGE_LOST_AFTER, LOST_AFTER, PUT_EVERY, Phase, StoreHas, StoreSays,
+};
 use crate::rules::{Rule, holds};
 use crate::{Begin, Chain, Entry, Millis, Moment, OpenReply, Position};
 
@@ -58,7 +60,7 @@ impl Home {
         let store = &mut self.store;
         store
             .reading
-            .take_if(|it| over(Some(it.at), LOST_AFTER, now));
+            .take_if(|it| over(Some(it.at), LARGE_LOST_AFTER, now));
         if store.reading.is_none() && over(store.tried, AGAIN_EVERY, now) {
             let n = self.number();
             self.store.tried = Some(now);
@@ -137,8 +139,11 @@ impl Home {
         store.mark.take_if(|it| over(Some(it.at), LOST_AFTER, now));
         self.put_tail(now, acts);
         self.look_at_mark(now, acts);
+        // A long reading goes on, but whoever writes hears after a while that nothing gets there.
+        let reads_long = |it: &Asked<()>| over(Some(it.at), LOST_AFTER, now);
+        let away = self.store.away || self.store.reading.as_ref().is_some_and(reads_long);
         if self.waits() || self.no_place {
-            self.has_place(!self.store.away, acts);
+            self.has_place(!away, acts);
         }
     }
 
