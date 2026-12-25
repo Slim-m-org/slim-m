@@ -124,7 +124,7 @@ A dump written while it is on holds everything above, so delete it once you are 
 ## When the disk is full
 
 Below 16 MiB of free room (or 32 files) the server saves nothing new and answers `nothing can be saved right now, try again shortly`.
-Everything that is there can still be read, and it saves again by itself at twice that room.
+Everything that is there can still be read, people can still sign in, and it saves again by itself at twice that room.
 Deleting is allowed as long as the disk takes the note of it.
 On btrfs the server keeps the small index beside the database (`slimm.db-shm`) out of copy-on-write, because that file has to be writable when nothing else is.
 An older Linux may not honour this when another program takes the very last room; the server then ends, with nothing lost, and its restart policy starts it again.

@@ -401,7 +401,12 @@ impl From<anyhow::Error> for ApiError {
         if err.is::<PutOut>() {
             return ApiError::bad_token("token_invalid");
         }
-        if second_place::is_refusal(&err) || full_disk::is_cause_of(&err) {
+        if second_place::is_refusal(&err) {
+            return ApiError::cannot_save();
+        }
+        if full_disk::is_cause_of(&err) {
+            // A used up quota and a disk that fails look the same to SQLite, so it has to be in the log.
+            tracing::warn!(error = %err, "nothing could be written");
             return ApiError::cannot_save();
         }
         if err.is::<ChannelGone>() {

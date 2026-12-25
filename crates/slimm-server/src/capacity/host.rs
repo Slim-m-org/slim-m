@@ -62,6 +62,10 @@ fn volume(path: &Path) -> Option<Volume> {
         u64::from(stat.f_bavail),
         u64::from(stat.f_blocks),
     );
+    // Some network and user-space file systems do not say how large they are.
+    if blocks == 0 {
+        return None;
+    }
     #[allow(clippy::useless_conversion)]
     let (files, free_files) = (u64::from(stat.f_files), u64::from(stat.f_favail));
     Some(Volume {

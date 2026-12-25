@@ -126,14 +126,28 @@ pub(crate) async fn files_kept(
     response
 }
 
-/// A deletion may go on while the disk is nearly full, since it is what makes room.
+/// What makes room, and coming in to read or to do that, may go on while the disk is nearly full.
+fn is_worth_the_reserve(request: &Request) -> bool {
+    let path = request.uri().path();
+    request.method() == Method::DELETE
+        || SIGN_INS.contains(&path)
+        || path.contains("/messages/bulk-delete")
+}
+
+const SIGN_INS: [&str; 4] = [
+    "/auth/login",
+    "/auth/refresh",
+    "/auth/ws-ticket",
+    "/auth/logout",
+];
+
 fn is_refused(
     request: &Request,
     has_no_second_place: impl Fn() -> bool,
     is_disk_full: impl Fn() -> bool,
 ) -> bool {
     changes_something(request)
-        && (has_no_second_place() || (request.method() != Method::DELETE && is_disk_full()))
+        && (has_no_second_place() || (!is_worth_the_reserve(request) && is_disk_full()))
 }
 
 /// These read, although their questions need a body.
@@ -208,6 +222,11 @@ mod tests {
         assert!(!refused(Method::POST, "/sync", true, true));
         assert!(!refused(Method::DELETE, "/messages/1", false, true));
         assert!(refused(Method::DELETE, "/messages/1", true, false));
+        for path in SIGN_INS {
+            assert!(!refused(Method::POST, path, false, true), "{path}");
+            assert!(refused(Method::POST, path, true, false), "{path}");
+        }
+        assert!(refused(Method::POST, "/auth/register", false, true));
     }
 
     #[test]
