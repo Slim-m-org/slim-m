@@ -101,6 +101,8 @@ pub struct Taken {
     /// Of the last `start` that is not a trial. Missing with `kept_own`, for the others may not know
     /// it: then the version in the level note beside the files counts.
     pub version: Option<ServerVersion>,
+    /// Something that was confirmed is missing, and [`TakeOrders::takes_less`] allowed it.
+    pub has_less: bool,
     /// This host ran the Space last, and its own files may hold more than anybody else has. If a
     /// `trial` note lies there, the second files are put back at the next start as always.
     pub kept_own: bool,
@@ -396,19 +398,25 @@ impl TakeOver {
         };
         if short {
             let since = *self.short_since.get_or_insert(now);
-            if now.since(since) >= BROKEN_AFTER {
-                self.short_since = None;
-                acts.push(TakeAct::Broken);
+            let is_over = now.since(since) >= BROKEN_AFTER;
+            // Never with nothing at all: that would be a new Space.
+            let takes_less = self.orders.takes_less && (own_is_last || chain.is_some());
+            if !is_over || !takes_less {
+                if is_over {
+                    self.short_since = None;
+                    acts.push(TakeAct::Broken);
+                }
+                self.phase = Phase::Waiting;
+                return;
             }
-            self.phase = Phase::Waiting;
-            return;
         }
         self.short_since = None;
         let keep = holds(Rule::OwnDiskCounts, own_is_last);
         let version = chain.as_ref().filter(|_| !keep);
         let version = version.and_then(|chain| chain.standing.version.clone());
         let taken = Taken {
-            head: head.max(must),
+            head: if short { head } else { head.max(must) },
+            has_less: short,
             highest_run: highest_run.max(self.own.map_or(0, |own| own.level)),
             version,
             kept_own: keep,

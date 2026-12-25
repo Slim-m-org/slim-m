@@ -135,4 +135,6 @@ pub struct TakeOrders {
     /// The highest [`Obeys::head`] that control ever heard for this Space. Whoever takes over with
     /// less has not found everything.
     pub head: Option<Position>,
+    /// A person has seen that something is missing and wants the best that there is.
+    pub takes_less: bool,
 }
