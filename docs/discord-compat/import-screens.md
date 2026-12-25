@@ -94,6 +94,8 @@ In a later copy `counts` reads everything that is here again, so that no edit is
 - `messages_expected` comes from Discord and is not exact, so a bar can stand at 99 or pass 100. Stop it at 100.
 - A later copy brings little that is new, so its bar goes by `messages_checked` of `messages_to_check`: "Compared 40,000 of 1,200,000 messages". Both are 0 in a first copy.
 - `seconds_left` is missing until there is a speed.
+- `waiting_for` is `away` or `busy` once Discord has let the copy wait for ten seconds. Say that it goes on by itself; without that a page of still numbers looks broken.
+- The owner gets a push when a copy is done, failed, or paused by itself.
 - Everybody can use the Space meanwhile. New messages take their place after the history.
 - A channel that is being copied fills from newest to oldest. A client that reaches the oldest message so far believes that the channel begins there, because the page is shorter than it asked for. `GET /channels/{channelId}/history-copy` answers `is_copying: true` until that channel or thread is filled, to everybody who sees it, so the client can show "History is still being copied" there. The word `history_copy` in the `capabilities` of `GET /version` says that the server has it.
 - It pauses when the Message Content Intent is switched off meanwhile, because every message would come empty. `problem` says so; Continue after it is on again, nothing is lost.

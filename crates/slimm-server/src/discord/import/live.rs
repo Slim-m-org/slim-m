@@ -116,10 +116,9 @@ impl Imports {
             live.work = None;
         }
         let store = &state.store;
-        store
-            .pause_discord_import(id, Some(why.kept()))
-            .await
-            .map(drop)
+        store.pause_discord_import(id, Some(why.kept())).await?;
+        super::tell::owner(state, id);
+        Ok(())
     }
 
     /// Stops at once and writes nothing down, as a process that dies does.
@@ -164,6 +163,7 @@ impl Imports {
             let is_written = written.is_ok();
             ended.send(written).ok();
             if is_written {
+                super::tell::owner(&state, id);
                 imports.0.cancelled.notify_waiters();
                 let work = imports.forget(id).await;
                 wait_for(&state, work).await;

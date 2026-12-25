@@ -23,6 +23,7 @@ mod live;
 mod map;
 mod names;
 mod pace;
+mod patience;
 mod people;
 mod post_pictures;
 mod posts;
@@ -37,6 +38,7 @@ mod run;
 mod status;
 mod stopped;
 mod structure;
+mod tell;
 mod topics;
 mod walk;
 mod words;
@@ -54,6 +56,7 @@ pub use erase::{claimed, erase, sweep};
 pub use expire::expire;
 pub use job::{Check, Options};
 pub(crate) use names::Search;
+pub use patience::WaitingFor;
 pub use report::{Difference, Progress, Report};
 pub use resume::{go_on, spawn_resume};
 pub use slimm_discord_reader::Config as SourceConfig;
@@ -69,6 +72,7 @@ use connect::Wanted;
 use job::{Job, Stop};
 use live::{ENDED, Live};
 use names::Names;
+use patience::Patience;
 use problem::{Problem, SERVER_PROBLEM};
 
 const RUNNING: Refusal = Refusal::Conflict("the copy is running already");
@@ -95,6 +99,7 @@ struct Inner {
     stopping: Mutex<()>,
     names: Names,
     code: CodePlace,
+    patience: Arc<Patience>,
 }
 
 /// `https://space.example` from any address under it.
@@ -142,6 +147,7 @@ impl Imports {
             stopping: Mutex::default(),
             names: Names::default(),
             code: CodePlace::default(),
+            patience: Arc::default(),
         };
         Self(Arc::new(inner), None)
     }
@@ -377,13 +383,17 @@ impl Imports {
             rights: rights::Rights::default(),
             closed: RwLock::default(),
             unlisted: RwLock::default(),
+            patience: self.0.patience.clone(),
         });
         found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
         let source = job.source.clone();
         found.work = Some(tokio::spawn(async move {
             match run::run(job).await {
-                Ok(()) => drop(imports.forget(id).await),
+                Ok(()) => {
+                    tell::owner(&state, id);
+                    drop(imports.forget(id).await);
+                }
                 Err(stop) => imports.over(&state, id, stop, &source).await,
             }
         }));

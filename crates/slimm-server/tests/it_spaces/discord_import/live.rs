@@ -6,7 +6,7 @@ use std::time::Duration;
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::Spec;
 use slimm_fake_discord::world::Form;
-use slimm_server::discord::import::{self, Options};
+use slimm_server::discord::import::{self, Options, WaitingFor};
 use slimm_server::hub::{Event, MessageEvent};
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::store::NewMessage;
@@ -367,4 +367,17 @@ async fn somebody_who_wrote_much_is_removed_a_block_at_a_time() {
         .windows(2)
         .filter(|two| two[1] - two[0] >= Duration::from_millis(190));
     assert!(pauses.count() >= 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_says_that_it_waits_while_discord_does_not_answer() {
+    let side = running("import-live-away", small()).await;
+    side.fake.faults().change(|plan| plan.error_every = 1);
+    let began = std::time::Instant::now();
+    let away = side.until(|s| s.progress.waiting_for.is_some()).await;
+    assert!(began.elapsed() < Duration::from_secs(30), "told too late");
+    assert_eq!(away.progress.waiting_for, Some(WaitingFor::Away));
+    assert_eq!(away.state, "running");
+    side.imports().pause(&side.state).await.unwrap();
+    assert_eq!(side.status().await.progress.waiting_for, None);
 }

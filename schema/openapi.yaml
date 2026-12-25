@@ -26478,6 +26478,12 @@ components:
           type: [integer, "null"]
           format: int64
           description: An estimate, absent until there is a speed.
+        waiting_for:
+          type: [string, "null"]
+          description: >
+            Why nothing moves, once Discord has let a running copy wait for ten seconds: `away`
+            while it does not answer, `busy` while it asks for a rest. The copy goes on by itself.
+            Later versions may add words.
 
     DiscordImportReport:
       type: object

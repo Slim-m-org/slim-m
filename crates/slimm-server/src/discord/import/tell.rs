@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Tells the owner of the Space that a copy is done, or cannot go on without them. It takes
+//! hours, so they are rarely looking.
+
+use uuid::Uuid;
+
+use crate::push::AdminAlertPush;
+use crate::state::AppState;
+use crate::store::discord_import::ImportState;
+
+/// Nothing for a copy that goes on, or that somebody here stopped.
+fn words(state: ImportState, has_problem: bool, name: &str) -> Option<AdminAlertPush> {
+    let name = if name.is_empty() { "Your server" } else { name };
+    let (title, body) = match state {
+        ImportState::Done => (
+            "Your server is here",
+            format!("{name} is copied. Open Move from Discord to invite your people."),
+        ),
+        ImportState::Paused if has_problem => (
+            "The copy from Discord has paused",
+            format!("Nothing of {name} is lost. Open Move from Discord to see why."),
+        ),
+        ImportState::Failed => (
+            "The copy from Discord has ended",
+            format!("What is here of {name} stays. Open Move from Discord to see why."),
+        ),
+        _ => return None,
+    };
+    let title = title.to_owned();
+    Some(AdminAlertPush { title, body })
+}
+
+/// By itself, because whoever notices that a copy stopped is often stopped along with it.
+pub(super) fn owner(state: &AppState, id: Uuid) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        if let Err(err) = tell(&state, id).await {
+            tracing::warn!(error = %err, "the owner was not told how a Discord import went");
+        }
+    });
+}
+
+async fn tell(state: &AppState, id: Uuid) -> anyhow::Result<()> {
+    let store = &state.store;
+    let (Some(import), Some(owner)) = (store.discord_import(id).await?, store.space_owner().await?)
+    else {
+        return Ok(());
+    };
+    if let Some(push) = words(import.state, import.problem.is_some(), &import.guild_name) {
+        state
+            .push
+            .notify_admin_alert(store.clone(), vec![owner], push);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_happened_without_the_owner_is_told() {
+        let title = |state, has_problem| words(state, has_problem, "Harbour").map(|w| w.title);
+        assert_eq!(
+            title(ImportState::Done, false).as_deref(),
+            Some("Your server is here")
+        );
+        assert!(title(ImportState::Paused, true).is_some());
+        assert!(title(ImportState::Failed, true).is_some());
+        assert_eq!(title(ImportState::Paused, false), None, "paused by hand");
+        assert_eq!(title(ImportState::Running, false), None);
+        assert_eq!(title(ImportState::Cancelled, false), None);
+    }
+}
