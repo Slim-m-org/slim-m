@@ -4,7 +4,7 @@ library;
 
 /// Whether [error] is the `AbortError` of a `play()` that a pause, or a new
 /// source, cut off. Plain Dart, so the browser's real error can be checked.
-bool isInterruptedPlay(Object error) {
-  final text = error.toString();
-  return text.startsWith('AbortError') && text.contains('interrupted');
-}
+///
+/// Only the name counts: Firefox and Safari word the rest differently from Chrome.
+bool isInterruptedPlay(Object error) =>
+    error.toString().startsWith('AbortError');

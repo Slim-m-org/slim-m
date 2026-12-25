@@ -10,12 +10,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogRecord, LogSink;
 import 'package:slimm_app/src/audio/notification_sound.dart';
 
-/// The browser's own words, as Chrome says them.
-const _interrupted =
-    'AbortError: The play() request was interrupted by a call to pause(). '
-    'https://goo.gl/LdLk22';
+/// The browsers' own words.
+const _interrupted = {
+  'chrome':
+      'AbortError: The play() request was interrupted by a call to pause(). '
+      'https://goo.gl/LdLk22',
+  'firefox':
+      'AbortError: The fetching process for the media resource was aborted by '
+      "the user agent at the user's request.",
+  'safari': 'AbortError: The operation was aborted.',
+};
 
 class _BrowserPlayer implements AudioPlayer {
+  _BrowserPlayer([this.says = '']);
+
+  final String says;
   Completer<void>? pending;
 
   @override
@@ -30,7 +39,7 @@ class _BrowserPlayer implements AudioPlayer {
 
   @override
   Future<void> stop() async {
-    pending?.completeError(_interrupted);
+    pending?.completeError(says);
     pending = null;
   }
 
@@ -56,9 +65,12 @@ void main() {
   setUp(() => AppLog.install(log = _Records()));
   tearDown(() => AppLog.install(null));
 
-  for (final loops in [false, true]) {
-    test('restarting a ${loops ? 'loop' : 'chime'} raises no error', () async {
-      final browser = _BrowserPlayer();
+  for (final (loops, browserName) in [
+    for (final name in _interrupted.keys) ...[(false, name), (true, name)],
+  ]) {
+    final sound = loops ? 'loop' : 'chime';
+    test('restarting a $sound in $browserName raises no error', () async {
+      final browser = _BrowserPlayer(_interrupted[browserName]!);
       final player = AudioPlayersSoundPlayer(createPlayer: () => browser);
       Future<void> start() => loops
           ? player.loop(NotificationSound.callRing)
