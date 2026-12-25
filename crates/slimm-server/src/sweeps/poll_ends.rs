@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use super::spawn_sweep_after;
+use super::{Ticks, due_at, spawn_when_due};
 use crate::hub::{Event, Hub, MessageEvent};
 use crate::store::{EndedPoll, Store, now_ms};
 
@@ -15,8 +15,14 @@ const FIRST_PASS_AFTER: Duration = Duration::from_secs(60);
 const TOLD_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub(crate) fn spawn_poll_end_sweep(store: Store, hub: Hub) {
-    let first = std::future::ready(FIRST_PASS_AFTER);
-    spawn_sweep_after(first, POLL_END_SWEEP_INTERVAL, move || {
+    let ticks = Ticks::after(FIRST_PASS_AFTER, POLL_END_SWEEP_INTERVAL);
+    let alarm = store.alarms.poll_end.clone();
+    let looking = store.clone();
+    let due = move || {
+        let store = looking.clone();
+        async move { due_at(store.next_poll_end_at().await) }
+    };
+    spawn_when_due(ticks, alarm, due, move || {
         let (store, hub) = (store.clone(), hub.clone());
         async move { run_poll_end_sweep_pass(&store, &hub).await }
     });

@@ -59,6 +59,7 @@ mod stale_calls;
 mod token;
 mod watch_viewing;
 mod webhook;
+use crate::alarm::Alarm;
 pub use afk::AfkTracker;
 pub use asked_calls::{AskedCalls, Grants};
 pub(crate) use call_record::{
@@ -155,6 +156,8 @@ pub struct VoiceService {
     /// no SFU is configured, and a `VoiceService::new` that later reloads a
     /// config with voice freshly enabled starts this bookkeeping empty either way.
     heartbeats: CallHeartbeats,
+    /// Rung when the stale-call sweep gets something to look at.
+    call_work: Alarm,
     /// Ephemeral, the same independence from `inner` [`Self::heartbeats`] has;
     /// see `voice::ring`'s own module doc.
     rings: CallRings,
@@ -195,11 +198,13 @@ struct Enabled {
 impl VoiceService {
     /// The one place the ephemeral trackers are listed, so no constructor can differ from another.
     fn with_inner(inner: Option<std::sync::Arc<Enabled>>) -> Self {
+        let call_work = Alarm::default();
         Self {
             inner,
-            heartbeats: CallHeartbeats::new(),
+            heartbeats: CallHeartbeats::ringing(call_work.clone()),
             rings: CallRings::new(),
-            live_state: RoomLiveState::new(),
+            live_state: RoomLiveState::ringing(call_work.clone()),
+            call_work,
             roster_cache: roster::RosterCache::default(),
             watch_viewing: watch_viewing::WatchViewing::default(),
             notice_windows: NoticeWindows::default(),
@@ -271,6 +276,15 @@ impl VoiceService {
     /// The per-recipient limit on voice activity notices.
     pub fn notice_windows(&self) -> &NoticeWindows {
         &self.notice_windows
+    }
+
+    pub(crate) fn call_work(&self) -> &Alarm {
+        &self.call_work
+    }
+
+    /// Whether the stale-call sweep has a heartbeat to age or a session to reopen.
+    pub(crate) fn has_call_work(&self) -> bool {
+        !self.heartbeats.is_empty() || self.live_state.has_deferred_reopens()
     }
 
     /// The call each member last asked a token for.

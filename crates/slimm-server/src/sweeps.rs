@@ -9,12 +9,15 @@
 //! via [`record_sweep_run`], best-effort, so `GET /space/storage` can show an
 //! operator when each last ran and roughly what it reclaimed.
 
+#[cfg(test)]
+mod asleep_tests;
 mod canvas_viewers;
 mod poll_ends;
 #[cfg(test)]
 mod tests;
 mod voice;
 mod voice_afk;
+mod when_due;
 pub use canvas_viewers::{
     flush_canvas_viewers, flush_canvas_viewers_at, spawn_canvas_viewer_flush,
 };
@@ -29,6 +32,7 @@ pub use voice::{
 };
 pub use voice_afk::afk_pass_at;
 pub(crate) use voice_afk::spawn_afk_sweep;
+pub(crate) use when_due::{Ticks, due_at, spawn_when_due, spawn_while_busy};
 
 use crate::{hub, media, store};
 

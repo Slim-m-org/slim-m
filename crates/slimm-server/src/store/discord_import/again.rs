@@ -140,6 +140,8 @@ impl Store {
         link_replies(&mut tx, &target, &back).await?;
         forwards::link(&mut tx, &back).await?;
         tx.commit().await?;
+        // A copied poll may still be open.
+        self.alarms.poll_end.ring();
         Ok(back.len())
     }
 

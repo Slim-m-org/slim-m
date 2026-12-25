@@ -64,6 +64,7 @@ pub mod space_theme;
 pub use presence::presence_activity;
 pub use presence::typing;
 pub use presence::viewing;
+mod alarm;
 mod process_metrics;
 pub mod push;
 pub mod ratelimit;

@@ -111,6 +111,10 @@ impl Store {
         if affected == 0 {
             return Ok(None);
         }
+        if patch.canvas_enabled == Some(true) {
+            // Tiles on a board that was shut are due again.
+            self.alarms.redraw.ring();
+        }
         self.channel(id).await
     }
 }

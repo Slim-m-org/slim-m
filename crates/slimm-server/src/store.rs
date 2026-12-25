@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use sqlx::SqlitePool;
 
+use crate::alarm::Alarms;
 use crate::ids::UserId;
 
 mod account_deletion;
@@ -480,6 +481,8 @@ pub struct Store {
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
     seen_bot_marks: Arc<messages::SeenBotMarks>,
+    /// Rung by the writes that give a sleeping sweep something to do.
+    pub(crate) alarms: Alarms,
 }
 
 impl Store {
@@ -504,6 +507,7 @@ impl Store {
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
             seen_bot_marks: Arc::default(),
+            alarms: Alarms::default(),
         }
     }
 

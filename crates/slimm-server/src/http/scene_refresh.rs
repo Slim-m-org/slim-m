@@ -62,7 +62,15 @@ pub(super) async fn stop(state: &AppState, message: MessageId) {
 }
 
 pub(crate) fn spawn_sweep(state: AppState) {
-    crate::sweeps::spawn_sweep(SWEEP_EVERY, move || {
+    use crate::sweeps::{Ticks, due_at, spawn_when_due};
+    let ticks = Ticks::after(SWEEP_EVERY, SWEEP_EVERY);
+    let alarm = state.store.alarms.redraw.clone();
+    let store = state.store.clone();
+    let due = move || {
+        let store = store.clone();
+        async move { due_at(store.next_scene_refresh_at().await) }
+    };
+    spawn_when_due(ticks, alarm, due, move || {
         let state = state.clone();
         async move {
             if let Err(err) = run_due(&state, now_ms()).await {
