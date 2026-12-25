@@ -164,6 +164,8 @@ impl Store {
         write_uneven(&mut tx, page.key, page.channel, page.uneven).await?;
         write_notes(&mut tx, page.import, page.notes).await?;
         tx.commit().await?;
+        // A copied poll may still be open.
+        self.alarms.poll_end.ring();
         Ok(Written { people })
     }
 }

@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::alarm::Alarm;
 use crate::ids::{CallRingId, ChannelId, UserId};
 
 /// How long an unanswered ring rings before [`CallRings::sweep_stale_at`]
@@ -87,11 +88,21 @@ pub struct Declined {
 #[derive(Clone, Default)]
 pub struct CallRings {
     state: Arc<Mutex<HashMap<ChannelId, RingState>>>,
+    alarm: Alarm,
 }
 
 impl CallRings {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Rung by a new ring, for the sweep that sleeps while there is none.
+    pub(crate) fn alarm(&self) -> &Alarm {
+        &self.alarm
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        lock(&self.state).is_empty()
     }
 
     /// Starts a fresh ring, replacing whatever was outstanding for this
@@ -130,6 +141,7 @@ impl CallRings {
                 announced: false,
             },
         );
+        self.alarm.ring();
         (ring_id, replaced.map(|ring| (ring.ring_id, ring.caller_id)))
     }
 

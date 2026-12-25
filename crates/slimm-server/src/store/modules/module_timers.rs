@@ -66,6 +66,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.alarms.module_timer.ring();
         Ok(true)
     }
 
@@ -86,6 +87,13 @@ impl Store {
         .await?
         .rows_affected();
         Ok(affected > 0)
+    }
+
+    /// When the earliest pending timer is due, in ms.
+    pub(crate) async fn next_module_timer_at(&self) -> anyhow::Result<Option<i64>> {
+        Ok(sqlx::query_scalar("SELECT MIN(run_at) FROM module_timers")
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     /// The timers due at `now`, oldest first, at most `limit`; they stay stored until claimed.
@@ -157,6 +165,7 @@ impl Store {
         .bind(timer.run_at)
         .execute(&self.writer)
         .await?;
+        self.alarms.module_timer.ring();
         Ok(())
     }
 

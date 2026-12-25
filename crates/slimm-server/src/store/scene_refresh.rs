@@ -31,7 +31,22 @@ impl Store {
         .bind(until_at)
         .execute(&self.writer)
         .await?;
+        self.alarms.redraw.ring();
         Ok(())
+    }
+
+    /// When the next redraw of a message's scene or of a tile on an open board is due, in ms.
+    pub(crate) async fn next_scene_refresh_at(&self) -> anyhow::Result<Option<i64>> {
+        let sql = format!(
+            "SELECT MIN(at) FROM (SELECT MIN(due_at) AS at FROM scene_refreshes \
+             UNION ALL SELECT MIN(s.refresh_due_at) FROM canvas_tile_scenes s \
+             JOIN channels c ON c.id = s.channel_id \
+             WHERE s.refresh_due_at IS NOT NULL AND c.deleted_at IS NULL AND {})",
+            crate::store::CANVAS_OPEN_SQL
+        );
+        Ok(sqlx::query_scalar(AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     pub async fn clear_scene_refresh(&self, message_id: MessageId) -> anyhow::Result<()> {

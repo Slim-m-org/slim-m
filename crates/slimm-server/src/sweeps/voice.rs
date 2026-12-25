@@ -3,7 +3,7 @@
 
 use futures_util::StreamExt;
 
-use super::spawn_sweep;
+use super::{spawn_sweep, spawn_while_busy};
 use crate::store::Store;
 use crate::{hub, store, voice};
 
@@ -15,14 +15,21 @@ const CALL_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(
 /// A deployment with no SFU configured never has anything to sweep, so this is
 /// safe to spawn unconditionally.
 pub(crate) fn spawn_call_sweep(store: store::Store, voice: voice::VoiceService, hub: hub::Hub) {
-    spawn_sweep(CALL_SWEEP_INTERVAL, move || {
-        let store = store.clone();
-        let voice = voice.clone();
-        let hub = hub.clone();
-        async move {
-            sweep_voice_calls(&store, &voice, &hub).await;
-        }
-    });
+    let alarm = voice.call_work().clone();
+    let calls = voice.clone();
+    spawn_while_busy(
+        CALL_SWEEP_INTERVAL,
+        alarm,
+        move || calls.has_call_work(),
+        move || {
+            let store = store.clone();
+            let voice = voice.clone();
+            let hub = hub.clone();
+            async move {
+                sweep_voice_calls(&store, &voice, &hub).await;
+            }
+        },
+    );
 }
 
 /// One pass of [`spawn_call_sweep`]: evicts stale calls, then ends what they were the last on.
@@ -166,15 +173,22 @@ pub(crate) fn spawn_ring_sweep(
     store: Store,
     push: crate::push::PushSender,
 ) {
-    spawn_sweep(RING_SWEEP_INTERVAL, move || {
-        let voice = voice.clone();
-        let hub = hub.clone();
-        let store = store.clone();
-        let push = push.clone();
-        async move {
-            sweep_stale_call_rings(&voice, &hub, &store, &push).await;
-        }
-    });
+    let rings = voice.rings();
+    let alarm = rings.alarm().clone();
+    spawn_while_busy(
+        RING_SWEEP_INTERVAL,
+        alarm,
+        move || !rings.is_empty(),
+        move || {
+            let voice = voice.clone();
+            let hub = hub.clone();
+            let store = store.clone();
+            let push = push.clone();
+            async move {
+                sweep_stale_call_rings(&voice, &hub, &store, &push).await;
+            }
+        },
+    );
 }
 
 /// One pass of the stale-call-ring sweep: every ring nobody answered inside

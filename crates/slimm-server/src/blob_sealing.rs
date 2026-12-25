@@ -117,7 +117,11 @@ pub const WAITING_NOTE: &str = "SLIMM_BLOB_SEALING is on, so attachments are sea
      soon as the key is safe; until then they stay plain.";
 
 /// Applies the decision now and again every minute, logging each change.
-pub(crate) fn spawn_blob_sealing_gate(store: Store, sealing: Sealing, wanted: bool) {
+pub(crate) fn spawn_blob_sealing_gate(
+    store: Store,
+    sealing: Sealing,
+    wanted: bool,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut last = None;
         let mut every = tokio::time::interval(RECHECK_EVERY);
@@ -131,8 +135,12 @@ pub(crate) fn spawn_blob_sealing_gate(store: Store, sealing: Sealing, wanted: bo
                 Ok(_) => {}
                 Err(err) => tracing::warn!(error = %err, "could not decide whether blobs seal"),
             }
+            // Turned off stays off until a restart; only a wait for the key can end by itself.
+            if !wanted && last.is_some() {
+                return;
+            }
         }
-    });
+    })
 }
 
 fn log_state(state: BlobSealingState) {
