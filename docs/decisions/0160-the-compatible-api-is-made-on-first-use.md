@@ -28,17 +28,20 @@ The static musl build with four processors, a Space of five people, 30 seconds a
 
 | | 0.128.0 | main | this |
 |---|---|---|---|
-| Private memory | 16.2 | 25.2 | 14.4 |
-| Resident memory | 33.7 | 46.8 | 35.1 |
+| Private memory | 16.5 | 25.0 | 14.7 |
+| Resident memory | 34.0 | 46.7 | 35.2 |
 | Each of four servers on one host, shared pages split among them | 20.8 | 30.7 | 19.8 |
 
-- `SLIMM_DISCORD_API=off` comes to the same 14.7 private.
-- The first call of a bot makes the API for about 0.6 MiB. Before, every start paid for it.
+- `SLIMM_DISCORD_API=off` comes to about the same, 14.3 private.
+- The first call of a bot makes the API for about 0.6 MiB.
+  Before, every start paid for it.
 - Of the live heap at rest, 12.3 MiB before and 2.2 now, nearly all of the difference was the routes: each held a copy of every service, which 0.128.0 had too, for fewer routes.
-- Resident memory stays 1.4 above 0.128.0 because more of the larger binary is mapped, 20.5 against 17.5. Those pages are clean, and all servers on a host that run the same binary share them.
-- The largest known part of what is left is SQLite, about 5 of the 14.4: each of up to eight connections holds the schema, 0.65 MiB with 229 tables against 0.53 with 187. The live heap takes 2.2, and the rest is what the allocators keep.
+- Resident memory stays 1.2 above 0.128.0 because more of the larger binary is mapped, 20.6 against 17.5.
+  Those pages are clean, and all servers on a host that run the same binary share them.
+- The largest known part of what is left is SQLite, about 5 of the 14.7: each of up to eight connections holds the schema, 0.65 MiB with 229 tables against 0.53 with 187.
+  The live heap takes 2.2, and the rest is what the allocators keep.
 
-Statements, with three people watching:
+Statements of a typical call with three people watching (a cache that runs out or a sweep in between adds some):
 
 | | 0.128.0 | main | this |
 |---|---|---|---|

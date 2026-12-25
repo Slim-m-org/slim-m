@@ -2,6 +2,7 @@
 //! Whom a message lets into a private thread, and what a bot hears when it is taken out.
 
 use serde_json::{Value, json};
+use slimm_server::ids::ChannelId;
 use slimm_server::ratelimit::Class;
 
 use super::channel_edit::{KEEPER, at};
@@ -138,4 +139,21 @@ async fn a_bot_starts_only_so_many_in_a_row() {
     let path = format!("/channels/{}/threads", world.general);
     let asked = json!({"name": "two", "type": 12});
     assert_eq!(world.call("POST", &path, asked).await.status, 429);
+}
+
+/// Who a message in one is for, which mentions and pushes go by.
+#[tokio::test]
+async fn a_private_threads_people_are_those_let_into_it() {
+    let world = World::with("private-whom", KEEPER).await;
+    world.private_thread("one").await;
+    let made = "SELECT channel_id FROM private_threads";
+    let thread: ChannelId = sqlx::query_scalar(made)
+        .fetch_one(&world.app.pool)
+        .await
+        .unwrap();
+    let whom = world.app.store.thread_people(thread).await.unwrap();
+    let whom = whom.expect("it is a thread");
+    assert_eq!(whom.under.to_string(), world.general_uuid);
+    let people: Vec<_> = whom.people.iter().map(ToString::to_string).collect();
+    assert_eq!(people, [world.bot_uuid.clone()]);
 }

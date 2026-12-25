@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::socket::{EVERYTHING, Live, listen};
 use super::support::app::TestApp;
-use super::world::{PLAIN, World, number};
+use super::world::{PLAIN, World, make_bot, number};
 
 const PATHS: [(&str, u16); 7] = [
     ("/api/v10/gateway", 401),
@@ -53,8 +53,11 @@ async fn nothing_is_there_until_a_bot_is_and_then_all_of_it() {
     assert!(served.contains(&json!("discord_api")));
     assert_eq!(own_numbers(&app).await, 0, "no number was looked at");
 
+    make_bot(&app, "first", PLAIN).await;
+    let (said, _) = app.call("GET", "/api/v10/gateway", "", None).await;
+    assert_eq!(said, 200);
+    assert_eq!(own_numbers(&app).await, 1, "before the first answer");
     let world = World::in_app(app, PLAIN).await;
-    assert_eq!(own_numbers(&world.app).await, 1, "before the first answer");
     let roles = world.get(&format!("/guilds/{}/roles", world.guild)).await;
     let mut numbers: Vec<_> = roles.as_array().unwrap().iter().map(id_of).collect();
     let all = numbers.len();
