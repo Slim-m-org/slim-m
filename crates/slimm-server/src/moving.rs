@@ -9,6 +9,7 @@ mod http;
 mod intake;
 mod out;
 mod pack;
+mod seal;
 mod tar;
 
 use std::path::{Path, PathBuf};

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Sealing the media files again after the data key changed (`crate::blob_rekey`).
 //!
-//! One file at a time: the copy under the new key is whole and on disk before the old one goes, so
+//! File by file: the copy under the new key is whole and on disk before the old one goes, so
 //! a kill at any moment leaves every file readable under one of the two keys, and a second pass
 //! skips what the first has done. Both keys are derived here and nowhere else at once.
 
@@ -61,6 +61,12 @@ impl Rekey {
             placement_of(&dir, name).map(Moved::To)
         })
         .await
+    }
+
+    /// How large the content file `stored_name` is, if it is there.
+    pub fn len_of(&self, stored_name: &str) -> u64 {
+        let path = self.root.join("attachments").join(stored_name);
+        fs::metadata(path).map_or(0, |meta| meta.len())
     }
 
     /// Removes the old file of a content blob whose row names the new one.

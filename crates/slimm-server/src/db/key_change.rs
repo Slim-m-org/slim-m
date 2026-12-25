@@ -6,7 +6,7 @@
 //! databases are ready beside theirs by then, and [`finish_module`] puts them in place; a start
 //! after a kill does the same, telling by the key which side of that moment the kill was on.
 //!
-//! The media files follow one at a time (`crate::blob_rekey`), with both keys at hand until the
+//! The media files follow in small groups (`crate::blob_rekey`), with both keys at hand until the
 //! last is done.
 
 use std::path::{Path, PathBuf};

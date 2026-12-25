@@ -9,13 +9,19 @@
 use std::path::PathBuf;
 
 use anyhow::Context;
+use futures_util::{StreamExt, TryStreamExt};
 
 use crate::media::rekey::{Moved, Rekey};
 use crate::media::sealed_blob::BlobKeys;
-use crate::store::Store;
+use crate::store::{MovedBlob, Store};
 
 /// How often a long run says how far it is.
 const SAY_EVERY: usize = 1000;
+/// Small files wait for the disk most of the time, so some are sealed at once and share a commit.
+const AT_ONCE: usize = 4;
+const GROUP: usize = 64;
+/// About how much more room the files need meanwhile, unless one alone is larger.
+const GROUP_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Seals every media file under `root` that still needs the key before with the store's own key,
 /// then forgets the key before. Answers how many files neither key opens; those are left alone.
@@ -30,6 +36,7 @@ pub async fn finish(store: &Store, root: impl Into<PathBuf>) -> anyhow::Result<u
 
     let files = store.sealed_blobs().await?;
     let all = files.len();
+    let (mut group, mut bytes) = (Vec::new(), 0);
     for (done, (sha256, suffix, stored)) in files.into_iter().enumerate() {
         if done > 0 && done % SAY_EVERY == 0 {
             tracing::info!(
@@ -38,18 +45,17 @@ pub async fn finish(store: &Store, root: impl Into<PathBuf>) -> anyhow::Result<u
                 "sealing the uploaded files under the new data key"
             );
         }
-        let Ok(sha) = <[u8; 32]>::try_from(sha256.as_slice()) else {
+        let Ok(sha256) = <[u8; 32]>::try_from(sha256.as_slice()) else {
             continue;
         };
-        let moved = rekey.content(sha, suffix.clone()).await;
-        match moved.with_context(|| format!("sealing {stored} again"))? {
-            Moved::To(placement) => {
-                store.move_sealed_blob(&sha256, &suffix, &placement).await?;
-                rekey.drop_old_content(sha, &suffix).await?;
-            }
-            Moved::Left => left += 1,
+        bytes += rekey.len_of(&stored);
+        group.push((sha256, suffix, stored));
+        if group.len() >= GROUP || bytes >= GROUP_BYTES {
+            left += move_group(store, &rekey, std::mem::take(&mut group)).await?;
+            bytes = 0;
         }
     }
+    left += move_group(store, &rekey, group).await?;
     for (name, stored) in store.sealed_picture_files().await? {
         let moved = rekey.picture(stored.clone()).await;
         match moved.with_context(|| format!("sealing {stored} again"))? {
@@ -71,4 +77,29 @@ pub async fn finish(store: &Store, root: impl Into<PathBuf>) -> anyhow::Result<u
     store.forget_key_before().await?;
     tracing::info!("every uploaded file is under the new data key");
     Ok(left)
+}
+
+/// The old files of a group stay until the commit that names the new ones, so all of them are there
+/// twice for a while. Answers how many no key opened.
+async fn move_group(
+    store: &Store,
+    rekey: &Rekey,
+    group: Vec<([u8; 32], String, String)>,
+) -> anyhow::Result<usize> {
+    let all = group.len();
+    let resealed = futures_util::stream::iter(group).map(|(sha256, suffix, stored)| async move {
+        let moved = rekey.content(sha256, suffix.clone()).await;
+        let moved = moved.with_context(|| format!("sealing {stored} again"))?;
+        anyhow::Ok(match moved {
+            Moved::To(to) => Some(MovedBlob { sha256, suffix, to }),
+            Moved::Left => None,
+        })
+    });
+    let resealed: Vec<Option<MovedBlob>> = resealed.buffer_unordered(AT_ONCE).try_collect().await?;
+    let moved: Vec<MovedBlob> = resealed.into_iter().flatten().collect();
+    store.move_sealed_blobs(&moved).await?;
+    for blob in &moved {
+        rekey.drop_old_content(blob.sha256, &blob.suffix).await?;
+    }
+    Ok(all - moved.len())
 }

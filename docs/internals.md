@@ -498,6 +498,10 @@ A stop at any point goes on at the next start, from the bytes that are there or 
 A start without the setting finds that note too: it ends the copy first and then stops, so that the next start reads all of the Space.
 The hosted side then encrypts everything anew with the key of the new Space.
 
+With a second place every commit waits for the other host, so many small files would wait thousands of times.
+Uploads that came plain are therefore sealed before the copy, with their rows in the rehearsed database, and `second_files` gets the rows of many files in one commit (`SecondFiles::send_all`).
+A file counts as sent only once the store has it, and what a stop leaves unwritten is sent again.
+
 ## Metrics endpoint
 
 `crates/slimm-server/src/http/metrics.rs`

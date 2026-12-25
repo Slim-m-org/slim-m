@@ -10,6 +10,11 @@ const WANTED: &str = "WITH wanted (name, sha256, is_picture) AS (
      UNION ALL SELECT stored_name, stored_sha256, 1 FROM profile_files
                 WHERE stored_name <> name) ";
 
+const BEGIN: &str = "INSERT INTO second_files (name, at, sha256)
+     SELECT ?1, max(?2, coalesce(max(at) + 1, 0)), x'' FROM second_files WHERE name = ?1
+     RETURNING at";
+const END: &str = "UPDATE second_files SET sha256 = ? WHERE name = ? AND at = ?";
+
 /// One copy in the store.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct SecondFile {
@@ -53,21 +58,38 @@ impl Store {
 
     /// A time for a new copy of `name`, later than that of every earlier one.
     pub async fn begin_second_file(&self, name: &str) -> anyhow::Result<i64> {
-        let at = sqlx::query_scalar(
-            "INSERT INTO second_files (name, at, sha256)
-             SELECT ?1, max(?2, coalesce(max(at) + 1, 0)), x'' FROM second_files WHERE name = ?1
-             RETURNING at",
-        );
-        Ok(at.bind(name).bind(now_ms()).fetch_one(&self.pool).await?)
+        let at = sqlx::query_scalar(BEGIN).bind(name).bind(now_ms());
+        Ok(at.fetch_one(&self.pool).await?)
+    }
+
+    /// [`Store::begin_second_file`] for many, in one commit.
+    pub async fn begin_second_files(&self, names: Vec<String>) -> anyhow::Result<Vec<SecondFile>> {
+        let mut tx = self.begin_write().await?;
+        let mut files = Vec::with_capacity(names.len());
+        for name in names {
+            let at = sqlx::query_scalar(BEGIN).bind(&name).bind(now_ms());
+            let at = at.fetch_one(&mut *tx).await?;
+            files.push(SecondFile { name, at });
+        }
+        tx.commit().await?;
+        Ok(files)
     }
 
     pub async fn end_second_file(&self, file: &SecondFile, sha256: &[u8]) -> anyhow::Result<()> {
-        sqlx::query("UPDATE second_files SET sha256 = ? WHERE name = ? AND at = ?")
-            .bind(sha256)
-            .bind(&file.name)
-            .bind(file.at)
-            .execute(&self.pool)
-            .await?;
+        let ended = sqlx::query(END).bind(sha256).bind(&file.name).bind(file.at);
+        ended.execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// [`Store::end_second_file`] for many, in one commit.
+    pub async fn end_second_files(&self, files: &[(SecondFile, [u8; 32])]) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        for (file, sha256) in files {
+            let ended = sqlx::query(END).bind(&sha256[..]);
+            let ended = ended.bind(&file.name).bind(file.at);
+            ended.execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

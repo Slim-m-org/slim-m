@@ -422,10 +422,15 @@ pub(crate) async fn refuse_sealed_values(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The database that [`rehearse`] made, to go on with it. Each commit is on the disk when it is back.
+pub(crate) async fn open_ready(path: &Path, key: &DataKey) -> anyhow::Result<SqlitePool> {
+    let key = if_sealed(path, Some(DatabaseKey::main(key)))?;
+    Ok(small_pool(beside(path), key).await?)
+}
+
 /// How many people, messages and files on messages the database at `path` has, for its owner to compare.
 pub(crate) async fn counted(path: &Path, key: &DataKey) -> anyhow::Result<(i64, i64, i64)> {
-    let key = if_sealed(path, Some(DatabaseKey::main(key)))?;
-    let pool = small_pool(beside(path), key).await?;
+    let pool = open_ready(path, key).await?;
     let store = crate::store::Store::new(pool.clone());
     let counted = async {
         anyhow::Ok((

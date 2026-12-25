@@ -18,6 +18,8 @@ const NOTE: &str = "intake.json";
 /// Small files that are read whole.
 const MOST_FACTS: u64 = 64 * 1024;
 const MOST_SUMS: u64 = 64 * 1024 * 1024;
+/// Files checked at once. Small ones wait for the disk most of the time.
+const AT_ONCE: usize = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Current {
@@ -227,21 +229,41 @@ pub(super) fn check_sums(folder: &Path) -> anyhow::Result<()> {
             .context("the list of sums is damaged")?;
         sums.insert(name, sum);
     }
+    let mut files = Vec::new();
     for path in files_below(folder, "data")? {
         let name = path.to_str().context("a name in the pack is not text")?;
-        let sum = sums.get(name);
+        let sum = sums.remove(name);
         let sum = sum.with_context(|| format!("{name} is not in the list of sums"))?;
-        let file = folder.join(&path);
-        ensure!(
-            super::pack::sha256_of(&file)? == *sum,
-            "{name} is not what the list of sums says. The pack is damaged"
-        );
-        OpenOptions::new().write(true).open(file)?.sync_data()?;
-        sums.remove(name);
+        files.push((name.to_owned(), sum));
     }
+    std::thread::scope(|threads| {
+        let share = files.len().div_ceil(AT_ONCE).max(1);
+        let checks = files.chunks(share).map(|files| {
+            threads.spawn(|| {
+                files
+                    .iter()
+                    .try_for_each(|(name, sum)| check(folder, name, sum))
+            })
+        });
+        let checks: Vec<_> = checks.collect();
+        checks.into_iter().try_for_each(|check| {
+            let checked = check.join();
+            checked.map_err(|_| anyhow::anyhow!("a check of the files broke off"))?
+        })
+    })?;
     let missing = sums.keys().find(|name| name.starts_with("data/"));
     ensure!(missing.is_none(), "{missing:?} is missing in the pack");
     Ok(())
+}
+
+/// Whether the file is what was announced, and it is on the disk for certain once this is back.
+fn check(folder: &Path, name: &str, sum: &str) -> anyhow::Result<()> {
+    let file = folder.join(name);
+    ensure!(
+        super::pack::sha256_of(&file)? == sum,
+        "{name} is not what the list of sums says. The pack is damaged"
+    );
+    Ok(OpenOptions::new().write(true).open(file)?.sync_data()?)
 }
 
 fn files_below(folder: &Path, name: &str) -> io::Result<Vec<PathBuf>> {

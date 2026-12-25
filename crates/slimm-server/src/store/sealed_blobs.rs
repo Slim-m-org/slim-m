@@ -4,6 +4,13 @@
 use super::Store;
 use crate::media::{BlobLedger, LedgerChange, Placement};
 
+/// A content blob and the file that holds it from now on.
+pub(crate) struct MovedBlob {
+    pub(crate) sha256: [u8; 32],
+    pub(crate) suffix: String,
+    pub(crate) to: Placement,
+}
+
 impl Store {
     /// The ledger a [`crate::media::Media`] records its sealed blobs in.
     pub fn blob_ledger(&self) -> BlobLedger {
@@ -91,24 +98,24 @@ impl Store {
         Ok(())
     }
 
-    /// Points the row of content `sha256` with `suffix` at the same content under another key.
-    pub(crate) async fn move_sealed_blob(
-        &self,
-        sha256: &[u8],
-        suffix: &str,
-        to: &Placement,
-    ) -> anyhow::Result<()> {
-        sqlx::query(
-            "UPDATE sealed_blobs SET stored_name = ?, stored_size = ?, stored_sha256 = ?
-             WHERE sha256 = ? AND suffix = ?",
-        )
-        .bind(&to.stored_name)
-        .bind(i64::try_from(to.stored_size)?)
-        .bind(to.stored_sha256.to_vec())
-        .bind(sha256)
-        .bind(suffix)
-        .execute(&self.pool)
-        .await?;
+    /// Points each row at the file its content has now, all in one commit. Only for a change of the
+    /// data key, where the copy under the new name is whole before.
+    pub(crate) async fn move_sealed_blobs(&self, moved: &[MovedBlob]) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
+        for blob in moved {
+            sqlx::query(
+                "UPDATE sealed_blobs SET stored_name = ?, stored_size = ?, stored_sha256 = ?
+                 WHERE sha256 = ? AND suffix = ?",
+            )
+            .bind(&blob.to.stored_name)
+            .bind(i64::try_from(blob.to.stored_size)?)
+            .bind(blob.to.stored_sha256.to_vec())
+            .bind(&blob.sha256[..])
+            .bind(&blob.suffix)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

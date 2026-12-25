@@ -294,6 +294,7 @@ async fn serve(
         blob_seal_sweep::SweepSettings {
             bytes_per_sec: config.blob_sweep_bytes_per_sec,
             backup_status_dir: config.backup_status_dir.clone(),
+            at_once: 1,
         },
     );
     if let Some(files) = media.second_files() {

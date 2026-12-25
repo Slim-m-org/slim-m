@@ -79,6 +79,7 @@ mod messages;
 mod profile_files;
 mod reseal;
 mod sealed_blobs;
+pub(crate) use sealed_blobs::MovedBlob;
 mod sealed_pictures;
 mod sealed_secrets;
 mod second_files;

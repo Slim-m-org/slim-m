@@ -11,8 +11,7 @@ use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::intake::{self, Intake};
-use super::{Asked, DATABASE, MEDIA, MEDIA_FOLDERS, Way};
-use crate::blob_seal_sweep::{PassOutcome, SweepSettings, SweepState, run_blob_seal_pass};
+use super::{Asked, DATABASE, MEDIA, MEDIA_FOLDERS, Way, seal};
 use crate::config::Config;
 use crate::data_key::parse_key;
 use crate::state::AppState;
@@ -25,6 +24,7 @@ const DONE: &str = "done.json";
 /// so after a stop it goes on from there.
 const SUMMED: &str = "summed";
 const ADMITTED: &str = "admitted";
+const REHEARSED: &str = "rehearsed";
 const TRY_AGAIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -331,7 +331,13 @@ impl Desk {
         };
         let is_encrypted = state.store.database_key().is_some();
         let ready = folder.join(READY);
-        crate::db::moving::rehearse(&database, &ready, own, is_encrypted).await?;
+        if !folder.join(REHEARSED).exists() {
+            crate::db::moving::rehearse(&database, &ready, own, is_encrypted).await?;
+            write(folder, REHEARSED, b"")?;
+        }
+        if state.media.sealing().enabled() {
+            seal::ahead(folder, &ready, own).await?;
+        }
         let (people, messages, files) = crate::db::moving::counted(&ready, own).await?;
         ensure!(
             people > 0,
@@ -391,7 +397,8 @@ impl Desk {
             crate::db::moving::take_over(&config, &folder.join(READY), key)
         })
         .await??;
-        self.seal_files().await?;
+        // Only what is sealed has a second copy, and a move begun by an older version sealed nothing ahead.
+        seal::all(&state.store, &state.media).await?;
         if let Some(files) = state.media.second_files() {
             files
                 .send_all()
@@ -399,23 +406,6 @@ impl Desk {
                 .context("the second copy of the files")?;
         }
         Ok(())
-    }
-
-    /// Only what is sealed has a second copy, so files that came plain do not wait for the sweep.
-    async fn seal_files(&self) -> anyhow::Result<()> {
-        let state = &self.0.state;
-        let settings = SweepSettings {
-            bytes_per_sec: u64::MAX,
-            backup_status_dir: None,
-        };
-        let mut sweep = SweepState::default();
-        loop {
-            let passed = run_blob_seal_pass(&state.store, &state.media, &settings, &mut sweep);
-            match passed.await? {
-                PassOutcome::Sealed { blobs, .. } if blobs > 0 => {}
-                _ => return Ok(()),
-            }
-        }
     }
 
     fn tidy(&self, report: &Report) -> anyhow::Result<()> {

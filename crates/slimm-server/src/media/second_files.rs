@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use futures_util::StreamExt;
 use log_copy::files::Files;
 use log_core::{FileId, Stored};
 use tokio::runtime::Handle;
@@ -23,6 +24,10 @@ use crate::store::{SecondFile, Store};
 
 /// Files on their way at once.
 const SENDERS: usize = 4;
+/// The same while a Space comes in and nobody uses it: half of what the copier takes from all Spaces.
+const SENDERS_OF_ALL: usize = 8;
+/// How long what the store has may stay unwritten then, so that a stop repeats little.
+const NOTE_EVERY: Duration = Duration::from_secs(1);
 /// How many old files one pass sends, such as those from before there was a second place.
 const PASS: i64 = 200;
 const EVERY: Duration = Duration::from_secs(60);
@@ -213,16 +218,65 @@ impl SecondFiles {
         Ok(())
     }
 
-    /// Sends all that is not there yet, for a Space that just came in.
+    /// Sends all that is not there yet, for a Space that just came in. Each commit waits for the other
+    /// host, so many files share one. A file whose commit is missing after a stop is sent again.
     pub(crate) async fn send_all(&self) -> anyhow::Result<()> {
-        loop {
-            let missing = self.0.store.second_files_missing(PASS).await?;
-            if missing.is_empty() {
-                return Ok(());
-            }
-            let sent = missing.iter().map(|name| self.send(name));
-            futures_util::future::try_join_all(sent).await?;
+        let missing = self.0.store.second_files_missing(i64::MAX).await?;
+        for names in missing.chunks(PASS as usize) {
+            let (this, names) = (self.clone(), names.to_vec());
+            let here = tokio::task::spawn_blocking(move || this.that_are_here(names)).await?;
+            let begun = self.0.store.begin_second_files(here).await?;
+            self.send_together(begun).await?;
         }
+        Ok(())
+    }
+
+    /// A file that was lost before the Space came must not keep the others from arriving.
+    fn that_are_here(&self, mut names: Vec<String>) -> Vec<String> {
+        names.retain(|name| {
+            let is_here = self.path_of(name).exists();
+            if !is_here {
+                tracing::warn!(file = %name, "a file is recorded but was not there to send");
+            }
+            is_here
+        });
+        names
+    }
+
+    fn path_of(&self, name: &str) -> PathBuf {
+        let attachment = self.0.attachments.join(name);
+        match attachment.exists() {
+            true => attachment,
+            false => self.0.avatars.join(name),
+        }
+    }
+
+    async fn send_together(&self, files: Vec<SecondFile>) -> anyhow::Result<()> {
+        let sent = futures_util::stream::iter(files).map(|file| {
+            let this = self.clone();
+            tokio::task::spawn_blocking(move || {
+                let sum = this
+                    .0
+                    .files
+                    .keep(stored(&file)?, &this.path_of(&file.name))?;
+                io::Result::Ok((file, sum))
+            })
+        });
+        let mut sent = sent.buffer_unordered(SENDERS_OF_ALL);
+        let (mut kept, mut noted, mut failed) = (Vec::new(), Instant::now(), None);
+        while let Some(done) = sent.next().await {
+            match done? {
+                Ok(file) => kept.push(file),
+                Err(err) => failed = Some(err),
+            }
+            if noted.elapsed() >= NOTE_EVERY && !kept.is_empty() {
+                self.0.store.end_second_files(&kept).await?;
+                kept.clear();
+                noted = Instant::now();
+            }
+        }
+        self.0.store.end_second_files(&kept).await?;
+        failed.map_or(Ok(()), |err| Err(err.into()))
     }
 
     /// Sends what is not there yet and drops what nobody needs, soon after the start and every minute.
@@ -253,3 +307,6 @@ impl SecondFiles {
         self.drop_unneeded().await
     }
 }
+
+#[cfg(test)]
+mod tests;

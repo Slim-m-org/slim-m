@@ -24,6 +24,7 @@ pub(crate) fn settings(status_dir: Option<&Path>) -> SweepSettings {
     SweepSettings {
         bytes_per_sec: 0,
         backup_status_dir: status_dir.map(|dir| dir.display().to_string()),
+        at_once: 1,
     }
 }
 

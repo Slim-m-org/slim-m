@@ -57,3 +57,32 @@ async fn what_is_missing_is_sent_and_only_what_nobody_needs_is_dropped() {
     store.apply_ledger_change(gone).await.unwrap();
     assert_eq!(store.second_files_to_drop().await.unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn many_begun_and_ended_together_are_as_if_each_was_alone() {
+    let (store, _guard) = support::new_store("slimm-second-many").await;
+    for (name, byte) in [("ann", 1), ("ben", 2)] {
+        let placed = LedgerChange::ProfilePlaced {
+            name: name.to_owned(),
+            placement: placement(&format!("{name}.sealed"), byte),
+        };
+        store.apply_ledger_change(placed).await.unwrap();
+    }
+    let before = store.begin_second_file("ann.sealed").await.unwrap();
+    let names = store.second_files_missing(9).await.unwrap();
+    let begun = store.begin_second_files(names).await.unwrap();
+    assert!(begun.iter().find(|it| it.name == "ann.sealed").unwrap().at > before);
+    assert_eq!(store.second_files_missing(9).await.unwrap().len(), 2);
+    let ended: Vec<_> = begun
+        .into_iter()
+        .map(|file| {
+            let byte = if file.name == "ann.sealed" { 1 } else { 2 };
+            (file, [byte; 32])
+        })
+        .collect();
+    store.end_second_files(&ended[..1]).await.unwrap();
+    let missing = store.second_files_missing(9).await.unwrap();
+    assert_eq!(missing, [ended[1].0.name.clone()]);
+    store.end_second_files(&ended[1..]).await.unwrap();
+    assert_eq!(store.second_files_missing(9).await.unwrap().len(), 0);
+}

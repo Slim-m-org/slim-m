@@ -21,6 +21,7 @@ use crate::store::{self, Store};
 
 /// Attachments read per batch.
 const BATCH: i64 = 64;
+const LARGE: u64 = 16 * 1024 * 1024;
 /// How long the sweep rests when it has nothing to do or is paused.
 const REST: Duration = Duration::from_secs(5 * 60);
 /// The wait after a blob first fails to seal; it doubles with each failure up to [`RETRY_MAX`].
@@ -32,6 +33,8 @@ const RETRY_MAX: Duration = Duration::from_secs(60 * 60);
 pub struct SweepSettings {
     pub bytes_per_sec: u64,
     pub backup_status_dir: Option<String>,
+    /// Blobs sealed side by side: 1 beside members, more while nobody is here.
+    pub at_once: usize,
 }
 
 /// What one pass did.
@@ -118,23 +121,32 @@ pub async fn run_blob_seal_pass(
         }
     }
     let (mut blobs, mut bytes) = (0, 0);
-    for key in work.into_iter().take(BATCH as usize) {
+    work.truncate(BATCH as usize);
+    let at_once = settings.at_once.max(1);
+    let room = tokio::sync::Semaphore::new(at_once);
+    for keys in work.chunks(at_once) {
         if media.uploads_in_progress().await? {
             break;
         }
-        match seal_one(store, media, &key).await {
-            Ok(Some(sealed)) => {
-                state.failed.remove(&key);
-                blobs += 1;
-                bytes += sealed;
-                throttle(sealed, settings.bytes_per_sec).await;
-            }
-            Ok(None) => {
-                state.skipped.insert(key);
-            }
-            Err(err) => {
-                tracing::warn!(error = %err, attachment = %media::to_hex(&key.0), "could not seal a stored blob; it is retried after a backoff");
-                state.fail(key);
+        let done = keys
+            .iter()
+            .map(|key| seal_one(store, media, key, (&room, at_once)));
+        let done = futures_util::future::join_all(done).await;
+        for (key, done) in keys.iter().zip(done) {
+            match done {
+                Ok(Some(sealed)) => {
+                    state.failed.remove(key);
+                    blobs += 1;
+                    bytes += sealed;
+                    throttle(sealed, settings.bytes_per_sec).await;
+                }
+                Ok(None) => {
+                    state.skipped.insert(key.clone());
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, attachment = %media::to_hex(&key.0), "could not seal a stored blob; it is retried after a backoff");
+                    state.fail(key.clone());
+                }
             }
         }
     }
@@ -154,11 +166,15 @@ async fn seal_one(
     store: &Store,
     media: &Media,
     (sha256, original): &BlobKey,
+    (room, at_once): (&tokio::sync::Semaphore, usize),
 ) -> anyhow::Result<Option<u64>> {
     let hex = media::to_hex(sha256);
     let Some(size) = recorded_size(store, sha256, *original).await? else {
         return Ok(None);
     };
+    // Its sealed copy lies beside it for a moment, so a large one goes alone.
+    let takes = if size > LARGE { at_once } else { 1 };
+    let _room = room.acquire_many(u32::try_from(takes)?).await?;
     match media.seal_checked_blob(&hex, *original, size).await? {
         Checked::Sealed(sealed) => {
             if sealed.is_some() {
