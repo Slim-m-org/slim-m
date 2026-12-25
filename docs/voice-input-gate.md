@@ -14,7 +14,8 @@ The same chain runs on Linux, Windows, Android, iPhone and in a browser; see "Ph
 The gate measures each frame's RMS level in dBFS and, when the frame is below the threshold and has been for longer than a 300 ms hold, replaces it with silence through a 60 ms fade.
 Opening takes a 5 ms fade.
 The audio leaves the gate two frames (20 ms) behind the decision, so the gate is already open when the frame that opened it comes out and a soft start of a word is kept: a synthetic fricative at -45 dBFS leading into a vowel keeps about 83% of its last 20 ms, against none without the delay.
-That costs 20 ms of capture latency, with the gate on or off, so the delay never changes when the gate is toggled.
+That costs 20 ms of capture latency while the gate is on.
+With the gate off (push-to-talk) or in Low delay the audio leaves at once; a switch during a call is blended over one 10 ms frame, so it makes no click.
 Once open, frames up to 5 dB under the threshold still keep it open, so a word fading out does not flutter the gate at the line.
 Silence is not cheap on the wire now that DTX is off: a closed gate sends about 5.7 KB a second of payload (66 kbps with headers), and DTX would cut that to about 140 bytes a second but brings back clipping on tones, so it stays off (docs/research/voice-idle-bandwidth-2026-11-02.md).
 
@@ -31,6 +32,22 @@ While the mic is open it is read at least every 100 ms, and the local speaking r
 On a host with the gate, Voice settings shows the microphone meter with the threshold as its draggable line ("Input sensitivity", stored as `slimm.voice.input_threshold_db`, default -50 dBFS).
 Push-to-talk turns the silencing off, since the key already decides when you are heard; the meter and ring keep working.
 macOS, and a browser without AudioWorklet or WebAssembly, keep the old indicator-only slider.
+
+## Low delay
+
+"Low delay" in Voice settings (`slimm.voice.low_delay`, off by default) gives up the parts of the sending path that wait.
+It changes what this device sends, so the others in the call hear this person sooner; what this person hears does not change.
+
+- The gate decides on the frame it is about to send instead of two frames ahead, so a soft start of a word can lose its first 10 to 20 ms while the gate is closed.
+- Opus frames are 10 ms instead of 20 ms. libwebrtc reads the length from `a=ptime` in the remote description, so `ShortFramesPeerConnection` writes that line into the media server's answer, and a change during a call negotiates once more without touching the microphone. Twice the packets cost about 35 kbps more upload per person.
+- Standard runs in place of Strong and Strongest, which hold the sound back by 20 and 31 ms. The saved choice is kept and returns with the switch. `kLowDelayNoiseSuppression` names what runs meanwhile, so a remover that waits less can take that place.
+
+Echo cancellation stays on: it costs about 9 ms, and without it people on speakers send the call back to itself.
+A shared screen's stereo sound keeps its 20 ms frames.
+The listener's jitter buffer is left alone, so it still grows by itself on a bad network.
+The switch shows wherever the gate runs, so not on macOS and not in a browser without the capture chain.
+A native build that does not know `lowDelay` ignores it and only the shorter frames remain.
+The numbers are in `docs/research/mic-handling.md`.
 
 ## Measuring it
 
@@ -121,7 +138,7 @@ The fork exposes the chain through a small C interface (`flutter_capture_chain_a
 Android's APM processes at 32 kHz at most, and the emulator's microphone delivers 16 kHz, so the chain runs on resampled frames there exactly as it does for a Bluetooth headset on desktop.
 `logcat -s CaptureChain` prints a line when a capture starts, when the stages change and on the first frame after either, with whether rnnoise ran.
 
-In the browser the worklet gets the microphone in 128-sample blocks and hands the chain 10 ms frames, which adds 448 samples (9.3 ms at 48 kHz) of framing on top of the gate's 20 ms lookahead.
+In the browser the worklet gets the microphone in 128-sample blocks and hands the chain 10 ms frames, which adds 448 samples (9.3 ms at 48 kHz) of framing on top of the gate's 20 ms lookahead while that applies.
 `LocalTrack.restartTrack` in livekit_client 2.13.1 gives the sender the raw capture before it sets the processor again, so the processor puts its own output back on the sender after every restart.
 Releasing a muted microphone stops the worklet's output track too, and with nothing attached the audio context is suspended.
 The wasm is built in the fork (`web_capture_chain/build.sh`, Emscripten in a Docker image pinned by digest) and committed there; fork CI rebuilds it and fails if the committed file differs.
@@ -285,6 +302,7 @@ Verified against the code on 2026-10-27.
 | Noise suppression (Space default, Standard, Strong) | Live | Needs the capture chain (everywhere but macOS). A chain flag, no restart, and libwebrtc's suppression is on either way. The Space default is reread every minute. |
 | Input sensitivity, automatic sensitivity, even out loud | Live | Native gate flags, no restart. |
 | Push to talk | Live | |
+| Low delay | Live | A gate flag and a new offer for the frame length; the capture is not reopened unless Strong or Strongest is set aside, which hands levelling back to libwebrtc's auto gain. |
 | Per-person voice and screen volume, local mute | Live | Reapplied on every room event; the debug log has a `Volume x...` line per push (applied, failed, or already applied and skipped). |
 | Deafen | Live | |
 | Watching quality (including Data saver) | Live | |
