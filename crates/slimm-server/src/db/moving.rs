@@ -378,8 +378,8 @@ pub(crate) async fn refuse_sealed_values(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// How many people and messages the database at `path` has, for its owner to compare.
-pub(crate) async fn counted(path: &Path, key: &DataKey) -> anyhow::Result<(i64, i64)> {
+/// How many people, messages and files on messages the database at `path` has, for its owner to compare.
+pub(crate) async fn counted(path: &Path, key: &DataKey) -> anyhow::Result<(i64, i64, i64)> {
     let key = if_sealed(path, Some(DatabaseKey::main(key)))?;
     let pool = small_pool(beside(path), key).await?;
     let store = crate::store::Store::new(pool.clone());
@@ -387,6 +387,7 @@ pub(crate) async fn counted(path: &Path, key: &DataKey) -> anyhow::Result<(i64, 
         anyhow::Ok((
             store.people_who_joined().await?,
             store.messages_kept().await?,
+            store.files_on_messages().await?,
         ))
     };
     let counted = counted.await;

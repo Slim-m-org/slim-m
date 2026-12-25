@@ -25,4 +25,9 @@ impl Store {
         let sql = "SELECT count(*) FROM messages WHERE deleted_at IS NULL";
         Ok(sqlx::query_scalar(sql).fetch_one(&self.pool).await?)
     }
+
+    pub(crate) async fn files_on_messages(&self) -> anyhow::Result<i64> {
+        let sql = "SELECT count(DISTINCT sha256) FROM message_attachments";
+        Ok(sqlx::query_scalar(sql).fetch_one(&self.pool).await?)
+    }
 }

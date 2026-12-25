@@ -48,7 +48,7 @@ pub(super) struct Report {
     version: String,
     people: i64,
     messages: i64,
-    files: u64,
+    files: i64,
     /// What neither key opened and is as lost as it was before.
     unreadable: usize,
 }
@@ -322,7 +322,7 @@ impl Desk {
         let is_encrypted = state.store.database_key().is_some();
         let ready = folder.join(READY);
         crate::db::moving::rehearse(&database, &ready, own, is_encrypted).await?;
-        let (people, messages) = crate::db::moving::counted(&ready, own).await?;
+        let (people, messages, files) = crate::db::moving::counted(&ready, own).await?;
         ensure!(
             people > 0,
             "nobody is in that Space, so there is nothing to move"
@@ -332,7 +332,7 @@ impl Desk {
             version: facts.version,
             people,
             messages,
-            files: facts.files,
+            files,
             unreadable,
         };
         note(folder, REPORT, &report)?;
