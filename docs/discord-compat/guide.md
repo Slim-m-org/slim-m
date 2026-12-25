@@ -40,7 +40,8 @@ The only things the bot adds there are its `/move` command and the private repli
    Compare it with the one in the app, then press "Copy this server".
 10. Back in slim-m, choose the channels and options, and start.
     You can pause and continue, and everybody can keep using the Space meanwhile.
-11. When it is done, read the report.
+    You can close the app too, the copy goes on without you and slim-m tells you when it is done.
+11. When it is done, copy the ready invite into your discord server, and read the report.
     It lists what did not come over and what is different here.
 12. Reset the bot's token at discord, or delete the bot if you don't need it any more.
     The slim-m server deletes its copy of the token when the copy ends.

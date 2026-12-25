@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server_steps.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 
 import 'move_server_harness.dart';
@@ -247,11 +248,7 @@ void main() {
         },
       }),
     );
-    expect(find.text('Messages compared'), findsOneWidget);
-    expect(find.textContaining('Comparing the messages'), findsOneWidget);
-    expect(find.textContaining('40,000'), findsOneWidget);
-    expect(find.textContaining('of 1,200,000'), findsOneWidget);
-    expect(find.text('Messages'), findsNothing);
+    expect(find.text('40,000 of 1,200,000'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -264,7 +261,9 @@ void main() {
     );
     expect(find.text('Copying Harbour'), findsOneWidget);
     expect(find.text('1,200 of 4,000'), findsOneWidget);
-    expect(find.text('about 4 minutes'), findsOneWidget);
+    expect(find.text('Step 4 of 6: Messages'), findsOneWidget);
+    expect(find.text('29% - about 4 minutes left'), findsOneWidget);
+    expect(find.text(canCloseWords), findsOneWidget);
 
     world.onWrite = (_) => world.import = importJson('paused', {
       'problem': 'The disk is nearly full.',
@@ -274,7 +273,8 @@ void main() {
     expect(world.writes.last.$1, 'POST /discord-import/pause');
     expect(find.text('Harbour is paused'), findsOneWidget);
     expect(find.text('The disk is nearly full.'), findsOneWidget);
-    expect(find.text('about 4 minutes'), findsNothing);
+    expect(find.textContaining('about 4 minutes'), findsNothing);
+    expect(find.text(canCloseWords), findsNothing);
 
     world.onWrite = (_) => world.import = importJson('running');
     await tester.tap(find.text('Continue'));
@@ -297,8 +297,42 @@ void main() {
     });
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
-    expect(find.text('about 4 minutes'), findsNothing);
+    expect(find.textContaining('about 4 minutes'), findsNothing);
     expect(tester.getTopLeft(find.text('Pause')), before);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('while Discord does not answer the copy says that it waits', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('running', {
+        'progress': {...progressJson, 'waiting_for': 'away'},
+      }),
+    );
+    final words = find.textContaining('Discord does not answer');
+    expect(words, findsOneWidget);
+    expect(find.textContaining('about 4 minutes'), findsNothing);
+    world.import = importJson('running');
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(words, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the bar for the whole does not go back after a pause', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('running'),
+    );
+    world.import = importJson('running', {'phase': 'structure'});
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.text('Step 2 of 6: Channels'), findsOneWidget);
+    expect(find.text('29%'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -18,6 +18,26 @@ The code is `client/packages/app/lib/src/features/move_server/`.
   Administrators can remove what the person wrote, and hand out a claim code.
 - Account settings, Connections: linking Discord brings old messages, and "Claim an old account" takes a code.
 
+## While it copies
+
+One bar for the whole, and under it the steps Roles, Channels, Emoji, Messages, Files and Check, worked out from `phase` and the counts in `providers/move_server_steps.dart`.
+The bar never goes back while somebody looks, because going on after a pause repeats the first steps quickly.
+The time left is shown during Messages only: `seconds_left` counts nothing else.
+`progress.waiting_for` puts one line under the bar, that Discord does not answer or asks for a rest.
+
+Nobody watches for hours, so the page says that it can be closed.
+The owner hears of the end, and of a pause or failure they did not cause, from a line above the app and from a push.
+The line stays until it was opened or dismissed on this device, and a week at most (`providers/move_server_news.dart`).
+
+## When it is done
+
+First comes "Your server is here": the invite to paste on Discord with a link for 30 days, and what to do next.
+Then how people claim their messages, then the report.
+
+Somebody who joins reads in the first step of the welcome that their old messages can be theirs, while copied people without an account are here.
+
+## How it asks
+
 `GET /discord-import` is asked every two seconds while a state can change by itself, and every ten after a failed answer.
 A 404 there reads as "This server cannot copy from Discord yet", unless a copy went on a moment ago: then it is a failed answer.
 

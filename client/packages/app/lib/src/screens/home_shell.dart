@@ -51,6 +51,7 @@ import '../features/channels/widgets/channel_rail_frame.dart';
 import '../features/home/widgets/compact_drawer_scaffold.dart';
 import '../features/members/widgets/member_pane_drawer.dart';
 import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
+import '../features/move_server/widgets/move_server_news_banner.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
 import '../features/auth/widgets/trial_banner_host.dart';
 import '../features/settings/widgets/app_lock_notice_banner_host.dart';
@@ -131,13 +132,15 @@ class HomeShell extends ConsumerWidget {
                         child: NewDeviceBannerHost(
                           child: VoiceNoticeBannerHost(
                             child: AdminAlertBannerHost(
-                              child: RulesGateBannerHost(
-                                child: UpdateBannerHost(
-                                  child: WebUpdateBannerHost(
-                                    child: DownloadFailureHost(
-                                      child: DatabaseResetNotice(
-                                        child: AppBackgroundHost(
-                                          child: scaffold,
+                              child: MoveServerNewsHost(
+                                child: RulesGateBannerHost(
+                                  child: UpdateBannerHost(
+                                    child: WebUpdateBannerHost(
+                                      child: DownloadFailureHost(
+                                        child: DatabaseResetNotice(
+                                          child: AppBackgroundHost(
+                                            child: scaffold,
+                                          ),
                                         ),
                                       ),
                                     ),

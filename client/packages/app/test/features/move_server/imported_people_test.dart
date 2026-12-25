@@ -189,11 +189,14 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _card, discordSignIn: false);
-    expect(find.textContaining('ask an administrator'), findsOneWidget);
-    expect(find.textContaining('link Discord'), findsNothing);
+    expect(
+      find.textContaining('Ask an administrator for a claim code'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Link Discord'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await _pump(tester, _card);
-    expect(find.textContaining('link Discord'), findsOneWidget);
+    expect(find.textContaining('Link Discord'), findsOneWidget);
   });
 
   testWidgets('removing what they wrote asks first', (tester) async {
@@ -282,7 +285,8 @@ void main() {
     await tap('Claim');
     expect(requests.last.$1, 'POST /me/discord-claim');
     expect(requests.last.$2, {'code': 'ab'});
-    expect(find.text('You are Priya'), findsOneWidget);
+    expect(find.text('Your old messages are back'), findsOneWidget);
+    expect(find.textContaining('You sign in as before'), findsOneWidget);
     expect(find.textContaining('1,204 messages'), findsOneWidget);
     expect(find.textContaining('Helpers'), findsOneWidget);
   });

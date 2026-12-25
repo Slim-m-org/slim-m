@@ -106,6 +106,17 @@ final copiedPeopleProvider = FutureProvider.autoDispose
           .listImportedPeople(query: query, limit: 50, peopleOnly: true),
     );
 
+/// Whether somebody new here may find their own old messages from Discord.
+final hasCopiedPeopleProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final links =
+      ref.watch(serverInfoProvider).valueOrNull?.discordLinkEnabled ?? false;
+  if (!links && !ref.watch(claimCodesOfferedProvider)) return false;
+  final people = await ref
+      .watch(apiProvider)
+      .listImportedPeople(limit: 1, peopleOnly: true);
+  return people.isNotEmpty;
+});
+
 /// Whether this server hands out codes for claiming a copied account.
 final claimCodesOfferedProvider = Provider<bool>(
   (ref) =>

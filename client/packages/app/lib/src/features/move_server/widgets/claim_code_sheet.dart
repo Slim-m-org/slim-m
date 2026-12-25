@@ -287,13 +287,15 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final words = AppText.ui.copyWith(color: tokens.textSecondary);
     return [
-      AppSheetHeader(
-        'You are ${claimed.displayName}',
-        padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+      const AppSheetHeader(
+        'Your old messages are back',
+        padding: EdgeInsets.only(bottom: AppSpacing.s12),
       ),
       Text(
-        '${countOf(claimed.messages, 'message', 'messages')} from Discord '
-        '${claimed.messages == 1 ? 'is' : 'are'} yours now.',
+        '${countOf(claimed.messages, 'message', 'messages')} by '
+        '${claimed.displayName} '
+        '${claimed.messages == 1 ? 'is' : 'are'} yours now. You sign in as before; '
+        'any nickname and roles from Discord came along.',
         style: words,
       ),
       if (claimed.heldBack.isNotEmpty) ...[
