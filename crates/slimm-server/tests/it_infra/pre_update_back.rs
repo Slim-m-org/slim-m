@@ -173,7 +173,8 @@ async fn an_encrypted_server_goes_back_and_starts_with_its_version_before() {
         state_of(&copies(&place.data)[0]).unwrap(),
         FileState::Sealed
     );
-    let refused = said(&place.command().env("SLIMM_PORT", "0").output().unwrap());
+    let mut start = tokio::process::Command::from(place.command());
+    let refused = said(&start.env("SLIMM_PORT", "0").output().await.unwrap());
     let why = format!("migration {LATER} was previously applied but is missing");
     assert!(refused.contains(&why), "{refused}");
 
