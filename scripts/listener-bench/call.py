@@ -53,7 +53,7 @@ async def collect(control, out, zero):
             out.flush()
 
 
-async def main():
+def arguments():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--livekit", required=True)
     args.add_argument("--listener", required=True)
@@ -61,7 +61,10 @@ async def main():
     args.add_argument("--tail", type=float, default=25, help="seconds to wait for late captions")
     args.add_argument("--out", required=True)
     args.add_argument("wavs", nargs="+")
-    args = args.parse_args()
+    return args.parse_args()
+
+
+async def call(args, out):
     room = f"bench-{int(time.time())}"
     names = [f"speaker{n}" for n in range(len(args.wavs))]
     audio = [samples(path, args.seconds) for path in args.wavs]
@@ -69,28 +72,30 @@ async def main():
     go, zero = asyncio.Event(), [time.monotonic()]
     headers = {"Authorization": f"Bearer {os.environ['LISTENER_SECRET']}"}
     async with connect(args.listener, additional_headers=headers, ping_interval=2) as control:
-        with open(args.out, "w") as out:
-            grants = {"can_publish": False, "can_publish_data": False, "hidden": True}
-            hidden = token(room, "listener-bench", **grants)
-            start = {"v": 1, "type": "start", "session": room, "livekit_url": args.livekit,
-                     "token": hidden, "include": names, "language": "en"}
-            await control.send(json.dumps(start))
-            while json.loads(await control.recv())["type"] != "started":
-                pass
-            await asyncio.sleep(2)
-            reader = asyncio.create_task(collect(control, out, zero))
-            zero[0] = time.monotonic()
-            print("start", time.time(), flush=True)
-            go.set()
-            await asyncio.gather(*(speak(source, pcm, go, args.seconds)
-                                   for (_, source), pcm in zip(joined, audio)))
-            print("end", time.time(), flush=True)
-            await asyncio.sleep(args.tail)
-            await control.send(json.dumps({"v": 1, "type": "stop", "session": room}))
-            await asyncio.sleep(1)
-            reader.cancel()
+        grants = {"can_publish": False, "can_publish_data": False, "hidden": True}
+        hidden = token(room, "listener-bench", **grants)
+        start = {"v": 1, "type": "start", "session": room, "livekit_url": args.livekit,
+                 "token": hidden, "include": names, "language": "en"}
+        await control.send(json.dumps(start))
+        report = await control.recv()
+        while json.loads(report)["type"] != "started":
+            report = await control.recv()
+        await asyncio.sleep(2)
+        reader = asyncio.create_task(collect(control, out, zero))
+        zero[0] = time.monotonic()
+        print("start", time.time(), flush=True)
+        go.set()
+        await asyncio.gather(*(speak(source, pcm, go, args.seconds)
+                               for (_, source), pcm in zip(joined, audio)))
+        print("end", time.time(), flush=True)
+        await asyncio.sleep(args.tail)
+        await control.send(json.dumps({"v": 1, "type": "stop", "session": room}))
+        await asyncio.sleep(1)
+        reader.cancel()
     for left, _ in joined:
         await left.disconnect()
 
 
-asyncio.run(main())
+options = arguments()
+with open(options.out, "w") as captions:
+    asyncio.run(call(options, captions))

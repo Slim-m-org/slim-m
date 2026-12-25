@@ -21,7 +21,7 @@ def digest(path):
 
 def main():
     root, lock = Path(sys.argv[1]), "--lock" in sys.argv
-    pinned = {} if lock else dict(reversed(line.split("  ")) for line in LOCK.read_text().splitlines())
+    pinned = {} if lock else {name: checksum for checksum, name in (line.split("  ") for line in LOCK.read_text().splitlines())}
     seen = {}
     for entry in json.loads((HERE / "sources.json").read_text()):
         for name, url in expand(entry):

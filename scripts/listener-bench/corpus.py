@@ -11,7 +11,7 @@ from phrases import NAMES, NEGATIVE, POSITIVE
 RATE = 16_000
 SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 PIPER = os.environ["PIPER_BIN"]
-VOICES = dict(pair.split("=") for pair in os.environ["PIPER_VOICES"].split(","))
+VOICES = {name: voice for name, voice in (pair.split("=") for pair in os.environ["PIPER_VOICES"].split(","))}
 MEETING_S = {"ES2004a": 600, "IS1009a": 600, "EN2002d": 600}
 draw, rng = random.Random(24), np.random.default_rng(24)
 clips = []

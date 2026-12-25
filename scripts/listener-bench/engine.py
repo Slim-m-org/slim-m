@@ -9,6 +9,7 @@ import numpy as np
 import sherpa_onnx as so
 
 RATE = 16_000
+TOKENS = "tokens.txt"
 
 
 def one(folder, *parts):
@@ -19,7 +20,7 @@ def transducer(folder):
     return {"encoder": one(folder, "encoder*.int8.onnx", "encoder*.onnx"),
             "decoder": one(folder, "decoder*.int8.onnx", "decoder*.onnx"),
             "joiner": one(folder, "joiner*.int8.onnx", "joiner*.onnx"),
-            "tokens": one(folder, "tokens.txt")}
+            "tokens": one(folder, TOKENS)}
 
 
 def load(kind, folder, threads):
@@ -32,10 +33,10 @@ def load(kind, folder, threads):
         return so.OfflineRecognizer.from_transducer(
             **transducer(folder), model_type="nemo_transducer", num_threads=threads, **hints)
     if kind == "ctc":
-        return so.OfflineRecognizer.from_nemo_ctc(one(folder, "model*.onnx"), one(folder, "tokens.txt"), num_threads=threads)
+        return so.OfflineRecognizer.from_nemo_ctc(one(folder, "model*.onnx"), one(folder, TOKENS), num_threads=threads)
     if kind == "moonshine":
         return so.OfflineRecognizer.from_moonshine_v2(
-            encoder=one(folder, "encoder*"), decoder=one(folder, "decoder*"), tokens=one(folder, "tokens.txt"), num_threads=threads)
+            encoder=one(folder, "encoder*"), decoder=one(folder, "decoder*"), tokens=one(folder, TOKENS), num_threads=threads)
     if kind == "whisper":
         return so.OfflineRecognizer.from_whisper(
             encoder=one(folder, "*encoder*.int8.onnx"), decoder=one(folder, "*decoder*.int8.onnx"),
@@ -85,7 +86,9 @@ def growing(engine, pcm):
 kind, folder, threads, phrases, cuts, out = sys.argv[1:]
 again = kind.endswith("-live")
 engine = load(kind.removesuffix("-live"), folder, int(threads))
-run = growing if again else online if kind == "stream" else offline
+run = online if kind == "stream" else offline
+if again:
+    run = growing
 run(engine, np.zeros(RATE, np.float32))
 with open(out, "w") as rows:
     for line in Path(phrases).read_text().splitlines():

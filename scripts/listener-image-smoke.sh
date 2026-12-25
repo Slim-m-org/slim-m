@@ -7,7 +7,7 @@ set -euo pipefail
 
 image=$1
 volume=()
-if [ -n "${2:-}" ]; then
+if [[ -n "${2:-}" ]]; then
     mkdir -p "$2"
     # The image's own user writes there.
     chmod 777 "$2"
@@ -29,11 +29,11 @@ for engine in parakeet whisper; do
     ready=
     for _ in $(seq 1 150); do
         if curl -fsS "http://$address/healthz" >/dev/null 2>&1; then ready=1; break; fi
-        [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ] || break
+        [[ "$(docker inspect -f '{{.State.Running}}' "$name")" == true ]] || break
         sleep 2
     done
     if docker logs "$name" 2>&1 | grep -q "whisper writes the captions"; then echo "$engine fell back to whisper" >&2; exit 1; fi
-    if [ -z "$ready" ]; then docker logs "$name" >&2; echo "$engine did not start" >&2; exit 1; fi
+    if [[ -z "$ready" ]]; then docker logs "$name" >&2; echo "$engine did not start" >&2; exit 1; fi
     text=$(curl -fsS -H "Authorization: Bearer $secret" --data-binary @"$clip" "http://$address/v1/transcribe") \
         || { docker logs "$name" >&2; echo "$engine failed on the clip" >&2; exit 1; }
     echo "$engine: $text"
