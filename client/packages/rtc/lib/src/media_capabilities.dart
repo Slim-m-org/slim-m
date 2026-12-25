@@ -46,7 +46,7 @@ class CapabilityResult {
 /// ordinary logic: a test can drive every branch, including the awkward ones
 /// like a portal that answers with nothing, without a device or a compositor.
 class MediaCapabilities {
-  const MediaCapabilities({MediaDevicesProbe probe = const _RealProbe()})
+  const MediaCapabilities({MediaDevicesProbe probe = const RealMediaProbe()})
       : _probe = probe;
 
   final MediaDevicesProbe _probe;
@@ -134,8 +134,11 @@ abstract class MediaDevicesProbe {
   Future<int> countScreenSources();
 }
 
-class _RealProbe implements MediaDevicesProbe {
-  const _RealProbe();
+/// Asks the real devices; [sources] exists so a test can choose the desktop.
+class RealMediaProbe implements MediaDevicesProbe {
+  const RealMediaProbe({this.sources = const WebrtcDesktopSources()});
+
+  final DesktopSources sources;
 
   @override
   Future<int> countMicrophoneTracks() async {
@@ -168,7 +171,7 @@ class _RealProbe implements MediaDevicesProbe {
   // Through the share path's own listing so the Linux portal guard is re-armed before this getSources.
   @override
   Future<int> countScreenSources() async {
-    final sources = await const WebrtcDesktopSources().list();
-    return sources.where((source) => source.isScreen).length;
+    final listed = await sources.list();
+    return listed.where((source) => source.isScreen).length;
   }
 }

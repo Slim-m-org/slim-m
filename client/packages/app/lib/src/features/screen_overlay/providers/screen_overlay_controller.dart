@@ -18,6 +18,7 @@ import 'package:slimm_rtc/rtc.dart'
         PortalMonitor,
         VoiceSessionState,
         localShareCapturedSize,
+        localShareSurface,
         portalSharedMonitor;
 
 import '../../../providers/sync_controller.dart';
@@ -107,6 +108,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
       if (!_refreshingSupport) _reconcile();
     });
     localShareCapturedSize.addListener(_onCapturedSize);
+    localShareSurface.addListener(_onPortalChoice);
     _ref.listen(voiceParticipantsAtOnce, (_, _) {
       _panel.sync();
       _rosterHold.recheck();
@@ -345,6 +347,9 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     return captured.width / captured.height;
   }
 
+  // A chooser answered late may turn the running share into a window's.
+  void _onPortalChoice() => scheduleMicrotask(_reconcile);
+
   void _onCapturedSize() {
     if (!mounted || !state.consenting) return;
     if (state.active && _followed == null) return;
@@ -499,6 +504,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
   @override
   void dispose() {
     localShareCapturedSize.removeListener(_onCapturedSize);
+    localShareSurface.removeListener(_onPortalChoice);
     _heartbeat?.cancel();
     _rosterHold.dispose();
     unawaited(_events?.cancel());

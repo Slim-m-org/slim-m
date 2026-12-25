@@ -5,7 +5,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
-import 'package:slimm_rtc/rtc.dart' show ScreenShareSource;
+import 'package:slimm_rtc/rtc.dart'
+    show ScreenShareSource, dropShareSourcePictures;
 
 import '../../../providers/providers.dart' show apiProvider;
 import '../providers/screen_share_ceiling.dart';
@@ -26,9 +27,13 @@ Future<({bool proceed, String? id, ScreenShareSource? source})> pickShareSource(
   if (sources.isEmpty) return (proceed: false, id: null, source: null);
   // On Linux the portal's own picker is the real choice; see DesktopSources.
   if (sources.length == 1 || !controller.video.screenShareSourcePickerUseful) {
+    dropShareSourcePictures();
     return (proceed: true, id: sources.first.id, source: sources.first);
   }
-  if (!context.mounted) return (proceed: false, id: null, source: null);
+  if (!context.mounted) {
+    dropShareSourcePictures();
+    return (proceed: false, id: null, source: null);
+  }
   final chosen = await showScreenSourceSheet(
     context,
     sources,

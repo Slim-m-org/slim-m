@@ -19,6 +19,9 @@ const sharePausedLabel = 'Share paused';
 const sharePausedMessage =
     "Your screen share is paused. The monitor you're sharing isn't available.";
 
+const shareWindowHiddenMessage =
+    'Your window share is paused. Bring the window back to go on.';
+
 const nothingSharedLabel = 'Nothing shared yet';
 
 const nothingSharedMessage =
@@ -38,6 +41,12 @@ const pausedStall = (
   message: sharePausedMessage,
 );
 
+const windowHiddenStall = (
+  id: 'share-window-hidden',
+  label: sharePausedLabel,
+  message: shareWindowHiddenMessage,
+);
+
 const nothingSharedStall = (
   id: 'share-nothing-yet',
   label: nothingSharedLabel,
@@ -53,6 +62,8 @@ const noPictureStall = (
 /// Null while a share has its picture, or none runs.
 ShareStall? shareStallOf(VoiceFlags voice) => voice.showsSharePaused
     ? pausedStall
+    : voice.showsShareWindowHidden
+    ? windowHiddenStall
     : voice.showsNothingShared
     ? nothingSharedStall
     : voice.showsNoPictureYet

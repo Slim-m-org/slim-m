@@ -33,6 +33,9 @@ class _Bridge implements BroadcastBridge {
 
 class _Sources extends Fake implements DesktopSources {
   @override
+  bool get sourcePickerUseful => true;
+
+  @override
   Stream<String> get captureErrors => const Stream.empty();
 
   @override

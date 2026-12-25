@@ -23,7 +23,8 @@ import 'package:livekit_client/src/managers/broadcast_manager.dart'
 
 /// Starts or stops the share on [participant]. [publishOptions] is only used
 /// when a new track is published. [endSilentShare] stops a share whose encoder
-/// turns out to send nothing.
+/// turns out to send nothing. [chosen] waits for the system's chooser, whose
+/// answer wins over [surface], so nobody is sent a share with nothing in it.
 Future<void> publishScreenShare(
   lk.LocalParticipant? participant, {
   required bool enabled,
@@ -32,6 +33,7 @@ Future<void> publishScreenShare(
   required ScreenShareQuality quality,
   int? maxHeight,
   ShareSurface surface = ShareSurface.screen,
+  Future<ShareSurface?> Function()? chosen,
   VideoCodecSelector? codec,
   Future<void> Function()? endSilentShare,
   bool Function()? sourceSilent,
@@ -55,6 +57,7 @@ Future<void> publishScreenShare(
         )
       : [await lk.LocalVideoTrack.createScreenShareTrack(captureOptions)];
   try {
+    final shared = await chosen?.call() ?? surface;
     for (final track in tracks) {
       if (track is lk.LocalVideoTrack) {
         final fitted = await _fitToSource(
@@ -73,7 +76,7 @@ Future<void> publishScreenShare(
             publishOptions: screenSharePublishOptionsFor(
               fitted,
               codec: decision,
-              surface: surface,
+              surface: shared,
             ),
           );
         } on Object catch (e) {

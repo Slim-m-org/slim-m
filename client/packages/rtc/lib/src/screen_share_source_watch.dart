@@ -24,6 +24,9 @@ class ShareSourceWatch {
   String? _startingSource;
   bool _failedStarting = false;
 
+  /// The source of the share now starting has failed already.
+  bool get failedStarting => _failedStarting;
+
   /// A share ended because its source failed; false when it never showed a picture.
   Stream<bool> get lost => _lost.stream;
 

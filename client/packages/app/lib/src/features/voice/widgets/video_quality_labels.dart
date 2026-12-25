@@ -3,6 +3,8 @@
 /// in-call menus so the two never name one choice differently.
 library;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:slimm_rtc/rtc.dart';
 
 String receiveVideoQualityLabel(ReceiveVideoQuality q) => switch (q) {
@@ -41,3 +43,9 @@ String? shareBitrateCapNote(ScreenShareQuality quality, int capKbps) =>
     capKbps > 0 && quality.maxBitrate > capKbps * 1000
     ? 'Your space limits video to ${videoBitrateLabel(capKbps)}.'
     : null;
+
+/// What sharing device audio sends; Linux has no way to share one window's sound alone.
+String shareAudioDescription({TargetPlatform? platform}) =>
+    (platform ?? defaultTargetPlatform) == TargetPlatform.linux
+    ? 'Viewers hear every app playing sound, also when you share one window.'
+    : 'Includes sound playing on this device.';

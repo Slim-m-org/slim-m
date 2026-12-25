@@ -23,6 +23,7 @@ class DeviceChoiceSheet<T> extends StatelessWidget {
     this.caption,
     required this.icon,
     this.iconOf,
+    this.pictureOf,
     required this.items,
     required this.labelOf,
     this.isSelected,
@@ -32,6 +33,9 @@ class DeviceChoiceSheet<T> extends StatelessWidget {
   final String? caption;
   final IconData icon;
   final IconData Function(T item)? iconOf;
+
+  /// Draws the item in place of its icon, given that icon to stand in until there is a picture.
+  final Widget Function(T item, Widget icon)? pictureOf;
   final List<T> items;
   final String Function(T item) labelOf;
 
@@ -39,6 +43,8 @@ class DeviceChoiceSheet<T> extends StatelessWidget {
   /// shared, reopened to switch to another. Null (every existing caller)
   /// marks nothing, the same shape [caption] already uses for "no opinion".
   final bool Function(T item)? isSelected;
+
+  Widget _leading(T item, Widget icon) => pictureOf?.call(item, icon) ?? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -61,10 +67,13 @@ class DeviceChoiceSheet<T> extends StatelessWidget {
           for (final item in items)
             AppListRow(
               label: labelOf(item),
-              leading: Icon(
-                iconOf?.call(item) ?? icon,
-                size: AppSizes.icon16,
-                color: tokens.textSecondary,
+              leading: _leading(
+                item,
+                Icon(
+                  iconOf?.call(item) ?? icon,
+                  size: AppSizes.icon16,
+                  color: tokens.textSecondary,
+                ),
               ),
               selected: isSelected?.call(item) ?? false,
               onTap: () => Navigator.of(context).pop(item),
@@ -86,6 +95,7 @@ Future<T?> showDeviceChoice<T>(
   String? caption,
   required IconData icon,
   IconData Function(T item)? iconOf,
+  Widget Function(T item, Widget icon)? pictureOf,
   required List<T> items,
   required String Function(T item) labelOf,
   bool Function(T item)? isSelected,
@@ -100,6 +110,7 @@ Future<T?> showDeviceChoice<T>(
       caption: caption,
       icon: icon,
       iconOf: iconOf,
+      pictureOf: pictureOf,
       items: items,
       labelOf: labelOf,
       isSelected: isSelected,
@@ -115,6 +126,10 @@ Future<T?> showDeviceChoice<T>(
             AppMenuItem(
               label: labelOf(item),
               leading: iconOf?.call(item) ?? icon,
+              leadingWidget: pictureOf?.call(
+                item,
+                _MenuIcon(iconOf?.call(item) ?? icon),
+              ),
               selected: isSelected?.call(item) ?? false,
               onTap: () => Navigator.of(context).pop(item),
             ),
@@ -122,6 +137,19 @@ Future<T?> showDeviceChoice<T>(
         if (caption case final caption?) AppMenuFootnote(caption),
       ],
     ),
+  );
+}
+
+class _MenuIcon extends StatelessWidget {
+  const _MenuIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    icon,
+    size: AppSizes.icon16,
+    color: Theme.of(context).extension<AppTokens>()!.textSecondary,
   );
 }
 

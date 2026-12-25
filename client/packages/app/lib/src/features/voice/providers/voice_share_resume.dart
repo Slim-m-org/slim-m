@@ -59,6 +59,7 @@ class VoiceShareResume {
     if (sourceId != null) {
       try {
         final sources = await _session.screenShareSources();
+        dropShareSourcePictures();
         if (!sameCall()) return;
         if (sources.any((s) => s.id == sourceId)) {
           await _restart(sourceId, sameCall);

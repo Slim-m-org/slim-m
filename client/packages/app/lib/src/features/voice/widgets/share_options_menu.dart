@@ -26,6 +26,7 @@ import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart';
 import '../providers/voice_state.dart' show ShareAudio;
 import 'screen_source_sheet.dart' show screenSourceIcon, screenSourceLabel;
+import 'share_source_picture.dart';
 import '../providers/share_cursor_support.dart';
 import 'share_resolution_support.dart';
 
@@ -226,6 +227,12 @@ class _SourceListState extends State<_SourceList> {
       .screenShareSources();
 
   @override
+  void dispose() {
+    dropShareSourcePictures();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<ScreenShareSource>>(
       future: _sources,
@@ -245,6 +252,7 @@ class _SourceListState extends State<_SourceList> {
           );
         }
         final sources = snapshot.data ?? const <ScreenShareSource>[];
+        final tokens = Theme.of(context).extension<AppTokens>()!;
         if (sources.isEmpty) return const AppMenuFootnote('Nothing to share.');
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -253,6 +261,14 @@ class _SourceListState extends State<_SourceList> {
               AppMenuItem(
                 label: screenSourceLabel(source),
                 leading: screenSourceIcon(source),
+                leadingWidget: sharePictureOf?.call(
+                  source,
+                  Icon(
+                    screenSourceIcon(source),
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
+                  ),
+                ),
                 selected: source.id == widget.selectedId,
                 onTap: () => widget.onPick(source),
               ),

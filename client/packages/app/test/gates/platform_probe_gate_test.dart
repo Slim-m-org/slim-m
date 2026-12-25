@@ -40,6 +40,7 @@ const _nativeOnly = {
   'rtc/lib/src/os_mic_block_io.dart',
   'rtc/lib/src/pulse_audio_io.dart',
   'rtc/lib/src/share_audio_graph_io.dart',
+  'rtc/lib/src/share_portal_io.dart',
 };
 
 final _platformProbe = RegExp(
