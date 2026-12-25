@@ -51,6 +51,31 @@ pub struct CallLength {
 }
 
 impl Store {
+    /// Each DM's newest answered call since `since`, where it still has no length:
+    /// `(channel, record, answered at)`.
+    pub async fn unfinished_answered_calls(
+        &self,
+        since: i64,
+    ) -> anyhow::Result<Vec<(ChannelId, MessageId, i64)>> {
+        let rows = sqlx::query!(
+            r#"SELECT c.channel_id AS "channel_id!: ChannelId",
+                      c.message_id AS "message_id!: MessageId",
+                      c.created_at AS "created_at!"
+               FROM call_records c
+               WHERE c.outcome = 'answered' AND c.duration_ms IS NULL AND c.created_at >= ?
+                 AND NOT EXISTS (SELECT 1 FROM call_records n
+                                 WHERE n.channel_id = c.channel_id AND n.outcome = 'answered'
+                                   AND n.created_at > c.created_at)"#,
+            since
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| (r.channel_id, r.message_id, r.created_at))
+            .collect())
+    }
+
     /// Gives an answered call's record its length, unless it already holds one at least as long.
     ///
     /// The record is a message, so this is an edit in the channel's op stream. `None` when

@@ -15,7 +15,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, Json, Query, enforce};
 use super::super::messages::parse_uuid;
-use crate::call_history::{Call, began_at, segment};
+use crate::call_history::{Call, MIN_LISTED_CALL_MS, began_at, segment};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::Visibility;
@@ -105,10 +105,27 @@ async fn list(
         Err(VoiceError::Unavailable | VoiceError::Internal(_)) => HashSet::new(),
     };
 
-    let listed: Vec<Call> = segment(&events, &present)
+    // A hidden board reports no activity and no objects, so the history says nothing about it (decision 0139).
+    let canvas_open = state.store.channel_canvas_open(channel_id).await?;
+    let transcripts = visible_transcripts(&state, ctx.user_id, channel_id).await?;
+    let mut candidates = segment(&events, &present);
+    candidates.retain(|c| params.before.is_none_or(|before| c.started_at < before));
+    let drawn = match canvas_open {
+        true => drawn_in_quiet_solos(&state, channel_id, &candidates, &hidden).await?,
+        false => HashSet::new(),
+    };
+    // Filtered before `take`, so a page stays full.
+    let listed: Vec<Call> = candidates
         .into_iter()
-        .filter(Call::is_listed)
-        .filter(|c| params.before.is_none_or(|before| c.started_at < before))
+        .filter(|c| {
+            let transcribed = || {
+                let end = c.ended_at.unwrap_or(i64::MAX);
+                transcripts
+                    .iter()
+                    .any(|(_, at)| *at >= c.started_at && *at <= end)
+            };
+            c.is_listed(drawn.contains(&c.started_at) || transcribed())
+        })
         .take(limit)
         .collect();
     let now = crate::store::now_ms();
@@ -116,8 +133,6 @@ async fn list(
         listed.iter().map(|c| c.started_at).min(),
         listed.iter().map(|c| c.ended_at.unwrap_or(now)).max(),
     );
-    // A hidden board reports no activity and no objects, so the history says nothing about it (decision 0139).
-    let canvas_open = state.store.channel_canvas_open(channel_id).await?;
     let placements = match span {
         (Some(from), Some(to)) if canvas_open => {
             state
@@ -127,7 +142,6 @@ async fn list(
         }
         _ => Vec::new(),
     };
-    let transcripts = visible_transcripts(&state, ctx.user_id, channel_id).await?;
     let mut calls = Vec::new();
     for call in listed {
         let end = call.ended_at.unwrap_or(now);
@@ -172,6 +186,38 @@ async fn list(
         },
         calls,
     }))
+}
+
+/// The starts of the finished solo calls in `calls` that someone the viewer is shown drew in.
+async fn drawn_in_quiet_solos(
+    state: &AppState,
+    channel_id: ChannelId,
+    calls: &[Call],
+    hidden: &HashSet<UserId>,
+) -> Result<HashSet<i64>, ApiError> {
+    let solos: Vec<(i64, i64)> = calls
+        .iter()
+        .filter(|c| c.is_quiet_solo())
+        .filter_map(|c| Some((c.started_at, c.ended_at?)))
+        .filter(|(from, to)| to - from >= MIN_LISTED_CALL_MS)
+        .collect();
+    let Some(from) = solos.iter().map(|s| s.0).min() else {
+        return Ok(HashSet::new());
+    };
+    let to = solos.iter().map(|s| s.1).max().unwrap_or(from);
+    let mut placements = state
+        .store
+        .canvas_placements_between(channel_id, from, to)
+        .await?;
+    placements.retain(|p| !hidden.contains(&p.user_id));
+    Ok(solos
+        .into_iter()
+        .filter(|&(from, to)| {
+            let first = placements.partition_point(|p| p.at < from);
+            placements.get(first).is_some_and(|p| p.at <= to)
+        })
+        .map(|(from, _)| from)
+        .collect())
 }
 
 /// The `(id, started_at)` of this channel's transcripts, none when the caller may not read them.

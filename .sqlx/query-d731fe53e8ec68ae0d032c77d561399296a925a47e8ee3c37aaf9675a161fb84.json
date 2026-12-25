@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.channel_id AS \"channel_id!: ChannelId\",\n                      c.message_id AS \"message_id!: MessageId\",\n                      c.created_at AS \"created_at!\"\n               FROM call_records c\n               WHERE c.outcome = 'answered' AND c.duration_ms IS NULL AND c.created_at >= ?\n                 AND NOT EXISTS (SELECT 1 FROM call_records n\n                                 WHERE n.channel_id = c.channel_id AND n.outcome = 'answered'\n                                   AND n.created_at > c.created_at)",
+  "describe": {
+    "columns": [
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "call_records",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "message_id!: MessageId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "call_records",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "call_records",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d731fe53e8ec68ae0d032c77d561399296a925a47e8ee3c37aaf9675a161fb84"
+}

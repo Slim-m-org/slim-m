@@ -8,7 +8,7 @@ use crate::hub::{Event, Hub};
 use crate::ids::{ChannelId, UserId};
 use crate::store::{self, SessionScope, Store, VoiceSession};
 use crate::sweeps::spawn_sweep;
-use crate::voice::{VoiceError, VoiceService};
+use crate::voice::{OpenCall, VoiceError, VoiceService};
 
 /// How often voice sessions past their retention are deleted.
 const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
@@ -39,6 +39,44 @@ pub async fn close_stale_sessions(store: &Store, hub: &Hub, stale: &[(UserId, Ch
     }
 }
 
+/// How old an answered call without a length may be and still be the one going on now.
+const OPEN_CALL_LOOKBACK_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Takes up the DM calls a restart left going, so their records still get a length when they end.
+///
+/// Only a call the SFU still lists somebody on: one that ended while the server was down has no
+/// known end.
+async fn resume_answered_calls(store: &Store, voice: &VoiceService) {
+    let since = store::now_ms() - OPEN_CALL_LOOKBACK_MS;
+    let unfinished = match store.unfinished_answered_calls(since).await {
+        Ok(calls) => calls,
+        Err(err) => {
+            tracing::warn!(%err, "could not look for calls still going");
+            return;
+        }
+    };
+    for (channel_id, message_id, answered_at_ms) in unfinished {
+        match voice.list_participants(channel_id).await {
+            Ok(members) if members.is_empty() => {}
+            Ok(_) => {
+                let open = OpenCall {
+                    message_id,
+                    answered_at_ms,
+                };
+                // Nothing is open this early, so there is no call it takes over from.
+                let _ = voice.open_calls().begin(channel_id, open);
+            }
+            Err(err) => {
+                tracing::warn!(
+                    ?err,
+                    "the sfu did not answer at startup, so calls still going keep no length"
+                );
+                return;
+            }
+        }
+    }
+}
+
 /// Closes every session left open by a previous run, since the leaves that
 /// would have ended them may have been missed while the server was down, then
 /// opens one again for each member the SFU still has on those calls.
@@ -46,6 +84,7 @@ pub async fn close_stale_sessions(store: &Store, hub: &Hub, stale: &[(UserId, Ch
 /// Tells modules about the closes, so call this once their consumer is subscribed. A call the
 /// SFU did not answer for stays closed until [`retry_deferred_reopens`] reaches it.
 pub async fn reconcile_on_startup(store: &Store, voice: &VoiceService, hub: &Hub) {
+    resume_answered_calls(store, voice).await;
     let at = store::now_ms();
     let closed = match store.close_voice_sessions(SessionScope::Everyone, at).await {
         Ok(closed) => closed,

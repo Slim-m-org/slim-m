@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The answered DM call each channel has going, so its record can be given a length when it ends.
 //!
-//! In memory like its siblings: a restart forgets it and that call's record keeps no duration.
+//! In memory like its siblings; a call still going is taken up again at startup.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

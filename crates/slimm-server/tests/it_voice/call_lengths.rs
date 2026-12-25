@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use serde_json::json;
 use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::store::{AfkAction, AfkSettings};
+use slimm_server::voice::VoiceService;
 use tower::ServiceExt;
 
 use super::call_records::{Harness, calls_in, harness, harness_with_sfu, open_dm, ring};
@@ -339,6 +340,28 @@ async fn the_afk_timeout_taking_the_last_member_out_ends_the_call() {
     slimm_server::afk_pass_at(store, voice, hub, later(130)).await;
     assert_eq!(sfu.removed.lock().unwrap().len(), 2);
     assert!(call.lengths().await[0].is_some());
+}
+
+/// Main deploys on merge, so a restart in the middle of a call is ordinary.
+#[tokio::test]
+async fn a_call_going_on_across_a_restart_still_gets_its_length() {
+    let sfu = RecordingRoomService::default();
+    let url = spawn_sfu(sfu.clone()).await;
+    let call = Answered::on(harness_with_sfu(&url).await).await;
+    sfu.seat(&[call.ava_id, call.ben_id]);
+    tokio::time::sleep(TALK).await;
+    let restarted = VoiceService::for_test(
+        &url,
+        "APItestkey",
+        "a-test-secret-of-at-least-32-characters",
+    );
+
+    slimm_server::reconcile_on_startup(&call.h.store, &restarted, &call.h.hub).await;
+
+    let open = restarted.open_calls().take(call.channel_id());
+    let calls = calls_in(&call.h.app, &call.channel, &call.ava).await;
+    let open = open.expect("the call is taken up again");
+    assert_eq!(calls[0]["id"], open.message_id.to_string());
 }
 
 /// The live frame is gone for an app that was offline, so the op stream has to carry the length.

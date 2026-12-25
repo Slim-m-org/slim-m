@@ -10963,7 +10963,10 @@ paths:
         on the canvas during each. Kept for `retention_days`; nothing about
         audio or speaking is stored. Someone whose presence is hidden is left
         out for every viewer but themselves. A finished call shorter than a
-        minute is left out; a call still going is always listed. Needs
+        minute is left out, and so is one only a single person ever joined
+        unless a screen was shared, something landed on the canvas or a
+        transcript the caller may read was kept of it; a call still going is
+        always listed. Needs
         `VIEW_CHANNEL`. `limit` is 1 to 30, 10 by default. `before` is a
         call's `started_at`: only calls that started earlier come back, so
         repeating the request with the oldest `started_at` seen walks the

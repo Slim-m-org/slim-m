@@ -22,11 +22,25 @@ pub struct Call {
 pub const MIN_LISTED_CALL_MS: i64 = 60_000;
 
 impl Call {
-    /// Whether the history lists this call: anything still going, or a
-    /// finished call that lasted at least [`MIN_LISTED_CALL_MS`].
-    pub fn is_listed(&self) -> bool {
-        self.ended_at
-            .is_none_or(|end| end - self.started_at >= MIN_LISTED_CALL_MS)
+    /// Whether the history lists this call: anything still going, or a finished
+    /// call of at least [`MIN_LISTED_CALL_MS`] that either two people joined or
+    /// something happened in. `left_behind` is that something from outside the
+    /// events (a canvas placement, a transcript); a screen share counts by itself.
+    pub fn is_listed(&self, left_behind: bool) -> bool {
+        let Some(end) = self.ended_at else {
+            return true;
+        };
+        end - self.started_at >= MIN_LISTED_CALL_MS && (left_behind || !self.is_quiet_solo())
+    }
+
+    /// Only one person ever joined, and no screen was shared.
+    pub fn is_quiet_solo(&self) -> bool {
+        let shared = self
+            .events
+            .iter()
+            .any(|e| e.kind == VoiceEventKind::ShareStarted);
+        let first = self.events.first().map(|e| e.user_id);
+        !shared && self.events.iter().all(|e| Some(e.user_id) == first)
     }
 }
 
@@ -244,8 +258,48 @@ mod tests {
             ev(20 * minute, 2, Joined),
         ];
         let calls = segment(&events, &HashSet::from([user(2)]));
-        let listed: Vec<_> = calls.iter().map(Call::is_listed).collect();
+        let listed: Vec<_> = calls.iter().map(|c| c.is_listed(true)).collect();
         assert_eq!(listed, [true, true, false], "newest first");
+    }
+
+    fn only_call(events: &[VoiceEvent]) -> Call {
+        segment(events, &HashSet::new()).remove(0)
+    }
+
+    #[test]
+    fn a_finished_call_only_one_person_joined_is_not_listed_however_long() {
+        let call = only_call(&[
+            ev(0, 1, Joined),
+            ev(50 * M, 1, Left),
+            ev(50 * M + 1, 1, Joined),
+            ev(90 * M, 1, Left),
+        ]);
+        assert!(!call.is_listed(false));
+    }
+
+    #[test]
+    fn a_solo_call_with_a_share_or_something_left_behind_is_listed() {
+        let shared = only_call(&[ev(0, 1, Joined), ev(M, 1, ShareStarted), ev(5 * M, 1, Left)]);
+        assert!(shared.is_listed(false));
+        let drew = only_call(&[ev(0, 1, Joined), ev(5 * M, 1, Left)]);
+        assert!(drew.is_listed(true));
+    }
+
+    #[test]
+    fn a_call_two_people_joined_is_listed_even_if_they_never_overlapped_long() {
+        let call = only_call(&[
+            ev(0, 1, Joined),
+            ev(M, 2, Joined),
+            ev(M + 1, 2, Left),
+            ev(3 * M, 1, Left),
+        ]);
+        assert!(call.is_listed(false));
+    }
+
+    #[test]
+    fn a_solo_call_still_going_is_listed() {
+        let calls = segment(&[ev(0, 1, Joined)], &HashSet::from([user(1)]));
+        assert!(calls[0].is_listed(false));
     }
 
     #[test]
