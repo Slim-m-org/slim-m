@@ -4,11 +4,8 @@
 /// Continue only moves on and every step can be passed over.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/server_info.dart';
 import '../../first_run/widgets/first_run_frame.dart';
@@ -33,35 +30,24 @@ class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
   AdminSetupStep? _picked;
 
   /// A managed machine has no "Your server" step: nothing there is the admin's to act on.
+  /// A Space without calls has no voice defaults to choose.
   List<AdminSetupStep> get _steps => [
     for (final step in AdminSetupStep.values)
-      if (step != AdminSetupStep.server || !ref.read(managedServerProvider))
+      if (switch (step) {
+        AdminSetupStep.server => !ref.read(managedServerProvider),
+        AdminSetupStep.voice => ref.read(voiceEnabledProvider),
+        _ => true,
+      })
         step,
   ];
 
   AdminSetupStep get _step =>
       _steps.contains(_picked) ? _picked! : _steps.first;
-  var _busy = false;
-  String? _error;
-
-  Future<void> _finish() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(adminSetupControllerProvider.notifier).complete();
-    } on api.ApiException catch (e, stack) {
-      api.reportFailure(api.LogTag.ui, 'close the admin setup', e, stack);
-      if (mounted) _error = 'Not saved: ${e.message}';
-    }
-    if (mounted) setState(() => _busy = false);
-  }
+  void _finish() => ref.read(adminSetupControllerProvider.notifier).close();
 
   void _next() {
     if (_step == _steps.last) {
-      unawaited(_finish());
+      _finish();
       return;
     }
     setState(() => _picked = _steps[_steps.indexOf(_step) + 1]);
@@ -72,6 +58,7 @@ class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
   @override
   Widget build(BuildContext context) {
     ref.watch(managedServerProvider);
+    ref.watch(voiceEnabledProvider);
     final last = _step == _steps.last;
     return FirstRunFrame(
       step: _steps.indexOf(_step),
@@ -81,11 +68,10 @@ class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
       cardWidth: kAdminSetupCardWidth,
       cardHeight: kAdminSetupCardHeight,
       continueLabel: last ? 'Finish' : 'Continue',
-      busy: _busy,
       onContinue: _next,
-      onSkip: () => unawaited(_finish()),
+      skipLabel: 'Close',
+      onSkip: _finish,
       onBack: _step == _steps.first ? null : _back,
-      error: _error,
       body: AdminSetupStepBody(step: _step),
     );
   }
