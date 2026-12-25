@@ -54,7 +54,7 @@ test.describe('who may end a sign-in', () => {
     });
 
     await step('she is signed out from another device and reads why, with her name filled in', async () => {
-      await alice.click(L.TEXT_CHANNEL, { contains: true });
+      await alice.click(L.TEXT_CHANNEL);
       await alice.type(L.COMPOSER, DRAFT);
       const request = await playwright.request.newContext({ ignoreHTTPSErrors: true });
       await signOutNewestDevice(request, stack, 'alice');
@@ -67,7 +67,7 @@ test.describe('who may end a sign-in', () => {
       await alice.type(L.PASSWORD, stack.secret);
       await alice.click(L.SIGN_IN);
       await alice.waitForUrl('#/channels');
-      await alice.click(L.TEXT_CHANNEL, { contains: true });
+      await alice.click(L.TEXT_CHANNEL);
       await seeValue(alice, L.COMPOSER, DRAFT);
     });
   });
