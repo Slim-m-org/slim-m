@@ -22,6 +22,8 @@ libc = "0.2"
 lopdf = { version = "0.42.0", default-features = false }
 # NFKC folding for role-name uniqueness; already in the lockfile through url.
 unicode-normalization = "0.1"
+log-copy = { path = "../log-copy" }
+log-core = { path = "../log-core" }
 slimm-discord = { path = "../slimm-discord" }
 slimm-discord-reader = { path = "../slimm-discord-reader" }
 # Forms with files on the Discord-shaped API: axum has no reader that outlives a request.
@@ -41,6 +43,10 @@ envy.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 unicode-segmentation = "1"
 sqlx.workspace = true
+# For sqlite3_key_v2: a key given as a statement would reach sqlx's log. Patched to vendor/libsqlite3-sys (decision 0157).
+libsqlite3-sys = { version = "0.40", default-features = false }
+# Wipes copies of the data key; already in the tree through the ciphers.
+zeroize = { version = "1", features = ["std"] }
 anyhow.workspace = true
 argon2.workspace = true
 sha2.workspace = true

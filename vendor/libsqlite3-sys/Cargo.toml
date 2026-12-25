@@ -1,0 +1,28 @@
+# libsqlite3-sys 0.40.0 (rusqlite, MIT) with SQLite3 Multiple Ciphers as its SQLite; see README.md.
+[package]
+name = "libsqlite3-sys"
+version = "0.40.0"
+edition = "2021"
+license = "MIT"
+description = "Bindings of libsqlite3-sys 0.40.0 over the SQLite3 Multiple Ciphers amalgamation"
+links = "sqlite3"
+publish = false
+
+# The names sqlx-sqlite and rusqlite ask for. Only unlock_notify changes the build; there is one SQLite here, bundled.
+[features]
+default = []
+bundled = []
+bundled_bindings = []
+column_metadata = []
+min_sqlite_version_3_45_3 = []
+pkg-config = []
+unlock_notify = []
+vcpkg = []
+
+[lib]
+name = "libsqlite3_sys"
+
+[build-dependencies]
+cc = "1.2.27"
+# Pinned exactly: src/bindings.rs belongs to this one's SQLite, and the file format to its ciphers.
+sqlite3mc-src = "=208.0.0"

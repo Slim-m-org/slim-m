@@ -10,7 +10,6 @@ the last one is kept and what still changed under it is reported as changed duri
 
 Pictures go first, since they change in place and the attachment pass can take long.
 """
-import os
 import sqlite3
 from pathlib import Path
 
@@ -18,6 +17,7 @@ import backup_side_files
 import mirror_files
 import profile_files
 import snapshot_files
+import sealed_database
 import sqlite_read_only
 
 ATTACHMENTS, AVATARS, SIDE_FILES = "attachments", "avatars", "side_files"
@@ -121,16 +121,16 @@ def mirror(snapshot, media_dir, backup_root, retake):
                 run.changed = raced
             if not raced or attempt == MAX_PASSES:
                 break
-            os.replace(fresh, snapshot)
+            sealed_database.move(fresh, snapshot)
             listing = newer
     finally:
-        fresh.unlink(missing_ok=True)
+        sealed_database.remove(fresh)
     return run.tallies_for(listing)
 
 
 def _retaken(fresh, retake):
     """A fresh snapshot at `fresh` and its listing; None when it cannot be taken, which leaves every problem as found."""
-    fresh.unlink(missing_ok=True)
+    sealed_database.remove(fresh)
     try:
         retake(fresh)
         return Listing(fresh)

@@ -17,9 +17,17 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/testing.dart';
 
 void main() {
-  test(
-    'a send that could not reach the server is resent once, under its id',
-    () async {
+  final fails = <String, http.Response Function()>{
+    'that could not reach the server': () =>
+        throw http.ClientException('offline'),
+    'that a busy server put off': () => http.Response(
+      '{"error":"this Space cannot answer right now","retry_after_seconds":4}',
+      503,
+      headers: {'content-type': 'application/json'},
+    ),
+  };
+  for (final MapEntry(key: name, value: fail) in fails.entries) {
+    test('a send $name is resent once, under its id', () async {
       final db = SlimmDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final store = MessageStore(db);
@@ -38,7 +46,7 @@ void main() {
       final client = MockClient((request) async {
         if (!networkUp) {
           if (request.url.path.endsWith('/messages')) refused++;
-          throw http.ClientException('offline');
+          return fail();
         }
         posted.add((jsonDecode(request.body) as Map)['id'] as String);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -111,6 +119,6 @@ void main() {
 
       expect(await store.failedMessages(), isEmpty);
       expect(posted, ['m1'], reason: 'resent once, with the original id');
-    },
-  );
+    });
+  }
 }

@@ -9,7 +9,7 @@ use super::{Store, now_ms};
 use crate::ids::{ChannelId, MessageId};
 use crate::media::to_hex;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TranscriptStatus {
     Pending,
     Ready,
@@ -36,7 +36,7 @@ impl TranscriptStatus {
 }
 
 /// What a reader sees under a voice message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VoiceTranscript {
     pub status: TranscriptStatus,
     pub text: String,

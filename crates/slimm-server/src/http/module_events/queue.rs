@@ -103,6 +103,12 @@ impl Queues {
         dropped
     }
 
+    /// Whether an event waits or runs, for any module.
+    pub(in crate::http) fn is_busy(&self) -> bool {
+        let state = self.lock();
+        !state.running.is_empty() || state.queues.values().any(|queue| !queue.is_empty())
+    }
+
     /// The next event to run, marking its module in flight until [`Self::finish`].
     pub(super) fn take(&self) -> Option<Job> {
         let mut state = self.lock();

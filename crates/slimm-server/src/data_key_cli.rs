@@ -7,17 +7,19 @@ mod verdict;
 use std::path::Path;
 
 use anyhow::Context;
+use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
 
 use crate::data_key::source;
 use crate::data_key::{DataKey, parse_key};
+use crate::db::cipher::{DatabaseKey, FileState, small_pool, state_of};
 use crate::store::Pictures;
 use verdict::Verdict;
 
 /// Prints the key this server would load, base64 on stdout and its checksum on stderr, so the
 /// output can be redirected to a file without the checksum landing in it. Never creates a key.
 pub async fn export_data_key() -> anyhow::Result<()> {
-    let config = crate::config::Config::from_env()?;
+    let config = crate::config::Config::from_env_with_key()?;
     let (key, origin) = source::read_existing(
         config.data_key.as_deref(),
         config.data_key_file.as_deref(),
@@ -60,9 +62,17 @@ pub async fn check_data_key(check: KeyCheck<'_>) -> anyhow::Result<()> {
         .filename(Path::new(db))
         .read_only(true)
         .immutable(!in_wal);
-    let pool = sqlx::SqlitePool::connect_with(options)
+    let encrypted = state_of(Path::new(db))? == FileState::Sealed;
+    let file_key = encrypted.then(|| DatabaseKey::main(&key));
+    let pool = small_pool(options, file_key)
         .await
         .with_context(|| format!("opening {db}"))?;
+    if encrypted && !readable(&pool).await {
+        anyhow::bail!(
+            "the key in {key_file} does not open the sealed rows in {db}: the database itself is \
+             encrypted under another key, or damaged"
+        );
+    }
     let store = crate::store::Store::new(pool.clone()).with_data_key(key.clone());
     let read = async {
         let standing = store.data_key_standing().await?;
@@ -86,6 +96,9 @@ pub async fn check_data_key(check: KeyCheck<'_>) -> anyhow::Result<()> {
     })?;
     let untried = untried_reason(media_dir, pictures);
     match verdict::judge(&standing, pictures) {
+        Verdict::NothingSealed if encrypted => {
+            println!("ok: the key opens the encrypted database {db}");
+        }
         Verdict::NothingSealed => {
             println!("ok: {db} holds no sealed rows, so there is nothing the key must open");
         }
@@ -113,6 +126,11 @@ pub async fn check_data_key(check: KeyCheck<'_>) -> anyhow::Result<()> {
         ),
     }
     Ok(())
+}
+
+async fn readable(pool: &SqlitePool) -> bool {
+    let tables = sqlx::query("SELECT count(*) FROM sqlite_schema");
+    tables.fetch_one(pool).await.is_ok()
 }
 
 fn admitted(db: &str, allowed_earlier: bool, unopened: &[String]) -> String {

@@ -14,6 +14,8 @@ use axum::routing::get;
 use futures_util::StreamExt;
 use tokio::net::TcpListener;
 
+use crate::lazy_client::LazyClient;
+
 use super::fetch::{FetchError, MAX_HTML_BYTES, build_client, fetch_image, fetch_preview, follow};
 
 async fn upstream() -> String {
@@ -202,7 +204,7 @@ async fn the_image_proxy_refuses_oversized_or_mislabelled_images() {
 #[tokio::test]
 async fn a_picture_no_app_can_draw_is_a_miss_and_fetched_once() {
     let service = super::Enabled {
-        client: build_client(true),
+        client: LazyClient::new(|| build_client(true)),
         cache: super::Cache::new([7; 32]),
         allow_private: true,
     };
@@ -235,4 +237,33 @@ fn served_images_are_sniffed_and_marked_nosniff() {
         "nosniff"
     );
     assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+}
+
+/// The names after the first together get no more tries.
+#[tokio::test]
+async fn after_a_redirect_only_the_first_address_of_a_name_is_tried() {
+    let found = tokio::net::lookup_host(("localhost", 0)).await.unwrap();
+    let addresses: Vec<_> = found.collect();
+    let [_, .., last] = addresses.as_slice() else {
+        return;
+    };
+    let listener = TcpListener::bind(last).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let page = Router::new().route("/", get(|| async { Html(HEAD) }));
+    tokio::spawn(async move { axum::serve(listener, page).await });
+    let at = format!("http://localhost:{port}/");
+    let client = build_client(true);
+    assert!(
+        follow(&client, &at, true).await.is_ok(),
+        "the second one answers"
+    );
+
+    let to = at.clone();
+    let first = Router::new().route("/", get(async move || redirect(&to)));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let first_at = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, first).await });
+    let fresh = build_client(true);
+    let led = follow(&fresh, &first_at, true).await;
+    assert_eq!(led.err(), Some(FetchError::Unavailable));
 }

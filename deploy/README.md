@@ -288,6 +288,7 @@ To turn it on: fill in the `LITESTREAM_*` values in `.env`, uncomment `COMPOSE_P
 The sidecar refuses to start while the bucket or either key is empty, so a half-filled `.env` shows as a restarting container with the missing name in `docker compose logs litestream`.
 Once it runs, it reports its own health: `docker compose ps` shows `unhealthy` when the bucket cannot be listed (wrong bucket, endpoint or key) or the replica is more than five minutes behind the database.
 The check runs every ten minutes, because each run lists the replica in the bucket, and it needs a first generation to exist, so a large database can show `starting` for a while after the first start.
+A database encrypted with `SLIMM_DATABASE_SEALING` cannot be replicated: the sidecar says so and stops, and the nightly backup below is the way to keep a copy ([Encrypting the database](../docs/OPERATING.md#encrypting-the-database)).
 Nothing sends an alert on its own: point whatever already watches your containers at the health status.
 
 **Litestream replicates only the SQLite database file. Attachment and avatar bytes are not covered, neither are the module data files in `SLIMM_MODULES_DIR` (default `/data/modules`), and neither is the data key (`slimm-data.key`), which opens the stored two-factor secrets and the sealed server identity (docs/OPERATING.md, The data key).**
@@ -1056,7 +1057,9 @@ Migrations run automatically on every start (`sqlx::migrate!` in `crates/slimm-s
 So a newer server has already changed the database by the time you decide you want the older one, and the older one may not recognise what it finds.
 
 Restoring a snapshot is the rollback procedure, not a last resort.
-The server makes one itself before an update changes the database, kept in `/data/pre-update/` for 14 days ([docs/OPERATING.md](../docs/OPERATING.md#the-copy-made-before-an-update)); the steps below use it, or a newer backup if there is one:
+The server makes one itself before an update changes the database, kept in `/data/pre-update/` for 14 days ([docs/OPERATING.md](../docs/OPERATING.md#the-copy-made-before-an-update)); the steps below use it, or a newer backup if there is one.
+The copy of an encrypted database is encrypted too, and the server needs the same data key after going back; turning encryption on or changing the key deletes the copies made before.
+A server whose commits also go to a second place makes none:
 
 1. `docker compose down` - stop writing before you copy anything.
 2. Restore a snapshot taken *before* the upgrade, and name it, because the newest one may not be: `docker compose run --rm restore --force --before-migration N`, where `N` is the number in the older server's `migration N was previously applied but is missing`. See [Restoring a backup](#restoring-a-backup). Do this before step 3, since the restore command comes from the newer checkout. If the older server then names another number, run it again with that one added: `--before-migration N --before-migration M`.

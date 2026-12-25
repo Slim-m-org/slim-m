@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+[package]
+name = "log-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The rules of a database that lies in two places, without any input or output"
+publish = false
+
+[features]
+# Takes one rule out at a time, for tests.
+broken-rules = []
+
+[dependencies]
+serde.workspace = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+redundant_closure_for_method_calls = "warn"

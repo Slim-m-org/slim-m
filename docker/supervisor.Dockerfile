@@ -12,16 +12,19 @@ WORKDIR /build
 FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
+COPY vendor vendor
 COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 # The other manifests too, with stubs, so the workspace matches Cargo.lock; only the supervisor is built.
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
 COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.toml
+COPY crates/log-copy/Cargo.toml crates/log-copy/Cargo.toml
+COPY crates/log-core/Cargo.toml crates/log-core/Cargo.toml
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
 RUN mkdir -p crates/slimm-supervisor/src crates/slimm-server/src crates/slimm-server/benches \
-        crates/slimm-discord/src crates/slimm-discord-reader/src crates/slimm-fake-discord/src \
+        crates/slimm-discord/src crates/slimm-discord-reader/src crates/slimm-fake-discord/src crates/log-copy/src crates/log-core/src \
     && touch crates/slimm-supervisor/src/lib.rs crates/slimm-server/src/lib.rs \
-        crates/slimm-discord/src/lib.rs crates/slimm-discord-reader/src/lib.rs crates/slimm-fake-discord/src/lib.rs \
+        crates/slimm-discord/src/lib.rs crates/slimm-discord-reader/src/lib.rs crates/slimm-fake-discord/src/lib.rs crates/log-copy/src/lib.rs crates/log-core/src/lib.rs \
     && echo 'fn main() {}' \
         | tee crates/slimm-supervisor/src/main.rs crates/slimm-server/src/main.rs crates/slimm-fake-discord/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \

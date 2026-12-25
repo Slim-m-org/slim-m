@@ -15,6 +15,7 @@ on:
       - "schema/openapi.yaml"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "vendor/**"
       - "rust-toolchain.toml"
       # Decides when `cargo nextest run` kills a hung test, so an edit to it must run the suite.
       - ".config/nextest.toml"
@@ -39,6 +40,7 @@ on:
       - "schema/openapi.yaml"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "vendor/**"
       - "rust-toolchain.toml"
       # Decides when `cargo nextest run` kills a hung test, so an edit to it must run the suite.
       - ".config/nextest.toml"

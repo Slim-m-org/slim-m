@@ -11,7 +11,7 @@ use super::files::retry_files;
 use crate::ids::UserId;
 use crate::store::{Store, Turn, now_ms};
 
-const TOKEN: &str = "discord-import-token";
+pub(in crate::store) const TOKEN: &str = "discord-import-token";
 
 macro_rules! words {
     ($name:ident { $($variant:ident = $word:literal),+ }) => {

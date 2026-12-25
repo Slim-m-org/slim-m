@@ -5,6 +5,11 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
+import sealed_database
+
+# In a database nobody here has the key for, the server does it before it serves (src/db/restored.rs).
+REVOKE_AT_START = "revoke-sessions-at-start"
+
 # Each statement is skipped when the snapshot predates its table.
 _STATEMENTS = (
     "DELETE FROM access_tokens",
@@ -31,6 +36,9 @@ def _open_existing(database):
 
 def revoke_all(database, now_ms=None):
     """Revokes every session and returns the names of the bots whose token that ended."""
+    if sealed_database.is_sealed(database):
+        Path(database).with_name(REVOKE_AT_START).touch()
+        return []
     now = now_ms if now_ms is not None else int(time.time() * 1000)
     conn = _open_existing(database)
     try:

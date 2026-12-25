@@ -23,7 +23,7 @@ import '../widgets/settings_notice.dart';
 import '../widgets/settings_panes.dart';
 import 'space_settings_section.dart';
 import 'settings_screen_scaffold.dart';
-import '../providers/settings_index.dart';
+import '../providers/settings_index_gates.dart';
 
 const _title = 'Space settings';
 const _backTooltip = 'Back to channels';
@@ -73,7 +73,7 @@ class SpaceSettingsScreen extends ConsumerWidget {
       );
     }
     return SettingsPanesScaffold(
-      searchEntries: spaceSettingsIndex,
+      searchEntries: ref.watch(spaceSearchEntriesProvider),
       initialPaneId: initialPaneId,
       onPaneChanged: onPaneChanged,
       title: _title,

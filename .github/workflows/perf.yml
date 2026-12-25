@@ -9,6 +9,7 @@ on:
       - "perf/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "vendor/**"
       - ".github/workflows/perf.yml"
   release:
     types: [published]

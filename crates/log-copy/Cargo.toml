@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+[package]
+name = "log-copy"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "A SQLite file layer that has every commit on a second host before anybody can read it"
+publish = false
+
+[dependencies]
+crc32c = "0.6"
+# The very SQLite that sqlx links; another version here would be a second one in the binary.
+libsqlite3-sys = "0.40.0"
+log-core = { path = "../log-core" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+redundant_closure_for_method_calls = "warn"

@@ -503,7 +503,9 @@ pub(crate) async fn channel_is_gone(
 /// Purges a deleted channel's transcripts after the response; the sweep covers a failure.
 pub(super) fn forget_transcripts_in_background(state: &AppState, channel_id: ChannelId) {
     let store = state.store.clone();
-    tokio::spawn(async move { store.forget_call_transcripts(channel_id).await });
+    crate::sleep::work::spawn("clean_up", async move {
+        store.forget_call_transcripts(channel_id).await
+    });
 }
 
 /// Ends any voice room the deleted channel was still hosting.

@@ -3,7 +3,8 @@
 //! room for all of its keys, and `/tmp` is a few MiB of memory in the server's container.
 //!
 //! SQLite removes each of these files as soon as it has opened it, and only its own user could
-//! read one. They hold parts of the database as plain as the database itself holds them.
+//! read one. Those of a plain database are plain; those of an encrypted one are encrypted
+//! under a key that lives only in the connection.
 
 use std::path::{Path, PathBuf};
 

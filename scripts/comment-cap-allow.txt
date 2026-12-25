@@ -161,7 +161,6 @@ crates/slimm-server/src/http/sync.rs 2
 crates/slimm-server/src/http/ws.rs 5
 crates/slimm-server/src/http/ws/signals.rs 1
 crates/slimm-server/src/identity.rs 1
-crates/slimm-server/src/lib.rs 1
 crates/slimm-server/src/main.rs 2
 crates/slimm-server/src/push.rs 2
 crates/slimm-server/src/ratelimit.rs 1

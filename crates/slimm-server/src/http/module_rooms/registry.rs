@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use tokio::sync::{Mutex as TurnLock, MutexGuard};
 
 use super::contract::Next;
@@ -122,7 +124,65 @@ impl Drop for Entered<'_> {
     }
 }
 
+/// A room as it is written down while the server sleeps.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct KeptRoom {
+    module_id: String,
+    channel_id: uuid::Uuid,
+    opener: Option<uuid::Uuid>,
+    seq: u64,
+    state: Box<RawValue>,
+    scene: Option<Box<RawValue>>,
+    touched_at: i64,
+}
+
 impl Rooms {
+    /// Every room that holds a state, for a server that ends now and starts again later.
+    pub(crate) fn kept(&self) -> Vec<KeptRoom> {
+        let raw = |json: &RoomJson| RawValue::from_string(json.get().to_owned()).ok();
+        let live = self.live();
+        let rooms = live.iter().filter_map(|(key, room)| {
+            let held = room.held();
+            Some(KeptRoom {
+                module_id: key.module_id.clone(),
+                channel_id: key.channel_id.0,
+                opener: room.opener.map(|opener| opener.0),
+                seq: held.seq,
+                state: raw(held.state.as_ref().filter(|_| !held.ended)?)?,
+                scene: held.scene.as_ref().and_then(raw),
+                touched_at: held.touched_at,
+            })
+        });
+        rooms.collect()
+    }
+
+    /// Opens the rooms of [`Self::kept`] again, but for those that would have ended by now.
+    pub(crate) fn open_kept(&self, rooms: Vec<KeptRoom>, now: i64) {
+        let mut live = self.live();
+        for kept in rooms {
+            if now - kept.touched_at >= super::lifecycle::IDLE_MS {
+                continue;
+            }
+            let key = RoomKey {
+                module_id: kept.module_id,
+                channel_id: ChannelId(kept.channel_id),
+            };
+            let held = Held {
+                seq: kept.seq,
+                state: Some(RoomJson::new(kept.state)),
+                scene: kept.scene.map(RoomJson::new),
+                touched_at: kept.touched_at,
+                ended: false,
+            };
+            let room = Room {
+                opener: kept.opener.map(UserId),
+                held: Mutex::new(held),
+                ..Room::default()
+            };
+            live.insert(key, Arc::new(room));
+        }
+    }
+
     fn live(&self) -> std::sync::MutexGuard<'_, HashMap<RoomKey, Arc<Room>>> {
         self.live.lock().unwrap_or_else(PoisonError::into_inner)
     }

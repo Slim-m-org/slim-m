@@ -14,8 +14,8 @@
 # no cross-linking toolchain to maintain.
 
 FROM rust:1.97.1-alpine@sha256:3c38f3f82c2f3d73da3b38e18d279393a04cb43ddded0e35088a8c3324d40900 AS builder
-# make builds the bundled jemalloc (tikv-jemalloc-sys).
-RUN apk add --no-cache musl-dev make
+# make builds the bundled jemalloc (tikv-jemalloc-sys); the bundled SQLite asks linux-headers which ciphers an arm64 processor has.
+RUN apk add --no-cache musl-dev make linux-headers
 # Build against the committed .sqlx query cache; no database at build time.
 ENV SQLX_OFFLINE=true
 WORKDIR /build
@@ -27,26 +27,31 @@ RUN if [ "$(uname -m)" = aarch64 ]; then lg_page=16; else lg_page=12; fi \
 FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
+COPY vendor vendor
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
 COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.toml
+COPY crates/log-copy/Cargo.toml crates/log-copy/Cargo.toml
+COPY crates/log-core/Cargo.toml crates/log-core/Cargo.toml
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
 # One stub per target the manifest declares (lib, bin, bench); a new target or workspace member needs its stub here.
 RUN mkdir -p crates/slimm-server/src crates/slimm-server/benches crates/slimm-supervisor/src \
-        crates/slimm-discord/src crates/slimm-discord-reader/src crates/slimm-fake-discord/src \
+        crates/slimm-discord/src crates/slimm-discord-reader/src crates/slimm-fake-discord/src crates/log-copy/src crates/log-core/src \
     && touch crates/slimm-server/src/lib.rs crates/slimm-supervisor/src/lib.rs \
-        crates/slimm-discord/src/lib.rs crates/slimm-discord-reader/src/lib.rs crates/slimm-fake-discord/src/lib.rs \
+        crates/slimm-discord/src/lib.rs crates/slimm-discord-reader/src/lib.rs crates/slimm-fake-discord/src/lib.rs crates/log-copy/src/lib.rs crates/log-core/src/lib.rs \
     && echo 'fn main() {}' \
         | tee crates/slimm-server/src/main.rs crates/slimm-supervisor/src/main.rs crates/slimm-fake-discord/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \
     && . /jemalloc.env \
     && cargo build --locked --release --bin slimm-server \
-    && cargo clean --release --package slimm-server --package slimm-discord --package slimm-discord-reader
+    && cargo clean --release --package slimm-server --package slimm-discord --package slimm-discord-reader --package log-copy --package log-core
 
 FROM deps AS release
 COPY crates/slimm-discord/src crates/slimm-discord/src
 COPY crates/slimm-discord-reader/src crates/slimm-discord-reader/src
+COPY crates/log-copy/src crates/log-copy/src
+COPY crates/log-core/src crates/log-core/src
 COPY crates/slimm-server/src crates/slimm-server/src
 COPY crates/slimm-server/migrations crates/slimm-server/migrations
 COPY .sqlx .sqlx

@@ -4,20 +4,24 @@
 use std::time::Duration;
 
 use super::problem::EXPIRED;
+use crate::sleep::work;
 use crate::state::AppState;
 use crate::store::now_ms;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-const RESTS_AT_MOST: i64 = 14 * DAY_MS;
+/// How long a copy may wait for somebody to go on with it.
+pub(crate) const RESTS_AT_MOST_MS: i64 = 14 * DAY_MS;
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 const WHY: &str = "nothing happened for 14 days, so the copy ended and the bot's token was deleted; what was copied is still here, and a new copy goes on from it";
 
 pub(super) fn spawn(state: AppState) {
     tokio::spawn(async move {
         loop {
+            let pass = work::pass().await;
             if let Err(err) = expire(&state).await {
                 tracing::error!(error = %err, "could not look for a Discord import nobody goes on with");
             }
+            drop(pass);
             tokio::time::sleep(LOOK_EVERY).await;
         }
     });
@@ -35,7 +39,7 @@ pub async fn expire(state: &AppState) -> anyhow::Result<bool> {
     if import.state.is_over() || live_one.is_some_and(super::Live::is_working) {
         return Ok(false);
     }
-    let since = now_ms() - RESTS_AT_MOST;
+    let since = now_ms() - RESTS_AT_MOST_MS;
     let is_over = store
         .expire_discord_import(import.id, since, (EXPIRED, WHY))
         .await?;

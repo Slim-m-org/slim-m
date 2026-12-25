@@ -11,6 +11,8 @@ import subprocess
 from collections import namedtuple
 from pathlib import Path
 
+import sealed_database
+
 CHECK = "check-data-key"
 KEY_FILE = "slimm-data.key"
 DEFAULT_IMAGE = "ghcr.io/slim-m-org/slim-m-server"
@@ -29,12 +31,17 @@ _SEALED_VALUES = (
 
 def is_sealed(database):
     """Whether anything in `database` is sealed under the data key, so a copy of it needs the key."""
-    return _any_sealed(database, (_SEALED_SEED, *_SEALED_VALUES))
+    return sealed_database.is_sealed_snapshot(database) or _any_sealed(database, (_SEALED_SEED, *_SEALED_VALUES))
+
+
+def key_stays_outside(snapshot, args):
+    """Whether the key is only checked: beside an encrypted database it would open every copy of the volume."""
+    return args.key_in_environment or sealed_database.is_sealed_snapshot(snapshot)
 
 
 def holds_sealed_seed(database):
     """Whether the server identity seed is sealed, which a server on another key cannot replace."""
-    return _any_sealed(database, (_SEALED_SEED,))
+    return sealed_database.is_sealed_snapshot(database) or _any_sealed(database, (_SEALED_SEED,))
 
 
 def holds_sealed_pictures(database):
@@ -44,7 +51,7 @@ def holds_sealed_pictures(database):
 
 def _any_sealed(database, queries):
     try:
-        conn = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+        conn = sqlite3.connect(sealed_database.readable(database).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
     except sqlite3.Error:
         return False
     try:
@@ -153,10 +160,30 @@ def vet(snapshot, args, runner=None):
     refusal = unreadable(key, args)
     if refusal:
         return Vetting(refusal)
+    return _checked(snapshot, key, args, runner) or _unchecked(args)
+
+
+def vet_encrypted_copy(copy, args, runner=None):
+    """The Vetting for a copy the server made of its encrypted database before an update.
+
+    It is under the key the server runs on now, since a change of key deletes the copies. So a key
+    nobody can check here stops nothing.
+    """
+    key = _key_to_check(args)
+    if key and not Path(key).is_file():
+        return Vetting(f"no key file at {key}, so nothing was restored")
+    checked = _checked(copy, key, args, runner) if key else None
+    return checked or Vetting(note=(
+        "the copy is encrypted and its key was not checked here. The server needs the data key it "
+        "ran on until now, in SLIMM_DATA_KEY_FILE or SLIMM_DATA_KEY_FD, and does not start without it"))
+
+
+def _checked(snapshot, key, args, runner):
+    """What the server's own check said of `key`, or None when nothing here can run it."""
     command = check_command(snapshot, key, args.check_data_key_with, args.server_image,
                             media=args.backup_root)
     if command is None:
-        return _unchecked(args)
+        return None
     result = (runner or subprocess.run)(command, capture_output=True, text=True)
     if result.returncode == 0:
         said = (result.stdout or "").strip()

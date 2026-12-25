@@ -61,7 +61,7 @@ def parse_args(argv):
     parser.add_argument("--db-snapshot", default=None,
                         help="an explicit snapshot path; defaults to the newest under <backup-root>/db/")
     parser.add_argument("--data-key-file", default=None,
-                        help=f"your copy of {KEY_FILE}, placed beside the database; "
+                        help=f"your copy of {KEY_FILE}, placed beside the database unless that is encrypted; "
                         "leave it out when the key is in SLIMM_DATA_KEY")
     parser.add_argument("--key-in-environment", action="store_true",
                         help="the deployment holds the key in SLIMM_DATA_KEY or SLIMM_DATA_KEY_FILE: "
@@ -310,12 +310,16 @@ def _without_backup(args):
     """What `run` answers from the data directory alone, or None when a backup is needed."""
     if args.list:
         for copy in restore_pre_update.copies(args.data_dir):
-            version = snapshot_info.describe(snapshot_info.schema_version(copy))
+            version = snapshot_info.describe(restore_pre_update.version(copy))
             print(f"{copy}  {version}, made before an update")
     else:
         copy = restore_pre_update.chosen(args)
         if copy:
             return _restore_copy(args, copy)
+        for unclear in restore_pre_update.unclear(args):
+            print(f"{unclear} is encrypted and at migration {restore_pre_update.version(unclear)}, so nobody "
+                  "here can say whether it holds the one you named. If it is from before that "
+                  f"update, take it with --db-snapshot {unclear}")
     if args.backup_root:
         return None
     if args.list:
@@ -326,6 +330,10 @@ def _without_backup(args):
 
 
 def run(args):
+    second_place = None if args.list else restore_pre_update.second_place_refusal(args.data_dir)
+    if second_place:
+        print(second_place, file=sys.stderr)
+        return 1
     answered = _without_backup(args)
     if answered is not None:
         return answered
@@ -360,10 +368,9 @@ def _restore_copy(args, copy):
     data_dir = Path(args.data_dir)
     database = data_dir / "slimm.db"
     refusal = _refusal(args, copy, database)
-    integrity = None if refusal else restore_drill_lib.check_integrity(copy)
-    if refusal or integrity != "ok":
-        print(refusal or f"the copy failed its integrity check ({integrity}), so nothing was restored",
-              file=sys.stderr)
+    vetting = restore_key.Vetting(refusal) if refusal else restore_pre_update.vet(copy, args)
+    if vetting.refusal:
+        print(vetting.refusal, file=sys.stderr)
         return 1
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     partial = data_dir / ".slimm.db.restoring"
@@ -377,13 +384,17 @@ def _restore_copy(args, copy):
     revoke = args.force if args.revoke_sessions is None else args.revoke_sessions
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
     owned = _give_to(args.owner, data_dir)
-    version = snapshot_info.describe(snapshot_info.schema_version(database))
+    version = snapshot_info.describe(restore_pre_update.version(copy))
     print(f"restored {copy.name}, made before an update, to {database} ({version}); "
           "messages and files were left as they are on disk")
     _report_owner(args.owner, owned, data_dir)
     _report_sessions(revoke, dead_bots)
     print("the database is as it was before that update: anything written since is gone, and any "
           "account deletions and password changes made since have to be done again")
+    if vetting.note:
+        print(vetting.note)
+    if vetting.warning:
+        print(f"warning: {vetting.warning}", file=sys.stderr)
     newer = restore_pre_update.newer_encrypted(args.backup_root, copy)
     if newer:
         print(f"note: {len(newer)} encrypted backup(s) are newer than this copy. --list with "
@@ -430,7 +441,11 @@ def _run(args, backup_root):
     os.replace(partial, database)
     media = _copy_media(plan)
     modules, moved_modules = _copy_modules(plan, data_dir / "modules", stamp)
-    if args.data_key_file and not args.key_in_environment:
+    if args.data_key_file and restore_key.key_stays_outside(snapshot, args):
+        if not args.key_in_environment:
+            print(f"the database is encrypted, so the key was not put beside it: keep {args.data_key_file} "
+                  f"outside {data_dir} and name it in SLIMM_DATA_KEY_FILE")
+    elif args.data_key_file:
         kept_key = _place_key(args.data_key_file, data_dir, stamp)
         if kept_key:
             print(f"the data key that was here is kept as {kept_key}")
@@ -438,7 +453,7 @@ def _run(args, backup_root):
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
     owned = _give_to(args.owner, data_dir)
 
-    version = snapshot_info.describe(snapshot_info.schema_version(database))
+    version = snapshot_info.describe(snapshot_info.schema_version(snapshot))
     print(f"restored {snapshot.name} to {database} ({version})")
     if args.before_migration:
         again = " ".join(f"--before-migration {number}" for number in args.before_migration)

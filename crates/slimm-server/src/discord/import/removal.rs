@@ -51,7 +51,7 @@ impl Imports {
 
 /// Goes on until it is done; every step finds what is left.
 pub(super) fn spawn(state: AppState) {
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("discord_import", async move {
         while let Err(err) = run(&state).await {
             tracing::error!(error = %err, "a copied Discord server is not removed yet, trying again");
             tokio::time::sleep(TRY_AGAIN_AFTER).await;

@@ -182,7 +182,7 @@ fn publish_paced(hub: Hub, channel_id: ChannelId, ops: Vec<SubmittedOp>) {
         };
         publish_to(&hub, channel_id, outcome.id, &outcome);
     }
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("canvas", async move {
         let mut paced = true;
         for outcome in ops {
             paced = paced && hub.wait_for_publish_headroom().await;

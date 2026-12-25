@@ -6,7 +6,7 @@ use crate::store::Store;
 /// Runs [`Store::backfill_mention_directness`] once in the background; a failure is logged and
 /// retried on the next start, since undecided rows stay marked.
 pub(crate) fn spawn_mention_directness_backfill(store: Store) {
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("start_up", async move {
         match store.backfill_mention_directness().await {
             Ok(0) => {}
             Ok(count) => tracing::info!(count, "decided which older mentions were direct"),

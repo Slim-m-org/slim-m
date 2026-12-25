@@ -74,6 +74,7 @@ use std::time::{Duration, Instant};
 use crate::config::Config;
 use crate::ids::{CallRingId, ChannelId, DeviceId, MessageId, Seq, UserId};
 use crate::presence::PresenceTracker;
+use crate::sleep::work;
 use crate::store::{Store, Wake};
 
 use debounce::Debounce;
@@ -140,6 +141,15 @@ impl Enabled {
 const ENDED_RING_MEMORY: Duration = Duration::from_secs(60);
 
 impl PushSender {
+    /// Members and channels no phone shows a notification for, which a sleep must not make it forget.
+    pub(crate) fn kept(&self) -> Vec<(uuid::Uuid, uuid::Uuid)> {
+        self.read_clear.kept()
+    }
+
+    pub(crate) fn put_back(&self, cleared: Vec<(uuid::Uuid, uuid::Uuid)>) {
+        self.read_clear.put_back(cleared);
+    }
+
     /// Builds a sender from the process config. Disabled, quietly and
     /// permanently for this process's life, unless both the relay URL and key
     /// are set; logs that decision once, here, at startup. Fails if a relay
@@ -288,7 +298,7 @@ impl PushSender {
             self.read_clear.clone(),
             outbox.clone(),
         );
-        tokio::spawn(async move {
+        work::spawn("pushes", async move {
             let first = deliver::Again::default();
             let delivery = deliver::deliver(enabled, gates, store.clone(), sent, first);
             let outcome = outbox::contained(delivery).await;
@@ -320,9 +330,10 @@ impl PushSender {
         let Some(enabled) = self.inner.clone() else {
             return;
         };
-        tokio::spawn(call_ring::deliver(
-            enabled, store, channel_id, ring_id, caller_id, callee_id,
-        ));
+        work::spawn(
+            "pushes",
+            call_ring::deliver(enabled, store, channel_id, ring_id, caller_id, callee_id),
+        );
     }
 
     /// Tells `user_id`'s other devices that `channel_id` was read on `origin`, so they take its
@@ -341,12 +352,10 @@ impl PushSender {
         if !self.read_clear.open(key) {
             return;
         }
-        tokio::spawn(read_clear::deliver(
-            enabled,
-            self.read_clear.clone(),
-            store,
-            key,
-        ));
+        work::spawn(
+            "pushes",
+            read_clear::deliver(enabled, self.read_clear.clone(), store, key),
+        );
     }
 
     /// One of `user_id`'s devices said whether it is open, or closed its last socket, so a phone's badge may count channels no push named.
@@ -366,9 +375,10 @@ impl PushSender {
             return;
         };
         enabled.mark_ring_ended(ring_id);
-        tokio::spawn(call_end::deliver(
-            enabled, store, channel_id, ring_id, caller_id,
-        ));
+        work::spawn(
+            "pushes",
+            call_end::deliver(enabled, store, channel_id, ring_id, caller_id),
+        );
     }
 
     /// Wakes the devices of members who asked to hear that a voice call started, grew or went live.
@@ -389,7 +399,10 @@ impl PushSender {
         let Some(enabled) = self.inner.clone() else {
             return;
         };
-        tokio::spawn(admin_alert::deliver(enabled, store, recipients, alert));
+        work::spawn(
+            "pushes",
+            admin_alert::deliver(enabled, store, recipients, alert),
+        );
     }
 
     /// Alerts an account's other devices that a device it has not used before signed in.
@@ -397,7 +410,7 @@ impl PushSender {
         let Some(enabled) = self.inner.clone() else {
             return;
         };
-        tokio::spawn(security::deliver(enabled, store, sign_in));
+        work::spawn("pushes", security::deliver(enabled, store, sign_in));
     }
 }
 

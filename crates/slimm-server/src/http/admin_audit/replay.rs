@@ -58,6 +58,7 @@ impl Write<'_> {
 
     /// Whether this write repeats the latest one in its slot, values included, inside the window.
     pub fn is_replay(&self) -> bool {
+        crate::sleep::work::keep_for("audit", WINDOW);
         let now = Instant::now();
         let mut seen = seen()
             .lock()

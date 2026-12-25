@@ -60,12 +60,10 @@ async fn concurrent_upsert_adds_from_two_connections_lose_nothing() {
                 if reply["ok"] == json!(true) {
                     added += 1;
                 } else {
-                    // A busy refusal under heavy load is allowed; an add that reports success and is lost is not.
-                    assert_eq!(
-                        reply["error"],
-                        json!("data.store is unavailable"),
-                        "{reply}"
-                    );
+                    // A refusal under heavy load is allowed; an add that reports success and is lost is not.
+                    let error = reply["error"].as_str().unwrap();
+                    let busy = ["data.store is unavailable", "data call took too long"];
+                    assert!(busy.contains(&error), "{reply}");
                 }
             }
             added

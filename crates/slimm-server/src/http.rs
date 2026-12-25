@@ -90,7 +90,7 @@ pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use claim_token::ClaimToken;
 pub(crate) use space::validate_name as validate_space_name;
-pub(crate) use version::learn_capabilities;
+pub(crate) use version::{LinkedServices, answer as version_answer, learn_capabilities};
 pub use version::{Managed, capability_names};
 mod connector_limited;
 mod form_choices;
@@ -153,7 +153,7 @@ pub use canvas::canvas_render::{
 };
 pub use members::hold_removal_places;
 pub(crate) use members::{AtOnce, log_what_is_left};
-pub(crate) use messages::message_layouts::PieceDto;
+pub(crate) use messages::message_layouts::{PieceDto, dtos as layout_dtos};
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
 pub use module_schedule::run_due as run_scheduled_modules;

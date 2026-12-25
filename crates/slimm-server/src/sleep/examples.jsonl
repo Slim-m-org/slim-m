@@ -1,0 +1,13 @@
+{"ask": "status"}
+{"ask": "sleep", "park": true, "quiet_ms": 3000}
+{"ask": "attached"}
+{"sleep": false, "because": ["connections"], "next_due_at": 1766512345000, "ask_again_at": 1766512400000}
+{"sleep": true, "next_due_at": null}
+{"awake_because": ["connections", "pushes"], "connections": 3, "quiet_since": null, "next_due_at": 1766512345000, "version": "0.123.1"}
+{"next_due_at": 1766512345000}
+{"next_due_at": null}
+{"next_due_at": 1766512345000, "version_answer": {"name": "slim-m", "version": "0.124.0"}, "published": 17}
+{"type": "park", "state": "c2VhbGVk"}
+{"type": "resume", "state": "c2VhbGVk"}
+{"type": "resume", "state": "c2VhbGVk", "last_ping": 1766512345000}
+{"type": "resumed", "published": 0}

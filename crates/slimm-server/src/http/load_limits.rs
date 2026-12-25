@@ -16,6 +16,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tower_http::timeout::TimeoutLayer;
 
 use super::{AppState, error};
+use crate::db::second_place;
+use crate::media::second_files::SecondFiles;
 
 /// How long one HTTP request may take before it is abandoned.
 ///
@@ -74,6 +76,7 @@ pub(super) struct InflightSlot(
 
 /// Caps `router` at `max` requests in flight across all its routes together.
 ///
+/// While nothing can be saved, a request that would change something is answered 503 at once.
 /// A request that finds no slot free within `wait` is answered 503 with
 /// `Retry-After` instead of queueing on. Public so a test can wrap routes of
 /// its own. `tower`'s `ConcurrencyLimitLayer` builds a semaphore per service it
@@ -89,6 +92,9 @@ pub fn cap_inflight<S: Clone + Send + Sync + 'static>(
         move |mut request: Request, next: Next| {
             let slots = slots.clone();
             async move {
+                if changes_something(&request) && second_place::refuses() {
+                    return error::ApiError::cannot_save().into_response();
+                }
                 let Ok(Ok(slot)) = tokio::time::timeout(wait, slots.acquire_owned()).await else {
                     return shed_response();
                 };
@@ -100,6 +106,35 @@ pub fn cap_inflight<S: Clone + Send + Sync + 'static>(
             }
         },
     ))
+}
+
+/// Answers a request that stored files once the store of the second place has them too.
+pub(crate) async fn files_kept(
+    State(files): State<SecondFiles>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if !changes_something(&request) {
+        return next.run(request).await;
+    }
+    let mark = files.mark();
+    let response = next.run(request).await;
+    if response.status().is_success() && !files.kept_since(mark).await {
+        return error::ApiError::cannot_save().into_response();
+    }
+    response
+}
+
+/// These read, although their questions need a body.
+const READS: [&str; 4] = [
+    "/sync",
+    "/auth/username/check",
+    "/me/discord-claim/preview",
+    "/space/dock/packages/preview",
+];
+
+fn changes_something(request: &Request) -> bool {
+    !request.method().is_safe() && !READS.contains(&request.uri().path())
 }
 
 fn shed_response() -> Response {

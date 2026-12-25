@@ -55,6 +55,8 @@ pub(super) fn record(
             .map_err(ApiError::BadRequest)?;
     }
 
+    // Only memory knows of it, and others see the person until it lapses.
+    crate::sleep::work::keep_for("presence", Duration::from_secs(ttl_seconds));
     // Subscribed before the beat exists, so a revocation racing it cannot be missed.
     let events = state.hub.subscribe();
     let recorded = state.hub.presence().beat(

@@ -164,7 +164,11 @@ pub(crate) async fn resolve_new(
     Ok(resolve_tokens(&state.link_previews, embeds))
 }
 
-fn resolve_tokens(link_previews: &LinkPreviews, stored: Vec<StoreEmbed>) -> Vec<EphemeralEmbed> {
+/// `stored` with tokens for its pictures.
+pub(crate) fn resolve_tokens(
+    link_previews: &LinkPreviews,
+    stored: Vec<StoreEmbed>,
+) -> Vec<EphemeralEmbed> {
     stored
         .into_iter()
         .map(|embed| {

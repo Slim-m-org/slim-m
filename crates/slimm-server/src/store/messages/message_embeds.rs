@@ -34,7 +34,7 @@ pub struct NewEmbed {
 }
 
 /// One field as stored, read back for [`Embed::fields`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EmbedField {
     pub name: String,
     pub value: String,
@@ -42,7 +42,7 @@ pub struct EmbedField {
 }
 
 /// One embed as read back, in the same shape [`NewEmbed`] was written in.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Embed {
     pub title: Option<String>,
     pub description: Option<String>,

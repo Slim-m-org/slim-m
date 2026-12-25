@@ -14,10 +14,14 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{Sleep, sleep};
 
+use crate::sleep::work::Connection;
+
 pub(super) struct WriteStall<T> {
     inner: T,
     timeout: Duration,
     deadline: Option<Pin<Box<Sleep>>>,
+    /// Lives in here because an upgrade takes the socket out of the task that accepted it.
+    _here: Option<Connection>,
 }
 
 impl<T> WriteStall<T> {
@@ -26,7 +30,14 @@ impl<T> WriteStall<T> {
             inner,
             timeout,
             deadline: None,
+            _here: None,
         }
+    }
+
+    /// Counts as an open connection until it is dropped.
+    pub(super) fn counted(mut self, here: Connection) -> Self {
+        self._here = Some(here);
+        self
     }
 
     fn settle<R>(

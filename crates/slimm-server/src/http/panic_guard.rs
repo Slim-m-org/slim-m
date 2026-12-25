@@ -40,7 +40,8 @@ where
     F: std::future::Future<Output = T> + Send + 'static,
     T: Send + 'static,
 {
-    tokio::spawn(as_request(work))
+    let work = crate::sleep::visit::continued(work);
+    crate::sleep::work::spawn("requests", as_request(work))
 }
 
 /// `work` marked as a request, for a task that somebody else spawns.

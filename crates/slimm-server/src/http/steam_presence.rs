@@ -36,6 +36,7 @@ pub fn spawn(state: AppState, steam: SteamLinks) {
         let mut wait = POLL_EVERY;
         loop {
             tokio::time::sleep(wait).await;
+            let _pass = crate::sleep::work::pass().await;
             wait = match poller.tick(&state, steam.api()).await {
                 Ok(()) => POLL_EVERY,
                 Err(error) => {

@@ -248,7 +248,7 @@ async fn delete(
         super::channels::forget_transcripts_in_background(&state, channel_id);
         // Prune now rather than at the next 6 hourly tick: the conversation is meant to be gone.
         let (store, media, hub) = (state.store.clone(), state.media.clone(), state.hub.clone());
-        tokio::spawn(async move {
+        crate::sleep::work::spawn("clean_up", async move {
             crate::run_message_retention_sweep_pass(&store, &media, &hub).await;
         });
     }

@@ -18,6 +18,7 @@ use super::oembed;
 use super::spotify;
 use super::ssrf::{GuardResolver, UrlError, validate};
 use super::video;
+use crate::net_guard::only_one_address;
 
 /// Identifies the fetch as this server's link-preview bot; many sites only
 /// emit OpenGraph tags to a real-looking agent, and it is honest about who is
@@ -29,6 +30,10 @@ pub(super) const MAX_HTML_BYTES: usize = 256 * 1024;
 const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+/// All redirects together, each of which has the limits above for itself.
+const CHAIN_TIMEOUT: Duration = Duration::from_secs(8);
+/// No second preview of the same host is likely, and an open connection is a place taken.
+const KEEP_CONNECTIONS: Duration = Duration::from_secs(5);
 
 /// What went wrong fetching a preview. Coarse on purpose: a caller never
 /// learns whether a blocked address existed, only that no preview was made.
@@ -60,6 +65,7 @@ pub(super) fn build_client(allow_private: bool) -> Client {
         .redirect(Policy::none())
         .timeout(TOTAL_TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
+        .pool_idle_timeout(KEEP_CONNECTIONS)
         .user_agent(USER_AGENT_VALUE)
         .build()
         .expect("a client with no unusual TLS config always builds")
@@ -75,14 +81,28 @@ pub(super) async fn follow(
     start: &str,
     allow_private: bool,
 ) -> Result<(Url, reqwest::Response), FetchError> {
+    let chain = follow_chain(client, start, allow_private);
+    let answer = tokio::time::timeout(CHAIN_TIMEOUT, chain).await;
+    answer.unwrap_or(Err(FetchError::Unavailable))
+}
+
+async fn follow_chain(
+    client: &Client,
+    start: &str,
+    allow_private: bool,
+) -> Result<(Url, reqwest::Response), FetchError> {
     let mut url = validate(start, allow_private)?;
-    for _ in 0..=MAX_REDIRECTS {
-        let response = client
+    for hop in 0..=MAX_REDIRECTS {
+        let request = client
             .get(url.clone())
             .header(USER_AGENT, USER_AGENT_VALUE)
-            .send()
-            .await
-            .map_err(|_| FetchError::Unavailable)?;
+            .send();
+        let answer = match hop {
+            0 => request.await,
+            // A silent address ends the chain, so a chain never meets more of them than one name has.
+            _ => only_one_address(request).await,
+        };
+        let response = answer.map_err(|_| FetchError::Unavailable)?;
         let status = response.status();
         if status.is_redirection() {
             let location = response

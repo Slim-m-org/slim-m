@@ -19,6 +19,7 @@ from pathlib import Path
 
 import backup_modules
 import file_digest
+import sealed_database
 
 SUFFIX = ".age"
 DIGEST_SUFFIX = ".sha256"
@@ -138,6 +139,9 @@ def seal_modules(staging_root, backup_root, recipients_file):
         dest_dir.mkdir(parents=True, exist_ok=True)
         encrypt(source, dest_dir / f"{source.name}{SUFFIX}", recipients_file)
         (dest_dir / source.name).unlink(missing_ok=True)
+        digest = Path(f"{source}{sealed_database.DIGEST_SUFFIX}")
+        if digest.is_file():
+            shutil.copyfile(digest, dest_dir / digest.name)
         sealed.append(source.name)
     return sealed
 
@@ -222,6 +226,10 @@ def _build_view(backup_root, identity_file, view, which):
     (view / "modules").mkdir()
     for plain in plaintext_snapshots(root):
         (view / "db" / plain.name).symlink_to(plain.resolve())
+    for facts in root.glob(f"db/slimm-*.db{sealed_database.FACTS_SUFFIX}"):
+        (view / "db" / facts.name).symlink_to(facts.resolve())
+    for digest in root.glob(f"modules/*.db{sealed_database.DIGEST_SUFFIX}"):
+        (view / "modules" / digest.name).symlink_to(digest.resolve())
     snapshots = encrypted_snapshots(root)
     chosen = _chosen(snapshots, which)
     for source in chosen:

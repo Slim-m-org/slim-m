@@ -15,7 +15,8 @@ pub static MALLOC_CONF: &[u8; 63] =
 
 const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
      export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>] | \
-     open-damaged <file> [--key-file <path>]]";
+     open-damaged <file> [--key-file <path>] | unseal-database | export-database <file> | \
+     change-data-key --new-key-file <path> [--leave-unreadable]]";
 
 fn main() -> anyhow::Result<()> {
     // First, so no secret is in memory yet; the PDF worker takes this path too.
@@ -62,6 +63,20 @@ async fn serve() -> anyhow::Result<()> {
             let (file, key_file) = open_damaged_args(args)?;
             slimm_server::open_damaged(&file, key_file.as_deref()).await
         }
+        Some("unseal-database") => slimm_server::unseal_database().await,
+        Some("export-database") => match args.next() {
+            Some(target) => slimm_server::export_database(&target).await,
+            None => anyhow::bail!("export-database needs the file to write\n{USAGE}"),
+        },
+        Some("change-data-key") => match (args.next().as_deref(), args.next(), args.next()) {
+            (Some("--new-key-file"), Some(file), None) => {
+                slimm_server::change_data_key(&file, false).await
+            }
+            (Some("--new-key-file"), Some(file), Some(flag)) if flag == "--leave-unreadable" => {
+                slimm_server::change_data_key(&file, true).await
+            }
+            _ => anyhow::bail!("change-data-key needs --new-key-file\n{USAGE}"),
+        },
         // Refused rather than ignored: an unrecognised argument silently
         // starting a server is how a typo becomes a no-op nobody notices.
         Some(other) => anyhow::bail!("unknown argument {other:?}\n{USAGE}"),

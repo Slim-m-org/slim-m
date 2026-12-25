@@ -359,6 +359,117 @@ That is the entire v1 security model, and it is why every other capability a mod
 A run is enabled only for a module an admin approved a host capability for; every other run passes [`CapabilitySurface::Disabled`] and behaves exactly as the import-free model above.
 See [`capabilities`] for the gate and the fail-closed guarantees.
 
+## Sleeping between visits
+
+`crates/slimm-server/src/sleep.rs`
+
+A server that is used an hour a day can be started when somebody comes and end when nobody needs it.
+Starting it is the work of another program on the same machine, called the supervisor here; this is what the server does for it.
+Nothing of it happens unless `SLIMM_CONTROL_SOCKET` or `SLIMM_CONTROL_FD` is set.
+
+### The control socket
+
+A Unix socket with mode 0600, one JSON object a line, one supervisor at a time.
+It is no part of the HTTP surface, so nothing outside the machine can reach it.
+The server makes it at the path in `SLIMM_CONTROL_SOCKET`, or the supervisor makes it and hands it down as the open file `SLIMM_CONTROL_FD`; then it decides who may reach it.
+The first answer means that the server is ready, so a question can be asked right after the start and waits.
+
+| Question | Answer |
+| --- | --- |
+| `{"ask":"status"}` | `version`, `connections`, `parkable`, `quiet_since`, `awake_because`, `next_due_at` |
+| `{"ask":"sleep"}` | `{"sleep":false,"because":[...],"next_due_at":...,"ask_again_at":...}`, or `{"sleep":true,"next_due_at":...}` |
+| `{"ask":"sleep","quiet_ms":3000}` | the same, after another quiet time than the server's own five seconds |
+| `{"ask":"sleep","park":true}` | the same, and app sockets that a front door goes on holding do not count, see below |
+| `{"ask":"attached"}` | that of `status`; the front door has brought back every socket it still had, so nothing waits for more |
+
+Times are Unix milliseconds.
+`next_due_at` is null when nothing is due, and in the past when something is overdue.
+After `"sleep":true` the server is gone in a moment, with exit code 0 and its database closed.
+The same `next_due_at` is in `asleep.json` beside the database, on disk before the answer.
+It also has `version_answer`, the body of `/version` as this server would go on giving it, for whoever answers in its place; null when it could not be made.
+The file stays under 10 KiB however many people there are; whose app sockets are parked is in `asleep-sockets.json`.
+A process that is gone without that file has crashed and has to be started again at once.
+
+The supervisor starts the server at `next_due_at` or when somebody connects, whichever is first.
+To notice the second it makes the listening socket itself and hands it down with `SLIMM_LISTEN_FD`: while no server runs, whoever connects waits in that socket.
+Without the handed-down socket, somebody who connects while the server ends is refused.
+Asking `/healthz` over and over keeps a server awake, since each of those is a connection; `status` does not.
+
+### What keeps it awake
+
+- An open connection, and five seconds after the last one of somebody, so that a visit is not cut into pieces.
+  A supervisor may ask for another quiet time with `quiet_ms`.
+- Work that would be lost: pushes on their way, exports, copies from Discord, clean-ups after a deletion.
+  It is counted from its start by `sleep::work::spawn`, and `bare_spawn_gate.rs` lists every task that is not and why it may be cut.
+- What only memory knows for a while: calls and rings, a token for a call that was just given out, commands a bot was given and may not have, events a module has not had yet, the message of a web app nobody plays any more.
+  Each says itself for how long, with `sleep::work::keep_for`: a new thing in memory that must not be forgotten needs that, or a place in the file below.
+- A copy from Discord that says it is running, so also between two tries to reach Discord.
+- Something due within 15 seconds.
+
+Rooms that modules keep in a text channel, private answers of bots with their buttons, files given to a bot in a form, the ids of finished uploads, used-up rate limits and whom a voice notice has just reached live for seconds to a day.
+Waiting for them would cost more than writing them down, so they go into `asleep-memory` beside the database, sealed with the data key, and are read again at the start.
+A restart still ends them (decisions 0037 and 0131).
+
+### The order of the steps
+
+1. If a connection or a counted task is there, the answer is no.
+2. No sweep begins any more; one that runs gets two seconds to end.
+3. Everything above is asked again, with the database this time.
+4. The write-ahead log is emptied while the server still listens, since that can take a while.
+   Then everything is asked once more.
+5. The accept loop looks whether somebody waits in the listener.
+   If so it serves them and the answer is no.
+   If not, and still nothing is counted, it drops the listener, and from here on nobody reaches this process.
+6. The sockets the front door keeps get their last frame and close.
+   Then the database is closed, the note is written, the answer is given and the process ends.
+
+A kill before step 6 leaves no note, and the next start finds the database as after any crash.
+A kill after it leaves a note that is true.
+
+The control socket is opened last at the start, so whoever can connect to it finds a server that answers requests too.
+
+### Sockets the front door keeps
+
+An open app is an open socket, so by itself it would keep its server awake all day.
+A front door between app and server can hold the app's end while the server sleeps, and the app notices nothing.
+Its frames are never sent to an app, so they are not in the schema.
+
+- The door marks every connection it opens with the header `x-slimm-door`.
+  It counts only on a listener that was handed down, and there only from a Unix socket or from the machine itself; everywhere else it is ignored.
+  A TCP port on the loopback address can also be reached by other programs of the machine, so a Unix socket is the better one.
+- Where the door may come in, a connection begins the five seconds anew only if somebody this server knows used it: a token was right, or a session began.
+  Such an answer has the header `x-slimm-known: 1`, which the door takes off.
+  On `/ws` the first text frame says it, since a ticket comes only after the upgrade: `{"type":"hello","protocol":1,"moderation_seq":0}` or, to a door that resumes, `{"type":"resumed","published":0}`.
+  Any other first frame, or a close, means not accepted.
+- On a request that a device or a program sends by itself the door sets `x-slimm-background`, and then it does not count either, or the report a phone sends every 45 seconds would keep a server awake for good.
+  It is believed on the same listeners as `x-slimm-door`.
+- Asked to sleep with `"park":true`, the server sends on each of these sockets everything that was published so far, then `{"type":"park","state":"..."}`, and closes it.
+  The order to park waits its turn behind the events in the same queue, so a socket has sent every event before it.
+  The state is sealed with the data key and names the session, what others were last told about the person, what the app had declared, and how many events had been sent when the order was given.
+- The next server gets `{"type":"resume","state":"..."}` as the first frame of a new connection, from the door itself and so without `X-Forwarded-For`.
+  With `"last_ping"`, the time the app last said that it is there, the server goes on counting its silence from then.
+  It checks the session, tells nobody that somebody came, writes nothing, and answers `{"type":"resumed","published":0}`.
+  The number counts the events since the start: with anything but 0 the socket may have missed one, and the door closes the app's end so that the app catches up as after a broken line.
+  `published` in the note is the number of events at the very end, read after the database is closed.
+  Where it differs from the number in the state, or is missing, the server adds 1, so an event between the order and the end is never a silent gap.
+- A state is good for the very next server only.
+  The note names the sleep, and `SLIMM_SPACE_RUN` has to be one higher than before if the supervisor counts its starts.
+  After a crash in between, a second sleep or a session that ended, the answer is `{"type":"error","message":"resync"}`.
+- Until a socket is back its owner still counts as here, and the sweeps wait.
+  That ends with the last socket, with `attached`, or after three seconds, and then whoever is missing is told as gone.
+- `next_due_at` includes the moment the first of these people turns idle, since the others are told.
+
+### What is due
+
+`store/next_due.rs` asks for each promise with a time what its sweep asks for: polls, module timers and schedules, scenes that redraw themselves, archives, the retention of messages, calls, transcripts, logs and screen pictures, idle trial accounts, a copy from Discord that nobody goes on with, and a deletion that was cut short.
+A push the relay has yet to take is due at its next try, so a sleeping server is started in time to send it.
+A new sweep that keeps such a promise belongs there too.
+While the Space is read only, only what deletes by a promised date and the end of an export are due, because nothing else runs.
+Clearing what nobody is promised, such as expired tokens or files on no message, waits for the next visit.
+
+After a sleep the sweeps do not wait half a minute before an overdue pass, as they do after a crash.
+A poll's end is told once, and a module timer or schedule is claimed before it runs, so a kill in the middle of that run loses it and never repeats it.
+
 ## Metrics endpoint
 
 `crates/slimm-server/src/http/metrics.rs`

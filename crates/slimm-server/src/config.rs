@@ -34,6 +34,16 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub data_key_file: Option<String>,
 
+    /// Number of an inherited descriptor that key can be read from once, so its supervisor can
+    /// hand it over without a file or an environment that keeps it. Blank reads as unset.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub data_key_fd: Option<i32>,
+
+    /// Whether the database files are encrypted (decision 0157): a new one starts encrypted, a
+    /// plain one is converted at the next start. Turning it off never decrypts one.
+    #[serde(default, deserialize_with = "off_unless")]
+    pub database_sealing: bool,
+
     /// How many Argon2id password hashes may run at once. Each costs ~19 MiB, so
     /// this caps the transient memory a burst of logins can claim; requests over
     /// the limit wait on the semaphore rather than piling that memory up.
@@ -230,6 +240,9 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub connector_api_url: Option<String>,
 
+    /// The most people in one call, whatever a channel says; a hosted plan sets it.
+    pub call_people_max: Option<u32>,
+
     /// The `ws://` or `wss://` address of the optional call-audio listener
     /// (decision 0105). Unset leaves call audio off, like the other sidecars.
     #[serde(default, deserialize_with = "blank_as_none")]
@@ -274,6 +287,31 @@ pub struct Config {
     pub discord_api_url: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_cdn_url: Option<String>,
+
+    /// A Unix socket on which a program on this machine may ask the server to end while nobody
+    /// needs it (docs/internals.md, "Sleeping between visits"). Blank, the default, means never.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub control_socket: Option<String>,
+    /// In place of `control_socket`: the number of that socket, made and handed down by whoever
+    /// started the server.
+    #[serde(default)]
+    pub control_fd: Option<i32>,
+    /// The number of a listening socket that whoever started the server handed down, in place of
+    /// binding `port`: whoever connects while no server runs then waits in it.
+    #[serde(default)]
+    pub listen_fd: Option<i32>,
+    /// How often this Space was started, counted by whoever starts it and raised before every
+    /// start. The front door then gives its sockets back only to the very next server.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub space_run: Option<u64>,
+
+    /// `only` brings the database up to this version and ends, `never` refuses to start on an older
+    /// one; see `one_task.rs`.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub migrate: Option<String>,
+    /// 1 says whether this version can run on the database as it is, changes nothing and ends.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub check: Option<u64>,
 
     /// Steam linking and "now playing" (decision 0115). The Web API key is
     /// from steamcommunity.com/dev/apikey; the redirect URI is this server's
@@ -397,6 +435,8 @@ impl Default for Config {
             database_path: default_database_path(),
             data_key: None,
             data_key_file: None,
+            data_key_fd: None,
+            database_sealing: false,
             hash_concurrency: default_hash_concurrency(),
             push_relay_url: None,
             push_relay_key: None,
@@ -423,6 +463,7 @@ impl Default for Config {
             connector_supervisor_socket: None,
             supervisor_secret: None,
             connector_api_url: None,
+            call_people_max: None,
             listener_url: None,
             listener_secret: None,
             listener_livekit_url: None,
@@ -435,6 +476,12 @@ impl Default for Config {
             discord_api: on(),
             discord_api_url: None,
             discord_cdn_url: None,
+            control_socket: None,
+            control_fd: None,
+            listen_fd: None,
+            space_run: None,
+            migrate: None,
+            check: None,
             steam_api_key: None,
             steam_redirect_uri: None,
             backup_status_dir: None,
@@ -456,47 +503,9 @@ impl Default for Config {
 pub const MIN_LIVEKIT_SECRET_CHARS: usize = 32;
 
 impl Config {
-    /// The LiveKit URL, key and secret, but only when all three carry a value.
-    ///
-    /// Blank is absent rather than configured. `envy` reads
-    /// `SLIMM_LIVEKIT_URL=` as `Some("")` rather than `None` - the same
-    /// behaviour `an_empty_origin_list_is_read_as_an_empty_string_not_dropped`
-    /// pins for CORS - so a compose file that helpfully defaults the trio to
-    /// empty strings would otherwise light up the enabled path and kill the
-    /// process on a URL with no scheme. A text-only deployment must not be
-    /// able to break itself by leaving voice alone, so the trimming lives
-    /// here rather than at the call site. A secret under `MIN_LIVEKIT_SECRET_CHARS` only warns, see
-    /// [`crate::sidecar_url::livekit_warnings`], so an upgrade never stops a working server.
-    pub fn livekit_settings(&self) -> anyhow::Result<Option<(String, String, String)>> {
-        let present = |value: &Option<String>| {
-            value
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        };
-        let (Some(url), Some(key), Some(secret)) = (
-            present(&self.livekit_url),
-            present(&self.livekit_api_key),
-            present(&self.livekit_api_secret),
-        ) else {
-            return Ok(None);
-        };
-        Ok(Some((url, key, secret)))
-    }
-
     /// Where the HTTP and WebSocket surface listens.
     pub fn listen_addr(&self) -> SocketAddr {
         SocketAddr::new(self.bind_address, self.port)
-    }
-
-    /// The room service address override, blank read as absent like the trio.
-    pub fn livekit_service_url(&self) -> Option<String> {
-        self.livekit_service_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
     }
 
     /// The official registry slugs the Dock tries, in order. Either of the
@@ -524,10 +533,17 @@ impl Config {
         let config = envy::prefixed("SLIMM_").from_env::<Config>()?;
         Ok(config)
     }
+
+    /// [`Self::from_env`] for a process that uses the data key, taking one that was handed over on
+    /// a descriptor. The healthcheck must not: it inherits the variable without the descriptor.
+    pub fn from_env_with_key() -> anyhow::Result<Self> {
+        crate::data_key::handed_over::take(Self::from_env()?)
+    }
 }
 
 mod call_sidecars;
 mod deserialize;
+mod livekit;
 mod redacted;
 
 use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};

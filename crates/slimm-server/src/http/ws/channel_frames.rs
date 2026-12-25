@@ -379,6 +379,7 @@ pub(super) fn to_frame(
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
         | Event::VoiceSessionClosed { .. }
+        | Event::Park(_)
         | Event::Stamped { .. } => return Ok(None),
     }))
 }

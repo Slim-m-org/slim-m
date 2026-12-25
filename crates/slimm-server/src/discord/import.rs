@@ -51,6 +51,7 @@ use uuid::Uuid;
 pub use crate::store::discord_import::{Gone, Removal, Removed};
 pub(crate) use erase::{announce_claim, erase_in};
 pub use erase::{claimed, erase, sweep};
+pub(crate) use expire::RESTS_AT_MOST_MS;
 pub use expire::expire;
 pub use job::{Check, Options};
 pub(crate) use names::Search;
@@ -207,7 +208,7 @@ impl Imports {
         });
         live.show_code(code);
         let (imports, state, id) = (self.clone(), state.clone(), live.id);
-        live.answer = Some(tokio::spawn(async move {
+        live.answer = Some(crate::sleep::work::spawn("discord_import", async move {
             let Ok(agreement) = answer.await else { return };
             match imports.agreed(&state, id, &agreement).await {
                 // On its own, because a new code waits for this task.
@@ -381,7 +382,7 @@ impl Imports {
         found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
         let source = job.source.clone();
-        found.work = Some(tokio::spawn(async move {
+        found.work = Some(crate::sleep::work::spawn("discord_import", async move {
             match run::run(job).await {
                 Ok(()) => drop(imports.forget(id).await),
                 Err(stop) => imports.over(&state, id, stop, &source).await,

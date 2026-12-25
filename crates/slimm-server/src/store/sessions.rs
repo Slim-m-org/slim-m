@@ -234,6 +234,7 @@ impl Store {
         replaced.extend(past_cap);
         tx.commit().await?;
 
+        crate::sleep::visit::known();
         Ok(IssuedTokens {
             access_token,
             refresh_token,
@@ -277,9 +278,16 @@ impl Store {
             return Ok(None);
         };
         if let Some(predecessor) = row.confirms_refresh_hash.as_deref() {
-            self.retire_confirmed_predecessor(&hash, predecessor, now)
-                .await?;
+            match self
+                .retire_confirmed_predecessor(&hash, predecessor, now)
+                .await
+            {
+                // The next request does it; until then people can still read.
+                Err(err) if crate::db::second_place::is_refusal(&err) => {}
+                done => done?,
+            }
         }
+        crate::sleep::visit::known();
         Ok(Some(SessionContext {
             user_id: row.user_id,
             session_id: row.session_id,

@@ -172,7 +172,7 @@ class MoveFacts(unittest.TestCase):
             self.assertIn(measured, notes)
         self.assertIn("LASTS: Duration = Duration::from_secs(15 * 60)",
                       read("crates/slimm-server/src/discord/import/code.rs"))
-        self.assertIn("RESTS_AT_MOST: i64 = 14 * DAY_MS",
+        self.assertIn("RESTS_AT_MOST_MS: i64 = 14 * DAY_MS",
                       read("crates/slimm-server/src/discord/import/expire.rs"))
 
     def test_the_pages_it_points_into_have_that_heading(self) -> None:

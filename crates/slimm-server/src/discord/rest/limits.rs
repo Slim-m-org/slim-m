@@ -89,7 +89,7 @@ fn put(headers: &mut HeaderMap, window: &Window) {
 
 /// Lets a request that already began run to its end when the library hangs up, as native writes do.
 pub(super) async fn finish(request: Request, next: Next) -> Response {
-    match tokio::spawn(next.run(request)).await {
+    match crate::sleep::work::spawn("requests", next.run(request)).await {
         Ok(reply) => reply,
         Err(broken) => std::panic::resume_unwind(broken.into_panic()),
     }

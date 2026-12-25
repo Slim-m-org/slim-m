@@ -163,5 +163,6 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0154](0154-private-threads-by-bots.md) | Bots can start private threads | accepted |
 | [0155](0155-polls-ten-answers-secret-votes.md) | Polls take two to ten answers, and votes stay secret | accepted |
 | [0156](0156-switching-the-discord-api-off.md) | `SLIMM_DISCORD_API=off` closes the compatible API | accepted |
+| [0157](0157-encrypt-server-database.md) | The server's database can be encrypted at rest | accepted |
 | [0158](0158-copy-the-database-before-an-update.md) | The database is copied before an update changes it | accepted |
 | [0159](0159-parakeet-writes-english-calls.md) | Parakeet writes down English calls, whisper everything else | accepted |

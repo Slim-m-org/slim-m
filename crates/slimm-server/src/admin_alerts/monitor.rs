@@ -25,7 +25,7 @@ const PROFILE_PICTURES: &str = "profile_pictures";
 const PRE_UPDATE: &str = "pre_update";
 
 /// The data key problems that are fixed on the machine itself, not in the app.
-const HOST_DATA_KEY_SUBJECTS: [&str; 3] = ["volume", "stale_file", "stray_copies"];
+const HOST_DATA_KEY_SUBJECTS: [&str; 4] = ["volume", "stale_file", "stray_copies", "plain_copies"];
 
 /// What the monitor needs from the process config.
 #[derive(Debug, Clone)]
@@ -176,6 +176,7 @@ impl Monitor {
         let Ok(recorded) = self.store.sweep_statuses().await else {
             return;
         };
+        let recorded = crate::sleep::excuse_the_sleep(recorded);
         let failing = watch::failing_sweeps(&RECORDED_SWEEPS, &recorded, now, uptime);
         for (name, _) in RECORDED_SWEEPS {
             let problem = failing
@@ -305,6 +306,7 @@ pub fn spawn_monitor(state: AppState, settings: MonitorSettings) {
         ticker.tick().await;
         loop {
             ticker.tick().await;
+            let _pass = crate::sleep::work::pass().await;
             monitor.tick(now_ms(), started.elapsed()).await;
         }
     });

@@ -30,6 +30,7 @@ pub use voice::{
 pub use voice_afk::afk_pass_at;
 pub(crate) use voice_afk::spawn_afk_sweep;
 
+use crate::sleep::work;
 use crate::{hub, media, store};
 
 /// A cutoff for [`run_audit_log_sweep_pass`]; no background sweep runs it until the owner decides a retention.
@@ -55,6 +56,16 @@ pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 7] = [
     ("call_transcripts", MESSAGE_RETENTION_SWEEP_INTERVAL),
     ("trial_accounts", TRIAL_SWEEP_INTERVAL),
 ];
+
+/// How often the sweep that is recorded under `name` looks for what is too old to keep.
+pub(crate) fn retention_interval(name: &str) -> std::time::Duration {
+    let recorded = RECORDED_SWEEPS.iter().find(|(sweep, _)| *sweep == name);
+    // Only the call history, which is not on that list, and what is retried until it works.
+    recorded.map_or(UNLISTED_SWEEP_INTERVAL, |(_, interval)| *interval)
+}
+
+/// The least time between two starts for a sweep that is not in [`RECORDED_SWEEPS`].
+const UNLISTED_SWEEP_INTERVAL: std::time::Duration = TOKEN_SWEEP_INTERVAL;
 
 /// How often idle trial accounts are looked for; they go after a week, so hourly is plenty.
 pub(crate) const TRIAL_SWEEP_INTERVAL: std::time::Duration =
@@ -149,17 +160,15 @@ fn first_delay(
     now_ms: i64,
     interval: std::time::Duration,
 ) -> std::time::Duration {
+    let at_least = crate::sleep::unless_woken(OVERDUE_START_DELAY);
     let Some(last) = last_run_at else {
-        return OVERDUE_START_DELAY;
+        return at_least;
     };
     let elapsed = std::time::Duration::from_millis(now_ms.saturating_sub(last).max(0) as u64);
-    interval
-        .saturating_sub(elapsed)
-        .max(OVERDUE_START_DELAY)
-        .min(interval)
+    interval.saturating_sub(elapsed).max(at_least).min(interval)
 }
 
-fn spawn_sweep_after<F, Fut>(
+pub(crate) fn spawn_sweep_after<F, Fut>(
     first_delay: impl std::future::Future<Output = std::time::Duration> + Send + 'static,
     interval: std::time::Duration,
     pass: F,
@@ -187,6 +196,7 @@ async fn sweep_forever(
     let mut ticker = tokio::time::interval_at(start, interval);
     loop {
         ticker.tick().await;
+        let _pass = work::pass().await;
         let running = pass();
         running.await;
     }
@@ -206,7 +216,7 @@ async fn checkpoint_wal(store: &store::Store) {
 const TOKEN_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 
 /// Long past any deletion still running in this process, so the sweep never races one.
-const INTERRUPTED_PURGE_AFTER_MS: i64 = 10 * 60 * 1000;
+pub(crate) const INTERRUPTED_PURGE_AFTER_MS: i64 = 10 * 60 * 1000;
 
 /// Runs the token sweep in the background for the life of the process; see
 /// [`spawn_sweep`] for the model all six follow.
@@ -292,7 +302,9 @@ const ATTACHMENT_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from
 pub(crate) fn spawn_attachment_sweep(store: store::Store, media: media::Media) {
     spawn_profile_reconcile(store.clone(), media.clone());
     let sealing = media.clone();
-    tokio::spawn(async move { sealing.uploads().seal_plain_sessions_at_startup().await });
+    work::spawn("start_up", async move {
+        sealing.uploads().seal_plain_sessions_at_startup().await
+    });
     let sweep_store = store.clone();
     spawn_recorded_sweep(
         sweep_store,
@@ -309,7 +321,7 @@ pub(crate) fn spawn_attachment_sweep(store: store::Store, media: media::Media) {
 /// Brings the profile pictures' rows in line with their files once at startup, since the next
 /// attachment sweep can be an hour away and a crash that left a row behind always restarts here.
 fn spawn_profile_reconcile(store: store::Store, media: media::Media) {
-    tokio::spawn(async move {
+    work::spawn("start_up", async move {
         if let Err(err) = crate::profile_sweep::reconcile_profile_files(&store, &media).await {
             tracing::warn!(error = %err, "could not check the profile pictures at startup");
         }

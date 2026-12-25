@@ -111,3 +111,13 @@ pub(super) enum ClientFrame {
         tile: Option<String>,
     },
 }
+
+impl ClientFrame {
+    /// Whether somebody does something, and does not only have the app open.
+    pub(super) fn is_use(&self) -> bool {
+        !matches!(
+            self,
+            Self::Ping | Self::Active | Self::Viewing { .. } | Self::CanvasWatch { .. }
+        )
+    }
+}

@@ -8,6 +8,7 @@ mod capabilities;
 mod compiled;
 mod contracts;
 mod data;
+mod data_file;
 mod data_migrate;
 mod data_purge;
 mod data_rows;
@@ -32,6 +33,7 @@ pub use contracts::{
     check_compatible,
 };
 pub use data::{DataBackend, DataError, Outcome};
+pub use data_file::ModuleKeys;
 pub use data_purge::purge_member;
 pub use data_schema::{DataSchema, validate as validate_data_schema};
 pub use data_sql::{Bind, Shape, Statement};

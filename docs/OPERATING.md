@@ -25,6 +25,8 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_DATA_KEY_ALLOW_NEW` | unset | Set to `1` to let a server with sealed secrets and a key that cannot open them start with a fresh key and a new identity. Only after every factor was cleared; see [The data key](#the-data-key). | yes |
 | `SLIMM_DATA_KEY` | unset | Base64 of 32 random bytes: the data key. Unset, the server reads `SLIMM_DATA_KEY_FILE`, then `slimm-data.key` beside the database, created on first start with mode 0600. See [The data key](#the-data-key). | yes |
 | `SLIMM_DATA_KEY_FILE` | unset | Path of a file holding that key, for Docker secrets under `/run/secrets`. A path that cannot be read stops the start. See [The data key](#the-data-key). | yes |
+| `SLIMM_DATA_KEY_FD` | unset | Number (3 or higher) of an open descriptor the server inherits and reads the key from once, for a host that hands keys over without a file. Set alone, without the two above. See [Encrypting the database](#encrypting-the-database). | no |
+| `SLIMM_DATABASE_SEALING` | `off` | `on` encrypts the database and the module databases: a new one from the start, an existing one at the next start. Needs the data key in a file outside the data volume, or handed over; never in `SLIMM_DATA_KEY`. See [Encrypting the database](#encrypting-the-database). | yes |
 | `SLIMM_KEEP_DB_COPIES` | unset | Set to `1` to seal the server identity although old `slimm.db.*` copies sit in the data directory. See [The data key](#the-data-key). | yes |
 | `SLIMM_ATTACHMENTS_DIR` | `data/media` | Where attachment and avatar bytes live, beside the database. | no, the image sets `/data/media` |
 | `SLIMM_MODULES_DIR` | a `modules` directory beside the database | One small SQLite file per installed module that keeps structured data, named `<module id>.db`. Created on first use, owner-only. Uninstalling keeps a module's file unless you ask to delete its data. | no, the image keeps it in `/data/modules` |
@@ -62,6 +64,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LIVEKIT_API_KEY` | unset | The key LiveKit knows this deployment by. | voice overlay only |
 | `SLIMM_LIVEKIT_API_SECRET` | unset | The matching secret, at least 32 characters (a shorter one still works but logs a warning, and a later release will refuse it). Set all three LiveKit variables or none; with none, every voice route answers 501. | voice overlay only |
 | `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit-api:7880` on the compose `internal` network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
+| `SLIMM_CALL_PEOPLE_MAX` | unset | The most people in one call, whatever a channel allows. Unset, only the channel decides. | no |
 | `SLIMM_PUSH_RELAY_URL` | unset | Base URL of the push relay. `http://` is refused unless it is loopback or private-range. | yes |
 | `SLIMM_PUSH_RELAY_KEY` | unset | Bearer key sent to the relay. Set both push variables or neither; with neither, push is off and the server says so once at startup. | yes |
 | `SLIMM_ADDONS_REPO` | `Slim-m-org/slim-addons` | The `owner/repo` the Dock reads as the official module source, always from `raw.githubusercontent.com`. The older `NC1107/slim-addons` is tried too. | yes |
@@ -72,6 +75,12 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_PRE_UPDATE_COPY` | `on` | Copy the database before an update changes it ([Updating](#updating)). `required` stops the start when no copy can be made, instead of updating without one. `off` makes none, for a machine whose operator already copies the database before every update. Any other word stops startup. | yes |
 | `SLIMM_PRE_UPDATE_KEEP_DAYS` | `14` | Days before such a copy is deleted. At least 1. | yes |
 | `SLIMM_CRASH_DUMPS` | unset, no dumps | Set to `on` to let a crash leave a dump and a debugger of the server's own user attach. See [Crash dumps](#crash-dumps). | yes |
+| `SLIMM_CONTROL_SOCKET` | unset | Path of a Unix socket on which a program on this machine may ask the server to end while nobody needs it, and learns when to start it again. For servers started on demand; unset, the server never ends by itself. See [Sleeping between visits](internals.md#sleeping-between-visits). | no |
+| `SLIMM_CONTROL_FD` | unset | In place of `SLIMM_CONTROL_SOCKET`: the number of a listening Unix socket handed down by whoever starts the server. Set only one of the two. | no |
+| `SLIMM_LISTEN_FD` | unset | Number of a listening socket handed down by whoever starts the server, used in place of `SLIMM_BIND_ADDRESS` and `SLIMM_PORT`. A TCP or a Unix socket; 0 is allowed. Behind a Unix socket the address of a visitor is read from `X-Forwarded-For`. | no |
+| `SLIMM_SPACE_RUN` | unset | How often this server has been started, counted by whoever starts it on demand. App connections kept over a sleep are taken up again only by the very next start. | no |
+| `SLIMM_MIGRATE` | unset | `only` brings the database up to this version and ends, with exit code 0 when that worked. No server is started. `never` starts the server, but not on a database that is older than it. For updates that want to do this in a step of its own. | no |
+| `SLIMM_CHECK` | unset | `1` looks whether this version can run on the database and ends, with exit code 0 when it can: the database is whole and has exactly this schema, somebody can sign in, and a message can be written. Nothing of it is kept, nothing is sent, and the files stay as they are. It prints one line of JSON with `schema` and the number of `messages`. No other server may have the database open. | no |
 | `SLIMM_BUILD_ID` | unset | Identifier `/version` reports, 1 to 12 letters or digits. Read when the server is compiled, so it does nothing on a running one. | not applicable |
 
 A few things follow from the "no" entries.
@@ -127,14 +136,15 @@ This is what protects your members' data today, stated plainly.
 - Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
 - At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
 - At rest, sealed when you turn it on: with `SLIMM_BLOB_SEALING`, attachments, kept originals, previews, profile pictures and export archives are sealed under the data key; see [Sealing attachments at rest](#sealing-attachments-at-rest).
-- At rest, not encrypted: everything else, and that stays so until phase 3b (an encrypted database) of the [sealed transport plan](research/sealed-transport-plan-2026-12.md).
-  Messages, direct messages, canvas content and transcripts are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
-  Sealing attachments does not seal these, even though they derive from attachments or sit beside them:
-  - The database file, which includes `attachment_text_fts`, the extracted text of uploaded files that the search index keeps, and the space theme backdrop pictures (`space_themes.picture`, member uploads up to 2 MiB).
-  - Freed database pages and the write-ahead log after a delete: a deleted file's extracted text can stay in `slimm.db` and `slimm.db-wal` for a while, because SQLite does not overwrite freed pages.
-  - Module data stores under `/data/modules`, which can hold copies of message content.
-  - Server logs.
-  Anyone who can read the data volume or a backup can read them.
+- At rest, encrypted when you turn it on: with `SLIMM_DATABASE_SEALING`, the database, its write-ahead log, SQLite's temporary files and the module databases, which together hold every message, direct message, canvas, transcript, search index and setting; see [Encrypting the database](#encrypting-the-database).
+- At rest, not encrypted: everything else.
+  With both settings off that is every message and file, on the data volume, in backups and in a Litestream replica unless you encrypt those.
+  With both on it is:
+  - The server logs.
+  - The names, sizes and times of the files on the volume, module ids among them, and how big the database is.
+  - The facts file beside each backup snapshot.
+  - `asleep.json` and `asleep-sockets.json`, which a server that sleeps leaves: what `/version` answers anybody, when it wakes next, and the ids of the members and devices that were connected.
+  Sealing attachments alone does not seal what derives from them in the database: the extracted text of uploaded files that search keeps, and the space theme backdrop pictures.
   Use full-disk or volume encryption on the host if that matters to you.
 - Not end-to-end: the server reads all content by design, so search, history, moderation and bots work.
   Operators and anyone with access to the host can read it.
@@ -255,6 +265,82 @@ The release that adds sealing also adds migration 229, the `sealed_blobs` table,
 An older server image refuses to start on a database that has it ("migration 229 was previously applied but is missing"), so it can never write plain files beside sealed ones it cannot read.
 Roll back by restoring a database and media from before the upgrade.
 Turning `SLIMM_BLOB_SEALING` off again is safe: new files are written plain, and sealed files still open as long as the key is there.
+
+## Encrypting the database
+
+`SLIMM_DATABASE_SEALING=on` encrypts `slimm.db` and every module database under `/data/modules`.
+Whoever gets the disk, a backup or a copy of the folder without the data key cannot read a message, a name or a setting in them.
+It does not protect against someone who controls the running server: the server has the key in its memory while it runs.
+A page of a file that was changed or moved by somebody else is refused, but an older copy of a page or a whole file put back in its place is not noticed.
+Attachments and pictures are files of their own, which [`SLIMM_BLOB_SEALING=true`](#sealing-attachments-at-rest) seals.
+**The two switches together are what most people mean by "encrypted", so set both.**
+
+Losing the data key then loses everything, backups included, and nobody can get it back.
+Keep a copy of the key away from this machine before you turn this on.
+
+### Turning it on
+
+1. Move the data key out of the data volume into a file only the server can read, and name it in `SLIMM_DATA_KEY_FILE`, as [The data key](#the-data-key) describes.
+   The file has to belong to uid 65532 with mode 0600 or 0400.
+   The server refuses to encrypt while the key lies beside the database, while others can read its file, and while it comes from `SLIMM_DATA_KEY`: `docker inspect` shows the environment.
+   It reads the file at the start and never again.
+2. Make a backup, and make sure there is as much free space on the data volume as the database takes, plus 32 MiB.
+3. Stop everything that has the database open, a Litestream container included, set `SLIMM_DATABASE_SEALING=on` and start the server.
+
+The server writes an encrypted copy beside the database, checks it, and puts it in the old one's place; this takes a few seconds for each gigabyte.
+It can be killed at any moment: until the swap the old database is whole and in use, and the next start begins again.
+With too little space it says so and changes nothing.
+The blocks the plain file took are free afterwards, not wiped, and backups from before stay plain; delete those when you no longer need them, and use a new disk when the old one could be examined.
+Copies a restore or you left on the data volume (`slimm.db.*`, and other files in `modules/` that are not named `<module id>.db`) stay plain as well.
+Administrators see an alert that names them until they are deleted.
+The [copies made before earlier updates](#the-copy-made-before-an-update) are deleted by the server itself, and the log says so.
+So update first and encrypt in a later start: after it there is no copy to go back to until the next update.
+A module database that is damaged is left as it is and only that module goes without its data; the alert and the log name it.
+
+### What changes for you
+
+- A start without the key, or with another one, stops with a message and changes nothing.
+- `sqlite3` cannot open the files. `slimm-server export-database <file>` writes a plain copy that only its owner may read, also while the server runs; delete it when you are done.
+- The [nightly backup](#backups-and-restore) works as before and needs `SLIMM_BACKUP_STATUS_DIR`, as the compose file sets it.
+  The server must be running, because the backup has no key and asks it for the snapshot.
+  The snapshot is encrypted; beside it lies a plain `.facts` file with media file names and digests, the ids those belong to, module ids and the schema version.
+  While a snapshot is taken it needs room for a second copy of the database on the data volume.
+- A restore needs the key, as it does for sealed secrets.
+  `scripts/restore.py` puts the key file you give it beside a plain database, but never beside an encrypted one: there it only checks the key, and says so.
+  When it signs everyone out, the server does that at its next start.
+- Litestream cannot replicate an encrypted database, and its container refuses to start.
+  The nightly backup is the alternative, copied to another machine: its snapshot is encrypted, but a day old at worst where a replica is seconds behind.
+  The plan for this feature asked for 24 hours of Litestream replication of an encrypted database; that is not met and still open.
+
+### Handing the key over without a file
+
+A host that keeps keys on another machine can start the server with the key on an inherited descriptor, such as a pipe or a memfd, and name its number in `SLIMM_DATA_KEY_FD`.
+The server reads it once and closes it, so the key is in no file and in no environment.
+
+### Changing the key
+
+Stop the server and run `slimm-server change-data-key --new-key-file <file>` with the old key still configured; the file holds base64 of 32 random bytes.
+It needs the same free space as turning encryption on, and can be run again after a kill.
+Then put the new key where the server reads it and start.
+Backups from before still need the old key.
+The copies made before earlier updates are deleted, because they do not fit the new key, and the command says how many.
+When the old key does not open a stored value or a module's data, the change stops, names it and changes nothing.
+`--leave-unreadable` at the end of the command goes on: what was named stays as it is, under whatever key it has, and is lost unless that key turns up.
+With `SLIMM_BLOB_SEALING` it then seals every uploaded file again under the new key, one at a time, so it needs room for the largest of them, and about as long as copying them all takes.
+If it is stopped on the way, run it again or start the server with the new key: either goes on where it stopped, and the server serves nobody before it is done.
+Until then the database keeps the old key, sealed under the new one, so every file can be read at any moment.
+Previews are made again when somebody asks for them, and an upload that was not finished has to be sent again.
+
+### Going back
+
+Set `SLIMM_DATABASE_SEALING=off`, stop the server and run `slimm-server unseal-database`.
+Turning the setting off alone changes nothing: an encrypted database stays encrypted.
+
+### Making everything unreadable for good
+
+Destroy every copy of the data key and stop the server.
+The database, the module databases, sealed attachments and every encrypted backup are then noise.
+What was never encrypted stays readable: backups from before, attachments stored plain, and server logs.
 
 ## Two-factor authentication
 
@@ -532,6 +618,19 @@ Then name the copy, as the server's log line does: `docker compose run --rm rest
 Going back needs no backup and leaves messages' files where they are; only the database is replaced, the one in place is kept beside it, and everyone signs in again.
 It checks every page of the copy first, which took 12 minutes at 10 GB on a fast disk, and needs room for the database once more.
 Whatever was written after the update is gone, as are account deletions and password changes made since.
+
+The copy of an [encrypted database](#encrypting-the-database) is encrypted under the same key.
+The same commands go back to it, and the server needs its data key at the next start as always.
+The restore script cannot open such a copy: it takes the number from the file's name and checks only that the file has the shape of an encrypted database, and the server refuses a damaged page when it reads it.
+With `--data-key-file`, on a host with docker, the server's own check tries the key first.
+Keep the database that was moved aside until you have seen the server run.
+A version from before `SLIMM_DATABASE_SEALING` existed cannot open an encrypted copy.
+
+A server whose commits also go to a second place makes no copy and says so in the log, because that place would bring the newer state back over it; with `SLIMM_PRE_UPDATE_COPY=required` it does not update.
+The restore script puts no older database into the folder of a server with a second place, neither such a copy nor a backup, and says what to do instead.
+A backup can still be restored into an empty folder, for a server without a second place.
+With `off` nothing is copied and no folder is made; copies from before are still deleted when their days are over.
+A server that sleeps between visits deletes them when it wakes.
 
 It is not a backup: it lies on the same disk and holds no media files.
 

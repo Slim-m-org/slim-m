@@ -27,7 +27,7 @@ pub fn xp_schema() -> Value {
 }
 
 pub fn files(dir: &Path) -> SqliteData {
-    SqliteData::new(dir.to_path_buf(), Handle::current())
+    SqliteData::new(dir.to_path_buf(), None, Handle::current())
 }
 
 fn surface(dir: &Path, id: &str, approved: &[String]) -> CapabilitySurface {
