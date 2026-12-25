@@ -96,7 +96,11 @@ fn nothing_is_readable(space: &Space, key: &DataKey) {
     let files = files_under(&space.dir.join("copy"));
     let mut bytes = 0;
     for path in &files {
-        let content = std::fs::read(path).unwrap();
+        let content = match std::fs::read(path) {
+            // The copier goes on, and puts files that it is done with away.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            content => content.unwrap(),
+        };
         bytes += content.len();
         for word in words {
             let found = content.windows(word.len()).any(|part| part == word);
