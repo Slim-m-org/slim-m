@@ -104,6 +104,7 @@ class _PermissionGridViewState extends State<PermissionGridView> {
       final metrics = GridMetrics.forWidth(
         box.maxWidth,
         columnCount: widget.columns.length,
+        touch: AppTouchTargets.of(context),
       );
       final headerHeight = headerBandHeight(
         context,

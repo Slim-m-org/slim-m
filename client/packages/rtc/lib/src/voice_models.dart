@@ -7,6 +7,8 @@
 /// booleans, not a live SDK object it could subscribe to behind our back.
 library;
 
+import 'screen_share.dart';
+
 /// Where a session is in its lifecycle.
 enum VoiceSessionState {
   /// Not in a call.
@@ -104,6 +106,7 @@ class VoiceParticipant {
     required this.isScreenSharing,
     this.isCameraOn = false,
     this.hasShareAudio = false,
+    this.shareSurface = ShareSurface.screen,
     this.audioLevel = 0,
     this.isDeafened = false,
     this.presence = CallPresence.live,
@@ -137,6 +140,9 @@ class VoiceParticipant {
   /// picture, so it is part of `==`: its arrival has to redraw the share.
   final bool hasShareAudio;
 
+  /// What their share captures, as their build declared it.
+  final ShareSurface shareSurface;
+
   /// The level LiveKit reported when this roster was built, 0 to 1.
   ///
   /// Left out of `==` because the SFU re-reports it about twice a second per
@@ -160,6 +166,7 @@ class VoiceParticipant {
     bool? isScreenSharing,
     bool? isCameraOn,
     bool? hasShareAudio,
+    ShareSurface? shareSurface,
     double? audioLevel,
     bool? isDeafened,
     CallPresence? presence,
@@ -173,6 +180,7 @@ class VoiceParticipant {
         isScreenSharing: isScreenSharing ?? this.isScreenSharing,
         isCameraOn: isCameraOn ?? this.isCameraOn,
         hasShareAudio: hasShareAudio ?? this.hasShareAudio,
+        shareSurface: shareSurface ?? this.shareSurface,
         audioLevel: audioLevel ?? this.audioLevel,
         isDeafened: isDeafened ?? this.isDeafened,
         presence: presence ?? this.presence,
@@ -189,6 +197,7 @@ class VoiceParticipant {
       other.isScreenSharing == isScreenSharing &&
       other.isCameraOn == isCameraOn &&
       other.hasShareAudio == hasShareAudio &&
+      other.shareSurface == shareSurface &&
       other.isDeafened == isDeafened &&
       other.presence == presence;
 
@@ -202,6 +211,7 @@ class VoiceParticipant {
         isScreenSharing,
         isCameraOn,
         hasShareAudio,
+        shareSurface,
         isDeafened,
         presence,
       );

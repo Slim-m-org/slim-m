@@ -36,7 +36,7 @@ API_PORT="${E2E_API_PORT:-8095}"
 LK_PORT="${E2E_LK_PORT:-7880}"
 LK_CONTAINER="${E2E_LK_CONTAINER:-slimm-e2e-lk}"
 # The version prod runs, so the run tests what ships rather than whatever is latest.
-LIVEKIT_VERSION="${LIVEKIT_VERSION:-v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20}"
+LIVEKIT_VERSION="${LIVEKIT_VERSION:-v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c}"
 # Speaker detection as docker-compose.voice.yml sets it, so a ring measured here is the one prod shows; test_e2e_stack_script.py keeps them equal.
 LK_AUDIO="${E2E_LK_AUDIO:-update_interval: 100, smooth_intervals: 1, min_percentile: 20, active_level: 45}"
 # Below the kernel's ephemeral range (32768-60999), where an outgoing socket can already hold a port.

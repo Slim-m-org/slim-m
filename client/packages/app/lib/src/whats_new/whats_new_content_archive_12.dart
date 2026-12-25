@@ -333,4 +333,22 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.163.0',
+    headline: 'Phones turned sideways and calls',
+    points: [
+      WhatsNewPoint(
+        'Menus and lists now stay finger sized on a phone turned sideways, and '
+        'a direct message keeps its name on a small phone.',
+      ),
+      WhatsNewPoint(
+        'The call bar says when your camera is on and can turn it off. A shared '
+        'window is called a window, and it lights up while its sharer talks.',
+      ),
+      WhatsNewPoint(
+        'Two people in a call on a wide window now sit side by side.',
+      ),
+      WhatsNewPoint('Screen readers now name the sliders in calls properly.'),
+    ],
+  ),
 ];

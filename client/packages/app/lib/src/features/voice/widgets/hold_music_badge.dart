@@ -305,7 +305,10 @@ class _HoldMusicBadgeState extends ConsumerState<HoldMusicBadge> {
   );
 
   Widget _volumePanel(AppTokens tokens, double volume) => Container(
-    width: AppSizes.controlSm + AppSpacing.s8,
+    // A finger's slider is thicker than the pill, so it sets the width itself.
+    width: AppTouchTargets.of(context)
+        ? null
+        : AppSizes.controlSm + AppSpacing.s8,
     padding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
     decoration: BoxDecoration(
       color: tokens.surfaceRaised,

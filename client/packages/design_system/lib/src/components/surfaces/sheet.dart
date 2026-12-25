@@ -23,6 +23,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../app_metrics.dart';
+import '../../touch_targets.dart';
 import '../../app_motion.dart';
 import '../../app_tokens.dart';
 import 'in_window_dialog.dart';
@@ -121,8 +122,10 @@ Future<T?> showAppSheet<T>(
 }) {
   // Focus moves into the sheet, so keys stop reaching the page behind it; the label names it for a screen reader.
   Widget content(BuildContext context) {
-    final body = AppRaisedSurfaceScope(
-      child: FocusScope(autofocus: true, child: Builder(builder: builder)),
+    final body = AppDensityAtOpen(
+      child: AppRaisedSurfaceScope(
+        child: FocusScope(autofocus: true, child: Builder(builder: builder)),
+      ),
     );
     if (semanticLabel == null) return body;
     return Semantics(

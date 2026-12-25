@@ -61,6 +61,18 @@ void main() {
     expect(identical(fits.best(region), fits.best(region)), isTrue);
   });
 
+  test('two people on a wide stage sit side by side', () {
+    for (final box in const [Size(900, 750), _w1280, _w1920]) {
+      final [first, second] = _fit(box, [], 2).people;
+      expect(second.top, first.top, reason: '$box');
+      expect(second.left, closeTo(first.right + _gap, 0.01), reason: '$box');
+      expect(first.width, greaterThan(box.width * 0.4), reason: '$box');
+      _expectInside(_fit(box, [], 2), box);
+    }
+    final [above, below] = _fit(_phone, [], 2).people;
+    expect(below.left, above.left);
+  });
+
   final scenarios = <String, (Size, List<StageItem>, int)>{
     'six shares 1280': (_w1280, _shares(6), 0),
     'six shares 1920': (_w1920, _shares(6), 0),
@@ -211,6 +223,18 @@ void main() {
     expect(fit.peopleOverflow, greaterThan(0));
     expect(fit.people.last.width, greaterThan(0));
     expect(fit.people.length - 1 + fit.peopleOverflow, 30);
+  });
+
+  test('a turned phone with captions keeps the chips beside the tiles', () {
+    const box = Size(571, 61);
+    for (final people in [1, 2, 9]) {
+      final fit = _fit(box, [..._shares(1), ..._cams(2)], people);
+      _expectInside(fit, box);
+      _expectClear(fit);
+      expect(fit.items['s0']!.height, greaterThan(50));
+      final hidden = fit.peopleOverflow == 0 ? 0 : fit.peopleOverflow - 1;
+      expect(fit.people.length + hidden, people);
+    }
   });
 
   test('with no content the people use the whole box, uncapped', () {

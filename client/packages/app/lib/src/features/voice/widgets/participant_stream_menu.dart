@@ -104,7 +104,7 @@ List<Widget> _screenRows(
               identity: p.identity,
               label: p.isLocal
                   ? localShareNoun(ref.read(localShareSourceProvider))
-                  : "${p.name}'s screen",
+                  : participantShareLabel(p),
               kind: FullscreenVideoKind.screenShare,
             )
           : null,

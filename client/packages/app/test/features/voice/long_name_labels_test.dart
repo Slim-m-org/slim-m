@@ -45,6 +45,7 @@ Future<void> _pump(
   Widget child, {
   required Size size,
   required double scale,
+  bool touch = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -62,7 +63,9 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
-        home: Scaffold(body: child),
+        home: Scaffold(
+          body: AppTouchTargets(enabled: touch, child: child),
+        ),
       ),
     ),
   );
@@ -199,6 +202,34 @@ void main() {
       }
     }
   }
+
+  testWidgets('a turned phone fits its bigger buttons on a small tile', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      Center(
+        child: SizedBox(
+          width: 231,
+          height: 130,
+          child: ScreenShareStage(
+            sharerName: 'Ada',
+            stripQuality: (_) => _quality,
+            onExpand: () {},
+            child: const ColoredBox(color: Color(0xFF20252B)),
+          ),
+        ),
+      ),
+      size: const Size(844, 390),
+      scale: 1,
+      touch: true,
+    );
+    await tester.tapAt(const Offset(422, 195));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byTooltip('Full screen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
 
   for (final suffix in ["'s screen", "'s camera", "'s stream"]) {
     testWidgets('a long name gives way and "$suffix" stays', (tester) async {

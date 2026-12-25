@@ -79,7 +79,15 @@ class RailCommunityCallRow extends StatelessWidget {
   );
 }
 
-/// The call's channel and timer, then its mic, deafen, share and Leave.
+/// The least room the way back to the call keeps beside a finger's buttons.
+const double _summaryMinRoom = 48;
+
+/// What one of the four takes at finger size, edges included.
+const double _touchButtonExtent = AppSizes.rowTouch + 2;
+
+/// The call's channel and timer, then its mic, deafen, share and Leave. Where a
+/// finger's buttons do not all fit (beside a turned phone's notch), share goes
+/// first and then deafen: the call itself has both.
 class _CallRow extends StatelessWidget {
   const _CallRow({
     required this.channelName,
@@ -102,7 +110,16 @@ class _CallRow extends StatelessWidget {
   final VoidCallback onLeave;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => _row(
+      context,
+      AppTouchTargets.of(context)
+          ? (room.maxWidth - _summaryMinRoom) ~/ _touchButtonExtent
+          : 4,
+    ),
+  );
+
+  Widget _row(BuildContext context, int buttons) {
     return Row(
       key: railCallRowKey,
       children: [
@@ -117,12 +134,13 @@ class _CallRow extends StatelessWidget {
             onOpen: onOpen,
           ),
         ),
-        RailVoiceToggles(otherAccount: otherAccount),
-        RailCallShareButton(
-          voice: voice,
-          controller: controller,
-          ownAccount: otherAccount == null,
-        ),
+        RailVoiceToggles(otherAccount: otherAccount, deafen: buttons >= 3),
+        if (buttons >= 4)
+          RailCallShareButton(
+            voice: voice,
+            controller: controller,
+            ownAccount: otherAccount == null,
+          ),
         // The chip's hover fill is ink, which the footer's own fill would otherwise paint over.
         Material(
           type: MaterialType.transparency,

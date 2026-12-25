@@ -73,7 +73,7 @@ jobs:
           rustflags: ""
       - name: a development LiveKit server
         run: |
-          docker run -d --name livekit --network host livekit/livekit-server:v1.13.11 --dev --bind 127.0.0.1
+          docker run -d --name livekit --network host livekit/livekit-server:v1.14.1 --dev --bind 127.0.0.1
       - name: the tiny English model, checked against its pinned sha256
         run: |
           curl --proto '=https' --tlsv1.2 -fsSL -o tiny.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en.bin

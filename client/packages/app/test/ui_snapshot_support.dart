@@ -306,21 +306,23 @@ Future<void> renderSurfaceThemes(
                 children: [appChromeBuilder(context, child), ...overlays],
               ),
       );
+      final surface = RepaintBoundary(
+        key: snapshotBoundary,
+        child: textScaler == null
+            ? app
+            : Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                  child: app,
+                ),
+              ),
+      );
       return UncontrolledProviderScope(
         container: fixture.container,
-        child: RepaintBoundary(
-          key: snapshotBoundary,
-          child: textScaler == null
-              ? app
-              : Builder(
-                  builder: (context) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: textScaler),
-                    child: app,
-                  ),
-                ),
-        ),
+        // A turned phone is as wide as a small window; only the finger tells them apart.
+        child: viewportName.startsWith('phone')
+            ? AppPointerInput(initial: AppPointerKind.touch, child: surface)
+            : surface,
       );
     }
 
