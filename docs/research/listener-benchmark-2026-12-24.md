@@ -112,7 +112,17 @@ The finished image, two workers, on the same six cores; the same phrases count f
 | 5 people, music | 3.20 / 5.77 | - | - | 0.05 / 0.46 | - | - |
 | 5 people, game | 3.27 / 5.84 | - | - | 0.05 / 0.33 | - | - |
 
-One run each.
+The phrases that count are the ones Parakeet's own offline run wrote words for, which favours Parakeet.
+A reviewer therefore repeated the four person meeting on the same host the same day, one run each, and also counted words against AMI's own transcript:
+
+| engine | cores mean / peak | captioned, by the list above | words of the transcript written | delay p50 / p95 |
+|---|---|---|---|---|
+| small.en | 4.77 / 5.92 | 75% | 53% | 13.8 / 20.6 s |
+| Parakeet | 0.13 / 1.11 | 95% | 75% | 0.9 / 1.3 s |
+
+The transcript count covers about 250 words and matches them in order, so take it as a rough figure.
+
+Every other row is one run.
 The silent, music and game rows are from the build before the second try below; the others are from the final one.
 The four phrases missed in the meetings were single words.
 With the cap of three cores, small.en captioned 28% of the four person meeting, 40.8 s late (p95 55.9 s).
