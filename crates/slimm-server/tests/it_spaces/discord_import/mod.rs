@@ -28,6 +28,7 @@ mod rights;
 mod roles;
 mod shown_again;
 mod space;
+mod start;
 mod token;
 mod told;
 mod whole;

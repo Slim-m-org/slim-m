@@ -84,6 +84,11 @@ Channel names are cut at 64 characters and topics at 256.
 A right that exists on discord and not here is named in the report.
 Rights with power over others are never given to everyone, and you give the roles that hold them by hand.
 Old messages notify nobody.
+If your discord server notifies for mentions only, the copied channels start that way too.
+Anybody can choose differently for themselves.
+
+A new Space begins with an empty #general.
+The copy removes it when it brings a text channel everybody sees, unless somebody already used or changed yours.
 
 ## How long it takes
 
@@ -124,7 +129,8 @@ To get their old messages, they do one of these.
 - Or ask an administrator for a claim code, and enter it under Settings, Connections, "Claim an old account".
   The administrator opens the profile of the copied person and picks "Code to claim this account...".
   They need their password and a rank above the roles the code gives.
-  A code works once and lasts an hour.
+  A code works once and lasts three days.
+  A new code for the same person ends the one before.
 
 Claiming cannot be undone.
 Roles that hold power over others are not handed over this way, you give them by hand.
