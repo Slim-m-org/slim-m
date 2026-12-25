@@ -70,7 +70,7 @@ pub struct Home {
     tail_limit: u64,
     /// The tail was full and a record was not taken.
     refused: bool,
-    /// The last one of those: what was answered alone may be in it.
+    /// The last record that came and was not taken, for whatever reason: what was answered alone may be in it.
     lacks: Option<Position>,
     confirmed: Option<Position>,
     /// The highest confirmed position that is not inside a trial.
@@ -358,6 +358,7 @@ impl Home {
                 }
             }
             Err(_) => {
+                self.lacks = self.lacks.max(Some(entry.at));
                 let head = self.walk.last();
                 acts.push(HomeAct::Reply(LogReply::Gap { head }));
                 return;
