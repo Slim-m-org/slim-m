@@ -29,6 +29,8 @@ It asks for no password; a code asks for one because it leaves the app.
 
 An administrator who asks for an old account does not confirm it themselves: another one does, or gives them a code.
 Where there is only one administrator, they confirm it with their password.
+Any administrator can still make a claim code for the same person with their password, which is the older way and stays.
+Bots with administrator rights may answer as well, because bots are full members here.
 
 ### What each side learns
 

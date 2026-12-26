@@ -28,9 +28,11 @@ void main() {
     expect(find.text('Attachment preview quality'), findsOneWidget);
     expect(find.text('Image cache'), findsOneWidget);
     // Each row states its current value, every one the default; two read Always.
-    expect(find.text('Always (default)'), findsNWidgets(2));
-    expect(find.text('Sharp (default)'), findsOneWidget);
-    expect(find.text('100 MB (default)'), findsOneWidget);
+    Finder marked(String value) =>
+        find.bySemanticsLabel(RegExp('currently $value, default\$'));
+    expect(marked('Always'), findsNWidgets(2));
+    expect(marked('Sharp'), findsOneWidget);
+    expect(marked('100 MB'), findsOneWidget);
     // History is what this device keeps around, so it lives here; startup does not.
     expect(find.text('Message page size'), findsOneWidget);
     expect(find.text('Startup splash'), findsNothing);

@@ -117,6 +117,7 @@ class SettingsSegmentedRow<T> extends StatelessWidget {
         label: c.label,
         disabled: c.disabledReason != null,
         disabledReason: c.disabledReason,
+        isDefault: c.isDefault,
       ),
   ];
 
