@@ -6,10 +6,16 @@
 .plan-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1.5rem 0 0;
+  gap: var(--s2);
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.sizes li,
+.every li,
+.plan-list li {
+  margin: 0;
 }
 
 .sizes a,
@@ -21,7 +27,7 @@
   min-height: 44px;
   padding: 0 1rem;
   border: 1px solid var(--edge);
-  border-radius: 6px;
+  border-radius: var(--r1);
   background: var(--raised);
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -42,7 +48,7 @@
 }
 
 #plans {
-  margin-top: 2.5rem;
+  margin-top: var(--s6);
 }
 
 #plans-note:empty {
@@ -53,12 +59,14 @@
   color: var(--soft);
 }
 
-.every {
-  margin-top: 1rem;
+.every,
+.plan-list,
+#straight {
+  margin-top: var(--s4);
 }
 
 #more {
-  margin-top: 1.5rem;
+  margin-top: var(--s5);
 }
 
 #more p {
@@ -68,16 +76,17 @@
 .plan-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--s4);
 }
 
 .plan {
   display: flex;
   flex-direction: column;
-  padding: 1.25rem;
+  padding: var(--s5);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r2);
   background: var(--raised);
+  box-shadow: var(--shadow);
 }
 
 .plan.fits {

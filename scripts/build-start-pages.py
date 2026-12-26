@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Writes the start pages (deploy/site/start/) and the Slack pages from deploy/start/switches.toml.
+"""Writes the start pages and the style, and fills the shared parts of every page, as deploy/start/switches.toml says.
 
     scripts/build-start-pages.py                      write them into deploy/site
     scripts/build-start-pages.py --check              fail if deploy/site is not what the switches say
@@ -16,8 +16,11 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import site_choice  # noqa: E402
+import site_shell  # noqa: E402
 import start_pages  # noqa: E402
 import start_slack  # noqa: E402
+import start_words  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "deploy/site"
@@ -37,6 +40,9 @@ def clear(site: Path) -> None:
 def build(site: Path, switches: Path) -> None:
     clear(site)
     state = start_pages.read_switches(switches)
+    chosen = site_choice.rules((*start_words.SYSTEM_NAMES, *(one["name"] for one in site_choice.host_systems())))
+    # The pages carry the hash of the style, so it has to be there first.
+    (site / "home/site.css").write_text(site_shell.style(chosen), encoding="utf-8")
     for name, text in {**start_pages.files(state, site), **start_slack.files(state, site)}.items():
         path = site / name
         path.parent.mkdir(parents=True, exist_ok=True)

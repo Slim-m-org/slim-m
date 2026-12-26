@@ -18,34 +18,43 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/start.css?v=bf4405c7">
+<link rel="stylesheet" href="/home/site.css?v=da47e212">
 </head>
-<body class="start-page">
+<body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
-slim-m</a>
-<nav aria-label="Pages">
-<a class="more" href="/move/">Move from Discord</a>
-<a class="more" href="/host/">Host your own</a>
+<span>slim-m</span></a>
+<nav id="menu" popover aria-label="Pages">
+<a href="/move/">Move from Discord</a>
+<a href="/host/">Host your own</a>
 <a href="/start/app/">Get the app</a>
+<a href="/support">Support</a>
 </nav>
+<a class="btn main" href="/start/" aria-current="page">Get started</a>
+<button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
 </header>
 
 <main id="main">
-<div class="ask">
+<div class="board">
+<div class="wrap">
+<div class="words">
 <a class="back" href="/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg>Back</a>
 <h1>What would you like to do?</h1>
-<ul class="answers">
-<li><a class="answer" href="/start/join/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6ZM22 10l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/></svg><span><strong>Join a Space</strong><span>I have an invite.</span></span></a></li>
-<li><a class="answer" href="/start/own/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/></svg><span><strong>Start my own</strong><span>A new Space for your group.</span></span></a></li>
+<p>A Space is your group's own place, with its own channels, calls and members.</p>
+</div>
+<svg class="art" viewBox="0 0 448 256" aria-hidden="true"><path class="red" d="M20 208Q41 208 63 207Q83 209 106 208Q130 208 150 208M32 214l-5 9M54 214l-5 9M76 214l-5 9M98 214l-5 9M120 214l-5 9M142 214l-5 9"/><path class="red" d="M85 154Q101 161 104 167Q108 173 107 180Q106 186 100 191Q93 196 84 196Q75 197 68 194Q60 191 56 186Q52 180 54 174Q55 167 61 162Q67 157 85 155M66 156Q71 147 80 147Q89 147 95 156M81 138Q83 140 84 142Q85 143 84 144Q84 146 84 147Q83 148 81 148Q79 147 78 147Q77 147 76 146Q76 144 76 142Q76 140 77 140Q78 139 80 138M53 168Q32 162 33 176Q34 189 56 187M107 182Q118 181 120 169Q121 157 126 157Q131 157 127 162Q123 167 119 180Q115 192 103 190M70 198Q71 201 69 206Q68 206 64 206M89 198Q90 202 91 206Q92 205 97 206M73 169v6M88 169v6M73 181Q80 188 87 182"/><path class="blue" d="M140 149Q180 118 201 105Q222 92 278 88M271 93L278 88L270 84"/><path class="blue" d="M145 175Q190 173 213 174Q236 176 280 184M272 188L280 184L273 178"/><path class="red" d="M296 114Q322 114 348 114Q375 112 400 114"/><path class="green" d="M329 113Q330 96 329 81M329 80Q331 62 346 62Q362 62 364 80M363 81Q364 97 363 113Q347 114 329 113M356 90Q357 90 356 90Q356 91 356 92Q357 93 356 94Q356 94 356 94Q355 94 354 94Q354 93 353 93Q352 93 353 92Q354 92 354 92Q354 91 356 90"/><path class="yellow" d="M300 152Q324 152 346 152Q368 151 392 152Q393 169 393 185Q393 202 391 218Q370 218 346 219Q323 217 300 218Q300 200 300 185Q299 169 301 151"/><path class="yellow" d="M346 171Q346 186 345 198M333 185Q346 185 359 184"/><path class="pink hand" d="M396 184l4 17 4-6 8-2z"/><rect class="pink hand" x="409" y="198" width="34" height="18" rx="6"/><text class="who" x="416" y="211">You</text></svg>
+</div>
+</div>
+
+<div class="wrap page">
+<ul class="tiles">
+<li><a class="tile" href="/start/join/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6ZM22 10l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/></svg><span><strong>Join a Space</strong><span>I have an invite.</span></span></a></li>
+<li><a class="tile" href="/start/own/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/></svg><span><strong>Start my own</strong><span>A new Space for your group.</span></span></a></li>
 </ul>
-<p class="aside">A Space is your group's own place, with its own channels, calls and members.</p>
 </div>
 </main>
 
@@ -53,8 +62,10 @@ slim-m</a>
 <div class="wrap">
 <ul>
 <li><a href="/">Home</a></li>
+<li><a href="/start/" aria-current="page">Get started</a></li>
 <li><a href="/move/">Move from Discord</a></li>
 <li><a href="/host/">Host your own</a></li>
+<li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
 <li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>

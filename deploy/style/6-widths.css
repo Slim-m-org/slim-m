@@ -1,0 +1,314 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
+/* What changes with the width, from narrow to wide. */
+
+@media (min-width: 34rem) {
+  /* The first picture leaves the page to the right and at the bottom. `--cut` is the share of its width that is seen,
+     and each value falls into a gap between two columns of the board. A phone shows its own picture whole. */
+  .hero .shot {
+    --seen: calc(100vw - var(--gutter));
+    --cut: 0.668;
+
+    width: calc(var(--seen) / var(--cut));
+    aspect-ratio: 1440 / 786;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: var(--r2) var(--r2) 0 0;
+    box-shadow: var(--shadow);
+  }
+
+  .hero img {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 40rem) {
+  :root {
+    --gutter: 1.5rem;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
+
+  .ways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .shot.wide {
+    max-width: none;
+  }
+
+  .know .list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--s6);
+  }
+
+  .know .list > :nth-child(2) {
+    border: 0;
+  }
+}
+
+/* Here the whole width of the first picture fits. */
+@media (min-width: 52rem) {
+  .hero .shot {
+    width: 100%;
+  }
+}
+
+@media (min-width: 56rem) {
+  .open-menu {
+    display: none;
+  }
+
+  .top nav {
+    position: static;
+    display: flex;
+    gap: var(--s5);
+    width: auto;
+    margin: 0 var(--s4) 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .top nav a {
+    min-height: calc(var(--cell) - 1px);
+    border-block: 2px solid transparent;
+  }
+
+  .top nav [aria-current] {
+    border-bottom-color: var(--accent);
+  }
+}
+
+@media (min-width: 64rem) {
+  html {
+    scroll-padding-top: calc(var(--cell) + var(--s5));
+  }
+
+  .top {
+    position: sticky;
+    top: 0;
+  }
+
+  .board > .wrap {
+    display: flex;
+    gap: var(--s5);
+    justify-content: space-between;
+    min-height: calc(4 * var(--cell) - 1px);
+  }
+
+  .art {
+    display: block;
+  }
+
+  /* The title fills the second row of the board and the line the third, so no line of the grid runs through a word. */
+  .words {
+    padding: 4rem 0 0.75rem;
+  }
+
+  .words h1 {
+    line-height: 3rem;
+  }
+
+  .words p {
+    margin-top: 1.125rem;
+  }
+
+  .words .actions {
+    margin-top: var(--s4);
+  }
+
+  .beside {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    gap: var(--s7);
+  }
+
+  .guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    gap: var(--s7);
+    padding-top: var(--s6);
+  }
+
+  .rail {
+    position: sticky;
+    top: calc(var(--cell) + var(--s5));
+    grid-area: 1 / 2;
+    align-self: start;
+    max-height: calc(100vh - var(--cell) - 2 * var(--s5));
+    overflow-y: auto;
+  }
+
+  .article {
+    grid-area: 1 / 1;
+  }
+
+  /* Always open here. A browser that cannot do this without a script keeps the line that opens it. */
+  @supports selector(::details-content) {
+    .rail::details-content {
+      display: block;
+      content-visibility: visible;
+    }
+
+    .rail summary {
+      display: none;
+    }
+  }
+
+  .parts,
+  .calls,
+  .know,
+  .last {
+    padding-block: var(--s7);
+  }
+
+  .last {
+    padding-top: 0;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: var(--s7);
+    align-items: center;
+  }
+
+  .parts .shot {
+    margin: 0;
+  }
+
+  .hero > .wrap {
+    display: block;
+  }
+
+  .hero .words {
+    padding-bottom: var(--s6);
+  }
+}
+
+/* The words beside the picture. */
+@media (min-width: 72rem) {
+  .hero > .wrap {
+    display: grid;
+    grid-template-columns: 28rem 1fr;
+    gap: 3rem;
+  }
+
+  .hero .shot {
+    --seen: calc(100vw - max(var(--gutter), 50vw - 36rem) - 31rem);
+
+    width: calc(var(--seen) / var(--cut));
+    margin-top: 4rem;
+  }
+}
+
+/* From here on the frame has its full width, and a line of the board runs along its left edge. */
+@media (min-width: 75rem) {
+  .board {
+    background-position-x: calc(50% + var(--cell) / 2);
+  }
+}
+
+@media (min-width: 90rem) {
+  .hero .shot {
+    --cut: 0.7507;
+  }
+}
+
+@media (min-width: 110rem) {
+  .hero .shot {
+    width: calc(var(--seen) - 2rem);
+  }
+}
+
+/* A narrow screen or very large letters */
+@media (max-width: 20em) {
+  .brand span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 34rem) {
+  .actions .btn,
+  .line .btn {
+    flex: 1 1 auto;
+  }
+
+  .facts :is(th, td) {
+    display: block;
+    width: auto;
+    padding-right: 0;
+  }
+
+  .facts th {
+    padding-bottom: 0;
+    border: 0;
+  }
+
+  .facts thead {
+    display: none;
+  }
+
+  .compare tbody th {
+    width: auto;
+  }
+
+  .compare td div {
+    gap: var(--s2);
+  }
+
+  .compare.two th:first-child {
+    width: 30%;
+  }
+
+  .compare.two :is(th, td) {
+    padding-right: var(--s2);
+    font-size: 0.875rem;
+  }
+
+  .two td div {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .system {
+    column-gap: var(--s3);
+  }
+
+  html:not([data-show]) .system > :is(p, details) {
+    grid-area: 2 / 2 / auto / -1;
+  }
+
+  /* In the list the name stands right beside it, so the button says the first word only. */
+  html:not([data-show]) .system .btn {
+    grid-row: 1;
+  }
+
+  html:not([data-show]) .system .btn span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  [data-show] .system .btn {
+    grid-area: auto / 1 / auto / -1;
+    margin-top: var(--s4);
+  }
+
+  [data-show] .system details {
+    margin-top: var(--s5);
+  }
+}

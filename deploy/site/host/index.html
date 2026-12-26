@@ -18,45 +18,51 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/guide.css?v=a5ffe12f">
+<link rel="stylesheet" href="/home/site.css?v=da47e212">
 <script src="/home/kept.js?v=002f4e3c"></script>
+<!--system:script--><!--/system:script-->
+<script src="/home/rail.js?v=27b1430b" defer></script>
 </head>
 <body>
 <!--email_off-->
+<!--shell:menu-->
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
-slim-m</a>
-<nav aria-label="Pages">
-<a class="more" href="/move/">Move from Discord</a>
-<a class="more" href="/host/" aria-current="page">Host your own</a>
+<span>slim-m</span></a>
+<nav id="menu" popover aria-label="Pages">
+<a href="/move/">Move from Discord</a>
+<a href="/host/" aria-current="page">Host your own</a>
 <a href="/start/app/">Get the app</a>
+<a href="/support">Support</a>
 </nav>
+<a class="btn main" href="/start/">Get started</a>
+<button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
 </header>
+<!--/shell:menu-->
 
 <main id="main">
-<div class="guide-top">
+<div class="board">
 <div class="wrap">
+<div class="words">
 <h1>Host your own Space</h1>
 <p>Install Docker, paste in a few commands and create your account. This guide covers every step.</p>
-<p class="kept">You're moving from Discord. Set up your Space first, then <a href="/move/">copy your server</a>.</p><!--slack:host-kept--><!--/slack:host-kept-->
-<p class="chosen">These are the steps for your setup. <a href="/host/">Show the full guide</a></p>
-<ul class="ways">
-<li><a href="#rented"><strong>A rented server</strong><span>A few euros or dollars a month. The easiest way to start.</span></a></li>
-<li><a href="#home"><strong>A computer at home</strong><span>You'll need to open ports on your router.</span></a></li>
-<li><a href="#try"><strong>Just trying it out</strong><span>On this computer, just for you, without calls.</span></a></li>
-</ul>
+</div>
+<!--shell:art--><svg class="art" viewBox="0 0 448 256" aria-hidden="true"><path class="green" d="M112 118Q131 106 148 90Q168 78 185 64Q203 51 222 36Q240 51 259 63Q278 78 296 91Q314 104 333 118M135 104Q136 130 134 156Q135 181 134 208Q157 208 178 208Q200 209 223 208Q246 207 267 207Q291 207 312 208Q312 182 312 156Q312 129 312 104M278 75Q277 58 278 44Q288 44 296 44Q295 65 296 88"/><path class="blue" d="M158 124Q176 123 198 124Q216 125 236 124Q235 137 236 152Q218 151 197 152Q178 152 159 152Q158 137 159 123M158 156Q179 156 197 157Q216 155 236 156Q235 169 236 184Q216 184 197 184Q177 183 158 184Q158 170 158 156M198 138Q210 138 224 138M199 170Q210 171 225 170M171 136Q173 137 174 138Q175 138 174 138Q174 139 174 140Q173 140 172 140Q170 141 170 140Q169 139 168 139Q168 139 168 138Q168 137 168 136Q169 136 171 135M172 166Q174 167 174 168Q175 170 174 171Q174 172 173 172Q172 173 171 174Q170 174 169 173Q168 172 168 172Q169 171 169 170Q169 169 170 168Q170 168 171 168"/><path class="red" d="M278 175Q289 179 291 182Q293 186 292 190Q292 194 288 196Q283 199 278 200Q274 201 268 199Q263 197 260 193Q258 189 259 185Q260 181 264 178Q269 175 278 175M267 175Q271 171 276 171Q281 171 285 175M277 165Q278 165 278 166Q279 167 278 168Q278 169 278 170Q277 170 276 170Q275 170 275 170Q275 169 274 168Q273 168 273 168Q273 167 274 166Q274 166 277 164M259 182Q247 179 248 188Q248 197 261 195M291 192Q298 191 300 184Q301 177 304 176Q306 176 304 179Q302 182 300 190Q297 197 291 197M270 201Q272 203 269 206Q267 207 266 206M281 201Q282 202 283 206Q283 207 286 206M272 184v4M281 184v4M272 191Q276 195 281 191"/><path class="blue" d="M335 151Q356 141 364 136Q373 132 391 118M389 126L392 118L383 119"/><rect class="yellow on" x="344" y="72" width="92" height="33" rx="6"/><text x="354" y="94">Friends</text><path class="purple hand" d="M60 150l4 17 4-6 8-2z"/><rect class="purple hand" x="73" y="164" width="41" height="18" rx="6"/><text class="who" x="80" y="177">Ines</text></svg><!--/shell:art-->
 </div>
 </div>
 
 <div class="wrap guide">
-<nav class="contents" aria-labelledby="contents-title">
-<h2 id="contents-title">On this page</h2>
+<!--shell:rail-->
+<details class="rail">
+<summary>On this page</summary>
+<nav aria-label="Guides">
+<ul>
+<li><a href="/move/">Move from Discord</a></li>
+<li><a href="/host/" aria-current="page">Host your own</a>
 <ul>
 <li class="for-server"><a href="#need">What you need</a></li>
 <li class="for-rented"><a href="#rented">A rented server</a></li>
@@ -68,18 +74,30 @@ slim-m</a>
 <li class="for-server"><a href="#broken">Troubleshooting</a></li>
 <li class="for-try"><a href="#try">Just trying it out</a></li>
 </ul>
+</li>
+<li><a href="/host/care/">Look after your server</a></li>
+</ul>
 </nav>
+</details>
+<!--/shell:rail-->
 
 <div class="article">
-<section class="for-server" id="need" aria-labelledby="need-title">
+<p class="note kept">You're moving from Discord. Set up your Space first, then <a href="/move/">copy your server</a>.</p><!--slack:host-kept--><!--/slack:host-kept-->
+<p class="note chosen">These are the steps for your setup. <a href="/host/">Show the full guide</a></p>
+<ul class="tiles ways">
+<li><a class="tile" href="#rented"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span><strong>A rented server</strong><span>A few euros or dollars a month. The easiest way to start.</span></span></a></li>
+<li><a class="tile" href="#home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span><strong>A computer at home</strong><span>You'll need to open ports on your router.</span></span></a></li>
+<li><a class="tile" href="#try"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7"/></svg><span><strong>Just trying it out</strong><span>On this computer, just for you, without calls.</span></span></a></li>
+</ul>
+<section id="need" class="for-server" aria-labelledby="need-title">
 <h2 id="need-title">What you need</h2>
 <ul>
 <li>A computer that stays on, running Ubuntu 24.04. For a group of friends, 2 CPU cores, 2 GB of memory and 40 GB of disk space are enough.</li>
 <li>A domain name, like <code>example.com</code>. You'll use two names under it: <code>chat.example.com</code> for the app and <code>calls.example.com</code> for calls.</li>
 <li>These ports open to the internet. If you only want text chat, 80 and 443 are enough.</li>
 </ul>
-<div class="table">
-<table>
+<div class="panel table">
+<table aria-label="Ports">
 <thead><tr><th scope="col">Port</th><th scope="col">What it's for</th></tr></thead>
 <tbody>
 <tr><td>80 TCP</td><td>HTTPS certificate</td></tr>
@@ -94,7 +112,7 @@ slim-m</a>
 <p>Replace <code>example.com</code> with your own domain everywhere below.</p>
 </section>
 
-<section class="for-rented" id="rented" aria-labelledby="rented-title">
+<section id="rented" class="for-rented" aria-labelledby="rented-title">
 <h2 id="rented-title">A rented server</h2>
 <ol class="steps">
 <li>
@@ -118,7 +136,7 @@ slim-m</a>
 </ol>
 </section>
 
-<section class="for-home" id="home" aria-labelledby="home-title">
+<section id="home" class="for-home" aria-labelledby="home-title">
 <h2 id="home-title">A computer at home</h2>
 <ol class="steps">
 <li>
@@ -141,16 +159,19 @@ slim-m</a>
 </ol>
 </section>
 
-<section class="for-server" id="install" aria-labelledby="install-title">
+<section id="install" class="for-server" aria-labelledby="install-title">
 <h2 id="install-title">Set it up</h2>
 <p>Copy each box in full, paste it into the terminal (Ctrl+Shift+V on Ubuntu) and press Enter. If it asks for your password, nothing shows while you type it.</p>
+<!--system:choice--><!--/system:choice-->
 <ol class="steps">
 <li>
 <h3>Install Docker and Git</h3>
+<!--system:install-->
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
 sudo apt install -y docker.io docker-compose-v2 git &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
 <p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<!--/system:install-->
 </li>
 <li>
 <h3>Get the files</h3>
@@ -178,7 +199,7 @@ docker compose ps</code></pre>
 <h3>Create your account right away</h3>
 <p><strong>The first account owns the server.</strong> Create it before you share the address.</p>
 <p>Open <code>https://chat.example.com</code> in a browser and choose "Open in browser". Or <a href="/start/app/">get the app</a>, choose "Connect to a Space" and enter that address. Keep your password safe: it can't be recovered by email.</p>
-<details class="look">
+<details>
 <summary>Show screenshot</summary>
 <div class="figures">
 <figure>
@@ -201,7 +222,7 @@ docker compose ps</code></pre>
 </ol>
 </section>
 
-<section class="for-server" id="calls" aria-labelledby="calls-title">
+<section id="calls" class="for-server" aria-labelledby="calls-title">
 <h2 id="calls-title">Add calls</h2>
 <p>Calls and screen sharing run as a separate service. It needs the <code>calls</code> name and the call ports.</p>
 <ol class="steps">
@@ -228,7 +249,7 @@ docker compose ps</code></pre>
 </ol>
 </section>
 
-<section class="for-server" id="invite" aria-labelledby="invite-title">
+<section id="invite" class="for-server" aria-labelledby="invite-title">
 <h2 id="invite-title">Invite people</h2>
 <ol>
 <li>Open the menu of your Space (its name at the top) and choose "Invite a friend". It copies a link.</li>
@@ -239,7 +260,7 @@ docker compose ps</code></pre>
 <p>For links that work for more people or last longer, go to "Invites" in the Space settings.</p>
 </section>
 
-<section class="for-server" id="next" aria-labelledby="next-title">
+<section id="next" class="for-server" aria-labelledby="next-title">
 <h2 id="next-title">What's next</h2>
 <ul>
 <li id="backup"><a href="/host/care/#backup">Turn on backups</a> and test one.</li>
@@ -253,6 +274,7 @@ docker compose ps</code></pre>
 <section id="broken" class="for-server" aria-labelledby="broken-title">
 <h2 id="broken-title">Troubleshooting</h2>
 <p><code>docker compose logs server</code> shows the server's log. For the other services, replace <code>server</code> with <code>web</code>, <code>caddy</code> or <code>livekit</code>.</p>
+<div class="rows">
 <details>
 <summary>I get "permission denied" when I run docker</summary>
 <p>Sign out and back in.</p>
@@ -289,9 +311,10 @@ docker compose ps</code></pre>
 <summary>Something else</summary>
 <p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/TROUBLESHOOTING.md">troubleshooting page</a> is organized by symptom. You can also <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your <code>.env</code> or key there.</p>
 </details>
+</div>
 </section>
 
-<section class="for-try" id="try" aria-labelledby="try-title">
+<section id="try" class="for-try" aria-labelledby="try-title">
 <h2 id="try-title">Just trying it out</h2>
 <p>Works on Linux, Mac and Windows. Only this computer can connect, and calls are not included.</p>
 <ol class="steps">
@@ -319,12 +342,15 @@ docker compose -f deploy/try.yml up -d</code></pre>
 </div>
 </main>
 
+<!--shell:foot-->
 <footer>
 <div class="wrap">
 <ul>
 <li><a href="/">Home</a></li>
+<li><a href="/start/">Get started</a></li>
 <li><a href="/move/">Move from Discord</a></li>
-<li><a href="/host/">Host your own</a></li>
+<li><a href="/host/" aria-current="page">Host your own</a></li>
+<li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
 <li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
@@ -332,6 +358,7 @@ docker compose -f deploy/try.yml up -d</code></pre>
 </ul>
 </div>
 </footer>
+<!--/shell:foot-->
 <!--/email_off-->
 </body>
 </html>
