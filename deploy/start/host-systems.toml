@@ -51,7 +51,7 @@ tried = "<p>Tried with Fedora Server 45.</p>"
 install = '''
 <p>Fedora Server leaves most of the disk unused at first. This makes all of it available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>If it says there is nothing to change, go on:</p>
+<p>If it says there is nothing to change, or no such volume, go on:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo dnf config-manager addrepo --overwrite \
   --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo &amp;&amp; \
 sudo dnf install -y docker-ce docker-compose-plugin git nano &amp;&amp; \

@@ -244,7 +244,7 @@ sudo usermod -aG docker $USER</code></pre>
 <h4 class="for">Fedora Server</h4>
 <p>Fedora Server leaves most of the disk unused at first. This makes all of it available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>If it says there is nothing to change, go on:</p>
+<p>If it says there is nothing to change, or no such volume, go on:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo dnf config-manager addrepo --overwrite \
   --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo &amp;&amp; \
 sudo dnf install -y docker-ce docker-compose-plugin git nano &amp;&amp; \
@@ -401,6 +401,7 @@ docker compose ps</code></pre>
 <details>
 <summary>The call connects, but there's no sound</summary>
 <p>It's almost always the ports: 50000 to 50003 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
+<p>If you turned on the ufw firewall, some people also need <code>sudo ufw allow 50000:50003/udp</code> on the server.</p>
 </details>
 <details>
 <summary>livekit keeps restarting</summary>
