@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The one interface between reading Discord and filling a Space.
+//! The one interface between reading Discord, or something in its shape, and filling a Space.
 
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -38,6 +38,16 @@ pub trait Source: Send + Sync + 'static {
     fn end(&self) -> BoxFuture<'_, End>;
     /// Reads the server's owner anew and ends the agreement if it changed.
     fn confirm(&self) -> Answer<'_, ()>;
+
+    /// Whether it can change while it is read, and has rights that can be missing. A file has neither.
+    fn is_live(&self) -> bool {
+        true
+    }
+
+    /// What stays behind before anything is copied: kind, subject, words and how many.
+    fn findings(&self) -> Vec<(&'static str, &'static str, &'static str, i64)> {
+        Vec::new()
+    }
 
     /// Whether Discord's live line is cut. It carries `/move stop`, so a copy must not go on
     /// without it.

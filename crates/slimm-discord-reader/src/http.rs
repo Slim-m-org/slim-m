@@ -11,7 +11,7 @@ use crate::fair::{Fair, Lane};
 use crate::limits::{Buckets, Route, number};
 use crate::reader::{Config, Token};
 
-const AGENT: &str = concat!(
+pub const AGENT: &str = concat!(
     "DiscordBot (https://github.com/Slim-m-org/slim-m, ",
     env!("CARGO_PKG_VERSION"),
     ")"
@@ -38,8 +38,12 @@ enum Outcome {
 }
 
 pub fn client() -> reqwest::Result<reqwest::Client> {
+    client_called(AGENT)
+}
+
+pub fn client_called(agent: &str) -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
-        .user_agent(AGENT)
+        .user_agent(agent)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Files from Discord's file store. No bot limit applies there, and an address
-//! is only followed to a host the configuration names.
+//! Files from the file store of Discord or of another service. No bot limit applies there, and
+//! an address is only followed to a host the configuration names.
 
 use std::pin::Pin;
 use std::time::Duration;
@@ -19,6 +19,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(86_400);
 pub type Bytes = Pin<Box<dyn Stream<Item = Result<Vec<u8>, std::io::Error>> + Send>>;
 
 pub struct FileStream {
+    /// What the other side calls it, such as `image/png`.
+    pub kind: Option<String>,
     pub length: Option<u64>,
     pub bytes: Bytes,
 }
@@ -31,7 +33,13 @@ pub struct Files {
 
 impl Files {
     pub fn new(origins: &[String]) -> Result<Self, ReadError> {
-        let client = crate::http::client().map_err(|e| ReadError::Unavailable(e.to_string()))?;
+        Self::with_agent(origins, crate::http::AGENT)
+    }
+
+    /// The same for another service, which is told who asks by another name.
+    pub fn with_agent(origins: &[String], agent: &str) -> Result<Self, ReadError> {
+        let client =
+            crate::http::client_called(agent).map_err(|e| ReadError::Unavailable(e.to_string()))?;
         let origins = origins
             .iter()
             .filter_map(|origin| Some(Url::parse(origin).ok()?.origin().ascii_serialization()))
@@ -62,7 +70,13 @@ impl Files {
             (StatusCode::NOT_FOUND | StatusCode::FORBIDDEN | StatusCode::GONE, _) => {
                 Err(ReadError::NotFound)
             }
+            // Nobody is sent to another place, and one who may not have it is sent to sign in.
+            (status, _) if status.is_redirection() => Err(ReadError::NotFound),
             (status, _) if status.is_success() => Ok(FileStream {
+                kind: answer
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|kind| Some(kind.to_str().ok()?.to_owned())),
                 length: answer.content_length(),
                 bytes: Box::pin(
                     answer
