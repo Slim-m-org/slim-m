@@ -3,10 +3,7 @@
 import html
 
 import site_choice
-from site_shell import logo
-
-APP_STORE = "https://apps.apple.com/app/id6794496135"
-NOTES = "https://github.com/Slim-m-org/slim-m/blob/main/docs/INSTALL.md"
+from site_shell import link, logo
 
 ABOUT = "slim-m is a group chat with voice channels, screen sharing and a canvas the whole call can draw on. Every group has its own Space."
 
@@ -83,10 +80,10 @@ JOIN = """<div class="beside">
 </section>
 </div>"""
 
-# The name in the address (#mac), the name a person knows, the download, what the button says, a line, the closed row.
+# The name in the address (#mac), the name a person knows, the download or the name of its link, what the button says, a line, the closed row.
 SYSTEMS = (
     ("linux", "Linux", "/get/linux", "Download<span> for Linux</span>",
-     f'<span class="label">Other ways to install:</span> <a href="{NOTES}#fedora">Fedora</a> <a href="{NOTES}#other-linux">Other Linux</a>', None),
+     '<span class="label">Other ways to install:</span> <a data-link="install.fedora">Fedora</a> <a data-link="install.linux">Other Linux</a>', None),
     ("windows", "Windows", "/get/windows", "Download<span> for Windows</span>", "",
      ("Windows shows a warning", """<p>The app isn't signed yet, so Windows shows "Windows protected your PC".</p>
 <ol>
@@ -100,7 +97,7 @@ SYSTEMS = (
 <li>Go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and scroll down.</li>
 <li>Click <strong>Open Anyway</strong>, then <strong>Open</strong>.</li>
 </ol>""")),
-    ("iphone", "iPhone and iPad", APP_STORE, "Open<span> the App Store</span>", "From the App Store", None),
+    ("iphone", "iPhone and iPad", "install.app_store", "Open<span> the App Store</span>", "From the App Store", None),
     ("android", "Android", "/get/android", "Download<span> for Android</span>", "",
      ("Android asks before it installs", "<p>Android asks whether your browser may install apps. Allow it, then open the file.</p>")),
 )
@@ -114,7 +111,7 @@ def system(name: str, title: str, file: str, button: str, line: str, first: tupl
 {logo(name)}
 <h2 id="{name}-title" tabindex="-1">{title}</h2>
 {line and f"<p>{line}</p>"}
-<a class="btn" href="{file}">{button}</a>{closed}
+<a class="btn" {link(file)}>{button}</a>{closed}
 </section>"""
 
 
@@ -131,7 +128,7 @@ def app() -> str:
 <section class="more">
 <h2>What's next</h2>
 <p>Open your invite link and choose "Open in slim-m". No invite yet? <a href="/start/join/">Join a Space</a></p>
-<p>Having trouble? See the <a href="{NOTES}">install notes</a>.</p>
+<p>Having trouble? See the <a data-link="install.notes">install notes</a>.</p>
 </section>
 </div>"""
 

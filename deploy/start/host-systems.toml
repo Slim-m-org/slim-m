@@ -8,7 +8,7 @@ name = "ubuntu"
 title = "Ubuntu"
 tried = "<p>Tried with Ubuntu 26.04 and 24.04.</p>"
 install = '''
-<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Docker's guide for Ubuntu</a>, then run:</p>
+<p>Follow <a data-link="docker.ubuntu">Docker's guide for Ubuntu</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
 <p>Sign out and back in.</p>
@@ -19,7 +19,7 @@ name = "debian"
 title = "Debian"
 tried = "<p>Tried with Debian 13 and 12.</p>"
 install = '''
-<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Docker's guide for Debian</a>, then run:</p>
+<p>Follow <a data-link="docker.debian">Docker's guide for Debian</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
 <p>Sign out and back in.</p>
@@ -37,7 +37,7 @@ tried = "<p>Tried with Fedora Server 45.</p>"
 install = '''
 <p>Make the whole disk available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a href="https://docs.docker.com/engine/install/fedora/">Docker's guide for Fedora</a>, then run:</p>
+<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora">Docker's guide for Fedora</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
@@ -49,7 +49,7 @@ name = "almalinux"
 title = "AlmaLinux"
 tried = "<p>Tried with AlmaLinux 10 and 9.</p>"
 install = '''
-<p>Follow <a href="https://docs.docker.com/engine/install/almalinux/">Docker's guide for AlmaLinux</a>, then run:</p>
+<p>Follow <a data-link="docker.almalinux">Docker's guide for AlmaLinux</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>

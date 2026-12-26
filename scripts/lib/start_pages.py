@@ -176,5 +176,5 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
         ]) + words.SERVER_ASIDE[way.origin], art=site_art.places, lead=words.SERVER_LEAD[way.origin], back=before)
     # The count needs the whole tree, so the pages are written last.
-    found.update({f"{path[1:]}index.html": shell.unbroken(write()) for path, write in waiting.items()})
+    found.update({f"{path[1:]}index.html": shell.finished(write()) for path, write in waiting.items()})
     return found

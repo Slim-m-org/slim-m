@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import site_art
+import site_links
 
 STYLE = Path(__file__).resolve().parents[2] / "deploy/style"
 
@@ -26,8 +27,8 @@ ART = {"/move/": site_art.move, "/move/slack/": site_art.slack, "/host/": site_a
        "/support": site_art.support, "/privacy": site_art.privacy}
 
 MENU = (("/move/", "Move to slim-m"), ("/host/", "Host your own"), ("/start/app/", "Get the app"), ("/support", "Support"))
-SOURCE = "https://github.com/Slim-m-org/slim-m"
-FOOT = (*MENU, ("/privacy", "Privacy"), (SOURCE, "Source"))
+# The last one is a name from deploy/start/links.toml.
+FOOT = (*MENU, ("/privacy", "Privacy"), ("repo.home", "Source"))
 GUIDES = (("/move/", "Move from Discord"), ("/move/slack/", "Move from Slack"), ("/host/", "Host your own"), ("/host/care/", "Look after your server"))
 HELP = (("/support", "Support"), ("/privacy", "Privacy"))
 
@@ -137,6 +138,15 @@ def logo(name: str) -> str:
     return f'<svg class="logo" viewBox="{box}" aria-hidden="true"><path d="{path}"/></svg>'
 
 
+def link(to: str) -> str:
+    """A path of the website, or the name of an address outside it."""
+    return f'href="{to}"' if to.startswith("/") else f'data-link="{to}"'
+
+
+def finished(page: str) -> str:
+    return site_links.fill(unbroken(page))
+
+
 def links(rows, address: str) -> str:
     return "\n".join(f'<a href="{to}"{current(to, address)}>{name}</a>' for to, name in rows)
 
@@ -175,8 +185,8 @@ def menu(address: str) -> str:
 
 def foot(address: str) -> str:
     # The menu marks the part a page belongs to; down here only the page itself is marked.
-    items = "\n".join(f'<li><a href="{to}"{current(to, address) if to == address else ""}>{name}</a></li>' for to, name in FOOT)
-    return unbroken(f"""<footer>
+    items = "\n".join(f'<li><a {link(to)}{current(to, address) if to == address else ""}>{name}</a></li>' for to, name in FOOT)
+    return finished(f"""<footer>
 <div class="wrap">
 <ul>
 {items}
@@ -237,4 +247,4 @@ def dress(page: str, address: str, site: Path, slack: bool) -> str:
     if address in ART:
         page = fill(page, "shell:art", ART[address]())
         page = fill(page, "shell:rail", f"\n{rail(page, address, slack)}\n")
-    return re.sub(r'(?<=")/home/([\w-]+\.(?:css|js))(?:\?v=[0-9a-f]*)?(?=")', lambda link: stamped(site, link[1]), unbroken(page))
+    return re.sub(r'(?<=")/home/([\w-]+\.(?:css|js))(?:\?v=[0-9a-f]*)?(?=")', lambda name: stamped(site, name[1]), finished(page))

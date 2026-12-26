@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+#
+# Every address outside the website, once. A page names it, `<a data-link="docker.ubuntu">`, and scripts/build-start-pages.py writes the href.
+# How to change or add one: docs/START-PAGES.md.
+
+# {repository} and {file} may stand at the start of every address below. If the repository moves, only this line changes.
+repository = "https://github.com/Slim-m-org/slim-m"
+file = "{repository}/blob/main"
+
+[repo]
+home = "{repository}"
+clone = "{repository}.git"
+issues = "{repository}/issues"
+releases = "{repository}/releases"
+license = "{file}/LICENSE"
+licensing = "{file}/LICENSING.md"
+
+[install]
+notes = "{file}/docs/INSTALL.md"
+fedora = "{file}/docs/INSTALL.md#fedora"
+linux = "{file}/docs/INSTALL.md#other-linux"
+app_store = "https://apps.apple.com/app/id6794496135"
+
+[operating]
+settings = "{file}/docs/OPERATING.md#every-server-setting"
+signing_in = "{file}/docs/OPERATING.md#signing-in"
+troubleshooting = "{file}/docs/TROUBLESHOOTING.md"
+lan = "{file}/deploy/README.md#running-on-a-lan-only"
+no_public_address = "{file}/deploy/README.md#if-you-are-behind-cgnat-or-have-no-public-ip"
+calls = "{file}/deploy/README.md#voice-and-screen-share"
+rollback = "{file}/deploy/README.md#if-an-upgrade-goes-wrong"
+
+[moving]
+guide = "{file}/docs/discord-compat/guide.md"
+bots = "{file}/docs/discord-compat/operations.md"
+voice_bots = "{file}/deploy/README.md#discord-voice-bots-optional-off-by-default"
+
+[docker]
+any = "https://docs.docker.com/engine/install/"
+ubuntu = "https://docs.docker.com/engine/install/ubuntu/"
+debian = "https://docs.docker.com/engine/install/debian/"
+fedora = "https://docs.docker.com/engine/install/fedora/"
+almalinux = "https://docs.docker.com/engine/install/almalinux/"
+desktop = "https://docs.docker.com/get-started/get-docker/"
+
+[git]
+downloads = "https://git-scm.com/downloads"
+
+[slack]
+export = "https://slack.com/help/articles/201658943-Export-your-workspace-data"
+plans = "https://slack.com/help/articles/204897248-Guide-to-Slack-import-and-export-tools"
+contents = "https://slack.com/help/articles/220556107-How-to-read-Slack-data-exports"
+free = "https://slack.com/help/articles/27204752526611-Feature-limitations-on-the-free-version-of-Slack"
+cancel = "https://slack.com/help/articles/48764458651795-Change-or-cancel-your-paid-Slack-plan"
+delete = "https://slack.com/help/articles/204067366-Delete-a-workspace"

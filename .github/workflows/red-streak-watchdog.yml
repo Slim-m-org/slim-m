@@ -52,3 +52,28 @@ jobs:
             and nothing downstream reports it: it gates no PR and no release.
             See docs/ci-details.md's main-builds section.
         run: bash scripts/check-workflow-red-streak.sh
+
+  # Weekly and already retried, so one red run is enough for an issue.
+  site-links:
+    name: the website has no broken links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: check the last run and manage the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          FAILURE_THRESHOLD: "1"
+          WATCHDOG_WORKFLOW: site-links.yml
+          WATCHDOG_SUBJECT: site-links
+          WATCHDOG_LABEL: site-links-broken
+          WATCHDOG_WHY: |
+            site-links.yml follows every link of the website once a week. Its log
+            names each broken address with its pages. Addresses are changed in
+            deploy/start/links.toml; see docs/START-PAGES.md.
+        run: bash scripts/check-workflow-red-streak.sh

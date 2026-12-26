@@ -24,6 +24,7 @@
 <script src="/home/choice.js?v=e1998ee4" data-names="ubuntu debian fedora almalinux opensuse arch" data-kept="server"></script>
 <!--/system:script-->
 <script src="/home/rail.js?v=27b1430b" defer></script>
+<script src="/home/version.js?v=7fa970de" defer></script>
 <script src="/home/copy.js?v=f70450dc" defer></script>
 </head>
 <body>
@@ -212,14 +213,14 @@
 <!--system:install-->
 <div data-for="ubuntu">
 <h4 class="for">Ubuntu</h4>
-<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Docker's guide for Ubuntu</a>, then run:</p>
+<p>Follow <a data-link="docker.ubuntu" href="https://docs.docker.com/engine/install/ubuntu/">Docker's guide for Ubuntu</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
 <p>Sign out and back in.</p>
 </div>
 <div data-for="debian">
 <h4 class="for">Debian</h4>
-<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Docker's guide for Debian</a>, then run:</p>
+<p>Follow <a data-link="docker.debian" href="https://docs.docker.com/engine/install/debian/">Docker's guide for Debian</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
 <p>Sign out and back in.</p>
@@ -233,7 +234,7 @@ sudo usermod -aG docker $USER</code></pre>
 <h4 class="for">Fedora Server</h4>
 <p>Make the whole disk available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a href="https://docs.docker.com/engine/install/fedora/">Docker's guide for Fedora</a>, then run:</p>
+<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora" href="https://docs.docker.com/engine/install/fedora/">Docker's guide for Fedora</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
@@ -241,7 +242,7 @@ sudo usermod -aG docker $USER</code></pre>
 </div>
 <div data-for="almalinux">
 <h4 class="for">AlmaLinux</h4>
-<p>Follow <a href="https://docs.docker.com/engine/install/almalinux/">Docker's guide for AlmaLinux</a>, then run:</p>
+<p>Follow <a data-link="docker.almalinux" href="https://docs.docker.com/engine/install/almalinux/">Docker's guide for AlmaLinux</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
@@ -267,7 +268,7 @@ sudo reboot</code></pre>
 </li>
 <li>
 <h3>Get the files</h3>
-<pre class="commands" tabindex="0" aria-label="Commands to get the files"><code>git clone https://github.com/Slim-m-org/slim-m.git &amp;&amp; \
+<pre class="commands" tabindex="0" aria-label="Commands to get the files"><code>git clone <span data-link-text="repo.clone">https://github.com/Slim-m-org/slim-m.git</span> &amp;&amp; \
 cd slim-m &amp;&amp; \
 cp deploy/.env.example .env</code></pre>
 <p>Stay in this <code><span class="nb">slim-m</span></code> folder. If you come back later, run <code>cd <span class="nb">slim-m</span></code> first.</p>
@@ -276,10 +277,10 @@ cp deploy/.env.example .env</code></pre>
 <h3>Fill in three settings</h3>
 <pre class="commands" tabindex="0" aria-label="Command to edit the settings"><code>nano .env</code></pre>
 <p>Find these lines and enter your own values after the <code>=</code>, with no spaces.</p>
-<pre class="commands" tabindex="0" aria-label="The three settings to fill in"><code>SLIMM_VERSION=0.134.0
+<pre class="commands" tabindex="0" aria-label="The three settings to fill in"><code>SLIMM_VERSION=<span data-version>0.134.0</span>
 SLIMM_API_DOMAIN=chat.example.com
 ACME_EMAIL=you@example.com</code></pre>
-<p>For the version, use the number after the latest <code>server-v</code> on the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>. Press Ctrl+O and Enter to save, then Ctrl+X to exit.</p>
+<p>The version should be the latest <code>server-v</code> number on the <a data-link="repo.releases" href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>. Press Ctrl+O and Enter to save, then Ctrl+X to exit.</p>
 </li>
 <li>
 <h3>Start it</h3>
@@ -386,24 +387,24 @@ docker compose ps</code></pre>
 </details>
 <details>
 <summary>The call connects, but there's no sound</summary>
-<p>It's almost always the ports: 50000 to 50003 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
+<p>It's almost always the ports: 50000 to 50003 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a data-link="operating.lan" href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
 <p>If you turned on the ufw firewall, some people also need <code>sudo ufw allow 50000:50003/udp</code> on the server.</p>
 </details>
 <details>
 <summary>livekit keeps restarting</summary>
-<p>Check <code>docker compose logs livekit</code>. The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#voice-and-screen-share">notes on calls</a> cover the usual causes.</p>
+<p>Check <code>docker compose logs livekit</code>. The <a data-link="operating.calls" href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#voice-and-screen-share">notes on calls</a> cover the usual causes.</p>
 </details>
 <details>
 <summary>I can't open ports at all</summary>
-<p>A rented server is the easiest solution. The <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#if-you-are-behind-cgnat-or-have-no-public-ip">other options</a> work for text chat, but not always for calls.</p>
+<p>A rented server is the easiest solution. The <a data-link="operating.no_public_address" href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#if-you-are-behind-cgnat-or-have-no-public-ip">other options</a> work for text chat, but not always for calls.</p>
 </details>
 <details>
 <summary>I lost the password for the only admin account</summary>
-<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#signing-in">operating notes</a> explain what you can do from the server. If there is another admin, ask them for a reset code.</p>
+<p>The <a data-link="operating.signing_in" href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#signing-in">operating notes</a> explain what you can do from the server. If there is another admin, ask them for a reset code.</p>
 </details>
 <details>
 <summary>Something else</summary>
-<p>The <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/TROUBLESHOOTING.md">troubleshooting page</a> is organized by symptom. You can also <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your <code>.env</code> or key there.</p>
+<p>The <a data-link="operating.troubleshooting" href="https://github.com/Slim-m-org/slim-m/blob/main/docs/TROUBLESHOOTING.md">troubleshooting page</a> is organized by symptom. You can also <a data-link="repo.issues" href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your <code>.env</code> or key there.</p>
 </details>
 </div>
 </section>
@@ -414,11 +415,11 @@ docker compose ps</code></pre>
 <ol class="steps">
 <li>
 <h3>Install Docker and Git</h3>
-<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> and <a href="https://git-scm.com/downloads">Git</a> on Mac or Windows. On Linux, install Git and follow <a href="https://docs.docker.com/engine/install/">Docker's guide</a> for your system. On Windows, run the commands below in Git Bash, which comes with Git.</p>
+<p><a data-link="docker.desktop" href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> and <a data-link="git.downloads" href="https://git-scm.com/downloads">Git</a> on Mac or Windows. On Linux, install Git and follow <a data-link="docker.any" href="https://docs.docker.com/engine/install/">Docker's guide</a> for your system. On Windows, run the commands below in Git Bash, which comes with Git.</p>
 </li>
 <li>
 <h3>Start it</h3>
-<pre class="commands" tabindex="0" aria-label="Commands to try the server"><code>git clone https://github.com/Slim-m-org/slim-m.git &amp;&amp; \
+<pre class="commands" tabindex="0" aria-label="Commands to try the server"><code>git clone <span data-link-text="repo.clone">https://github.com/Slim-m-org/slim-m.git</span> &amp;&amp; \
 cd slim-m &amp;&amp; \
 docker compose -f deploy/try.yml up -d</code></pre>
 </li>
@@ -445,7 +446,7 @@ docker compose -f deploy/try.yml up -d</code></pre>
 <li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
-<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
+<li><a data-link="repo.home" href="https://github.com/Slim-m-org/slim-m">Source</a></li>
 </ul>
 </div>
 </footer>

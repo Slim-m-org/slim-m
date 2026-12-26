@@ -53,6 +53,26 @@ At a height of 96 px their words cannot be read, tried on 2026-12-26.
 The name slim-m never breaks at its hyphen: `site_shell.unbroken` wraps it in the text of every page.
 Write it plainly in a page and run the build script.
 
+## Links
+
+Every address outside the website stands once, with a name, in `deploy/start/links.toml`.
+A page writes `<a data-link="docker.ubuntu">`, and the build script adds the address as a plain `href`.
+Where the address itself is shown, as in `git clone`, it is `<span data-link-text="repo.clone">`.
+
+To change a link, change its line there, run `scripts/build-start-pages.py` and copy the pages.
+If the repository moves, `repository` at the top of the file is the only line to change.
+To add one, add a line, use its name in a page and run the script.
+`--check` names an address without a name, an unknown name, one that no page uses, and a page that is behind the list.
+The apps are always linked as `/get/<system>`, never as a file of one release.
+
+`scripts/check-site-links.py` follows every link, and `--internal` needs no network.
+That part is also a test, so a renamed heading in `docs/` that the website links to fails in the pull request.
+The `site-links` workflow runs all of it once a week.
+
+The version in the host guide is `<span data-version>`.
+`home/version.js` asks `/version` on the same host and puts a newer number there; the written one stays when that fails.
+"0.134.0 or newer" and the like are facts and stay as they are.
+
 ## What is where
 
 | File | What it is |
@@ -73,6 +93,9 @@ Write it plainly in a page and run the build script.
 | `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |
 | `deploy/site/home/rail.js` | Marks the section being read in the list beside a guide |
 | `deploy/site/home/copy.js` | A copy button on every box whose label starts with "Command" |
+| `deploy/start/links.toml`, `scripts/lib/site_links.py` | The addresses outside the website, and what writes them into the pages |
+| `scripts/lib/site_link_check.py` | Follows the links, for the test and for `scripts/check-site-links.py` |
+| `deploy/site/home/version.js` | The version of the server in the host guide |
 | `deploy/site/home/kept.js` | Shows one path of the host guide, from the answers or the cards |
 
 After a change run `scripts/build-start-pages.py`.
@@ -84,7 +107,7 @@ The site's router has to send `/start` to the site container, next to `/host` an
 Do that before copying the pages, and use the same rule for both host names, since `/support` on the older one links to `/host/` and `/start/` too.
 The full rule is in [APP-STORE.md](APP-STORE.md#the-first-launch).
 Changed labels need `docker compose up -d` for the service, a restart does not pick them up.
-`nginx.conf` stays as it is while `hosting` is off.
+Its policy allows `connect-src 'self'`, for the version in the host guide.
 
 ## The switches
 
@@ -98,7 +121,7 @@ Changed labels need `docker compose up -d` for the service, a restart does not p
 To switch one on:
 
 1. Set it in `switches.toml`. For hosting also set `signup` (the sign-up page) and `plans` (the address that answers with the plans).
-2. If hosting is on, add `connect-src` with the host of `plans` to the policy in `deploy/site/nginx.conf`. The test says so if it is missing.
+2. If hosting is on, add the host of `plans` to `connect-src` in the policy in `deploy/site/nginx.conf`. The test says so if it is missing.
 3. Run `scripts/build-start-pages.py`, then copy the site as [APP-STORE.md](APP-STORE.md#updating-the-page) describes.
 
 To switch it off again, do the same backwards, and delete `start/` on the host before copying, since copying alone leaves the old pages there.
@@ -107,14 +130,8 @@ To switch it off again, do the same backwards, and delete `start/` on the host b
 It also fills the `<!--slack:name-->` places in `index.html`, `move/index.html` and `host/index.html`, so copy those too, and `move/slack/`.
 When switching it off, delete `move/slack/` on the host.
 
-The facts about Slack were read on these pages on 2026-12-25; read them again from time to time, since Slack changes its menus and limits:
-
-- [Export your workspace data](https://slack.com/help/articles/201658943-Export-your-workspace-data)
-- [Guide to Slack import and export tools](https://slack.com/help/articles/204897248-Guide-to-Slack-import-and-export-tools)
-- [How to read Slack data exports](https://slack.com/help/articles/220556107-How-to-read-Slack-data-exports)
-- [The free version of Slack](https://slack.com/help/articles/27204752526611-Feature-limitations-on-the-free-version-of-Slack)
-- [Change or cancel your paid plan](https://slack.com/help/articles/48764458651795-Change-or-cancel-your-paid-Slack-plan)
-- [Delete a workspace](https://slack.com/help/articles/204067366-Delete-a-workspace)
+The facts about Slack were read on 2026-12-25 on the pages listed under `[slack]` in `deploy/start/links.toml`.
+Read them again from time to time, since Slack changes its menus and limits.
 
 ## What the sign-up gets and gives
 
