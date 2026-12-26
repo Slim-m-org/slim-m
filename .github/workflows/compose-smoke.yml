@@ -94,7 +94,12 @@ jobs:
         run: |
           set -euo pipefail
           # No web image is published as "smoke", so this also checks that the newest one stands in (deploy/web-newest).
-          docker compose up -d
+          docker compose up -d || {
+            echo "::warning::the stack did not start; these programs hold its ports, trying once more"
+            sudo ss -Htanp 'sport = :443 or sport = :80' || true
+            sleep 20
+            docker compose up -d
+          }
           # Caddy signs for localhost itself, hence -k.
           ask() { curl -ksS --max-time 10 "$@"; }
           for _ in $(seq 1 60); do
