@@ -8,23 +8,10 @@ name = "ubuntu"
 title = "Ubuntu"
 tried = "<p>Tried with Ubuntu 26.04 and 24.04.</p>"
 install = '''
-<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
-sudo apt install -y ca-certificates curl git nano &amp;&amp; \
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
-  -o /etc/apt/keyrings/docker.asc &amp;&amp; \
-. /etc/os-release &amp;&amp; \
-echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list &amp;&amp; \
-sudo apt update &amp;&amp; \
-sudo apt install -y docker-ce docker-compose-plugin &amp;&amp; \
-sudo usermod -aG docker $USER</code></pre>
-<details>
-<summary>I'd rather follow Docker's own guide</summary>
-<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Install Docker on Ubuntu</a> from Docker, then run this box instead of the one above:</p>
+<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Docker's guide for Ubuntu</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-</details>
-<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<p>Sign out and back in.</p>
 '''
 
 [[system]]
@@ -32,23 +19,10 @@ name = "debian"
 title = "Debian"
 tried = "<p>Tried with Debian 13 and 12.</p>"
 install = '''
-<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
-sudo apt install -y ca-certificates curl git nano &amp;&amp; \
-sudo curl -fsSL https://download.docker.com/linux/debian/gpg \
-  -o /etc/apt/keyrings/docker.asc &amp;&amp; \
-. /etc/os-release &amp;&amp; \
-echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list &amp;&amp; \
-sudo apt update &amp;&amp; \
-sudo apt install -y docker-ce docker-compose-plugin &amp;&amp; \
-sudo usermod -aG docker $USER</code></pre>
-<details>
-<summary>I'd rather follow Docker's own guide</summary>
-<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Install Docker on Debian</a> from Docker, then run this box instead of the one above:</p>
+<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Docker's guide for Debian</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-</details>
-<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<p>Sign out and back in.</p>
 <details>
 <summary>It says "sudo: command not found", or that you're not in the sudoers file</summary>
 <p>Run this first and enter the root password. Then sign out, sign in again and run the box above.</p>
@@ -61,22 +35,13 @@ name = "fedora"
 title = "Fedora Server"
 tried = "<p>Tried with Fedora Server 45.</p>"
 install = '''
-<p>Fedora Server leaves most of the disk unused at first. This makes all of it available:</p>
+<p>Make the whole disk available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>If it says there is nothing to change, or no such volume, go on:</p>
-<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo dnf config-manager addrepo --overwrite \
-  --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo &amp;&amp; \
-sudo dnf install -y docker-ce docker-compose-plugin git nano &amp;&amp; \
-sudo systemctl enable --now docker &amp;&amp; \
-sudo usermod -aG docker $USER</code></pre>
-<details>
-<summary>I'd rather follow Docker's own guide</summary>
-<p>Follow <a href="https://docs.docker.com/engine/install/fedora/">Install Docker on Fedora</a> from Docker, then run this box instead of the one above:</p>
+<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a href="https://docs.docker.com/engine/install/fedora/">Docker's guide for Fedora</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-</details>
-<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<p>Sign out and back in.</p>
 '''
 
 [[system]]
@@ -84,20 +49,11 @@ name = "almalinux"
 title = "AlmaLinux"
 tried = "<p>Tried with AlmaLinux 10 and 9.</p>"
 install = '''
-<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo dnf install -y dnf-plugins-core git nano &amp;&amp; \
-sudo dnf config-manager --add-repo \
-  https://download.docker.com/linux/alma/docker-ce.repo &amp;&amp; \
-sudo dnf install -y docker-ce docker-compose-plugin &amp;&amp; \
-sudo systemctl enable --now docker &amp;&amp; \
-sudo usermod -aG docker $USER</code></pre>
-<details>
-<summary>I'd rather follow Docker's own guide</summary>
-<p>Follow <a href="https://docs.docker.com/engine/install/almalinux/">Install Docker on AlmaLinux</a> from Docker, then run this box instead of the one above:</p>
+<p>Follow <a href="https://docs.docker.com/engine/install/almalinux/">Docker's guide for AlmaLinux</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-</details>
-<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<p>Sign out and back in.</p>
 '''
 
 [[system]]
@@ -108,7 +64,7 @@ install = '''
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo zypper --non-interactive install docker docker-compose git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<p>Sign out and back in.</p>
 '''
 
 [[system]]

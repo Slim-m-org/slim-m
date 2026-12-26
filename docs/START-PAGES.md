@@ -30,7 +30,8 @@ Without a script every box is there under the name of its system.
 To add one, copy the block, fill in its texts, run the build script and add its commands to `OWN` in `scripts/lib/test_guide_facts.py`.
 A new place that differs is a new key in every block and a `<!--system:key--><!--/system:key-->` in the page.
 The page names no system outside those places, and `scripts/lib/test_site_choice.py` checks it.
-The boxes install Docker from its own package source, as docs.docker.com advises for lasting use, and from the distribution where Docker offers none (openSUSE Leap, Arch).
+The first step links Docker's own guide for the system, and the box after it adds Git and the docker group.
+Where Docker has no guide (openSUSE Leap, Arch) a box installs it from the distribution.
 The systems have no marks in the host guide, because Canonical asks for written permission before the Ubuntu one is used (read on 2026-12-26).
 The marks of the systems are from Simple Icons (CC0), the Windows panes are drawn by hand.
 The question where somebody moves from shows the marks of Discord and Slack (`scripts/lib/site_marks.py`), which the owner decided on 2026-12-26.
