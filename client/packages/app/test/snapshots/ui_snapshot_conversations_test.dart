@@ -6,11 +6,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 
 import '../support/conversations_fixture.dart';
 import '../ui_snapshot_support.dart';
-import 'ui_snapshot_appearance_fixture.dart';
+import 'ui_snapshot_themes_fixture.dart';
 
 const _narrow = Size(360, 780);
 
@@ -30,7 +31,7 @@ void _shot(
   String theme = 'dark',
   Size? size,
   double textScale = 1,
-  bool picture = false,
+  ThemeSlot? worn,
   Future<void> Function(WidgetTester tester) seed = _many,
 }) => testWidgets('direct messages: $name', (tester) async {
   await renderSurface(
@@ -42,17 +43,12 @@ void _shot(
     textScaler: textScale == 1 ? null : TextScaler.linear(textScale),
     overrides: [
       ...conversationsOverrides(),
-      if (picture) ...await backgroundPictureOverrides(tester),
+      if (worn != null) ...themesFixture(selection: wearing(worn)),
     ],
     afterSettle: (tester) async {
       if (size != null) tester.view.physicalSize = size;
       await seed(tester);
-      if (!picture) return;
-      // The picture decodes outside the fake clock.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)),
-      );
-      await tester.pump();
+      if (worn != null) await decodePictures(tester);
     },
   );
 });
@@ -64,8 +60,12 @@ void main() {
     _shot('390-$theme', 'phone-portrait', theme: theme);
     _shot('desktop-$theme', 'desktop', theme: theme);
   }
-  _shot('390-picture', 'phone-portrait', picture: true);
-  _shot('desktop-picture', 'desktop', picture: true);
+  for (final id in const ['deep-forest', 'heather']) {
+    final slot = officialSlot(id);
+    snapshotThemes[id] = (brightness: slot.brightness, tokens: slot.tokens);
+    _shot('390-$id', 'phone-portrait', theme: id, worn: slot);
+    _shot('desktop-$id', 'desktop', theme: id, worn: slot);
+  }
   _shot('360', 'phone-portrait', size: _narrow);
   _shot('360-text130', 'phone-portrait', size: _narrow, textScale: 1.3);
 

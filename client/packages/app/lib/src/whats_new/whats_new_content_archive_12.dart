@@ -446,7 +446,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
   ),
   WhatsNewEntry(
     version: '0.168.0',
-    headline: 'Ten new themes',
+    headline: 'Ten new themes and a better direct messages page',
     points: [
       WhatsNewPoint(
         'Ten themes made by slim-m, most of them with a real picture behind '
@@ -460,6 +460,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'Make your own theme with your own picture. Set how much of it shows '
         'in the chat and in the side panels, and let it fade towards new '
         'messages.',
+      ),
+      WhatsNewPoint(
+        'The direct messages page now shows the last message, the time and '
+        'how many are unread for each conversation.',
       ),
     ],
   ),
