@@ -9,8 +9,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Context;
-use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::{Executor, SqlitePool};
 
 use crate::config::Config;
 
@@ -29,18 +29,27 @@ pub(crate) const ANALYSIS_LIMIT: u32 = 400;
 pub(crate) const WAL_SIZE_LIMIT_BYTES: u64 = 64 * 1024 * 1024;
 
 /// [`connect`] for a process that has this database to itself: what SQLite sorts on disk goes
-/// beside it first, see [`scratch`].
+/// beside it first, see [`scratch`]. Here a commit is on the disk before it returns, so a power cut
+/// takes nothing that was confirmed; `store/loose_writes.rs` has the few exceptions.
 pub async fn open(config: &Config) -> anyhow::Result<SqlitePool> {
     let own = std::env::var_os("SQLITE_TMPDIR").filter(|dir| !dir.is_empty());
     if own.is_none() {
         scratch::use_folder_beside(Path::new(&config.database_path)).await;
     }
-    connect(config).await
+    connect_with(config, SqliteSynchronous::Full).await
 }
 
 /// Opens the SQLite pool, creating the database and its parent directory if
-/// needed, then runs forward-only migrations to the current schema.
+/// needed, then runs forward-only migrations to the current schema. No commit waits for the disk,
+/// so it is for tests alone: thousands of them would only wait for each other.
 pub async fn connect(config: &Config) -> anyhow::Result<SqlitePool> {
+    connect_with(config, SqliteSynchronous::Normal).await
+}
+
+pub(crate) async fn connect_with(
+    config: &Config,
+    synchronous: SqliteSynchronous,
+) -> anyhow::Result<SqlitePool> {
     if let Some(parent) = Path::new(&config.database_path).parent()
         && !parent.as_os_str().is_empty()
     {
@@ -52,7 +61,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<SqlitePool> {
         .filename(&config.database_path)
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
+        .synchronous(synchronous)
         .busy_timeout(Duration::from_secs(5))
         .foreign_keys(true)
         .pragma("journal_size_limit", WAL_SIZE_LIMIT_BYTES.to_string())
@@ -68,11 +77,18 @@ pub async fn connect(config: &Config) -> anyhow::Result<SqlitePool> {
 
     let migrations = sqlx::migrate!("./migrations");
     pre_update::before_migrations(&pool, config, &migrations).await?;
+    let mut first = pool.acquire().await?;
+    // Hundreds of commits on a new database, and nobody is told of one before a later commit waited.
+    first.execute("PRAGMA synchronous = NORMAL").await?;
     migrations
-        .run(&pool)
+        .run(&mut *first)
         .await
         .map_err(|error| scratch::told_when_full(error.into(), &config.database_path))
         .context("running database migrations")?;
+    if matches!(synchronous, SqliteSynchronous::Full) {
+        first.execute("PRAGMA synchronous = FULL").await?;
+    }
+    drop(first);
 
     Ok(pool)
 }

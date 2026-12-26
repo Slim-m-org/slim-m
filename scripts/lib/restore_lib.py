@@ -210,6 +210,11 @@ def _give_to(owner, data_dir):
     return True
 
 
+def _reach_the_disk():
+    """A server started on this would else confirm messages into files a power cut can still take."""
+    os.sync()
+
+
 def _ownership_warning(owner, data_dir):
     """The chown a non-root restore needs, or None when the files are already the server's."""
     if os.geteuid() == 0 or (os.geteuid(), os.getegid()) == tuple(owner):
@@ -377,6 +382,7 @@ def _restore_copy(args, copy):
     revoke = args.force if args.revoke_sessions is None else args.revoke_sessions
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
     owned = _give_to(args.owner, data_dir)
+    _reach_the_disk()
     version = snapshot_info.describe(snapshot_info.schema_version(database))
     print(f"restored {copy.name}, made before an update, to {database} ({version}); "
           "messages and files were left as they are on disk")
@@ -437,6 +443,7 @@ def _run(args, backup_root):
     revoke = args.force if args.revoke_sessions is None else args.revoke_sessions
     dead_bots = restore_sessions.revoke_all(database) if revoke else []
     owned = _give_to(args.owner, data_dir)
+    _reach_the_disk()
 
     version = snapshot_info.describe(snapshot_info.schema_version(database))
     print(f"restored {snapshot.name} to {database} ({version})")
