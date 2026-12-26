@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Finishing a Discord link, from a handoff the harness holds itself.
+//! Finishing a Discord link and a Slack one, from a handoff the harness holds itself.
 //!
 //! The callback needs a configured Discord application, which this fixture's
 //! router has none of, so the pending link it would have parked is seeded
@@ -35,4 +35,17 @@ pub(super) async fn discord_link_calls(c: &mut Contract, token: &str, user_id: &
         json!({ "code": code }),
     )
     .await;
+    let pending = PendingLink {
+        external_id: "7:9".to_owned(),
+        username: "U0BOB".to_owned(),
+        display_name: None,
+        ..pending
+    };
+    let held = c
+        .state
+        .store
+        .create_link_handoff("slack", &pending, expires_at);
+    let body = json!({ "code": held.await.unwrap() });
+    let path = "/me/links/slack/complete";
+    c.json("completeSlackLink", "POST", path, token, body).await;
 }

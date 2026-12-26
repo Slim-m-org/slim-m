@@ -67,6 +67,10 @@ impl fmt::Debug for Config {
             slack_import,
             slack_import_max_bytes,
             slack_files_url,
+            slack_client_id,
+            slack_client_secret,
+            slack_redirect_uri,
+            slack_url,
             steam_api_key,
             steam_redirect_uri,
             backup_status_dir,
@@ -128,6 +132,10 @@ impl fmt::Debug for Config {
             .field("slack_import", slack_import)
             .field("slack_import_max_bytes", slack_import_max_bytes)
             .field("slack_files_url", slack_files_url)
+            .field("slack_client_id", slack_client_id)
+            .field("slack_client_secret", &Redacted(slack_client_secret))
+            .field("slack_redirect_uri", slack_redirect_uri)
+            .field("slack_url", slack_url)
             .field("steam_api_key", &Redacted(steam_api_key))
             .field("steam_redirect_uri", steam_redirect_uri)
             .field("backup_status_dir", backup_status_dir)

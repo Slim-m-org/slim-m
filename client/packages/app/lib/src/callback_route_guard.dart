@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Keeps a `slimm://` link out of the router.
 ///
-/// The OS hands `slimm://spotify-callback`, `slimm://discord-link` (and `steam-link`), and a message or invite link to two
+/// The OS hands `slimm://spotify-callback`, `slimm://discord-link` (and `slack-link`, `steam-link`), and a message or invite link to two
 /// places: the deep-link stream, which finishes the link, and Flutter's own
 /// route information, which go_router read as `/` and used to replace the
 /// open Settings modal with the channel list. [CallbackRouteGuard] answers the
@@ -25,6 +25,7 @@ class CallbackRouteGuard with WidgetsBindingObserver {
     final uri = routeInformation.uri;
     return isSpotifyCallback(uri) ||
         isDiscordLinkDelivery(uri) ||
+        isSlackLinkDelivery(uri) ||
         isSteamLinkDelivery(uri) ||
         _isDeliveredLink(uri);
   }

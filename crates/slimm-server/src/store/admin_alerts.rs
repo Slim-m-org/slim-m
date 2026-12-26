@@ -198,8 +198,8 @@ impl Store {
         Ok(())
     }
 
-    /// Unmuted accounts that hold `MANAGE_SERVER`, the audience of an alert, the Space owner included.
-    pub async fn admin_alert_recipients(&self) -> anyhow::Result<Vec<UserId>> {
+    /// Unmuted accounts that hold `needed`, `MANAGE_SERVER` or more, the audience of an alert, the Space owner included.
+    pub async fn admin_alert_recipients(&self, needed: Permissions) -> anyhow::Result<Vec<UserId>> {
         let mask = Permissions::ADMINISTRATOR.bits() | Permissions::MANAGE_SERVER.bits();
         let candidates: Vec<UserId> = sqlx::query_scalar!(
             r#"SELECT u.id AS "id!: UserId" FROM users u
@@ -220,11 +220,7 @@ impl Store {
         .context("list admin alert recipients")?;
         let mut holders = Vec::with_capacity(candidates.len());
         for user_id in candidates {
-            if self
-                .base_permissions(user_id)
-                .await?
-                .contains(Permissions::MANAGE_SERVER)
-            {
+            if self.base_permissions(user_id).await?.contains(needed) {
                 holders.push(user_id);
             }
         }

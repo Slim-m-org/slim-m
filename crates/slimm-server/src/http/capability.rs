@@ -46,6 +46,8 @@ pub enum Capability {
     DiscordApi,
     /// Whether an administrator can hand out a code that makes a member somebody copied from Discord.
     DiscordClaimCodes,
+    /// Whether a member can ask an administrator for an old account without a code ("This was me").
+    ClaimRequests,
     /// Whether a Slack workspace can be copied in from its export file (docs/slack-import.md).
     SlackImport,
     /// A channel says whether its older messages are still being copied in.
@@ -58,7 +60,7 @@ pub enum Capability {
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 15] = [
+    pub const ALL: [Capability; 16] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -70,6 +72,7 @@ impl Capability {
         Capability::CanvasComments,
         Capability::DiscordApi,
         Capability::DiscordClaimCodes,
+        Capability::ClaimRequests,
         Capability::SlackImport,
         Capability::HistoryCopy,
         Capability::AuditLogFilters,
@@ -90,6 +93,7 @@ impl Capability {
             Capability::CanvasComments => "canvas_comments",
             Capability::DiscordApi => "discord_api",
             Capability::DiscordClaimCodes => "discord_claim_codes",
+            Capability::ClaimRequests => "claim_requests",
             Capability::SlackImport => "slack_import",
             Capability::HistoryCopy => "history_copy",
             Capability::AuditLogFilters => "audit_log_filters",
@@ -129,6 +133,7 @@ impl Capability {
             ),
             Capability::DiscordApi => (Method::GET, "/gateway"),
             Capability::DiscordClaimCodes => (Method::POST, "/me/discord-claim"),
+            Capability::ClaimRequests => (Method::POST, "/me/claim-request"),
             Capability::SlackImport => (Method::POST, "/slack-import"),
             Capability::HistoryCopy => (
                 Method::GET,

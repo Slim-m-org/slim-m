@@ -148,7 +148,11 @@ async fn the_owner_with_no_roles_holds_and_uses_every_permission() {
     let me = w.me(&w.alice.token).await;
     assert_eq!(me["permissions"], Permissions::ALL.bits(), "{me}");
     assert_eq!(me["is_owner"], true, "{me}");
-    let alerted = w.store.admin_alert_recipients().await.unwrap();
+    let alerted = w
+        .store
+        .admin_alert_recipients(Permissions::MANAGE_SERVER)
+        .await
+        .unwrap();
     assert_eq!(alerted, vec![w.alice.id]);
 
     let bob = w.bob.id;
@@ -316,7 +320,11 @@ async fn an_owner_id_on_a_bot_or_a_removed_account_grants_nothing() {
     assert!(!bots.contains(Permissions::MANAGE_SERVER), "{bots:?}");
     let seen = w.store.viewers_among(chat, &[bot]).await.unwrap();
     assert!(seen.is_empty(), "a bot owner id saw a hidden channel");
-    let recipients = w.store.admin_alert_recipients().await.unwrap();
+    let recipients = w
+        .store
+        .admin_alert_recipients(Permissions::MANAGE_SERVER)
+        .await
+        .unwrap();
     assert!(!recipients.contains(&bot), "{recipients:?}");
 
     w.point_owner_at(removed).await;
