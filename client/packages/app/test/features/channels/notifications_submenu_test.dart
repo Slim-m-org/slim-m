@@ -21,6 +21,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart' show pumpFrames;
 import '../../support/fake_api.dart';
 import '../../ui_snapshot_support.dart' show loadRealFonts;
 
@@ -87,6 +88,9 @@ class _Fixture {
               'channel_id': request.url.pathSegments.last,
               'preference': body['preference'],
             });
+          }
+          if (path == '/push/preference') {
+            return _json({'preference': 'everything'});
           }
           return _json(const <Object>[]);
         }),
@@ -178,7 +182,13 @@ void main() {
         expect(find.text('Mute channel'), findsNothing);
         expect(find.text('Mentions only'), findsNothing);
         expect(find.text('Notify me off hours'), findsNothing);
-        expect(find.text('Default'), findsOneWidget);
+        // No choice here and no channel default, so the account's level applies.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await pumpFrames(tester);
+        expect(find.text('All'), findsOneWidget);
+        expect(find.text('Default'), findsNothing);
       });
 
       testWidgets('Mute channel stores nothing', (tester) async {
@@ -282,7 +292,7 @@ void main() {
 
     final entry = find.widgetWithText(AppMenuItem, 'Notifications');
     final semantics = tester.getSemantics(entry);
-    expect(semantics.label, 'Notifications\nDefault');
+    expect(semantics.label, 'Notifications\nAll');
     expect(semantics.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     await tester.tap(entry);
     await tester.pumpAndSettle();

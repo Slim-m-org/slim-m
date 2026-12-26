@@ -14,7 +14,7 @@ class NoiseSuppressionDefaultSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SpaceSettingSwitchSection(
     title: 'Noise suppression',
-    cardDescription: 'For members who leave it on Space default.',
+    cardDescription: 'For members who have not chosen their own.',
     label: 'Strong by default',
     description: 'Also removes keyboards, fans and room noise.',
     semanticLabel: 'Strong noise suppression by default',

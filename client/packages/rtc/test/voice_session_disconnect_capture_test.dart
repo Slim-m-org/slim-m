@@ -5,6 +5,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
+import 'package:slimm_rtc/src/replaced_captures.dart';
 
 import 'support/reconnect_fakes.dart';
 import 'support/session_fakes.dart';
@@ -37,5 +38,31 @@ void main() {
 
     expect(session.state, VoiceSessionState.failed);
     expect(mic.sweeps, 1);
+  });
+
+  test('a dropped call frees what it replaced before a preview may record',
+      () async {
+    late PeopleRoom room;
+    final replaced = ReplacedCaptures();
+    final session = VoiceSession(
+      roomFactory: () => room = PeopleRoom(),
+      micPort: CountingMic(),
+      audioDevices: NoDevices(),
+      liveOutput: (room, device) async {},
+      inputGate: InputGateMonitor.disabled(),
+      replacedCaptures: replaced,
+    );
+    addTearDown(session.dispose);
+    await session.join(url: 'wss://a.invalid', token: 't');
+    VoiceSessionState? stateWhenFreed;
+    replaced.hold(() async => stateWhenFreed = session.state);
+
+    room.emit(lk.RoomDisconnectedEvent(
+      reason: lk.DisconnectReason.reconnectAttemptsExceeded,
+    ));
+    await pumpEventQueue();
+
+    expect(session.state, VoiceSessionState.failed);
+    expect(stateWhenFreed, VoiceSessionState.connected);
   });
 }

@@ -146,6 +146,7 @@ class DmRow extends ConsumerWidget {
         channel.id,
         close,
         muteLabel: 'Mute',
+        direct: true,
       ),
       if (channel.isGroupDm) ...[
         const AppMenuDivider(),
@@ -231,7 +232,7 @@ class DmRow extends ConsumerWidget {
         // AppListRow is already its own tab stop; see ContextMenuFocus.ownsFocusNode.
         ownsFocusNode: false,
         onVisibilityChanged: onMenuVisible,
-        menuWidth: 240,
+        menuWidth: notificationMenuWidth(context),
         child: _departureTooltip(
           departure,
           AppListRow(

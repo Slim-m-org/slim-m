@@ -12,6 +12,8 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'audio_devices.dart';
 import 'screen_share_audio_options.dart';
 import 'pulse_audio.dart';
+import 'held_capture.dart';
+import 'replaced_captures.dart';
 import 'voice_log.dart';
 import 'voice_models.dart';
 import 'voice_processing.dart';
@@ -336,8 +338,27 @@ class AudioDeviceSwitching {
       await _pulse.moveOwnStreams(capture: true, deviceId: target.id);
       return false;
     }
+    _holdLiveInput(room);
     await _liveInput(room, _asMediaDevice(target, 'audioinput'));
     return true;
+  }
+
+  /// Where a call's replaced captures wait for its end; null outside a session.
+  ReplacedCaptures? replaced;
+
+  /// A new device restarts the published capture, which lets go of the old one.
+  void _holdLiveInput(lk.Room room) {
+    final held = replaced;
+    if (held == null) return;
+    final publications =
+        voiceSourced<lk.LocalTrackPublication<lk.LocalAudioTrack>>(
+      room.localParticipant?.audioTrackPublications ?? const [],
+      (p) => p.source,
+    );
+    for (final publication in publications) {
+      final track = publication.track;
+      if (track is lk.LocalAudioTrack) holdCapture(track, held);
+    }
   }
 
   Future<void>? _routing;

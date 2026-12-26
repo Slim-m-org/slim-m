@@ -449,6 +449,8 @@ class VoiceCallFlow {
       _core.healthWatch.health.reconnect.ended('disconnected');
       return;
     }
+    // The recording is over by now; a microphone preview may start one the moment this reads as failed.
+    final freed = teardownStep(_core.replaced.free);
     final audioOwner = _core.audioSession.epoch;
     // Read from the last roster, before the empty one below erases it.
     droppedWhileSharing =
@@ -457,6 +459,7 @@ class VoiceCallFlow {
     await _core.share.control.stopActiveBroadcast();
     lastDisconnect = mapDisconnectReason(reason);
     _core.roster.set(const []);
+    await freed;
     // Ends any open blip through the health summary, with the state already failed.
     _setState(VoiceSessionState.failed);
     await _core.share.control.dispose();
@@ -526,6 +529,7 @@ class VoiceCallFlow {
     await teardownStep(_core.share.control.dispose);
     // The disconnect stops only published tracks.
     await _releaseCapture(videos);
+    if (callEpoch == _callEpoch) await teardownStep(_core.replaced.free);
   }
 
   void _setState(VoiceSessionState next) {

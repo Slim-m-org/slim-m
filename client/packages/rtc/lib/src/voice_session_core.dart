@@ -27,6 +27,7 @@ import 'mic_port.dart';
 import 'mic_recovery.dart';
 import 'mic_release.dart';
 import 'pulse_audio.dart';
+import 'replaced_captures.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
 import 'start_bitrate_room.dart';
@@ -81,7 +82,9 @@ class VoiceSessionCore {
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
-  })  : audioSession = audioSession ?? VoiceAudioSession(),
+    ReplacedCaptures? replacedCaptures,
+  })  : replaced = replacedCaptures ?? ReplacedCaptures(),
+        audioSession = audioSession ?? VoiceAudioSession(),
         joinTimings = joinTimings ?? JoinTimings(),
         signal = signalOpen == null ? null : SignalRoute(signalOpen) {
     createRoom = roomFactory ?? _buildRoom;
@@ -105,7 +108,7 @@ class VoiceSessionCore {
             ? InputGateMonitor()
             : InputGateMonitor.disabled());
     gate.setRate(InputGateRate.ring);
-    mic = micPort ?? LiveKitMicPort(() => flow.room);
+    mic = micPort ?? LiveKitMicPort(() => flow.room, replaced: replaced);
     devices = VoiceAudioDevices(
       VoiceAudioDevicesHost(
         room: () => flow.room,
@@ -131,6 +134,7 @@ class VoiceSessionCore {
       mic: mic,
       switching: devices.switching,
     );
+    devices.switching.replaced = replaced;
     devices.switching.levelsNatively = () => micGate.levelsNatively;
     readiness = VoiceMicReadiness(
       VoiceMicReadinessHost(
@@ -237,6 +241,9 @@ class VoiceSessionCore {
 
   /// How the call's signalling dials, when the app offered a way of its own; null leaves it to LiveKit.
   final SignalRoute? signal;
+
+  /// The microphone captures this session's swaps replaced, freed when its call ends.
+  final ReplacedCaptures replaced;
 
   /// Why the last attempt failed; see [VoiceSession.lastError].
   Object? lastError;

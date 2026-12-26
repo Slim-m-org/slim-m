@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Standard or strong noise suppression in Voice settings: "Space default"
-/// follows the Space's choice on `/version`, a member's own pick wins, and
+/// Standard or strong noise suppression in Voice settings: a member who has
+/// not chosen follows the Space's choice on `/version`, a member's own pick wins, and
 /// the result reaches the session.
 library;
 
@@ -207,13 +207,14 @@ void main() {
     expect(session.lastStrongestNoiseSuppression, isFalse);
   });
 
-  testWidgets('it starts on Space default and says what the Space uses', (
+  testWidgets('it starts on what the Space uses, with nothing saved', (
     tester,
   ) async {
     await _pump(tester, spaceStrong: true);
     expect(_picker(), findsOneWidget);
-    expect(_shown(tester), NoiseSuppressionChoice.spaceDefault);
-    expect(find.text('This Space uses Strong.'), findsOneWidget);
+    expect(_shown(tester), NoiseSuppressionChoice.strong);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('slimm.voice.noise_suppression'), isNull);
   });
 
   testWidgets('picking Strong persists it and reaches the session', (

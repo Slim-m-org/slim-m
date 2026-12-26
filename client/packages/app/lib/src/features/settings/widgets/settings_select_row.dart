@@ -18,10 +18,14 @@ class SettingsChoice<T> {
     required this.label,
     this.leading,
     this.disabledReason,
+    this.isDefault = false,
   });
 
   final T value;
   final String label;
+
+  /// Carries the "Default" mark; picking it reports a change even while selected.
+  final bool isDefault;
 
   /// A small mark shown before the label and beside the current value.
   final Widget? leading;
@@ -88,6 +92,11 @@ class SettingsSelectRow<T> extends StatelessWidget {
 
   String get _currentLabel => _currentChoice?.label ?? unknownLabel;
 
+  bool get _currentIsDefault => _currentChoice?.isDefault ?? false;
+
+  String get _semanticLabel =>
+      '$label, currently ${defaultChoiceSemantics(_currentLabel, isDefault: _currentIsDefault)}';
+
   /// Opens the picker standalone, for a caller that wants this row's picker
   /// without its [AppListRow] presentation: [JoinPolicyRow] renders as a
   /// [ListTile] to match its neighbours. On desktop the choices drop down
@@ -129,6 +138,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
               AppMenuItem(
                 label: choice.label,
                 leadingWidget: choice.leading,
+                isDefault: choice.isDefault,
                 selected: choice.value == value,
                 onTap: () => Navigator.of(sheetContext).pop(choice.value),
               ),
@@ -187,6 +197,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
             child: _DropdownItem(
               label: choice.label,
               leading: choice.leading,
+              isDefault: choice.isDefault,
               selected: choice.value == value,
             ),
           ),
@@ -201,7 +212,10 @@ class SettingsSelectRow<T> extends StatelessWidget {
       value: value,
       choices: choices,
     );
-    if (chosen != null && chosen != value) onChanged(chosen);
+    if (chosen == null) return;
+    // The marked choice clears an own value that only happens to equal the default.
+    final marked = choices.any((c) => c.value == chosen && c.isDefault);
+    if (chosen != value || marked) onChanged(chosen);
   }
 
   @override
@@ -238,6 +252,17 @@ class SettingsSelectRow<T> extends StatelessWidget {
     );
   }
 
+  Widget _currentText(AppTokens tokens) => ExcludeSemantics(
+    child: AppDefaultMarked(
+      isDefault: _currentIsDefault,
+      name: Text(
+        _currentLabel,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.ui.copyWith(color: tokens.textPrimary),
+      ),
+    ),
+  );
+
   /// The most of the row a long value may take, so the label keeps its place.
   static const _valueShare = 0.55;
 
@@ -252,22 +277,14 @@ class SettingsSelectRow<T> extends StatelessWidget {
     if (sub) {
       return SettingsSubRow(
         label: label,
-        semanticLabel: '$label, currently $_currentLabel',
+        semanticLabel: _semanticLabel,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: AppSpacing.s8,
           children: [
             if (_currentChoice?.leading != null) _currentChoice!.leading!,
             // The row's label already says it, after "currently".
-            Flexible(
-              child: ExcludeSemantics(
-                child: Text(
-                  _currentLabel,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.ui.copyWith(color: tokens.textPrimary),
-                ),
-              ),
-            ),
+            Flexible(child: _currentText(tokens)),
             chevron,
           ],
         ),
@@ -290,21 +307,13 @@ class SettingsSelectRow<T> extends StatelessWidget {
         children: [
           if (_currentChoice?.leading != null) _currentChoice!.leading!,
           // The row's label already says it, after "currently".
-          Flexible(
-            child: ExcludeSemantics(
-              child: Text(
-                _currentLabel,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.ui.copyWith(color: tokens.textPrimary),
-              ),
-            ),
-          ),
+          Flexible(child: _currentText(tokens)),
           // Down on desktop for a dropdown, right on a phone for a sheet.
           chevron,
         ],
       ),
     );
-    final semanticLabel = '$label, currently $_currentLabel';
+    final semanticLabel = _semanticLabel;
     final action = trailingAction;
     final trailing = action == null
         ? value
@@ -338,12 +347,14 @@ class _DropdownItem extends StatelessWidget {
   const _DropdownItem({
     required this.label,
     required this.selected,
+    required this.isDefault,
     this.leading,
   });
 
   final String label;
   final Widget? leading;
   final bool selected;
+  final bool isDefault;
 
   @override
   Widget build(BuildContext context) {
@@ -365,9 +376,16 @@ class _DropdownItem extends StatelessWidget {
           const SizedBox(width: AppSpacing.s8),
         ],
         Expanded(
-          child: Text(
-            label,
-            style: AppText.body.copyWith(color: tokens.textPrimary),
+          child: Semantics(
+            label: defaultChoiceSemantics(label, isDefault: isDefault),
+            excludeSemantics: true,
+            child: AppDefaultMarked(
+              isDefault: isDefault,
+              name: Text(
+                label,
+                style: AppText.body.copyWith(color: tokens.textPrimary),
+              ),
+            ),
           ),
         ),
       ],

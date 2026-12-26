@@ -38,11 +38,9 @@ class ControlSegmented extends ControlOptionEntry {
     required this.options,
     required this.selectedIndex,
     required this.onSelected,
-    this.note,
   });
 
   final String label;
-  final String? note;
   final List<AppSegmentedOption> options;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
