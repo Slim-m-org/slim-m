@@ -149,6 +149,11 @@ thead th{color:var(--soft);font-size:0.875rem}
 .note{max-width:none;margin-top:var(--s4);padding:var(--s3) var(--s4);border-radius:var(--r2);background:var(--accent-soft)}
 code{font-family:var(--mono);font-size:0.9em;overflow-wrap:anywhere}
 .commands{margin:var(--s3) 0 0;padding:var(--s3) var(--s4);overflow-x:auto;border:1px solid var(--line);border-radius:var(--r2);background:var(--sunken);font:0.875rem/1.7 var(--mono)}
+.copyable{position:relative}
+.copyable > .commands{padding-right:calc(2.75rem + var(--s2))}
+.copy{position:absolute;top:1px;right:1px;bottom:1px;display:grid;place-items:start center;width:2.75rem;min-height:2.75rem;padding:var(--s3) 0 0;border:0;border-radius:var(--r2);background:var(--sunken);color:var(--soft);cursor:pointer}
+.copy:hover{color:var(--ink)}
+.copy:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
 .commands code{font-size:inherit;overflow-wrap:normal}
 .shot img,figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r2);background:var(--sunken);box-shadow:var(--shadow)}
 .figures{display:flex;flex-wrap:wrap;gap:var(--s5);margin-top:var(--s2)}

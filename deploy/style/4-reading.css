@@ -171,6 +171,41 @@ code {
   font: 0.875rem/1.7 var(--mono);
 }
 
+.copyable {
+  position: relative;
+}
+
+.copyable > .commands {
+  padding-right: calc(2.75rem + var(--s2));
+}
+
+/* Text that scrolls sideways goes under it. */
+.copy {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: start center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: var(--s3) 0 0;
+  border: 0;
+  border-radius: var(--r2);
+  background: var(--sunken);
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--ink);
+}
+
+.copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
 .commands code {
   font-size: inherit;
   overflow-wrap: normal;

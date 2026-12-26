@@ -52,6 +52,7 @@ Discord asks for permission before its marks are used and Slack for its own unal
 | `deploy/start/host-systems.toml` | The boxes of the host guide that differ by system |
 | `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |
 | `deploy/site/home/rail.js` | Marks the section being read in the list beside a guide |
+| `deploy/site/home/copy.js` | A copy button on every box whose label starts with "Command" |
 | `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |
 
 After a change run `scripts/build-start-pages.py`.
