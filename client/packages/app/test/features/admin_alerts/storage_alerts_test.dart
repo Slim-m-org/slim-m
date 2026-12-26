@@ -242,6 +242,22 @@ void main() {
     expect(find.byKey(const Key('admin-alerts-empty')), findsNothing);
   });
 
+  testWidgets('requests for old messages lead to where they are answered', (
+    tester,
+  ) async {
+    final server = FakeServer()
+      ..alerts = [alertJson(kind: claimRequestsAlert), alertJson()];
+    await _pump(tester, server);
+    expect(find.text('View'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('admin-alert-$claimRequestsAlert-')),
+        matching: find.text('View'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('no alerts says so', (tester) async {
     await _pump(tester, FakeServer());
 

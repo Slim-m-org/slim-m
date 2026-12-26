@@ -21,6 +21,7 @@ import '../../members/providers/member_actions.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../providers/claim_requests.dart';
 import '../providers/move_server_words.dart';
 
 /// Long enough for people who rarely look there.
@@ -87,9 +88,7 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
   @override
   Widget build(BuildContext context) {
     final server = ref.watch(serverInfoProvider).valueOrNull;
-    final links =
-        widget.origin == ImportOrigin.discord &&
-        (server?.discordLinkEnabled ?? false);
+    final way = ref.watch(claimWayProvider(widget.origin));
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final text = _text;
     return SettingsSectionCard(
@@ -124,7 +123,7 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
                     _make(
                       space: server?.displayName ?? 'slim-m',
                       claiming: widget.hasPeople
-                          ? claimingWords(canLink: links)
+                          ? claimingWords(widget.origin, way: way)
                           : null,
                     ),
                   ),

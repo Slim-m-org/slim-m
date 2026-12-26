@@ -179,13 +179,23 @@ async fn only_an_unmuted_manage_server_holder_is_a_recipient() {
     store.assign_role(other.id, role).await.unwrap();
     let _member = support::app::register_account(&store, "nia").await;
 
-    assert_eq!(store.admin_alert_recipients().await.unwrap().len(), 2);
+    assert_eq!(
+        store
+            .admin_alert_recipients(Permissions::MANAGE_SERVER)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
 
     store.set_admin_alerts_muted(other.id, true).await.unwrap();
     store.set_admin_alerts_muted(other.id, true).await.unwrap();
 
     assert_eq!(
-        store.admin_alert_recipients().await.unwrap(),
+        store
+            .admin_alert_recipients(Permissions::MANAGE_SERVER)
+            .await
+            .unwrap(),
         vec![admin.id]
     );
 }

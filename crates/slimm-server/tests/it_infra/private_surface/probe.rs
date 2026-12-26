@@ -291,6 +291,10 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"token": "hello"})
     } else if template == "/slack-import" {
         json!({"file_name": "x.zip", "size": 1})
+    } else if template == "/me/claim-request" {
+        json!({ "person_id": Uuid::now_v7() })
+    } else if template == "/claim-requests/{request_id}/answer" {
+        json!({ "accept": true })
     } else if template == "/discord-import/start" {
         json!({"options": {}})
     } else if template == "/discord-import/removal" {

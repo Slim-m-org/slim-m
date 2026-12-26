@@ -2009,6 +2009,154 @@ paths:
             text/html:
               schema:
                 type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
+  /me/links/slack/start:
+    post:
+      operationId: startSlackLink
+      tags: [users]
+      summary: Start linking a Slack account.
+      description: >
+        Answers the "Sign in with Slack" URL for the client to open in a
+        browser. It carries a one-time state, valid for ten minutes, that ties
+        the callback to the caller, and a nonce that ties Slack's answer to the
+        state. Only the `openid` scope is requested. Limited together with
+        `startDiscordLink`. Off by default: 501 unless the owner of the server
+        set a Slack app of their own.
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: Slack linking is not configured on this server.
+  /me/links/slack/complete:
+    post:
+      operationId: completeSlackLink
+      tags: [users]
+      summary: Finish linking a Slack account from the app.
+      description: >
+        The callback holds the Slack account it read under a one-time
+        handoff code and shows it on a page that opens the app
+        (`slimm://slack-link?code=`, or `/app/#/link/slack?code=` in the web
+        client) beside the code to paste. This links that account, and only
+        when the caller is the member who started the link. If a Slack
+        workspace was copied and its export says the same person belongs to the
+        same workspace, what they wrote there becomes the caller's. Any other caller
+        gets 404 and the code is spent, as does a code that is wrong, expired
+        or used; the cases are not told apart. The code works once, for ten
+        minutes; dashes, spaces and letter case in it are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteDiscordLinkRequest"
+      responses:
+        "200":
+          description: The Slack account now linked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkedAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /me/links/slack:
+    delete:
+      operationId: unlinkSlack
+      tags: [users]
+      summary: Remove the caller's Slack link, if any.
+      responses:
+        "204":
+          description: No Slack link remains.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /links/slack/callback:
+    get:
+      operationId: slackLinkCallback
+      tags: [users]
+      summary: Where Slack sends the browser back after authorizing.
+      description: >
+        Unauthenticated: the one-time `state` from `/me/links/slack/start`
+        names the member who started the link, but the browser that comes back
+        cannot be told apart from anyone else's. So this spends the state,
+        trades `code` for an identity token, reads the ids of the person and
+        their workspace out of it and links
+        nothing: it holds the account under a fresh handoff code and answers a
+        page that opens the app with it and shows it to paste, for
+        `completeSlackLink`. Answers a short HTML page for the browser tab
+        in every case; an expired, replayed or unknown state holds nothing.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The page that hands back to the app, or a cancelled link.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: A missing, expired or used state, or no code.
+          content:
+            text/html:
+              schema:
+                type: string
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          description: Slack did not answer, or its answer was not for this visit.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
   /me/links/steam/start:
     post:
       operationId: startSteamLink
@@ -2155,6 +2303,12 @@ paths:
                 type: string
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
   /users/{userId}/links:
     parameters:
       - name: userId
@@ -17724,6 +17878,179 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /me/claim-request:
+    get:
+      operationId: getMyClaimRequest
+      tags: [imports]
+      summary: The caller's request for an old account, waiting or answered.
+      description: >
+        `request` is null when nothing was asked, or it was taken back or put away.
+      responses:
+        "200":
+          description: The one request there can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClaimRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: askToClaim
+      tags: [imports]
+      summary: Say that a copied person was the caller ("This was me").
+      description: >
+        Waits, for as long as it takes, until an administrator answers it
+        (`answerClaimRequest`); nothing changes before. One request waits at a time, and
+        three can be made a day; both refusals are a 409. Asking for the same person again
+        changes nothing. 404 for anybody who cannot be claimed, without saying why. Bots
+        and trial accounts get a 403; somebody who linked another account from there, or
+        claimed another person, a 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskToClaimRequest"
+      responses:
+        "200":
+          description: The request as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClaimRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: closeMyClaimRequest
+      tags: [imports]
+      summary: Take a waiting request back, or put an answered one away.
+      responses:
+        "204":
+          description: There is none now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests:
+    get:
+      operationId: listClaimRequests
+      tags: [imports]
+      summary: Copied people whom members ask for, those who wait longest first.
+      description: >
+        Requires ADMINISTRATOR. At most 20 people, each with the first three members who
+        ask for them. `listMembersAskingFor` has the rest of the members. People go by
+        the name they had where they were copied from, also while names are hidden.
+      parameters:
+        - $ref: "#/components/parameters/AfterClaimRequest"
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimRequestPeople"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests/people/{person_id}:
+    get:
+      operationId: listMembersAskingFor
+      tags: [imports]
+      summary: The members who ask for one copied person, oldest first.
+      description: Requires ADMINISTRATOR. At most 50 after `after`, and three without it.
+      parameters:
+        - name: person_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/AfterClaimRequest"
+      responses:
+        "200":
+          description: Who asks. Empty for somebody nobody asks for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimRequestMembers"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests/{request_id}/answer:
+    post:
+      operationId: answerClaimRequest
+      tags: [imports]
+      summary: Say yes or no to a member who asks for an old account.
+      description: >
+        Requires ADMINISTRATOR, and for a yes a rank above every role the copied person
+        would bring. A yes does what `claimDiscordPerson` does, with the same checks at
+        that moment, and ends every other request for the same person. Written to the
+        moderation audit log as `claim_request_accept` and `discord_claim`, or as
+        `claim_request_decline`. 404 when the request does not wait any more.
+        Nobody says yes to their own request where there is another administrator; the
+        only one does it with their password.
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerClaimRequest"
+      responses:
+        "200":
+          description: Answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnsweredClaimRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /exports:
     get:
       operationId: listExports
@@ -18035,6 +18362,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    AfterClaimRequest:
+      name: after
+      in: query
+      required: false
+      description: The `next` of the part before.
+      schema:
+        type: string
+        format: uuid
     AppCommandId:
       name: commandId
       in: path
@@ -18609,6 +18944,13 @@ components:
             Whether members can link a Discord account (all three
             SLIMM_DISCORD_* settings are set). Absent on older servers, which
             a client reads as false.
+        slack_link_enabled:
+          type: boolean
+          description: >
+            Whether members can link a Slack account. Off unless the owner of
+            the server set it up with a Slack app of their own
+            (SLIMM_SLACK_CLIENT_ID, SLIMM_SLACK_CLIENT_SECRET and
+            SLIMM_SLACK_REDIRECT_URI), and then clients do not offer it. Absent on older servers, which a client reads as false.
         steam_link_enabled:
           type: boolean
           description: >
@@ -18771,7 +19113,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, slack_import, history_copy, audit_log_filters, member_kick]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -18791,7 +19133,8 @@ components:
             counts for such bots only when it is there.
             `discord_claim_codes` means a
             member can become somebody copied from Discord with a code from an
-            administrator (`claimDiscordPerson`). `slack_import` means a Slack
+            administrator (`claimDiscordPerson`). `claim_requests` means they can ask for it
+            without a code (`askToClaim`). `slack_import` means a Slack
             workspace can be copied in from its export file (`beginSlackImport`).
             `history_copy` means a channel
             says whether its older messages are still being copied in
@@ -20072,9 +20415,12 @@ components:
       properties:
         provider:
           type: string
-          enum: [discord, steam]
+          enum: [discord, slack, steam]
+          description: >
+            `slack` is only ever in the caller's own list, `listMyLinkedAccounts`.
         username:
           type: string
+          description: For Slack, the id of the person there.
         display_name:
           type: [string, "null"]
         linked_at:
@@ -20230,7 +20576,8 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http` or `data_key`. A client
+            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http`,
+            `data_key` or `claim_requests`, which only an ADMINISTRATOR sees. A client
             shows an unknown kind by its `detail`.
         subject:
           type: string
@@ -22468,6 +22815,8 @@ components:
             - discord_claim_code_issue
             - discord_claim
             - bot_items_revoked
+            - claim_request_accept
+            - claim_request_decline
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -22483,6 +22832,9 @@ components:
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or
             `Voice room` when the lobby is gone.
+            `claim_request_accept` is a yes to a member who asked for the
+            subject, a copied account, and `claim_request_decline` a no to the
+            subject, who asked.
             `discord_claim_code_issue` is a code for the subject, an account
             copied from Discord, and `discord_claim` that the actor used it.
         reason:
@@ -26942,6 +27294,148 @@ components:
           items:
             type: string
           description: Names of roles an administrator has to give.
+
+    AskToClaimRequest:
+      type: object
+      required: [person_id]
+      properties:
+        person_id:
+          type: string
+          format: uuid
+
+    MyClaimRequest:
+      type: object
+      required: [request]
+      properties:
+        request:
+          type: [object, "null"]
+          required: [person_id, display_name, state, created_at]
+          properties:
+            person_id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+              description: The copied person's name as it is shown here.
+            state:
+              type: string
+              enum: [waiting, accepted, declined, gone]
+              description: >
+                `gone` means that nobody can become that person any more, because somebody
+                else did or because they were erased.
+            created_at:
+              type: integer
+              format: int64
+
+    ClaimRequest:
+      type: object
+      required: [id, member, created_at, needs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        member:
+          type: object
+          required: [user_id, username, display_name, avatar_updated_at, created_at]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            username:
+              type: string
+            display_name:
+              type: string
+            avatar_updated_at:
+              type: [integer, "null"]
+              format: int64
+            created_at:
+              type: integer
+              format: int64
+              description: When they made their account.
+        created_at:
+          type: integer
+          format: int64
+        needs:
+          type: [string, "null"]
+          enum: [password, another_administrator, null]
+          description: >
+            What a yes takes beyond the caller's rights, set on their own request only:
+            their password when they are the only administrator, or somebody else.
+
+    ClaimRequestMembers:
+      type: object
+      required: [requests, next]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClaimRequest"
+        next:
+          type: [string, "null"]
+          format: uuid
+          description: The `after` of the next part, null at the end.
+
+    ClaimRequestPeople:
+      type: object
+      required: [people, next]
+      properties:
+        people:
+          type: array
+          items:
+            type: object
+            required: [person, waiting, requests, next]
+            properties:
+              person:
+                type: object
+                required: [user_id, username, display_name, messages]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+                    description: Ends in `@discord` or `@slack`.
+                  display_name:
+                    type: string
+                  messages:
+                    type: integer
+                    format: int64
+              waiting:
+                type: integer
+                format: int64
+                description: How many members ask for this person.
+              requests:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimRequest"
+              next:
+                type: [string, "null"]
+                format: uuid
+                description: The `after` for more members, null when all are here.
+        next:
+          type: [string, "null"]
+          format: uuid
+          description: The `after` for more people, null at the end.
+
+    AnswerClaimRequest:
+      type: object
+      required: [accept]
+      properties:
+        accept:
+          type: boolean
+        password:
+          type: string
+          description: Only where `needs` of the request says so.
+
+    AnsweredClaimRequest:
+      type: object
+      required: [held_back]
+      properties:
+        held_back:
+          type: array
+          items:
+            type: string
+          description: Names of roles an administrator still has to give the member.
 
     DataExport:
       type: object

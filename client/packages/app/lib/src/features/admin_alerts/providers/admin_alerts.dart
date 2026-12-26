@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
+import '../../../routing/routes.dart';
 import '../../../sync/providers/sync_status.dart';
 
 final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
@@ -29,8 +30,16 @@ final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   return ref.watch(apiProvider).fetchAdminAlerts();
 });
 
+/// The kind that is answered under Account recovery.
+const claimRequestsAlert = 'claim_requests';
+
 /// Alerts the admin hid from the banner this session, by kind and subject.
 final dismissedAdminAlertsProvider = StateProvider<Set<String>>((ref) => {});
+
+/// Where an alert is dealt with; the ones without a page of their own are listed in Storage.
+String adminAlertPlace(api.AdminAlert alert) => alert.kind == claimRequestsAlert
+    ? Routes.adminAccountRecovery
+    : Routes.adminStorage;
 
 String adminAlertKey(api.AdminAlert alert) => '${alert.kind}:${alert.subject}';
 

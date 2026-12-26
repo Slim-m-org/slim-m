@@ -95,6 +95,25 @@ void main() {
     expect(taken.completeDiscordLink('x'), throwsA(isA<ConflictException>()));
   });
 
+  test('Slack is linked at its own routes', () async {
+    final seen = <http.Request>[];
+    final api = _api(seen, (request) {
+      if (request.method == 'DELETE') return http.Response('', 204);
+      return _json(request.url.path.endsWith('start')
+          ? {'url': 'https://slack.com/x'}
+          : {..._link, 'provider': 'slack', 'username': 'U0BEN'});
+    });
+    expect(await api.startSlackLink(), 'https://slack.com/x');
+    final linked = await api.completeSlackLink('ABCDE');
+    expect(linked.isSlack, isTrue);
+    await api.unlinkSlack();
+    expect(seen.map((r) => '${r.method} ${r.url.path}'), [
+      'POST /me/links/slack/start',
+      'POST /me/links/slack/complete',
+      'DELETE /me/links/slack',
+    ]);
+  });
+
   test('unlinkDiscord sends DELETE and accepts 204', () async {
     final seen = <http.Request>[];
     final api = _api(seen, (_) => http.Response('', 204));

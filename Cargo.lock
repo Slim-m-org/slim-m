@@ -3059,6 +3059,7 @@ name = "slimm-fake-slack"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "flate2",
  "image",
  "serde_json",

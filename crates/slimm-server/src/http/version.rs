@@ -64,6 +64,9 @@ pub(super) struct Version {
     /// Whether members can link a Discord account here (all three
     /// `SLIMM_DISCORD_*` settings are set), so a client can hide the option.
     discord_link_enabled: bool,
+    /// Whether members can link a Slack account here (all three
+    /// `SLIMM_SLACK_CLIENT_*` and `SLIMM_SLACK_REDIRECT_URI` settings are set).
+    slack_link_enabled: bool,
     /// Whether members can link Steam here (`SLIMM_STEAM_API_KEY` and
     /// `SLIMM_STEAM_REDIRECT_URI` are set), so a client can hide the option.
     steam_link_enabled: bool,
@@ -217,6 +220,7 @@ pub(super) async fn version(
     _limited: RateLimited<READ>,
     State(state): State<AppState>,
     discord: Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
+    slack: Option<axum::Extension<super::slack_link::SlackLinks>>,
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
     managed: Option<axum::Extension<Managed>>,
     claim: Option<axum::Extension<super::ClaimToken>>,
@@ -243,6 +247,7 @@ pub(super) async fn version(
         link_previews_enabled: state.link_previews.is_enabled(),
         voice_enabled: state.voice.is_enabled(),
         discord_link_enabled: discord.is_some(),
+        slack_link_enabled: slack.is_some(),
         steam_link_enabled: steam.is_some(),
         managed: managed.is_some(),
         read_only: state.hub.is_read_only(),

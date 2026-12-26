@@ -27,6 +27,10 @@ pub mod livekit_webhook;
 #[allow(dead_code)]
 pub mod discord_link;
 
+/// "Sign in with Slack" against a made-up Slack.
+#[allow(dead_code)]
+pub mod slack_link;
+
 /// A local fake of Steam's OpenID endpoint, Web API and store.
 #[allow(dead_code)]
 pub mod steam;

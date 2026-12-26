@@ -276,6 +276,8 @@ pub async fn run(c: &mut Contract) {
     .await;
     c.bare("unlinkDiscord", "DELETE", "/me/links/discord", bob_token)
         .await;
+    c.bare("unlinkSlack", "DELETE", "/me/links/slack", bob_token)
+        .await;
 
     c.json(
         "sync",

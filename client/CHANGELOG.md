@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.167.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.166.0...client-v0.167.0) (2026-12-26)
+
+
+### Features
+
+* claim old messages with "This was me" ([#2724](https://github.com/Slim-m-org/slim-m/issues/2724)) ([f37f55f](https://github.com/Slim-m-org/slim-m/commit/f37f55fa38e2efccd198dd8b79385980b7a990ef))
+* move a Space over from Slack ([#2720](https://github.com/Slim-m-org/slim-m/issues/2720)) ([1d4f8fc](https://github.com/Slim-m-org/slim-m/commit/1d4f8fcfd569a8f627f4a3e348336a4400188673))
+
+
+### Bug Fixes
+
+* app freeze when the microphone restarts in a call, and a small default mark in choice lists ([#2721](https://github.com/Slim-m-org/slim-m/issues/2721)) ([bd0940e](https://github.com/Slim-m-org/slim-m/commit/bd0940e3e9965e0bfb27a704ba8fbf8ca60b0ace))
+
 ## [0.166.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.165.0...client-v0.166.0) (2026-12-26)
 
 

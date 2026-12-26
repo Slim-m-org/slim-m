@@ -221,7 +221,7 @@ class DeepLinkListener {
   }
 }
 
-/// Completes a Discord or Steam link in [container], with Settings showing the outcome.
+/// Completes a link to another service in [container], with Settings showing the outcome.
 Future<void> _finishLink(
   ProviderContainer container,
   LinkHandBack handBack,
