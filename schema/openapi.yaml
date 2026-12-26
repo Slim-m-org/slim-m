@@ -2009,6 +2009,12 @@ paths:
             text/html:
               schema:
                 type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
   /me/links/slack/start:
     post:
       operationId: startSlackLink
@@ -2019,7 +2025,8 @@ paths:
         browser. It carries a one-time state, valid for ten minutes, that ties
         the callback to the caller, and a nonce that ties Slack's answer to the
         state. Only the `openid` scope is requested. Limited together with
-        `startDiscordLink`. 501 when linking Slack is not configured.
+        `startDiscordLink`. Off by default: 501 unless the owner of the server
+        set a Slack app of their own.
       responses:
         "200":
           description: Where to send the browser.
@@ -2140,6 +2147,12 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "502":
           description: Slack did not answer, or its answer was not for this visit.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
           content:
             text/html:
               schema:
@@ -2290,6 +2303,12 @@ paths:
                 type: string
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
   /users/{userId}/links:
     parameters:
       - name: userId
@@ -18928,9 +18947,10 @@ components:
         slack_link_enabled:
           type: boolean
           description: >
-            Whether members can link a Slack account (SLIMM_SLACK_CLIENT_ID,
-            SLIMM_SLACK_CLIENT_SECRET and SLIMM_SLACK_REDIRECT_URI are set).
-            Absent on older servers, which a client reads as false.
+            Whether members can link a Slack account. Off unless the owner of
+            the server set it up with a Slack app of their own
+            (SLIMM_SLACK_CLIENT_ID, SLIMM_SLACK_CLIENT_SECRET and
+            SLIMM_SLACK_REDIRECT_URI), and then clients do not offer it. Absent on older servers, which a client reads as false.
         steam_link_enabled:
           type: boolean
           description: >

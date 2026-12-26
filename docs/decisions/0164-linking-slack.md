@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0164 - A linked Slack account proves a person and their workspace
 
-Status: accepted, 2026-12-26, built and switched off.
-Linking Slack is not offered to anybody until Slack or a lawyer has cleared it under Slack's API terms.
-Until then no guide, setting list or screen mentions it, and people from Slack use "This was me" or a code.
+Status: accepted, 2026-12-26.
+Off by default: the owner of a server can switch it on with a Slack app of their own, whose terms they accept themselves.
+Without that the app does not offer it, and people from Slack use "This was me" or a code.
 Replaces "No sign-in with Slack" in [0163](0163-moving-from-slack.md).
 
 ## The question
