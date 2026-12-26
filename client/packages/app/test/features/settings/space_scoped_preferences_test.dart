@@ -212,6 +212,7 @@ const _deviceKeys = <String>{
   'slimm.appearance.background.vignette',
   'slimm.appearance.background_from',
   'slimm.appearance.background_carried',
+  'slimm.appearance.background_carry_accounts',
   'slimm.canvas.recent_colours',
   'slimm.canvas.self_bubble.hidden',
   'slimm.canvas.snap_to_grid',

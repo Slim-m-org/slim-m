@@ -153,6 +153,9 @@ class AccountHost extends ChangeNotifier {
     if (!_writer.unread) databases?.sweepLater(_databasesInUse);
   }
 
+  /// Every account filed on this device; null while the list could not be read.
+  List<Account>? get filedAccounts => _writer.unread ? null : _index.accounts;
+
   /// The files an account here is filed under or a container reads, whatever the saved list says.
   Set<String> _databasesInUse() => {
     for (final account in _index.accounts) account.dbFile,

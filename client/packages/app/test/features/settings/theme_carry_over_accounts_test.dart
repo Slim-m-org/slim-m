@@ -4,137 +4,26 @@
 /// every later start, whatever is deleted in another.
 library;
 
-import 'dart:io';
+import 'dart:ui' show Brightness;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:slimm_app/src/features/accounts/providers/account.dart';
-import 'package:slimm_app/src/features/accounts/providers/account_databases.dart';
-import 'package:slimm_app/src/features/accounts/providers/account_host.dart';
-import 'package:slimm_app/src/features/accounts/providers/account_providers.dart';
-import 'package:slimm_app/src/features/accounts/providers/account_restore.dart';
-import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
-import 'package:slimm_app/src/features/accounts/providers/account_store.dart';
 import 'package:slimm_app/src/features/background/providers/background_image_store.dart';
-import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
+import 'package:slimm_app/src/features/accounts/providers/account.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_server_moves.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/resolved_theme.dart';
-import 'package:slimm_app/src/features/settings/providers/theme_carry_over.dart';
-import 'package:slimm_app/src/features/settings/providers/theme_gallery.dart';
-import 'package:slimm_app/src/features/settings/providers/theme_gallery_actions.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_store_actions.dart';
-import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
-import 'package:slimm_app/src/providers/live_events.dart';
-import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/space_scoped_preferences.dart';
 import 'package:slimm_app/src/providers/startup_restores.dart';
-import 'package:slimm_app/src/providers/sync_controller.dart';
-import 'package:slimm_platform/testing.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_carry_over_accounts.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 
-import '../../support/fake_sync.dart';
-import '../../support/fake_voice.dart';
-import '../accounts/account_host_harness.dart' show sessionJson;
+import 'theme_carry_over_harness.dart';
 import 'themes_fake_space.dart';
-
-const _background = <String, Object>{
-  oldBackgroundKey: true,
-  oldBackgroundDimKey: 0.8,
-};
-
-String _origin(int i) => 'https://s$i.example';
-
-/// An older version's settings: one background, [themes] one per Space.
-Future<MemoryBackgroundImageStore> _stored(List<String> themes) async {
-  SharedPreferences.setMockInitialValues({
-    ..._background,
-    for (final (i, theme) in themes.indexed)
-      spaceScopedKey(_origin(i), themeChoiceKey): theme,
-  });
-  final pictures = MemoryBackgroundImageStore();
-  await pictures.write(legacyBackgroundName, forestPicture);
-  return pictures;
-}
-
-ThemeSlot _worn(ProviderContainer c) =>
-    c.read(wornThemeProvider).showing(Brightness.dark);
-
-void _expectCarried(ProviderContainer c, String name, String when) {
-  final worn = _worn(c);
-  expect(worn.name, name, reason: when);
-  expect(
-    worn.picture,
-    const KeptPicture(legacyBackgroundName),
-    reason: '$name $when',
-  );
-  expect(worn.treatment!.dim, 0.8, reason: '$name $when');
-}
-
-ProviderContainer _space(int i, BackgroundImageStore pictures) {
-  final container = ProviderContainer(
-    overrides: [
-      backgroundImageStoreProvider.overrideWithValue(pictures),
-      accountSlotProvider.overrideWithValue(
-        AccountSlot(
-          account: Account.forServer(Uri.parse(_origin(i))),
-          chooseServer: (_, _) => throw StateError('already filed'),
-        ),
-      ),
-    ],
-  );
-  addTearDown(container.dispose);
-  return container;
-}
-
-/// Starts the app's own host over [accounts] and waits until each has read
-/// its settings.
-Future<(AccountHost, List<ProviderContainer>)> _launch(
-  AccountStore store,
-  InMemoryKeyStore keys,
-  List<Account> accounts,
-  BackgroundImageStore pictures,
-) async {
-  final started = <String>{};
-  late final AccountHost host;
-  host = AccountHost(
-    store: store,
-    databases: AccountDatabases(store: store),
-    createContainer: (slot) => ProviderContainer(
-      overrides: [
-        keyStoreProvider.overrideWithValue(keys),
-        accountSlotProvider.overrideWithValue(slot),
-        accountHostProvider.overrideWith((ref) => host),
-        backgroundImageStoreProvider.overrideWithValue(pictures),
-        liveEventsProvider.overrideWithValue(const Stream.empty()),
-        syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
-        voiceControllerProvider.overrideWith((ref) => FakeVoiceController(ref)),
-      ],
-    ),
-    startServices: (r) async {
-      await restoreStartupPreferences(r.container);
-      started.add(r.account!.origin);
-    },
-    onActivate: (r) => resyncSharedPreferences(r.container),
-    readSession: (r) => restoreAccountSession(store, r),
-    signOutRuntime: (r, {deleteTrial = false}) async {},
-  );
-  final first = host.createFirst();
-  await host.start();
-  await restoreStartupPreferences(first);
-  while (started.length < accounts.length - 1) {
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-  return (
-    host,
-    [
-      for (final a in accounts)
-        host.accounts.firstWhere((r) => r.account == a).container,
-    ],
-  );
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -149,37 +38,12 @@ void main() {
     test(
       '${themes.length} accounts keep the picture over two starts',
       () async {
-        final pictures = await _stored(themes);
-        final dir = await Directory.systemTemp.createTemp('carry-over');
-        addTearDown(() => dir.delete(recursive: true));
-        final messenger =
-            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        const paths = MethodChannel('plugins.flutter.io/path_provider');
-        messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
-        addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-
-        final keys = InMemoryKeyStore();
-        final store = AccountStore(keys);
-        final accounts = [
-          for (var i = 0; i < themes.length; i++)
-            Account.forServer(Uri.parse(_origin(i)), dbFile: 'slimm-$i.sqlite'),
-        ];
-        await store.save(
-          AccountIndex(accounts: accounts, activeOrigin: accounts.first.origin),
-        );
-        for (final account in accounts) {
-          await store.writeSession(account, sessionJson('ann'));
-        }
-
+        final device = await oldDevice(themes);
+        await device.signIn([for (var i = 0; i < themes.length; i++) i]);
         for (final when in ['on the first start', 'on the second start']) {
-          final (host, containers) = await _launch(
-            store,
-            keys,
-            accounts,
-            pictures,
-          );
-          for (final (i, container) in containers.indexed) {
-            _expectCarried(container, names[i], when);
+          await device.launch();
+          for (final (i, name) in names.indexed) {
+            expectCarried(device[i], name, when);
           }
           final prefs = await SharedPreferences.getInstance();
           final mine = decodeMyThemes(prefs.getString(myThemesKey));
@@ -188,19 +52,16 @@ void main() {
             unorderedEquals(names),
             reason: when,
           );
-          for (final runtime in [...host.accounts]) {
-            runtime.container.dispose();
-          }
-          host.dispose();
+          device.quit();
         }
       },
     );
   }
 
   test('a theme saved in one Space keeps those another one carried', () async {
-    final pictures = await _stored(['forest', 'trueBlack']);
-    final a = _space(0, pictures);
-    final b = _space(1, pictures);
+    final pictures = await storeOldSettings(['forest', 'trueBlack']);
+    final a = startSpace(0, pictures);
+    final b = startSpace(1, pictures);
     await restoreStartupPreferences(a);
     await restoreStartupPreferences(b);
     await a.read(myThemesProvider.notifier).save(themeDoc('New'));
@@ -213,31 +74,24 @@ void main() {
   test(
     'deleting a carried theme leaves it to the Space that wears it',
     () async {
-      final pictures = await _stored(['forest', 'forest', 'forest']);
-      final a = _space(0, pictures);
-      final b = _space(1, pictures);
+      final pictures = await storeOldSettings(['forest', 'forest', 'forest']);
+      final a = startSpace(0, pictures);
+      final b = startSpace(1, pictures);
       await Future.wait([
         restoreStartupPreferences(a),
         restoreStartupPreferences(b),
       ]);
       final own = a.read(myThemesProvider).single;
       await wearTheme(a, const ThemeSlot.plainDark());
-      a.listen(themeGalleryStatusProvider, (_, _) {});
-      await ThemeGalleryActions(a).delete(
-        ThemeEntry(
-          kind: ThemeKind.mine,
-          name: own.document.name,
-          slot: slotOfMine(own),
-        ),
-      );
+      await deleteOwn(a, own);
       expect(a.read(myThemesProvider), isEmpty);
 
-      final again = _space(1, pictures);
+      final again = startSpace(1, pictures);
       await restoreStartupPreferences(again);
-      _expectCarried(again, 'My Forest', 'after the other Space deleted it');
-      final late = _space(2, pictures);
+      expectCarried(again, 'My Forest', 'after the other Space deleted it');
+      final late = startSpace(2, pictures);
       await restoreStartupPreferences(late);
-      _expectCarried(late, 'My Forest', 'in a Space that starts only now');
+      expectCarried(late, 'My Forest', 'in a Space that starts only now');
       expect(late.read(myThemesProvider), isEmpty);
       expect(
         pictures.pictures[legacyBackgroundName],
@@ -247,25 +101,105 @@ void main() {
     },
   );
 
-  test('nothing is written for every Space before one is chosen', () async {
-    final pictures = await _stored([]);
-    final container = ProviderContainer(
-      overrides: [
-        backgroundImageStoreProvider.overrideWithValue(pictures),
-        accountSlotProvider.overrideWithValue(
-          AccountSlot(chooseServer: (_, _) => throw StateError('none chosen')),
-        ),
-      ],
+  /// Space 0 took the old picture off, in the first start of this version.
+  Future<CarryOverDevice> gaveUp(List<String> themes) async {
+    final device = await oldDevice(themes);
+    await device.signIn([0]);
+    await device.launch();
+    await wearTheme(device[0], const ThemeSlot.plainDark());
+    await deleteOwn(device[0], device[0].read(myThemesProvider).single);
+    device.quit();
+    return device;
+  }
+
+  test('a Space joined later starts without the old picture', () async {
+    final device = await gaveUp(['forest']);
+    await device.signIn([0, 1]);
+    for (var start = 0; start < 2; start++) {
+      await device.launch();
+      for (final kind in Brightness.values) {
+        final slot = device[1].read(wornThemeProvider).showing(kind);
+        expect(slot.picture, isNull);
+      }
+      expect(device[1].read(myThemesProvider), isEmpty);
+      device.quit();
+    }
+
+    await device.launch();
+    final pine = ThemeSlot(
+      source: const SpaceThemeSource('t1'),
+      document: themeDoc('Pine'),
     );
-    addTearDown(container.dispose);
-    await restoreStartupPreferences(container);
+    await device[1].read(spaceDefaultSlotProvider.notifier).set(pine);
+    expect(device[1].read(wornThemeProvider).followed?.name, 'Pine');
+    device.quit();
+    await device.launch();
     expect(
-      container.read(themeSelectionProvider).dark.picture,
-      const KeptPicture(legacyBackgroundName),
+      wornDark(device[1]).name,
+      'Pine',
+      reason: "a new member gets the Space's default",
     );
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(themeSelectionKey), isNull);
-    expect(prefs.getStringList(carriedThemesKey), isNull);
-    expect(prefs.getString(myThemesKey), isNull);
+    device.quit();
   });
+
+  test('the first Space ever joined starts without it too', () async {
+    final device = await oldDevice([]);
+    await device.signIn([]);
+    await device.launch();
+    device.quit();
+    await device.signIn([0]);
+    await device.launch();
+    expect(wornDark(device[0]).picture, isNull);
+    expect(device[0].read(themeSelectionProvider).following, isTrue);
+    device.quit();
+  });
+
+  test('a Space signed out at the update still has its turn, once', () async {
+    final device = await gaveUp(['forest', 'trueBlack']);
+    await device.signIn([0, 1]);
+    await device.launch();
+    expectCarried(device[1], 'My True black', 'when it comes back');
+    expect(wornDark(device[0]).picture, isNull);
+    device.quit();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList(carryOverAccountsKey), isEmpty);
+    await prefs.remove(spaceScopedKey(originOfSpace(1), themeSelectionKey));
+    await device.launch();
+    expect(wornDark(device[1]).picture, isNull);
+    device.quit();
+  });
+
+  test('a server that moved after the update keeps its turn', () async {
+    final MapEntry(key: before, value: after) = movedServers.entries.first;
+    SharedPreferences.setMockInitialValues({
+      carryOverAccountsKey: [before],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final now = originOf(after);
+    expect(await mayCarryOver(prefs, now, const []), isTrue);
+    await endCarryOver(prefs, now);
+    expect(await mayCarryOver(prefs, now, const []), isFalse);
+  });
+
+  for (final (name, damage) in <(String, Object?)>[
+    ('missing', null),
+    ('damaged', 'not a list'),
+  ]) {
+    test('a $name note changes no Space that has chosen', () async {
+      final device = await gaveUp(['forest', 'trueBlack']);
+      final prefs = await SharedPreferences.getInstance();
+      SharedPreferences.setMockInitialValues({
+        for (final key in prefs.getKeys())
+          if (key != carryOverAccountsKey) key: prefs.get(key)!,
+        carryOverAccountsKey: ?damage,
+      });
+      await device.signIn([0, 1]);
+      await device.launch();
+      expect(wornDark(device[0]).source, const ThemeSlot.plainDark().source);
+      expect(wornDark(device[0]).picture, isNull);
+      expectCarried(device[1], 'My True black', 'as it never had its turn');
+      device.quit();
+    });
+  }
 }

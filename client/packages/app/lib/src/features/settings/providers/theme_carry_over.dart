@@ -47,9 +47,13 @@ class ThemeCarryOver {
 }
 
 /// Changes nothing: the same stored values give the same answer every time.
-ThemeCarryOver carryOverOldTheme(SharedPreferences prefs) {
+/// Without [background] only the theme comes over.
+ThemeCarryOver carryOverOldTheme(
+  SharedPreferences prefs, {
+  bool background = true,
+}) {
   final worn = _oldTheme(prefs);
-  final treatment = _oldBackground(prefs);
+  final treatment = background ? _oldBackground(prefs) : null;
   if (treatment == null) return ThemeCarryOver(worn);
   final slots = switch (worn.mode) {
     _ when worn.following && oldSpaceDefault(prefs) != null => [

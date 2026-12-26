@@ -12,9 +12,13 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import '../../../providers/preference_controller.dart';
 import '../../../providers/providers.dart' show preferencesProvider;
+import '../../accounts/providers/account.dart';
+import '../../accounts/providers/account_host.dart';
+import '../../accounts/providers/account_providers.dart';
 import '../../accounts/providers/account_slot.dart';
 import 'my_themes.dart';
 import 'theme_carry_over.dart';
+import 'theme_carry_over_accounts.dart';
 import 'theme_slot.dart';
 import 'theme_source.dart';
 import 'theme_write_queue.dart';
@@ -104,11 +108,10 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
       if (_disposed) return;
       final mine = ref.read(myThemesProvider.notifier);
       final slot = ref.read(accountSlotProvider);
-      // Before its account is filed, a container writes for every Space.
-      final filed = slot == null || slot.account != null;
+      final host = ref.read(accountHostProvider);
       final ThemeSelection read =
           _stored(prefs) ??
-          await oneAtATime(prefs, () => _carryOver(prefs, mine, keep: filed));
+          await oneAtATime(prefs, () => _carryOver(prefs, mine, slot, host));
       if (!_disposed) state = read;
     } catch (error, stack) {
       AppLog.swallowed(
@@ -129,18 +132,27 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
   /// next one, and nothing another Space deletes later changes it.
   Future<ThemeSelection> _carryOver(
     SharedPreferences prefs,
-    MyThemesController mine, {
-    required bool keep,
-  }) async {
+    MyThemesController mine,
+    AccountSlot? slot,
+    AccountHost? host,
+  ) async {
     // Somebody may have chosen while this waited.
     if (_stored(prefs) case final chosen?) return chosen;
     final carried = carryOverOldTheme(prefs);
-    if (keep && carried.moved) {
-      if (carried.themes.isNotEmpty) {
-        await mine.adopt(prefs, carried.themes);
-        await rememberCarried(prefs, carried.themes);
-      }
+    final origin = slot?.account?.origin;
+    if (slot != null) {
+      final filed = host == null ? const <Account>[] : host.filedAccounts;
+      // Who has an account here is not known yet, so nothing is settled.
+      if (filed == null) return carried.selection;
+      final may = await mayCarryOver(prefs, origin, filed.map((a) => a.origin));
+      if (!may) return carryOverOldTheme(prefs, background: false).selection;
+    }
+    if (carried.moved) {
+      // Also with none to add: another Space may have added them just now.
+      await mine.adopt(prefs, carried.themes);
+      await rememberCarried(prefs, carried.themes);
       await prefs.setString(themeSelectionKey, carried.selection.toJsonText());
+      if (origin != null) await endCarryOver(prefs, origin);
     }
     return carried.selection;
   }
