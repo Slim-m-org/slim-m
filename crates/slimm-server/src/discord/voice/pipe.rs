@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
-use axum::extract::{State, WebSocketUpgrade};
-use axum::http::StatusCode;
+use axum::extract::{Request, State, WebSocketUpgrade};
+use axum::http::header::UPGRADE;
 use axum::http::request::Parts;
+use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use futures_util::{SinkExt, StreamExt};
@@ -59,6 +60,22 @@ pub(crate) fn router(discord: &Discord) -> Router {
         .route("/gateway/voice", get(open))
         .route("/gateway/voice/", get(open))
         .with_state(discord.clone())
+}
+
+/// A program that was given `host:port` opens its voice connection at `/`, where the front page
+/// is. Only a WebSocket upgrade that names a voice version is one; it goes on as
+/// `/gateway/voice`.
+pub(crate) fn from_root(request: &mut Request) {
+    let uri = request.uri();
+    let upgrade = request.headers().get(UPGRADE);
+    let is_websocket = upgrade.is_some_and(|to| to.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    let Some(query) = uri.query() else { return };
+    if uri.path() != "/" || !is_websocket || !query.split('&').any(|part| part.starts_with("v=")) {
+        return;
+    }
+    if let Ok(voice) = Uri::try_from(format!("/gateway/voice?{query}")) {
+        *request.uri_mut() = voice;
+    }
 }
 
 async fn open(State(discord): State<Discord>, parts: Parts, upgrade: WebSocketUpgrade) -> Response {

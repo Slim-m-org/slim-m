@@ -72,13 +72,16 @@ The Go SDK is LiveKit's own and shares its WebRTC library with the LiveKit serve
 ## The path
 
 ```text
-bot -- wss 443 --> proxy --> server /gateway/voice --> bridge   (signalling)
+bot -- wss 443 --> proxy --> server / ----------------> bridge   (signalling)
 bot -- UDP 50101 ------------------------------------> bridge   (sound)
 bridge -- WebRTC --> LiveKit                                    (sound)
 server -- WebSocket with a secret --> bridge /v1/call           (who may do what)
 ```
 
-- The server answers `/gateway/voice` on the address the bot already uses, so the proxy needs no new rule and no second certificate.
+- A bot is handed the voice address as `host:port`, as Discord hands it out, and opens its voice connection at `/` on the address it already uses.
+  The server takes a WebSocket upgrade there that carries `v=` for a voice connection, and answers everything else at `/` as before.
+  `/gateway/voice` still works for programs that use it.
+  [operations.md](operations.md) says what a proxy needs.
 - It sends Hello itself, reads Identify or Resume and checks the voice token, and only then opens a pipe to the bridge. A stranger never gets past the server on this path.
 - The bridge never dials the server, and takes connections only with the shared secret. It holds no bot token, no database and no LiveKit key, only one short-lived room token per call.
 
