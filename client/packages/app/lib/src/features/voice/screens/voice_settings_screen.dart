@@ -28,6 +28,7 @@ import '../../settings/widgets/settings_toggle_row.dart';
 import '../widgets/video_quality_sections.dart';
 import '../widgets/voice_shortcuts_section.dart';
 import '../widgets/noise_cost_row.dart';
+import '../widgets/low_delay_toggle.dart';
 import '../widgets/noise_suppression_section.dart';
 import '../widgets/voice_processing_section.dart';
 
@@ -156,6 +157,7 @@ class _MicrophoneSection extends ConsumerWidget {
           AutoSensitivityToggle(),
           NoiseSuppressionSection(),
           NoiseCostRow(),
+          LowDelayToggle(),
           EvenOutLoudSoundsToggle(),
           AudioDeviceSection(
             embedded: true,

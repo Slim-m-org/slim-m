@@ -239,6 +239,9 @@ class VoiceSession {
   Future<void> setVoiceProcessing(VoiceProcessing next) =>
       _core.processing.set(next, inCall: _core.flow.room != null);
 
+  /// Trades a little sound quality and bandwidth for less delay, live in a call; see [LowDelayCall].
+  Future<void> setLowDelay(bool enabled) => _core.lowDelay.set(enabled);
+
   // Microphone input gate and level.
 
   bool get supportsInputGate => _core.micGate.supported;
@@ -272,8 +275,16 @@ class VoiceSession {
       _core.micGate.setEvenOutLoudSounds(enabled);
 
   /// Runs rnnoise on the microphone ahead of the gate; [strongest] adds DeepFilterNet.
-  void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) =>
-      _core.micGate.setStrongNoiseSuppression(enabled, strongest: strongest);
+  void setStrongNoiseSuppression(
+    bool enabled, {
+    bool strongest = false,
+    bool keepCapture = false,
+  }) =>
+      _core.micGate.setStrongNoiseSuppression(
+        enabled,
+        strongest: strongest,
+        keepCapture: keepCapture,
+      );
 
   // Audio devices.
 

@@ -23,6 +23,7 @@ class VoiceInputGateHost {
     required this.diag,
     required this.reopenCapture,
     this.mayConfigure = _always,
+    this.lowDelay = _never,
   });
 
   final void Function() refresh;
@@ -31,9 +32,13 @@ class VoiceInputGateHost {
 
   /// False while another account's call owns the process-wide native gate.
   final bool Function() mayConfigure;
+
+  /// Whether the gate gives up its lookahead; see `LowDelayCall`.
+  final bool Function() lowDelay;
 }
 
 bool _always() => true;
+bool _never() => false;
 
 /// Owns the gate's settings and pushes them to the native [InputGateMonitor].
 class VoiceInputGate {
@@ -70,6 +75,9 @@ class VoiceInputGate {
   double _gateThresholdDb = kDefaultInputThresholdDb;
   bool _evenOutLoudSounds = true;
   bool _levelDisplayed = false;
+
+  /// Who levels the open capture, while that differs from what [strong] would pick; null otherwise.
+  bool? _heldLevelling;
   NoiseFloorEstimator? _autoThreshold;
   StreamSubscription<InputGateReading>? _autoReadings;
   final _autoThresholds = StreamController<double>.broadcast();
@@ -151,8 +159,15 @@ class VoiceInputGate {
   /// Runs rnnoise on the microphone ahead of the gate, for keyboards, fans
   /// and room noise libwebrtc's own suppressor lets through; [strongest] adds
   /// DeepFilterNet, which costs more CPU.
-  void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) {
+  ///
+  /// [keepCapture] leaves a published microphone open, so levelling stays where it was until [settleLevelling].
+  void setStrongNoiseSuppression(
+    bool enabled, {
+    bool strongest = false,
+    bool keepCapture = false,
+  }) {
     final leveledBefore = levelsNatively;
+    _heldLevelling = keepCapture && mic.hasTrack ? leveledBefore : null;
     strong.setStrong(enabled, strongest: strongest);
     _host.refresh();
     unawaited(apply());
@@ -166,7 +181,15 @@ class VoiceInputGate {
   /// Whether the chain lifts quiet speech itself: whenever a suppressor runs
   /// natively, since libwebrtc's auto gain ahead of it lifts quiet mouth
   /// sounds into the band the suppressor keeps.
-  bool get levelsNatively => gate.supported && strong.nativeStrong;
+  bool get levelsNatively =>
+      _heldLevelling ?? (gate.supported && strong.nativeStrong);
+
+  /// Lets a capture about to open level the way the running suppressor wants.
+  void settleLevelling() {
+    if (_heldLevelling == null) return;
+    _heldLevelling = null;
+    unawaited(apply());
+  }
 
   /// Sends the current settings to the native gate.
   Future<void> apply() async {
@@ -178,6 +201,7 @@ class VoiceInputGate {
       strongNoiseSuppression: strong.nativeStrong,
       strongestNoiseSuppression: strong.nativeStrongest,
       levelAfterSuppression: levelsNatively,
+      lowDelay: _host.lowDelay(),
     );
   }
 }

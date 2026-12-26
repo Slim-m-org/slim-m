@@ -159,6 +159,7 @@ Map<String, Future<void>> _voiceDeviceRestores(VoiceController voice) => {
   'even out loud sounds': voice.input.restoreEvenOutLoudSounds(),
   'noise suppression': voice.input.restoreNoiseSuppression(),
   'voice processing': voice.input.restoreVoiceProcessing(),
+  'low delay': voice.input.restoreLowDelay(),
   'video quality': voice.input.restoreVideoQuality(),
   'push to talk': voice.input.restorePushToTalkPreference(),
   'audio devices': voice.devices.restoreAudioDevicePreferences(),

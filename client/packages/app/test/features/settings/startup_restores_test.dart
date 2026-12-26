@@ -163,7 +163,7 @@ void main() {
         _failedRestores(switched),
         startupVoice.difference({'participant volumes', 'hidden cameras'}),
       );
-      expect(_failedRestores(switched), hasLength(11));
+      expect(_failedRestores(switched), hasLength(12));
     });
 
     test('leaves a live call alone', () async {
@@ -211,7 +211,7 @@ void main() {
       container.read(inCall.notifier).state = false;
       await pumpEventQueue();
 
-      expect(_failedRestores(parent), hasLength(11));
+      expect(_failedRestores(parent), hasLength(12));
     });
 
     test('a switch to another channel is not the call ending', () async {
@@ -236,7 +236,7 @@ void main() {
 
       container.read(flags.notifier).state = const VoiceFlags();
       await pumpEventQueue();
-      expect(_failedRestores(parent), hasLength(11));
+      expect(_failedRestores(parent), hasLength(12));
     });
 
     test('a second resync does not queue a second one', () async {
@@ -248,8 +248,8 @@ void main() {
       container.read(inCall.notifier).state = false;
       await pumpEventQueue();
 
-      expect(_failedRestores(parent), hasLength(11));
-      expect(_recorded(parent), hasLength(11));
+      expect(_failedRestores(parent), hasLength(12));
+      expect(_recorded(parent), hasLength(12));
     });
   });
 

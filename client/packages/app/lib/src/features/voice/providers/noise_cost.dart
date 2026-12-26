@@ -14,6 +14,7 @@ import 'process_cpu_time_stub.dart'
     if (dart.library.io) 'process_cpu_time_io.dart'
     as proc;
 
+import 'low_delay.dart';
 import 'mic_preview.dart';
 import 'noise_suppression.dart';
 import 'voice_controller.dart';
@@ -49,9 +50,11 @@ final processCpuReaderProvider = Provider<ProcessCpuReader>(
   (ref) => readProcessCpuTime,
 );
 
-/// Whether this host can measure at all.
+/// Whether this host can measure at all; low delay sets every level but Standard aside.
 final noiseCostAvailableProvider = Provider<bool>(
-  (ref) => ref.watch(processCpuReaderProvider)() != null,
+  (ref) =>
+      !ref.watch(lowDelayProvider) &&
+      ref.watch(processCpuReaderProvider)() != null,
 );
 
 final noiseCostWindowProvider = Provider<({Duration warmUp, Duration window})>(

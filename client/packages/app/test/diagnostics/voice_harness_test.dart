@@ -32,6 +32,14 @@ void main() {
     expect(harnessVolumeFile(const ['--voice-harness-channel=abc']), isNull);
   });
 
+  test('the low delay file flag is read from the arguments', () {
+    expect(
+      harnessLowDelayFile(const ['--voice-harness-low-delay-file=/tmp/d']),
+      '/tmp/d',
+    );
+    expect(harnessLowDelayFile(const ['--autostart']), isNull);
+  });
+
   test('only a call that ended in failure is a failed join', () {
     expect(
       failedJoin(const VoiceState(state: VoiceSessionState.connected)),

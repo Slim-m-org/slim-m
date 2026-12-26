@@ -207,6 +207,7 @@ class InputGateMonitor {
     bool strongNoiseSuppression = false,
     bool strongestNoiseSuppression = false,
     bool levelAfterSuppression = false,
+    bool lowDelay = false,
   }) async {
     if (!_supported) return;
     try {
@@ -217,6 +218,7 @@ class InputGateMonitor {
         'strongNoiseSuppression': strongNoiseSuppression,
         'strongestNoiseSuppression': strongestNoiseSuppression,
         'levelAfterSuppression': levelAfterSuppression,
+        'lowDelay': lowDelay,
       });
     } on Object catch (error, stack) {
       AppLog.swallowed(

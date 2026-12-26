@@ -6,16 +6,18 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'low_delay.dart';
 import 'noise_suppression.dart';
 import 'voice_flags.dart';
 
-/// Strong is the effective choice, a call is live and the mic is unmuted.
+/// Strong is the effective choice, low delay does not set it aside, a call is live and the mic is unmuted.
 final _strongExpectedProvider = Provider.autoDispose<bool>((ref) {
   final choice = ref.watch(noiseSuppressionProvider);
   final spaceStrong =
       ref.watch(spaceStrongNoiseSuppressionProvider).valueOrNull ?? false;
   final flags = ref.watch(voiceFlagsProvider);
-  return choice.isStrong(spaceStrong: spaceStrong) &&
+  return !ref.watch(lowDelayProvider) &&
+      choice.isStrong(spaceStrong: spaceStrong) &&
       flags.state == VoiceSessionState.connected &&
       flags.microphoneEnabled;
 });

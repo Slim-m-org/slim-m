@@ -529,6 +529,7 @@ The probe is `~/.slimm-scratch/tools/mic-open-probe/probe.mjs`.
 
 The owner asked for one switch that turns processing off and uses small Opus frames, built only if the gain is measurable end to end.
 It was not built, for the reasons below.
+The desktop was measured later and the answer changed: see "Update 2026-12-25" at the end.
 
 ### Mouth to ear, processing on and off
 
@@ -740,3 +741,134 @@ All three in scope can run the desktop chain itself, so nothing was re-implement
 - Measured at the listener in the e2e stack: Strong removes 26.3 dB more of a steady fan-like noise than the browser's own suppression, with speech unchanged within 0.5 dB, and the gate brings the floor between phrases to -112.6 dB with speech within 0.1 dB (numbers and method in voice-input-gate.md, "Phones and the browser").
 - Strongest stays desktop only: DeepFilterNet would need a Rust cross build per phone ABI, 48 MB of memory and about 2% of a desktop core before a phone's slower cores.
 - Still open: phone CPU on real hardware (an Android phone and an iPhone in a call with Strong on and off), and whether Apple's voice processing in front of the chain changes how Strong sounds.
+
+## Update 2026-12-25: low delay on the desktop, measured from microphone to loudspeaker
+
+The note above found nothing to gain because it measured browsers only.
+This one measures the real Linux app: two clients on a private PipeWire, one probe that is one client's microphone and listens at the other's loudspeaker in the same cycle, and taps between the stages.
+LiveKit 1.14.1 ran on the same computer.
+Milliseconds, median of the launches with the lowest and highest launch in brackets, five launches of Standard and four of Strong and Strongest, taken in turns.
+The computer was busy throughout (load 7 to 54), and the last two rows depend on that.
+
+### Where the time goes
+
+| Stage | Standard | Strong | Strongest |
+|---|---|---|---|
+| Capture and WebRTC's processing | 18 [15-18] | 18 [17-18] | 18 [14-19] |
+| Noise remover | 0 | 20 | 31 |
+| Input gate lookahead | 20 | 20 | 20 |
+| Opus frame, network, media server, jitter buffer | 88 [56-103] | 66 [54-78] | 106 [52-146] |
+| Playback buffer | 54 [35-79] | 45 [35-54] | 67 [43-143] |
+| Total, clean network | 176 [129-220] | 169 [147-190] | 242 [164-356] |
+| Total, 5% loss and 30 ms jitter | 235 [186-256] | 221 [201-272] | 330 [287-390] |
+| Total, Wi-Fi-like bursts | 254 [206-281] | 226 [216-719] | 394 [300-398] |
+
+A real sound card and Bluetooth add their own buffers at both ends; the devices here were virtual.
+Everything up to the gate is the same in every launch to within a millisecond or two; the spread comes from the listener's two buffers.
+
+### Each lever by itself
+
+| Lever | Gain | Price | Kept |
+|---|---|---|---|
+| Gate without its lookahead | 20 ms, every launch | a soft word start can lose 10 to 20 ms while the gate is closed | in Low delay |
+| Opus frames of 10 ms | about 10 ms (the 30 below less the 20 of the gate) | 34 kbps more upload per person, a little processor | in Low delay |
+| Standard instead of Strong | 20 ms | less noise removed | in Low delay |
+| Standard instead of Strongest | 31 ms | less noise removed | in Low delay |
+| Without WebRTC's noise suppression | 6 ms, the same for Standard, Strong and Strongest | Standard would remove no noise | no, but Strong and Strongest can drop it |
+| Without echo cancellation | about 8 ms | echo for everyone when somebody uses speakers | no |
+| Playback buffer that gets shorter again | about 40 ms late in a long call on a very busy computer, up to 180 ms on a calmer one | none found | in the normal mode |
+| Playback buffer held at 20 ms | none in total | more dropouts, up to 2% of the speech lost | no |
+| Playback buffer starting at 10 ms | none | more dropouts | no |
+| Jitter buffer in 10 ms steps | none that can be told from the spread | | no |
+| The same with a faster start | one launch ended at 600 ms | | no |
+| Jitter buffer aiming at the 90th percentile | none that can be told from the spread | | no |
+
+The jitter buffer and playback rows are two or three launches each, against a Standard launch of the same round.
+Launches of the same setting differ by 40 ms and more, so they can only rule out a large gain.
+The media server has no pacing to give up for sound: LiveKit forwards an audio packet when it arrives.
+
+### Low delay switched on and off inside one call
+
+Launches are too coarse for a gain of 10 to 30 ms, so the setting itself was judged inside one running call, five times off and on per network.
+The opposite direction, never switched, is the control under the same load (11 to 34).
+
+| Network | Off | On | Gain between neighbouring stretches | Control, same moments |
+|---|---|---|---|---|
+| Clean | 148 [120-157] | 122 [97-191] | 30 [-71 to 36] | 0 [-73 to 15] |
+| 5% loss, 30 ms jitter | 204 [167-304] | 175 [149-241] | 29 [-22 to 155] | -11 [-110 to 71] |
+| Wi-Fi-like bursts | 229 [201-237] | 205 [196-220] | 24 [4 to 41] | -5 [-11 to 6] |
+
+Speech lost was the same on and off, within a point (0.2 against 0% clean, 3 to 4% on both bad networks), and upload rose from 247 to 281 kbps for the two people together.
+
+The same for somebody who had chosen Strongest, three times off and on: 157 to 97 ms clean, 220 to 159 with loss, 224 to 173 on bursts, so 50 to 60 ms.
+On the clean network Standard cut 8% of that person's 20 ms frames by more than 20 dB while both people talked at once, against 1.5 to 7% for Strongest.
+With Standard on both sides of the switch there was no such difference, so it is the suppressor and not the short delay.
+
+Measured again on 2026-12-26 with the plugin commit the app pins, clean network, load 13 to 48, always off first and then on.
+Fifteen pairs inside running calls gained 21 ms in the median, from -7 to 48; the playback buffer only grows, which counts against the second half of each pair.
+Separate calls had 166 [120-242] ms off (17 calls) and 126 [88-183] ms on (18 calls).
+In one of those calls both directions stalled for about 15 s and both clients reconnected; 17 further launches did not repeat it, and the cause was not found.
+
+A listener gains nothing by turning it on, because it changes only what is sent.
+The jitter buffer is untouched, and grows on the bad networks by the same 50 to 80 ms with the setting on as with it off.
+
+### The playback buffer that only grew
+
+libwebrtc's PulseAudio output starts with a 20 ms buffer and adds 20 ms at every dropout, for the rest of the call.
+One busy moment therefore delayed everything heard after it, and in a long call the delay only went up.
+The engine now takes 10 ms off again after 5 s without a dropout.
+Taking audio out of a playing stream clicks, so a step waits until everything queued is quieter than about -40 dBFS.
+A dropout soon after a step doubles the wait, up to about 5 minutes, so a computer that needs the longer buffer keeps it.
+Lowering the server's limit together with the target ran the stream dry 150 ms later every time, and a limit far above the target never got shorter; 20 ms of room does neither.
+
+One 20 minute call shows it, with both clients stopped for 120 ms eleven times in the first ten minutes.
+One side ran the new rule and the other today's, in opposite directions of the same call.
+A shim in front of libpulse carried the rule, because the engine was not rebuilt here.
+The computer was very busy this time (load median 39, up to 102), which caused most of the dropouts.
+
+| Minute | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Playback delay today, ms | 74 | 89 | 122 | 120 | 139 | 175 | 159 | 160 | 181 | 182 |
+| Playback delay with the fix, ms | 62 | 42 | 58 | 84 | 115 | 158 | 154 | 141 | 133 | 139 |
+| Microphone to loudspeaker today, ms | 217 | 241 | 320 | 314 | 327 | 401 | 401 | 401 | 407 | 407 |
+| Microphone to loudspeaker with the fix, ms | 190 | 146 | 172 | 259 | 281 | 384 | 417 | 388 | 352 | 367 |
+
+Of the 100 ms blocks at the loudspeaker, 261 of 8060 differed from what the engine had handed out with the fix and 309 of 8073 without it, so the steps cost no sound.
+In a quieter call before it (load median 17) today's buffer ended at 260 ms, while the new one had grown to 190 ms and was back at 20 ms under six minutes after the last burst.
+In three short calls that stepped from 120 down to 20 ms, one block of 1300 was broken, at a moment when the other side broke one too.
+
+Other platforms, from the source and not measured:
+
+- Windows, macOS and iPhone play through buffers of a fixed length, so nothing builds up.
+- Android adds 10 ms at a dropout, at most five times, and never takes it back after the first one, so up to 50 ms stay for the rest of the call.
+
+### Today against the buffer fix and Low delay, separate calls
+
+Six rounds, the three taking turns, load 6 to 23.
+
+| Network | Today | Buffer fix alone | Buffer fix and Low delay |
+|---|---|---|---|
+| Clean | 129 [126-149] | 130 [126-192] | 90 [89-100] |
+| 5% loss, 30 ms jitter | 180 [162-479] | 186 [172-282] | 135 [130-137] |
+| Wi-Fi-like bursts | 278 [177-385] | 199 [186-286] | 142 [136-155] |
+
+Today has five rounds; one launch never sent its microphone and was thrown away.
+The buffer fix does nothing for a short call on a quiet computer, where no dropout happens; the long call above is what it is for.
+The gate gives exactly 20 ms of the gain on every network, and the shorter frames with what the jitter buffer makes of them give the rest.
+
+### Other platforms
+
+Read from the source, not measured, except where it says so.
+
+| | Capture buffer | Gate lookahead | Playback buffer |
+|---|---|---|---|
+| Windows | 10 ms blocks | 20 ms, gone in Low delay | the engine's minimum, about 20 ms, 30 ms at 44.1 kHz |
+| macOS | 20 ms | no gate, so no switch | up to 30 ms |
+| iPhone | about 20 ms | 20 ms, gone in Low delay | about 20 ms |
+| Android | 10 ms callbacks in a buffer twice the minimum | 20 ms, gone in Low delay | low latency output, 10 ms steps |
+| Browser | 128 samples, then 9 ms of framing | 20 ms, gone in Low delay | the browser's own |
+
+The browser was measured with `voice latency`, two headless Chromes with their own voice processing on, seven rounds of off and on, both directions, on a busy computer (load up to 60).
+From one browser's microphone to the other's decoded track it took 115 ms [100-172] off and 99 ms [73-110] on; round by round Low delay gained 27 ms [-3 to 75].
+The switch therefore shows there too, though the browser's gain is less certain than the desktop's.
+Windows, iPhone and Android run the same gate and the same frame length code, so 20 ms of the gain follows from the code; none of them was measured.

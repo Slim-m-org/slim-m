@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
+import '../features/voice/providers/low_delay.dart';
 import '../features/voice/providers/voice_controller.dart';
 import '../providers/providers.dart';
 import '../routing/router.dart' show routerProvider;
@@ -22,6 +23,7 @@ const joinFailedMarker = 'SLIMM_HARNESS join-failed';
 
 const _channelFlag = '--voice-harness-channel=';
 const _volumeFileFlag = '--voice-harness-volume-file=';
+const _lowDelayFileFlag = '--voice-harness-low-delay-file=';
 
 /// Opens the call view after joining, so a share is drawn at stage size rather than in the mini-player.
 const _openCallFlag = '--voice-harness-open-call';
@@ -29,23 +31,24 @@ const _signInWait = Duration(seconds: 90);
 const _joinWait = Duration(seconds: 60);
 
 /// The channel id passed as `--voice-harness-channel=<id>`, if any.
-String? harnessChannel(List<String> args) {
+String? harnessChannel(List<String> args) => _flagValue(args, _channelFlag);
+
+String? _flagValue(List<String> args, String flag) {
   for (final arg in args) {
-    if (arg.startsWith(_channelFlag)) return arg.substring(_channelFlag.length);
+    if (arg.startsWith(flag)) return arg.substring(flag.length);
   }
   return null;
 }
 
 /// The file passed as `--voice-harness-volume-file=<path>`, if any; its text is
 /// the slider value (0 to 2) to apply live to every other person in the call.
-String? harnessVolumeFile(List<String> args) {
-  for (final arg in args) {
-    if (arg.startsWith(_volumeFileFlag)) {
-      return arg.substring(_volumeFileFlag.length);
-    }
-  }
-  return null;
-}
+String? harnessVolumeFile(List<String> args) =>
+    _flagValue(args, _volumeFileFlag);
+
+/// The file passed as `--voice-harness-low-delay-file=<path>`, if any; it holds
+/// `on` or `off`, applied to the running call the way the settings switch does.
+String? harnessLowDelayFile(List<String> args) =>
+    _flagValue(args, _lowDelayFileFlag);
 
 /// Waits for the restored session, joins [channel], and prints one line per
 /// second about the capture gate so the harness can read it from stdout.
@@ -77,6 +80,12 @@ Future<void> joinHarnessChannel(
   _logGate(voice, container);
   if (args.isNotEmpty) unawaited(startHarnessMedia(container, args));
   if (volumeFile != null) _followVolumeFile(voice, container, volumeFile);
+  if (harnessLowDelayFile(args) case final path?) {
+    _followFile(path, (text) async {
+      await container().read(lowDelayProvider.notifier).set(text == 'on');
+      debugPrint('SLIMM_HARNESS low delay $text');
+    });
+  }
 }
 
 /// Applies the slider value in [path] to everyone else whenever it changes, the
@@ -86,16 +95,25 @@ void _followVolumeFile(
   ProviderContainer Function() container,
   String path,
 ) {
-  String? applied;
-  Timer.periodic(const Duration(milliseconds: 500), (_) async {
-    final text = File(path).existsSync() ? File(path).readAsStringSync() : '';
-    final volume = double.tryParse(text.trim());
-    if (volume == null || text == applied) return;
-    applied = text;
+  _followFile(path, (text) async {
+    final volume = double.tryParse(text);
+    if (volume == null) return;
     for (final p in container().read(voiceControllerProvider).participants) {
       if (!p.isLocal) await voice.volumes.setVolumeFor(p.identity, volume);
     }
     debugPrint('SLIMM_HARNESS volume set $volume');
+  });
+}
+
+/// Runs [apply] with the text of [path] each time it changes to something.
+void _followFile(String path, Future<void> Function(String text) apply) {
+  var applied = '';
+  Timer.periodic(const Duration(milliseconds: 500), (_) async {
+    final file = File(path);
+    final text = file.existsSync() ? file.readAsStringSync().trim() : '';
+    if (text.isEmpty || text == applied) return;
+    applied = text;
+    await apply(text);
   });
 }
 

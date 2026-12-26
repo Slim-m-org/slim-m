@@ -68,6 +68,17 @@ The two client builds differ, the server does not.
   The compressor and limiter stay at their default (on).
 - `voice_noise.py` aligns the recording to the sent speech and reports, in dB: the hum floor in clean gaps, the change of each noise event, the speech level change, how far noise over speech sits above speech alone, and how many word onsets lose 30 ms or more in their first 200 ms.
 
+### Desktop delay, microphone to loudspeaker
+
+- `E2E_ONLY="desktop delay"` (`e2e_voice_desktop_latency.py`) runs two real Linux clients on a private PipeWire and measures from the samples at one client's microphone to the samples at the other's loudspeaker.
+  `desktop_latency_probe.c` plays and records in one PipeWire cycle, so both ends share a clock.
+- It needs a harness build (`E2E_DESKTOP_BUNDLE`), a C compiler and the PipeWire headers.
+- The private PipeWire must not find a real loudspeaker: its config switches off the computer's sound cards, and also the AirPlay discovery that Fedora's own config turns on for every PipeWire, whatever its runtime directory.
+- Separate launches of the same setting differ by 40 ms and more, because the jitter buffer keeps the delay it happened to start with.
+  A difference of 10 to 30 ms only shows inside one call, so the scenario also switches Low delay on and off in a running call; judge the setting by that part.
+- `E2E_LOW_DELAY=1` turns the setting on for both browsers of `voice latency`.
+- Not included: the buffers of a real sound card and Bluetooth, which add their own delay on both ends.
+
 ### Desktop playback volume
 
 Owner, 2026-10-23: the per-person volume slider on the Linux desktop "isn't changing someone's volume enough".

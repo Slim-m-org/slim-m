@@ -53,11 +53,22 @@ mixin VideoQualityRecorder {
   Future<void> setVoiceProcessing(VoiceProcessing next) async =>
       lastVoiceProcessing = next;
 
+  bool? lastLowDelay;
+
+  Future<void> setLowDelay(bool enabled) async => lastLowDelay = enabled;
+
   bool? lastStrongNoiseSuppression;
 
   bool? lastStrongestNoiseSuppression;
 
-  void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) {
+  bool? lastKeptCapture;
+
+  void setStrongNoiseSuppression(
+    bool enabled, {
+    bool strongest = false,
+    bool keepCapture = false,
+  }) {
+    lastKeptCapture = keepCapture;
     lastStrongNoiseSuppression = enabled;
     lastStrongestNoiseSuppression = strongest;
   }

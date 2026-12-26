@@ -2222,6 +2222,7 @@
 "test/features/voice/lounge_backdrop_bleed_test.dart": 0.8,
 "test/features/voice/lounge_backdrop_test.dart": 0.8,
 "test/features/voice/lounge_canvas_glow_test.dart": 0.5,
+"test/features/voice/low_delay_test.dart": 1.6,
 "test/features/voice/media_capability_section_test.dart": 0.8,
 "test/features/voice/member_voice_channel_test.dart": 0.7,
 "test/features/voice/menu_volume_rows_test.dart": 2.0,

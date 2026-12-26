@@ -256,6 +256,7 @@ const _deviceKeys = <String>{
   'slimm.voice.input_threshold_db',
   'slimm.voice.mic_cue_device',
   'slimm.voice.mic_fallback_enabled',
+  'slimm.voice.low_delay',
   'slimm.voice.noise_suppression',
   'slimm.voice.participant_screen_volumes',
   'slimm.voice.participant_volumes',

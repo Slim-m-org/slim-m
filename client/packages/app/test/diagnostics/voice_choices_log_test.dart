@@ -18,6 +18,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'slimm.voice.noise_suppression': 'strong',
       'slimm.voice.auto_gain': false,
+      'slimm.voice.low_delay': true,
       'slimm.voice.audio_input_device_id': 'secret-device-id',
     });
     final sink = _Records();
@@ -29,6 +30,7 @@ void main() {
     expect(record.level, LogLevel.info);
     expect(record.context, {
       'noiseSuppression': 'strong',
+      'lowDelay': 'true',
       'autoGain': 'false',
       'inputDevice': 'set',
     });
@@ -43,6 +45,7 @@ void main() {
 
     expect(sink.records.single.context, {
       'noiseSuppression': 'unset',
+      'lowDelay': 'unset',
       'autoGain': 'unset',
       'inputDevice': 'unset',
     });

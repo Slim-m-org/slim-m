@@ -22,8 +22,11 @@ def init_script():
     """Raw capture, the stats collector and the timing hooks, in one document script.
 
     Browser voice processing is off unless E2E_VQ_PROCESSING is set, as in the quality scenario.
+    E2E_LOW_DELAY=1 saves the app's Low delay setting before the app reads it.
     """
     raw = "" if os.environ.get("E2E_VQ_PROCESSING") else vqjs.RAW_CAPTURE_ALL
+    if os.environ.get("E2E_LOW_DELAY") == "1":
+        raw += "try{localStorage.setItem('flutter.slimm.voice.low_delay','true');}catch(e){}"
     return "window.__vqSdp = {};" + vqjs.SDP_TWEAK + raw + vqjs.COLLECT + e2e_xp_js.ALL
 
 

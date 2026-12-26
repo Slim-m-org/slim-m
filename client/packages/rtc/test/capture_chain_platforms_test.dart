@@ -51,6 +51,7 @@ void main() {
         'dynamics': false,
         'levelAfterSuppression': false,
         'strongNoiseSuppression': false,
+        'lowDelay': false,
       });
     });
 
@@ -62,6 +63,7 @@ void main() {
           'dynamics': true,
           'levelAfterSuppression': true,
           'strongNoiseSuppression': true,
+          'lowDelay': true,
           'strongestNoiseSuppression': true,
         });
       expect(settings.message, {
@@ -71,6 +73,7 @@ void main() {
         'dynamics': true,
         'levelAfterSuppression': true,
         'strongNoiseSuppression': true,
+        'lowDelay': true,
       });
     });
 

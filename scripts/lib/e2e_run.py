@@ -71,6 +71,7 @@ import e2e_call_restore
 import e2e_voice_activity
 import e2e_voice_own_ring
 import e2e_voice_desktop
+import e2e_voice_desktop_latency
 import e2e_voice_desktop_volume
 import e2e_voice_encode
 import e2e_voice_idle_bandwidth
@@ -460,6 +461,9 @@ def scenarios(a, b, admin, member, room_id, server, secret):
          "(opt in with E2E_ONLY)",
          lambda: e2e_voice_desktop.run_if_selected(
              server, secret, admin, sign_in)),
+        ("desktop delay: microphone to loudspeaker between two Linux clients, with and "
+         "without low delay (opt in with E2E_ONLY)",
+         lambda: e2e_voice_desktop_latency.run_if_selected(server, secret, admin)),
         ("volume slider on the desktop: the Linux client's playback level per slider "
          "value (opt in with E2E_ONLY)",
          lambda: e2e_voice_desktop_volume.run_if_selected(

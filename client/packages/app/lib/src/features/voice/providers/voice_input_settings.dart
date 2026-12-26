@@ -12,6 +12,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
 import 'encoder_verdict.dart';
+import 'low_delay.dart';
 import 'mic_refusals.dart';
 import 'noise_suppression.dart';
 import 'space_video_limits.dart';
@@ -158,12 +159,29 @@ class VoiceInputSettings {
     _spaceDefaultTimer = null;
   }
 
-  void _applyNoiseSuppression() => _session.setStrongNoiseSuppression(
-    _noiseSuppression.isStrong(spaceStrong: _spaceStrongNoiseSuppression),
-    strongest: _noiseSuppression.isStrongest(
-      supported: _ref.read(strongestSupportedProvider),
-    ),
-  );
+  void _applyNoiseSuppression({bool keepCapture = false}) {
+    final wanted = _lowDelay ? kLowDelayNoiseSuppression : _noiseSuppression;
+    _session.setStrongNoiseSuppression(
+      wanted.isStrong(spaceStrong: _spaceStrongNoiseSuppression),
+      strongest: wanted.isStrongest(
+        supported: _ref.read(strongestSupportedProvider),
+      ),
+      keepCapture: keepCapture || _lowDelay,
+    );
+  }
+
+  bool _lowDelay = false;
+
+  /// Seeds low delay before any call.
+  Future<void> restoreLowDelay() async => setLowDelay(await loadLowDelay(_ref));
+
+  /// Live, in-call equivalent of [restoreLowDelay]; the saved noise suppression choice is set aside, not changed, and the microphone stays open.
+  Future<void> setLowDelay(bool on) async {
+    if (on == _lowDelay) return;
+    _lowDelay = on;
+    _applyNoiseSuppression(keepCapture: true);
+    await _session.setLowDelay(on);
+  }
 
   /// Push-to-talk decides when you are heard, so the gate only meters then.
   void _applyInputGate() => _session.setInputGate(
