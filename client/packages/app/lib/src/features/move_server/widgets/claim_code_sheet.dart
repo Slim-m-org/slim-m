@@ -31,8 +31,8 @@ Future<void> showIssueClaimCodeSheet(
     context,
     title: title,
     description: [
-      if (usernameAtDiscord(profile) case final name?)
-        'They are $name on Discord.',
+      if (usernameElsewhere(profile) case final name?)
+        'They are $name on ${originOf(profile).label}.',
       'Whoever uses the code becomes the author of their messages, for good.',
     ].join(' '),
     submitLabel: 'Generate code',
@@ -296,7 +296,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
         '${countOf(claimed.messages, 'message', 'messages')} by '
         '${claimed.displayName} '
         '${claimed.messages == 1 ? 'is' : 'are'} yours now. You sign in as before; '
-        'any nickname and roles from Discord came along.',
+        'any nickname and roles from there came along.',
         style: words,
       ),
       if (claimed.heldBack.isNotEmpty) ...[

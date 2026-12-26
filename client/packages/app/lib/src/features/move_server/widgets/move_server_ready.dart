@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:slimm_api/api.dart' show ImportOrigin;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../invite_link.dart';
@@ -22,13 +23,19 @@ import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server_words.dart';
 
-/// Long enough for people who rarely look at Discord.
+/// Long enough for people who rarely look there.
 const _inviteLifetime = Duration(days: 30);
 
 class MoveServerReady extends ConsumerStatefulWidget {
-  const MoveServerReady({super.key, required this.hasPeople});
+  const MoveServerReady({
+    super.key,
+    required this.hasPeople,
+    required this.origin,
+  });
 
-  /// Somebody from Discord has not claimed their messages yet.
+  final ImportOrigin origin;
+
+  /// Somebody who was copied has not claimed their messages yet.
   final bool hasPeople;
 
   @override
@@ -39,7 +46,7 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
     with GuardedActionState<MoveServerReady> {
   bool _busy = false;
 
-  /// What to paste at Discord, once its invite is made.
+  /// What to paste there, once its invite is made.
   String? _text;
 
   Future<void> _make({required String space, required String? claiming}) async {
@@ -55,7 +62,8 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
           reuse: true,
           expiresAt: expires.millisecondsSinceEpoch,
         );
-        text = inviteForDiscord(
+        text = inviteForOldPlace(
+          widget.origin,
           space: space,
           link: buildInviteLink(server: server, code: invite.code),
           claiming: claiming,
@@ -79,11 +87,15 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
   @override
   Widget build(BuildContext context) {
     final server = ref.watch(serverInfoProvider).valueOrNull;
-    final links = server?.discordLinkEnabled ?? false;
+    final links =
+        widget.origin == ImportOrigin.discord &&
+        (server?.discordLinkEnabled ?? false);
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final text = _text;
     return SettingsSectionCard(
-      title: 'Your server is here',
+      title: widget.origin == ImportOrigin.slack
+          ? 'Your workspace is here'
+          : 'Your server is here',
       description: 'Now bring your people.',
       children: [
         SettingsDetailRow(
@@ -100,7 +112,7 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
         ),
         SettingsDetailRow(
           icon: AppIcons.invite,
-          title: 'Invite them on Discord',
+          title: 'Invite them on ${widget.origin.label}',
           detail: 'A ready message with a link to the apps and the browser.',
           trailing: text == null
               ? AppButton(
@@ -111,7 +123,9 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
                   onPressed: () => unawaited(
                     _make(
                       space: server?.displayName ?? 'slim-m',
-                      claiming: widget.hasPeople ? claimingWords(links) : null,
+                      claiming: widget.hasPeople
+                          ? claimingWords(canLink: links)
+                          : null,
                     ),
                   ),
                 )
@@ -137,7 +151,7 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
                 alignment: Alignment.centerLeft,
                 child: AppButton(
                   label: 'Copy',
-                  semanticLabel: 'Copy the invite for Discord',
+                  semanticLabel: 'Copy the invite for ${widget.origin.label}',
                   icon: AppIcons.copy,
                   variant: AppButtonVariant.primary,
                   onPressed: () => _copy(text),
@@ -149,7 +163,11 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
               ),
             ],
           ),
-        const SettingsInfoLine(botAfterwards),
+        SettingsInfoLine(
+          widget.origin == ImportOrigin.slack
+              ? exportAfterwards
+              : botAfterwards,
+        ),
       ],
     );
   }

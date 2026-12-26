@@ -41,6 +41,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
         None,
     ),
     route(
+        Method::POST,
+        "/slack-import",
+        "discord_import.begin_slack",
+        None,
+    ),
+    route(
         Method::DELETE,
         "/discord-import",
         "discord_import.cancel",

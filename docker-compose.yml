@@ -88,6 +88,9 @@ services:
       SLIMM_DISCORD_REDIRECT_URI: ${SLIMM_DISCORD_REDIRECT_URI:-}
       # off keeps out bots written for Discord (/api, /gateway, /cdn); docs/OPERATING.md.
       SLIMM_DISCORD_API: ${SLIMM_DISCORD_API:-on}
+      # off closes copying a Slack workspace from its export file; docs/slack-import.md.
+      SLIMM_SLACK_IMPORT: ${SLIMM_SLACK_IMPORT:-on}
+      SLIMM_SLACK_IMPORT_MAX_BYTES: ${SLIMM_SLACK_IMPORT_MAX_BYTES:-}
       # on lets a crash or a debugger read the server's memory, for debugging only; docs/OPERATING.md, Crash dumps.
       SLIMM_CRASH_DUMPS: ${SLIMM_CRASH_DUMPS:-}
       # Both blank means no Steam link (decision 0115); the server reads blank as unset.

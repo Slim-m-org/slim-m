@@ -75,11 +75,16 @@ class FirstRunWelcomeStep extends ConsumerWidget {
             style: AppText.body.copyWith(color: tokens.textPrimary),
           ),
         ],
-        if (ref.watch(hasCopiedPeopleProvider).valueOrNull ?? false) ...[
+        if (ref.watch(copiedFromProvider).valueOrNull case final origin?) ...[
           const SizedBox(height: AppSpacing.s16),
           ServerNotice(
             icon: AppIcons.info,
-            message: oldMessagesWords(loaded?.discordLinkEnabled ?? false),
+            message: oldMessagesWords(
+              origin,
+              canLink:
+                  origin == api.ImportOrigin.discord &&
+                  (loaded?.discordLinkEnabled ?? false),
+            ),
           ),
         ],
         const SizedBox(height: AppSpacing.s16),

@@ -289,6 +289,8 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"speaking": true})
     } else if matches!(template, "/discord-import" | "/discord-import/token") {
         json!({"token": "hello"})
+    } else if template == "/slack-import" {
+        json!({"file_name": "x.zip", "size": 1})
     } else if template == "/discord-import/start" {
         json!({"options": {}})
     } else if template == "/discord-import/removal" {

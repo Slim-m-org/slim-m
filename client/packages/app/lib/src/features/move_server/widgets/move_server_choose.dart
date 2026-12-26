@@ -42,6 +42,14 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
 
   /// The channels left out; what Discord adds meanwhile is copied.
   final _without = <String>{};
+
+  /// An export says what its workspace is called in the name of the file only.
+  bool get _hasName =>
+      !_isSlack ||
+      (widget.import.export?.preview?.workspace.isNotEmpty ?? false);
+
+  bool get _isSlack => widget.import.origin == api.ImportOrigin.slack;
+
   bool _preselected = false;
   bool _busy = false;
   bool _cancelling = false;
@@ -92,7 +100,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                       for (final channel in channels)
                         if (!_without.contains(channel.id)) channel.id,
                     ],
-              identity: _identity,
+              identity: _identity && _hasName,
               files: _files,
               avatars: _avatars,
               privateThreads: _privateThreads,
@@ -124,8 +132,13 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionCard(
-          title: widget.import.guildName ?? 'Your server',
-          description: 'The owner agreed; choose what comes over.',
+          title: switch (widget.import.guildName) {
+            final name? when name.isNotEmpty => name,
+            _ => _isSlack ? 'Your workspace' : 'Your server',
+          },
+          description: _isSlack
+              ? 'Choose what comes over.'
+              : 'The owner agreed; choose what comes over.',
           children: [
             if (list != null) ..._channelRows(list),
             if (wantsAnotherToken(widget.import))
@@ -142,7 +155,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
                 ],
               )
             else if (list == null)
-              const _Counting(),
+              _Counting(isSlack: _isSlack),
           ],
         ),
         _optionsCard(list, again: again),
@@ -172,8 +185,8 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
       ),
       if (newOnes > 0)
         SettingsInfoLine(
-          '${countOf(newOnes, 'channel is', 'channels are')} new on Discord '
-          'and not chosen.',
+          '${countOf(newOnes, 'channel is', 'channels are')} new on '
+          '${widget.import.origin.label} and not chosen.',
         ),
       if (hidden > 0)
         SettingsInfoLine(
@@ -243,7 +256,7 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     required bool counted,
   }) {
     final said = [
-      if (channel.isNew) 'new on Discord',
+      if (channel.isNew) 'new on ${widget.import.origin.label}',
       if (counted)
         switch (channel.messages) {
           final messages? => countOf(messages, 'message', 'messages'),
@@ -260,17 +273,28 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
   }) => SettingsSectionCard(
     title: 'What comes with them',
     children: [
-      SettingsToggleRow(
-        label: 'Server name and picture',
-        semanticLabel: 'Copy the server name and picture',
-        description: 'This Space takes them over.',
-        value: _identity,
-        onChanged: (on) => setState(() => _identity = on),
-      ),
+      if (!_isSlack)
+        SettingsToggleRow(
+          label: 'Server name and picture',
+          semanticLabel: 'Copy the server name and picture',
+          description: 'This Space takes them over.',
+          value: _identity,
+          onChanged: (on) => setState(() => _identity = on),
+        )
+      else if (_hasName)
+        SettingsToggleRow(
+          label: 'Workspace name',
+          semanticLabel: 'Copy the workspace name',
+          description: 'This Space takes it over.',
+          value: _identity,
+          onChanged: (on) => setState(() => _identity = on),
+        ),
       SettingsToggleRow(
         label: 'Files',
         semanticLabel: 'Copy files',
-        description: 'Pictures, videos and other attachments.',
+        description: _isSlack
+            ? 'Fetched from Slack, which can take hours.'
+            : 'Pictures, videos and other attachments.',
         value: _files,
         onChanged: (on) => setState(() => _files = on),
       ),
@@ -280,44 +304,52 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
         value: _avatars,
         onChanged: (on) => setState(() => _avatars = on),
       ),
-      SettingsToggleRow(
-        label: 'Private threads',
-        semanticLabel: 'Copy private threads',
-        description: 'Seen by their members and by whoever manages channels.',
-        value: _privateThreads,
-        onChanged: (on) => setState(() => _privateThreads = on),
-      ),
-      if (list != null && _privateThreads)
-        if (threadsLeftBehind(_chosen(list), widget.import.privateThreadsFit)
-            case (:final words, :final isKnown))
-          SettingsInfoLine(words, warn: isKnown),
-      SettingsToggleRow(
-        label: 'Rights of everyone',
-        semanticLabel: 'Copy the rights of everyone',
-        description: 'Changes what everyone may do in a Space already in use.',
-        value: _everyoneRights,
-        onChanged: (on) => setState(() => _everyoneRights = on),
-      ),
-      SettingsDisclosure(
-        title: 'Advanced',
-        summary: _checks(again)[_chosenCheck(again)]!,
-        children: [
-          SettingsSelectRow<api.DiscordImportCheck>(
-            label: again ? 'Compare with Discord' : 'Check at the end',
-            description: again
-                ? 'Recent messages only is faster but misses older edits.'
-                : 'Reading everything again takes twice as long.',
-            value: _chosenCheck(again),
-            choices: [
-              for (final MapEntry(:key, :value) in _checks(again).entries)
-                SettingsChoice(value: key, label: value),
-            ],
-            onChanged: (check) => setState(() => _check = check),
-          ),
-        ],
-      ),
+      if (!_isSlack) ..._discordOptions(list, again: again),
     ],
   );
+
+  /// What only a Discord server has.
+  List<Widget> _discordOptions(
+    List<api.DiscordImportChannel>? list, {
+    required bool again,
+  }) => [
+    SettingsToggleRow(
+      label: 'Private threads',
+      semanticLabel: 'Copy private threads',
+      description: 'Seen by their members and by whoever manages channels.',
+      value: _privateThreads,
+      onChanged: (on) => setState(() => _privateThreads = on),
+    ),
+    if (list != null && _privateThreads)
+      if (threadsLeftBehind(_chosen(list), widget.import.privateThreadsFit)
+          case (:final words, :final isKnown))
+        SettingsInfoLine(words, warn: isKnown),
+    SettingsToggleRow(
+      label: 'Rights of everyone',
+      semanticLabel: 'Copy the rights of everyone',
+      description: 'Changes what everyone may do in a Space already in use.',
+      value: _everyoneRights,
+      onChanged: (on) => setState(() => _everyoneRights = on),
+    ),
+    SettingsDisclosure(
+      title: 'Advanced',
+      summary: _checks(again)[_chosenCheck(again)]!,
+      children: [
+        SettingsSelectRow<api.DiscordImportCheck>(
+          label: again ? 'Compare with Discord' : 'Check at the end',
+          description: again
+              ? 'Recent messages only is faster but misses older edits.'
+              : 'Reading everything again takes twice as long.',
+          value: _chosenCheck(again),
+          choices: [
+            for (final MapEntry(:key, :value) in _checks(again).entries)
+              SettingsChoice(value: key, label: value),
+          ],
+          onChanged: (check) => setState(() => _check = check),
+        ),
+      ],
+    ),
+  ];
 
   Widget _startCard(
     List<api.DiscordImportChannel>? list, {
@@ -388,6 +420,11 @@ class _MoveServerChooseState extends ConsumerState<MoveServerChoose>
     required bool again,
   }) {
     if (chosen.isEmpty) return 'Choose at least one channel.';
+    if (_isSlack) {
+      final messages = chosen.fold(0, (sum, c) => sum + (c.messages ?? 0));
+      final time = roughTime(secondsForExport(messages));
+      return 'The messages take $time.${_files ? ' The files come after them.' : ''}';
+    }
     if (again && _chosenCheck(again) == api.DiscordImportCheck.quick) {
       return 'Takes less time than the first copy.';
     }
@@ -414,7 +451,9 @@ const _laterChecks = {
 };
 
 class _Counting extends StatelessWidget {
-  const _Counting();
+  const _Counting({required this.isSlack});
+
+  final bool isSlack;
 
   @override
   Widget build(BuildContext context) => SettingsCardBlock(
@@ -422,7 +461,9 @@ class _Counting extends StatelessWidget {
     children: [
       const LinearProgressIndicator(),
       Text(
-        'Discord is counting the messages. This can take ten seconds.',
+        isSlack
+            ? 'Loading the channels.'
+            : 'Discord is counting the messages. This can take ten seconds.',
         style: AppText.caption.copyWith(
           color: Theme.of(context).extension<AppTokens>()!.textSecondary,
         ),

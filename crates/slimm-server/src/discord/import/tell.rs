@@ -6,10 +6,11 @@ use uuid::Uuid;
 
 use crate::push::AdminAlertPush;
 use crate::state::AppState;
-use crate::store::discord_import::{ImportState, Phase};
+use crate::store::discord_import::{ImportState, Origin, Phase};
 
 /// Nothing for a copy that goes on, or that somebody here stopped.
 fn words(
+    origin: Origin,
     (state, phase): (ImportState, Phase),
     has_problem: bool,
     name: &str,
@@ -18,23 +19,26 @@ fn words(
     let (title, body) = match state {
         ImportState::Done => (
             "Your server is here",
-            format!("The copy of {name} is done. Open Move from Discord to invite your people."),
+            format!("The copy of {name} is done. Open the Space settings to invite your people."),
         ),
         ImportState::Paused if has_problem => (
             "The copy from Discord has paused",
-            format!("Nothing of {name} is lost. Open Move from Discord to see why."),
+            format!("Nothing of {name} is lost. Open the Space settings to see why."),
         ),
         ImportState::Failed if phase == Phase::Agreement => (
             "Nothing was copied from Discord",
-            format!("The copy of {name} ended before it began. Open Move from Discord to see why."),
+            format!(
+                "The copy of {name} ended before it began. Open the Space settings to see why."
+            ),
         ),
         ImportState::Failed => (
             "The copy from Discord has ended",
-            format!("What is here of {name} stays. Open Move from Discord to see why."),
+            format!("What is here of {name} stays. Open the Space settings to see why."),
         ),
         _ => return None,
     };
     let title = title.to_owned();
+    let (title, body) = (origin.told(&title), origin.told(&body));
     Some(AdminAlertPush { title, body })
 }
 
@@ -55,6 +59,7 @@ async fn tell(state: &AppState, id: Uuid) -> anyhow::Result<()> {
         return Ok(());
     };
     if let Some(push) = words(
+        import.origin,
         (import.state, import.phase),
         import.problem.is_some(),
         &import.guild_name,
@@ -73,7 +78,13 @@ mod tests {
     #[test]
     fn only_what_happened_without_the_owner_is_told() {
         let title = |state, has_problem| {
-            words((state, Phase::History), has_problem, "Harbour").map(|w| w.title)
+            words(
+                Origin::Discord,
+                (state, Phase::History),
+                has_problem,
+                "Harbour",
+            )
+            .map(|w| w.title)
         };
         assert_eq!(
             title(ImportState::Done, false).as_deref(),
@@ -81,8 +92,13 @@ mod tests {
         );
         assert!(title(ImportState::Paused, true).is_some());
         assert!(title(ImportState::Failed, true).is_some());
-        let unbegun = words((ImportState::Failed, Phase::Agreement), true, "");
-        assert_eq!(unbegun.unwrap().title, "Nothing was copied from Discord");
+        let unbegun = words(
+            Origin::Slack,
+            (ImportState::Failed, Phase::Agreement),
+            true,
+            "",
+        );
+        assert_eq!(unbegun.unwrap().title, "Nothing was copied from Slack");
         assert_eq!(title(ImportState::Paused, false), None, "paused by hand");
         assert_eq!(title(ImportState::Running, false), None);
         assert_eq!(title(ImportState::Cancelled, false), None);

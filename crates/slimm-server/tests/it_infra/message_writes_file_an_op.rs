@@ -53,7 +53,7 @@ const NO_OP_NEEDED: [(&str, &str, &str); 10] = [
     ),
     (
         "store/discord_import/removal.rs",
-        "clear_copied_channel",
+        "clear",
         "the channel is deleted already and the messages are deleted for good, their ops with them",
     ),
     (

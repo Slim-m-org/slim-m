@@ -113,8 +113,8 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
           ),
         if (offered.claim)
           SettingsSectionCard(
-            title: 'Old messages from Discord',
-            description: 'If this Space was copied from a Discord server.',
+            title: 'Old messages from elsewhere',
+            description: 'If this Space was copied from Discord or Slack.',
             children: [
               if (offered.discord && discord == null)
                 const SettingsInfoLine(

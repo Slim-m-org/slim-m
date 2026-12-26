@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use slimm_discord::ids::Snowflake;
 
 use crate::discord::import::{
-    Check, Choice, Gone, Options, Progress, Removal, Removed, Report, Status,
+    Check, Choice, ExportStatus, Gone, Options, PART_MAX, Progress, Removal, Removed, Report,
+    Status,
 };
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -30,6 +31,8 @@ pub(super) struct OverviewDto {
 
 #[derive(Serialize)]
 pub(super) struct CopiedDto {
+    /// Where it was copied from: discord or slack.
+    pub origin: String,
     pub guild_id: String,
     pub guild_name: String,
     /// People without an account here are left, whom `names_shown` is about.
@@ -39,10 +42,11 @@ pub(super) struct CopiedDto {
 impl CopiedDto {
     /// The last server of which something is here, whatever became of a newer import.
     pub async fn find(state: &AppState) -> anyhow::Result<Option<Self>> {
-        let Some((id, guild_name)) = state.store.copied_discord_server().await? else {
+        let Some((id, guild_name, origin)) = state.store.copied_discord_server().await? else {
             return Ok(None);
         };
         Ok(Some(Self {
+            origin,
             guild_id: (id as u64).to_string(),
             guild_name,
             has_people: state.store.has_imported_people().await?,
@@ -104,8 +108,12 @@ pub(super) struct HeldBackDto {
 }
 
 #[derive(Serialize)]
-pub(super) struct ImportDto {
+pub(in crate::http) struct ImportDto {
     pub id: String,
+    /// Where it copies from: discord or slack.
+    pub origin: &'static str,
+    /// The file of a copy from Slack, until that is over.
+    pub export: Option<ExportDto>,
     /// waiting, ready, running, paused, done, cancelled or failed.
     pub state: &'static str,
     /// agreement, structure, people, history or finishing.
@@ -133,9 +141,36 @@ pub(super) struct ImportDto {
     pub finished_at: Option<i64>,
 }
 
+#[derive(Serialize)]
+pub(in crate::http) struct ExportDto {
+    pub file_name: String,
+    pub size: u64,
+    /// How much of it arrived; the next part begins there.
+    pub received: u64,
+    /// The largest part one request takes.
+    pub part_max_bytes: u64,
+    /// While it is being read: the share that is done, from 0 to 1.
+    pub read: Option<f64>,
+    /// What it holds, once it was read.
+    pub preview: Option<serde_json::Value>,
+}
+
+impl From<ExportStatus> for ExportDto {
+    fn from(export: ExportStatus) -> Self {
+        Self {
+            file_name: export.file_name,
+            size: export.size,
+            received: export.received,
+            part_max_bytes: PART_MAX,
+            read: export.read,
+            preview: export.summary.map(|summary| summary.to_json()),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
-pub(super) struct OptionsDto {
+pub(in crate::http) struct OptionsDto {
     pub channels: Option<Vec<String>>,
     pub identity: bool,
     pub private_threads: bool,
@@ -195,6 +230,8 @@ impl From<Status> for ImportDto {
         let (code, code_seconds_left) = status.code.unzip();
         Self {
             id: status.id.to_string(),
+            origin: status.origin,
+            export: status.export.map(Into::into),
             state: status.state,
             phase: status.phase,
             bot_name: status.bot_name,

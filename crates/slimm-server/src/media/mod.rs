@@ -109,6 +109,7 @@ pub struct Media {
     attachments_dir: PathBuf,
     avatars_dir: PathBuf,
     exports_dir: PathBuf,
+    imports_dir: PathBuf,
     previews: preview::Previews,
     max_attachment_bytes: u64,
     /// The deployment-wide ceiling, or `None` for no ceiling. Carried here
@@ -182,6 +183,8 @@ impl Media {
         std::fs::create_dir_all(&uploads_dir)?;
         let exports_dir = root.join("exports");
         std::fs::create_dir_all(&exports_dir)?;
+        let imports_dir = root.join("imports");
+        std::fs::create_dir_all(&imports_dir)?;
         let memory = MemoryBudget::for_limit(crate::hub::memory_limit_bytes());
         Ok(Self {
             uploads: Uploads::new(uploads_dir, attachments_dir.clone()),
@@ -194,6 +197,7 @@ impl Media {
             attachments_dir,
             avatars_dir,
             exports_dir,
+            imports_dir,
             previews: preview::Previews::new(previews_dir, memory.clone()),
             max_attachment_bytes,
             max_total_attachment_bytes: None,
@@ -203,6 +207,11 @@ impl Media {
             ledger: BlobLedger::default(),
             temp_root: None,
         })
+    }
+
+    /// Where the export of another service lies until it is copied.
+    pub fn imports_dir(&self) -> &Path {
+        &self.imports_dir
     }
 
     /// A directory on the volume the uploads live on, for reading free disk.

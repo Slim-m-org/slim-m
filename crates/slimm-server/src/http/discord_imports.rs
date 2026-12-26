@@ -24,7 +24,8 @@ use crate::discord::import::{self, Imports, Options, Refusal};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::SessionContext;
-use shapes::{ChannelDto, CopiedDto, HeldBackDto, ImportDto, OptionsDto, OverviewDto, snowflake};
+pub(super) use shapes::ImportDto;
+use shapes::{ChannelDto, CopiedDto, HeldBackDto, OptionsDto, OverviewDto, snowflake};
 
 /// Room for a list of a few thousand chosen channels.
 const BODY_LIMIT: usize = 128 * 1024;
@@ -66,7 +67,10 @@ impl From<Refusal> for ApiError {
 
 /// Moving a server is for whoever owns this Space, from looking at it to taking it out. What is
 /// changed through the answer is judged once more in the write.
-async fn for_owner(state: &AppState, caller: &SessionContext) -> Result<Imports, ApiError> {
+pub(super) async fn for_owner(
+    state: &AppState,
+    caller: &SessionContext,
+) -> Result<Imports, ApiError> {
     if super::space_owner::settled_owner(state).await? != Some(caller.user_id) {
         return Err(ApiError::ForbiddenBecause(OWNER_ONLY));
     }

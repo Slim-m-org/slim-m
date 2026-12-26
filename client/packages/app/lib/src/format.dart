@@ -17,6 +17,15 @@ String formatDateTime(int epochMs, {required bool use24Hour}) {
   return '$y-$mo-$d ${formatClock(dt, use24Hour: use24Hour)}';
 }
 
+/// `YYYY-MM-DD`, local time.
+String formatDay(int epochMs) {
+  final dt = DateTime.fromMillisecondsSinceEpoch(epochMs);
+  final y = dt.year.toString().padLeft(4, '0');
+  final mo = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  return '$y-$mo-$d';
+}
+
 /// `HH:mm` or `h:mm AM/PM` following [use24Hour]. The 12-hour form joins its
 /// suffix with a no-break space so a line never wraps inside the time.
 /// [seconds] adds `:ss` for spans too short for minutes to tell apart.

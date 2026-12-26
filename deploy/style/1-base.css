@@ -1,0 +1,222 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
+/* The colours, the scales and plain text. Colours mirror AppTokens.light and .dark. */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/IBMPlexSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/IBMPlexSans-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Three layers: the board and code lie lowest, the page is the base, what you use or read is raised. */
+  --sunken: #eff1f3;
+  --base: #f7f8f9;
+  --raised: #ffffff;
+  --line: #dce0e5;
+  --edge: #858a8f;
+  --text: #1b1e22;
+  --soft: #5b6169;
+  --grid: #dfe3e7;
+  --accent: #1b6f91;
+  --on-accent: #ffffff;
+  --accent-soft: #dae9f2;
+  --good: #2e7d45;
+  --partly: #8a6218;
+  --bad: #a83b32;
+  --shadow: 0 1px 2px rgb(20 28 36 / 6%), 0 6px 24px rgb(20 28 36 / 10%);
+
+  /* Space: 4 8 12 16 24 40 64. Corners: 6 for what you press, 10 for what holds something. */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2.5rem;
+  --s7: 4rem;
+  --r1: 6px;
+  --r2: 10px;
+  --h1: clamp(1.875rem, 1.6rem + 1.4vw, 2.625rem);
+  --h2: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
+  --h3: 1.0625rem;
+  --cell: 64px;
+  --gutter: 1rem;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sunken: #0f1113;
+    --base: #17191c;
+    --raised: #1f2226;
+    --line: #2e333a;
+    --edge: #6c757e;
+    --text: #ecedef;
+    --soft: #a7aeb6;
+    --grid: #212529;
+    --accent: #58b4d8;
+    --on-accent: #070e12;
+    --accent-soft: #1d2b33;
+    --good: #3fa45b;
+    --partly: #c08a2e;
+    --bad: #d4756b;
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 6px 24px rgb(0 0 0 / 25%);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  scroll-padding-top: var(--s5);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--base);
+  color: var(--text);
+  font: 1rem/1.6 var(--sans);
+}
+
+main {
+  flex: 1;
+}
+
+.wrap {
+  width: min(100% - 2 * var(--gutter), 72rem);
+  margin-inline: auto;
+}
+
+/* Text */
+h1,
+h2,
+h3 {
+  margin: 0;
+  overflow-wrap: break-word;
+  font-size: var(--h3);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--h1);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: var(--h2);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+p {
+  max-width: 44rem;
+  margin: var(--s3) 0 0;
+  text-wrap: pretty;
+}
+
+ul,
+ol {
+  margin: var(--s3) 0 0;
+  padding-left: 1.4rem;
+}
+
+li + li {
+  margin-top: var(--s2);
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+strong {
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r1);
+}
+
+[tabindex="-1"]:focus {
+  outline: 0;
+}
+
+.soft {
+  color: var(--soft);
+}
+
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logo {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentcolor;
+}
+
+.sr {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.skip {
+  position: absolute;
+  top: var(--s2);
+  left: -100vw;
+  z-index: 3;
+  padding: var(--s3) var(--s4);
+  background: var(--raised);
+}
+
+.skip:focus {
+  left: var(--s2);
+}

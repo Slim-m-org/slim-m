@@ -32,7 +32,7 @@ pub(super) async fn page(
 ) -> Result<Vec<Value>, ReadError> {
     let ask = || job.source.page(channel.0, cursor, weight);
     let found = job.patiently(ask).await?;
-    if !are_missing(job, &found).await? {
+    if !job.source.is_live() || !are_missing(job, &found).await? {
         return Ok(found);
     }
     // They may have been left out a moment before the switch was on again.

@@ -15,7 +15,7 @@ use crate::components::{Button, ButtonStyle, ComponentRow, MAX_ROWS};
 use crate::http::reaction_key;
 use crate::media::sanitize_display_filename;
 use crate::store::discord_import::{
-    CARD_TEXTS, FORWARDED_TEXT, PersonRow, PlacedMessage, TEXT, WantedFile, WantedForward,
+    CARD_TEXTS, FORWARDED_TEXT, Origin, PersonRow, PlacedMessage, TEXT, WantedFile, WantedForward,
     imported_name, written_at,
 };
 
@@ -109,15 +109,16 @@ pub(super) fn map(value: &Value, book: &Book) -> Option<Mapped> {
     };
     let person = author
         .filter(|a| !book.accounts.contains_key(&a.id))
-        .map(|a| Box::new(person_row(&a)));
+        .map(|a| Box::new(person_row(book.origin, &a)));
     Some(Mapped::Placed(Box::new(placed), person))
 }
 
 /// Somebody known only from a message or a ban.
-pub(super) fn person_row(person: &Person) -> PersonRow {
+pub(super) fn person_row(origin: Origin, person: &Person) -> PersonRow {
     PersonRow {
+        origin,
         snowflake: person.id.0,
-        username: imported_name(&person.username, person.discriminator.as_deref()),
+        username: imported_name(origin, &person.username, person.discriminator.as_deref()),
         display_name: person
             .global_name
             .clone()

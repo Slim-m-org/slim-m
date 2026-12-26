@@ -16,6 +16,7 @@ use uuid::Uuid;
 use super::code::CodePlace;
 use super::counts::Counts;
 use super::problem::Problem;
+use super::slack::{self, Pages};
 use super::{Imports, Refusal};
 use crate::state::AppState;
 use crate::store::discord_import::ImportState;
@@ -26,10 +27,13 @@ const LAST_STEP: Duration = Duration::from_secs(10);
 
 pub(super) struct Live {
     pub id: Uuid,
-    pub reader: Arc<Reader>,
+    /// None for a copy that is made of a file.
+    pub reader: Option<Arc<Reader>>,
     code: CodePlace,
     pub source: Option<Arc<dyn Source>>,
-    /// Waits for the server's owner to answer the code, and writes the answer down.
+    /// How far the file is read.
+    pub pages: Option<Pages>,
+    /// Waits for the server's owner to answer the code, or reads the file, and writes down what came of it.
     pub answer: Option<JoinHandle<()>>,
     /// Hears of the agreement's end; dropping all this stops it.
     pub listening: Option<AbortHandle>,
@@ -39,17 +43,23 @@ pub(super) struct Live {
 }
 
 impl Live {
-    pub fn new(id: Uuid, reader: Arc<Reader>, code: CodePlace) -> Self {
+    pub fn new(id: Uuid, reader: Option<Arc<Reader>>, code: CodePlace) -> Self {
         Self {
             id,
             reader,
             code,
             source: None,
+            pages: None,
             answer: None,
             listening: None,
             work: None,
             counts: None,
         }
+    }
+
+    pub fn is_of(&self, reader: &Arc<Reader>) -> bool {
+        let own = self.reader.as_ref();
+        own.is_some_and(|own| Arc::ptr_eq(own, reader))
     }
 
     pub fn is_working(&self) -> bool {
@@ -171,6 +181,7 @@ impl Imports {
                 imports.0.cancelled.notify_waiters();
                 let work = imports.forget(id).await;
                 wait_for(&state, work).await;
+                slack::tidy(&state).await;
                 super::erase::forget_owners(&state).await;
             }
         });
