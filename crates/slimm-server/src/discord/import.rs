@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Copies a Discord server into this Space, after that server's owner agreed.
+//! Copies a Discord server into this Space, after that server's owner agreed, or a Slack
+//! workspace from its export file.
 //!
 //! The reading side is the `slimm-discord-reader` crate; this side only sees its
 //! `Source`. docs/discord-compat/mapping.md says what becomes of every field.
@@ -36,6 +37,7 @@ mod report;
 mod resume;
 mod rights;
 mod run;
+mod slack;
 mod status;
 mod stopped;
 mod structure;
@@ -48,7 +50,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use slimm_discord::ids::Snowflake;
-use slimm_discord_reader::{Agreement, Config as ReaderConfig, Offer, Source};
+use slimm_discord_reader::{Agreement, Config as ReaderConfig, Offer, Reader, Source};
 use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
@@ -61,14 +63,16 @@ pub(crate) use names::Search;
 pub use patience::WaitingFor;
 pub use report::{Difference, Progress, Report};
 pub use resume::{go_on, spawn_resume};
+pub use slack::{ExportStatus, NoPart, PART_MAX, Settings as SlackSettings};
 pub use slimm_discord_reader::Config as SourceConfig;
+pub use slimm_slack_reader::{Origins as SlackOrigins, Summary as SlackSummary};
 pub use status::{Choice, Refusal, Status};
 
 use crate::config::Config;
 use crate::ids::UserId;
 use crate::state::AppState;
 use crate::store::SessionContext;
-use crate::store::discord_import::{Import, ImportState, NewImport};
+use crate::store::discord_import::{Import, ImportState, NewImport, Origin};
 use code::CodePlace;
 use connect::Wanted;
 use job::{Job, Stop};
@@ -78,6 +82,7 @@ use patience::Patience;
 use problem::{Problem, SERVER_PROBLEM};
 
 const RUNNING: Refusal = Refusal::Conflict("the copy is running already");
+const NO_BOT: Refusal = Refusal::Conflict("a copy from Slack has no bot");
 
 /// The one copy that may be going on, and how to reach Discord.
 #[derive(Clone)]
@@ -89,12 +94,15 @@ pub struct Imports(
 
 struct Inner {
     config: ReaderConfig,
+    slack: SlackSettings,
     /// This server's own address, where whoever runs it has set one.
     address: Option<String>,
     /// Never held while Discord is asked.
     live: Mutex<Option<Live>>,
     /// Held by whoever signs the bot in.
     turn: Mutex<()>,
+    /// Held while a part of an export is written.
+    receiving: Mutex<()>,
     /// Told when a copy is cancelled, so that nobody goes on connecting for it.
     cancelled: Notify,
     /// Held until a copy that was stopped has written its last; taken before `live`.
@@ -123,7 +131,7 @@ impl Imports {
             reader.file_origins = vec![reader.cdn.clone()];
         }
         let address = config.discord_redirect_uri.as_deref().and_then(origin_of);
-        Self::known_as(reader, address)
+        Self::made(reader, SlackSettings::of(config), address)
     }
 
     /// For tests: a request that should not be made reaches nobody, least of all Discord.
@@ -142,11 +150,22 @@ impl Imports {
     }
 
     pub fn known_as(config: ReaderConfig, address: Option<String>) -> Self {
+        Self::made(config, SlackSettings::of(&Config::default()), address)
+    }
+
+    /// For tests: the same with other settings for copies from Slack.
+    pub fn with_slack(self, slack: SlackSettings) -> Self {
+        Self::made(self.0.config.clone(), slack, self.0.address.clone())
+    }
+
+    fn made(config: ReaderConfig, slack: SlackSettings, address: Option<String>) -> Self {
         let inner = Inner {
             config,
+            slack,
             address,
             live: Mutex::default(),
             turn: Mutex::default(),
+            receiving: Mutex::default(),
             cancelled: Notify::new(),
             stopping: Mutex::default(),
             names: Names::default(),
@@ -191,8 +210,8 @@ impl Imports {
         let made = made.await?;
         let id = made.ok_or(Refusal::Conflict("another copy is not finished"))?;
         self.watch(state);
-        let mut new = Live::new(id, reader, self.0.code.clone());
-        self.offer(state, &mut new, space);
+        let mut new = Live::new(id, Some(reader.clone()), self.0.code.clone());
+        self.offer(state, &mut new, (&reader, space));
         *live = Some(new);
         drop(live);
         self.shown(state).await
@@ -210,9 +229,9 @@ impl Imports {
         Ok(())
     }
 
-    fn offer(&self, state: &AppState, live: &mut Live, space: &str) {
+    fn offer(&self, state: &AppState, live: &mut Live, (reader, space): (&Reader, &str)) {
         let code = code::new_code();
-        let answer = live.reader.offer(Offer {
+        let answer = reader.offer(Offer {
             code: code.clone(),
             space: space.to_owned(),
             is_settled: self.address() == Some(space),
@@ -242,18 +261,20 @@ impl Imports {
     /// Another code, when the last one ran out or was seen by somebody else.
     pub async fn renew_code(&self, state: &AppState) -> Result<Status, Refusal> {
         const AGREED: Refusal = Refusal::Conflict("the owner has agreed already");
-        if self.open_import(state).await?.state != ImportState::Waiting {
-            return Err(AGREED);
+        match self.open_import(state).await? {
+            import if import.origin == Origin::Slack => return Err(NO_BOT),
+            import if import.state != ImportState::Waiting => return Err(AGREED),
+            _ => {}
         }
         let import = self.woken(state).await?;
         let reader = {
             let live = self.0.live.lock().await;
             let live = live.as_ref().filter(|live| live.id == import.id);
-            live.ok_or(ENDED)?.reader.clone()
+            live.and_then(|live| live.reader.clone()).ok_or(ENDED)?
         };
         // Nobody can answer a code that a bot with a dead token shows.
         if let Err(err) = reader.reads_content_now().await {
-            let is_by = |live: &Live| Arc::ptr_eq(&live.reader, &reader);
+            let is_by = |live: &Live| live.is_of(&reader);
             return Err(self.lost(state, import.id, err, is_by).await?);
         }
         // Before the old code goes, so that a refusal changes nothing.
@@ -273,7 +294,7 @@ impl Imports {
         if now.is_none_or(|import| import.state != ImportState::Waiting) {
             return Err(AGREED);
         }
-        self.offer(state, live_one, &import.space);
+        self.offer(state, live_one, (&reader, &import.space));
         drop(live);
         self.shown(state).await
     }
@@ -293,10 +314,12 @@ impl Imports {
         agreement: &Agreement,
     ) -> anyhow::Result<bool> {
         let store = &state.store;
-        last_time::choose_again(store, id, agreement.guild as i64).await?;
+        last_time::choose_again(store, id, agreement.guild as i64, true).await?;
         let guild = (agreement.guild as i64, agreement.name.as_str());
         let (owner, at) = (agreement.owner as i64, agreement.agreed_at_ms);
-        let is_agreed = store.agree_discord_import(id, guild, owner, at).await?;
+        let is_agreed = store
+            .agree_discord_import(id, guild, Some(owner), at)
+            .await?;
         self.0.code.clear(id);
         Ok(is_agreed)
     }
@@ -320,11 +343,7 @@ impl Imports {
     ) -> Result<Status, Refusal> {
         let import = self.open_import(state).await?;
         match import.state {
-            ImportState::Waiting => {
-                return Err(Refusal::Conflict(
-                    "the owner of the Discord server has not agreed yet",
-                ));
-            }
+            ImportState::Waiting => return Err(status::not_ready(import.origin)),
             _ if self.is_working(import.id).await => return Err(RUNNING),
             _ => {}
         }
@@ -373,9 +392,11 @@ impl Imports {
             *live = None;
             return Err(ENDED);
         };
+        let import = store.discord_import(id).await?.ok_or(ENDED)?;
         let job = Arc::new(Job {
             state: state.clone(),
             id,
+            origin: import.origin,
             guild: Snowflake(source.guild_id()),
             source,
             key,
@@ -383,6 +404,7 @@ impl Imports {
             options: serde_json::from_str(&options).unwrap_or_default(),
             book: RwLock::new(book::Book {
                 key,
+                origin: import.origin,
                 ..book::Book::default()
             }),
             writing: Mutex::new(()),
@@ -399,7 +421,11 @@ impl Imports {
             match run::run(job).await {
                 Ok(()) => {
                     tell::owner(&state, id);
-                    drop(imports.forget(id).await);
+                    // Forgetting a copy ends its work, which is this task.
+                    tokio::spawn(async move {
+                        drop(imports.forget(id).await);
+                        slack::tidy(&state).await;
+                    });
                 }
                 Err(stop) => imports.over(&state, id, stop, &source).await,
             }

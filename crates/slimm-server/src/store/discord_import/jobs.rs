@@ -8,59 +8,16 @@ use uuid::Uuid;
 
 use super::channels::reopen;
 use super::files::retry_files;
+use super::states::{ImportState, Origin, Phase};
 use crate::ids::UserId;
 use crate::store::{Store, Turn, now_ms};
 
 const TOKEN: &str = "discord-import-token";
 
-macro_rules! words {
-    ($name:ident { $($variant:ident = $word:literal),+ }) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub(crate) enum $name { $($variant),+ }
-
-        impl $name {
-            pub(crate) fn as_str(self) -> &'static str {
-                match self { $(Self::$variant => $word),+ }
-            }
-
-            pub(crate) fn parse(word: &str) -> anyhow::Result<Self> {
-                match word {
-                    $($word => Ok(Self::$variant),)+
-                    _ => anyhow::bail!("{word} is not a known {}", stringify!($name)),
-                }
-            }
-        }
-    };
-}
-pub(super) use words;
-
-words!(ImportState {
-    Waiting = "waiting",
-    Ready = "ready",
-    Running = "running",
-    Paused = "paused",
-    Done = "done",
-    Cancelled = "cancelled",
-    Failed = "failed"
-});
-
-impl ImportState {
-    pub(crate) fn is_over(self) -> bool {
-        matches!(self, Self::Done | Self::Cancelled | Self::Failed)
-    }
-}
-
-words!(Phase {
-    Agreement = "agreement",
-    Structure = "structure",
-    People = "people",
-    History = "history",
-    Finishing = "finishing"
-});
-
 #[derive(Debug, Clone)]
 pub(crate) struct Import {
     pub id: Uuid,
+    pub origin: Origin,
     pub state: ImportState,
     pub phase: Phase,
     pub bot_name: String,
@@ -93,7 +50,7 @@ pub(crate) struct Note {
     pub adds: bool,
 }
 
-const COLUMNS: &str = "id, state, phase, bot_name, only_guild, guild_id, guild_name, owner_id, space, \
+const COLUMNS: &str = "id, origin, state, phase, bot_name, only_guild, guild_id, guild_name, owner_id, space, \
                        agreed_at, options, problem, problem_code, application, token IS NOT NULL AS has_token, \
                        report, created_at, finished_at, active_ms";
 
@@ -108,6 +65,7 @@ pub(crate) struct NewImport<'a> {
 fn import_of(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Import> {
     Ok(Import {
         id: row.try_get("id")?,
+        origin: Origin::parse(row.try_get("origin")?)?,
         state: ImportState::parse(row.try_get("state")?)?,
         phase: Phase::parse(row.try_get("phase")?)?,
         bot_name: row.try_get("bot_name")?,
@@ -209,12 +167,12 @@ impl Store {
             .transpose()
     }
 
-    /// The owner agreed: which server it is, who owns it and what it is called.
+    /// The owner agreed, or a file was read: which server it is, who owns it and what it is called.
     pub(crate) async fn agree_discord_import(
         &self,
         id: Uuid,
         guild: (i64, &str),
-        owner: i64,
+        owner: Option<i64>,
         agreed_at: i64,
     ) -> anyhow::Result<bool> {
         let done = sqlx::query(
@@ -341,7 +299,7 @@ impl Store {
     ) -> anyhow::Result<Option<String>> {
         let options: Option<String> = sqlx::query_scalar(
             "UPDATE discord_imports SET state = 'running', problem_code = NULL, problem = NULL, updated_at = ?
-              WHERE id = ? AND token IS NOT NULL AND state IN ('ready', 'running', 'paused')
+              WHERE id = ? AND (token IS NOT NULL OR origin = 'slack') AND state IN ('ready', 'running', 'paused')
              RETURNING options",
         )
         .bind(now_ms())

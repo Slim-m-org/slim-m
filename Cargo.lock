@@ -3106,6 +3106,8 @@ dependencies = [
  "slimm-discord",
  "slimm-discord-reader",
  "slimm-fake-discord",
+ "slimm-fake-slack",
+ "slimm-slack-reader",
  "socket2",
  "sqlx",
  "tikv-jemallocator",

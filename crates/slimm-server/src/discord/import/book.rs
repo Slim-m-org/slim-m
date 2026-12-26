@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::ids::UserId;
 use crate::store::DELETED_PERSON;
+use crate::store::discord_import::Origin;
 
 #[derive(Debug, Clone)]
 pub(super) struct KnownEmoji {
@@ -20,6 +21,7 @@ pub(super) struct KnownEmoji {
 #[derive(Debug, Default)]
 pub(super) struct Book {
     pub key: [u8; 32],
+    pub origin: Origin,
     pub accounts: HashMap<Snowflake, UserId>,
     /// How a person is called in text.
     pub people: HashMap<Snowflake, String>,

@@ -340,6 +340,9 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<Fetched, Failure> {
 
 /// Reads the message again for addresses that have not run out.
 async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
+    if !job.source.is_live() {
+        return Ok(());
+    }
     let Some(id) = slimm_discord::ids::Snowflake::from_uuid(file.message_id.0) else {
         return Ok(());
     };

@@ -8,11 +8,17 @@ use super::Options;
 use crate::store::Store;
 
 /// Chooses what was copied before. A name and rights were given then, and may be meant to differ by now.
-pub(super) async fn choose_again(store: &Store, import: Uuid, guild: i64) -> anyhow::Result<()> {
+/// `is_named` when it is known what the server is called.
+pub(super) async fn choose_again(
+    store: &Store,
+    import: Uuid,
+    guild: i64,
+    is_named: bool,
+) -> anyhow::Result<()> {
     let channels = store.discord_channels_chosen_before(guild).await?;
     if channels.is_empty() {
         let options = Options {
-            identity: !store.has_own_identity().await?,
+            identity: is_named && !store.has_own_identity().await?,
             ..Options::default()
         };
         let text = serde_json::to_string(&options)?;

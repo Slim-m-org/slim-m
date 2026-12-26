@@ -229,6 +229,10 @@ pub(super) async fn keep_the_rest(job: &Job) -> Result<(), Stop> {
 }
 
 async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
+    // A workspace has no roles, and what everyone may do here is not for it to say.
+    if !job.source.is_live() {
+        return Ok(());
+    }
     let store = &job.state.store;
     let mut notes = Vec::new();
     let mut everyone_rights = 0;

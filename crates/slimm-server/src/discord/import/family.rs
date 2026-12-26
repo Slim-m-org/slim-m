@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use slimm_discord::ids::{EPOCH_MS, Snowflake};
+use slimm_discord::ids::Snowflake;
 use slimm_discord_reader::ReadError;
 use tokio::task::JoinSet;
 
@@ -119,7 +119,7 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
 
 /// The first id of a millisecond.
 pub(super) fn id_at(ms: i64) -> u64 {
-    (ms.max(0) as u64).saturating_sub(EPOCH_MS) << 22
+    Snowflake::first_at(ms).0
 }
 
 /// Discord's own count, or none when it will not say.

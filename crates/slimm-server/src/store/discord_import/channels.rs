@@ -4,7 +4,7 @@
 use sqlx::{Row, SqliteConnection};
 
 use super::blocks::LeftOut;
-use super::jobs::words;
+use super::states::words;
 use super::{FIRST_LIVE_SEQ, SEQ_STEP, from_column, to_column};
 use crate::ids::ChannelId;
 use crate::store::Store;

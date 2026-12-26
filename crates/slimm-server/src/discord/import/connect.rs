@@ -11,7 +11,7 @@ use super::live::{ENDED, Live};
 use super::problem::Problem;
 use super::{Imports, Refusal, Status};
 use crate::state::AppState;
-use crate::store::discord_import::{Import, ImportState};
+use crate::store::discord_import::{Import, ImportState, Origin};
 
 const NO_CONTENT: &str = "turn on Message Content Intent for the bot in Discord's developer portal, or every message would be empty";
 
@@ -106,11 +106,14 @@ impl Imports {
 
     /// Connects again after a restart, and asks who owns the server now.
     async fn wake(&self, state: &AppState, import: &Import) -> Result<(), Refusal> {
+        if import.origin == Origin::Slack {
+            return self.wake_slack(state, import).await;
+        }
         let reader = {
             let live = self.0.live.lock().await;
             match live.as_ref().filter(|live| live.id == import.id) {
                 Some(live) if live.source.is_some() || import.agreed_at.is_none() => return Ok(()),
-                live => live.map(|live| live.reader.clone()),
+                live => live.and_then(|live| live.reader.clone()),
             }
         };
         // The owner agreed since the bot signed in.
@@ -148,7 +151,7 @@ impl Imports {
         reader: Arc<Reader>,
     ) -> Result<Live, ReadError> {
         let source = open(&reader, import).await?;
-        let mut new = Live::new(import.id, reader, self.0.code.clone());
+        let mut new = Live::new(import.id, Some(reader), self.0.code.clone());
         if let Some(source) = source {
             self.listen(state, &mut new, source);
         }
@@ -218,6 +221,9 @@ impl Imports {
     pub async fn give_token(&self, state: &AppState, token: &str) -> Result<Status, Refusal> {
         let turn = self.0.turn.lock().await;
         let import = self.open_import(state).await?;
+        if import.origin == Origin::Slack {
+            return Err(super::NO_BOT);
+        }
         if import.has_token {
             return Err(Refusal::Conflict("the copy does not need another token"));
         }
@@ -246,7 +252,8 @@ impl Imports {
             return Err(ENDED);
         }
         if import.state == ImportState::Waiting {
-            self.offer(state, &mut new, &import.space);
+            let reader = new.reader.clone().ok_or(ENDED)?;
+            self.offer(state, &mut new, (&reader, &import.space));
         }
         *live = Some(new);
         drop((live, turn));

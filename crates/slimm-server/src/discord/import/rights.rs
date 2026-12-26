@@ -55,6 +55,9 @@ async fn ask(job: &Job) -> Result<Known, ReadError> {
 
 /// Whether the bot may read what was said in a channel, as Discord says after `since`.
 async fn may_read(job: &Job, channel: &ChannelRow, since: Instant) -> Result<bool, ReadError> {
+    if !job.source.is_live() {
+        return Ok(true);
+    }
     let mut known = job.rights.0.lock().await;
     if known.as_ref().is_none_or(|known| known.asked_at < since) {
         *known = Some(ask(job).await?);
@@ -121,7 +124,12 @@ pub(super) async fn end(
         must_read(job, channel, now.checked_sub(FRESH).unwrap_or(now)).await?;
         return Ok(End::Reached);
     }
-    let times = if has_none_here { 1 } else { ASKED_AFTER.len() };
+    let is_live = job.source.is_live();
+    let times = if has_none_here || !is_live {
+        1
+    } else {
+        ASKED_AFTER.len()
+    };
     // With the last one that was read in it, a page is not empty at the end either.
     let from = seen.map_or(below.0, |seen| seen.0 + 1);
     let mut is_empty = true;

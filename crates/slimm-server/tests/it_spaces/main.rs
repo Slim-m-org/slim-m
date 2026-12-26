@@ -112,6 +112,7 @@ mod role_positions;
 mod role_reorder;
 mod roles;
 mod roles_read_history;
+mod slack_import;
 mod space_analytics;
 mod space_analytics_by_day;
 mod space_name;

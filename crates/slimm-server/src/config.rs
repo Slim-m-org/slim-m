@@ -275,6 +275,18 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_cdn_url: Option<String>,
 
+    /// Whether a Slack workspace can be copied in from its export file. `SLIMM_SLACK_IMPORT=off`
+    /// refuses new ones; nothing else depends on it.
+    #[serde(default = "on", deserialize_with = "switch")]
+    pub slack_import: bool,
+    /// The largest export that is taken, in bytes. It lies on the media volume until it is copied.
+    #[serde(default = "default_slack_import_max_bytes")]
+    pub slack_import_max_bytes: u64,
+    /// Where the files of a workspace are fetched from. Blank means Slack itself; only a test
+    /// points it elsewhere.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_files_url: Option<String>,
+
     /// Steam linking and "now playing" (decision 0115). The Web API key is
     /// from steamcommunity.com/dev/apikey; the redirect URI is this server's
     /// public `/links/steam/callback`. Both set turns it on; blank reads as
@@ -337,6 +349,11 @@ fn default_log_keep_days() -> u32 {
 
 fn default_log_max_bytes() -> u64 {
     256 * 1024 * 1024
+}
+
+/// More than the export of a large workspace, which is text only.
+fn default_slack_import_max_bytes() -> u64 {
+    8 * 1024 * 1024 * 1024
 }
 
 fn default_alert_min_disk_free_mb() -> u64 {
@@ -433,6 +450,9 @@ impl Default for Config {
             discord_client_secret: None,
             discord_redirect_uri: None,
             discord_api: on(),
+            slack_import: on(),
+            slack_import_max_bytes: default_slack_import_max_bytes(),
+            slack_files_url: None,
             discord_api_url: None,
             discord_cdn_url: None,
             steam_api_key: None,

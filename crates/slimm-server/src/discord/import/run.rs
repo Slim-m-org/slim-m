@@ -11,7 +11,7 @@ use slimm_discord_reader::{Cursor, ReadError};
 use tokio::sync::watch;
 
 use super::family::{TOO_FRESH_MS, head_of};
-use super::job::{Job, Stop};
+use super::job::{Job, Stop, note};
 use super::layout::chosen;
 use super::problem::{DISCORD_AWAY, DISK_FULL, Problem};
 use super::structure::Listing;
@@ -20,7 +20,7 @@ use super::{
     files, gone, people, post_pictures, posts, privates, proof, report, rights, structure, topics,
     words,
 };
-use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
+use crate::store::discord_import::{ChannelRow, ChannelState, Note, Phase};
 use crate::store::now_ms;
 
 /// How often the time spent is written down, from which the time left is worked out.
@@ -113,7 +113,8 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     if store.is_later_discord_copy(job.id).await? {
         job.note("kept_as_here", "a later copy", KEPT).await?;
     }
-    structure::copy(job).await?;
+    note_findings(job).await?;
+    let listing = structure::copy(job).await?;
     store
         .set_discord_import_phase(job.id, Phase::People)
         .await?;
@@ -131,8 +132,14 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
             .set_discord_import_phase(job.id, Phase::Finishing)
             .await?;
         // What was made or said on Discord while the long walk went on.
-        let listing = structure::copy(job).await?;
-        walk::copy(job).await?;
+        let listing = match job.source.is_live() {
+            true => {
+                let listing = structure::copy(job).await?;
+                walk::copy(job).await?;
+                listing
+            }
+            false => listing,
+        };
         // As late as can be: whoever was taken out by now must not see what is read next.
         privates::members(job).await?;
         store.close_passed_over_channels(job.guild_column()).await?;
@@ -161,6 +168,17 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     report::finish(job).await?;
     super::erase::forget_owners(&job.state).await;
     Ok(())
+}
+
+/// What the source knows to stay behind goes into the report at once.
+async fn note_findings(job: &Job) -> anyhow::Result<()> {
+    let found = job.source.findings().into_iter();
+    let found = found.map(|(kind, subject, detail, count)| Note {
+        count,
+        ..note(kind, subject, detail)
+    });
+    let notes: Vec<Note> = found.collect();
+    job.state.store.note_discord_import(job.id, &notes).await
 }
 
 /// Messages newer than the walk's start, in channels where something new was said.

@@ -18,7 +18,7 @@ use super::problem::Problem;
 use super::rights::Rights;
 use crate::ids::RoleId;
 use crate::state::AppState;
-use crate::store::discord_import::Note;
+use crate::store::discord_import::{Note, Origin};
 
 /// How the copy looks for messages it missed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +98,7 @@ impl From<ReadError> for Stop {
 pub(super) struct Job {
     pub state: AppState,
     pub id: Uuid,
+    pub origin: Origin,
     pub source: Arc<dyn Source>,
     pub key: [u8; 32],
     pub guild: Snowflake,

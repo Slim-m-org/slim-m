@@ -135,7 +135,7 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         .map(|(kind, subject, detail, count)| Difference {
             kind,
             subject,
-            detail,
+            detail: job.origin.told(&detail),
             count,
         })
         .collect();

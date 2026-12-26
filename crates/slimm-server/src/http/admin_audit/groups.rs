@@ -126,6 +126,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "theme.delete",
             "theme.set_default",
             "discord_import.begin",
+            "discord_import.begin_slack",
             "discord_import.code",
             "discord_import.token",
             "discord_import.start",

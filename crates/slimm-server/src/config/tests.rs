@@ -357,3 +357,17 @@ fn an_update_copies_the_database_unless_said_otherwise_and_keeps_it_a_fortnight(
     assert!(copy("no thanks").is_err());
     assert!(read("KEEP_DAYS", "0").is_err());
 }
+
+#[test]
+fn copies_from_slack_are_on_and_have_a_limit() {
+    let with = |said: &[(&str, &str)]| {
+        let said = said.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned()));
+        envy::from_iter::<_, Config>(said).unwrap()
+    };
+    let set = with(&[("SLACK_IMPORT", "off"), ("SLACK_IMPORT_MAX_BYTES", "1000")]);
+    assert!(with(&[]).slack_import);
+    assert_eq!(
+        (set.slack_import, set.slack_import_max_bytes),
+        (false, 1000)
+    );
+}

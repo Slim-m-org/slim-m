@@ -62,8 +62,9 @@ pub(crate) struct Cleared {
 fn is_copied(id: Uuid, kind: Kind, key: &[u8; 32]) -> bool {
     let mut made_up = *key;
     made_up[0] ^= 0xff;
-    Snowflake::from_uuid(id)
-        .is_some_and(|s| s.is_imported(id, kind, key) || s.is_imported(id, kind, &made_up))
+    [key, &made_up]
+        .iter()
+        .any(|key| Snowflake::imported_from(id, kind, key).is_some())
 }
 
 /// Whether a live message without an author was written here: by a member who has since deleted
@@ -121,9 +122,11 @@ impl Store {
     }
 
     /// The server a copy came from that is still here, the last one first.
-    pub(crate) async fn copied_discord_server(&self) -> anyhow::Result<Option<(i64, String)>> {
+    pub(crate) async fn copied_discord_server(
+        &self,
+    ) -> anyhow::Result<Option<(i64, String, String)>> {
         Ok(sqlx::query_as(
-            "SELECT i.guild_id, i.guild_name FROM discord_imports i
+            "SELECT i.guild_id, i.guild_name, i.origin FROM discord_imports i
               WHERE i.guild_id IS NOT NULL
                 AND EXISTS (SELECT 1 FROM discord_channels d WHERE d.guild_id = i.guild_id)
               ORDER BY i.created_at DESC LIMIT 1",

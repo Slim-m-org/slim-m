@@ -223,6 +223,7 @@ mod search_dates;
 mod server_logs;
 mod session_revocation;
 mod sign_in_alert;
+mod slack_imports;
 mod space;
 mod space_afk;
 mod space_banner;
@@ -317,6 +318,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
     let route_timings = route_timing::RouteTimings::new();
     let uploads = attachments::upload_routes()
         .merge(diagnostics::transfer_routes())
+        .merge(slack_imports::part_routes(&state))
         .route_layer(axum::middleware::from_fn(route_timing::record))
         .layer(Extension(route_timings.clone()));
     let uploads = cap_inflight(uploads, MAX_INFLIGHT_UPLOADS, INFLIGHT_WAIT)
@@ -426,6 +428,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(data_exports::routes())
         .merge(discord_claims::routes())
         .merge(discord_imports::routes())
+        .merge(slack_imports::routes(&state))
         .merge(imported_people::routes())
         .merge(history_copy::routes())
         .merge(download_links::routes())

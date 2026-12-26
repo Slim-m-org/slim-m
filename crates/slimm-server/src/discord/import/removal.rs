@@ -27,7 +27,7 @@ impl Imports {
         let _live = self.0.live.lock().await;
         let store = &state.store;
         let server = store.copied_discord_server().await?;
-        let (guild, known) = server.ok_or(Refusal::Conflict("nothing from Discord is here"))?;
+        let (guild, known, _) = server.ok_or(Refusal::Conflict("nothing copied is here"))?;
         if name.trim() != known.trim() {
             return Err(Refusal::Conflict(
                 "that is not the name of the copied server",
