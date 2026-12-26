@@ -71,7 +71,7 @@ const appearanceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'appearance',
     'High contrast',
-    description: 'Stronger text and borders. Hides the picture.',
+    description: 'Stronger text and borders, without the picture.',
     keywords: ['accessibility', 'contrast', 'theme'],
   ),
   SettingsEntry(

@@ -65,7 +65,7 @@ class AppearanceSettingsSection extends ConsumerWidget {
         ),
         SettingsToggleRow(
           label: 'High contrast',
-          description: 'Stronger text and borders. Hides the picture.',
+          description: 'Stronger text and borders, without the picture.',
           value: ref.watch(highContrastControllerProvider),
           semanticLabel: 'High contrast',
           onChanged: (next) =>
