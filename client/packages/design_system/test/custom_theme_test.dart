@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show Brightness, Color;
+import 'dart:ui' show Brightness, Color, Offset;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -67,6 +67,59 @@ void main() {
     expect(back.picture!.vignette, isFalse);
     expect(back.tokens.backdrop, AppBackdrop.halloweenWebs);
   });
+
+  test('where the picture sits travels with the file', () {
+    const placed = ThemePicture(
+      dim: 0.3,
+      vignette: false,
+      blur: 0,
+      focus: Offset(0.7, 0.4),
+      panelDim: 0.6,
+      fade: 0.5,
+    );
+    final doc = _of('dark', picture: placed);
+    final back = parseThemeFile(doc.toJsonText()).document!;
+    expect(back.toJson(), doc.toJson());
+    expect(back.picture!.focus, const Offset(0.7, 0.4));
+    expect(back.picture!.panelDim, 0.6);
+    expect(back.picture!.fade, 0.5);
+    expect(doc.withoutPictureData().toJson(), doc.toJson());
+  });
+
+  test('a picture that says nothing new is the same file as before', () {
+    const plain = ThemePicture(dim: 0.3, vignette: false, blur: 0);
+    expect(plain.hasPlacement, isFalse);
+    expect(plain.toJson(), {'dim': 0.3, 'vignette': false, 'blur': 0});
+    const placed = ThemePicture(dim: 0.3, vignette: false, blur: 0, fade: 1);
+    expect(placed.hasPlacement, isTrue);
+    final sent = _of('dark', picture: placed).withoutPlacement();
+    expect(sent.picture!.toJson(), plain.toJson());
+  });
+
+  for (final (name, bad) in [
+    (
+      'focus outside',
+      {
+        'focus': [0.5, 1.2]
+      }
+    ),
+    (
+      'focus of one number',
+      {
+        'focus': [0.5]
+      }
+    ),
+    ('panelDim', {'panelDim': -0.1}),
+    ('fade', {'fade': '1'}),
+  ]) {
+    test('a picture with a wrong $name is refused', () {
+      final json = _json('dark');
+      json['backdrop'] = {
+        'picture': {'dim': 0.5, 'vignette': true, 'blur': 0, ...bad},
+      };
+      expect(parseThemeJson(json).document, isNull);
+    });
+  }
 
   test('a theme without an effect clears the preset backdrop', () {
     final json = _json('halloween');

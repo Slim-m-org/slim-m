@@ -77,6 +77,9 @@ const _full = ThemeGalleryError(
   'This device holds $myThemesMax themes. Delete one first.',
 );
 
+const _unplaced =
+    'This Space shows the theme without its fade and picture position.';
+
 /// The first three problems a file had, then how many more.
 ThemeGalleryError themeFileError(String fileName, List<String> problems) =>
     ThemeGalleryError(
@@ -182,8 +185,12 @@ class ThemeGalleryActions {
   });
 
   Future<void> share(ThemeEntry entry) => _run('share the theme', () async {
-    await shareTheme(container, entry.slot!, entry.copyable!);
-    _say('Shared with this Space.');
+    final (theme: _, :placed) = await shareTheme(
+      container,
+      entry.slot!,
+      entry.copyable!,
+    );
+    _say(placed ? 'Shared with this Space.' : _unplaced);
     return null;
   });
 
@@ -243,13 +250,14 @@ class ThemeGalleryActions {
       if (shared) {
         final shipped =
             entry.kind == ThemeKind.official || entry.kind == ThemeKind.plain;
-        final copy = await shareTheme(
+        final (:theme, :placed) = await shareTheme(
           container,
           entry.slot!,
           entry.copyable!,
           author: shipped ? 'slim-m' : null,
         );
-        id = copy.id;
+        id = theme.id;
+        if (!placed) _say(_unplaced);
       }
       try {
         await setSpaceDefaultTheme(container, id);

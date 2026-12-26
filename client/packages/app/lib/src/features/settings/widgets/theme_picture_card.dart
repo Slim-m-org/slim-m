@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The editor's picture: choosing one, and how far it fades, blurs and
-/// darkens towards its edges.
+/// The editor's picture: choosing one, how much of it shows in the chat and
+/// the side panels, how far it fades towards new messages, blur and vignette.
 library;
 
 import 'dart:async';
@@ -17,6 +17,7 @@ import '../providers/theme_draft.dart';
 import '../providers/theme_pictures.dart';
 import 'background_picture_menu.dart';
 import 'settings_control_column.dart';
+import 'settings_disclosure.dart';
 import 'settings_section_header.dart';
 import 'settings_slider_row.dart';
 import 'settings_toggle_row.dart';
@@ -29,7 +30,10 @@ class ThemePictureCard extends ConsumerStatefulWidget {
   final ThemeDraft draft;
 
   static const rowKey = Key('theme-picture-row');
+  static const chatSliderKey = Key('theme-picture-chat');
+  static const panelSliderKey = Key('theme-picture-panels');
   static const fadeSliderKey = Key('theme-picture-fade');
+  static const moreKey = Key('theme-picture-more');
   static const blurSliderKey = Key('theme-picture-blur');
 
   @override
@@ -114,45 +118,100 @@ class _ThemePictureCardState extends ConsumerState<ThemePictureCard>
 
   List<Widget> _treatment(ThemePicture treatment) {
     final range = watchDraftPicture(ref, _draft)?.range ?? PictureRange.worst;
-    final colours = _draft.document.tokens;
-    final floor = minimumBackgroundDim(colours, range);
-    // On the slider's own 5% steps, so the lowest one still reads.
-    final min = math.min((floor * 20).ceil() / 20, kBackgroundMaxDim);
-    final fade = effectiveBackgroundDim(colours, treatment.dim, range);
-    String percent(double v) => '${(v * 100).round()}%';
     return [
-      if (min < kBackgroundMaxDim)
-        SettingsSliderRow(
-          sliderKey: ThemePictureCard.fadeSliderKey,
-          label: 'Fade',
-          valueLabel: percent(fade),
-          value: fade.clamp(min, kBackgroundMaxDim),
-          min: min,
-          max: kBackgroundMaxDim,
-          minLabel: percent(min),
-          maxLabel: percent(kBackgroundMaxDim),
-          divisions: math.max(1, ((kBackgroundMaxDim - min) / 0.05).round()),
-          onChanged: (v) => _draft.treatPicture(treatment.copyWith(dim: v)),
-        ),
-      SettingsSliderRow(
-        sliderKey: ThemePictureCard.blurSliderKey,
-        label: 'Blur',
-        valueLabel: percent(treatment.blur),
-        value: treatment.blur,
-        min: 0,
-        max: 1,
-        minLabel: '0%',
-        maxLabel: '100%',
-        divisions: 10,
-        onChanged: (v) => _draft.treatPicture(treatment.copyWith(blur: v)),
+      _strength(
+        ThemePictureCard.chatSliderKey,
+        'Chat',
+        treatment.dim,
+        range,
+        (dim) => treatment.copyWith(dim: dim),
       ),
-      SettingsToggleRow(
-        label: 'Vignette',
-        description: 'Fades the edges.',
-        value: treatment.vignette,
-        semanticLabel: 'Vignette',
-        onChanged: (v) => _draft.treatPicture(treatment.copyWith(vignette: v)),
+      _strength(
+        ThemePictureCard.panelSliderKey,
+        'Side panels',
+        treatment.panelDim ?? treatment.dim,
+        range,
+        (dim) => treatment.copyWith(panelDim: dim),
+      ),
+      _share(
+        ThemePictureCard.fadeSliderKey,
+        'Fade towards new messages',
+        treatment.fade,
+        (fade) => treatment.copyWith(fade: fade),
+      ),
+      SettingsDisclosure(
+        title: 'More',
+        summary: 'Blur, vignette',
+        toggleKey: ThemePictureCard.moreKey,
+        children: [
+          _share(
+            ThemePictureCard.blurSliderKey,
+            'Blur',
+            treatment.blur,
+            (blur) => treatment.copyWith(blur: blur),
+          ),
+          SettingsToggleRow(
+            label: 'Vignette',
+            description: 'Fades the edges.',
+            value: treatment.vignette,
+            semanticLabel: 'Vignette',
+            onChanged: (v) =>
+                _draft.treatPicture(treatment.copyWith(vignette: v)),
+          ),
+        ],
       ),
     ];
   }
+
+  static String _percent(double v) => '${(v * 100).round()}%';
+
+  /// How much of the picture shows in one place, up to what keeps text there
+  /// readable. The file keeps the opposite, how much of it is taken away.
+  Widget _strength(
+    Key key,
+    String label,
+    double dim,
+    PictureRange range,
+    ThemePicture Function(double dim) treated,
+  ) {
+    const min = 1 - kBackgroundMaxDim;
+    final colours = _draft.document.tokens;
+    // On the slider's own 5% steps, so the strongest one still reads.
+    final max =
+        ((1 - minimumBackgroundDim(colours, range)) * 20 + 1e-6)
+            .floorToDouble() /
+        20;
+    if (max <= min) return const SizedBox.shrink();
+    final shows = (1 - dim).clamp(min, max);
+    return SettingsSliderRow(
+      sliderKey: key,
+      label: label,
+      valueLabel: _percent(shows),
+      value: shows,
+      min: min,
+      max: max,
+      minLabel: _percent(min),
+      maxLabel: _percent(max),
+      divisions: math.max(1, ((max - min) * 20).round()),
+      onChanged: (v) => _draft.treatPicture(treated(1 - v)),
+    );
+  }
+
+  Widget _share(
+    Key key,
+    String label,
+    double value,
+    ThemePicture Function(double value) treated,
+  ) => SettingsSliderRow(
+    sliderKey: key,
+    label: label,
+    valueLabel: _percent(value),
+    value: value,
+    min: 0,
+    max: 1,
+    minLabel: '0%',
+    maxLabel: '100%',
+    divisions: 10,
+    onChanged: (v) => _draft.treatPicture(treated(v)),
+  );
 }

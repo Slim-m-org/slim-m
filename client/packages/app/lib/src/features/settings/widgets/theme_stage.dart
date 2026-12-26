@@ -39,13 +39,23 @@ class ThemeStage extends StatelessWidget {
     required this.tokens,
     this.picture,
     this.treatment,
+    this.tall = false,
   });
 
   final AppTokens tokens;
   final ThemePictureData? picture;
   final ThemePicture? treatment;
 
-  static double heightFor(double width) => width < _narrow ? 168 : 200;
+  /// Room for more of the conversation, to judge a picture from top to bottom.
+  final bool tall;
+
+  static double heightFor(double width, {bool tall = false}) =>
+      switch ((width < _narrow, tall)) {
+        (true, false) => 168,
+        (false, false) => 200,
+        (true, true) => 244,
+        (false, true) => 288,
+      };
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -56,7 +66,7 @@ class ThemeStage extends StatelessWidget {
           builder: (context, box) {
             final narrow = box.maxWidth < _narrow;
             return SizedBox(
-              height: heightFor(box.maxWidth),
+              height: heightFor(box.maxWidth, tall: tall),
               child: ThemeGround(
                 tokens: tokens,
                 picture: picture,
@@ -65,7 +75,9 @@ class ThemeStage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Channels(tokens, width: narrow ? 112 : 168),
-                    Expanded(child: _Chat(tokens, narrow: narrow)),
+                    Expanded(
+                      child: _Chat(tokens, narrow: narrow, tall: tall),
+                    ),
                   ],
                 ),
               ),
@@ -88,8 +100,8 @@ class _Channels extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: PaneSurface(
-      color: tokens.surfaceSunken,
+    child: ColoredBox(
+      color: AppBackgroundScope.panelColor(context, tokens.surfaceSunken),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.s8),
         child: Column(
@@ -152,10 +164,11 @@ class _Channels extends StatelessWidget {
 }
 
 class _Chat extends StatelessWidget {
-  const _Chat(this.tokens, {required this.narrow});
+  const _Chat(this.tokens, {required this.narrow, required this.tall});
 
   final AppTokens tokens;
   final bool narrow;
+  final bool tall;
 
   @override
   Widget build(BuildContext context) => PaneSurface(
@@ -177,6 +190,10 @@ class _Chat extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   spacing: AppSpacing.s12,
                   children: [
+                    if (tall) ...[
+                      _message('Grace', '9:36', 'Who is in on Friday?'),
+                      _message('Ada', '9:38', 'Me. I bring the cards.'),
+                    ],
                     _message('Ada', '9:41', 'Photos from the trip are up.'),
                     _message(
                       'Grace',

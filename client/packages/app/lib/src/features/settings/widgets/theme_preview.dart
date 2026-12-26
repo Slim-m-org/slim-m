@@ -54,10 +54,17 @@ class ThemePreviewDrawing extends StatelessWidget {
           tokens: tokens,
           picture: picture,
           treatment: treatment,
-          child: CustomPaint(
-            painter: _PreviewPainter(
-              tokens,
-              picture == null || treatment == null ? 1 : kBackgroundPaneAlpha,
+          child: Builder(
+            builder: (context) => CustomPaint(
+              painter: _PreviewPainter(
+                tokens,
+                panel: AppBackgroundScope.panelColor(
+                  context,
+                  tokens.surfaceSunken,
+                ),
+                chat: AppBackgroundScope.paneColor(context, tokens.surfaceBase),
+                veil: AppBackgroundScope.veilOf(context),
+              ),
             ),
           ),
         ),
@@ -98,12 +105,21 @@ class ThemeThumb extends StatelessWidget {
 /// Every length is a share of the width, so a 70 px tile and a 280 px card
 /// are the same picture.
 class _PreviewPainter extends CustomPainter {
-  const _PreviewPainter(this.t, this.pane);
+  const _PreviewPainter(
+    this.t, {
+    required this.panel,
+    required this.chat,
+    required this.veil,
+  });
 
   final AppTokens t;
 
-  /// How much of their own surface the two panes keep.
-  final double pane;
+  /// What the two panes fill themselves with over the picture.
+  final Color panel;
+  final Color chat;
+
+  /// Set while the conversation's fill changes towards its bottom.
+  final AppBackgroundVeil? veil;
 
   static const _list = 27.0;
   static const _selected = 1;
@@ -113,16 +129,27 @@ class _PreviewPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 100);
     final height = size.height / size.width * 100;
-    canvas.drawRect(
-      Rect.fromLTRB(_list, 0, 100, height),
-      _fill(t.surfaceBase, pane),
-    );
+    _conversation(canvas, Size(100 - _list, height));
     _channels(canvas, height);
     _message(canvas, 5, name: 13, lines: const [50, 34]);
     _message(canvas, 18.5, name: 10, lines: const [27], link: true, lit: true);
     _card(canvas, 27);
     _message(canvas, 40.5, name: 13, lines: const [42]);
     _composer(canvas, height);
+    canvas.restore();
+  }
+
+  void _conversation(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(_list, 0);
+    if (veil case final veil? when veil.style.fade > 0) {
+      AppBackgroundFadePainter(
+        veil: veil,
+        color: t.surfaceBase,
+      ).paint(canvas, size);
+    } else {
+      canvas.drawRect(Offset.zero & size, _fill(chat));
+    }
     canvas.restore();
   }
 
@@ -139,10 +166,7 @@ class _PreviewPainter extends CustomPainter {
       );
 
   void _channels(Canvas canvas, double height) {
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, _list, height),
-      _fill(t.surfaceSunken, pane),
-    );
+    canvas.drawRect(Rect.fromLTWH(0, 0, _list, height), _fill(panel));
     canvas.drawRect(
       Rect.fromLTWH(_list - 0.35, 0, 0.35, height),
       _fill(t.borderSubtle),
@@ -244,5 +268,6 @@ class _PreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PreviewPainter old) => old.t != t || old.pane != pane;
+  bool shouldRepaint(_PreviewPainter old) =>
+      old.t != t || old.panel != panel || old.chat != chat || old.veil != veil;
 }

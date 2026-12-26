@@ -46,6 +46,8 @@ const appearanceSettingsIndex = <SettingsEntry>[
       'fade',
       'blur',
       'vignette',
+      'opacity',
+      'side panels',
     ],
     conditional: true,
   ),

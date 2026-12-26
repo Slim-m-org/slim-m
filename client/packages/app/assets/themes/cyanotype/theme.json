@@ -1,0 +1,43 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Cyanotype",
+  "author": "slim-m",
+  "base": "softDark",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#012743",
+    "surfaceBase": "#013457",
+    "surfaceRaised": "#00436E",
+    "borderSubtle": "#1A577D",
+    "borderStrong": "#5192C8",
+    "textPrimary": "#EAF6FA",
+    "textSecondary": "#BAD6E2",
+    "textDisabled": "#6C92A8",
+    "accent": "#8EE5EF",
+    "accentFill": "#8EE5EF",
+    "accentOn": "#031011",
+    "accentSoft": "#195271",
+    "accentRing": "#408EE5EF",
+    "focusRing": "#8EE5EF",
+    "dangerText": "#FFB9B0",
+    "dangerBorder": "#CA564D",
+    "warnText": "#F4C26A",
+    "warnSoft": "#1FF4C26A",
+    "stripe": "#14BAD6E2"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.01,
+      "vignette": false,
+      "blur": 0,
+      "focus": [
+        0.75,
+        0.5
+      ],
+      "panelDim": 0.3,
+      "fade": 0.4
+    }
+  }
+}

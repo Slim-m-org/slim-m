@@ -1,0 +1,43 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Sundown",
+  "author": "slim-m",
+  "base": "softDark",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#1A100D",
+    "surfaceBase": "#271914",
+    "surfaceRaised": "#392620",
+    "borderSubtle": "#4E3C36",
+    "borderStrong": "#86716A",
+    "textPrimary": "#F5EFE7",
+    "textSecondary": "#D4C8BC",
+    "textDisabled": "#8B7E75",
+    "accent": "#FFBF73",
+    "accentFill": "#FFBF73",
+    "accentOn": "#130C05",
+    "accentSoft": "#4C3524",
+    "accentRing": "#40FFBF73",
+    "focusRing": "#FFBF73",
+    "dangerText": "#FFB1A7",
+    "dangerBorder": "#CA564D",
+    "warnText": "#EEBD65",
+    "warnSoft": "#1FEEBD65",
+    "stripe": "#14D4C8BC"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.17,
+      "vignette": false,
+      "blur": 0,
+      "focus": [
+        0.35,
+        0.45
+      ],
+      "panelDim": 0.35,
+      "fade": 0.4
+    }
+  }
+}

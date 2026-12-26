@@ -57,6 +57,7 @@ class ThemeEditorPreview extends StatelessWidget {
                   tokens: draft.document.tokens,
                   picture: watchDraftPicture(ref, draft),
                   treatment: draft.document.picture,
+                  tall: draft.hasPicture,
                 ),
               ),
             ),

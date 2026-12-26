@@ -288,6 +288,66 @@ async fn a_picture_is_served_back_and_a_non_image_is_refused() {
 }
 
 #[tokio::test]
+async fn a_pictures_placement_is_kept_and_checked_and_stays_absent_when_not_given() {
+    let (store, _guard) = support::new_store("slimm-themes-placement").await;
+    let app = app(store.clone());
+    let member = register(&store, "admin").await;
+    let png = BASE64.encode(support::images::small_png());
+    let with = |extra: Value| {
+        let mut file = theme("Placed");
+        let mut picture = json!({"data": png, "dim": 0.2, "vignette": false, "blur": 0.0});
+        for (key, value) in extra.as_object().unwrap() {
+            picture[key] = value.clone();
+        }
+        file["backdrop"] = json!({ "picture": picture });
+        file
+    };
+
+    let placed = with(json!({"focus": [0.7, 0.4], "panelDim": 0.6, "fade": 0.5}));
+    let (status, _) = send(&app, "POST", "/space/themes", &member, Some(placed)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, listed) = send(&app, "GET", "/space/themes", &member, None).await;
+    let picture = &listed["themes"][0]["theme"]["backdrop"]["picture"];
+    assert_eq!(
+        *picture,
+        json!({"present": true, "dim": 0.2, "vignette": false, "blur": 0.0,
+            "focus": [0.7, 0.4], "panelDim": 0.6, "fade": 0.5})
+    );
+
+    let (status, plain) = send(
+        &app,
+        "POST",
+        "/space/themes",
+        &member,
+        Some(with(json!({}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        plain["theme"]["backdrop"]["picture"],
+        json!({"present": true, "dim": 0.2, "vignette": false, "blur": 0.0})
+    );
+
+    for bad in [
+        json!({"focus": [0.5, 1.2]}),
+        json!({"focus": [0.5]}),
+        json!({"panelDim": -0.1}),
+        json!({"fade": 1.5}),
+        json!({"tilt": 0.5}),
+    ] {
+        let (status, _) = send(
+            &app,
+            "POST",
+            "/space/themes",
+            &member,
+            Some(with(bad.clone())),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
 async fn the_store_is_capped() {
     let (store, _guard) = support::new_store("slimm-themes-cap").await;
     let app = app(store.clone());

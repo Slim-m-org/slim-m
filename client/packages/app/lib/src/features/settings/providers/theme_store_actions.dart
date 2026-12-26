@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../ids.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/server_info.dart';
 import '../../background/providers/background_image_store.dart';
 import '../../background/providers/theme_picture_ref.dart';
 import 'my_themes.dart';
@@ -214,8 +215,9 @@ Future<ThemeDocument> themeFileOf(
 }
 
 /// Shares [slot] with the Space, under the signed-in member's name unless it
-/// names its own [author].
-Future<api.SpaceTheme> shareTheme(
+/// names its own [author]. Not [placed] when this server is too old to hold
+/// where its picture sits and how it fades, which then stays out of the copy.
+Future<({api.SpaceTheme theme, bool placed})> shareTheme(
   ProviderContainer container,
   ThemeSlot slot,
   ThemeDocument document, {
@@ -231,11 +233,14 @@ Future<api.SpaceTheme> shareTheme(
           author ?? String.fromCharCodes(shown.runes.take(themeNameMaxChars)),
     ),
   );
+  final placed =
+      !(file.picture?.hasPlacement ?? false) ||
+      (await container.read(serverInfoProvider.future)).supportsThemePlacement;
   final shared = await container
       .read(apiProvider)
-      .publishSpaceTheme(file.toJson());
+      .publishSpaceTheme((placed ? file : file.withoutPlacement()).toJson());
   container.invalidate(spaceThemesProvider);
-  return shared;
+  return (theme: shared, placed: placed);
 }
 
 Future<void> removeStoreTheme(ProviderContainer container, String id) async {

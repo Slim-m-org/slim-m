@@ -13,6 +13,7 @@ import 'dart:ui' show Brightness;
 import 'package:flutter/material.dart' show ThemeData;
 import 'package:flutter/painting.dart';
 
+import 'app_background.dart';
 import 'app_tokens.dart';
 import 'custom_theme_checks.dart';
 
@@ -62,12 +63,24 @@ class ThemePicture {
     required this.dim,
     required this.vignette,
     required this.blur,
+    this.focus = AppBackgroundStyle.centreFocus,
+    this.panelDim,
+    this.fade = 0,
     this.data,
   });
 
   final double dim;
   final bool vignette;
   final double blur;
+
+  /// See [AppBackgroundStyle.focus].
+  final Offset focus;
+
+  /// See [AppBackgroundStyle.panelDim].
+  final double? panelDim;
+
+  /// See [AppBackgroundStyle.fade].
+  final double fade;
 
   /// Null in a store listing, which carries `present: true` instead.
   final Uint8List? data;
@@ -76,14 +89,50 @@ class ThemePicture {
     double? dim,
     bool? vignette,
     double? blur,
+    Offset? focus,
+    double? panelDim,
+    double? fade,
     Uint8List? data,
   }) =>
       ThemePicture(
         dim: dim ?? this.dim,
         vignette: vignette ?? this.vignette,
         blur: blur ?? this.blur,
+        focus: focus ?? this.focus,
+        panelDim: panelDim ?? this.panelDim,
+        fade: fade ?? this.fade,
         data: data ?? this.data,
       );
+
+  /// Whether this says anything a server older than these fields refuses.
+  bool get hasPlacement =>
+      focus != AppBackgroundStyle.centreFocus || panelDim != null || fade != 0;
+
+  /// The same picture as such a server takes it.
+  ThemePicture withoutPlacement() =>
+      ThemePicture(dim: dim, vignette: vignette, blur: blur, data: data);
+
+  ThemePicture withoutData() => ThemePicture(
+        dim: dim,
+        vignette: vignette,
+        blur: blur,
+        focus: focus,
+        panelDim: panelDim,
+        fade: fade,
+      );
+
+  /// The later fields are left out at their default, so a theme that does not
+  /// use them is the same file as before they existed.
+  Map<String, dynamic> toJson() => {
+        if (data != null) 'data': base64Encode(data!),
+        'dim': dim,
+        'vignette': vignette,
+        'blur': blur,
+        if (focus != AppBackgroundStyle.centreFocus)
+          'focus': [focus.dx, focus.dy],
+        if (panelDim != null) 'panelDim': panelDim,
+        if (fade != 0) 'fade': fade,
+      };
 }
 
 class ThemeDocument {
@@ -202,20 +251,19 @@ class ThemeDocument {
       );
 
   /// The same theme with the picture's bytes dropped, keeping its settings.
-  ThemeDocument withoutPictureData() => ThemeDocument(
+  ThemeDocument withoutPictureData() => _withPicture(picture?.withoutData());
+
+  /// The same theme as a server without [ThemePicture.hasPlacement] takes it.
+  ThemeDocument withoutPlacement() => _withPicture(picture?.withoutPlacement());
+
+  ThemeDocument _withPicture(ThemePicture? picture) => ThemeDocument(
         name: name,
         author: author,
         base: base,
         brightness: brightness,
         colours: colours,
         effect: effect,
-        picture: picture == null
-            ? null
-            : ThemePicture(
-                dim: picture!.dim,
-                vignette: picture!.vignette,
-                blur: picture!.blur,
-              ),
+        picture: picture,
       );
 
   Map<String, dynamic> toJson() => {
@@ -232,13 +280,7 @@ class ThemeDocument {
         if (effect != null || picture != null)
           'backdrop': {
             'effect': effect?.name,
-            if (picture != null)
-              'picture': {
-                if (picture!.data != null) 'data': base64Encode(picture!.data!),
-                'dim': picture!.dim,
-                'vignette': picture!.vignette,
-                'blur': picture!.blur,
-              },
+            if (picture != null) 'picture': picture!.toJson(),
           },
       };
 
@@ -410,6 +452,9 @@ void _contrast(Map<String, Color> c, List<String> problems) {
         'picture dim and blur must be between 0 and 1, vignette true or false.');
     return (effect, null);
   }
+  final focus = _focus(picture['focus'], problems);
+  final panelDim = _share(picture['panelDim'], 'panelDim', problems);
+  final fade = _share(picture['fade'], 'fade', problems);
   Uint8List? data;
   final text = picture['data'];
   if (text is String) {
@@ -428,6 +473,27 @@ void _contrast(Map<String, Color> c, List<String> problems) {
         dim: dim.toDouble(),
         vignette: vignette,
         blur: blur.toDouble(),
+        focus: focus,
+        panelDim: panelDim,
+        fade: fade ?? 0,
         data: data),
   );
+}
+
+/// An optional number from 0 to 1.
+double? _share(Object? raw, String field, List<String> problems) {
+  if (raw == null) return null;
+  if (raw is num && raw >= 0 && raw <= 1) return raw.toDouble();
+  problems.add('picture $field must be between 0 and 1.');
+  return null;
+}
+
+Offset _focus(Object? raw, List<String> problems) {
+  if (raw == null) return AppBackgroundStyle.centreFocus;
+  if (raw case [final num x, final num y]
+      when x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+    return Offset(x.toDouble(), y.toDouble());
+  }
+  problems.add('picture focus must be two numbers between 0 and 1.');
+  return AppBackgroundStyle.centreFocus;
 }

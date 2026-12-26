@@ -88,12 +88,19 @@ class ThemeDraft extends ChangeNotifier {
 
   bool get hasPicture => _picture != null || _chosen != null;
 
-  /// Takes [chosen] as the picture, treated like the last one.
+  /// Takes [chosen] as the picture, treated like the last one but shown from
+  /// its own middle.
   void choosePicture(ThemePictureData chosen) {
     _chosen = chosen;
     _picture = null;
     _pictureChanged = true;
-    _replace(_document.copyWith(picture: _document.picture ?? _freshTreatment));
+    _replace(
+      _document.copyWith(
+        picture: (_document.picture ?? _freshTreatment).copyWith(
+          focus: AppBackgroundStyle.centreFocus,
+        ),
+      ),
+    );
   }
 
   void removePicture() {

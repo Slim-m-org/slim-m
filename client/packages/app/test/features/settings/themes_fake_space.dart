@@ -82,6 +82,9 @@ class FakeThemeSpace {
 
   bool listFails = false;
 
+  /// Whether this server keeps where a picture sits; older ones refuse it.
+  bool keepsPlacement = true;
+
   /// Answers a share with this instead of keeping it.
   http.Response? refusesShare;
   bool refusesDefault = false;
@@ -115,6 +118,13 @@ class FakeThemeSpace {
         return jsonHttpResponse({
           'themes': themes,
           'default_theme_id': defaultId,
+        });
+      case 'GET' when path == '/version':
+        return jsonHttpResponse({
+          'name': 'slimm-server',
+          'version': '1.0.0',
+          'protocol': 1,
+          'capabilities': [if (keepsPlacement) 'theme_picture_placement'],
         });
       case 'GET' when path.endsWith('/picture'):
         if (pictureFails) return http.Response('', 500);

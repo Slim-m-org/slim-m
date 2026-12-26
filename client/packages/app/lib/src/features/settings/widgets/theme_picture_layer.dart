@@ -37,29 +37,36 @@ class ThemeGround extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = picture;
     final treated = treatment;
-    final shown = data != null && treated != null;
+    final style = data == null || treated == null
+        ? null
+        : AppBackgroundStyle.readable(tokens, treated, data.range);
     return Stack(
       fit: StackFit.expand,
       children: [
         ColoredBox(color: tokens.surfaceBase),
-        if (shown)
+        if (style != null)
           LayoutBuilder(
             builder: (context, box) {
-              final style = themePictureStyle(tokens, treated, data.range);
               return _PaintedPicture(
-                bytes: data.bytes,
+                bytes: data!.bytes,
                 width: box.maxWidth,
                 base: tokens.surfaceBase,
                 style: AppBackgroundStyle(
                   dim: style.dim,
                   vignette: style.vignette,
                   blur: style.blur * box.maxWidth / _appWidth,
+                  focus: style.focus,
+                  panelDim: style.panelDim,
+                  fade: style.fade,
                 ),
               );
             },
           ),
         AppBackgroundScope(
-          paneAlpha: shown ? kBackgroundPaneAlpha : null,
+          paneAlpha: style == null ? null : kBackgroundPaneAlpha,
+          veil: style == null
+              ? null
+              : AppBackgroundVeil.of(style, tokens.surfaceBase),
           child: child,
         ),
         if (tokens.backdrop == AppBackdrop.halloweenWebs)

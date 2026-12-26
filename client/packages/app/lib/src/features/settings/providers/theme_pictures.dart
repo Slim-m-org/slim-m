@@ -34,18 +34,6 @@ class ThemePictureData {
   final PictureRange range;
 }
 
-/// How the app paints a picture under [tokens]: as the theme asks, faded at
-/// least as far as keeps text readable over it.
-AppBackgroundStyle themePictureStyle(
-  AppTokens tokens,
-  ThemePicture treatment,
-  PictureRange range,
-) => AppBackgroundStyle(
-  dim: effectiveBackgroundDim(tokens, treatment.dim, range),
-  vignette: treatment.vignette,
-  blur: treatment.blur,
-);
-
 typedef _Loaded = ({Uint8List bytes, OfficialPictureInfo? info});
 
 /// The file behind [picture], the [small] one where there is one; null when

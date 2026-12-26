@@ -35,23 +35,29 @@ class AppBackgroundHost extends ConsumerWidget {
     final picture = treatment != null && picturesAllowed(ref, context)
         ? ref.watch(appPictureProvider(slot.picture!)).valueOrNull
         : null;
+    final style = picture == null
+        ? null
+        : AppBackgroundStyle.readable(tokens, treatment!, picture.range);
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: ColoredBox(
             color: tokens.surfaceBase,
-            child: picture == null
+            child: style == null
                 ? null
                 : AppBackgroundLayer(
-                    image: picture.image,
+                    image: picture!.image,
                     base: tokens.surfaceBase,
-                    style: themePictureStyle(tokens, treatment!, picture.range),
+                    style: style,
                   ),
           ),
         ),
         AppBackgroundScope(
-          paneAlpha: picture == null ? null : kBackgroundPaneAlpha,
+          paneAlpha: style == null ? null : kBackgroundPaneAlpha,
+          veil: style == null
+              ? null
+              : AppBackgroundVeil.of(style, tokens.surfaceBase),
           child: child,
         ),
       ],

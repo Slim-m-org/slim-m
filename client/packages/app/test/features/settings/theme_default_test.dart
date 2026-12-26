@@ -8,6 +8,7 @@ import 'package:slimm_app/src/permissions.dart' show Perm;
 import 'package:slimm_app/src/features/settings/providers/official_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery_actions.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_store.dart';
 import 'package:slimm_app/src/features/settings/widgets/default_theme_section.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -45,6 +46,14 @@ ThemeGalleryActions _actions(ThemesRig rig) {
 String? _error(ThemesRig rig) =>
     rig.container.read(themeGalleryStatusProvider).error?.message;
 
+final _placed = ShippedThemes.dusk.copyWith(
+  picture: treatment.copyWith(
+    focus: const Offset(0.2, 0.5),
+    panelDim: 0.9,
+    fade: 0.4,
+  ),
+);
+
 void main() {
   testWidgets('a shipped theme becomes the default in one step, with its '
       'picture, and shows once', (tester) async {
@@ -66,6 +75,36 @@ void main() {
       expect(gallery.spaceDefault!.name, 'Dusk');
     });
   });
+
+  for (final keeps in [true, false]) {
+    testWidgets('a server that ${keeps ? 'keeps' : 'does not know'} where a '
+        'picture sits', (tester) async {
+      final rig = _rig()..space.keepsPlacement = keeps;
+      final actions = _actions(rig);
+      await tester.runAsync(() async {
+        final dusk = await _entry(rig, 'Dusk');
+        final placed = ThemeEntry(
+          kind: dusk.kind,
+          name: dusk.name,
+          slot: ThemeSlot(
+            source: dusk.slot!.source,
+            document: _placed,
+            picture: dusk.slot!.picture,
+          ),
+          copyable: _placed,
+        );
+        await actions.setDefault(placed);
+      });
+      expect(_error(rig), isNull);
+      final sent = parseThemeJson(rig.space.posted).document!.picture!;
+      expect((sent.panelDim, sent.fade), keeps ? (0.9, 0.4) : (null, 0.0));
+      expect(sent.data, forestPicture);
+      expect(rig.toasts, [
+        if (!keeps)
+          'This Space shows the theme without its fade and picture position.',
+      ]);
+    });
+  }
 
   testWidgets('the next default takes the shipped copy away', (tester) async {
     final rig = _rig(themes: [shared('t1', themeDoc('Pine'))]);
