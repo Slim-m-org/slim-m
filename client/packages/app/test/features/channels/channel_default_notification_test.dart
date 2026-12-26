@@ -4,6 +4,7 @@
 /// A member's own choice always wins over the default.
 library;
 
+import '../../support/async_wait.dart' show pumpFrames;
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
@@ -12,8 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/accounts/providers/account_unread.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_notification_overrides_controller.dart';
+import 'package:slimm_app/src/features/accounts/providers/account_unread.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_sections.dart';
 import 'package:slimm_app/src/features/channels/widgets/create_channel_sheet.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_rules.dart';
@@ -147,16 +148,65 @@ void main() {
       expect(find.text('Default'), findsOneWidget);
       await tester.tap(find.text('Notifications'));
       await tester.pumpAndSettle();
-      expect(find.text('Default (Mentions)'), findsOneWidget);
-      expect(checkIn('Default (Mentions)'), findsOneWidget);
-      expect(checkIn('Mentions only'), findsNothing);
+      expect(find.bySemanticsLabel('Mentions only, default'), findsOneWidget);
+      expect(checkIn('Mentions only'), findsOneWidget);
+      expect(checkIn('All messages'), findsNothing);
     });
 
-    testWidgets('offers no default entry on a channel without one', (
+    testWidgets('picking the marked level clears, another one is saved', (
       tester,
     ) async {
+      final sent = <http.Request>[];
+      final scope = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWithValue(api.SessionStore(tokens: tokens)),
+          mockApiOverride((request) async {
+            if (request.method == 'GET') return http.Response('[]', 200);
+            sent.add(request);
+            if (request.method == 'DELETE') return http.Response('', 204);
+            return http.Response(
+              jsonEncode({'channel_id': 'c1', 'preference': 'everything'}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ],
+      );
+      await openMenu(tester, scope, 'mentions');
+      Future<void> pick(String label) async {
+        await tester.tap(find.text('Notifications'));
+        await pumpFrames(tester, frames: 20);
+        await tester.tap(find.bySemanticsLabel(label));
+        await pumpFrames(tester, frames: 20);
+      }
+
+      await pick('Mentions only, default');
+      expect(sent, isEmpty);
+
+      await tester.tapAt(
+        tester.getCenter(find.text('general')),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await pumpFrames(tester, frames: 20);
+      await pick('All messages');
+      expect(sent.single.method, 'PUT');
+
+      await tester.tapAt(
+        tester.getCenter(find.text('general')),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await pumpFrames(tester, frames: 20);
+      await pick('Mentions only, default');
+      expect(sent.last.method, 'DELETE');
+    });
+
+    testWidgets('marks nothing on a channel without a default', (tester) async {
       await openMenu(tester, container(), null);
-      expect(find.textContaining('Default ('), findsNothing);
+      await tester.tap(find.text('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp(', default')), findsNothing);
     });
   });
 

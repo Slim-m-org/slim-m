@@ -45,6 +45,8 @@ Widget notificationsMenuItem(
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
+    // Grows with the text, or a marked row is cut short at a large scale.
+    panelWidth: MediaQuery.textScalerOf(context).scale(240).clamp(240, 320),
     itemsBuilder: (_) => notificationMenuItems(
       context,
       container,

@@ -230,7 +230,7 @@ void main() {
     });
   });
 
-  testWidgets('the mic menu names what Space default currently means', (
+  testWidgets('the mic menu marks what the Space uses as the default', (
     tester,
   ) async {
     final container = await _pump(
@@ -249,7 +249,8 @@ void main() {
     await tester.pump();
     await _open(tester, find.byTooltip('Microphone options'));
 
-    expect(find.bySemanticsLabel(RegExp('Default: Strong')), findsOneWidget);
+    expect(find.bySemanticsLabel('Strong, default'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Default:')), findsNothing);
   });
 
   test('a camera menu with nothing to switch is quality and mirror', () {

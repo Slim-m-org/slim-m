@@ -80,9 +80,10 @@ If Strong reads inactive for about 2 s the debug log says so and the settings ro
 Measured on its own with the e2e fake voice and added white noise: about 0.7% of one core (generic C, no SIMD dispatch), noise alone 30 to 37 dB quieter, speech level unchanged within 0.5 dB.
 It adds about 1.4 MB to the desktop plugin.
 
-Voice settings offers "Space default", "Standard" and "Strong" (`slimm.voice.noise_suppression`).
-"Space default" follows `space_settings.strong_noise_suppression` (migration 0109), which a server manager sets on the Retention and limits pane and every client reads from `/version`; it is off unless an admin turns it on.
-No event announces that setting, so a call rereads it when it starts and then every minute, and a member on "Space default" switches live; a failed read keeps the last known value rather than falling back to Standard.
+Voice settings offers "Standard" and "Strong" (`slimm.voice.noise_suppression`), with a small "Default" beside the one the Space uses.
+A member who has not chosen is saved as `space` and follows `space_settings.strong_noise_suppression` (migration 0109), which a server manager sets on the Retention and limits pane and every client reads from `/version`; it is off unless an admin turns it on.
+Picking the marked choice saves `space` again; no picker lists a row for it.
+No event announces that setting, so a call rereads it when it starts and then every minute, and a member who is following switches live; a failed read keeps the last known value rather than falling back to Standard.
 
 ## Strongest noise suppression
 
@@ -102,7 +103,7 @@ If the model is missing, fails to load or returns a bad frame, rnnoise keeps run
 `getInputGate` reports `strongestNoiseSuppression` (DeepFilterNet processed the last frame) beside `strongNoiseSuppression`; with Strongest chosen the settings note "Strongest isn't running on this mic." follows the first, after the same 2 s of polls.
 `setInputGate` takes `strongestNoiseSuppression`, which an older native build ignores.
 
-Voice settings offers Strongest as a fourth choice, only where the host can run it (Linux and Windows); the Space default stays Standard or Strong, because the server setting is one boolean.
+Voice settings offers Strongest as a third choice, only where the host can run it (Linux and Windows); the Space default stays Standard or Strong, because the server setting is one boolean.
 A saved Strongest on a host that cannot run it is Strong.
 The picker is a select row (a sheet on a phone), because four choices wrap in a segmented row at 390 px wide.
 
@@ -282,7 +283,7 @@ Verified against the code on 2026-10-27.
 | Setting | Applies | Notes |
 | --- | --- | --- |
 | Microphone, speaker device | Live | Web has no speaker picker. |
-| Noise suppression (Space default, Standard, Strong) | Live | Needs the capture chain (everywhere but macOS). A chain flag, no restart, and libwebrtc's suppression is on either way. The Space default is reread every minute. |
+| Noise suppression (Standard, Strong) | Live | Needs the capture chain (everywhere but macOS). A chain flag, no restart, and libwebrtc's suppression is on either way. The Space default is reread every minute. |
 | Input sensitivity, automatic sensitivity, even out loud | Live | Native gate flags, no restart. |
 | Push to talk | Live | |
 | Per-person voice and screen volume, local mute | Live | Reapplied on every room event; the debug log has a `Volume x...` line per push (applied, failed, or already applied and skipped). |
