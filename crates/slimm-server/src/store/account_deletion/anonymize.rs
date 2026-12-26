@@ -205,6 +205,11 @@ pub(super) async fn anonymize_authored_content(
         "UPDATE soundboard_clips SET uploader_id = NULL WHERE uploader_id = ?",
         user_id
     );
+    // A timer that sets itself again would carry the id on for good.
+    sqlx::query("UPDATE module_timers SET armed_by = NULL WHERE armed_by = ?")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
     // The display name and the document's own `author` field both name the person.
     sqlx::query(
         "UPDATE space_themes

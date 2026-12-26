@@ -30,7 +30,8 @@ pub struct TimerSpec<'a> {
 }
 
 impl Store {
-    /// Sets the timer, or `Ok(false)` when it would be a new one past `max_pending`.
+    /// Sets the timer, or `Ok(false)` when it would be a new one past `max_pending`. A member
+    /// whose account went while the run was under way is not kept with it.
     pub async fn set_module_timer(
         &self,
         module_id: &str,
@@ -56,7 +57,7 @@ impl Store {
         }
         sqlx::query(
             "INSERT INTO module_timers (module_id, command, key, input, channel_id, run_at, armed_by) \
-             VALUES (?, ?, ?, ?, ?, ?, ?) \
+             VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM users WHERE id = ? AND deleted_at IS NULL)) \
              ON CONFLICT (module_id, command, key) DO UPDATE SET \
                  input = excluded.input, channel_id = excluded.channel_id, run_at = excluded.run_at, \
                  armed_by = excluded.armed_by",
@@ -162,7 +163,8 @@ impl Store {
     pub async fn release_module_timer(&self, timer: &DueTimer) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO module_timers (module_id, command, key, input, channel_id, run_at, armed_by) \
-             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (module_id, command, key) DO NOTHING",
+             VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM users WHERE id = ? AND deleted_at IS NULL)) \
+             ON CONFLICT (module_id, command, key) DO NOTHING",
         )
         .bind(&timer.module_id)
         .bind(&timer.command)

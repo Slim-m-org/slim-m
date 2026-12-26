@@ -4,6 +4,8 @@
 //! approved `schedule` capability.
 
 use slimm_server::http::run_module_timers;
+use slimm_server::ids::UserId;
+use slimm_server::permissions::Permissions;
 use slimm_server::store::TimerSpec;
 
 use crate::support;
@@ -225,4 +227,37 @@ async fn putting_a_claimed_timer_back_never_overwrites_a_newer_one() {
     let after = w.store.due_module_timers(10, 16).await.unwrap();
     assert_eq!(after.len(), 1);
     assert_eq!(after[0].input, "new");
+}
+
+#[tokio::test]
+async fn a_timer_outlives_the_account_of_the_member_who_armed_it_without_their_id() {
+    let w = world("slimm-timers-deleted").await;
+    install(&w, ASKS, &["schedule"]).await;
+    let all = Permissions::ADMINISTRATOR;
+    let admin = w.store.create_role("admin", all, false).await.unwrap();
+    w.store.assign_role(w.user.id, admin).await.unwrap();
+    let armed_by = || async {
+        let waiting = w.store.due_module_timers(i64::MAX, 8).await.unwrap();
+        waiting.iter().map(|t| t.armed_by).collect::<Vec<_>>()
+    };
+    let leaver = w.store.create_user("leaver", "leaver").await.unwrap().id;
+    let mut timer = spec("c1", "", 1);
+    timer.armed_by = Some(leaver);
+    assert!(w.store.set_module_timer("pomo", &timer, 8).await.unwrap());
+    let listed = w.store.due_module_timers(1, 8).await.unwrap();
+    assert_eq!(armed_by().await, [Some(leaver)]);
+
+    w.store.delete_account(leaver).await.unwrap();
+    assert_eq!(armed_by().await, [None], "waiting while they left");
+
+    assert!(w.store.set_module_timer("pomo", &timer, 8).await.unwrap());
+    assert_eq!(armed_by().await, [None], "armed by a run already under way");
+
+    w.store.claim_module_timer(&listed[0], 1).await.unwrap();
+    w.store.release_module_timer(&listed[0]).await.unwrap();
+    assert_eq!(armed_by().await, [None], "put back after they left");
+
+    timer.armed_by = Some(UserId::generate());
+    assert!(w.store.set_module_timer("pomo", &timer, 8).await.unwrap());
+    assert_eq!(armed_by().await, [None], "an account that is gone entirely");
 }
