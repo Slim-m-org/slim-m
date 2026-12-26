@@ -91,7 +91,7 @@ pub enum TakeAct {
         chain: Box<Chain>,
     },
     Taken(Taken),
-    /// What was confirmed is nowhere to be found. Control gives the Space back, or a person is called;
+    /// What was confirmed is nowhere to be found. A person is called;
     /// nothing is touched, and the looking goes on.
     Broken,
 }
@@ -169,6 +169,8 @@ pub struct TakeOver {
     marks: BTreeSet<(HostId, u64, u64)>,
     /// The highest position that control or an old home named.
     must: Option<Position>,
+    /// The old homes and copies that named one, for whoever has to find it.
+    named: BTreeMap<HostId, Position>,
     /// The highest position that a takeover brought to an old home.
     told: Option<Position>,
     /// What old homes have that do not know how much of it was confirmed.
@@ -193,6 +195,7 @@ impl TakeOver {
         let n = numbers.take();
         let mut take = Self {
             must: orders.head,
+            named: BTreeMap::new(),
             told: None,
             orders,
             own,
@@ -218,10 +221,12 @@ impl TakeOver {
         matches!(self.phase, Phase::Done)
     }
 
-    /// How far it has to reach, and the old homes with files that may hold more than they can say.
-    pub fn waits_for(&self) -> (Option<Position>, Vec<&HostId>) {
-        let hosts = self.at_rest.keys().map(|(host, _)| host);
-        (self.must, hosts.collect())
+    /// How far it has to reach, and the hosts where more may lie: who reaches that far, or has files that may hold
+    /// more than it can say.
+    pub fn waits_for(&self) -> (Option<Position>, BTreeSet<&HostId>) {
+        let reach = self.named.iter().filter(|(_, at)| Some(**at) >= self.must);
+        let rest = self.at_rest.keys().map(|(host, _)| host);
+        (self.must, reach.map(|(host, _)| host).chain(rest).collect())
     }
 
     pub fn step(&mut self, now: Moment, event: TakeEvent) -> Vec<TakeAct> {
@@ -249,7 +254,11 @@ impl TakeOver {
                 if !holds(Rule::ClosedEpoch, below < self.orders.epoch) {
                     let before = |at: &Position| at.epoch < self.orders.epoch;
                     self.told = self.told.max(placed.filter(before));
-                    self.must = self.must.max(head.filter(before)).max(self.told);
+                    let head = head.filter(before);
+                    self.must = self.must.max(head).max(self.told);
+                    if let Some(head) = head {
+                        self.named.insert(host.clone(), head);
+                    }
                     if let Some(files) = files {
                         self.at_rest.insert((host.clone(), generation), files);
                     }
