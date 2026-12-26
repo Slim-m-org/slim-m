@@ -610,7 +610,7 @@ Measured on that server, 50 people in one call and 10 calls of 5 with a shared s
 - Delay over UDP was 0.4 to 9 ms in the middle, against 0.3 to 1 ms for the old range, on a computer that was busy with other work.
 - The old range was full at 50 people, because LiveKit opens two ports for each. Shared ports do not have that limit.
 - Through TURN, all 50 people in one call were too much for two cores: up to 6% of the packets were lost, usually less than 1%. The 10 small calls lost at most 0.6% of the sound.
-  The cause is `docker-proxy`, which carries TURN's traffic from the container back into it. With `"userland-proxy": false` in `/etc/docker/daemon.json` the same calls lost at most 0.01%.
+  `docker-proxy` carries TURN's traffic from the container back into it, and that takes a good part of the processor. With `"userland-proxy": false` in `/etc/docker/daemon.json` the same calls lost at most 0.01% in three runs.
   It is only worth setting where many people need TURN.
 
 ### TURN does not relay to your LAN
