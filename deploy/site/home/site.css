@@ -75,6 +75,7 @@ strong{font-weight:600}
 footer{padding-block:var(--s2);border-top:1px solid var(--line);background:var(--sunken);font-size:0.875rem}
 footer ul{display:flex;flex-wrap:wrap;gap:0 var(--s5);margin:0;padding:0;list-style:none}
 footer li + li{margin:0}
+footer p{margin:0;max-width:none;padding-bottom:var(--s2);color:var(--soft);font-size:0.75rem}
 footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft);text-decoration:none}
 footer a:hover,footer [aria-current]{color:var(--text)}
 footer a:hover{text-decoration:underline}
@@ -216,8 +217,6 @@ input::placeholder{color:var(--soft);opacity:1}
 .article > :first-child{margin-top:0}
 .article > section{margin-top:3.5rem}
 .article > p{margin:0 0 var(--s4)}
-.marks{font-size:0.875rem}
-.article > .marks{margin:var(--s6) 0 0}
 .article > .hint{margin-block:var(--s4) 0;font-size:0.875rem}
 .hint a{padding-block:0.75rem}
 .article > p + section,[data-on="try"] .article > .for-try{margin-top:var(--s5)}

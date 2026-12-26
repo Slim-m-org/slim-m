@@ -11,6 +11,7 @@ from pathlib import Path
 
 import site_art
 import site_links
+import site_marks
 
 STYLE = Path(__file__).resolve().parents[2] / "deploy/style"
 
@@ -186,11 +187,12 @@ def menu(address: str) -> str:
 def foot(address: str) -> str:
     # The menu marks the part a page belongs to; down here only the page itself is marked.
     items = "\n".join(f'<li><a {link(to)}{current(to, address) if to == address else ""}>{name}</a></li>' for to, name in FOOT)
+    whose = f"\n<p>{site_marks.WHOSE}</p>" if address in site_marks.SHOWN_ON else ""
     return finished(f"""<footer>
 <div class="wrap">
 <ul>
 {items}
-</ul>
+</ul>{whose}
 </div>
 </footer>""")
 

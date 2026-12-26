@@ -229,14 +229,6 @@ input::placeholder {
   margin: 0 0 var(--s4);
 }
 
-.marks {
-  font-size: 0.875rem;
-}
-
-.article > .marks {
-  margin: var(--s6) 0 0;
-}
-
 .article > .hint {
   margin-block: var(--s4) 0;
   font-size: 0.875rem;

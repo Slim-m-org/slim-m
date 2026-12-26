@@ -11,7 +11,7 @@ install = '''
 <p>Follow <a data-link="docker.ubuntu">Docker's guide for Ubuntu</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 '''
 
 [[system]]
@@ -22,7 +22,7 @@ install = '''
 <p>Follow <a data-link="docker.debian">Docker's guide for Debian</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 <details>
 <summary>It says "sudo: command not found", or that you're not in the sudoers file</summary>
 <p>Run this first and enter the root password. Then sign out, sign in again and run the box above.</p>
@@ -37,11 +37,11 @@ tried = "<p>Tried with Fedora Server 45.</p>"
 install = '''
 <p>Make the whole disk available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora">Docker's guide for Fedora</a>, then run:</p>
+<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora">Docker's guide for Fedora</a> and run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 '''
 
 [[system]]
@@ -53,7 +53,7 @@ install = '''
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 '''
 
 [[system]]
@@ -64,7 +64,7 @@ install = '''
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo zypper --non-interactive install docker docker-compose git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 '''
 
 [[system]]

@@ -37,10 +37,10 @@ voice_bots = "{file}/deploy/README.md#discord-voice-bots-optional-off-by-default
 
 [docker]
 any = "https://docs.docker.com/engine/install/"
-ubuntu = "https://docs.docker.com/engine/install/ubuntu/"
-debian = "https://docs.docker.com/engine/install/debian/"
-fedora = "https://docs.docker.com/engine/install/fedora/"
-almalinux = "https://docs.docker.com/engine/install/almalinux/"
+ubuntu = "https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository"
+debian = "https://docs.docker.com/engine/install/debian/#install-using-the-repository"
+fedora = "https://docs.docker.com/engine/install/fedora/#install-using-the-repository"
+almalinux = "https://docs.docker.com/engine/install/almalinux/#install-using-the-repository"
 desktop = "https://docs.docker.com/get-started/get-docker/"
 
 [git]

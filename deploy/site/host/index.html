@@ -18,7 +18,7 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/site.css?v=ae4f4f5e">
+<link rel="stylesheet" href="/home/site.css?v=1b3fb857">
 <script src="/home/kept.js?v=ab4ad098"></script>
 <!--system:script-->
 <script src="/home/choice.js?v=e1998ee4" data-names="ubuntu debian fedora almalinux opensuse arch" data-kept="server"></script>
@@ -140,6 +140,7 @@
 <ul>
 <li>A computer that stays on, running the system you chose above. For a group of friends, 2 CPU cores, 2 GB of memory and 40 GB of disk space are enough.</li>
 <li>A domain name, like <code>example.com</code>. You'll use two names under it: <code>chat.example.com</code> for the app and <code>calls.example.com</code> for calls.</li>
+<li>Phones only show new messages while the app is open.</li>
 <li>These ports open to the internet. If you only want text chat, 80 and 443 are enough.</li>
 </ul>
 <div class="panel table">
@@ -170,7 +171,7 @@
 </li>
 <li>
 <h3>Open the ports</h3>
-<p>If your hosting company has a firewall, allow the ports listed above.</p>
+<p>If your hosting company has a firewall, allow the ports listed above, and keep 22 open for signing in.</p>
 </li>
 <li>
 <h3>Sign in</h3>
@@ -213,17 +214,17 @@
 <!--system:install-->
 <div data-for="ubuntu">
 <h4 class="for">Ubuntu</h4>
-<p>Follow <a data-link="docker.ubuntu" href="https://docs.docker.com/engine/install/ubuntu/">Docker's guide for Ubuntu</a>, then run:</p>
+<p>Follow <a data-link="docker.ubuntu" href="https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository">Docker's guide for Ubuntu</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 </div>
 <div data-for="debian">
 <h4 class="for">Debian</h4>
-<p>Follow <a data-link="docker.debian" href="https://docs.docker.com/engine/install/debian/">Docker's guide for Debian</a>, then run:</p>
+<p>Follow <a data-link="docker.debian" href="https://docs.docker.com/engine/install/debian/#install-using-the-repository">Docker's guide for Debian</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 <details>
 <summary>It says "sudo: command not found", or that you're not in the sudoers file</summary>
 <p>Run this first and enter the root password. Then sign out, sign in again and run the box above.</p>
@@ -234,26 +235,26 @@ sudo usermod -aG docker $USER</code></pre>
 <h4 class="for">Fedora Server</h4>
 <p>Make the whole disk available:</p>
 <pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
-<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora" href="https://docs.docker.com/engine/install/fedora/">Docker's guide for Fedora</a>, then run:</p>
+<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora" href="https://docs.docker.com/engine/install/fedora/#install-using-the-repository">Docker's guide for Fedora</a> and run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 </div>
 <div data-for="almalinux">
 <h4 class="for">AlmaLinux</h4>
-<p>Follow <a data-link="docker.almalinux" href="https://docs.docker.com/engine/install/almalinux/">Docker's guide for AlmaLinux</a>, then run:</p>
+<p>Follow <a data-link="docker.almalinux" href="https://docs.docker.com/engine/install/almalinux/#install-using-the-repository">Docker's guide for AlmaLinux</a>, then run:</p>
 <pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 </div>
 <div data-for="opensuse">
 <h4 class="for">openSUSE Leap</h4>
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo zypper --non-interactive install docker docker-compose git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
-<p>Sign out and back in.</p>
+<p>Type <code>exit</code> and sign in again.</p>
 </div>
 <div data-for="arch">
 <h4 class="for">Arch Linux</h4>
@@ -276,7 +277,7 @@ cp deploy/.env.example .env</code></pre>
 <li>
 <h3>Fill in three settings</h3>
 <pre class="commands" tabindex="0" aria-label="Command to edit the settings"><code>nano .env</code></pre>
-<p>Find these lines and enter your own values after the <code>=</code>, with no spaces.</p>
+<p>Find these lines near the top and enter your own values after the <code>=</code>, with no spaces.</p>
 <pre class="commands" tabindex="0" aria-label="The three settings to fill in"><code>SLIMM_VERSION=<span data-version>0.134.0</span>
 SLIMM_API_DOMAIN=chat.example.com
 ACME_EMAIL=you@example.com</code></pre>
@@ -284,14 +285,14 @@ ACME_EMAIL=you@example.com</code></pre>
 </li>
 <li>
 <h3>Start it</h3>
-<pre class="commands" tabindex="0" aria-label="Commands to start the server"><code>docker compose up -d &amp;&amp; \
-docker compose ps</code></pre>
-<p>After about 30 seconds, <code>server</code>, <code>web</code> and <code>caddy</code> should be listed as healthy. Open <code>https://chat.example.com/healthz</code> in a browser and you should see <code>ok</code>.</p>
+<pre class="commands" tabindex="0" aria-label="Command to start the server"><code>docker compose up -d</code></pre>
+<p>After about 30 seconds, open <code>https://chat.example.com/healthz</code> in a browser. You should see <code>ok</code>.</p>
 </li>
 <li>
 <h3>Create your account right away</h3>
 <p><strong>The first account owns the server.</strong> Create it before you share the address.</p>
 <p>Open <code>https://chat.example.com</code> in a browser and choose "Open in browser". Or <a href="/start/app/">get the app</a>, choose "Connect to a Space" and enter that address. Keep your password safe: it can't be recovered by email.</p>
+<p>A "Server alert" about the data key is normal. <a href="/host/care/#backup">Save the key</a> when you set up backups.</p>
 <details>
 <summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
@@ -350,7 +351,6 @@ docker compose ps</code></pre>
 <li>They open the link and press "Open in browser" or "Open in <span class="nb">slim-m</span>".</li>
 </ol>
 <p>The browser version runs beside the server and updates with it. To offer the apps only, add <code>SLIMM_WEB_CLIENT=0</code> to <code>.env</code> and run <code>docker compose up -d</code>.</p>
-<p>For links that work for more people or last longer, go to "Invites" in the Space settings.</p>
 </section>
 
 <section id="next" class="for-server" aria-labelledby="next-title">
@@ -369,6 +369,14 @@ docker compose ps</code></pre>
 <h2 id="broken-title">Troubleshooting</h2>
 <p><code>docker compose logs server</code> shows the server's log. For the other services, replace <code>server</code> with <code>web</code>, <code>caddy</code> or <code>livekit</code>.</p>
 <div class="rows">
+<details>
+<summary>It says "docker-ce has no installation candidate" or "group docker does not exist"</summary>
+<p>Part of Docker's guide was skipped. Paste its commands one at a time, then go on.</p>
+</details>
+<details>
+<summary>It says "not found" for the version</summary>
+<p>The newest version may still be building. Wait an hour, or use the <code>server-v</code> number before it.</p>
+</details>
 <details>
 <summary>I get "permission denied" when I run docker</summary>
 <p>Sign out and back in.</p>

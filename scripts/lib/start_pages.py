@@ -17,7 +17,7 @@ import site_art
 import site_choice
 import site_shell as shell
 import start_words as words
-from site_marks import MARKS, mark, whose
+from site_marks import MARKS, mark
 
 ROOT = Path(__file__).resolve().parents[2]
 START = ROOT / "deploy/start"
@@ -146,7 +146,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         moving.append((first_step(slack, switches), "slack", "From Slack", "Channels and old messages, from an export file."))
     moving.append((first_step(fresh, switches), "own", "No, start fresh", "An empty Space. You can still bring a group in later."))
     add("/start/own/", "Start your own Space on slim-m", "Are you bringing a group with you?",
-        answers(moving) + whose(switches.slack), art=site_art.own, lead=words.COPY_NOTE[switches.slack], back="/start/")
+        answers(moving), art=site_art.own, lead=words.COPY_NOTE[switches.slack], back="/start/")
     if switches.our_bot:
         add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
             ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),

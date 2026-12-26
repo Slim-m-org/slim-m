@@ -129,6 +129,7 @@ def app() -> str:
 <h2>What's next</h2>
 <p>Open your invite link and choose "Open in slim-m". No invite yet? <a href="/start/join/">Join a Space</a></p>
 <p>Having trouble? See the <a data-link="install.notes">install notes</a>.</p>
+<p class="soft">Free for noncommercial use.</p>
 </section>
 </div>"""
 

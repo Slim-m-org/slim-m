@@ -256,6 +256,14 @@ footer li + li {
   margin: 0;
 }
 
+footer p {
+  margin: 0;
+  max-width: none;
+  padding-bottom: var(--s2);
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+
 footer a {
   display: inline-flex;
   align-items: center;

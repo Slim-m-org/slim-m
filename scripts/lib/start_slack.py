@@ -30,7 +30,6 @@ PLACES = {
     },
     "move/index.html": {
         "services": ("", site_marks.services("/move/")),
-        "marks": ("", site_marks.whose(True)),
     },
     "host/index.html": {
         "host-kept": ("", '\n<p class="note kept-slack">You\'re moving from Slack. Set up your Space first, '
@@ -42,7 +41,7 @@ PLACES = {
 
 def slack_guide(site: Path) -> str:
     page = GUIDE.read_text(encoding="utf-8")
-    for place, text in (("slack:services", site_marks.services("/move/slack/")), ("slack:marks", site_marks.whose(True)),
+    for place, text in (("slack:services", site_marks.services("/move/slack/")),
                         ("compare", compare_table.table("Slack"))):
         page = shell.fill(page, place, text)
     return shell.dress(page, "/move/slack/", site, True)
