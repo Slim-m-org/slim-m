@@ -201,16 +201,15 @@ Subscriptions grow with the square of the room but processor does not follow.
 Going from five to sixty people multiplied subscriptions by 144 and processor by only 7.5, because LiveKit forwards audio packets rather than mixing them.
 That is good news for call sizes and the reason memory binds first.
 
-### The media port range is not a participant limit
+### The media ports are not a participant limit
 
-The shipped compose publishes 101 UDP media ports, commented as deliberately sized for a friend group, which invites the worry that it caps a call at about a hundred people.
-It does not.
+The shipped compose publishes four UDP media ports, and all people in all calls share them.
+LiveKit opens as many of them as the computer has cores.
 
-Measured by giving LiveKit a range of eleven ports and putting thirty participants in one call: it opened all eleven, held at eleven for the whole call, and nothing failed.
-LiveKit binds the configured range up front and spreads connections across it rather than taking a port per participant.
-
-So the range is a pool, not a ceiling, and the default is ample.
-A deployment would have to be running many simultaneous calls before widening it came up, and memory would bind first.
+Until 2026-12-26 it was a range of 101 ports, and there LiveKit takes ports per person: 50 people used 100 of them.
+In a test client that could only use UDP, the next people could not join; the app would fall back to TCP or TURN.
+An earlier measurement on this page put thirty people on eleven ports without a failure and concluded that the range is a pool.
+It did not check whether they were all on UDP, so do not rely on it for a range.
 
 ## Video and screen share
 
