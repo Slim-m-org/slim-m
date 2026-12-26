@@ -7,6 +7,7 @@ mod discord;
 pub mod keys;
 mod limits;
 mod pages;
+mod pause;
 mod service;
 mod space;
 mod tally;
@@ -29,7 +30,9 @@ use serde_json::json;
 use config::Config;
 use limits::{Caller, Limits};
 use pages::words;
+use pause::Pauses;
 use service::{Person, Service, Services};
+use slimm_slack_signin::Busy;
 use space::Space;
 use tally::{Tally, count};
 use visit::{LIFETIME_SECONDS, Seal, Step, Visit, new_cookie};
@@ -45,6 +48,7 @@ pub struct Portal {
     seal: Seal,
     limits: Limits,
     tally: Tally,
+    pauses: Pauses,
 }
 
 type Shared = State<Arc<Portal>>;
@@ -104,6 +108,7 @@ impl Portal {
             limits: Limits::default(),
             tally: Tally::default(),
             config,
+            pauses: Pauses::default(),
         }))
     }
 
@@ -153,6 +158,19 @@ impl Portal {
             &format!("{label} is not available here right now"),
             pages::OTHER_WAY,
         )
+    }
+
+    /// The page for a service that wants no questions for a while.
+    fn paused(&self, service: Service) -> Option<Response> {
+        let left = self.pauses.left(service, now())?;
+        count(&self.tally.paused);
+        let mut page = words(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &format!("{} is busy right now", service.label()),
+            &pages::try_again_in(left),
+        );
+        page.headers_mut().insert(header::RETRY_AFTER, left.into());
+        Some(page)
     }
 
     /// Back at the Space without a proof.
@@ -224,6 +242,9 @@ async fn start(
     let Some(address) = portal.services.address(asked.service) else {
         return portal.not_offered(asked.service);
     };
+    if let Some(page) = portal.paused(asked.service) {
+        return page;
+    }
     count(&portal.tally.asked);
     let cookie = cookie(&headers).unwrap_or_else(new_cookie);
     let begun = (&*space.origin, &*asked.state, &*asked.challenge);
@@ -268,6 +289,9 @@ async fn go(
     let Some(visit) = opened else {
         return portal.refused();
     };
+    if let Some(page) = portal.paused(visit.service) {
+        return page;
+    }
     let state = portal.seal.close(Step::Away, &visit);
     match portal.services.sign_in(visit.service, &state) {
         Some(address) => leave(&address),
@@ -306,6 +330,9 @@ async fn callback(
     let Some(code) = asked.code.filter(|code| (1..=256).contains(&code.len())) else {
         return portal.refused();
     };
+    if let Some(page) = portal.paused(visit.service) {
+        return page;
+    }
     let came = (&*code, &*asked.state);
     match portal.services.person(visit.service, came, now()).await {
         Ok(person) => {
@@ -317,6 +344,12 @@ async fn callback(
             count(&portal.tally.failed);
             let service = visit.service.name();
             tracing::warn!(%error, service, "no answer to who somebody is");
+            if let Some(busy) = error.downcast_ref::<Busy>() {
+                portal.pauses.begin(visit.service, *busy, now());
+            }
+            if let Some(page) = portal.paused(visit.service) {
+                return page;
+            }
             words(
                 StatusCode::BAD_GATEWAY,
                 &format!("{} did not say who you are", visit.service.label()),

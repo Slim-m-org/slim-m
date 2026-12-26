@@ -103,3 +103,23 @@ async fn what_is_offered_follows_the_portal_and_outlives_a_short_outage() {
     assert!(links.inner.look(2 * ASK_AGAIN_AFTER_MS + 1).await.is_err());
     assert!(links.inner.offer().services.contains(&"discord".to_owned()));
 }
+
+#[tokio::test]
+async fn an_own_address_that_sends_visitors_on_is_noticed() {
+    let app = Router::new().fallback(get(async |uri: axum::http::Uri| {
+        axum::response::Redirect::permanent(&format!("https://www.chat.example{uri}"))
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let sends_on = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let keys: Answer = Arc::new(Mutex::new(Some(vec![("one", 1)])));
+    let stays = portal(keys).await.inner.address.clone();
+    for (own, expected) in [
+        (&*sends_on, true),
+        (&*stays, false),
+        ("http://127.0.0.1:9", false),
+    ] {
+        let links = PortalLinks::at(&stays, own).unwrap();
+        assert_eq!(links.inner.is_sent_on().await, expected, "{own}");
+    }
+}

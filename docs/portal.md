@@ -49,6 +49,9 @@ The proxy must not log paths with their query, nor addresses of visitors: the po
 
 `SLIMM_LINK_PORTAL=https://id.example.com` and `SLIMM_PUBLIC_ADDRESS`, its own https address as members open it.
 Neither works alone, and the server does not start with an address the portal would not take: it has to be https, a name with a dot, and no path.
+Take the address the browser ends up at, not one that sends people on, for example to `www.`: the portal's form does not come along.
+The server asks its own address once at the start and writes a warning when it is sent on.
+To see it yourself, `curl -sI https://chat.example.com/links/portal/callback` must not answer with a 301, 302, 307 or 308; 400 is right.
 An application of the server's own goes before the portal, for Discord and Slack each by itself.
 
 ## Taking one service out
@@ -80,6 +83,7 @@ docker compose exec server /usr/local/bin/slimm-server portal-links 2026-12-31
 It prints one line for each time the portal vouched for a member: when (UTC), the service, the member, and the account linked now: its name (at Slack the id there) and the id this server knows it by.
 `not linked` means that the link was never finished or was removed since.
 The list goes back a year.
+An account that was deleted since that day is no longer on it, also when whoever used it deleted it.
 Ask a member whose line looks wrong; they can remove the link under Settings, Connections.
 
 **The secret of an application at Discord or Slack.** Make a new one there, put it into the settings and restart.
@@ -90,3 +94,5 @@ Look at the return addresses of the application as well, and take out any that i
 
 In one minute: ten starts and thirty answers for one IPv4 address or one IPv6 network (/64), and six times that for a whole /48.
 They are counted in memory, so each copy of the portal counts for itself.
+When Discord or Slack answers that it is asked too often, the portal leaves that service alone for as long as it says, ten minutes at most.
+Until then people read that it is busy, and that "This was me" works without it. The other service goes on.

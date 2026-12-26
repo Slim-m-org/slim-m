@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! When a sign-in portal said who a member is, for the operator to look up.
 
+use jiff::Timestamp;
+
+use crate::hidden_chars::written_out;
 use crate::ids::UserId;
 use crate::store::{Store, now_ms};
 
@@ -18,24 +21,40 @@ pub struct PortalProof {
     pub external_id: Option<String>,
 }
 
+impl PortalProof {
+    /// For a terminal: when (UTC), the service, the member and the account linked now.
+    pub fn line(&self) -> anyhow::Result<String> {
+        let at = Timestamp::from_millisecond(self.proven_at)?.strftime("%Y-%m-%d %H:%M");
+        let now = match (&self.linked, &self.external_id) {
+            (Some(name), Some(id)) => format!("{}\t{}", written_out(name), written_out(id)),
+            _ => "not linked".to_owned(),
+        };
+        let member = written_out(&self.username);
+        Ok(format!("{at}\t{}\t{member}\t{now}", self.provider))
+    }
+}
+
 impl Store {
     pub async fn note_portal_proof(&self, user_id: UserId, provider: &str) -> anyhow::Result<()> {
         let now = now_ms();
-        let too_old = now - KEPT_MS;
-        let mut tx = self.begin_write().await?;
-        sqlx::query!("DELETE FROM portal_proofs WHERE proven_at < ?", too_old)
-            .execute(&mut *tx)
-            .await?;
         sqlx::query!(
             "INSERT OR IGNORE INTO portal_proofs (user_id, provider, proven_at) VALUES (?, ?, ?)",
             user_id,
             provider,
             now
         )
-        .execute(&mut *tx)
+        .execute(&self.writer)
         .await?;
-        tx.commit().await?;
         Ok(())
+    }
+
+    /// Forgets the proofs that are too old; returns how many.
+    pub(crate) async fn sweep_portal_proofs(&self) -> anyhow::Result<u64> {
+        let too_old = now_ms() - KEPT_MS;
+        let swept = sqlx::query!("DELETE FROM portal_proofs WHERE proven_at < ?", too_old)
+            .execute(&self.writer)
+            .await?;
+        Ok(swept.rows_affected())
     }
 
     /// Every proof since then, the oldest first.
@@ -53,5 +72,24 @@ impl Store {
         .fetch_all(&self.pool)
         .await?;
         Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_was_stored_before_cannot_make_up_a_line() {
+        let proof = PortalProof {
+            proven_at: 0,
+            provider: "discord".to_owned(),
+            username: "ada".to_owned(),
+            linked: Some("x\r\n1970\t\u{1b}[2J\u{202E}".to_owned()),
+            external_id: Some("7".to_owned()),
+        };
+        let expected = "1970-01-01 00:00\tdiscord\tada\t\
+                        x\\u{d}\\u{a}1970\\u{9}\\u{1b}[2J\\u{202e}\t7";
+        assert_eq!(proof.line().unwrap(), expected);
     }
 }

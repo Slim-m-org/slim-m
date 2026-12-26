@@ -31,6 +31,7 @@ use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, St
 use super::linked_accounts::SERVICE as DISCORD;
 use super::slack_link::{self, SERVICE as SLACK};
 use crate::config::Config;
+use crate::hidden_chars::name_from_elsewhere;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::now_ms;
@@ -146,6 +147,18 @@ impl PortalLinks {
             tokio::spawn(async move { portal.look(now).await });
         }
         offer.services.iter().any(|one| one == service)
+    }
+
+    /// What can be told at the start: whether the portal answers, and whether the address of this
+    /// server is the final one, because a form does not survive being sent on.
+    pub async fn check(&self) {
+        self.look().await;
+        if self.inner.is_sent_on().await {
+            tracing::warn!(
+                "SLIMM_PUBLIC_ADDRESS sends visitors on to another address, so linking through \
+                 the portal fails; set it to the address they end up at"
+            );
+        }
     }
 
     /// Asks the portal once, before the first client wants to know.
@@ -280,6 +293,14 @@ impl Portal {
         Ok(())
     }
 
+    /// Whether our own address answers with another one. Silence is fine: not every server
+    /// reaches itself from inside.
+    async fn is_sent_on(&self) -> bool {
+        let own = format!("{}/links/portal/callback", self.own);
+        let answer = self.http.get(own).send().await;
+        answer.is_ok_and(|answer| answer.status().is_redirection())
+    }
+
     async fn key(&self, name: &str, now: i64) -> anyhow::Result<Option<VerifyingKey>> {
         let mut keys = self.keys.lock().await;
         let is_fresh = keys.read_at.is_some_and(|at| now - at < KEYS_LAST_MS);
@@ -367,7 +388,7 @@ impl Claims {
         let is_number = self.sub.bytes().all(|b| b.is_ascii_digit());
         let is_right = is_number && (1..=20).contains(&self.sub.len());
         ensure!(is_right, "it does not say who");
-        let short = |text: &str| text.chars().take(MAX_NAME_CHARS).collect();
+        let short = |text: &str| name_from_elsewhere(text, MAX_NAME_CHARS);
         Ok(Proven {
             username: short(self.username.as_deref().context("it does not say who")?),
             display_name: self.name.as_deref().map(short),

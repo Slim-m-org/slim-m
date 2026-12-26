@@ -3,7 +3,6 @@
 //! for whoever runs the server and hears that a portal's key was stolen (docs/portal.md).
 
 use anyhow::Context;
-use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
@@ -15,12 +14,7 @@ pub async fn portal_links(day: &str) -> anyhow::Result<()> {
     let config = crate::config::Config::from_env()?;
     let store = crate::store::Store::new(crate::db::open(&config).await?);
     for proof in store.portal_proofs_since(since).await? {
-        let at = Timestamp::from_millisecond(proof.proven_at)?.strftime("%Y-%m-%d %H:%M");
-        let now = match (&proof.linked, &proof.external_id) {
-            (Some(name), Some(id)) => format!("{name}\t{id}"),
-            _ => "not linked".to_owned(),
-        };
-        println!("{at}\t{}\t{}\t{now}", proof.provider, proof.username);
+        println!("{}", proof.line()?);
     }
     Ok(())
 }

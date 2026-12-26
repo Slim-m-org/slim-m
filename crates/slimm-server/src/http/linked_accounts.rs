@@ -31,6 +31,7 @@ use super::messages::parse_uuid;
 use super::portal_link::PortalLinks;
 use super::slack_link::SLACK;
 use crate::config::Config;
+use crate::hidden_chars::name_from_elsewhere;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::LinkedAccount;
@@ -188,7 +189,7 @@ struct DiscordUser {
 
 impl From<DiscordUser> for Proven {
     fn from(user: DiscordUser) -> Self {
-        let short = |text: &str| text.chars().take(MAX_NAME_CHARS).collect();
+        let short = |text: &str| name_from_elsewhere(text, MAX_NAME_CHARS);
         Self {
             external_id: short(&user.id),
             username: short(&user.username),

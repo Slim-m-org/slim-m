@@ -16,6 +16,8 @@ pub struct Tally {
     pub failed: AtomicU64,
     /// Asked for a service that is switched off.
     pub off: AtomicU64,
+    /// Asked for a service that wants no questions for a while.
+    pub paused: AtomicU64,
 }
 
 pub fn count(one: &AtomicU64) {
@@ -24,7 +26,7 @@ pub fn count(one: &AtomicU64) {
 
 impl Tally {
     /// The numbers since the last time; they start again from nothing.
-    fn take(&self) -> [u64; 7] {
+    fn take(&self) -> [u64; 8] {
         [
             &self.asked,
             &self.proven,
@@ -33,18 +35,28 @@ impl Tally {
             &self.limited,
             &self.failed,
             &self.off,
+            &self.paused,
         ]
         .map(|one| one.swap(0, Ordering::Relaxed))
     }
 
     pub fn write(&self) {
         let numbers = self.take();
-        if numbers == [0; 7] {
+        if numbers == [0; 8] {
             return;
         }
-        let [asked, proven, cancelled, refused, limited, failed, off] = numbers;
+        let [
+            asked,
+            proven,
+            cancelled,
+            refused,
+            limited,
+            failed,
+            off,
+            paused,
+        ] = numbers;
         tracing::info!(
-            asked, proven, cancelled, refused, limited, failed, off, "visits"
+            asked, proven, cancelled, refused, limited, failed, off, paused, "visits"
         );
     }
 }

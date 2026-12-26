@@ -22,6 +22,33 @@ const SKEW_S: i64 = 120;
 /// Longer than any id Slack has.
 const LONGEST_ID: usize = 32;
 
+/// A service answered 429 and wants to be left alone for this many seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Busy(pub u64);
+
+/// When a service does not say how long.
+const BUSY_S: u64 = 60;
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "asked too often, again in {} s", self.0)
+    }
+}
+
+impl std::error::Error for Busy {}
+
+impl Busy {
+    /// The answer itself, unless it is a 429.
+    pub fn check(answer: reqwest::Response) -> Result<reqwest::Response, Self> {
+        if answer.status() != reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Ok(answer);
+        }
+        let said = answer.headers().get(reqwest::header::RETRY_AFTER);
+        let said = said.and_then(|said| said.to_str().ok()?.trim().parse().ok());
+        Err(Self(said.unwrap_or(BUSY_S)))
+    }
+}
+
 /// Somebody at Slack: their id counts within their workspace only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Person {
@@ -88,10 +115,8 @@ impl SlackApp {
             ("code", code),
             ("redirect_uri", self.redirect_uri.as_str()),
         ]);
-        let answer = asked
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status);
+        let answer = asked.send().await.map_err(reqwest::Error::without_url)?;
+        let answer = Busy::check(answer)?.error_for_status();
         let answer = answer.map_err(reqwest::Error::without_url)?;
         let read = answer.json().await.map_err(reqwest::Error::without_url);
         let answer: TokenAnswer = read?;

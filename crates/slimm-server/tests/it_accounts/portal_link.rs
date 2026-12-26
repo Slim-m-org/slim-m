@@ -124,6 +124,23 @@ async fn a_member_links_discord_through_the_portal() {
 }
 
 #[tokio::test]
+async fn a_name_is_stored_without_what_steers_or_hides() {
+    let running = portal::run().await;
+    let space = space(HERE, &running.at).await;
+    let mut told = claims(&running, &start(&space).await);
+    told["username"] = json!("an\u{1b}[2Jn\r\n\t\u{202E}x");
+    told["name"] = json!("\u{202E}Ann\u{7}");
+    let state = told["state"].as_str().unwrap();
+    let at = with_proof(&sign(&running.keys, &told), state);
+    let (status, page) = arrive(&space, &at).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let done = complete(&space.app, &space.ada, &handoff_in(&page)).await;
+    let account = json_body(done).await;
+    assert_eq!(account["username"], "an[2Jn   x");
+    assert_eq!(account["display_name"], "Ann");
+}
+
+#[tokio::test]
 async fn a_member_links_slack_through_the_portal() {
     let running = portal::run().await;
     let space = space(HERE, &running.at).await;

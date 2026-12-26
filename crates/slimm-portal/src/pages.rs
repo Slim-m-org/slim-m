@@ -47,6 +47,18 @@ pub const ABOUT: &str = "slim-m is a group chat. This page confirms that a Disco
 account is yours, so that your own old messages can be put under your name. It cannot read or \
 send messages, and it stores nothing about you. slim-m does not belong to Discord or Slack.";
 
+/// For whoever comes while a service wants no questions.
+pub fn try_again_in(seconds: u64) -> String {
+    let when = match seconds.div_ceil(60) {
+        1 => "a minute".to_owned(),
+        minutes => format!("{minutes} minutes"),
+    };
+    format!(
+        "Too many people sign in there right now. Try again from slim-m in {when}, or pick \
+         \"This was me\" on the profile of your old name there. An administrator then confirms it."
+    )
+}
+
 /// For whoever cannot sign in.
 pub const OTHER_WAY: &str = "You can try again later from slim-m, or pick \"This was me\" on the \
 profile of your old name there. An administrator then confirms it.";

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::ensure;
 use serde::Deserialize;
+use slimm_slack_signin::Busy;
 use url::Url;
 
 use crate::config::App;
@@ -92,7 +93,8 @@ impl Discord {
         let api = format!("{}/api", self.address);
         let token_at = format!("{api}/oauth2/token");
         let asked = self.http.post(token_at).form(&[&app[..], &trade].concat());
-        let token: Token = asked.send().await?.error_for_status()?.json().await?;
+        let answer = Busy::check(asked.send().await?)?;
+        let token: Token = answer.error_for_status()?.json().await?;
         let person = self.read(&api, &token).await;
         let given_back = [("token", token.access_token.as_str())];
         let revoke = self
@@ -108,7 +110,7 @@ impl Discord {
     async fn read(&self, api: &str, token: &Token) -> anyhow::Result<Person> {
         let asked = self.http.get(format!("{api}/users/@me"));
         let answer = asked.bearer_auth(&token.access_token).send().await?;
-        let me: Me = answer.error_for_status()?.json().await?;
+        let me: Me = Busy::check(answer)?.error_for_status()?.json().await?;
         let is_id = (1..=20).contains(&me.id.len()) && me.id.bytes().all(|b| b.is_ascii_digit());
         ensure!(is_id, "the answer has no id");
         Ok(Person {
