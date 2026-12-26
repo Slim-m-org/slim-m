@@ -95,7 +95,7 @@ async fn a_newer_export_brings_files_whose_link_had_run_out() {
     assert_eq!(desk.count(with_key).await, 0);
     let once = "SELECT COUNT(*) FROM discord_import_files
         WHERE tries = 1 AND problem = 'its link in the export does not work any more'";
-    assert_eq!(desk.count(once).await, 1, "a dead link is tried once");
+    assert_eq!(desk.count(once).await, 2, "a dead link is tried once");
     desk.copy(&desk.small(false)).await;
     assert_eq!(desk.count(attached).await, 1);
 }

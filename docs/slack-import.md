@@ -93,6 +93,18 @@ Discord's scheme starts in 2015; earlier times run backwards from there as negat
 JSON is read as a stream, one message at a time, so none of these is ever in memory as a whole.
 Links are fetched through the same guarded connection as every other download, and only from Slack's own addresses.
 
+### Time and memory
+
+Measured on 2026-12-26 on a desktop with a release build capped at 512 MB, with made-up exports.
+
+| Export | Copied in | Memory at most |
+|---|---|---|
+| 100,000 messages | 33 seconds | 109 MB |
+| 1,000,000 messages in 100,040 channels and threads, 50,000 files | 6 minutes | 317 MB |
+
+Threads cost more than messages: each is a channel of its own.
+Taking a copy with 10,000 threads out again takes about 14 minutes, in the background.
+
 ### Switching it off
 
 `SLIMM_SLACK_IMPORT=off` closes both addresses, and the app does not ask where a Space comes from.

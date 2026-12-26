@@ -175,7 +175,7 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
 
 /// Statistics from when the Space was empty make SQLite scan what it should look up.
 async fn plan_anew(job: &Job) {
-    if let Err(err) = job.state.store.refresh_query_statistics().await {
+    if let Err(err) = job.state.store.refresh_statistics_after_a_copy().await {
         tracing::warn!(error = %err, "refreshing the query statistics after a copy failed");
     }
 }

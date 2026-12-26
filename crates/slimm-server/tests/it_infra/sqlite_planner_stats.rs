@@ -72,3 +72,17 @@ async fn the_sweep_leaves_statistics_for_tables_that_its_connection_never_read()
         .unwrap();
     assert!(about > 0, "nothing was analysed");
 }
+
+#[tokio::test]
+async fn a_copy_leaves_statistics_for_the_tables_it_filled() {
+    let (path, _guard) = support::TestDbGuard::empty("slimm-planner-copy");
+    let pool = open(&path).await;
+    let store = slimm_server::store::Store::new(pool.clone());
+    store.create_channel("general", "text").await.unwrap();
+    store.refresh_statistics_after_a_copy().await.unwrap();
+    let about: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'channels'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(about > 0, "nothing was analysed");
+}
