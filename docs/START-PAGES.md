@@ -33,7 +33,8 @@ The page names no system outside those places, and `scripts/lib/test_site_choice
 The boxes install Docker from its own package source, as docs.docker.com advises for lasting use, and from the distribution where Docker offers none (openSUSE Leap, Arch).
 The systems have no marks in the host guide, because Canonical asks for written permission before the Ubuntu one is used (read on 2026-12-26).
 The marks of the systems are from Simple Icons (CC0), the Windows panes are drawn by hand.
-Discord and Slack have a plain icon, because Discord asks for permission before its marks are used and Slack for its own unaltered logo files (read on 2026-12-26).
+The question where somebody moves from shows the marks of Discord and Slack (`scripts/lib/site_marks.py`), which the owner decided on 2026-12-26.
+Discord asks for permission before its marks are used and Slack for its own unaltered logo, so they stay in their own shape and colours, name the service and nothing else, and the page says whose they are.
 
 ## What is where
 
@@ -54,6 +55,7 @@ Discord and Slack have a plain icon, because Discord asks for permission before 
 | `deploy/start/host-systems.toml` | The boxes of the host guide that differ by system |
 | `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |
 | `deploy/site/home/rail.js` | Marks the section being read in the list beside a guide |
+| `deploy/site/home/copy.js` | A copy button on every box whose label starts with "Command" |
 | `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |
 
 After a change run `scripts/build-start-pages.py`.
@@ -74,7 +76,7 @@ Changed labels need `docker compose up -d` for the service, a restart does not p
 
 - `slack` adds "Slack" to "Where are you moving from?", the guide at `/move/slack/`, and one line each on the homepage, `/move/` and `/host/`.
 
-All are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
+`slack` is on, the other two are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
 
 To switch one on:
 
@@ -84,11 +86,11 @@ To switch one on:
 
 To switch it off again, do the same backwards, and delete `start/` on the host before copying, since copying alone leaves the old pages there.
 
-`slack` stays off until the import is released and the guide has been read against it.
+`slack` has been on since client 0.167.0, the first with the import.
 It also fills the empty `<!--slack:name-->` places in `index.html`, `move/index.html` and `host/index.html`, so copy those too, and `move/slack/`.
 When switching it off, delete `move/slack/` on the host.
 
-The facts about Slack were read on these pages on 2026-12-25; read them again before switching it on:
+The facts about Slack were read on these pages on 2026-12-25; read them again from time to time, since Slack changes its menus and limits:
 
 - [Export your workspace data](https://slack.com/help/articles/201658943-Export-your-workspace-data)
 - [Guide to Slack import and export tools](https://slack.com/help/articles/204897248-Guide-to-Slack-import-and-export-tools)

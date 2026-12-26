@@ -18,6 +18,12 @@ echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/l
 sudo apt update &amp;&amp; \
 sudo apt install -y docker-ce docker-compose-plugin &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
+<details>
+<summary>I'd rather follow Docker's own guide</summary>
+<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Install Docker on Ubuntu</a> from Docker, then run this box instead of the one above:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+</details>
 <p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
 '''
 
@@ -36,6 +42,12 @@ echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/l
 sudo apt update &amp;&amp; \
 sudo apt install -y docker-ce docker-compose-plugin &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
+<details>
+<summary>I'd rather follow Docker's own guide</summary>
+<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Install Docker on Debian</a> from Docker, then run this box instead of the one above:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+</details>
 <p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
 <details>
 <summary>It says "sudo: command not found", or that you're not in the sudoers file</summary>
@@ -57,6 +69,13 @@ install = '''
 sudo dnf install -y docker-ce docker-compose-plugin git nano &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
+<details>
+<summary>I'd rather follow Docker's own guide</summary>
+<p>Follow <a href="https://docs.docker.com/engine/install/fedora/">Install Docker on Fedora</a> from Docker, then run this box instead of the one above:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+</details>
 <p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
 '''
 
@@ -71,6 +90,13 @@ sudo dnf config-manager --add-repo \
 sudo dnf install -y docker-ce docker-compose-plugin &amp;&amp; \
 sudo systemctl enable --now docker &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
+<details>
+<summary>I'd rather follow Docker's own guide</summary>
+<p>Follow <a href="https://docs.docker.com/engine/install/almalinux/">Install Docker on AlmaLinux</a> from Docker, then run this box instead of the one above:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+</details>
 <p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
 '''
 

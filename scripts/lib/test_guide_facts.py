@@ -34,6 +34,8 @@ BACKUP = ("docker compose run --rm --no-deps backup python3 /scripts/backup.py "
 KEY = 'SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore'
 # Commands the operator notes do not have word for word; what each one names is checked below.
 OWN = {
+    "sudo apt install -y git nano",
+    "sudo dnf install -y git nano",
     "sudo apt update",
     "sudo apt install -y ca-certificates curl git nano",
     "sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc",

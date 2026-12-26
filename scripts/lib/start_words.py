@@ -58,6 +58,11 @@ COPY_NOTE_SLACK = ('Your Discord server or Slack workspace stays as it is. '
 BOT_NOTE = """
 <p>Either way, the bot only reads, and only the Discord server's owner can approve the copy. Our bot doesn't keep any messages. They go straight into your Space.</p>"""
 
+WHOSE_MARKS = {
+    False: "\n<p class='soft'>Discord is a trademark of its owner. We're not connected with it.</p>",
+    True: "\n<p class='soft'>Discord and Slack are trademarks of their owners. We're not connected with either.</p>",
+}
+
 JOIN = """<div class="beside">
 <div class="panel">
 <form id="paste" hidden novalidate>
