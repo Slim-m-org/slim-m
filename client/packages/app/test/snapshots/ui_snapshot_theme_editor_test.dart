@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The theme editor in the Appearance pane: new and editing Harbour, the
-/// picker inline and as a sheet, All colours, failing checks, the menu and
+/// picker inline and as a sheet, All colours, failing checks, a picture and
 /// the discard question, at a laptop and a phone.
 library;
 
@@ -141,6 +141,7 @@ void main() {
         viewport,
         'all-colours',
         then: (tester) async {
+          await _tap(tester, _key('theme-editor-more'));
           if (viewport == _phone) {
             await _tap(tester, _key('theme-group-Accent'));
             await _show(tester, _key('theme-opacity-accentRing'));
@@ -160,7 +161,7 @@ void main() {
         then: (tester) async {
           await tester.enterText(_key('theme-editor-name'), 'Harbour at night');
           await _pause(tester);
-          await _tap(tester, find.byTooltip('Back to Themes'));
+          await _tap(tester, _key('theme-editor-discard'));
         },
       );
     });
@@ -197,38 +198,6 @@ void main() {
       _phone,
       'picker-sheet',
       then: (tester) => _pick(tester, 'accent', '#2BB3A3', done: false),
-    );
-  });
-
-  testWidgets('saved at $_phone', (tester) async {
-    await _capture(
-      tester,
-      _phone,
-      'saved',
-      theme: 'light',
-      then: (tester) => _tap(tester, _key('theme-editor-save')),
-    );
-  });
-
-  testWidgets('the menu anchored at $_laptop', (tester) async {
-    await _capture(
-      tester,
-      _laptop,
-      'menu',
-      theme: 'dark',
-      harbour: true,
-      then: (tester) => _tap(tester, _key('theme-editor-menu')),
-    );
-  });
-
-  testWidgets('the menu as a titled sheet at $_phone', (tester) async {
-    await _capture(
-      tester,
-      _phone,
-      'menu',
-      theme: 'light',
-      harbour: true,
-      then: (tester) => _tap(tester, _key('theme-editor-menu')),
     );
   });
 }

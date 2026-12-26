@@ -444,4 +444,23 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.168.0',
+    headline: 'Ten new themes',
+    points: [
+      WhatsNewPoint(
+        'Ten themes made by slim-m, most of them with a real picture behind '
+        'your chats. They are in Settings, Appearance, All themes.',
+      ),
+      WhatsNewPoint(
+        'The Appearance page is tidier: choose Light, Dark or System at the '
+        'top and see your theme in a large preview.',
+      ),
+      WhatsNewPoint(
+        'Make your own theme with your own picture. Set how much of it shows '
+        'in the chat and in the side panels, and let it fade towards new '
+        'messages.',
+      ),
+    ],
+  ),
 ];

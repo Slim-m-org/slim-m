@@ -4,20 +4,20 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
+import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
+import 'package:slimm_app/src/features/settings/widgets/theme_picture_card.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_draft.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
-import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import 'theme_editor_harness.dart';
+import 'themes_fake_space.dart';
+import 'themes_rig.dart';
 
 /// Preferences whose writes wait for [gate], as a disk does.
 class _SlowStore extends InMemorySharedPreferencesStore {
@@ -64,51 +64,57 @@ Future<void> _keepEditing(WidgetTester tester, String way) async {
 }
 
 void main() {
-  testWidgets('Save keeps the theme in Mine and says so; saving again '
-      'updates the same entry', (tester) async {
-    final rig = EditorRig();
-    await rig.open(tester, size: phone);
-    final preview = tester.getRect(byKey('theme-editor-preview'));
-
+  testWidgets('Save keeps a new theme, wears it and goes back', (tester) async {
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor');
     await _rename(tester, 'Dusk');
     await tapIn(tester, byKey('theme-editor-save'));
-    expect(rig.toasts, ['Saved to Mine.']);
-    expect(tester.getRect(byKey('theme-editor-preview')), preview);
-    expect(find.text('Edit theme'), findsOneWidget);
-    await _rename(tester, 'Dusk two');
-    await tapIn(tester, byKey('theme-editor-save'));
 
-    final mine = rig.container.read(myThemesProvider);
-    expect(mine.map((t) => t.document.name), ['Dusk two']);
-    expect(parseThemeJson(mine.single.document.toJson()).problems, isEmpty);
+    final own = rig.container.read(myThemesProvider).single;
+    expect(own.document.name, 'Dusk');
+    expect(parseThemeJson(own.document.toJson()).problems, isEmpty);
+    expect(rig.worn.showing(Brightness.dark).source, MineThemeSource(own.id));
+    _expectThemes();
   });
 
-  for (final button in ['theme-editor-save', 'theme-editor-apply']) {
-    testWidgets('$button is off while it writes, so a second tap adds no '
-        'second theme', (tester) async {
-      final rig = EditorRig();
-      await rig.open(tester);
-      await _rename(tester, 'Once');
-      final store = _SlowStore();
-      SharedPreferencesStorePlatform.instance = store;
+  testWidgets('Save is off while it writes, so a second tap adds no second '
+      'theme', (tester) async {
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor');
+    await _rename(tester, 'Once');
+    final store = _SlowStore();
+    SharedPreferencesStorePlatform.instance = store;
 
-      await tester.tap(byKey(button));
-      await tester.pump();
-      await tester.tap(byKey(button), warnIfMissed: false);
-      await tester.pump();
-      expect(saveEnabled(tester), isFalse);
-      store.gate.complete();
-      await settle(tester);
+    await tester.tap(byKey('theme-editor-save'));
+    await tester.pump();
+    await tester.tap(byKey('theme-editor-save'), warnIfMissed: false);
+    await tester.pump();
+    expect(
+      tester.widget<AppButton>(byKey('theme-editor-discard')).disabled,
+      isTrue,
+    );
+    store.gate.complete();
+    await settle(tester);
 
-      final mine = rig.container.read(myThemesProvider);
-      expect(mine.map((t) => t.document.name), ['Once']);
-      expect(saveEnabled(tester), isTrue);
-    });
-  }
+    final mine = rig.container.read(myThemesProvider);
+    expect(mine.map((t) => t.document.name), ['Once']);
+  });
+
+  testWidgets('a save the device cannot write says so and stays open', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor');
+    await _rename(tester, 'Stuck');
+    SharedPreferencesStorePlatform.instance = _FailingStore();
+    await tapIn(tester, byKey('theme-editor-save'));
+    expect(byKey('theme-editor-error'), findsOneWidget);
+    expect(byKey('theme-editor-preview'), findsOneWidget);
+  });
 
   testWidgets('a full device is said inline, not saved', (tester) async {
-    final rig = EditorRig();
-    await rig.open(tester);
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor');
     final preview = tester.getRect(byKey('theme-editor-preview'));
     final mine = rig.container.read(myThemesProvider.notifier);
     final filler = ThemeEditorSeed.fromBase('dark').document;
@@ -128,190 +134,71 @@ void main() {
     );
   });
 
-  testWidgets('Save and apply saves to Mine and applies it from there', (
+  testWidgets('saving the own theme in use changes what is on screen', (
     tester,
   ) async {
-    final rig = EditorRig();
-    await rig.open(tester);
-
-    await _rename(tester, 'Applied');
-    await tapIn(tester, byKey('theme-editor-apply'));
-
-    final id = rig.container.read(myThemesProvider).single.id;
-    expect(rig.container.read(themeControllerProvider), AppThemeChoice.custom);
-    expect(rig.container.read(customThemeProvider)!.name, 'Applied');
-    expect(rig.container.read(customThemeSourceProvider)?.key, 'mine:$id');
-  });
-
-  testWidgets('saving the theme in use updates the applied copy', (
-    tester,
-  ) async {
-    final rig = EditorRig();
-    final doc = ThemeEditorSeed.fromBase(
-      'dark',
-    ).document.copyWith(name: 'In use');
-    await rig.open(tester, seed: ThemeEditorSeed(doc, mineId: 'm1'));
-    await rig.container.read(customThemeProvider.notifier).set(doc);
-
+    final rig = ThemesRig();
+    final id = await rig.container
+        .read(myThemesProvider.notifier)
+        .save(themeDoc('In use'));
+    final own = rig.container.read(myThemesProvider).single;
+    await rig.wear(slotOfMine(own));
+    await rig.open(
+      tester,
+      page: 'editor',
+      seed: ThemeEditorSeed(own.document, mineId: id),
+    );
+    expect(find.text('Edit theme'), findsOneWidget);
     await _rename(tester, 'In use, renamed');
     await tapIn(tester, byKey('theme-editor-save'));
 
-    expect(rig.container.read(customThemeProvider)!.name, 'In use, renamed');
+    expect(rig.worn.showing(Brightness.dark).name, 'In use, renamed');
+    expect(rig.container.read(myThemesProvider), hasLength(1));
+  });
+
+  testWidgets('a copy keeps a picture of its own, and removing it from the '
+      'theme lets it go', (tester) async {
+    final rig = ThemesRig();
+    await rig.open(
+      tester,
+      page: 'editor',
+      seed: ThemeEditorSeed(
+        ShippedThemes.dusk.copyWith(name: 'Dusk copy'),
+        picture: const OfficialPicture('dusk'),
+      ),
+    );
+    await decode(tester);
+    await tapIn(tester, byKey('theme-editor-save'));
+    final own = rig.container.read(myThemesProvider).single;
+    expect(rig.pictures.pictures[own.picture], forestPicture);
     expect(
-      rig.container.read(customThemeSourceProvider),
-      isA<MineThemeSource>(),
+      rig.worn.showing(Brightness.dark).picture,
+      KeptPicture(own.picture!),
     );
-  });
 
-  testWidgets('saving the theme in use updates it when the applied copy '
-      'carries picture settings that Mine drops', (tester) async {
-    final rig = EditorRig();
-    final mine = ThemeEditorSeed.fromBase(
-      'dark',
-    ).document.copyWith(name: 'In use');
-    final applied = ThemeDocument(
-      name: mine.name,
-      author: mine.author,
-      base: mine.base,
-      brightness: mine.brightness,
-      colours: mine.colours,
-      picture: const ThemePicture(dim: 0.4, vignette: true, blur: 0.2),
-    );
-    await rig.open(tester, seed: ThemeEditorSeed(mine, mineId: 'm1'));
-    await rig.container.read(customThemeProvider.notifier).set(applied);
-
-    await _rename(tester, 'In use, renamed');
-    await tapIn(tester, byKey('theme-editor-save'));
-
-    expect(rig.container.read(customThemeProvider)!.name, 'In use, renamed');
-  });
-
-  testWidgets('publishing posts the theme file under the member name', (
-    tester,
-  ) async {
-    final rig = EditorRig();
-    await rig.open(tester);
-    rig.container.listen(meProvider, (_, _) {});
-    await rig.container.read(meProvider.future);
-
-    await pickFromMenu(tester, 'Publish to Space');
-
-    expect(rig.calls, contains('POST /space/themes'));
-    final body = rig.published! as Map<String, dynamic>;
-    expect(body['format'], 'slimm-theme');
-    expect(body['author'], 'Self');
-    expect(rig.toasts, ['Published to the Space.']);
-  });
-
-  testWidgets('a full author quota is shown, not swallowed', (tester) async {
-    final rig = EditorRig(
-      publishStatus: 409,
-      publishMessage:
-          'you have published 5 themes already - remove one to publish another',
-    );
-    await rig.open(tester);
-
-    await pickFromMenu(tester, 'Publish to Space');
-
-    expect(byKey('theme-editor-error'), findsOneWidget);
-    expect(find.textContaining('published 5 themes already'), findsOneWidget);
-  });
-
-  testWidgets('a full Space is shown, not swallowed', (tester) async {
-    final rig = EditorRig(
-      publishStatus: 409,
-      publishMessage: 'this Space is at its theme limit',
-    );
-    await rig.open(tester);
-
-    await pickFromMenu(tester, 'Publish to Space');
-    expect(find.textContaining('theme limit'), findsOneWidget);
-  });
-
-  testWidgets('a failing theme is not published', (tester) async {
-    final rig = EditorRig();
-    await rig.open(tester, seed: ThemeEditorSeed(failingDocument()));
-
-    await pickFromMenu(tester, 'Publish to Space');
-    expect(rig.calls.where((c) => c.startsWith('POST')), isEmpty);
-    expect(find.text('Fix the failing contrast checks first.'), findsOneWidget);
-  });
-
-  testWidgets('export writes the theme file and it reads back', (tester) async {
-    final rig = EditorRig();
-    await rig.open(tester);
-
-    await _rename(tester, 'Dusk Rose');
-    await pickFromMenu(tester, 'Export to file');
-
-    final (name, bytes) = rig.saved.single;
-    expect(name, 'dusk-rose.slimm-theme.json');
-    final parsed = parseThemeFile(utf8.decode(bytes));
-    expect(parsed.problems, isEmpty);
-    expect(parsed.document!.name, 'Dusk Rose');
-    expect(rig.toasts, ['Exported dusk-rose.slimm-theme.json.']);
-  });
-
-  testWidgets('delete asks, removes the saved theme and goes back to Themes', (
-    tester,
-  ) async {
-    final rig = EditorRig();
-    await rig.open(tester);
-    await _rename(tester, 'Gone soon');
-    await tapIn(tester, byKey('theme-editor-save'));
-    expect(rig.container.read(myThemesProvider), hasLength(1));
-
-    await pickFromMenu(tester, 'Delete');
-    expect(find.text('Delete Gone soon?'), findsOneWidget);
-    expect(rig.container.read(myThemesProvider), hasLength(1));
-    await tapIn(tester, find.text('Delete'));
-
-    expect(rig.container.read(myThemesProvider), isEmpty);
-    _expectThemes();
-  });
-
-  testWidgets('a delete that cannot be written says so and stays open', (
-    tester,
-  ) async {
-    final rig = EditorRig();
-    await rig.open(tester);
-    await _rename(tester, 'Stuck');
-    await tapIn(tester, byKey('theme-editor-save'));
-    SharedPreferencesStorePlatform.instance = _FailingStore();
-
-    await pickFromMenu(tester, 'Delete');
-    await tapIn(tester, find.text('Delete'));
+    await tapIn(tester, byKey('theme-menu-mine:${own.id}'));
+    await tester.tap(find.text('Edit'));
     await settle(tester);
-
-    expect(byKey('theme-editor-error'), findsOneWidget);
-    expect(byKey('theme-editor-preview'), findsOneWidget);
-  });
-
-  testWidgets('Delete names the theme as saved, not the edited name', (
-    tester,
-  ) async {
-    final rig = EditorRig();
-    await rig.open(tester);
-    await _rename(tester, 'Gone soon');
+    await decode(tester);
+    await tapIn(tester, find.byKey(ThemePictureCard.rowKey));
+    await tester.tap(find.text('None'));
+    await settle(tester);
+    expect(find.byKey(ThemePictureCard.fadeSliderKey), findsNothing);
     await tapIn(tester, byKey('theme-editor-save'));
-
-    for (final edited in ['', 'Renamed, not saved']) {
-      await _rename(tester, edited);
-      await pickFromMenu(tester, 'Delete');
-      expect(find.text('Delete Gone soon?'), findsOneWidget, reason: edited);
-      await tapIn(tester, find.text('Cancel'));
-    }
-    expect(rig.container.read(myThemesProvider), hasLength(1));
+    expect(rig.container.read(myThemesProvider).single.picture, isNull);
+    expect(rig.pictures.pictures, isEmpty);
+    expect(rig.worn.showing(Brightness.dark).picture, isNull);
   });
 
   testWidgets('at a laptop every way out asks before changes are lost', (
     tester,
   ) async {
-    final rig = EditorRig();
-    await rig.open(tester);
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor');
     await _rename(tester, 'Changed');
     final ways = <String, Future<void> Function()>{
-      'back': () => tapIn(tester, find.byTooltip('Back to Themes')),
+      'back': () => tapIn(tester, find.byTooltip('Back')),
+      'discard': () => tapIn(tester, byKey('theme-editor-discard')),
       'close': () => tapIn(tester, find.byTooltip('Close settings')),
       'nav': () => tapIn(tester, find.text('Other')),
       'escape': () async {
@@ -342,7 +229,7 @@ void main() {
       await _keepEditing(tester, way);
     }
 
-    await tapIn(tester, find.byTooltip('Back to Themes'));
+    await tapIn(tester, find.byTooltip('Back'));
     await tapIn(tester, byKey('theme-editor-confirm'));
     _expectThemes();
   });
@@ -350,11 +237,11 @@ void main() {
   testWidgets('on a phone back and system back ask before changes are lost', (
     tester,
   ) async {
-    final rig = EditorRig();
-    await rig.open(tester, size: phone);
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor', size: phone);
     await _rename(tester, 'Changed');
 
-    await tapIn(tester, find.byTooltip('Back to Themes'));
+    await tapIn(tester, find.byTooltip('Back'));
     _expectAsked('back');
     await _keepEditing(tester, 'back');
     await tester.binding.handlePopRoute();
@@ -365,22 +252,22 @@ void main() {
   });
 
   testWidgets('a clean editor leaves without asking', (tester) async {
-    final rig = EditorRig();
-    await rig.open(tester);
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor');
 
-    await tapIn(tester, find.byTooltip('Back to Themes'));
+    await tapIn(tester, find.byTooltip('Back'));
     expect(byKey('theme-editor-confirm'), findsNothing);
     _expectThemes();
 
     await tapIn(tester, find.byTooltip('Close settings'));
-    expect(find.text('channel'), findsOneWidget);
+    expect(byKey('app-behind').hitTestable(), findsOneWidget);
   });
 
   testWidgets('on a phone a colour opens a titled sheet and Cancel reverts', (
     tester,
   ) async {
-    final rig = EditorRig();
-    await rig.open(tester, size: phone);
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'editor', size: phone);
     final before = themeBases['dark']!.accent;
 
     await tapIn(tester, byKey('theme-main-accent'));
@@ -394,12 +281,10 @@ void main() {
     );
     await tester.enterText(find.byKey(AppColourPicker.hexFieldKey), '#FFB000');
     await tester.pump();
-    final link = tester.widget<Text>(find.text('Link to the build'));
-    expect(link.style!.color, const Color(0xFFFFB000));
+    expect(stageAccent(tester), const Color(0xFFFFB000));
 
     await tapIn(tester, find.text('Cancel'));
-    final after = tester.widget<Text>(find.text('Link to the build'));
-    expect(after.style!.color, before);
+    expect(stageAccent(tester), before);
     expect(saveEnabled(tester), isTrue);
   });
 }

@@ -256,6 +256,10 @@ class Version {
   /// Whether a removal can let the member come back. An older server ignores the field and bans, so never send it there.
   bool get supportsMemberKick => capabilities?.contains('member_kick') ?? false;
 
+  /// Whether a shared theme's picture may carry `focus`, `panelDim` and `fade`. An older server refuses them, so leave them out there.
+  bool get supportsThemePlacement =>
+      capabilities?.contains('theme_picture_placement') ?? false;
+
   /// Whether `POST /auth/username/check` exists. False on older servers.
   bool get usernameCheck => capabilities?.contains('username_check') ?? false;
 

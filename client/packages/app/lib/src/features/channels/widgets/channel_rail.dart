@@ -138,7 +138,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
 
     return Container(
       key: ChannelRail.surfaceKey,
-      color: AppBackgroundScope.paneColor(context, tokens.surfaceSunken),
+      color: AppBackgroundScope.panelColor(context, tokens.surfaceSunken),
       // One unit to the rest of the shell, so Tab finishes the rail before it leaves.
       child: FocusTraversalGroup(
         child: Column(

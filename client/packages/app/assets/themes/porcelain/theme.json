@@ -1,0 +1,29 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Porcelain",
+  "author": "slim-m",
+  "base": "light",
+  "brightness": "light",
+  "tokens": {
+    "surfaceSunken": "#CEE0F9",
+    "surfaceBase": "#F8FAFD",
+    "surfaceRaised": "#FFFFFF",
+    "borderSubtle": "#E1E2E5",
+    "borderStrong": "#767C84",
+    "textPrimary": "#151E35",
+    "textSecondary": "#48566F",
+    "textDisabled": "#929BAB",
+    "accent": "#134AC5",
+    "accentFill": "#134AC5",
+    "accentOn": "#FFFFFF",
+    "accentSoft": "#DAE3F6",
+    "accentRing": "#40134AC5",
+    "focusRing": "#134AC5",
+    "dangerText": "#AE342E",
+    "dangerBorder": "#BC4A41",
+    "warnText": "#7E5905",
+    "warnSoft": "#1F7E5905",
+    "stripe": "#1448566F"
+  }
+}

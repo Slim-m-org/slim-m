@@ -121,3 +121,17 @@ The owner's choice of this design, and what it changed across Themes, Appearance
   With a pointer, resting on a tile previews it in the card's preview only; touch applies at once.
 - Following the Space default is a switch on that card, shown only while the Space has a default; turning it off keeps the same theme as a Space theme, so nothing repaints.
 - When a theme's picture settings are applied, `slimm.appearance.background_from` (device-wide, like the background) names the theme, and the Background card says so until one of its controls is changed.
+
+## Where a picture sits (built 2026-12-26)
+
+The owner asked for a separate strength for the side panels and a picture that grows quieter toward the newest messages.
+
+- `backdrop.picture` gains three optional fields: `focus` (`[x, y]`, the point a crop keeps in view), `panelDim` (the fade in the channel and member lists) and `fade` (how far the picture has gone by the bottom of the conversation).
+  Each is left out at its default, so a theme that uses none is the same file and the same pixels as before.
+- One layer is painted at the smaller of `dim` and `panelDim`.
+  Each pane then covers it further with its own colour, so nothing knows where a pane ends and no edge can show.
+  The conversation's cover is a gradient in a layer of its own, which scrolling never paints again.
+- `dim` and `panelDim` are raised to the contrast floor of 0104.
+  `fade` only takes picture away, so the floor at the top holds at every height.
+- A server without the fields refuses them, so `/version` names `theme_picture_placement`; without it an app sends the theme without the three and says so.
+  Older apps ignore the fields and show the picture evenly.

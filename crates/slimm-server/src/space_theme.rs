@@ -93,6 +93,54 @@ struct Picture {
     dim: f64,
     vignette: bool,
     blur: f64,
+    /// The point a crop keeps in view, as shares of the width and height.
+    #[serde(default)]
+    focus: Option<[f64; 2]>,
+    /// The side lists' own `dim`.
+    #[serde(default, rename = "panelDim")]
+    panel_dim: Option<f64>,
+    /// How far the picture is gone by the bottom of the conversation.
+    #[serde(default)]
+    fade: Option<f64>,
+}
+
+impl Picture {
+    /// What the row keeps: the settings a file gave, without the bytes.
+    fn stored(&self) -> Value {
+        let mut kept = json!({
+            "present": true,
+            "dim": self.dim,
+            "vignette": self.vignette,
+            "blur": self.blur,
+        });
+        let placement = [
+            ("focus", self.focus.map(|focus| json!(focus))),
+            ("panelDim", self.panel_dim.map(|dim| json!(dim))),
+            ("fade", self.fade.map(|fade| json!(fade))),
+        ];
+        for (key, value) in placement {
+            if let Some(value) = value {
+                kept[key] = value;
+            }
+        }
+        kept
+    }
+
+    fn check_settings(&self, problems: &mut Vec<String>) {
+        let share = |value: f64| (0.0..=1.0).contains(&value);
+        if !share(self.dim) || !share(self.blur) {
+            problems.push("picture dim and blur must be between 0 and 1".to_owned());
+        }
+        if self
+            .focus
+            .is_some_and(|focus| !focus.into_iter().all(share))
+        {
+            problems.push("picture focus must be two numbers between 0 and 1".to_owned());
+        }
+        if !self.panel_dim.is_none_or(share) || !self.fade.is_none_or(share) {
+            problems.push("picture panelDim and fade must be between 0 and 1".to_owned());
+        }
+    }
 }
 
 /// A document that passed every check, split into what the row stores.
@@ -105,6 +153,10 @@ pub struct ValidTheme {
 }
 
 pub fn validate(raw: &Value) -> Result<ValidTheme, Vec<String>> {
+    let not_objects = lists_for_objects(raw);
+    if !not_objects.is_empty() {
+        return Err(not_objects);
+    }
     let doc: Doc = serde_json::from_value(raw.clone()).map_err(|e| vec![e.to_string()])?;
     let mut problems = Vec::new();
     if doc.format != FORMAT || doc.version != VERSION {
@@ -133,13 +185,8 @@ pub fn validate(raw: &Value) -> Result<ValidTheme, Vec<String>> {
     if let Some(author) = &doc.author {
         stored["author"] = Value::String(author.trim().to_owned());
     }
-    if let Some(p) = stored.pointer_mut("/backdrop/picture") {
-        *p = json!({
-            "present": true,
-            "dim": doc.backdrop.as_ref().and_then(|b| b.picture.as_ref()).map(|p| p.dim),
-            "vignette": doc.backdrop.as_ref().and_then(|b| b.picture.as_ref()).map(|p| p.vignette),
-            "blur": doc.backdrop.as_ref().and_then(|b| b.picture.as_ref()).map(|p| p.blur),
-        });
+    if let Some(picture) = doc.backdrop.as_ref().and_then(|b| b.picture.as_ref()) {
+        stored["backdrop"]["picture"] = picture.stored();
     }
     let stored = stored.to_string();
     if stored.len() > MAX_DOC_BYTES {
@@ -152,6 +199,21 @@ pub fn validate(raw: &Value) -> Result<ValidTheme, Vec<String>> {
         doc: stored,
         picture,
     })
+}
+
+/// serde also reads a list as a struct, field by field; a theme is only ever
+/// written with names, and what is stored is changed by them.
+fn lists_for_objects(raw: &Value) -> Vec<String> {
+    let backdrop = &raw["backdrop"];
+    [
+        ("theme", raw),
+        ("backdrop", backdrop),
+        ("backdrop picture", &backdrop["picture"]),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.is_array())
+    .map(|(name, _)| format!("{name} must be an object"))
+    .collect()
 }
 
 fn check_text(field: &str, text: &str, min: usize, problems: &mut Vec<String>) {
@@ -265,9 +327,7 @@ fn check_backdrop(
         problems.push(format!("unknown backdrop effect {effect}"));
     }
     let picture = backdrop.picture.as_ref()?;
-    if !(0.0..=1.0).contains(&picture.dim) || !(0.0..=1.0).contains(&picture.blur) {
-        problems.push("picture dim and blur must be between 0 and 1".to_owned());
-    }
+    picture.check_settings(problems);
     let Some(data) = picture.data.as_deref() else {
         problems.push("picture data is required".to_owned());
         return None;

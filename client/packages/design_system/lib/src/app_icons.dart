@@ -27,20 +27,16 @@ abstract final class AppIcons {
   /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked].
   static const IconData restrictedChannel = LucideIcons.lock300;
 
-  /// A performance settings pane: personal image cache and preview quality,
-  /// or Space retention, canvas and screen-share capacity - the
-  /// memory-and-speed dials either way. A gauge, distinct from [settings]'s
-  /// gear.
+  /// A performance settings pane, personal or the Space's: a gauge, distinct
+  /// from [settings]'s gear.
   static const IconData performance = LucideIcons.gauge300;
 
   /// The operator storage view: disk usage and sweep health. Distinct from
   /// [performance]'s gauge - this is what is on disk, not how fast it runs.
   static const IconData storage = LucideIcons.hardDrive300;
 
-  /// The server metrics screen: request latency and volume over time,
-  /// distinct from [performance]'s static capacity dials and [analytics]'s
-  /// usage counts - a pulse line reads as "traffic happening" rather than a
-  /// fixed setting or a tally.
+  /// The server metrics screen: a pulse for traffic over time, distinct from
+  /// [performance]'s fixed dials and [analytics]'s counts.
   static const IconData requestLatency = LucideIcons.activity300;
 
   /// Where video encode or decode runs: the CPU, the GPU, or straight through.
@@ -413,6 +409,7 @@ abstract final class AppIcons {
   static const IconData highlight = LucideIcons.sparkles300;
   static const IconData danger = LucideIcons.octagonAlert300;
   static const IconData check = LucideIcons.check300;
+  static const IconData chevronLeft = LucideIcons.chevronLeft300;
   static const IconData chevronRight = LucideIcons.chevronRight300;
   static const IconData copy = LucideIcons.copy300;
 
