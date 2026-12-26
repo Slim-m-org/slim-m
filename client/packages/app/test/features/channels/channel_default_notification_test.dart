@@ -205,7 +205,7 @@ void main() {
     testWidgets('marks nothing on a channel without a default', (tester) async {
       await openMenu(tester, container(), null);
       await tester.tap(find.text('Notifications'));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester, frames: 20);
       expect(find.bySemanticsLabel(RegExp(', default')), findsNothing);
     });
   });
