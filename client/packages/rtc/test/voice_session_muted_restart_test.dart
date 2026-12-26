@@ -10,6 +10,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
+// ignore: implementation_imports
+import 'package:livekit_client/src/stats/audio_source_stats.dart';
+// ignore: implementation_imports
+import 'package:livekit_client/src/stats/stats.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'support/session_fakes.dart';
@@ -41,6 +45,16 @@ class _Track extends Fake implements lk.LocalAudioTrack {
 
   /// Whether a connection carries it, which is what opens the device.
   bool sending = false;
+
+  /// Whether the server's answer that starts the sending is still under way.
+  bool answered = true;
+
+  @override
+  Future<AudioSenderStats?> getSenderStats() async => AudioSenderStats('s', 0)
+    ..audioSourceStats =
+        AudioSourceStats.fromReport(rtc.StatsReport('s', 'media-source', 0, {
+      'totalSamplesDuration': answered ? 1.0 : 0.0,
+    }));
 
   bool get recording => sending && isActive;
   bool get heard => recording && mediaStreamTrack.enabled;
@@ -90,8 +104,8 @@ class _Publication extends Fake
     await track.disable();
     if (stopOnMute) await track.stop();
     track.muted = true;
-    // The engine closes the device when the only sending track goes silent.
-    track.sending = false;
+    // The engine closes the device when the only sending track goes silent, not one about to send.
+    if (track.answered) track.sending = false;
   }
 
   @override
@@ -313,6 +327,25 @@ void main() {
     await pumpEventQueue();
 
     expect(room.me.heard, isTrue);
+  });
+
+  test('a mute between the publish and its first sound holds', () async {
+    await join();
+    await room.restart();
+    room.me.everyTrack.single.answered = false;
+    await session.setMicrophoneEnabled(false);
+    await pumpEventQueue();
+
+    expect(room.me.recording, isFalse);
+  });
+
+  test('a mute once the microphone was sending keeps its track', () async {
+    await join();
+    await room.restart();
+    await session.setMicrophoneEnabled(false);
+    await pumpEventQueue();
+
+    expect(room.me.published, hasLength(1));
   });
 
   test('an open microphone is published again and heard', () async {

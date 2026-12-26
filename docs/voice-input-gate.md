@@ -257,6 +257,7 @@ The cure belongs in the engine; the workaround can go once it is there.
 After a full restart of the connection livekit publishes again what the call had, and publishing a track opens the device even when the track is muted.
 Until 2026-12-26 the device therefore recorded again under a muted button; what went out was digital silence, measured on Linux, and the media server passes nothing on for a muted track.
 Now `MutedMicRestart` unpublishes a muted microphone when the restart has reached the server, before livekit publishes again, and once more when one lands anyway because the mute came in between.
+The same goes for a mute that lands after a publish but before its first sound: the engine closes the device at the mute of a sending track, and would open it for this one a moment later.
 The next unmute publishes a fresh track, as after joining muted.
 Push to talk is left alone: it holds the device open by design, silenced.
 A mute also silences the capture directly, because livekit's own mute waits behind a running publish.

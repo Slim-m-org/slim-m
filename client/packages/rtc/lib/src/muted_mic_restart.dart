@@ -38,10 +38,22 @@ class MutedMicRestart {
   /// A republish landed while a mute or unmute was in flight.
   bool _landed = false;
 
-  void reset() => _landed = false;
+  /// How long after a publish a mute asks whether the microphone was sending yet.
+  static const _fresh = Duration(seconds: 10);
+  final _sincePublish = Stopwatch();
+
+  void reset() {
+    _landed = false;
+    _sincePublish
+      ..stop()
+      ..reset();
+  }
 
   /// A microphone was published, by a restart or an ask that nobody stands behind any more.
   void landed({required bool whileSetting}) {
+    _sincePublish
+      ..reset()
+      ..start();
     if (wanted()) return;
     if (whileSetting) {
       _landed = reconnecting();
@@ -52,9 +64,25 @@ class MutedMicRestart {
 
   /// The last mute or unmute in flight ended.
   void settled() {
-    if (!_landed) return;
+    final landed = _landed;
     _landed = false;
-    if (!wanted()) unawaited(_closeAndDrop());
+    if (wanted()) return;
+    if (landed) {
+      unawaited(_closeAndDrop());
+    } else if (_sincePublish.isRunning && _sincePublish.elapsed < _fresh) {
+      unawaited(_dropUnsent());
+    }
+  }
+
+  /// The engine closes the device at the mute of a sending track only; one muted before its first sound opens it later.
+  Future<void> _dropUnsent() async {
+    double? captured;
+    try {
+      captured = await mic.capturedSeconds();
+    } on Object {
+      captured = null;
+    }
+    if ((captured ?? 0) == 0) await drop();
   }
 
   Future<void> _closeAndDrop() async {
@@ -65,7 +93,7 @@ class MutedMicRestart {
   /// Does nothing under push to talk, which holds the device open by design.
   Future<void> drop() async {
     if (wanted() || release.holdsOpen || !mic.hasTrack) return;
-    log('Muted across a reconnect; letting the microphone go');
+    log('Muted before the microphone was sending; letting it go');
     try {
       await mic.discard();
       // Recording started by the platform itself outlives the track; an unmute meanwhile needs it.
