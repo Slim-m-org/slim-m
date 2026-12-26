@@ -30,7 +30,8 @@ package_for() {
     libmpv.so.2) distro_pkg libmpv2 mpv-libs libmpv2 mpv ;;
     libepoxy.so.0) distro_pkg libepoxy0 libepoxy libepoxy0 libepoxy ;;
     libayatana-appindicator3.so.1) distro_pkg libayatana-appindicator3-1 libayatana-appindicator-gtk3 libayatana-appindicator3-1 libayatana-appindicator ;;
-    libgstreamer-1.0.so.0 | libgstapp-1.0.so.0) distro_pkg libgstreamer1.0-0 gstreamer1 libgstreamer-1_0-0 gstreamer ;;
+    libgstreamer-1.0.so.0) distro_pkg libgstreamer1.0-0 gstreamer1 libgstreamer-1_0-0 gstreamer ;;
+    libgstapp-1.0.so.0 | libgstbase-1.0.so.0) distro_pkg libgstreamer-plugins-base1.0-0 gstreamer1-plugins-base libgstapp-1_0-0 gst-plugins-base-libs ;;
     libgtk-3.so.0) distro_pkg libgtk-3-0 gtk3 libgtk-3-0 gtk3 ;;
     *) echo "the package that provides $1" ;;
   esac
