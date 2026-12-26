@@ -70,6 +70,7 @@ use event_class::{is_ephemeral, sender_of};
 pub(crate) use event_class::{moves_permissions, moves_places};
 pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
 pub use handshake::{PendingGuard, UserSocketGuard};
+pub(crate) use listening_bots::AWAY;
 pub use listening_bots::{Listening, ListeningBots};
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};

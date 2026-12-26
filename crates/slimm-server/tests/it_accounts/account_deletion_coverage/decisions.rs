@@ -46,6 +46,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
         OnDelete::CascadesFrom("devices"),
     ),
     ("app_surfaces", "created_by", OnDelete::Anonymize),
+    ("module_timers", "armed_by", OnDelete::Anonymize),
     (
         "blocked_author_canvas_comments",
         "author_id",
