@@ -1,0 +1,29 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Fig",
+  "author": "slim-m",
+  "base": "catppuccin",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#23141B",
+    "surfaceBase": "#311D26",
+    "surfaceRaised": "#432A34",
+    "borderSubtle": "#563F47",
+    "borderStrong": "#937681",
+    "textPrimary": "#F4E8E4",
+    "textSecondary": "#CDB3B3",
+    "textDisabled": "#8B7478",
+    "accent": "#F5A5A7",
+    "accentFill": "#F5A5A7",
+    "accentOn": "#150A0A",
+    "accentSoft": "#52343C",
+    "accentRing": "#40F5A5A7",
+    "focusRing": "#F5A5A7",
+    "dangerText": "#E68168",
+    "dangerBorder": "#C9593D",
+    "warnText": "#D9A850",
+    "warnSoft": "#1FD9A850",
+    "stripe": "#14CDB3B3"
+  }
+}

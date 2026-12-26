@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "themes": [
+    {
+      "id": "cyanotype",
+      "name": "Cyanotype",
+      "brightness": "dark",
+      "theme": "cyanotype/theme.json",
+      "picture": {
+        "file": "cyanotype/picture.webp",
+        "preview": "cyanotype/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#023853",
+          "#5D7D88"
+        ],
+        "focus": [
+          0.75,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "New Zealand (fern)",
+        "author": "Anna Atkins",
+        "year": "1848-59",
+        "source": "https://commons.wikimedia.org/wiki/File:Anna_Atkins_-_New_Zealand_-_Google_Art_Project.jpg",
+        "licence": "Public domain",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, the plain blue ground extended to the left, darkened and scaled down."
+      }
+    },
+    {
+      "id": "pine-mist",
+      "name": "Pine Mist",
+      "brightness": "light",
+      "theme": "pine-mist/theme.json",
+      "picture": {
+        "file": "pine-mist/picture.webp",
+        "preview": "pine-mist/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#6C6964",
+          "#F4EEE4"
+        ],
+        "focus": [
+          0.2,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "Pine Trees (right screen)",
+        "author": "Hasegawa Tohaku",
+        "year": "late 16th century",
+        "source": "https://commons.wikimedia.org/wiki/File:Pine_Trees_-_low_resolution.jpg",
+        "licence": "Public domain",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, joints between the panels retouched, colour toned towards grey, scaled down."
+      }
+    },
+    {
+      "id": "october",
+      "name": "October",
+      "brightness": "dark",
+      "theme": "october/theme.json",
+      "picture": {
+        "file": "october/picture.webp",
+        "preview": "october/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#160B02",
+          "#8D5419"
+        ],
+        "focus": [
+          0.52,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "Evening Glow",
+        "author": "John Atkinson Grimshaw",
+        "year": "c. 1884",
+        "source": "https://commons.wikimedia.org/wiki/File:John_Atkinson_Grimshaw_-_Evening_Glow_-_Google_Art_Project.jpg",
+        "licence": "Public domain",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, darkened and scaled down."
+      }
+    },
+    {
+      "id": "porcelain",
+      "name": "Porcelain",
+      "brightness": "light",
+      "theme": "porcelain/theme.json",
+      "picture": null,
+      "credit": null
+    },
+    {
+      "id": "low-orbit",
+      "name": "Low Orbit",
+      "brightness": "dark",
+      "theme": "low-orbit/theme.json",
+      "picture": {
+        "file": "low-orbit/picture.webp",
+        "preview": "low-orbit/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#14141C",
+          "#6DA79F"
+        ],
+        "focus": [
+          0.45,
+          0.6
+        ]
+      },
+      "credit": {
+        "title": "Earth, airglow and the Milky Way (iss064e055946)",
+        "author": "NASA, Expedition 64 crew",
+        "year": "2021",
+        "source": "https://images.nasa.gov/details/iss064e055946",
+        "licence": "Public domain (NASA)",
+        "licence_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+        "changes": "Cropped, toned and scaled down. NASA does not endorse slim-m."
+      }
+    },
+    {
+      "id": "fig",
+      "name": "Fig",
+      "brightness": "dark",
+      "theme": "fig/theme.json",
+      "picture": null,
+      "credit": null
+    },
+    {
+      "id": "heather",
+      "name": "Heather",
+      "brightness": "light",
+      "theme": "heather/theme.json",
+      "picture": {
+        "file": "heather/picture.webp",
+        "preview": "heather/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#757874",
+          "#F9EEBD"
+        ],
+        "focus": [
+          0.5,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "The Riesengebirge Mountains",
+        "author": "Caspar David Friedrich",
+        "year": "c. 1830-35",
+        "source": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_The_Riesengebirge_-_WGA8285.jpg",
+        "licence": "Public domain",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, lightened and scaled down."
+      }
+    },
+    {
+      "id": "moss",
+      "name": "Moss",
+      "brightness": "dark",
+      "theme": "moss/theme.json",
+      "picture": null,
+      "credit": null
+    },
+    {
+      "id": "moonlit-city",
+      "name": "Moonlit City",
+      "brightness": "dark",
+      "theme": "moonlit-city/theme.json",
+      "picture": {
+        "file": "moonlit-city/picture.webp",
+        "preview": "moonlit-city/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#12181D",
+          "#7E8D8E"
+        ],
+        "focus": [
+          0.5,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "View of a City at Night",
+        "author": "Camille Roqueplan",
+        "year": "1831",
+        "source": "https://clevelandart.org/art/2015.586",
+        "licence": "CC0 1.0 (Cleveland Museum of Art)",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "Cropped, toned and scaled down."
+      }
+    },
+    {
+      "id": "pistachio",
+      "name": "Pistachio",
+      "brightness": "light",
+      "theme": "pistachio/theme.json",
+      "picture": null,
+      "credit": null
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Pine Mist",
+  "author": "slim-m",
+  "base": "light",
+  "brightness": "light",
+  "tokens": {
+    "surfaceSunken": "#E4E3DE",
+    "surfaceBase": "#EEEDE9",
+    "surfaceRaised": "#F8F8F5",
+    "borderSubtle": "#DCDCD8",
+    "borderStrong": "#827F76",
+    "textPrimary": "#201F19",
+    "textSecondary": "#4C4B43",
+    "textDisabled": "#908F89",
+    "accent": "#334C7B",
+    "accentFill": "#334C7B",
+    "accentOn": "#FFFFFF",
+    "accentSoft": "#D6D8DB",
+    "accentRing": "#40334C7B",
+    "focusRing": "#334C7B",
+    "dangerText": "#961919",
+    "dangerBorder": "#BC4A41",
+    "warnText": "#654702",
+    "warnSoft": "#1F654702",
+    "stripe": "#144C4B43"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.31,
+      "vignette": false,
+      "blur": 0
+    }
+  }
+}
