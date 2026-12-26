@@ -1,0 +1,30 @@
+[package]
+name = "slimm-slack-reader"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Reads the export file of a Slack workspace as something a Space can be filled from"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+flate2 = "1"
+futures-util.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+slimm-discord = { path = "../slimm-discord" }
+slimm-discord-reader = { path = "../slimm-discord-reader" }
+sqlx.workspace = true
+tokio.workspace = true
+url.workspace = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+redundant_closure_for_method_calls = "warn"
+
+[dev-dependencies]
+slimm-fake-slack = { path = "../slimm-fake-slack" }
+uuid.workspace = true
