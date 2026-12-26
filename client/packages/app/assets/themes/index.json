@@ -70,22 +70,22 @@
         "width": 2560,
         "height": 1440,
         "range": [
-          "#08080A",
-          "#979694"
+          "#0B0F08",
+          "#7C858D"
         ],
         "focus": [
           0.55,
-          0.5
+          0.4
         ]
       },
       "credit": {
-        "title": "Sun's rays in a dense forest",
-        "author": "Filip Varga",
-        "year": "2017",
-        "source": "https://commons.wikimedia.org/wiki/File:Sun%27s_rays_in_a_dense_forest_(Unsplash).jpg",
-        "licence": "CC0 1.0",
-        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "changes": "Cropped, darkened and scaled down."
+        "title": "Hurricane forest in fog",
+        "author": "National Park Service, Olympic National Park",
+        "year": "2005",
+        "source": "https://commons.wikimedia.org/wiki/File:Hurricane_forest_fog_mist_Light_NPS_Photo_(17300276852).jpg",
+        "licence": "Public domain (US National Park Service)",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped and toned."
       }
     },
     {
@@ -136,22 +136,22 @@
         "width": 2560,
         "height": 1440,
         "range": [
-          "#120D08",
-          "#AD9B5D"
+          "#080A19",
+          "#B99565"
         ],
         "focus": [
-          0.35,
-          0.45
+          0.2,
+          0.4
         ]
       },
       "credit": {
-        "title": "Cloudy sunset over the sand dunes",
-        "author": "Petr Vyšohlíd",
-        "year": "2017",
-        "source": "https://commons.wikimedia.org/wiki/File:Cloudy_sunset_over_the_sand_dunes_(Unsplash).jpg",
-        "licence": "CC0 1.0",
-        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "changes": "Cropped, darkened and scaled down."
+        "title": "Purple sunset at Rialto Beach",
+        "author": "M. Garland, Olympic National Park",
+        "year": "2008",
+        "source": "https://commons.wikimedia.org/wiki/File:Sunset_rialto_beach_scenic_NPS_Photo_(16691235584).jpg",
+        "licence": "Public domain (US National Park Service)",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, dust from the scan removed, near water softened, darkened and scaled down."
       }
     },
     {

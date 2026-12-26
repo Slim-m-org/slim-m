@@ -31,15 +31,15 @@ The themes without a picture are colours only and are part of slim-m.
 
 ## deep-forest
 
-- Title: Sun's rays in a dense forest
-- Author: Filip Varga
-- Year: 2017
-- Source: https://commons.wikimedia.org/wiki/File:Sun%27s_rays_in_a_dense_forest_(Unsplash).jpg
-- Licence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
-- Basis: Published on Unsplash before 5 June 2017, when Unsplash still used CC0, and recorded so on the Commons page.
-- Changes: Cropped, darkened and scaled down.
+- Title: Hurricane forest in fog
+- Author: National Park Service, Olympic National Park
+- Year: 2005
+- Source: https://commons.wikimedia.org/wiki/File:Hurricane_forest_fog_mist_Light_NPS_Photo_(17300276852).jpg
+- Licence: Public domain (US National Park Service), https://creativecommons.org/publicdomain/mark/1.0/
+- Basis: Published by Olympic National Park on its own Flickr account as public domain, and confirmed by the licence review on the Commons page. Implies no endorsement by the National Park Service.
+- Changes: Cropped and toned.
 - Fetched: 2026-12-26
-- SHA-256 of the original: `6b656e04f6cb3a499f0b0f2e38ca100a7b1216ce2be6934789d69d234a32af74`
+- SHA-256 of the original: `ac06203bfd1413f75714cbf14ebb9ea243c353507608a5f6ad50bd19580e3285`
 
 ## low-orbit
 
@@ -55,15 +55,15 @@ The themes without a picture are colours only and are part of slim-m.
 
 ## sundown
 
-- Title: Cloudy sunset over the sand dunes
-- Author: Petr Vyšohlíd
-- Year: 2017
-- Source: https://commons.wikimedia.org/wiki/File:Cloudy_sunset_over_the_sand_dunes_(Unsplash).jpg
-- Licence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
-- Basis: Published on Unsplash before 5 June 2017, when Unsplash still used CC0, and recorded so on the Commons page.
-- Changes: Cropped, darkened and scaled down.
+- Title: Purple sunset at Rialto Beach
+- Author: M. Garland, Olympic National Park
+- Year: 2008
+- Source: https://commons.wikimedia.org/wiki/File:Sunset_rialto_beach_scenic_NPS_Photo_(16691235584).jpg
+- Licence: Public domain (US National Park Service), https://creativecommons.org/publicdomain/mark/1.0/
+- Basis: Published by Olympic National Park on its own Flickr account as public domain, and confirmed by the licence review on the Commons page. Implies no endorsement by the National Park Service.
+- Changes: Cropped, dust from the scan removed, near water softened, darkened and scaled down.
 - Fetched: 2026-12-26
-- SHA-256 of the original: `81aeca73afe5d2213ba94824b059a9927c12df912572a966ae55fbfa878d6b64`
+- SHA-256 of the original: `72d6acb88bfe96beef5885d4c60a7c20d38b5a2ef173d764579327201d28f5bd`
 
 ## cyanotype
 
@@ -96,7 +96,7 @@ The themes without a picture are colours only and are part of slim-m.
 - Year: 2009
 - Source: https://commons.wikimedia.org/wiki/File:City-landmark-lights-night_(23699876683).jpg
 - Licence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
-- Basis: Posted to Flickr as CC0 and confirmed by the licence review on the Commons page, which names the photograph on Unsplash as the same picture.
+- Basis: Posted to Flickr as CC0 and confirmed by the licence review on the Commons page, which names the photograph on Unsplash as the same picture. The photographer published it there from their own account on 13 February 2014, when Unsplash used CC0 (archived page: https://web.archive.org/web/20170504122835/https://unsplash.com/photos/nrLtvA05jk8).
 - Changes: Cropped, the brightest lamps darkened, toned and scaled down.
 - Fetched: 2026-12-26
 - SHA-256 of the original: `a0fd7f7049e0c167104c0f364b45e989420fabeb21028bb1efdd6612bbbaae78`

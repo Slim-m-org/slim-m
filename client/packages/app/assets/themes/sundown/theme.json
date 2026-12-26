@@ -6,38 +6,38 @@
   "base": "softDark",
   "brightness": "dark",
   "tokens": {
-    "surfaceSunken": "#1A100D",
-    "surfaceBase": "#271914",
-    "surfaceRaised": "#392620",
-    "borderSubtle": "#4E3C36",
-    "borderStrong": "#86716A",
-    "textPrimary": "#F5EFE7",
-    "textSecondary": "#D4C8BC",
-    "textDisabled": "#8B7E75",
-    "accent": "#FFBF73",
-    "accentFill": "#FFBF73",
-    "accentOn": "#130C05",
-    "accentSoft": "#4C3524",
-    "accentRing": "#40FFBF73",
-    "focusRing": "#FFBF73",
+    "surfaceSunken": "#1E0C11",
+    "surfaceBase": "#2E141B",
+    "surfaceRaised": "#412028",
+    "borderSubtle": "#55373D",
+    "borderStrong": "#916B73",
+    "textPrimary": "#F8EEEA",
+    "textSecondary": "#DFC3BE",
+    "textDisabled": "#957A7A",
+    "accent": "#FEBB8E",
+    "accentFill": "#FEBB8E",
+    "accentOn": "#140B06",
+    "accentSoft": "#51302F",
+    "accentRing": "#40FEBB8E",
+    "focusRing": "#FEBB8E",
     "dangerText": "#FFB1A7",
     "dangerBorder": "#CA564D",
     "warnText": "#EEBD65",
     "warnSoft": "#1FEEBD65",
-    "stripe": "#14D4C8BC"
+    "stripe": "#14DFC3BE"
   },
   "backdrop": {
     "effect": null,
     "picture": {
-      "dim": 0.17,
+      "dim": 0.16,
       "vignette": false,
       "blur": 0,
       "focus": [
-        0.35,
-        0.45
+        0.2,
+        0.4
       ],
       "panelDim": 0.35,
-      "fade": 0.4
+      "fade": 0.45
     }
   }
 }
