@@ -25,6 +25,18 @@ async fn all(desk: &Desk) -> Vec<i64> {
     counts
 }
 
+async fn remove(desk: &Desk) {
+    let body = json!({ "guild_name": "Harbour" });
+    let (status, answer) = desk.ask(("POST", "/discord-import/removal"), body).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{answer}");
+    let began = std::time::Instant::now();
+    let open = "SELECT COUNT(*) FROM discord_removals WHERE finished_at IS NULL";
+    while desk.count(open).await > 0 {
+        assert!(began.elapsed().as_secs() < 60, "still removing");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_same_file_twice_adds_nothing() {
     let desk = Desk::new("slack-twice").await;
@@ -57,15 +69,7 @@ async fn a_removal_leaves_nothing() {
     store.create_channel("lobby", "text").await.unwrap();
     let before = all(&desk).await;
     desk.copy(&desk.small(true)).await;
-    let body = json!({ "guild_name": "Harbour" });
-    let (status, answer) = desk.ask(("POST", "/discord-import/removal"), body).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{answer}");
-    let began = std::time::Instant::now();
-    let open = "SELECT COUNT(*) FROM discord_removals WHERE finished_at IS NULL";
-    while desk.count(open).await > 0 {
-        assert!(began.elapsed().as_secs() < 60, "still removing");
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    remove(&desk).await;
     assert_eq!(all(&desk).await, before);
     for sql in [
         "SELECT COUNT(*) FROM imported_people",
@@ -137,4 +141,17 @@ async fn every_answer_is_in_its_own_thread_in_order() {
     let first = all(&desk).await;
     desk.copy(&zip).await;
     assert_eq!(all(&desk).await, first);
+
+    // One thread has the words of a member in it, and stays with them and nothing else.
+    let used = "UPDATE messages SET author_id = (SELECT id FROM users u WHERE NOT EXISTS
+                   (SELECT 1 FROM imported_people p WHERE p.user_id = u.id) LIMIT 1)
+                 WHERE content = 't020 a001'";
+    sqlx::query(used).execute(&desk.pool).await.unwrap();
+    remove(&desk).await;
+    let threads = "SELECT COUNT(*) FROM channels WHERE parent_message_id IS NOT NULL";
+    let words =
+        "SELECT COUNT(*) FROM messages WHERE content LIKE 't___ a___' AND deleted_at IS NULL";
+    assert_eq!((desk.count(threads).await, desk.count(words).await), (1, 1));
+    let broken = "SELECT COUNT(*) FROM pragma_foreign_key_check";
+    assert_eq!(desk.count(broken).await, 0);
 }

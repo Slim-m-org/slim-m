@@ -5,7 +5,7 @@
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use slimm_discord::ids::{Kind, Snowflake};
-use sqlx::{QueryBuilder, Row, SqliteConnection};
+use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection, Transaction};
 use uuid::Uuid;
 
 use super::claim_codes::forget_codes;
@@ -16,6 +16,8 @@ use crate::store::{Store, Turn, now_ms};
 
 /// Messages deleted in one transaction, so that nobody waits for long.
 const AT_ONCE: i64 = 200;
+/// The longest thread that goes in one write with others.
+const SHORT: i64 = 100;
 
 /// What is gone, and what stayed because members use it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +50,7 @@ pub(crate) struct Copied {
     pub snowflake: Snowflake,
     pub id: ChannelId,
     pub name: String,
+    pub is_thread: bool,
 }
 
 /// Messages that are gone, and what live clients and the file store have to hear of it.
@@ -56,6 +59,15 @@ pub(crate) struct Cleared {
     pub messages: u64,
     pub freed: Vec<String>,
     pub cascade: ForwardCascade,
+}
+
+/// What became of some threads.
+#[derive(Debug, Default)]
+pub(crate) struct TakenOut {
+    pub looked_at: usize,
+    pub gone: Vec<ChannelId>,
+    pub left: Vec<Copied>,
+    pub cleared: Cleared,
 }
 
 /// Whether an id was made from one of Discord's, or because of one.
@@ -85,6 +97,97 @@ async fn has_words_of_nobody(
         }
     }
     Ok(false)
+}
+
+/// Whether members put anything into a channel, or it is the last one of the Space.
+async fn is_in_use(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    channel: ChannelId,
+) -> anyhow::Result<bool> {
+    if has_words_of_nobody(conn, key, channel).await? {
+        return Ok(true);
+    }
+    Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM messages m WHERE m.channel_id = ?1 AND m.deleted_at IS NULL
+                               AND m.author_id IS NOT NULL
+                               AND NOT EXISTS (SELECT 1 FROM imported_people p WHERE p.user_id = m.author_id))
+                 OR EXISTS (SELECT 1 FROM channels t JOIN messages m ON m.id = t.parent_message_id
+                             WHERE m.channel_id = ?1 AND t.deleted_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM channels WHERE private_under = ?1 AND deleted_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM canvas_objects WHERE channel_id = ?1 AND deleted_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM installed_modules WHERE schedule_channel_id = ?1)
+                 OR EXISTS (SELECT 1 FROM canvas_exports WHERE channel_id = ?1 OR source_channel_id = ?1)
+                 OR NOT EXISTS (SELECT 1 FROM channels WHERE id != ?1 AND deleted_at IS NULL AND kind != 'dm'
+                                   AND parent_message_id IS NULL AND private_under IS NULL
+                                   AND room_owner_id IS NULL AND room_lobby_id IS NULL)",
+        )
+        .bind(channel)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// Newest first, so that an answer goes before what it answers.
+async fn newest_messages(
+    conn: &mut SqliteConnection,
+    channel: ChannelId,
+    most: i64,
+) -> anyhow::Result<Vec<MessageId>> {
+    let ids = sqlx::query_scalar(
+        "SELECT id FROM messages WHERE channel_id = ? ORDER BY seq DESC LIMIT ?",
+    );
+    Ok(ids.bind(channel).bind(most).fetch_all(conn).await?)
+}
+
+async fn clear(
+    tx: &mut Transaction<'_, Sqlite>,
+    ids: &[MessageId],
+    cleared: &mut Cleared,
+) -> anyhow::Result<()> {
+    let cascade = cascade_to_copies(tx, ids, None, now_ms()).await?;
+    let raw: Vec<Uuid> = ids.iter().map(|id| id.0).collect();
+    for id in ids {
+        cleared
+            .freed
+            .extend(crate::store::attachments::release_message_attachments(tx, *id).await?);
+    }
+    for head in [
+        "UPDATE channels SET parent_message_id = NULL WHERE parent_message_id",
+        "UPDATE messages SET reply_to_id = NULL WHERE reply_to_id",
+        "DELETE FROM message_ops WHERE message_id",
+        "DELETE FROM discord_id_overrides WHERE kind = 3 AND id",
+    ] {
+        delete_by_id(tx, head, &raw).await?;
+    }
+    cleared.messages += delete_by_id(tx, "DELETE FROM messages WHERE id", &raw).await?;
+    cleared.cascade.deleted.extend(cascade.deleted);
+    cleared.cascade.detached.extend(cascade.detached);
+    Ok(())
+}
+
+async fn forget(conn: &mut SqliteConnection, channel: &Copied) -> anyhow::Result<()> {
+    for sql in [
+        "DELETE FROM discord_id_overrides WHERE kind = 2 AND id = ?2",
+        // A thread's first message has its number written down even when it was never copied.
+        "DELETE FROM discord_id_overrides WHERE kind = 3 AND snowflake = ?1
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = discord_id_overrides.id)",
+        "DELETE FROM discord_count_offsets WHERE channel = ?1",
+        "DELETE FROM discord_channels WHERE snowflake = ?1",
+        "DELETE FROM thread_members WHERE channel_id = ?2",
+        "DELETE FROM thread_locks WHERE channel_id = ?2",
+        "DELETE FROM private_threads WHERE channel_id = ?2",
+        "DELETE FROM discord_channel_extras WHERE channel_id = ?2",
+        // Threads that members had here and deleted.
+        "UPDATE channels SET private_under = NULL WHERE private_under = ?2",
+        "DELETE FROM channels WHERE id = ?2",
+    ] {
+        sqlx::query(sql)
+            .bind(to_column(channel.snowflake))
+            .bind(channel.id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 pub(super) async fn delete_by_id(
@@ -190,8 +293,8 @@ impl Store {
 
     /// Threads first: a message cannot go while one hangs off it.
     pub(crate) async fn copied_discord_channels(&self, guild: i64) -> anyhow::Result<Vec<Copied>> {
-        let rows: Vec<(i64, ChannelId, String)> = sqlx::query_as(
-            "SELECT d.snowflake, d.channel_id, d.name FROM discord_channels d
+        let rows: Vec<(i64, ChannelId, String, bool)> = sqlx::query_as(
+            "SELECT d.snowflake, d.channel_id, d.name, d.kind IN (10, 11, 12) FROM discord_channels d
               WHERE d.guild_id = ? AND d.channel_id IS NOT NULL ORDER BY d.kind NOT IN (10, 11, 12), d.snowflake",
         )
         .bind(guild)
@@ -199,10 +302,11 @@ impl Store {
         .await?;
         let rows = rows.into_iter();
         Ok(rows
-            .map(|(snowflake, id, name)| Copied {
+            .map(|(snowflake, id, name, is_thread)| Copied {
                 snowflake: super::from_column(snowflake),
                 id,
                 name,
+                is_thread,
             })
             .collect())
     }
@@ -216,25 +320,7 @@ impl Store {
         channel: ChannelId,
     ) -> anyhow::Result<bool> {
         let mut tx = self.begin_write().await?;
-        let is_used = has_words_of_nobody(&mut tx, key, channel).await?;
-        let is_used: bool = is_used
-            || sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM messages m WHERE m.channel_id = ?1 AND m.deleted_at IS NULL
-                               AND m.author_id IS NOT NULL
-                               AND NOT EXISTS (SELECT 1 FROM imported_people p WHERE p.user_id = m.author_id))
-                 OR EXISTS (SELECT 1 FROM channels t JOIN messages m ON m.id = t.parent_message_id
-                             WHERE m.channel_id = ?1 AND t.deleted_at IS NULL)
-                 OR EXISTS (SELECT 1 FROM channels WHERE private_under = ?1 AND deleted_at IS NULL)
-                 OR EXISTS (SELECT 1 FROM canvas_objects WHERE channel_id = ?1 AND deleted_at IS NULL)
-                 OR EXISTS (SELECT 1 FROM installed_modules WHERE schedule_channel_id = ?1)
-                 OR EXISTS (SELECT 1 FROM canvas_exports WHERE channel_id = ?1 OR source_channel_id = ?1)
-                 OR NOT EXISTS (SELECT 1 FROM channels WHERE id != ?1 AND deleted_at IS NULL AND kind != 'dm'
-                                   AND parent_message_id IS NULL AND private_under IS NULL
-                                   AND room_owner_id IS NULL AND room_lobby_id IS NULL)",
-        )
-        .bind(channel)
-        .fetch_one(&mut *tx)
-        .await?;
+        let is_used = is_in_use(&mut tx, key, channel).await?;
         if !is_used {
             sqlx::query("UPDATE channels SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ?")
                 .bind(now_ms())
@@ -249,69 +335,50 @@ impl Store {
     /// Deletes some messages of a channel nobody sees any more, for good.
     pub(crate) async fn clear_copied_channel(&self, channel: ChannelId) -> anyhow::Result<Cleared> {
         let mut tx = self.begin_write().await?;
-        // Newest first, so that an answer goes before what it answers.
-        let ids: Vec<MessageId> = sqlx::query_scalar(
-            "SELECT id FROM messages WHERE channel_id = ? ORDER BY seq DESC LIMIT ?",
-        )
-        .bind(channel)
-        .bind(AT_ONCE)
-        .fetch_all(&mut *tx)
-        .await?;
-        if ids.is_empty() {
-            tx.commit().await?;
-            return Ok(Cleared::default());
+        let ids = newest_messages(&mut tx, channel, AT_ONCE).await?;
+        let mut cleared = Cleared::default();
+        if !ids.is_empty() {
+            clear(&mut tx, &ids, &mut cleared).await?;
         }
-        let cascade = cascade_to_copies(&mut tx, &ids, None, now_ms()).await?;
-        let raw: Vec<Uuid> = ids.iter().map(|id| id.0).collect();
-        let mut freed = Vec::new();
-        for id in &ids {
-            freed.extend(
-                crate::store::attachments::release_message_attachments(&mut tx, *id).await?,
-            );
-        }
-        for head in [
-            "UPDATE channels SET parent_message_id = NULL WHERE parent_message_id",
-            "UPDATE messages SET reply_to_id = NULL WHERE reply_to_id",
-            "DELETE FROM message_ops WHERE message_id",
-            "DELETE FROM discord_id_overrides WHERE kind = 3 AND id",
-        ] {
-            delete_by_id(&mut tx, head, &raw).await?;
-        }
-        let messages = delete_by_id(&mut tx, "DELETE FROM messages WHERE id", &raw).await?;
         tx.commit().await?;
-        Ok(Cleared {
-            messages,
-            freed,
-            cascade,
-        })
+        Ok(cleared)
     }
 
     /// Takes an emptied channel out for good, with what is known of it.
     pub(crate) async fn forget_copied_channel(&self, channel: &Copied) -> anyhow::Result<()> {
         let mut tx = self.begin_write().await?;
-        for sql in [
-            "DELETE FROM discord_id_overrides WHERE kind = 2 AND id = ?2",
-            // A thread's first message has its number written down even when it was never copied.
-            "DELETE FROM discord_id_overrides WHERE kind = 3 AND snowflake = ?1
-                AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = discord_id_overrides.id)",
-            "DELETE FROM discord_count_offsets WHERE channel = ?1",
-            "DELETE FROM discord_channels WHERE snowflake = ?1",
-            "DELETE FROM thread_members WHERE channel_id = ?2",
-            "DELETE FROM thread_locks WHERE channel_id = ?2",
-            "DELETE FROM private_threads WHERE channel_id = ?2",
-            "DELETE FROM discord_channel_extras WHERE channel_id = ?2",
-            // Threads that members had here and deleted.
-            "UPDATE channels SET private_under = NULL WHERE private_under = ?2",
-            "DELETE FROM channels WHERE id = ?2",
-        ] {
-            sqlx::query(sql)
-                .bind(to_column(channel.snowflake))
-                .bind(channel.id)
-                .execute(&mut *tx)
-                .await?;
-        }
+        forget(&mut tx, channel).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Takes the first of these threads out whole, in one write: how many were looked at, and which
+    /// are gone. A long one and one that members use stay for the slower way.
+    pub(crate) async fn take_out_copied_threads(
+        &self,
+        key: &[u8; 32],
+        threads: &[Copied],
+    ) -> anyhow::Result<TakenOut> {
+        let mut tx = self.begin_write().await?;
+        let mut taken = TakenOut::default();
+        for thread in threads {
+            if taken.cleared.messages >= AT_ONCE as u64 {
+                break;
+            }
+            taken.looked_at += 1;
+            let ids = newest_messages(&mut tx, thread.id, SHORT + 1).await?;
+            if ids.len() as i64 > SHORT || is_in_use(&mut tx, key, thread.id).await? {
+                taken.left.push(thread.clone());
+                continue;
+            }
+            if !ids.is_empty() {
+                clear(&mut tx, &ids, &mut taken.cleared).await?;
+            }
+            forget(&mut tx, thread).await?;
+            taken.gone.push(thread.id);
+        }
+        tx.commit().await?;
+        Ok(taken)
     }
 
     /// Copied messages of a channel that stays, after the number `after`: the number of the last

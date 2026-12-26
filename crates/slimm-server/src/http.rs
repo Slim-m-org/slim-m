@@ -191,6 +191,7 @@ pub(crate) mod read_only;
 pub(crate) use channels::channel_is_gone;
 pub(crate) use messages::announce_deletion;
 pub(crate) use messages::message_forwards::publish_cascaded;
+pub(crate) use module_rooms::end_channel as end_module_rooms;
 pub(crate) use reaction_emoji::reaction_key;
 pub(crate) use threads::notify_reply;
 mod reactions;
