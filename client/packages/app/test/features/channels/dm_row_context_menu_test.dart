@@ -23,6 +23,7 @@ import 'package:slimm_app/src/features/channels/widgets/dm_row.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import '../../support/async_wait.dart' show pumpFrames;
 import '../../support/fake_api.dart';
 
 const _tokens = api.TokenPair(
@@ -71,6 +72,9 @@ ProviderContainer _container({
       mockApiOverride((request) async {
         onRequest?.call(request);
         if (request.url.path == '/blocks') return _json(blocked);
+        if (request.url.path == '/push/preference') {
+          return _json({'preference': 'mentions'});
+        }
         // DmRow now watches this; the list shape, not the 204 fallback below.
         if (request.url.path.endsWith('/voice/roster')) {
           return _json({'participants': <Object>[]});
@@ -124,6 +128,20 @@ Future<void> _openMenu(WidgetTester tester) => tester.tapAt(
 );
 
 void main() {
+  testWidgets('an account on mentions hears every message of a conversation', (
+    tester,
+  ) async {
+    final channel = _dm('dm-1', 'Priya', 'user-priya');
+    await tester.pumpWidget(_harness(_container(), _router(channel)));
+    await tester.pump();
+
+    await _openMenu(tester);
+    await pumpFrames(tester);
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Mentions'), findsNothing);
+  });
+
   testWidgets(
     'a right-click offers Close DM, Notifications, Report user and Block',
     (tester) async {

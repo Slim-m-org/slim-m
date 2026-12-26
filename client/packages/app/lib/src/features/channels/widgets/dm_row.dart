@@ -146,6 +146,7 @@ class DmRow extends ConsumerWidget {
         channel.id,
         close,
         muteLabel: 'Mute',
+        direct: true,
       ),
       if (channel.isGroupDm) ...[
         const AppMenuDivider(),

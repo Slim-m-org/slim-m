@@ -25,14 +25,23 @@ String notificationStateLabel(api.NotificationPreference level) =>
     };
 
 /// The level that applies: the channel's [own], else the account's preference once read.
+///
+/// In a [direct] conversation every message counts as a mention, so an account on
+/// mentions hears all of it.
 class _AppliedLevel extends ConsumerWidget {
-  const _AppliedLevel(this.own);
+  const _AppliedLevel(this.own, {required this.direct});
 
   final api.NotificationPreference? own;
+  final bool direct;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final level = own ?? ref.watch(notificationPreferenceProvider).valueOrNull;
+    final account = ref.watch(notificationPreferenceProvider).valueOrNull;
+    final level =
+        own ??
+        (direct && account == api.NotificationPreference.mentions
+            ? api.NotificationPreference.everything
+            : account);
     if (level == null) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Text(
@@ -53,6 +62,7 @@ Widget notificationsMenuItem(
   required String muteLabel,
   api.NotificationPreference? channelDefault,
   bool voiceChannel = false,
+  bool direct = false,
 }) {
   final current = container
       .read(channelNotificationOverridesProvider)
@@ -62,7 +72,7 @@ Widget notificationsMenuItem(
   return AppSubmenuItem(
     label: 'Notifications',
     leading: muted ? AppIcons.notificationsOff : AppIcons.notificationsOn,
-    trailing: _AppliedLevel(current ?? channelDefault),
+    trailing: _AppliedLevel(current ?? channelDefault, direct: direct),
     panelWidth: notificationMenuWidth(context),
     itemsBuilder: (_) => notificationMenuItems(
       context,
