@@ -30,7 +30,8 @@ To add one, copy the block, fill in its texts, run the build script and add its 
 A new place that differs is a new key in every block and a `<!--system:key--><!--/system:key-->` in the page.
 Lines outside those places still name Ubuntu ("What you need", "A rented server", "A computer at home", the paste hint) and have to be opened up with the second system.
 The marks of the systems are from Simple Icons (CC0), the Windows panes are drawn by hand.
-Discord and Slack have a plain icon, because Discord asks for permission before its marks are used and Slack for its own unaltered logo files (read on 2026-12-26).
+The question where somebody moves from shows the marks of Discord and Slack (`scripts/lib/site_marks.py`), which the owner decided on 2026-12-26.
+Discord asks for permission before its marks are used and Slack for its own unaltered logo, so they stay in their own shape and colours, name the service and nothing else, and the page says whose they are.
 
 ## What is where
 
@@ -51,6 +52,7 @@ Discord and Slack have a plain icon, because Discord asks for permission before 
 | `deploy/start/host-systems.toml` | The boxes of the host guide that differ by system |
 | `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |
 | `deploy/site/home/rail.js` | Marks the section being read in the list beside a guide |
+| `deploy/site/home/copy.js` | A copy button on every box whose label starts with "Command" |
 | `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |
 
 After a change run `scripts/build-start-pages.py`.
