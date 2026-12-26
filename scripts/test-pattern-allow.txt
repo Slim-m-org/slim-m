@@ -121,7 +121,6 @@ client/packages/app/test/features/auth/sign_in_screen_identity_test.dart 10 13
 client/packages/app/test/features/auth/sign_in_screen_keystore_failure_test.dart 3 0
 client/packages/app/test/features/auth/sign_in_screen_test.dart 4 3
 client/packages/app/test/features/auth/sign_in_session_ended_notice_test.dart 2 0
-client/packages/app/test/features/background/background_settings_card_test.dart 3 0
 client/packages/app/test/features/canvas/a11y/canvas_a11y_inventory_test.dart 1 0
 client/packages/app/test/features/canvas/a11y/canvas_a11y_motion_test.dart 10 0
 client/packages/app/test/features/canvas/a11y/canvas_a11y_rig.dart 1 0
@@ -734,9 +733,6 @@ client/packages/app/test/features/settings/analytics_screen_test.dart 13 17
 client/packages/app/test/features/settings/app_info_section_test.dart 4 5
 client/packages/app/test/features/settings/app_lock_section_test.dart 2 2
 client/packages/app/test/features/settings/appearance_media_options_test.dart 2 7
-client/packages/app/test/features/settings/appearance_new_preferences_test.dart 1 3
-client/packages/app/test/features/settings/appearance_recent_row_test.dart 1 0
-client/packages/app/test/features/settings/appearance_theme_card_test.dart 3 0
 client/packages/app/test/features/settings/attachment_limit_section_test.dart 1 11
 client/packages/app/test/features/settings/audit_log_pane_test.dart 1 2
 client/packages/app/test/features/settings/avatar_settings_section_picker_test.dart 1 6
@@ -770,7 +766,7 @@ client/packages/app/test/features/settings/debug_log_toolbar_geometry_test.dart 
 client/packages/app/test/features/settings/desktop_splash_settings_row_test.dart 4 7
 client/packages/app/test/features/settings/devices_section_test.dart 1 5
 client/packages/app/test/features/settings/devices_stale_test.dart 0 3
-client/packages/app/test/features/settings/display_density_test.dart 8 7
+client/packages/app/test/features/settings/display_density_test.dart 8 6
 client/packages/app/test/features/settings/dock_back_stack_test.dart 0 4
 client/packages/app/test/features/settings/dock_command_panel_group_test.dart 5 5
 client/packages/app/test/features/settings/dock_hooks_card_test.dart 3 0
@@ -880,14 +876,6 @@ client/packages/app/test/features/settings/space_settings_section_test.dart 14 5
 client/packages/app/test/features/settings/start_on_login_row_test.dart 3 3
 client/packages/app/test/features/settings/steam_connection_test.dart 2 0
 client/packages/app/test/features/settings/storage_screen_test.dart 0 3
-client/packages/app/test/features/settings/theme_editor_page_test.dart 1 0
-client/packages/app/test/features/settings/theme_editor_preview_test.dart 1 0
-client/packages/app/test/features/settings/theme_focus_test.dart 2 0
-client/packages/app/test/features/settings/theme_gallery_layout_test.dart 2 0
-client/packages/app/test/features/settings/theme_gallery_mine_test.dart 3 0
-client/packages/app/test/features/settings/theme_gallery_rig.dart 1 0
-client/packages/app/test/features/settings/theme_gallery_test.dart 2 0
-client/packages/app/test/features/settings/theme_preference_test.dart 1 3
 client/packages/app/test/features/settings/totp_code_sheet_focus_test.dart 2 3
 client/packages/app/test/features/settings/totp_enrol_dismiss_test.dart 2 0
 client/packages/app/test/features/settings/totp_policy_off_test.dart 0 1

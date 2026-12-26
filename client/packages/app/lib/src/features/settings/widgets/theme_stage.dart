@@ -53,7 +53,7 @@ class ThemeStage extends StatelessWidget {
       switch ((width < _narrow, tall)) {
         (true, false) => 168,
         (false, false) => 200,
-        (true, true) => 244,
+        (true, true) => 256,
         (false, true) => 288,
       };
 

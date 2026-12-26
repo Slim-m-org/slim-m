@@ -36,9 +36,8 @@ import 'theme_token_groups_compact.dart';
 /// Content this wide opens pickers inline and lays All colours out in tiles.
 const _roomyFrom = 480.0;
 
-/// A page this tall keeps the preview pinned; a shorter one scrolls it away
-/// so the colours keep room.
-const _pinFrom = 600.0;
+/// What the header and the footer take together at the usual text size.
+const _bars = 130.0;
 
 /// The editor, above whichever page opened it; a null [seed] is a new theme, the one
 /// `?page=new-theme` opens.
@@ -320,8 +319,8 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
       final inset = wide ? AppSpacing.s32 : AppSpacing.s16;
       final content = math.min(box.maxWidth - 2 * inset, kContentColumnMax);
       final roomy = content >= _roomyFrom;
-      final pin =
-          box.maxHeight >= MediaQuery.textScalerOf(context).scale(_pinFrom);
+      final room =
+          box.maxHeight - MediaQuery.textScalerOf(context).scale(_bars);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -331,7 +330,7 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
               key: const Key('theme-editor-tokens'),
               controller: _scroll,
               slivers: [
-                ThemeEditorPreview(draft: _draft, inset: inset, pinned: pin),
+                ThemeEditorPreview(draft: _draft, inset: inset, room: room),
                 // Not lazy: the footer scrolls to Contrast, which must be built to be found.
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(

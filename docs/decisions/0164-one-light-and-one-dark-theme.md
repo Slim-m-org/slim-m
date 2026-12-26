@@ -27,7 +27,9 @@ Afterwards a switch at the top of From this Space brings it back.
 
 ### A picture is part of a theme
 
-Own themes have a picture with its strength and blur, set in the editor.
+Own themes have a picture, set in the editor: how much of it shows in the chat, how much in the side panels, how far it fades towards new messages, and behind More the blur and the vignette.
+The strengths are shown as how much picture is left, and stop where text would become hard to read (0104).
+The editor's preview stays in view beside them and shows a side panel and four messages, so both can be judged from top to bottom.
 There is no background setting any more.
 The picture of an own theme stays on the device and only leaves it when the person shares the theme or saves it as a file.
 
@@ -44,6 +46,7 @@ Nothing of them is read before a screen shows them, and tiles read the small pre
 An admin makes one the Space default in one step.
 The server only knows shared themes, so the app shares a copy for it, under the author slim-m.
 That copy takes one of the Space's 50 places and one of the admin's five.
+A server too old for the picture's position and fade gets the copy without them, and the admin is told once.
 It shows on the theme's own tile and never a second time, and it is taken away when another default replaces it.
 
 ### See it in the app

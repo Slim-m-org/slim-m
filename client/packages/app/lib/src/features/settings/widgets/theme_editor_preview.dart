@@ -18,26 +18,48 @@ ThemePictureData? watchDraftPicture(WidgetRef ref, ThemeDraft draft) {
       (kept == null ? null : ref.watch(themePictureProvider(kept)).valueOrNull);
 }
 
+/// The cards keep this much height under a pinned preview.
+const _cardsKeep = 200.0;
+
 class ThemeEditorPreview extends StatelessWidget {
   const ThemeEditorPreview({
     super.key,
     required this.draft,
     required this.inset,
-    required this.pinned,
+    required this.room,
   });
 
   final ThemeDraft draft;
   final double inset;
 
-  /// Kept in view while the cards scroll; when false it scrolls away.
-  final bool pinned;
+  /// The height the preview and the cards share. It stays in view while they
+  /// scroll, tall with a picture, and scrolls away where there is too little.
+  final double room;
 
   static const previewKey = Key('theme-editor-preview');
 
+  bool _fits(double width, {required bool tall}) =>
+      room - ThemeStage.heightFor(width, tall: tall) - 2 * AppSpacing.s12 >=
+      _cardsKeep;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (context, box) => ListenableBuilder(
+      listenable: draft,
+      builder: (context, _) {
+        final width = box.crossAxisExtent - 2 * inset;
+        final tall = draft.hasPicture && _fits(width, tall: true);
+        final framed = _framed(context, tall: tall);
+        return _fits(width, tall: tall)
+            ? PinnedHeaderSliver(child: framed)
+            : SliverToBoxAdapter(child: framed);
+      },
+    ),
+  );
+
+  Widget _framed(BuildContext context, {required bool tall}) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final framed = DecoratedBox(
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceBase,
         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
@@ -49,24 +71,18 @@ class ThemeEditorPreview extends StatelessWidget {
         ),
         child: AppContentColumn(
           child: ThemeStageFrame(
-            child: ListenableBuilder(
-              listenable: draft,
-              builder: (_, _) => Consumer(
-                builder: (_, ref, _) => ThemeStage(
-                  key: previewKey,
-                  tokens: draft.document.tokens,
-                  picture: watchDraftPicture(ref, draft),
-                  treatment: draft.document.picture,
-                  tall: draft.hasPicture,
-                ),
+            child: Consumer(
+              builder: (_, ref, _) => ThemeStage(
+                key: previewKey,
+                tokens: draft.document.tokens,
+                picture: watchDraftPicture(ref, draft),
+                treatment: draft.document.picture,
+                tall: tall,
               ),
             ),
           ),
         ),
       ),
     );
-    return pinned
-        ? PinnedHeaderSliver(child: framed)
-        : SliverToBoxAdapter(child: framed);
   }
 }
