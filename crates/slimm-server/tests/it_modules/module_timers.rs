@@ -86,6 +86,7 @@ async fn a_module_may_have_a_bounded_number_of_timers_waiting() {
         input: "",
         channel_id: None,
         run_at: 1,
+        armed_by: None,
     };
     let keys: Vec<String> = (0..33).map(|n| format!("k{n}")).collect();
     for key in &keys[..32] {
@@ -120,6 +121,7 @@ fn spec<'a>(key: &'a str, input: &'a str, run_at: i64) -> TimerSpec<'a> {
         input,
         channel_id: None,
         run_at,
+        armed_by: None,
     }
 }
 

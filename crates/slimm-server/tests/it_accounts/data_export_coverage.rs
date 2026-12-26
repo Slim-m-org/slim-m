@@ -44,6 +44,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("access_tokens", "user_id", Fate::Excluded(CREDENTIAL)),
     ("admin_audit_log", "actor_id", Fate::Excluded(STAFF_RECORD)),
     ("app_surfaces", "created_by", Fate::Excluded(BOT_CONFIG)),
+    ("module_timers", "armed_by", Fate::Excluded(DERIVED)),
     (
         "blocked_author_canvas_comments",
         "author_id",

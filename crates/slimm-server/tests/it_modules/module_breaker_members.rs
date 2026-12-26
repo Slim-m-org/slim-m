@@ -4,17 +4,17 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
-use slimm_server::http::spawn_module_events;
+use slimm_server::http::{run_module_timers, spawn_module_events};
 use slimm_server::ids::{ChannelId, MessageId};
 use slimm_server::store::{
-    DockProvenance, InstallModuleRequest, ModulePlatform, ModuleRuntimeLimits, Store,
+    DockProvenance, InstallModuleRequest, ModulePlatform, ModuleRuntimeLimits, Store, TimerSpec,
 };
 
 use crate::support;
 use support::module_events_world::EventModule;
 use support::module_hooks_world::{interceptor, trapping};
-use support::module_world::{World, world};
-use support::room_world::{RoomWorld, marker_fails_wasm, room_world};
+use support::module_world::{Install, World, world};
+use support::room_world::{RoomWorld, marker_fails_raw_wasm, marker_fails_wasm, room_world};
 use support::wait::wait_for;
 use support::wasm_fixtures::sha256_hex;
 
@@ -244,4 +244,82 @@ async fn a_working_event_run_does_not_end_a_failing_checks_run() {
     })
     .await;
     assert!(enabled(&w.store, "both").await);
+}
+
+/// A module whose command arms a timer whose run fails.
+async fn install_timer_that_fails(w: &World) {
+    let arms = r#"{"ok":true,"output":"ok","run_after":{"command":"run","input":"boom"}}"#;
+    w.install(Install {
+        id: "pomo",
+        wasm: marker_fails_raw_wasm("boom", arms),
+        declared: &["schedule"],
+        approved_host: &["schedule"],
+    })
+    .await;
+    w.store.ensure_module_bot("pomo", "Pomo").await.unwrap();
+}
+
+const WHEN_DUE: i64 = i64::MAX / 2;
+
+#[tokio::test]
+async fn timers_one_member_armed_leave_the_module_on() {
+    let w = world("slimm-breaker-timer-one").await;
+    install_timer_that_fails(&w).await;
+    for _ in 0..8 {
+        w.run_in("pomo", None).await;
+        assert_eq!(run_module_timers(&w.state, WHEN_DUE).await.unwrap(), 1);
+    }
+
+    assert!(
+        enabled(&w.store, "pomo").await,
+        "one member switched it off"
+    );
+    assert_eq!(open_alerts(&w.store).await, ["module_failing"]);
+}
+
+#[tokio::test]
+async fn timers_several_members_armed_still_switch_a_failing_module_off() {
+    let w = world("slimm-breaker-timer-many").await;
+    install_timer_that_fails(&w).await;
+    for name in ["omar", "pia", "quin"].iter().cycle().take(6) {
+        let member = match w.store.live_user_id_by_username(name).await.unwrap() {
+            Some(known) => known,
+            None => w.store.create_user(name, name).await.unwrap().id,
+        };
+        let timer = TimerSpec {
+            command: "run",
+            key: "",
+            input: "boom",
+            channel_id: None,
+            run_at: 1,
+            armed_by: Some(member),
+        };
+        w.store.set_module_timer("pomo", &timer, 32).await.unwrap();
+        run_module_timers(&w.state, WHEN_DUE).await.unwrap();
+    }
+
+    assert!(!enabled(&w.store, "pomo").await);
+}
+
+#[tokio::test]
+async fn a_timer_set_again_by_its_own_run_stays_the_same_members() {
+    let w = world("slimm-breaker-timer-again").await;
+    install_timer_that_fails(&w).await;
+    w.run_in("pomo", None).await;
+    let armed = w.store.due_module_timers(WHEN_DUE, 4).await.unwrap();
+    let by = armed[0].armed_by.expect("the member who ran the command");
+    let again = TimerSpec {
+        command: "run",
+        key: "",
+        input: "go",
+        channel_id: None,
+        run_at: 1,
+        armed_by: Some(by),
+    };
+    w.store.set_module_timer("pomo", &again, 32).await.unwrap();
+
+    assert_eq!(run_module_timers(&w.state, WHEN_DUE).await.unwrap(), 1);
+
+    let next = w.store.due_module_timers(WHEN_DUE, 4).await.unwrap();
+    assert_eq!(next[0].armed_by, Some(by));
 }

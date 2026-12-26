@@ -4,7 +4,7 @@
 //! the pending one instead of stacking.
 
 use super::super::Store;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 
 /// A timer waiting for its time.
 #[derive(Debug, Clone)]
@@ -15,6 +15,8 @@ pub struct DueTimer {
     pub input: String,
     pub channel_id: Option<ChannelId>,
     pub run_at: i64,
+    /// Whose action it goes back to; `None` when the module set it on its own.
+    pub armed_by: Option<UserId>,
 }
 
 /// What a module asked for, already validated.
@@ -24,6 +26,7 @@ pub struct TimerSpec<'a> {
     pub input: &'a str,
     pub channel_id: Option<ChannelId>,
     pub run_at: i64,
+    pub armed_by: Option<UserId>,
 }
 
 impl Store {
@@ -52,10 +55,11 @@ impl Store {
             return Ok(false);
         }
         sqlx::query(
-            "INSERT INTO module_timers (module_id, command, key, input, channel_id, run_at) \
-             VALUES (?, ?, ?, ?, ?, ?) \
+            "INSERT INTO module_timers (module_id, command, key, input, channel_id, run_at, armed_by) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT (module_id, command, key) DO UPDATE SET \
-                 input = excluded.input, channel_id = excluded.channel_id, run_at = excluded.run_at",
+                 input = excluded.input, channel_id = excluded.channel_id, run_at = excluded.run_at, \
+                 armed_by = excluded.armed_by",
         )
         .bind(module_id)
         .bind(timer.command)
@@ -63,6 +67,7 @@ impl Store {
         .bind(timer.input)
         .bind(timer.channel_id)
         .bind(timer.run_at)
+        .bind(timer.armed_by)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -100,7 +105,7 @@ impl Store {
     pub async fn due_module_timers(&self, now: i64, limit: i64) -> anyhow::Result<Vec<DueTimer>> {
         use sqlx::Row;
         let rows = sqlx::query(
-            "SELECT module_id, command, key, input, channel_id, run_at FROM module_timers \
+            "SELECT module_id, command, key, input, channel_id, run_at, armed_by FROM module_timers \
              WHERE run_at <= ? ORDER BY run_at LIMIT ?",
         )
         .bind(now)
@@ -116,6 +121,7 @@ impl Store {
                     input: row.try_get("input")?,
                     channel_id: row.try_get("channel_id")?,
                     run_at: row.try_get("run_at")?,
+                    armed_by: row.try_get("armed_by")?,
                 })
             })
             .collect()
@@ -132,7 +138,7 @@ impl Store {
         use sqlx::Row;
         let row = sqlx::query(
             "DELETE FROM module_timers WHERE module_id = ? AND command = ? AND key = ? \
-             AND run_at <= ? RETURNING input, channel_id, run_at",
+             AND run_at <= ? RETURNING input, channel_id, run_at, armed_by",
         )
         .bind(&timer.module_id)
         .bind(&timer.command)
@@ -145,6 +151,7 @@ impl Store {
                 input: row.try_get("input")?,
                 channel_id: row.try_get("channel_id")?,
                 run_at: row.try_get("run_at")?,
+                armed_by: row.try_get("armed_by")?,
                 ..timer.clone()
             })
         })
@@ -154,8 +161,8 @@ impl Store {
     /// Puts a claimed timer back that never got to run, unless the module has set the same one again.
     pub async fn release_module_timer(&self, timer: &DueTimer) -> anyhow::Result<()> {
         sqlx::query(
-            "INSERT INTO module_timers (module_id, command, key, input, channel_id, run_at) \
-             VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (module_id, command, key) DO NOTHING",
+            "INSERT INTO module_timers (module_id, command, key, input, channel_id, run_at, armed_by) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (module_id, command, key) DO NOTHING",
         )
         .bind(&timer.module_id)
         .bind(&timer.command)
@@ -163,6 +170,7 @@ impl Store {
         .bind(&timer.input)
         .bind(timer.channel_id)
         .bind(timer.run_at)
+        .bind(timer.armed_by)
         .execute(&self.writer)
         .await?;
         self.alarms.module_timer.ring();

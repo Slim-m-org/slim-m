@@ -47,6 +47,13 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("app_surfaces", "created_by", OnDelete::Anonymize),
     (
+        "module_timers",
+        "armed_by",
+        OnDelete::Keep(
+            "goes with its run, at most seven days on; a failed one still counts for one member",
+        ),
+    ),
+    (
         "blocked_author_canvas_comments",
         "author_id",
         OnDelete::Keep(KEPT_FOR_BLOCKERS),

@@ -114,6 +114,7 @@ A reject stops the chain and the sender gets a `403` with the module's name and 
   A hook's failures also have to come from three or more members: one member adds at most two to the count, and five of their own in a row raise an admin alert (`module_failing`) that leaves the module on (amended 2026-12-23).
   A member's webhooks count as that member; webhooks nobody holds count together as one sender.
   Room inputs and event runs count the same way, for the member whose input or action caused the run; schedules and timers, which name no member, count in full (amended 2026-12-24).
+  A timer now counts for the member whose run armed it, kept with the timer and carried on when its own run arms the next, and the start and stop of call audio count for whoever asked for it; a timer a schedule armed still counts in full (amended 2026-12-26).
   With fewer than three active members, a module broken for everybody therefore stays on, and each member's run of failures alerts the admins.
   A failure with no member in it counts in full and switches the module off when it brings the count to five, whoever the earlier failures came from, while a member's failure does so only with three members among them.
   This keeps one member's own actions, webhooks included, from turning a module off. It does not tell one person with several accounts, bots included, from several people, and members who act together count as several.
