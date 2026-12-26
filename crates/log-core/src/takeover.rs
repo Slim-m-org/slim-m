@@ -389,6 +389,14 @@ impl TakeOver {
         });
     }
 
+    /// What the files here may be older than, although they are of the same run: what a takeover brought to somebody, or
+    /// what lies at a closed host that is still there and hands it to the store.
+    fn shown(&self) -> Option<Position> {
+        let there = self.orders.from.iter().filter(|old| !old.lost);
+        let there = there.filter_map(|old| self.named.get(&old.host)).copied();
+        there.max().max(self.told)
+    }
+
     /// An old home that is still there, and can have the Space back, has something that is not in this. `own`: the
     /// files here are what counts, and then only a later run is more.
     fn old_has_more(&self, chain: Option<&Chain>, own: Option<OwnFiles>) -> bool {
@@ -423,7 +431,8 @@ impl TakeOver {
             .must
             .max(chain.as_ref().and_then(|chain| chain.short_of));
         let own_is_last = self.own.is_some_and(|own| own.reach(head));
-        let is_unsure = self.own.is_some_and(|own| own.may_lack(self.told)) && head < self.told;
+        let shown = self.shown();
+        let is_unsure = self.own.is_some_and(|own| own.may_lack(shown)) && head < shown;
         let own_has_it = own_is_last
             && self.own.is_some_and(|own| own.reach(must))
             && !holds(Rule::OlderFilesShow, is_unsure);
