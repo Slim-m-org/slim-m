@@ -21,6 +21,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart' show pumpFrames;
 import '../../support/fake_api.dart';
 import '../../ui_snapshot_support.dart' show loadRealFonts;
 
@@ -185,7 +186,7 @@ void main() {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 100)),
         );
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         expect(find.text('All'), findsOneWidget);
         expect(find.text('Default'), findsNothing);
       });
