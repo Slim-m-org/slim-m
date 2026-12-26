@@ -109,8 +109,8 @@ class VoiceInputSettings {
       NoiseSuppressionChoice.spaceDefault;
   bool _spaceStrongNoiseSuppression = false;
 
-  /// What the Space defaults to, as last read; a call rereads it periodically.
-  final spaceStrongNoiseSuppression = ValueNotifier<bool>(false);
+  /// What the Space defaults to, as last read, null before the first answer; a call rereads it periodically.
+  final spaceStrongNoiseSuppression = ValueNotifier<bool?>(null);
 
   /// Seeds the noise suppression choice and the Space's default before any
   /// call.
@@ -135,9 +135,10 @@ class VoiceInputSettings {
   /// launch. A failed read keeps the last known value instead of Standard.
   Future<void> refreshSpaceNoiseSuppression() async {
     final fetched = await fetchSpaceStrongNoiseSuppression(_ref);
-    if (fetched == null || fetched == _spaceStrongNoiseSuppression) return;
-    _spaceStrongNoiseSuppression = fetched;
+    if (fetched == null) return;
     spaceStrongNoiseSuppression.value = fetched;
+    if (fetched == _spaceStrongNoiseSuppression) return;
+    _spaceStrongNoiseSuppression = fetched;
     _applyNoiseSuppression();
   }
 

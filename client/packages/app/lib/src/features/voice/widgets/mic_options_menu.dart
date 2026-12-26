@@ -53,7 +53,7 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
   List<AudioDevice> _inputs = const [];
   List<AudioDevice> _outputs = const [];
   StreamSubscription<void>? _changes;
-  late final ValueNotifier<bool> _spaceStrong;
+  late final ValueNotifier<bool?> _spaceStrong;
 
   @override
   void initState() {
@@ -169,7 +169,7 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
 
   ControlSegmented _noiseChoice(
     NoiseSuppressionChoice noise,
-    bool spaceStrong,
+    bool? spaceStrong,
   ) {
     final supported = ref.watch(strongestSupportedProvider);
     final choices = NoiseSuppressionChoice.offered(supported: supported);

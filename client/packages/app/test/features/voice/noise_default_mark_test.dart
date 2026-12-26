@@ -29,20 +29,25 @@ class _Space {
 
   bool strong;
 
+  /// Whether the server answers at all.
+  bool reachable = true;
+
   SlimmApi api(Ref ref) => SlimmApi(
     baseUrl: Uri.parse('http://localhost:8080'),
     session: ref.watch(sessionProvider),
     httpClient: MockClient(
-      (_) async => http.Response(
-        jsonEncode({
-          'name': 'slim-m',
-          'version': '0.0.0',
-          'protocol': 1,
-          'strong_noise_suppression': strong,
-        }),
-        200,
-        headers: {'content-type': 'application/json'},
-      ),
+      (_) async => reachable
+          ? http.Response(
+              jsonEncode({
+                'name': 'slim-m',
+                'version': '0.0.0',
+                'protocol': 1,
+                'strong_noise_suppression': strong,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            )
+          : http.Response('', 503),
     ),
   );
 
@@ -121,6 +126,38 @@ void main() {
     expect(_rowSays('Strong, default'), findsOneWidget);
   });
 
+  testWidgets('with the server away nothing is marked and Standard is kept', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, _Space(true)..reachable = false);
+    expect(_rowSays('Standard'), findsOneWidget);
+
+    await _pick(tester, 'Standard');
+    expect(await _saved(), 'standard');
+  });
+
+  testWidgets('the mic menu keeps Standard when the default is not known', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpVoiceCallDock(
+      tester,
+      const VoiceFlags(state: VoiceSessionState.connected),
+      width: 900,
+      session: InertSession(supportsInputGate: true),
+      extraOverrides: (_Space(true)..reachable = false).overrides,
+    );
+    await tester.tap(find.byTooltip('Microphone options'));
+    await pumpFrames(tester, frames: 20);
+    expect(find.bySemanticsLabel(RegExp(', default')), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Standard'));
+    await pumpFrames(tester);
+    expect(await _saved(), 'standard');
+  });
+
   for (final (width, touch) in [(900.0, false), (390.0, true)]) {
     testWidgets('the mic menu mark follows the Space while open at $width', (
       tester,
@@ -138,6 +175,7 @@ void main() {
         extraOverrides: space.overrides,
       );
       final input = container.read(voiceControllerProvider.notifier).input;
+      await input.refreshSpaceNoiseSuppression();
       await pumpFrames(tester);
       if (touch) {
         await tester.longPress(find.byTooltip(RegExp('^Mute')));

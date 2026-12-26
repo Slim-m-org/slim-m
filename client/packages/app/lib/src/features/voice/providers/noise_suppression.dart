@@ -41,22 +41,28 @@ enum NoiseSuppressionChoice {
   /// Strong instead, so a saved Strongest never leaves a call with less.
   bool isStrongest({required bool supported}) => this == strongest && supported;
 
-  /// The listed choice the Space's default is.
-  static NoiseSuppressionChoice defaultFor({required bool spaceStrong}) =>
-      spaceStrong ? strong : standard;
+  /// The listed choice the Space's default is, or null until the server has said.
+  static NoiseSuppressionChoice? defaultFor({required bool? spaceStrong}) =>
+      switch (spaceStrong) {
+        null => null,
+        true => strong,
+        false => standard,
+      };
 
   /// The listed choice a picker shows as selected; Strongest where it cannot run shows as Strong.
+  /// A Space not read yet is Standard, as it is for a call.
   NoiseSuppressionChoice selectedFor({
-    required bool spaceStrong,
+    required bool? spaceStrong,
     required bool supported,
   }) => switch (this) {
-    spaceDefault => defaultFor(spaceStrong: spaceStrong),
+    spaceDefault => defaultFor(spaceStrong: spaceStrong) ?? standard,
     strongest when !supported => strong,
     _ => this,
   };
 
   /// What picking a listed choice saves: the default one goes on following the Space.
-  NoiseSuppressionChoice savedFor({required bool spaceStrong}) =>
+  /// With the default unknown nothing is marked, so every choice is saved as itself.
+  NoiseSuppressionChoice savedFor({required bool? spaceStrong}) =>
       this == defaultFor(spaceStrong: spaceStrong) ? spaceDefault : this;
 
   /// What the picker offers: Strongest only where it can run.
@@ -135,7 +141,14 @@ final noiseSuppressionProvider =
       NoiseSuppressionController.new,
     );
 
-/// The Space's default, for the settings card to mark it.
-final spaceStrongNoiseSuppressionProvider = FutureProvider.autoDispose<bool>(
-  (ref) async => await fetchSpaceStrongNoiseSuppression(ref) ?? false,
-);
+/// The Space's default, for the settings card to mark it; what was last read when
+/// the server does not answer, null when it never has.
+final spaceStrongNoiseSuppressionProvider = FutureProvider.autoDispose<bool?>((
+  ref,
+) async {
+  final lastRead = ref
+      .read(voiceControllerProvider.notifier)
+      .input
+      .spaceStrongNoiseSuppression;
+  return await fetchSpaceStrongNoiseSuppression(ref) ?? lastRead.value;
+});

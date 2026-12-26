@@ -15,12 +15,15 @@ class NoiseSuppressionSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final spaceStrong =
-        ref.watch(spaceStrongNoiseSuppressionProvider).valueOrNull ?? false;
+    final spaceStrong = ref
+        .watch(spaceStrongNoiseSuppressionProvider)
+        .valueOrNull;
     final supported = ref.watch(strongestSupportedProvider);
-    final choice = ref
-        .watch(noiseSuppressionProvider)
-        .selectedFor(spaceStrong: spaceStrong, supported: supported);
+    final saved = ref.watch(noiseSuppressionProvider);
+    final choice = saved.selectedFor(
+      spaceStrong: spaceStrong,
+      supported: supported,
+    );
     final marked = NoiseSuppressionChoice.defaultFor(spaceStrong: spaceStrong);
     final description = switch (choice) {
       NoiseSuppressionChoice.strongest =>
@@ -36,7 +39,11 @@ class NoiseSuppressionSection extends ConsumerWidget {
       description: strongInactive
           ? "$name isn't running on this mic."
           : description,
-      value: choice,
+      // Until the Space's default is known nothing is chosen, so picking the shown one is saved too.
+      value: marked == null && saved == NoiseSuppressionChoice.spaceDefault
+          ? saved
+          : choice,
+      unknownLabel: noiseSuppressionName(choice),
       choices: [
         for (final value in NoiseSuppressionChoice.offered(
           supported: supported,
