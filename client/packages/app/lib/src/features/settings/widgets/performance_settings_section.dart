@@ -38,7 +38,11 @@ class PerformanceSettingsSection extends ConsumerWidget {
               value: ref.watch(mediaAutoDownloadControllerProvider),
               choices: [
                 for (final value in MediaAutoDownload.values)
-                  SettingsChoice(value: value, label: value.label),
+                  SettingsChoice(
+                    value: value,
+                    label: value.label,
+                    isDefault: value == defaultMediaAutoDownload,
+                  ),
               ],
               description:
                   'Fetches images in messages as you scroll, using your data.',
@@ -52,7 +56,11 @@ class PerformanceSettingsSection extends ConsumerWidget {
               value: ref.watch(gifAutoplayControllerProvider),
               choices: [
                 for (final value in GifAutoplay.values)
-                  SettingsChoice(value: value, label: value.label),
+                  SettingsChoice(
+                    value: value,
+                    label: value.label,
+                    isDefault: value == defaultGifAutoplay,
+                  ),
               ],
               description: 'Whether gifs move on their own.',
               onChanged: (next) =>
@@ -64,7 +72,11 @@ class PerformanceSettingsSection extends ConsumerWidget {
               value: ref.watch(linkPreviewDisplayControllerProvider),
               choices: [
                 for (final value in LinkPreviewDisplay.values)
-                  SettingsChoice(value: value, label: value.label),
+                  SettingsChoice(
+                    value: value,
+                    label: value.label,
+                    isDefault: value == defaultLinkPreviewDisplay,
+                  ),
               ],
               description: 'Whether links get a preview card.',
               onChanged: (next) => ref
@@ -77,7 +89,11 @@ class PerformanceSettingsSection extends ConsumerWidget {
               value: ref.watch(attachmentPreviewQualityControllerProvider),
               choices: [
                 for (final quality in AttachmentPreviewQuality.values)
-                  SettingsChoice(value: quality, label: quality.label),
+                  SettingsChoice(
+                    value: quality,
+                    label: quality.label,
+                    isDefault: quality == defaultAttachmentPreviewQuality,
+                  ),
               ],
               description: 'How sharply attachments are drawn in messages.',
               onChanged: (next) => ref
@@ -96,7 +112,11 @@ class PerformanceSettingsSection extends ConsumerWidget {
               value: ref.watch(imageCacheLimitControllerProvider),
               choices: [
                 for (final mb in imageCacheLimitChoices())
-                  SettingsChoice(value: mb, label: imageCacheLimitLabel(mb)),
+                  SettingsChoice(
+                    value: mb,
+                    label: imageCacheLimitLabel(mb),
+                    isDefault: mb == defaultImageCacheLimitMb,
+                  ),
               ],
               description: 'How much memory recent images may use.',
               onChanged: (next) => ref
@@ -115,7 +135,11 @@ class PerformanceSettingsSection extends ConsumerWidget {
               value: ref.watch(messagePageSizeControllerProvider),
               choices: [
                 for (final value in MessagePageSize.values)
-                  SettingsChoice(value: value, label: value.label),
+                  SettingsChoice(
+                    value: value,
+                    label: value.label,
+                    isDefault: value == defaultMessagePageSize,
+                  ),
               ],
               onChanged: (next) => ref
                   .read(messagePageSizeControllerProvider.notifier)

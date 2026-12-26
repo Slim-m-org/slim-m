@@ -9,16 +9,40 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/channel_notification_overrides_controller.dart';
+import '../../settings/providers/notification_preference_controller.dart';
 import 'row_menu_notifications.dart';
 
+/// A row menu's width, grown with the text so the Notifications entry and its marked choice stay whole.
+double notificationMenuWidth(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(240).clamp(240, 320);
+
 /// The short word the Notifications entry shows beside its name.
-String notificationStateLabel(api.NotificationPreference? current) =>
-    switch (current) {
+String notificationStateLabel(api.NotificationPreference level) =>
+    switch (level) {
       api.NotificationPreference.nothing => 'Muted',
       api.NotificationPreference.mentions => 'Mentions',
       api.NotificationPreference.everything => 'All',
-      null => 'Default',
     };
+
+/// The level that applies: the channel's [own], else the account's preference once read.
+class _AppliedLevel extends ConsumerWidget {
+  const _AppliedLevel(this.own);
+
+  final api.NotificationPreference? own;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = own ?? ref.watch(notificationPreferenceProvider).valueOrNull;
+    if (level == null) return const SizedBox.shrink();
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Text(
+      notificationStateLabel(level),
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
 
 /// The one Notifications row, opening the mute, mentions and off-hours choices as a submenu of the row menu.
 Widget notificationsMenuItem(
@@ -30,7 +54,6 @@ Widget notificationsMenuItem(
   api.NotificationPreference? channelDefault,
   bool voiceChannel = false,
 }) {
-  final tokens = Theme.of(context).extension<AppTokens>()!;
   final current = container
       .read(channelNotificationOverridesProvider)
       .overrideFor(channelId);
@@ -39,14 +62,8 @@ Widget notificationsMenuItem(
   return AppSubmenuItem(
     label: 'Notifications',
     leading: muted ? AppIcons.notificationsOff : AppIcons.notificationsOn,
-    trailing: Text(
-      muted ? 'Muted' : notificationStateLabel(current),
-      style: AppText.caption.copyWith(color: tokens.textSecondary),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
-    // Grows with the text, or a marked row is cut short at a large scale.
-    panelWidth: MediaQuery.textScalerOf(context).scale(240).clamp(240, 320),
+    trailing: _AppliedLevel(current ?? channelDefault),
+    panelWidth: notificationMenuWidth(context),
     itemsBuilder: (_) => notificationMenuItems(
       context,
       container,

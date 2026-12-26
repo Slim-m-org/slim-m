@@ -21,6 +21,7 @@ import '../../messages/providers/unread_indicator_rules.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/providers/voice_roster.dart';
 import 'channel_kind_icon.dart';
+import 'channel_notifications_menu.dart';
 import 'channel_row_menu.dart';
 import '../../../widgets/context_menu_region.dart';
 import 'rail_join_muted_glyph.dart';
@@ -102,7 +103,7 @@ class _ManagedChannelRowState extends State<ManagedChannelRow> {
       return ContextMenuRegion(
         itemsBuilder: _menuItems,
         ownsFocusNode: false,
-        menuWidth: 240,
+        menuWidth: notificationMenuWidth(context),
         child: widget.row(null),
       );
     }
@@ -114,7 +115,7 @@ class _ManagedChannelRowState extends State<ManagedChannelRow> {
         key: _menuKey,
         itemsBuilder: _menuItems,
         ownsFocusNode: false,
-        menuWidth: 240,
+        menuWidth: notificationMenuWidth(context),
         enableLongPress: enableLongPress,
         child: Semantics(
           onLongPress: () => _menuKey.currentState?.open(),
@@ -148,7 +149,7 @@ class _ManagedChannelRowState extends State<ManagedChannelRow> {
       key: _menuKey,
       itemsBuilder: _menuItems,
       ownsFocusNode: false,
-      menuWidth: 240,
+      menuWidth: notificationMenuWidth(context),
       enableLongPress: enableLongPress,
       child: widget.row(kebab),
     );

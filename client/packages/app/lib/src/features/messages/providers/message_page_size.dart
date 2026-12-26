@@ -28,7 +28,7 @@ extension MessagePageSizeX on MessagePageSize {
 
   String get label => switch (this) {
     MessagePageSize.small => 'Smaller (25)',
-    MessagePageSize.standard => 'Standard (50, default)',
+    MessagePageSize.standard => 'Standard (50)',
     MessagePageSize.large => 'Larger (100)',
   };
 }

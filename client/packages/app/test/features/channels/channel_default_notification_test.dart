@@ -145,7 +145,8 @@ void main() {
       tester,
     ) async {
       await openMenu(tester, container(), 'mentions');
-      expect(find.text('Default'), findsOneWidget);
+      expect(find.text('Mentions'), findsOneWidget);
+      expect(find.text('Default'), findsNothing);
       await tester.tap(find.text('Notifications'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Mentions only, default'), findsOneWidget);

@@ -28,21 +28,21 @@ enum LinkPreviewDisplay { show, hide }
 
 extension LinkPreviewDisplayX on LinkPreviewDisplay {
   String get label => switch (this) {
-    LinkPreviewDisplay.show => 'Show (default)',
+    LinkPreviewDisplay.show => 'Show',
     LinkPreviewDisplay.hide => 'Hide',
   };
 }
 
 extension MediaAutoDownloadX on MediaAutoDownload {
   String get label => switch (this) {
-    MediaAutoDownload.always => 'Always (default)',
+    MediaAutoDownload.always => 'Always',
     MediaAutoDownload.manual => 'Only when I tap',
   };
 }
 
 extension GifAutoplayX on GifAutoplay {
   String get label => switch (this) {
-    GifAutoplay.autoplay => 'Always (default)',
+    GifAutoplay.autoplay => 'Always',
     GifAutoplay.tapToPlay => 'On hover or tap',
   };
 }
@@ -53,6 +53,7 @@ const linkPreviewDisplayKey = 'slimm.performance.link_previews';
 
 const defaultMediaAutoDownload = MediaAutoDownload.always;
 const defaultGifAutoplay = GifAutoplay.autoplay;
+const defaultLinkPreviewDisplay = LinkPreviewDisplay.show;
 
 class MediaAutoDownloadController
     extends EnumPreferenceController<MediaAutoDownload> {

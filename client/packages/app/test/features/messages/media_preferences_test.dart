@@ -35,8 +35,7 @@ void main() {
         container().read(mediaAutoDownloadControllerProvider),
         MediaAutoDownload.always,
       );
-      expect(MediaAutoDownload.always.label, contains('(default)'));
-      expect(MediaAutoDownload.manual.label, isNot(contains('(')));
+      expect(MediaAutoDownload.always.label, 'Always');
     });
 
     test('selecting persists, and restore reads it back', () async {
@@ -74,8 +73,7 @@ void main() {
         container().read(gifAutoplayControllerProvider),
         GifAutoplay.autoplay,
       );
-      expect(GifAutoplay.autoplay.label, contains('(default)'));
-      expect(GifAutoplay.tapToPlay.label, isNot(contains('(')));
+      expect(GifAutoplay.autoplay.label, 'Always');
     });
 
     test('selecting persists, and restore reads it back', () async {
