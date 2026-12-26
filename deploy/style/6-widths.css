@@ -260,8 +260,10 @@
     display: none;
   }
 
-  .compare tbody th {
-    width: auto;
+  /* With large letters a name breaks, so that the reason beside it is never pushed out of sight. */
+  .compare:not(.two) tbody th {
+    width: min(9.75rem, 50vw);
+    white-space: normal;
   }
 
   .compare td div {

@@ -275,7 +275,7 @@ input::placeholder{color:var(--soft);opacity:1}
 .facts :is(th,td){display:block;width:auto;padding-right:0}
 .facts th{padding-bottom:0;border:0}
 .facts thead{display:none}
-.compare tbody th{width:auto}
+.compare:not(.two) tbody th{width:min(9.75rem,50vw);white-space:normal}
 .compare td div{gap:var(--s2)}
 .compare.two th:first-child{width:30%}
 .compare.two :is(th,td){padding-right:var(--s2);font-size:0.875rem}
