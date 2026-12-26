@@ -92,6 +92,15 @@ void main() {
     expect(native.enabled, isTrue);
   });
 
+  test('a capture livekit already let go of is not held', () async {
+    await track.stop();
+    final held = ReplacedCaptures();
+
+    holdCapture(track, held);
+
+    expect(held.length, 0);
+  });
+
   test('holding twice frees once', () async {
     final held = ReplacedCaptures();
     holdCapture(track, held);

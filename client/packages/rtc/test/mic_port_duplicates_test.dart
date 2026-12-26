@@ -22,6 +22,8 @@ class _Track extends Fake implements lk.LocalAudioTrack {
   int stops = 0;
 
   @override
+  bool get isActive => stops == 0;
+  @override
   rtc.MediaStreamTrack mediaStreamTrack = _Capture();
   @override
   rtc.MediaStream mediaStream = _Stream();

@@ -15,7 +15,8 @@ import 'replaced_captures.dart';
 /// Only the Linux and Windows engine needs it, so elsewhere this does nothing.
 /// Everything else still reaches the capture, so a mute that lands meanwhile silences it.
 void holdCapture(lk.LocalAudioTrack track, ReplacedCaptures held) {
-  if (!hasDesktopCaptureChain) return;
+  // Livekit has let go of an inactive one already, so there is nothing left to hold.
+  if (!hasDesktopCaptureChain || !track.isActive) return;
   final sent = track.mediaStreamTrack;
   if (sent is _HeldTrack) return;
   final stream = track.mediaStream;
