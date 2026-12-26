@@ -51,16 +51,18 @@ pub fn lacks_one(open: &Open, there: Option<&Standing>) -> bool {
 }
 
 /// Whether a fetch from a state before `last` could take something away. A whole folder of that run
-/// has everything any writer was told is safe, so there a fetch only adds, or renews what was touched.
+/// has everything any writer was told is safe, so there a fetch only adds, or renews what was touched. A database
+/// that is neither there nor named as missing was never told to be safe.
 pub fn takes_away(open: &Open, plans: &BTreeMap<DbFile, FilePlan>, last: Position) -> bool {
-    let older = open.level < last.run;
+    let older = open.level < last.run || open.files.is_none();
     let home = |file: &DbFile| open.files.as_ref()?.get(file);
     plans.iter().any(|(file, plan)| {
         let sure = home(file).filter(|home| !older && home.trust != Trust::Unproven);
         match plan {
-            FilePlan::Fetch { mark } => {
-                sure.is_none() && home(file).is_none_or(|home| home.mark != *mark)
-            }
+            FilePlan::Fetch { mark } => match home(file) {
+                Some(home) => sure.is_none() && home.mark != *mark,
+                None => older || open.missing.contains(file),
+            },
             FilePlan::Remove => sure.is_none(),
             _ => false,
         }

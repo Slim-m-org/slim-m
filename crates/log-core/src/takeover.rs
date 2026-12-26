@@ -28,6 +28,8 @@ pub enum TakeEvent {
         head: Option<Position>,
         /// Only from a home that began anew and does not know [`Home::knows`](crate::Home::knows).
         files: Option<AtRest>,
+        /// Up to there a takeover brought everything to it.
+        placed: Option<Position>,
     },
     /// The `closed` mark of a host that was declared lost was looked for in this store.
     Mark {
@@ -89,7 +91,7 @@ pub enum TakeAct {
         chain: Box<Chain>,
     },
     Taken(Taken),
-    /// What was confirmed is nowhere to be found. Control gives the Space back, or a person is called;
+    /// What was confirmed is nowhere to be found. A person is called;
     /// nothing is touched, and the looking goes on.
     Broken,
 }
@@ -101,6 +103,8 @@ pub struct Taken {
     /// Of the last `start` that is not a trial. Missing with `kept_own`, for the others may not know
     /// it: then the version in the level note beside the files counts.
     pub version: Option<ServerVersion>,
+    /// Something that was confirmed is missing, and [`TakeOrders::takes_less`] allowed it.
+    pub has_less: bool,
     /// This host ran the Space last, and its own files may hold more than anybody else has. If a
     /// `trial` note lies there, the second files are put back at the next start as always.
     pub kept_own: bool,
@@ -130,9 +134,18 @@ pub struct OwnFiles {
     /// The last epoch in which this host took the Space over, and nothing while the files are those
     /// of a trial. A run of it that was never level brought only what lies here.
     pub ran: Option<Epoch>,
+    /// The home here said at its end what was confirmed, and nothing began anew since. Otherwise
+    /// the files may be older ones of the same run, and only somebody else can tell.
+    pub knows: bool,
 }
 
 impl OwnFiles {
+    /// Whether these files can be from before `told`, although it is of their last run.
+    fn may_lack(&self, told: Option<Position>) -> bool {
+        let is_same = |at: Position| at.in_run() == (self.epoch, self.level);
+        !self.knows && self.placed.is_none() && told.is_some_and(is_same)
+    }
+
     fn reach(&self, at: Option<Position>) -> bool {
         let before = |ran: Epoch| self.placed.is_none_or(|placed| placed.epoch < ran);
         let is_own = |ran: Epoch| at.is_some_and(|at| at.epoch == ran) && before(ran);
@@ -156,6 +169,10 @@ pub struct TakeOver {
     marks: BTreeSet<(HostId, u64, u64)>,
     /// The highest position that control or an old home named.
     must: Option<Position>,
+    /// The old homes and copies that named one, for whoever has to find it.
+    named: BTreeMap<HostId, Position>,
+    /// The highest position that a takeover brought to an old home.
+    told: Option<Position>,
     /// What old homes have that do not know how much of it was confirmed.
     at_rest: BTreeMap<(HostId, u64), AtRest>,
     tried: Moment,
@@ -178,6 +195,8 @@ impl TakeOver {
         let n = numbers.take();
         let mut take = Self {
             must: orders.head,
+            named: BTreeMap::new(),
+            told: None,
             orders,
             own,
             phase: Phase::Saving(n),
@@ -202,6 +221,14 @@ impl TakeOver {
         matches!(self.phase, Phase::Done)
     }
 
+    /// How far it has to reach, and the hosts where more may lie: who reaches that far, or has files that may hold
+    /// more than it can say.
+    pub fn waits_for(&self) -> (Option<Position>, BTreeSet<&HostId>) {
+        let reach = self.named.iter().filter(|(_, at)| Some(**at) >= self.must);
+        let rest = self.at_rest.keys().map(|(host, _)| host);
+        (self.must, reach.map(|(host, _)| host).chain(rest).collect())
+    }
+
     pub fn step(&mut self, now: Moment, event: TakeEvent) -> Vec<TakeAct> {
         let mut acts = Vec::new();
         match event {
@@ -222,11 +249,16 @@ impl TakeOver {
                 below,
                 head,
                 files,
+                placed,
             } => {
                 if !holds(Rule::ClosedEpoch, below < self.orders.epoch) {
-                    self.must = self
-                        .must
-                        .max(head.filter(|at| at.epoch < self.orders.epoch));
+                    let before = |at: &Position| at.epoch < self.orders.epoch;
+                    self.told = self.told.max(placed.filter(before));
+                    let head = head.filter(before);
+                    self.must = self.must.max(head).max(self.told);
+                    if let Some(head) = head {
+                        self.named.insert(host.clone(), head);
+                    }
                     if let Some(files) = files {
                         self.at_rest.insert((host.clone(), generation), files);
                     }
@@ -357,12 +389,28 @@ impl TakeOver {
         });
     }
 
-    /// An old home that is still there, and can have the Space back, has something that is not in this.
-    fn old_has_more(&self, chain: Option<&Chain>) -> bool {
+    /// What the files here may be older than, although they are of the same run: what a takeover brought to somebody, or
+    /// what lies at a closed host that is still there and hands it to the store.
+    fn shown(&self) -> Option<Position> {
+        let there = self.orders.from.iter().filter(|old| !old.lost);
+        let there = there.filter_map(|old| self.named.get(&old.host)).copied();
+        there.max().max(self.told)
+    }
+
+    /// An old home that is still there, and can have the Space back, has something that is not in this. `own`: the
+    /// files here are what counts, and then only a later run is more.
+    fn old_has_more(&self, chain: Option<&Chain>, own: Option<OwnFiles>) -> bool {
         let there = self.orders.from.iter().filter(|old| !old.lost);
         let mut there =
             there.filter_map(|old| self.at_rest.get(&(old.host.clone(), old.generation)));
-        there.any(|files| !chain.is_some_and(|chain| has_all_of(&chain.standing, files)))
+        there.any(|files| match own {
+            Some(own) => !own.reach(Some(Position {
+                epoch: files.epoch,
+                run: files.level,
+                k: 0,
+            })),
+            None => !chain.is_some_and(|chain| has_all_of(&chain.standing, files)),
+        })
     }
 
     fn gathered(
@@ -383,26 +431,37 @@ impl TakeOver {
             .must
             .max(chain.as_ref().and_then(|chain| chain.short_of));
         let own_is_last = self.own.is_some_and(|own| own.reach(head));
-        let own_has_it = own_is_last && self.own.is_some_and(|own| own.reach(must));
+        let shown = self.shown();
+        let is_unsure = self.own.is_some_and(|own| own.may_lack(shown)) && head < shown;
+        let own_has_it = own_is_last
+            && self.own.is_some_and(|own| own.reach(must))
+            && !holds(Rule::OlderFilesShow, is_unsure);
         let short = (head < must && !own_has_it) || {
-            let old_has_more = !own_is_last && self.old_has_more(chain.as_deref());
+            let own = self.own.filter(|_| own_is_last);
+            let old_has_more = self.old_has_more(chain.as_deref(), own);
             holds(Rule::OldHomeTells, old_has_more)
         };
         if short {
             let since = *self.short_since.get_or_insert(now);
-            if now.since(since) >= BROKEN_AFTER {
-                self.short_since = None;
-                acts.push(TakeAct::Broken);
+            let is_over = now.since(since) >= BROKEN_AFTER;
+            // Never with nothing at all: that would be a new Space.
+            let takes_less = self.orders.takes_less && (own_is_last || chain.is_some());
+            if !is_over || !takes_less {
+                if is_over {
+                    self.short_since = None;
+                    acts.push(TakeAct::Broken);
+                }
+                self.phase = Phase::Waiting;
+                return;
             }
-            self.phase = Phase::Waiting;
-            return;
         }
         self.short_since = None;
         let keep = holds(Rule::OwnDiskCounts, own_is_last);
         let version = chain.as_ref().filter(|_| !keep);
         let version = version.and_then(|chain| chain.standing.version.clone());
         let taken = Taken {
-            head: head.max(must),
+            head: if short { head } else { head.max(must) },
+            has_less: short,
             highest_run: highest_run.max(self.own.map_or(0, |own| own.level)),
             version,
             kept_own: keep,
