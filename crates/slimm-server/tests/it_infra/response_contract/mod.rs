@@ -126,6 +126,11 @@ const UNCOVERED: &[(&str, &str)] = &[
          answer 501 here; tests/it_accounts/slack_link.rs covers both against a made-up Slack.",
     ),
     (
+        "portalLinkCallback",
+        "answers HTML to a browser, not JSON, and needs a proof signed by a portal; \
+         tests/it_accounts/portal_link.rs drives it against the real portal.",
+    ),
+    (
         "slackLinkCallback",
         "answers HTML to a browser, not JSON, and needs a state minted by startSlackLink; \
          tests/it_accounts/slack_link.rs drives every outcome of it.",

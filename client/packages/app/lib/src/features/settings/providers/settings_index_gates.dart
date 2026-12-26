@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/server_info.dart';
 import '../../../spotify/spotify_config.dart';
 import '../../../spotify/spotify_link.dart';
 import '../../../spotify/spotify_link_status.dart';
@@ -18,6 +19,9 @@ enum SettingsGate {
   spotifyLinked,
   steamLinked,
   spaceDefaultTheme,
+
+  /// The server offers linking Slack, through an app of its own or a portal.
+  slackLink,
 
   /// The Space transcribes calls, so there are stats to show.
   callTranscripts,
@@ -33,6 +37,8 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
         false,
   SettingsGate.spaceDefaultTheme =>
     ref.watch(spaceDefaultThemeProvider) != null,
+  SettingsGate.slackLink =>
+    ref.watch(serverInfoProvider).valueOrNull?.slackLinkEnabled ?? false,
   SettingsGate.callTranscripts => ref.watch(callStatsAvailableProvider),
 };
 

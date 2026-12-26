@@ -75,9 +75,11 @@ The link is shown to the member alone, not on their profile ([decision 0164](dec
 
 ### Setting it up
 
-Linking is off until the owner of a server sets it up with a Slack app of their own; without that the app does not offer it.
-Whoever makes the app accepts Slack's terms for it themselves.
-The server has to be reachable at an https address.
+Linking is off until the owner of a server sets it up, and until then the app does not offer it.
+There are two ways, and the server has to be reachable at an https address for both:
+
+- a sign-in portal that offers Slack: set `SLIMM_LINK_PORTAL` and `SLIMM_PUBLIC_ADDRESS`, and nothing is needed at Slack ([portal.md](portal.md)). Nobody runs one for others yet.
+- a Slack app of your own, as below. Whoever makes the app accepts Slack's terms for it themselves. It goes before a portal.
 
 1. Open <https://api.slack.com/apps>, "Create New App", "From scratch". Give it the name of your Space and pick your workspace.
 2. Under "OAuth & Permissions", "Redirect URLs", add `https://<your server>/links/slack/callback` and save.

@@ -119,6 +119,13 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
+    'Slack',
+    keywords: ['connections', 'link', 'unlink'],
+    gate: SettingsGate.slackLink,
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
     'Steam',
     keywords: ['connections', 'link', 'unlink', 'game'],
     conditional: true,

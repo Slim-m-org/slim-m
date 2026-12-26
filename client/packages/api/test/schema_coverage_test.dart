@@ -105,6 +105,9 @@ const Map<String, String> _allowlist = {
       'never this client',
   'GET /links/steam/callback': 'where Steam sends the member\'s browser '
       'back; the browser loads it, never this client',
+  'GET /links/portal/callback':
+      'where a sign-in portal sends the member\'s browser back, never a call '
+          'this client makes',
   'GET /links/slack/callback': 'where Slack sends the member\'s browser '
       'back; the browser loads it, never this client',
   'GET /links/discord/callback': 'where Discord sends the member\'s browser '

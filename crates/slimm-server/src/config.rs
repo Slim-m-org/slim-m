@@ -263,8 +263,8 @@ pub struct Config {
     pub discord_client_secret: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_redirect_uri: Option<String>,
-    /// The sign-in portal that says who somebody is on Discord, for a server without a Discord
-    /// application of its own (decision 0166). Blank, the default, asks nobody.
+    /// The sign-in portal that says who somebody is on Discord or Slack, for a server without an
+    /// application of its own there (decision 0166). Blank, the default, asks nobody.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub link_portal: Option<String>,
     /// This server's own https address, which `link_portal` needs: a proof counts only for it.

@@ -51,8 +51,7 @@ Servers notice within about ten minutes and stop offering it; until then the mem
 
 ## Changing the key
 
-Servers keep the published keys for a day, and ask again at most once a minute for a key they do not know.
-
+Servers keep the published keys for a day at most, and ask at most once a minute.
 Visits under way are sealed with the first key, so whoever is signing in during a change of it starts again.
 
 1. Print a new key and put it second in `PORTAL_KEYS`. Restart.
@@ -60,7 +59,7 @@ Visits under way are sealed with the first key, so whoever is signing in during 
 3. After another day take the old one out. Restart.
 
 After a theft take the old key out and the new one in at once.
-Servers that asked today go on trusting the old one until their day is over, or until the first proof with the new key, whichever comes first.
+Servers people are using take over the new list within about ten minutes, and every server within a day.
 
 ## Limits
 
