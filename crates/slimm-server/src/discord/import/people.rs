@@ -17,7 +17,7 @@ use crate::emoji::{AddError, MAX_IMAGE_BYTES, validate_image};
 use crate::http::storage_room::{Incoming, reserve_room};
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
-use crate::store::discord_import::{PersonRow, StoredFile};
+use crate::store::discord_import::{Origin, PersonRow, StoredFile, imported_name};
 use crate::store::now_ms;
 
 const LIST_PAGE: usize = 1000;
@@ -45,7 +45,14 @@ pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
         };
         let members: Vec<Member> = page.iter().filter_map(Member::read).collect();
         after = members.iter().map(|m| m.person.id.0).max().unwrap_or(after);
-        save(job, members.into_iter().map(member_row).collect()).await?;
+        save(
+            job,
+            members
+                .into_iter()
+                .map(|m| member_row(job.origin, m))
+                .collect(),
+        )
+        .await?;
         if page.len() < LIST_PAGE {
             break;
         }
@@ -71,7 +78,7 @@ async fn bans(job: &Job) -> Result<(), Stop> {
             }
             Err(err) => return Err(err.into()),
         };
-        let rows: Vec<PersonRow> = page.iter().filter_map(ban_row).collect();
+        let rows: Vec<PersonRow> = page.iter().filter_map(|b| ban_row(job.origin, b)).collect();
         after = rows.iter().map(|row| row.snowflake).max().unwrap_or(after);
         count += rows.len();
         save(job, rows).await?;
@@ -90,17 +97,17 @@ async fn bans(job: &Job) -> Result<(), Stop> {
     Ok(())
 }
 
-fn ban_row(value: &Value) -> Option<PersonRow> {
+fn ban_row(origin: Origin, value: &Value) -> Option<PersonRow> {
     let person = Person::read(&value["user"])?;
     let reason = value["reason"].as_str().unwrap_or("").to_owned();
     Some(PersonRow {
         banned: Some(reason),
-        ..person_row(&person)
+        ..person_row(origin, &person)
     })
 }
 
-fn member_row(member: Member) -> PersonRow {
-    let row = person_row(&member.person);
+fn member_row(origin: Origin, member: Member) -> PersonRow {
+    let row = person_row(origin, &member.person);
     PersonRow {
         display_name: member.nick.clone().unwrap_or(row.display_name.clone()),
         nickname: member.nick,
@@ -142,7 +149,15 @@ pub(super) async fn refresh_book(job: &Job) -> anyhow::Result<()> {
     let known = store.discord_people_names().await?;
     let accounts = store.imported_people_by_id().await?;
     let blocked = store.blocked_people().await?;
-    let emoji = store.discord_emoji(None).await?;
+    let mut emoji = store.discord_emoji(None).await?;
+    if job.origin == Origin::Slack {
+        // An export has no pictures of a workspace's emoji, so one of the same name here is used.
+        let own = store.list_custom_emoji().await?.into_iter();
+        emoji.extend(own.filter_map(|one| {
+            let id = uuid::Uuid::parse_str(&one.id).ok()?;
+            Some((slimm_slack_reader::own_emoji(&one.name), id, one.name))
+        }));
+    }
     let mut book = job.book.write().expect("nothing panics under this lock");
     book.accounts = accounts;
     book.blocked = blocked;
@@ -389,11 +404,12 @@ async fn avatar_of(job: &Job, user: UserId, id: Snowflake, avatar: String) -> Re
 }
 
 /// Somebody known by a number alone, until a message or list names them.
-pub(super) fn unnamed(id: Snowflake) -> PersonRow {
+pub(super) fn unnamed(origin: Origin, id: Snowflake) -> PersonRow {
     PersonRow {
+        origin,
         snowflake: id.0,
-        username: format!("{id}@discord"),
-        display_name: "Discord user".to_owned(),
+        username: imported_name(origin, &id.to_string(), None),
+        display_name: format!("{} user", origin.name()),
         ..PersonRow::default()
     }
 }

@@ -47,6 +47,7 @@ export 'models_screen_stamps.dart';
 export 'models_space_theme.dart';
 export 'models_discord_claim.dart';
 export 'models_discord_import.dart';
+export 'models_slack_import.dart';
 export 'models_exports.dart';
 export 'models_forwards.dart';
 export 'models_favorites.dart';

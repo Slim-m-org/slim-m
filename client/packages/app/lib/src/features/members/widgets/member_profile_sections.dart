@@ -15,6 +15,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
+import '../../move_server/providers/move_server_words.dart';
 import '../providers/status_text.dart';
 import 'member_handle_line.dart';
 import 'member_moderation_gates.dart' show timeoutActive;
@@ -105,7 +106,7 @@ class MemberProfileHeader extends ConsumerWidget {
         : null;
 
     final tag = profile.isImported
-        ? 'From Discord'
+        ? cameFrom(profile)
         : profile.trial
         ? 'Trial'
         : null;

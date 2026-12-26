@@ -138,6 +138,26 @@ async fn the_deleted_channel_pass_reads_messages_by_channel() {
     assert_reads_messages_through(&plan, "the deleted-channel pass", &BY_CHANNEL);
 }
 
+/// A copy can bring 100,000 threads into a Space whose statistics are from when it had two channels.
+#[tokio::test]
+async fn the_deleted_channel_pass_looks_parents_up_whatever_the_statistics_say() {
+    let (pool, _guard) = new_pool("retention-stale-plan").await;
+    let store = Store::new(pool.clone());
+    for name in ["one", "two"] {
+        let made = store.create_channel(name, "text").await;
+        made.expect("create channel");
+    }
+    let analyzed = sqlx::query("ANALYZE").execute(&pool).await;
+    analyzed.expect("analyze");
+    let source = read_source(CONTENT_SOURCE);
+    let sql = extract_containing(&source, "WHERE (c.deleted_at IS NOT NULL");
+    let plan = plan_of(&pool, &sql, &[200]).await;
+    assert!(
+        plan.iter().any(|step| step.starts_with("SEARCH p USING")),
+        "each parent is found by a scan; the plan is {plan:?}"
+    );
+}
+
 /// The range on `created_at` is what lets a channel with nothing past its window cost one probe.
 #[tokio::test]
 async fn the_channel_window_pass_seeks_the_channel_and_created_at_index() {

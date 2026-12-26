@@ -36,8 +36,22 @@ pub enum Kind {
     Sound = 12,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Discord's own are 63-bit numbers. A number whose highest bit is set stands for a moment before
+/// 2015, which something copied from elsewhere can have: read as signed, all of them rise with time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Snowflake(pub u64);
+
+impl Ord for Snowflake {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (self.0 as i64).cmp(&(other.0 as i64))
+    }
+}
+
+impl PartialOrd for Snowflake {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 impl Snowflake {
     pub fn parse(text: &str) -> Option<Self> {
@@ -46,7 +60,21 @@ impl Snowflake {
     }
 
     pub fn unix_ms(self) -> u64 {
-        (self.0 >> LOW_BITS) + EPOCH_MS
+        EPOCH_MS.saturating_add_signed(self.0 as i64 >> LOW_BITS)
+    }
+
+    /// The first number of a millisecond.
+    pub fn first_at(unix_ms: i64) -> Self {
+        let since = unix_ms.clamp(0, MAX_MS as i64) - EPOCH_MS as i64;
+        Self((since.min(MAX_SINCE_EPOCH as i64) << LOW_BITS) as u64)
+    }
+
+    /// What `id` was made from by [`Self::imported_uuid`], whenever that was; `None` for any other id.
+    pub fn imported_from(id: Uuid, kind: Kind, key: &[u8; 32]) -> Option<Self> {
+        let bits = id.as_u128();
+        let low = bits as u64 & LOW_MASK;
+        let number = Self(Self::first_at((bits >> 80) as i64).0 | low);
+        number.is_imported(id, kind, key).then_some(number)
     }
 
     /// `None` for an id from before 2015 or too far ahead: it needs a stored override.
@@ -125,6 +153,23 @@ mod tests {
     const KEY: [u8; 32] = [7; 32];
     /// From Discord's own documentation: 2016-04-30 11:18:25.796 UTC.
     const DOCS: Snowflake = Snowflake(175_928_847_299_117_063);
+
+    #[test]
+    fn a_moment_before_2015_has_a_number_too() {
+        let old = Snowflake(Snowflake::first_at(1_376_500_000_123).0 | 77);
+        assert_eq!(old.unix_ms(), 1_376_500_000_123);
+        assert!(old < Snowflake(0) && Snowflake::first_at(0) < old);
+        let id = old.imported_uuid(Kind::Message, &KEY);
+        assert_eq!(
+            Snowflake::from_uuid(id),
+            None,
+            "no bot is told such a number"
+        );
+        assert_eq!(Snowflake::imported_from(id, Kind::Message, &KEY), Some(old));
+        assert_eq!(Snowflake::imported_from(id, Kind::User, &KEY), None);
+        assert_eq!(Snowflake::first_at(EPOCH_MS as i64), Snowflake(0));
+        assert_eq!(Snowflake::parse(&old.to_string()), Some(old));
+    }
 
     #[test]
     fn an_imported_id_gives_its_discord_id_back() {

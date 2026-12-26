@@ -211,6 +211,27 @@ impl Store {
         Ok(())
     }
 
+    /// The same for the tables a copy fills, one index at a time so that others write in between.
+    pub async fn refresh_statistics_after_a_copy(&self) -> anyhow::Result<()> {
+        let indexes: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type = 'index'
+             AND tbl_name IN ('channels', 'messages', 'message_attachments', 'discord_channels')",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for index in indexes {
+            let analyze = format!(
+                "PRAGMA analysis_limit = {}; ANALYZE \"{index}\"",
+                crate::db::ANALYSIS_LIMIT
+            );
+            sqlx::raw_sql(AssertSqlSafe(analyze))
+                .execute(&self.writer)
+                .await
+                .with_context(|| format!("analyse {index}"))?;
+        }
+        Ok(())
+    }
+
     async fn wal_file_bytes(&self) -> anyhow::Result<u64> {
         let file: String =
             sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")

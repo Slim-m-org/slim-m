@@ -17,8 +17,9 @@ use super::job::Options;
 use super::live::{ENDED, Live};
 use super::privates;
 use super::report::{self, Progress, Report};
+use super::slack::ExportStatus;
 use crate::state::AppState;
-use crate::store::discord_import::{Import, ImportState};
+use crate::store::discord_import::{Import, ImportState, Origin};
 
 /// Why something an admin asked for did not happen, in words for them.
 #[derive(Debug)]
@@ -49,6 +50,10 @@ impl From<ReadError> for Refusal {
 #[derive(Debug, Clone)]
 pub struct Status {
     pub id: Uuid,
+    /// Where it copies from: discord or slack.
+    pub origin: &'static str,
+    /// The file, while there is one.
+    pub export: Option<ExportStatus>,
     pub state: &'static str,
     pub phase: &'static str,
     pub bot_name: String,
@@ -89,14 +94,20 @@ pub struct Choice {
     pub is_new: bool,
 }
 
+/// Why a copy that waits cannot begin.
+pub(super) fn not_ready(origin: Origin) -> Refusal {
+    Refusal::Conflict(match origin {
+        Origin::Discord => "the owner of the Discord server has not agreed yet",
+        Origin::Slack => "the export file is not read yet",
+    })
+}
+
 impl Imports {
     /// The channels to choose from. What Discord has not counted yet comes with a later look.
     pub async fn choices(&self, state: &AppState) -> Result<Vec<Choice>, Refusal> {
         let import = self.open_import(state).await?;
         if import.state == ImportState::Waiting {
-            return Err(Refusal::Conflict(
-                "the owner of the Discord server has not agreed yet",
-            ));
+            return Err(not_ready(import.origin));
         }
         let import = self.woken(state).await?;
         let source = {
@@ -221,6 +232,8 @@ impl Imports {
         let private_places = privates::places(&state.store, import.guild_id).await?;
         Ok(Status {
             id: import.id,
+            origin: import.origin.as_str(),
+            export: self.export_status(state, &import).await?,
             state: import.state.as_str(),
             phase: import.phase.as_str(),
             guild: import
@@ -237,7 +250,7 @@ impl Imports {
             bot_name: import.bot_name,
             is_settled: self.address() == Some(import.space.as_str()),
             space: import.space,
-            problem: import.problem,
+            problem: import.problem.map(|words| import.origin.told(&words)),
             problem_code: import.problem_code,
             invite: import.application.filter(|_| import.has_token).map(invite),
             created_at: import.created_at,

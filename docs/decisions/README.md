@@ -168,3 +168,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0160](0160-the-compatible-api-is-made-on-first-use.md) | The Discord-compatible API is made on first use | accepted |
 | [0161](0161-the-first-minutes.md) | The first minutes ask for as little as they can | accepted |
 | [0162](0162-only-the-server-ends-a-sign-in.md) | Only a server that says so ends a sign-in | accepted |
+| [0163](0163-moving-from-slack.md) | Moving from Slack reads the export file, never the account | accepted |

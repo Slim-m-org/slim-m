@@ -36,6 +36,17 @@ where
         .filter(|value| !value.is_empty()))
 }
 
+pub(super) fn slack_max_bytes() -> u64 {
+    8 * 1024 * 1024 * 1024
+}
+
+/// Reads the limit of a Slack export; blank is the default, as [`empty_as_none`] explains.
+pub(super) fn slack_max_bytes_or_blank<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<u64, D::Error> {
+    Ok(empty_as_none(deserializer)?.unwrap_or_else(slack_max_bytes))
+}
+
 pub(super) fn on() -> bool {
     true
 }

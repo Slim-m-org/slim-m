@@ -347,8 +347,14 @@ void main() {
   test('a search text finds the actions whose sentence holds it', () {
     expect(auditActionsSaying('Discord'), [
       for (final action in auditActions)
-        if (action.startsWith('discord_import.')) action,
+        if (action.startsWith('discord_import.') &&
+            action != 'discord_import.begin_slack')
+          action,
     ]);
+    expect(
+      auditActionsSaying('Slack'),
+      containsAll(['discord_import.begin_slack', 'discord_import.remove']),
+    );
     expect(auditActionsSaying('renamed'), contains('channel.update'));
     expect(auditActionsSaying('  '), isEmpty);
     expect(

@@ -6,10 +6,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use slimm_fake_discord::rest::TOKEN;
 use slimm_fake_discord::{Fake, Limits, Spec, World, serve};
+use slimm_fake_slack::small;
 use slimm_server::discord::import::{Imports, SourceConfig};
 
 use super::text;
-use crate::response_contract::world::Contract;
+use crate::response_contract::world::{Contract, Payload};
 
 pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
     let spec = Spec {
@@ -135,11 +136,29 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
     for _ in 0..1200 {
         let shown = c.get("getDiscordImport", "/discord-import", root).await;
         if shown["removal"]["finished_at"].is_number() {
-            return;
+            return an_export_arrives(c, root).await;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the copy was never removed");
+}
+
+/// The file of a small made-up Slack workspace, until its preview can be seen.
+async fn an_export_arrives(c: &mut Contract, root: &str) {
+    let zip = small::packed(&small::export("https://files.example", true));
+    let begin = json!({ "file_name": "Harbour Slack export.zip", "size": zip.len() });
+    c.json("beginSlackImport", "POST", "/slack-import", root, begin)
+        .await;
+    c.call(
+        "sendSlackImportPart",
+        "PUT",
+        "/slack-import/file?offset=0",
+        Some(root),
+        Payload::Bytes(zip),
+    )
+    .await;
+    let read = until(c, root, "ready").await;
+    assert_eq!(read["import"]["export"]["preview"]["direct"], 2, "{read}");
 }
 
 /// Asks about a copied channel the way a later copy does, and has it kept.

@@ -22,6 +22,7 @@ const REACTIONS: &str =
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
 const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
+const PART_OF_A_COPY: &str = "a part of the file whose copy POST /slack-import began";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
@@ -386,6 +387,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/read-states/read", OWN_DATA),
     ("POST", "/voice/transcription-notice/ack", OWN_DATA),
     ("PUT", "/attachments/uploads/{upload_id}", OWN_DATA),
+    ("PUT", "/slack-import/file", PART_OF_A_COPY),
     (
         "PUT",
         "/channels/{channel_id}/canvas/media-slots/{kind}/{user_id}",

@@ -6,7 +6,7 @@ The code is `client/packages/app/lib/src/features/move_server/`.
 
 ## Where it stands
 
-- Space settings, Configuration, "Move from Discord".
+- Space settings, Configuration, "Move from Discord or Slack".
   Only the owner of the Space sees it, and the routes let nobody else in, apart from handing out a claim code and removing what a person wrote.
   One pane whose cards follow the state of the copy: the bot, the owner's code, the channels, the progress, the report.
   Names and the removal are about `copied`, the server something is here of, which the newest copy need not be about.

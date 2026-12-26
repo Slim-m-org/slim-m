@@ -36,3 +36,4 @@ slim-m is not open source, so it cannot take on a copyleft dependency's source-d
 | Silero VAD, in the image | MIT | [text](LICENSES/silero-vad-MIT.txt) |
 | sherpa-onnx, in the image | Apache-2.0 | [text](LICENSES/sherpa-onnx-Apache-2.0.txt) |
 | ONNX Runtime, in the image | MIT | [text](LICENSES/onnxruntime-MIT.txt) |
+| Slack's emoji names from emoji-datasource, `crates/slimm-slack-reader/src/emoji_names.txt` | MIT | [text](LICENSES/emoji-datasource-MIT.txt) |

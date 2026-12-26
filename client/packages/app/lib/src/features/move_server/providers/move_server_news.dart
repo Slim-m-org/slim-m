@@ -28,7 +28,10 @@ typedef MoveServerNews = ({String key, String words, bool isGood});
 /// What [import] has to tell, or null.
 MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
   if (import == null) return null;
-  final name = import.guildName ?? 'Your server';
+  final name = switch (import.guildName) {
+    final name? when name.isNotEmpty => name,
+    _ => 'Your server',
+  };
   final key = '${import.id}:${import.state.name}:${import.problemCode ?? ''}';
   final ended = import.finishedAt;
   final isOld =

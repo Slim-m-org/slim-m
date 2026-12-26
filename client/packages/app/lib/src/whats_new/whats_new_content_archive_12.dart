@@ -419,4 +419,19 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.167.0',
+    headline: 'Move here from Slack',
+    points: [
+      WhatsNewPoint(
+        'A Space owner can bring a Slack workspace over: channels, messages, '
+        'threads, reactions and files, from the export file Slack gives them. '
+        'It is in the Space settings, next to moving from Discord.',
+      ),
+      WhatsNewPoint(
+        'Everybody can claim their own old messages with a code from an '
+        'administrator. Direct messages are never copied.',
+      ),
+    ],
+  ),
 ];

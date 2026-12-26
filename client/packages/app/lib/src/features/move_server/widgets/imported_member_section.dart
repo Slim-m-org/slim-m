@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// What the card of somebody copied from Discord offers instead of a message,
+/// What the card of somebody copied from elsewhere offers instead of a message,
 /// a call and moderation: nobody is behind that account until it is claimed.
 library;
 
@@ -38,12 +38,14 @@ class ImportedMemberSection extends ConsumerWidget {
 
   /// [signIn] when this server lets people link their Discord account.
   String _about({required bool signIn}) {
+    final origin = originOf(profile);
+    final links = signIn && origin == api.ImportOrigin.discord;
     if (!_isPerson) {
       final what = profile.isBot ? 'bot' : 'webhook';
-      return 'A $what on Discord. What it wrote came with the copy.';
+      return 'A $what on ${origin.label}. What it wrote came with the copy.';
     }
-    return 'Wrote on Discord and has not joined yet. Is this you? '
-        '${signIn ? 'Link Discord under $connectionsPlace' : 'Ask an administrator for a claim code'}, '
+    return 'Wrote on ${origin.label} and has not joined yet. Is this you? '
+        '${links ? 'Link Discord under $connectionsPlace' : 'Ask an administrator for a claim code'}, '
         'and the messages become yours.';
   }
 

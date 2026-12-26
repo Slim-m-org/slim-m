@@ -233,9 +233,7 @@ impl Store {
         .bind(id)
         .fetch_all(&self.pool)
         .await?;
-        let is_copied = |id: &Uuid| {
-            Snowflake::from_uuid(*id).is_some_and(|s| s.is_imported(*id, Kind::Message, key))
-        };
+        let is_copied = |id: &Uuid| Snowflake::imported_from(*id, Kind::Message, key).is_some();
         for forward in forwards.into_iter().filter(is_copied) {
             sqlx::query("UPDATE message_forwards SET origin_message_id = ?, origin_author_id = NULL WHERE message_id = ?")
                 .bind(Uuid::nil())
@@ -243,7 +241,7 @@ impl Store {
                 .execute(&self.writer)
                 .await?;
         }
-        let number = Snowflake::from_uuid(id.0);
+        let number = Snowflake::imported_from(id.0, Kind::Message, key);
         let of = self.discord_number_of(channel).await?;
         if let (Some(number), Some(of)) = (number, of) {
             self.note_uneven_discord_messages(key, of, &[(number, Uneven::Gone)])

@@ -4,7 +4,7 @@
 A row is short on purpose: what "partly" means stands once in the list below the table.
 Each cell is a state and where that was read. `mapping` is docs/discord-compat/mapping.md,
 `guide` docs/discord-compat/guide.md; the other names are Slack help pages, listed in docs/START-PAGES.md,
-or `import plan`, which has to be read against the import before the switch goes on.
+and `slack` is docs/slack-import.md.
 """
 import html
 
@@ -22,24 +22,24 @@ LEGEND = {NONE: "No such thing"}
 # (name, Discord cell, Slack cell); a cell is (state, source). Two halves, side by side where there is room.
 HALVES = (
     (
-        ("Text channels", (YES, "mapping: Channels, Text"), (YES, "import plan: public channels, archived too")),
+        ("Text channels", (YES, "mapping: Channels, Text"), (YES, "slack: public channel, archived channel")),
         ("Voice channels", (YES, "mapping: Channels, Voice and Stage"), (NONE, "Use huddles in Slack")),
-        ("Threads", (PARTLY, "mapping: Channels, archived and locked"), (YES, "import plan: threads")),
+        ("Threads", (PARTLY, "mapping: Channels, archived and locked"), (YES, "slack: thread")),
         ("Private channels", (YES, "mapping: Permissions, Who can read a channel"),
-         (PARTLY, "Export your workspace data; import plan")),
+         (PARTLY, "Export your workspace data; slack: What comes over")),
         ("Messages", (YES, "mapping: Messages, id and timestamp"), (PARTLY, "Guide to import and export tools")),
-        ("Reactions", (PARTLY, "mapping: Messages, reactions"), (PARTLY, "import plan; FACTS.md, what the .zip holds")),
+        ("Reactions", (PARTLY, "mapping: Messages, reactions"), (PARTLY, "slack: reaction, who reacted")),
         ("Files and pictures", (YES, "mapping: Messages, attachments"),
-         (PARTLY, "Export your workspace data; import plan")),
+         (PARTLY, "Export your workspace data; slack: What comes over")),
     ),
     (
-        ("Custom emoji", (YES, "mapping: Emoji and stickers"), (NO, "How to read data exports; import plan")),
-        ("Pinned messages", (YES, "mapping: Messages, pinned"), (YES, "import plan: pins")),
-        ("Names and pictures", (YES, "mapping: People"), (YES, "import plan: people with name and picture")),
-        ("Roles", (PARTLY, "mapping: Roles, Permissions"), (NO, "import plan: only name and picture of people")),
-        ("Claim old messages", (YES, "guide: What your people do"), (YES, "the claim codes of slim-m; import plan")),
-        ("Bots", (NO, "guide: What is not copied, What your bots need"), (NO, "import plan: apps")),
-        ("Direct messages", (NO, "guide: What is not copied"), (NO, "import plan: direct and group messages")),
+        ("Custom emoji", (YES, "mapping: Emoji and stickers"), (NO, "How to read data exports; slack: What comes over")),
+        ("Pinned messages", (YES, "mapping: Messages, pinned"), (YES, "slack: pin")),
+        ("Names and pictures", (YES, "mapping: People"), (YES, "slack: person")),
+        ("Roles", (PARTLY, "mapping: Roles, Permissions"), (NO, "slack: person")),
+        ("Claim old messages", (YES, "guide: What your people do"), (YES, "slack: People")),
+        ("Bots", (NO, "guide: What is not copied, What your bots need"), (NO, "slack: message of an app or bot")),
+        ("Direct messages", (NO, "guide: What is not copied"), (NO, "slack: direct and group messages")),
     ),
 )
 
@@ -49,7 +49,7 @@ MEANS = (
     ("Slack", "Private channels: only in a full Slack export, which needs approval."),
     ("Slack", "Messages: the Slack Free plan has nothing older than a year."),
     ("Discord", "Reactions: Discord gives totals, not who reacted."),
-    ("Slack", "Reactions: the Slack export may not list everyone who reacted."),
+    ("Slack", "Reactions: you see how many reacted, not who."),
     ("Slack", "Files: only while the export links work, and on the Free plan from the last 90 days."),
     ("Slack", "Custom emoji: the Slack export has no pictures of them."),
     ("Discord", "Roles: some Discord rights have no match here."),

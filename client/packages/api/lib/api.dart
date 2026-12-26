@@ -70,6 +70,8 @@ export 'src/client.dart'
         SlimmApiHistoryCopy,
         historyCopy,
         SlimmApiDiscordImport,
+        SlimmApiSlackImport,
+        slackImport,
         SlimmApiExports,
         SlimmApiDirectRoute,
         SlimmApiEdge,

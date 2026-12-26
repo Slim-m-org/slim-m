@@ -15,6 +15,10 @@ use crate::store::discord_import::{Cleared, Copied, Removal, Removed};
 
 /// Everybody connected hears of each message that goes from a channel that stays.
 const BETWEEN_BLOCKS: Duration = Duration::from_millis(200);
+/// Others wait to write for as long as one group of threads takes.
+const THREADS_AT_ONCE: usize = 25;
+/// Leaves room for them between two groups.
+const BETWEEN_THREADS: Duration = Duration::from_millis(5);
 const TRY_AGAIN_AFTER: Duration = Duration::from_secs(30);
 /// How many names of what stayed are kept to be shown.
 const NAMES_SHOWN: usize = 200;
@@ -27,7 +31,7 @@ impl Imports {
         let _live = self.0.live.lock().await;
         let store = &state.store;
         let server = store.copied_discord_server().await?;
-        let (guild, known) = server.ok_or(Refusal::Conflict("nothing from Discord is here"))?;
+        let (guild, known, _) = server.ok_or(Refusal::Conflict("nothing copied is here"))?;
         if name.trim() != known.trim() {
             return Err(Refusal::Conflict(
                 "that is not the name of the copied server",
@@ -76,18 +80,21 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     (done.channels_kept, done.roles_kept) = (0, 0);
     done.kept.clear();
     reopen_start(state, removal.guild).await?;
-    for channel in store.copied_discord_channels(removal.guild).await? {
+    let copied = store.copied_discord_channels(removal.guild).await?;
+    let threads = copied.partition_point(|channel| channel.is_thread);
+    let left = threads_out(state, &key, &copied[..threads], &mut done).await?;
+    for channel in left.iter().chain(&copied[threads..]) {
         let in_order = state.hub.channel_news().await;
         let is_closed = store.close_copied_channel(&key, channel.id).await?;
         if is_closed {
             crate::http::channel_is_gone(state, (channel.id, &[]), true, in_order).await;
-            take_out(state, &channel, &mut done).await?;
+            take_out(state, channel, &mut done).await?;
             done.channels += 1;
         } else {
             drop(in_order);
-            empty(state, &channel, &mut done).await?;
+            empty(state, channel, &mut done).await?;
             store
-                .keep_copied_channel(&channel, removal.started_at)
+                .keep_copied_channel(channel, removal.started_at)
                 .await?;
             done.channels_kept += 1;
             keep_name(&mut done, format!("#{}", channel.name));
@@ -130,25 +137,61 @@ fn keep_name(done: &mut Removed, name: String) {
     }
 }
 
+/// Threads that nobody here uses, many in one write: there can be a hundred thousand, and each
+/// by itself waits for the disk several times. Returns those that need more care.
+async fn threads_out(
+    state: &AppState,
+    key: &[u8; 32],
+    mut threads: &[Copied],
+    done: &mut Removed,
+) -> anyhow::Result<Vec<Copied>> {
+    let store = &state.store;
+    let mut left = Vec::new();
+    while !threads.is_empty() {
+        let some = &threads[..threads.len().min(THREADS_AT_ONCE)];
+        state.hub.wait_for_publish_headroom().await;
+        let in_order = state.hub.channel_news().await;
+        let taken = store.take_out_copied_threads(key, some).await;
+        if taken.as_ref().is_err_and(is_still_named) {
+            left.extend_from_slice(some);
+            threads = &threads[some.len()..];
+            continue;
+        }
+        let taken = taken?;
+        for &channel_id in &taken.gone {
+            crate::http::end_module_rooms(state, channel_id);
+            state.hub.publish(Event::ChannelDeleted { channel_id });
+        }
+        drop(in_order);
+        threads = &threads[taken.looked_at..];
+        done.channels += taken.gone.len() as i64;
+        cleared(state, taken.cleared, done).await?;
+        left.extend(taken.left);
+        tokio::time::sleep(BETWEEN_THREADS).await;
+    }
+    Ok(left)
+}
+
+/// Tells of messages that are gone and frees their files.
+async fn cleared(state: &AppState, cleared: Cleared, done: &mut Removed) -> anyhow::Result<()> {
+    done.messages += cleared.messages as i64;
+    state.hub.wait_for_publish_headroom().await;
+    crate::http::publish_cascaded(state, cleared.cascade).await;
+    for hex in cleared.freed {
+        crate::blobs::release(&state.store, &state.media, &hex).await;
+    }
+    state.store.note_discord_removal(done).await
+}
+
 /// Everything of a channel nobody sees any more, and then the channel.
 async fn take_out(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow::Result<()> {
     let store = &state.store;
     loop {
-        let Cleared {
-            messages,
-            freed,
-            cascade,
-        } = store.clear_copied_channel(channel.id).await?;
-        if messages == 0 {
+        let some = store.clear_copied_channel(channel.id).await?;
+        if some.messages == 0 {
             break;
         }
-        done.messages += messages as i64;
-        state.hub.wait_for_publish_headroom().await;
-        crate::http::publish_cascaded(state, cascade).await;
-        for hex in freed {
-            crate::blobs::release(store, &state.media, &hex).await;
-        }
-        store.note_discord_removal(done).await?;
+        cleared(state, some, done).await?;
     }
     is_done(store.forget_copied_channel(channel).await, "a channel")?;
     Ok(())
@@ -245,15 +288,18 @@ async fn people(state: &AppState, guild: i64, done: &mut Removed) -> anyhow::Res
     }
 }
 
+/// Whether something else in the database still names what should go.
+fn is_still_named(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<sqlx::Error>()
+        .and_then(sqlx::Error::as_database_error)
+        .is_some_and(sqlx::error::DatabaseError::is_foreign_key_violation)
+}
+
 /// Whether a step worked. One that never will, because something else in the database still names
 /// what should go, is left out, or the removal would try it for ever. Nobody sees what stays then.
 fn is_done(result: anyhow::Result<()>, what: &str) -> anyhow::Result<bool> {
     let Err(err) = result else { return Ok(true) };
-    let is_named = err
-        .downcast_ref::<sqlx::Error>()
-        .and_then(sqlx::Error::as_database_error)
-        .is_some_and(sqlx::error::DatabaseError::is_foreign_key_violation);
-    if !is_named {
+    if !is_still_named(&err) {
         return Err(err);
     }
     tracing::error!(error = %err, what, "something copied from Discord stays, because something else still names it");
