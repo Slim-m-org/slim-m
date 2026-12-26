@@ -6,14 +6,25 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound::{list, text};
 
 use crate::numbers::{channel, ms_of, timeless};
-use crate::words::{Named, Names, topic};
+use crate::words::{Named, Names, cut, topic};
 
 const VIEW_CHANNEL: u64 = 1 << 10;
 const SEND_MESSAGES: u64 = 1 << 11;
 const READ_HISTORY: u64 = 1 << 16;
 const SEND_IN_THREADS: u64 = 1 << 38;
+/// Slack allows 80 characters in a name and 250 in a topic, and none of its ids has 20.
+const LONGEST_NAME: usize = 128;
+const LONGEST_TOPIC: usize = 1024;
+const LONGEST_ID: usize = 64;
+const LONGEST_ADDRESS: usize = 2048;
+/// Slack takes 100 in a channel.
+const MOST_PINS: usize = 1000;
 /// Drawings for whoever chose no picture of their own.
 const DRAWN: [&str; 2] = ["https://secure.gravatar.com/", "https://a.slack-edge.com/"];
+
+fn id_of(value: &Value) -> Option<String> {
+    text(value).filter(|id| id.len() <= LONGEST_ID)
+}
 
 /// Somebody in the shape of a server's member. Their address and number stay in the file.
 pub struct Person {
@@ -25,7 +36,7 @@ pub struct Person {
 
 impl Person {
     pub fn read(value: &Value) -> Option<Self> {
-        let id = text(&value["id"])?;
+        let id = id_of(&value["id"])?;
         let profile = &value["profile"];
         let names = [
             &profile["display_name"],
@@ -37,16 +48,21 @@ impl Person {
             .into_iter()
             .filter_map(text)
             .find(|name| !name.trim().is_empty());
-        let name = name.unwrap_or_else(|| "Somebody at Slack".to_owned());
+        let name = cut(
+            name.unwrap_or_else(|| "Somebody at Slack".to_owned()),
+            LONGEST_NAME,
+        );
+        let username = text(&value["name"]).unwrap_or_else(|| id.to_lowercase());
         let number = timeless("user", &id);
         let sizes = ["image_512", "image_192", "image_72"];
         let picture = sizes.iter().find_map(|size| text(&profile[*size]));
         let is_drawn = |address: &String| DRAWN.iter().any(|from| address.starts_with(from));
-        let picture = picture.filter(|address| !is_drawn(address));
+        let is_real = |address: &String| address.len() <= LONGEST_ADDRESS && !is_drawn(address);
+        let picture = picture.filter(is_real);
         let is_program = value["is_bot"] == true || id == "USLACKBOT";
         let member = json!({ "user": {
             "id": number,
-            "username": text(&value["name"]).unwrap_or_else(|| id.to_lowercase()),
+            "username": cut(username, LONGEST_NAME),
             "global_name": name,
             "bot": is_program,
             "avatar": picture.as_ref().map(|address| timeless("picture", address)),
@@ -68,15 +84,26 @@ pub struct Channel {
     pub is_archived: bool,
     is_general: bool,
     about: String,
-    members: Vec<String>,
+    /// Those of a private one; everybody reads the others.
+    pub members: Vec<String>,
     /// The time of each pinned message and when it was pinned.
     pub pins: Vec<(String, i64)>,
 }
 
 impl Channel {
     pub fn read(value: &Value, is_private: bool) -> Option<Self> {
-        let id = text(&value["id"])?;
+        // Conversations between single people stand in lists of their own, and are not read in any.
+        if value["is_im"] == true || value["is_mpim"] == true {
+            return None;
+        }
+        let id = id_of(&value["id"])?;
         let name = text(&value["name"]).unwrap_or_else(|| id.to_lowercase());
+        let name = cut(name, LONGEST_NAME);
+        let members = if is_private {
+            list(&value["members"])
+        } else {
+            &[]
+        };
         let about = text(&value["topic"]["value"]).or_else(|| text(&value["purpose"]["value"]));
         let pin = |pin: &Value| {
             let ts = text(&pin["id"]).filter(|ts| ms_of(ts).is_some())?;
@@ -96,9 +123,13 @@ impl Channel {
             is_private,
             is_archived: value["is_archived"] == true,
             is_general: value["is_general"] == true,
-            about: about.unwrap_or_default(),
-            members: list(&value["members"]).iter().filter_map(text).collect(),
-            pins: list(&value["pins"]).iter().filter_map(pin).collect(),
+            about: cut(about.unwrap_or_default(), LONGEST_TOPIC),
+            members: members.iter().filter_map(id_of).collect(),
+            pins: list(&value["pins"])
+                .iter()
+                .take(MOST_PINS)
+                .filter_map(pin)
+                .collect(),
             id,
         })
     }
@@ -199,5 +230,19 @@ mod tests {
         );
         assert_eq!(rules[1]["id"], json!(ann.named.number));
         assert_eq!(placed["parent_id"], archive_category(Snowflake(5))["id"]);
+    }
+
+    #[test]
+    fn little_of_a_channel_is_held() {
+        let value = json!({ "id": "C1", "name": "a".repeat(5000), "members": ["U1"],
+            "topic": { "value": "b".repeat(50_000) }, "pins": vec![json!({ "id": "1.1" }); 5000] });
+        let channel = Channel::read(&value, false).unwrap();
+        assert_eq!(channel.named.name.len(), LONGEST_NAME);
+        assert!(channel.members.is_empty() && channel.pins.len() <= MOST_PINS);
+        assert!(channel.about.len() <= LONGEST_TOPIC);
+        assert!(Channel::read(&json!({ "id": "C".repeat(65), "name": "x" }), false).is_none());
+        for kind in ["is_im", "is_mpim"] {
+            assert!(Channel::read(&json!({ "id": "D1", "name": "x", kind: true }), true).is_none());
+        }
     }
 }

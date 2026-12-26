@@ -91,6 +91,7 @@ Discord's scheme starts in 2015; earlier times run backwards from there as negat
 | one message, one channel's own record | 1 MiB, 8 MiB |
 
 JSON is read as a stream, one message at a time, so none of these is ever in memory as a whole.
+Of channels and people only the few fields that are needed stay in memory, each cut to a length no real one has.
 Links are fetched through the same guarded connection as every other download, and only from Slack's own addresses.
 
 ### Time and memory

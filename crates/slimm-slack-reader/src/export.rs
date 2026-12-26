@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Reads an export from beginning to end, once: lists first, then every channel day by day.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -31,6 +31,10 @@ const MOST_PEOPLE: usize = 300_000;
 const MOST_CHANNELS: usize = 100_000;
 const DAYS_AT_ONCE: i64 = 500;
 const MESSAGES_AT_ONCE: usize = 500;
+/// Fewer messages go at once when they are long.
+const BYTES_AT_ONCE: u64 = 4 << 20;
+/// Members of all private channels together; those of the others are of no use here.
+const MOST_MEMBERSHIPS: usize = 1_000_000;
 /// The lists that lie beside the folders.
 const LISTS: [&str; 8] = [
     "users.json",
@@ -107,12 +111,9 @@ async fn fill(reading: &Reading, file: &Arc<File>, pool: &SqlitePool) -> Result<
         let Some(entry) = lists.get(list) else {
             continue;
         };
-        for value in values(file, entry, LARGEST_CHANNEL, MOST_CHANNELS).await? {
-            let is_private = is_private || value["is_private"] == true;
-            channels.extend(Channel::read(&value, is_private));
-        }
+        channels.extend(channels_in(file, entry, is_private).await?);
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     channels.retain(|channel| seen.insert(channel.id.clone()));
     let known = channels.iter().map(|c| (c.id.clone(), c.named.clone()));
     names.channels = known.collect();
@@ -236,26 +237,30 @@ fn is_day(name: &str) -> bool {
     name.bytes().map(shape).eq(*b"0000-00-00")
 }
 
-/// A list that is held whole, because everything else refers to it.
-async fn values(
+/// Everything else refers to channels, so what is needed of each is held, and no more of it.
+async fn channels_in(
     file: &Arc<File>,
     entry: &Entry,
-    largest: usize,
-    most: usize,
-) -> Result<Vec<Value>, Broken> {
+    is_private: bool,
+) -> Result<Vec<Channel>, Broken> {
     let (file, entry) = (file.clone(), entry.clone());
     blocking(move || {
-        let mut values = Vec::new();
-        elements::each(zip::open(&file, &entry)?, largest, |part| {
+        let mut channels = Vec::new();
+        let mut members = 0;
+        elements::each(zip::open(&file, &entry)?, LARGEST_CHANNEL, |part| {
             if let Part::Value(value) = part {
-                values.push(value);
+                let is_private = is_private || value["is_private"] == true;
+                if let Some(channel) = Channel::read(&value, is_private) {
+                    members += channel.members.len();
+                    channels.push(channel);
+                }
             }
-            match values.len() > most {
+            match channels.len() > MOST_CHANNELS || members > MOST_MEMBERSHIPS {
                 true => Err(Broken::TooMany),
                 false => Ok(()),
             }
         })?;
-        Ok(values)
+        Ok(channels)
     })
     .await
 }
@@ -436,6 +441,8 @@ async fn some_days(
     let done = reading.done.clone();
     let looking = blocking(move || {
         let mut batch = Batch::default();
+        let read = done.clone();
+        let mut sent = read.load(Ordering::Relaxed);
         for day in days {
             let content = match zip::open(&file, &day) {
                 Ok(content) => Counted(content, done.clone()),
@@ -446,10 +453,13 @@ async fn some_days(
             };
             let ending = elements::each(content, LARGEST_MESSAGE, |part| {
                 batch.take(&part, &channel, &names);
+                let now = read.load(Ordering::Relaxed);
+                if batch.said.len() < MESSAGES_AT_ONCE && now - sent < BYTES_AT_ONCE {
+                    return Ok(());
+                }
+                sent = now;
                 // Nobody listens any more once writing went wrong, which says so itself.
-                if batch.said.len() >= MESSAGES_AT_ONCE
-                    && send.blocking_send(std::mem::take(&mut batch)).is_err()
-                {
+                if send.blocking_send(std::mem::take(&mut batch)).is_err() {
                     return Err(Broken::NoRoom);
                 }
                 Ok::<_, Broken>(())

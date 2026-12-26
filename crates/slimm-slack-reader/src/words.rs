@@ -28,6 +28,14 @@ pub fn decoded(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
+/// At most `longest` characters of `text`.
+pub fn cut(text: String, longest: usize) -> String {
+    match text.char_indices().nth(longest) {
+        Some((at, _)) => text[..at].to_owned(),
+        None => text,
+    }
+}
+
 /// `text` so that it shows as it is. `at_start` says whether a line begins with it.
 pub fn plain(text: &str, at_start: bool) -> String {
     let chars: Vec<char> = text.chars().collect();
