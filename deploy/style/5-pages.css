@@ -372,23 +372,6 @@ html:not([data-on]) .whole,
   line-height: 1.5;
 }
 
-.quiet {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--s3);
-}
-
-.words .quiet {
-  margin-top: 0;
-  font-size: 0.875rem;
-}
-
-.quiet a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-
 .parts,
 .calls,
 .know,

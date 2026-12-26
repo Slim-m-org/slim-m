@@ -130,7 +130,8 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
 
     add("/start/", "Get started with slim-m", "What would you like to do?", answers([
         ("/start/join/", "join", "Join a Space", "I have an invite."),
-        ("/start/own/", "own", "Start my own", "A new Space for your group."),
+        ("/start/own/", "own", "Start my own", "New, or moved from " + ("Discord or Slack." if switches.slack else "Discord.")),
+        ("/app/", "look", "Try the official Space", "Look around first."),
     ]), art=site_art.start, lead=words.WHAT_IS_A_SPACE, back="/")
     add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN,
         art=site_art.join, lead=words.JOIN_LEAD, back="/start/", scripts=("start",))

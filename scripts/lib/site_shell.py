@@ -11,7 +11,6 @@ from pathlib import Path
 
 import site_art
 import site_links
-import site_marks
 
 STYLE = Path(__file__).resolve().parents[2] / "deploy/style"
 
@@ -37,6 +36,7 @@ HELP = (("/support", "Support"), ("/privacy", "Privacy"))
 ICONS = {
     "back": '<path d="m12 19-7-7 7-7M19 12H5"/>',
     "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    "look": '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
     "join": '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z'
             'M22 10l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/>',
     "own": '<circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/>',
@@ -187,12 +187,11 @@ def menu(address: str) -> str:
 def foot(address: str) -> str:
     # The menu marks the part a page belongs to; down here only the page itself is marked.
     items = "\n".join(f'<li><a {link(to)}{current(to, address) if to == address else ""}>{name}</a></li>' for to, name in FOOT)
-    whose = f"\n<p>{site_marks.WHOSE}</p>" if address in site_marks.SHOWN_ON else ""
     return finished(f"""<footer>
 <div class="wrap">
 <ul>
 {items}
-</ul>{whose}
+</ul>
 </div>
 </footer>""")
 

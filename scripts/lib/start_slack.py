@@ -25,7 +25,6 @@ MOVE_HOME = {
 # What stands in a place while the switch is off, and while it is on.
 PLACES = {
     "index.html": {
-        "home-link": ("Moving from Discord?", "Moving from Discord or Slack?"),
         "home": (f"\n{MOVE_HOME[False]}\n", f"\n{MOVE_HOME[True]}\n"),
     },
     "move/index.html": {

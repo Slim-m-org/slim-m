@@ -65,19 +65,12 @@ class SiteShell(unittest.TestCase):
             self.assertEqual(site_shell.unbroken(page), page, address)
         self.assertEqual(site_shell.unbroken('<pre>cd slim-m</pre><a title="slim-m">x</a>'), '<pre>cd slim-m</pre><a title="slim-m">x</a>')
 
-    def test_a_page_with_a_mark_says_whose_it_is(self) -> None:
-        marked = [address for address, page in self.pages.items() if '<svg class="mark"' in page]
-        self.assertLessEqual({"/start/own/", "/move/slack/"}, set(marked))
-        for address in marked:
-            self.assertRegex(self.pages[address], r"Discord is a trademark of", address)
-
     def test_the_two_guides_for_moving_have_one_switch(self) -> None:
         pages = shown(Switches(slack=True))
         for address in ("/move/", "/move/slack/"):
             switch = re.search(r'<nav class="choice services".*?</nav>', pages[address], re.S).group()
             self.assertEqual(re.findall(r'<a href="([^"]+)"', switch), ["/move/", "/move/slack/"])
             self.assertEqual(re.findall(r'<a href="([^"]+)" aria-current="page"', switch), [address])
-            self.assertIn("slim-m is not affiliated with either", bare(pages[address]))
             self.assertIn("""open your Space's menu, then "Space settings" and "Move from Discord or Slack".""", pages[address])
         self.assertNotIn("choice services", shown(Switches())["/move/"])
 

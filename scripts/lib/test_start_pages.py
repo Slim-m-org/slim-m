@@ -120,7 +120,7 @@ class StartPages(unittest.TestCase):
             if name.endswith(".html"):
                 # The app's own button names both places, whatever the site offers.
                 seen = re.sub(r"<!--.*?-->", "", page).replace("Move from Discord or Slack", "")
-                self.assertNotRegex(re.sub(r"<footer>.*?</footer>", "", seen, flags=re.S), r"(?i)slack", name)
+                self.assertNotRegex(seen, r"(?i)slack", name)
 
     def test_slack_goes_the_way_discord_goes_and_asks_nothing_about_bots(self) -> None:
         off_server, hosted = pages(SLACK), pages(ALL)
