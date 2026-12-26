@@ -2,7 +2,6 @@
 //! Tokens that only look like a proof, a portal that is not what it should be, which addresses
 //! both sides take, and what the operator can look up afterwards.
 
-use std::process::Command;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -218,14 +217,14 @@ async fn the_operator_can_list_who_a_portal_vouched_for() {
     assert_eq!(store.portal_proofs_since(0).await.unwrap(), left);
 
     let list = |day: &str| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_slimm-server"));
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_slimm-server"));
         command.args(["portal-links", day]).env("SLIMM_PORT", "0");
         command.env("SLIMM_DATABASE_PATH", dir.join("slimm.db"));
-        command.output().unwrap()
+        command.output()
     };
-    let empty = list("2026-12-01");
+    let empty = list("2026-12-01").await.unwrap();
     let said = String::from_utf8_lossy(&empty.stderr).into_owned();
     assert!(empty.status.success(), "{said}");
     assert!(empty.stdout.is_empty());
-    assert!(!list("yesterday").status.success());
+    assert!(!list("yesterday").await.unwrap().status.success());
 }
