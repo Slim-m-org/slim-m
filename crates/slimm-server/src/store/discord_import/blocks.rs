@@ -102,6 +102,8 @@ pub(crate) async fn discord_ids_of(
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT snowflake FROM imported_people WHERE user_id = ?1
          UNION SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
+         UNION SELECT CAST(substr(external_id, instr(external_id, ':') + 1) AS INTEGER)
+                 FROM linked_accounts WHERE user_id = ?1 AND provider = 'slack'
          UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_id_overrides WHERE kind = 4 AND id = ?1",
     )

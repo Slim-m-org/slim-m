@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0163 - Moving from Slack reads the export file, never the account
 
-Status: accepted, 2026-12-25.
+Status: accepted, 2026-12-25. "No sign-in with Slack" is replaced by [0164](0164-linking-slack.md).
 
 ## The question
 

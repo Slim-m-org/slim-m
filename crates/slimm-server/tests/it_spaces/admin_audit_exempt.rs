@@ -112,6 +112,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("DELETE", "/me/avatar", OWN_ACCOUNT),
     ("DELETE", "/me/banner", OWN_ACCOUNT),
     ("DELETE", "/me/links/discord", OWN_ACCOUNT),
+    ("DELETE", "/me/links/slack", OWN_ACCOUNT),
     ("DELETE", "/me/nickname", OWN_DATA),
     ("DELETE", "/me/links/steam", OWN_ACCOUNT),
     (
@@ -142,6 +143,8 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/me/banner", OWN_ACCOUNT),
     ("POST", "/me/links/discord/complete", OWN_ACCOUNT),
     ("POST", "/me/links/discord/start", OWN_ACCOUNT),
+    ("POST", "/me/links/slack/complete", OWN_ACCOUNT),
+    ("POST", "/me/links/slack/start", OWN_ACCOUNT),
     ("POST", "/me/links/steam/complete", OWN_ACCOUNT),
     ("POST", "/me/links/steam/start", OWN_ACCOUNT),
     (

@@ -8,11 +8,12 @@ use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
 use super::blocks::blocked_among;
-use super::claims::welcome;
+use super::claims::{claim_person, welcome};
 use super::rules::keep_out_by_waiting_roles;
 use super::{Origin, from_column, to_column};
 use crate::ids::UserId;
 use crate::limits::MAX_NAME_CHARS;
+use crate::store::slack_link::settle_workspace;
 use crate::store::{Store, Turn, now_ms};
 
 const RULE: &str = "imported_people_shown";
@@ -32,6 +33,9 @@ pub(crate) struct PersonRow {
     pub banned: Option<String>,
     pub avatar: Option<String>,
     pub keep: Option<String>,
+    /// Whose they are at Slack, as the export says: a number, 0 when its list does not say, and
+    /// `None` for somebody who is in no list.
+    pub workspace: Option<u64>,
 }
 
 /// `@` can never be part of a name somebody signs up with, so this one is never taken away.
@@ -69,6 +73,7 @@ pub(super) async fn save_person(
     names_shown: bool,
 ) -> anyhow::Result<UserId> {
     let id = Snowflake(person.snowflake);
+    let workspace = settle_workspace(conn, id, person.workspace).await?;
     // A linked account is that person, whether or not anything of theirs was copied before.
     let linked: Option<UserId> = sqlx::query_scalar(
         "SELECT user_id FROM discord_people WHERE external_id = CAST(? AS TEXT)",
@@ -77,6 +82,10 @@ pub(super) async fn save_person(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(member) = linked {
+        // Their link came first and counts only now that this export says whose they are.
+        if person.origin == Origin::Slack {
+            claim_person(conn, key, (member, id)).await?;
+        }
         // Their account is their own: nothing in it follows Discord.
         if let Some(roles) = &person.roles {
             let names = (roles.as_slice(), person.nickname.as_deref());
@@ -117,8 +126,8 @@ pub(super) async fn save_person(
     }
     sqlx::query(
         "INSERT INTO imported_people (user_id, snowflake, display_name, nickname, is_bot, is_webhook, joined_at,
-                                      roles, banned_reason, is_banned, avatar, keep, username, guilds, origin)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, json_array(?15), ?16)
+                                      roles, banned_reason, is_banned, avatar, keep, username, guilds, origin, workspace)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, json_array(?15), ?16, ?17)
          ON CONFLICT (user_id) DO UPDATE SET
              display_name = excluded.display_name, username = excluded.username, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
              roles = CASE WHEN ?14 THEN excluded.roles ELSE roles END,
@@ -126,6 +135,7 @@ pub(super) async fn save_person(
              is_banned = MAX(excluded.is_banned, is_banned),
              guilds = CASE WHEN EXISTS (SELECT 1 FROM json_each(imported_people.guilds) WHERE value = ?15)
                            THEN guilds ELSE json_insert(guilds, '$[#]', ?15) END,
+             workspace = COALESCE(excluded.workspace, workspace),
              avatar = COALESCE(excluded.avatar, avatar), keep = COALESCE(excluded.keep, keep)",
     )
     .bind(user)
@@ -145,6 +155,7 @@ pub(super) async fn save_person(
     .bind(person.roles.is_some())
     .bind(to_column(guild))
     .bind(person.origin.as_str())
+    .bind(workspace)
     .execute(&mut *conn)
     .await?;
     Ok(user)

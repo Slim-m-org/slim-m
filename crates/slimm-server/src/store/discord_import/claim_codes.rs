@@ -232,8 +232,8 @@ async fn holder(
     let (is_program, is_trial, is_linked, is_somebody): (bool, bool, bool, bool) = sqlx::query_as(
         "SELECT u.is_bot OR u.is_webhook,
                 EXISTS (SELECT 1 FROM trial_accounts t WHERE t.user_id = u.id),
-                ?3 = 'discord' AND EXISTS (SELECT 1 FROM linked_accounts l WHERE l.user_id = u.id
-                           AND l.provider = 'discord' AND l.external_id != CAST(?2 AS TEXT)),
+                EXISTS (SELECT 1 FROM linked_accounts l WHERE l.user_id = u.id AND l.provider = ?3
+                           AND substr(l.external_id, instr(l.external_id, ':') + 1) != CAST(?2 AS TEXT)),
                 EXISTS (SELECT 1 FROM discord_vouched v WHERE v.user_id = u.id AND v.origin = ?3 AND v.snowflake != ?2)
            FROM users u WHERE u.id = ?1",
     )

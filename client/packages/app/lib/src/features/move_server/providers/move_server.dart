@@ -115,12 +115,29 @@ final copiedFromProvider = FutureProvider.autoDispose<ImportOrigin?>((
   ref,
 ) async {
   final info = await ref.watch(serverInfoProvider.future);
-  final codes = info.capabilities?.contains(discordClaimCodes) ?? false;
-  if (!codes && !(info.discordLinkEnabled ?? false)) return null;
+  final isClaimable =
+      (info.capabilities?.contains(discordClaimCodes) ?? false) ||
+      (info.discordLinkEnabled ?? false) ||
+      (info.slackLinkEnabled ?? false);
+  if (!isClaimable) return null;
   final people = await ref
       .watch(apiProvider)
       .listImportedPeople(limit: 1, peopleOnly: true);
   return people.isEmpty ? null : originOf(people.first);
+});
+
+/// Whether linking an account at [ImportOrigin] is possible here, which claims
+/// what was copied from it. False until the server said so.
+final linkingOfferedProvider = Provider.family<bool, ImportOrigin>((
+  ref,
+  origin,
+) {
+  final server = ref.watch(serverInfoProvider).valueOrNull;
+  return switch (origin) {
+        ImportOrigin.discord => server?.discordLinkEnabled,
+        ImportOrigin.slack => server?.slackLinkEnabled,
+      } ??
+      false;
 });
 
 /// Whether this server hands out codes for claiming a copied account.

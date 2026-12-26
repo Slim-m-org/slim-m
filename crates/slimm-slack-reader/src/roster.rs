@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound::{list, text};
 
-use crate::numbers::{channel, ms_of, timeless};
+use crate::numbers::{self, channel, ms_of, timeless};
 use crate::words::{Named, Names, cut, topic};
 
 const VIEW_CHANNEL: u64 = 1 << 10;
@@ -19,6 +19,10 @@ const LONGEST_ID: usize = 64;
 const LONGEST_ADDRESS: usize = 2048;
 /// Slack takes 100 in a channel.
 const MOST_PINS: usize = 1000;
+/// Where a person's record says which workspace is theirs, as a number.
+pub const WORKSPACE: &str = "slack_workspace";
+/// The export lists them without saying whose they are. No workspace has this number.
+pub const NOT_STATED: u64 = 0;
 /// Drawings for whoever chose no picture of their own.
 const DRAWN: [&str; 2] = ["https://secure.gravatar.com/", "https://a.slack-edge.com/"];
 
@@ -53,7 +57,8 @@ impl Person {
             LONGEST_NAME,
         );
         let username = text(&value["name"]).unwrap_or_else(|| id.to_lowercase());
-        let number = timeless("user", &id);
+        let number = numbers::person(&id);
+        let home = id_of(&value["team_id"]).map_or(NOT_STATED, |team| numbers::workspace(&team).0);
         let sizes = ["image_512", "image_192", "image_72"];
         let picture = sizes.iter().find_map(|size| text(&profile[*size]));
         let is_drawn = |address: &String| DRAWN.iter().any(|from| address.starts_with(from));
@@ -66,7 +71,7 @@ impl Person {
             "global_name": name,
             "bot": is_program,
             "avatar": picture.as_ref().map(|address| timeless("picture", address)),
-        }, "roles": [] });
+        }, "roles": [], WORKSPACE: home });
         Some(Self {
             named: Named { number, name },
             member,
@@ -205,12 +210,25 @@ mod tests {
             "image_192": "https://avatars.slack-edge.com/a.png" } }),
         );
         let person = person.unwrap();
+        assert_eq!(person.member[WORKSPACE], NOT_STATED);
         let text = person.member.to_string();
         assert!(text.contains("Ann B") && !text.contains("example.com") && !text.contains("phone"));
         assert_eq!(
             person.picture.as_deref(),
             Some("https://avatars.slack-edge.com/a.png")
         );
+    }
+
+    #[test]
+    fn a_person_belongs_to_the_workspace_the_list_says() {
+        let of = |team: &str| {
+            Person::read(&json!({ "id": "U1", "name": "ann", "team_id": team }))
+                .unwrap()
+                .member[WORKSPACE]
+                .clone()
+        };
+        assert_eq!(of("T1"), numbers::workspace("T1").0);
+        assert_ne!(of("T1"), of("T2"));
     }
 
     #[test]

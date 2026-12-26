@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! Which old messages a linked Slack account brings: those the export says are of the same person
+//! in the same workspace, and nobody's when it does not say.
+
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use slimm_fake_slack::small;
+use slimm_server::discord::import;
+use slimm_server::ids::UserId;
+
+use super::world::Desk;
+use crate::support::slack_link::{link, with_slack};
+
+const BEN: (&str, &str) = ("T0HARBOUR", "U0BEN");
+const ELSEWHERE: (&str, &str) = ("T0OTHER", "U0BEN");
+
+struct Member {
+    id: UserId,
+    token: String,
+}
+
+async fn member(desk: &Desk, name: &str) -> Member {
+    let store = &desk.state.store;
+    let id = store.create_user(name, name).await.unwrap().id;
+    let token = store.open_session(id, "cli").await.unwrap().access_token;
+    Member { id, token }
+}
+
+async fn links(desk: &Desk, member: &Member, who: (&str, &str)) {
+    let app = with_slack(slimm_server::http::router(desk.state.clone())).await;
+    let (status, linked) = link(&app, &member.token, who).await;
+    assert_eq!(status, StatusCode::OK, "{linked}");
+}
+
+/// Who the first words in the old channel are by, once everything has moved.
+async fn author(desk: &Desk) -> String {
+    import::sweep(&desk.state).await.unwrap();
+    desk.said("old-crew").await[0].0.clone()
+}
+
+/// The export with every person's workspace changed.
+fn stating(desk: &Desk, team: Option<&str>) -> Vec<u8> {
+    let mut files = small::export(&desk.at, false);
+    let people = files.iter_mut().find(|(name, _)| name == "users.json");
+    for person in people.unwrap().1.as_array_mut().unwrap() {
+        match team {
+            Some(team) => person["team_id"] = json!(team),
+            None => _ = person.as_object_mut().unwrap().remove("team_id"),
+        }
+    }
+    small::packed(&files)
+}
+
+async fn set(desk: &Desk, sql: &'static str) {
+    sqlx::query(sql).execute(&desk.pool).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_makes_the_copied_messages_the_members_own() {
+    let desk = Desk::new("slack-link-claim").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    // The next export finds them.
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    assert_eq!(
+        desk.count("SELECT COUNT(*) FROM imported_people WHERE display_name = 'Ben Okoro'")
+            .await,
+        0
+    );
+
+    // Whoever links the same account after them finds nothing left.
+    desk.state
+        .store
+        .unlink_account(ben.id, "slack")
+        .await
+        .unwrap();
+    let sam = member(&desk, "sam").await;
+    links(&desk, &sam, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    let numbers = "SELECT COUNT(*) FROM discord_id_overrides WHERE kind = 4";
+    assert_eq!(
+        desk.count(numbers).await,
+        0,
+        "bots know nobody by a number of Slack's"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_id_in_another_workspace_gets_nothing() {
+    let desk = Desk::new("slack-link-other").await;
+    let early = member(&desk, "early").await;
+    links(&desk, &early, ELSEWHERE).await;
+    desk.copy(&desk.small(false)).await;
+    let late = member(&desk, "late").await;
+    desk.state
+        .store
+        .unlink_account(early.id, "slack")
+        .await
+        .unwrap();
+    links(&desk, &late, ELSEWHERE).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn somebody_who_linked_first_is_found_by_the_copy() {
+    let desk = Desk::new("slack-link-first").await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "benjamin");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_that_does_not_say_whose_people_they_are_leaves_it_to_codes() {
+    let desk = Desk::new("slack-link-unsaid").await;
+    let early = member(&desk, "early").await;
+    links(&desk, &early, BEN).await;
+    desk.copy(&stating(&desk, None)).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    // An export that does say cannot make up for it: the two may be of two workspaces.
+    desk.copy(&desk.small(false)).await;
+    links(&desk, &early, BEN).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_stops_counting_when_an_export_of_another_workspace_has_that_id() {
+    let desk = Desk::new("slack-link-two").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    let proven = "SELECT COUNT(*) FROM discord_people";
+    assert_eq!(desk.count(proven).await, 1);
+    desk.copy(&stating(&desk, Some("T0OTHER"))).await;
+    assert_eq!(desk.count(proven).await, 0);
+    assert_eq!(
+        author(&desk).await,
+        "benjamin",
+        "what is theirs stays theirs"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_from_before_links_goes_by_its_server() {
+    let desk = Desk::new("slack-link-old").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    // Two servers in one Space, and so no telling which of them somebody is from.
+    set(
+        &desk,
+        "UPDATE imported_people SET workspace = NULL, guilds = json_insert(guilds, '$[#]', 5)",
+    )
+    .await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    set(
+        &desk,
+        "UPDATE imported_people SET guilds = json_remove(guilds, '$[1]')",
+    )
+    .await;
+    let other = member(&desk, "other").await;
+    links(&desk, &other, ELSEWHERE).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_becomes_somebody_who_was_erased_or_banned() {
+    let desk = Desk::new("slack-link-gone").await;
+    desk.copy(&desk.small(false)).await;
+    set(
+        &desk,
+        "UPDATE imported_people SET is_banned = 1 WHERE display_name = 'ann'",
+    )
+    .await;
+    let ann = member(&desk, "anna").await;
+    links(&desk, &ann, ("T0HARBOUR", "U0ANN")).await;
+    import::sweep(&desk.state).await.unwrap();
+    assert!(
+        desk.said("general")
+            .await
+            .iter()
+            .all(|(by, _)| by != "anna")
+    );
+
+    let copied: UserId = sqlx::query_scalar("SELECT id FROM users WHERE username = 'ben@slack'")
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap();
+    let erase = format!("/discord-import/people/{copied}");
+    let (status, answer) = desk.ask(("DELETE", &erase), Value::Null).await;
+    assert!(status.is_success(), "{answer}");
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    import::sweep(&desk.state).await.unwrap();
+    assert_eq!(desk.said("old-crew").await, []);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_who_leaves_for_good_is_not_copied_again() {
+    let desk = Desk::new("slack-link-leave").await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    desk.state.store.delete_account(ben.id).await.unwrap();
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(desk.said("old-crew").await, []);
+}

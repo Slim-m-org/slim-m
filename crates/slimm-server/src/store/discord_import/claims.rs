@@ -5,6 +5,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use uuid::Uuid;
 
+use super::blocks::blocked_among;
 use super::numbers::take_person_number;
 use super::privates::take_threads;
 use super::rules::{OF_CATEGORIES, OF_CHANNELS, keep_out_by_waiting_roles};
@@ -132,7 +133,7 @@ impl Store {
 
 /// Gives `member` everything of a copied person. `None` and nothing written when there is
 /// nobody to claim.
-pub(super) async fn claim_person(
+pub(crate) async fn claim_person(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
     (member, id): (UserId, Snowflake),
@@ -148,6 +149,10 @@ pub(super) async fn claim_person(
     let Some((imported, roles, nickname, false, false, has_number)) = known else {
         return Ok(None);
     };
+    // Erased, but the sweep has not come by yet.
+    if !blocked_among(conn, key, [id].into_iter()).await?.is_empty() {
+        return Ok(None);
+    }
     let roles: Vec<u64> = serde_json::from_str(&roles)?;
     let mut claim = welcome(conn, key, (member, id), (&roles, nickname.as_deref())).await?;
     move_rules(conn, imported, member).await?;

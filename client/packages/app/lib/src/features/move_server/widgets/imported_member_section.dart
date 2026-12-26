@@ -36,16 +36,15 @@ class ImportedMemberSection extends ConsumerWidget {
 
   bool get _isPerson => !profile.isBot && !profile.isWebhook;
 
-  /// [signIn] when this server lets people link their Discord account.
+  /// [signIn] when this server lets people link their account there.
   String _about({required bool signIn}) {
     final origin = originOf(profile);
-    final links = signIn && origin == api.ImportOrigin.discord;
     if (!_isPerson) {
       final what = profile.isBot ? 'bot' : 'webhook';
       return 'A $what on ${origin.label}. What it wrote came with the copy.';
     }
     return 'Wrote on ${origin.label} and has not joined yet. Is this you? '
-        '${links ? 'Link Discord under $connectionsPlace' : 'Ask an administrator for a claim code'}, '
+        '${signIn ? 'Link ${origin.label} under $connectionsPlace' : 'Ask an administrator for a claim code'}, '
         'and the messages become yours.';
   }
 
@@ -66,10 +65,9 @@ class ImportedMemberSection extends ConsumerWidget {
           ),
           child: Text(
             _about(
-              signIn: switch (ref.watch(serverInfoProvider).valueOrNull) {
-                final server? => server.discordLinkEnabled ?? false,
-                null => true,
-              },
+              signIn:
+                  ref.watch(serverInfoProvider).valueOrNull == null ||
+                  ref.watch(linkingOfferedProvider(originOf(profile))),
             ),
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),

@@ -24,23 +24,25 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, Query, enforce};
-use super::invite_page::request_origin;
-use super::link_handoff::{self, handoff_page};
+use super::link_handoff;
+use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
 use super::linked_avatar;
 use super::messages::parse_uuid;
-use super::page_shell::{escape, respond, shell};
+use super::slack_link::SLACK;
 use crate::config::Config;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
-use crate::store::{LinkedAccount, PendingLink, now_ms};
+use crate::store::LinkedAccount;
 
 pub(super) const DISCORD: &str = "discord";
 pub(super) const STEAM: &str = "steam";
+const SERVICE: Service = Service {
+    name: DISCORD,
+    label: "Discord",
+};
 const DISCORD_API: &str = "https://discord.com/api";
 const DISCORD_CDN: &str = "https://cdn.discordapp.com";
-pub(super) const STATE_LIFETIME_MS: i64 = 10 * 60 * 1000;
 const DISCORD_TIMEOUT: Duration = Duration::from_secs(10);
-pub(super) const MAX_NAME_CHARS: usize = 64;
 
 /// The configured Discord application, or nothing when linking is off.
 /// Handed to the router as an `Extension` so the many test `AppState`s need
@@ -127,7 +129,7 @@ impl DiscordLinks {
         url.into()
     }
 
-    async fn identify(&self, code: &str) -> anyhow::Result<DiscordUser> {
+    async fn prove(&self, code: &str) -> anyhow::Result<Proven> {
         let app = &self.inner;
         let token: TokenResponse = app
             .http
@@ -144,7 +146,7 @@ impl DiscordLinks {
             .error_for_status()?
             .json()
             .await?;
-        let user = app
+        let user: DiscordUser = app
             .http
             .get(format!("{}/users/@me", app.api_base))
             .bearer_auth(&token.access_token)
@@ -153,7 +155,7 @@ impl DiscordLinks {
             .error_for_status()?
             .json()
             .await?;
-        Ok(user)
+        Ok(user.into())
     }
 
     /// The account's custom picture, or `None` for any failure fetching it.
@@ -182,6 +184,20 @@ struct DiscordUser {
     avatar: Option<String>,
 }
 
+impl From<DiscordUser> for Proven {
+    fn from(user: DiscordUser) -> Self {
+        let short = |text: &str| text.chars().take(MAX_NAME_CHARS).collect();
+        Self {
+            external_id: short(&user.id),
+            username: short(&user.username),
+            display_name: user.global_name.as_deref().map(short),
+            avatar_hash: user
+                .avatar
+                .filter(|hash| linked_avatar::is_path_safe(&user.id, hash)),
+        }
+    }
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/links", get(list_mine))
@@ -195,6 +211,7 @@ pub fn routes() -> Router<AppState> {
         )
         .merge(link_handoff::routes())
         .merge(super::steam_link::routes())
+        .merge(super::slack_link::routes())
 }
 
 #[derive(Serialize)]
@@ -220,11 +237,6 @@ impl From<LinkedAccount> for LinkedAccountDto {
     }
 }
 
-#[derive(Serialize)]
-struct StartDto {
-    url: String,
-}
-
 async fn start(
     State(state): State<AppState>,
     parts: Parts,
@@ -237,33 +249,8 @@ async fn start(
             "Discord linking is not set up on this server",
         ));
     };
-    let link_state = crate::auth::generate_secret();
-    state
-        .store
-        .create_link_state(
-            ctx.user_id,
-            DISCORD,
-            &link_state,
-            now_ms() + STATE_LIFETIME_MS,
-        )
-        .await?;
-    Ok(Json(StartDto {
-        url: discord.authorize_url(&link_state),
-    }))
-}
-
-#[derive(Deserialize)]
-struct CallbackQuery {
-    code: Option<String>,
-    state: Option<String>,
-    error: Option<String>,
-}
-
-/// What the browser tab shows when there is nothing to hand back. Fixed text
-/// only: nothing from the request is echoed into the page.
-pub(super) fn page(status: StatusCode, message: &str) -> Response {
-    let inner = format!("<p>{}</p>", escape(message));
-    respond(status, shell("slim-m", &inner, ""))
+    let address = |link_state: &str| discord.authorize_url(link_state);
+    link_proof::begin(&state, ctx.user_id, SERVICE, address).await
 }
 
 async fn callback(
@@ -273,70 +260,10 @@ async fn callback(
     Query(query): Query<CallbackQuery>,
 ) -> Result<Response, ApiError> {
     enforce(&state, &parts, None, Class::InviteCheck)?;
-    let Some(Extension(discord)) = discord else {
-        return Ok(page(
-            StatusCode::NOT_IMPLEMENTED,
-            "Discord linking is not set up on this server.",
-        ));
-    };
-    let Some(link_state) = query.state.filter(|s| s.len() <= 128) else {
-        return Ok(page(
-            StatusCode::BAD_REQUEST,
-            "This link is not valid. Start again from slim-m.",
-        ));
-    };
-    let Some(user_id) = state.store.take_link_state(&link_state, DISCORD).await? else {
-        return Ok(page(
-            StatusCode::BAD_REQUEST,
-            "This link has expired or was already used. Start again from slim-m.",
-        ));
-    };
-    if query.error.is_some() {
-        return Ok(page(
-            StatusCode::OK,
-            "Linking was cancelled. You can close this tab.",
-        ));
-    }
-    let Some(code) = query.code.filter(|c| !c.is_empty() && c.len() <= 256) else {
-        return Ok(page(
-            StatusCode::BAD_REQUEST,
-            "Discord sent no code. Start again from slim-m.",
-        ));
-    };
-    let user = match discord.identify(&code).await {
-        Ok(user) => user,
-        Err(error) => {
-            tracing::warn!(%error, "discord link: could not read the account");
-            return Ok(page(
-                StatusCode::BAD_GATEWAY,
-                "Discord did not answer. Try again in a moment.",
-            ));
-        }
-    };
-    let pending = PendingLink {
-        user_id,
-        external_id: user.id.chars().take(MAX_NAME_CHARS).collect(),
-        username: user.username.chars().take(MAX_NAME_CHARS).collect(),
-        display_name: user
-            .global_name
-            .map(|name| name.chars().take(MAX_NAME_CHARS).collect()),
-        avatar_hash: user
-            .avatar
-            .filter(|hash| linked_avatar::is_path_safe(&user.id, hash)),
-    };
-    let handoff = state
-        .store
-        .create_link_handoff(DISCORD, &pending, now_ms() + STATE_LIFETIME_MS)
-        .await?;
-    Ok(respond(
-        StatusCode::OK,
-        handoff_page(
-            DISCORD,
-            "Discord",
-            &handoff,
-            request_origin(&parts).as_deref(),
-        ),
-    ))
+    let prove = discord.map(|Extension(discord)| {
+        |code: String, _: String| async move { discord.prove(&code).await }
+    });
+    link_proof::arrive(&state, &parts, SERVICE, query, prove).await
 }
 
 /// Writes the fetched picture, or removes an earlier link's when this one has
@@ -393,6 +320,7 @@ async fn list_mine(
     Ok(Json(accounts.into_iter().map(Into::into).collect()))
 }
 
+/// A Slack link says nothing to others but an id, so it stays between the member and the server.
 async fn list_for_user(
     State(state): State<AppState>,
     parts: Parts,
@@ -402,5 +330,6 @@ async fn list_for_user(
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
     let user_id = UserId(parse_uuid(&user_id)?);
     let accounts = state.store.linked_accounts(user_id).await?;
-    Ok(Json(accounts.into_iter().map(Into::into).collect()))
+    let shown = accounts.into_iter().filter(|one| one.provider != SLACK);
+    Ok(Json(shown.map(Into::into).collect()))
 }

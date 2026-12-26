@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Finishing a Discord or Steam link from the app of the member who started it.
+//! Finishing a Discord, Slack or Steam link from the app of the member who started it.
 //! The callback's browser has no session, so it only holds the identity under a
 //! handoff code; the app links it with its own bearer, and only for the starter.
 
@@ -13,6 +13,7 @@ use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::linked_accounts::{DISCORD, DiscordLinks, LinkedAccountDto, STEAM, store_avatar};
 use super::page_shell::{WEB_PROBE, percent_encode, shell};
+use super::slack_link::SLACK;
 use crate::ids::UserId;
 use crate::store::{AccountLinkError, LinkedAccount, PendingLink, now_ms};
 
@@ -20,7 +21,7 @@ use crate::store::{AccountLinkError, LinkedAccount, PendingLink, now_ms};
 const REFUSED: &str = "that link code is not valid, or it has expired";
 const MAX_CODE_CHARS: usize = 64;
 /// Room for a code of at most [`MAX_CODE_CHARS`] in a JSON object, with slack for escapes.
-const BODY_LIMIT: usize = 1024;
+pub(super) const BODY_LIMIT: usize = 1024;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
@@ -30,8 +31,8 @@ pub(super) fn routes() -> Router<AppState> {
 }
 
 #[derive(Deserialize)]
-struct CompleteBody {
-    code: String,
+pub(super) struct CompleteBody {
+    pub code: String,
 }
 
 async fn complete_discord(
@@ -69,7 +70,7 @@ async fn complete_steam(
     Ok(Json(account.into()))
 }
 
-async fn take_pending(
+pub(super) async fn take_pending(
     state: &AppState,
     user_id: UserId,
     provider: &str,
@@ -85,7 +86,11 @@ async fn take_pending(
         .ok_or(ApiError::NotFound(REFUSED))
 }
 
-fn account_from(provider: &str, pending: PendingLink, has_avatar: bool) -> LinkedAccount {
+pub(super) fn account_from(
+    provider: &str,
+    pending: PendingLink,
+    has_avatar: bool,
+) -> LinkedAccount {
     let now = now_ms();
     LinkedAccount {
         provider: provider.to_owned(),
@@ -99,15 +104,20 @@ fn account_from(provider: &str, pending: PendingLink, has_avatar: bool) -> Linke
 }
 
 async fn save(state: &AppState, user_id: UserId, account: &LinkedAccount) -> Result<(), ApiError> {
-    match state.store.save_linked_account(user_id, account).await {
-        Ok(()) => Ok(()),
-        Err(AccountLinkError::TakenByAnotherMember) if account.provider == STEAM => Err(
-            ApiError::Conflict("that Steam account is already linked to someone else here"),
-        ),
-        Err(AccountLinkError::TakenByAnotherMember) => Err(ApiError::Conflict(
-            "that Discord account is already linked to someone else here",
-        )),
-        Err(AccountLinkError::Internal(error)) => Err(error.into()),
+    let saved = state.store.save_linked_account(user_id, account).await;
+    saved.map_err(|error| link_error(&account.provider, error))
+}
+
+pub(super) fn link_error(provider: &str, error: AccountLinkError) -> ApiError {
+    match (error, provider) {
+        (AccountLinkError::Internal(error), _) => error.into(),
+        (_, STEAM) => {
+            ApiError::Conflict("that Steam account is already linked to someone else here")
+        }
+        (_, SLACK) => {
+            ApiError::Conflict("that Slack account is already linked to someone else here")
+        }
+        _ => ApiError::Conflict("that Discord account is already linked to someone else here"),
     }
 }
 

@@ -37,7 +37,7 @@ String? usernameElsewhere(UserProfile person) {
   return person.isImported && !isStandIn ? name : null;
 }
 
-/// Where a person links Discord or enters a claim code.
+/// Where a person links Discord or Slack or enters a claim code.
 const String connectionsPlace = 'Settings, Connections';
 
 /// Where the owner sets how long messages are kept.
@@ -169,15 +169,15 @@ bool confirmsRemoval(String typed, String phrase) =>
     _bare(typed) == _bare(phrase);
 
 /// How somebody gets their old messages, said to them by the owner.
-String claimingWords({required bool canLink}) =>
+String claimingWords(ImportOrigin origin, {required bool canLink}) =>
     'Your old messages can be yours again: '
-    '${canLink ? 'link Discord under $connectionsPlace' : 'ask me for a claim code'}.';
+    '${canLink ? 'link ${origin.label} under $connectionsPlace' : 'ask me for a claim code'}.';
 
 /// The same, said by the app to somebody who just joined.
 String oldMessagesWords(ImportOrigin origin, {required bool canLink}) =>
     'Were you ${origin == ImportOrigin.slack ? 'in the Slack workspace' : 'on the Discord server'}? '
     'Your old messages are here. '
-    '${canLink ? 'Link Discord' : 'Ask an administrator for a claim code and enter it'} '
+    '${canLink ? 'Link ${origin.label}' : 'Ask an administrator for a claim code and enter it'} '
     'under $connectionsPlace to make them yours.';
 
 /// What the owner pastes where their people still are.

@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show ImportOrigin;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/server_info.dart';
 import '../../members/widgets/member_picker.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
@@ -33,10 +32,7 @@ class MoveServerClaiming extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final links =
-        origin == ImportOrigin.discord &&
-        (ref.watch(serverInfoProvider).valueOrNull?.discordLinkEnabled ??
-            false);
+    final links = ref.watch(linkingOfferedProvider(origin));
     final codes = ref.watch(claimCodesOfferedProvider);
     if (!links && !codes) return const SizedBox.shrink();
     return SettingsSectionCard(
@@ -44,9 +40,9 @@ class MoveServerClaiming extends ConsumerWidget {
       description: 'Each person makes an account here, then claims their own.',
       children: [
         if (links)
-          const SettingsDetailRow(
+          SettingsDetailRow(
             icon: AppIcons.link,
-            title: 'They link Discord',
+            title: 'They link ${origin.label}',
             detail:
                 'Under $connectionsPlace. Their old messages become theirs.',
           ),

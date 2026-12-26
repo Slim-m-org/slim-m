@@ -81,9 +81,7 @@ class FirstRunWelcomeStep extends ConsumerWidget {
             icon: AppIcons.info,
             message: oldMessagesWords(
               origin,
-              canLink:
-                  origin == api.ImportOrigin.discord &&
-                  (loaded?.discordLinkEnabled ?? false),
+              canLink: ref.watch(linkingOfferedProvider(origin)),
             ),
           ),
         ],

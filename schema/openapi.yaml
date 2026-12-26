@@ -2009,6 +2009,141 @@ paths:
             text/html:
               schema:
                 type: string
+  /me/links/slack/start:
+    post:
+      operationId: startSlackLink
+      tags: [users]
+      summary: Start linking a Slack account.
+      description: >
+        Answers the "Sign in with Slack" URL for the client to open in a
+        browser. It carries a one-time state, valid for ten minutes, that ties
+        the callback to the caller, and a nonce that ties Slack's answer to the
+        state. Only the `openid` scope is requested. Limited together with
+        `startDiscordLink`. 501 when linking Slack is not configured.
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: Slack linking is not configured on this server.
+  /me/links/slack/complete:
+    post:
+      operationId: completeSlackLink
+      tags: [users]
+      summary: Finish linking a Slack account from the app.
+      description: >
+        The callback holds the Slack account it read under a one-time
+        handoff code and shows it on a page that opens the app
+        (`slimm://slack-link?code=`, or `/app/#/link/slack?code=` in the web
+        client) beside the code to paste. This links that account, and only
+        when the caller is the member who started the link. If a Slack
+        workspace was copied and its export says the same person belongs to the
+        same workspace, what they wrote there becomes the caller's. Any other caller
+        gets 404 and the code is spent, as does a code that is wrong, expired
+        or used; the cases are not told apart. The code works once, for ten
+        minutes; dashes, spaces and letter case in it are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteDiscordLinkRequest"
+      responses:
+        "200":
+          description: The Slack account now linked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkedAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /me/links/slack:
+    delete:
+      operationId: unlinkSlack
+      tags: [users]
+      summary: Remove the caller's Slack link, if any.
+      responses:
+        "204":
+          description: No Slack link remains.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /links/slack/callback:
+    get:
+      operationId: slackLinkCallback
+      tags: [users]
+      summary: Where Slack sends the browser back after authorizing.
+      description: >
+        Unauthenticated: the one-time `state` from `/me/links/slack/start`
+        names the member who started the link, but the browser that comes back
+        cannot be told apart from anyone else's. So this spends the state,
+        trades `code` for an identity token, reads the ids of the person and
+        their workspace out of it and links
+        nothing: it holds the account under a fresh handoff code and answers a
+        page that opens the app with it and shows it to paste, for
+        `completeSlackLink`. Answers a short HTML page for the browser tab
+        in every case; an expired, replayed or unknown state holds nothing.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The page that hands back to the app, or a cancelled link.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: A missing, expired or used state, or no code.
+          content:
+            text/html:
+              schema:
+                type: string
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          description: Slack did not answer, or its answer was not for this visit.
+          content:
+            text/html:
+              schema:
+                type: string
   /me/links/steam/start:
     post:
       operationId: startSteamLink
@@ -18609,6 +18744,12 @@ components:
             Whether members can link a Discord account (all three
             SLIMM_DISCORD_* settings are set). Absent on older servers, which
             a client reads as false.
+        slack_link_enabled:
+          type: boolean
+          description: >
+            Whether members can link a Slack account (SLIMM_SLACK_CLIENT_ID,
+            SLIMM_SLACK_CLIENT_SECRET and SLIMM_SLACK_REDIRECT_URI are set).
+            Absent on older servers, which a client reads as false.
         steam_link_enabled:
           type: boolean
           description: >
@@ -20072,9 +20213,12 @@ components:
       properties:
         provider:
           type: string
-          enum: [discord, steam]
+          enum: [discord, slack, steam]
+          description: >
+            `slack` is only ever in the caller's own list, `listMyLinkedAccounts`.
         username:
           type: string
+          description: For Slack, the id of the person there.
         display_name:
           type: [string, "null"]
         linked_at:

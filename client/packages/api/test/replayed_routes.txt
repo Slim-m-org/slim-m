@@ -31,6 +31,7 @@ DELETE /invites/$code
 DELETE /me/avatar
 DELETE /me/banner
 DELETE /me/links/discord
+DELETE /me/links/slack
 DELETE /me/links/steam
 DELETE /me/nickname
 DELETE /members/$userId/account

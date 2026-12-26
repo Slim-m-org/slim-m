@@ -2,7 +2,7 @@
 /// An account a member linked from elsewhere (`LinkedAccount` in the schema).
 library;
 
-/// Who a member is on another service. Discord and Steam.
+/// Who a member is on another service. Discord, Slack and Steam.
 class LinkedAccount {
   const LinkedAccount({
     required this.provider,
@@ -23,6 +23,8 @@ class LinkedAccount {
       );
 
   final String provider;
+
+  /// For Slack the id of the person there, since no name is asked for.
   final String username;
   final String? displayName;
   final int linkedAt;
@@ -37,6 +39,9 @@ class LinkedAccount {
 
   bool get isDiscord => provider == LinkedAccount.discord;
 
+  bool get isSlack => provider == LinkedAccount.slack;
+
   static const discord = 'discord';
+  static const slack = 'slack';
   static const steam = 'steam';
 }
