@@ -20,7 +20,7 @@
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
 <link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/guide.css?v=719963f8">
+<link rel="stylesheet" href="/home/guide.css?v=a5ffe12f">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
@@ -41,7 +41,7 @@ slim-m</a>
 <div class="guide-top">
 <div class="wrap">
 <h1>Move your Discord server to slim-m</h1>
-<p>A bot copies your server into your Space. Your Discord server stays as it is.</p>
+<p>A bot copies your server into your Space. Your Discord server stays as it is.</p><!--slack:move--><!--/slack:move-->
 <div class="actions"><a class="btn main" href="/start/own/">Get started</a> <a class="btn" href="#steps">See the steps</a></div>
 </div>
 </div>
@@ -51,6 +51,7 @@ slim-m</a>
 <h2 id="contents-title">On this page</h2>
 <ul>
 <li><a href="#first">Common questions</a></li>
+<li><a href="#compare">At a glance</a></li>
 <li><a href="#copied">What gets copied</a></li>
 <li><a href="#steps">How to move with your own bot</a></li>
 <li><a href="#people">What your members need to do</a></li>
@@ -76,6 +77,50 @@ slim-m</a>
 <dd>Yes. You can stop at any time, or <a href="#undo">remove the copy</a> afterwards.</dd>
 </dl>
 </section>
+
+<!--compare-->
+<section id="compare" aria-labelledby="compare-title">
+<h2 id="compare-title">What comes over</h2>
+<ul class="legend"><li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Comes over</li><li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>Partly</li><li class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Not copied</li></ul>
+<div class="compare one">
+<table aria-label="What comes over, part 1">
+<thead><tr><th scope="col">What</th><th scope="col">Discord</th></tr></thead>
+<tbody>
+<tr><th scope="row">Text channels</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Voice channels</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Threads</th><td class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span></td></tr>
+<tr><th scope="row">Private channels</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Messages</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Reactions</th><td class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span></td></tr>
+<tr><th scope="row">Files and pictures</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+</tbody>
+</table>
+<table aria-label="What comes over, part 2">
+<thead><tr><th scope="col">What</th><th scope="col">Discord</th></tr></thead>
+<tbody>
+<tr><th scope="row">Custom emoji</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Pinned messages</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Names and pictures</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Roles</th><td class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span></td></tr>
+<tr><th scope="row">Claim old messages</th><td class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></td></tr>
+<tr><th scope="row">Bots</th><td class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="sr">Not copied</span></td></tr>
+<tr><th scope="row">Direct messages</th><td class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="sr">Not copied</span></td></tr>
+</tbody>
+</table>
+</div>
+<details>
+<summary>What partly means</summary>
+<ul>
+<li>Threads: archived and locked Discord threads arrive open.</li>
+<li>Reactions: Discord gives totals, not who reacted.</li>
+<li>Roles: some Discord rights have no match here.</li>
+<li>Bots: many Discord bots keep working through our interface.</li>
+<li>Direct messages: not copied.</li>
+</ul>
+<p>Forums, edits, topics, polls, bans, events, stickers and sounds are not in the table. <a href="#copied">See the full list</a>.</p>
+</details>
+</section>
+<!--/compare-->
 
 <section id="copied" aria-labelledby="copied-title">
 <h2 id="copied-title">What gets copied</h2>

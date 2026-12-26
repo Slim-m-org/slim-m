@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Writes the start pages (deploy/site/start/) from deploy/start/switches.toml.
+"""Writes the start pages (deploy/site/start/) and the Slack pages from deploy/start/switches.toml.
 
     scripts/build-start-pages.py                      write them into deploy/site
     scripts/build-start-pages.py --check              fail if deploy/site is not what the switches say
@@ -17,11 +17,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import start_pages  # noqa: E402
+import start_slack  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "deploy/site"
 SWITCHES = ROOT / "deploy/start/switches.toml"
-MADE = ("start", "home/plans.js", "home/plans.css")
+MADE = ("start", "move/slack", "home/plans.js", "home/plans.css")
 
 
 def clear(site: Path) -> None:
@@ -35,7 +36,8 @@ def clear(site: Path) -> None:
 
 def build(site: Path, switches: Path) -> None:
     clear(site)
-    for name, text in start_pages.files(start_pages.read_switches(switches), site).items():
+    state = start_pages.read_switches(switches)
+    for name, text in {**start_pages.files(state, site), **start_slack.files(state, site)}.items():
         path = site / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")

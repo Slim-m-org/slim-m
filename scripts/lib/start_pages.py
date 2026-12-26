@@ -22,6 +22,7 @@ START = ROOT / "deploy/start"
 class Switches:
     hosting: bool = False
     our_bot: bool = False
+    slack: bool = False
     signup: str = ""
     plans: str = ""
 
@@ -35,8 +36,8 @@ class Way:
     hints: dict[str, str]
 
     @property
-    def discord(self) -> bool:
-        return self.hints["from"] == "discord"
+    def origin(self) -> str:
+        return self.hints["from"]
 
 
 def read_switches(path: Path) -> Switches:
@@ -61,6 +62,8 @@ def policy_host(switches: Switches) -> str:
 
 def ways(switches: Switches) -> list[Way]:
     found = [Way("fresh", "/start/own/", {"from": "fresh"})]
+    if switches.slack:
+        found.append(Way("slack", "/start/own/", {"from": "slack"}))
     asked = "/start/discord/" if switches.our_bot else "/start/own/"
     if switches.our_bot:
         found.append(Way("our-bot", asked, {"from": "discord", "bot": "ours"}))
@@ -113,11 +116,15 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
 
     ways_in = ways(switches)
     fresh, own_bot = ways_in[0], ways_in[-1]
-    add("/start/own/", "Start your own Space on slim-m", "Are you moving from Discord?", answers([
-        ("/start/discord/" if switches.our_bot else first_step(own_bot, switches), "copy", "Yes, copy my server",
-         "Bring your channels, roles, emoji and old messages."),
-        (first_step(fresh, switches), "own", "No, start fresh", "Begin with an empty Space. You can still copy a server later."),
-    ]) + words.COPY_NOTE, back="/start/")
+    discord = "/start/discord/" if switches.our_bot else first_step(own_bot, switches)
+    moving = [(discord, "copy", "Discord", "Bring your channels, roles, emoji and old messages.")]
+    if switches.slack:
+        slack = next(way for way in ways_in if way.origin == "slack")
+        moving.append((first_step(slack, switches), "file", "Slack", "Bring your channels and old messages from an export file."))
+    later = "You can still copy a Discord server later."
+    moving.append((first_step(fresh, switches), "own", "Somewhere else or starting fresh", f"Begin with an empty Space. {later}"))
+    add("/start/own/", "Start your own Space on slim-m", "Where are you moving from?",
+        answers(moving) + (words.COPY_NOTE_SLACK if switches.slack else words.COPY_NOTE), back="/start/")
     if switches.our_bot:
         add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
             ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),
@@ -134,7 +141,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
                 (server, "server", "On my own hardware", free),
             ]), back=way.back)
             add(f"{before}plan/", "A plan for your slim-m Space", words.PLAN_QUESTION,
-                words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD_DISCORD if way.discord else words.PLAN_LEAD,
+                words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD if way.origin == "fresh" else words.PLAN_LEAD_MOVING,
                 back=before, scripts=("plans",), styles=("plans",))
         if way.name == "our-bot":
             continue
@@ -145,6 +152,5 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The easiest way to start."),
             (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
             (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
-        ]) + (words.OWN_BOT_NEXT if way.discord else words.LOOK_FIRST),
-            lead=words.SERVER_LEAD_DISCORD if way.discord else words.SERVER_LEAD, back=before)
+        ]) + words.SERVER_ASIDE[way.origin], lead=words.SERVER_LEAD[way.origin], back=before)
     return found

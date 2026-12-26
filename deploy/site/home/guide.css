@@ -33,6 +33,7 @@
 
 /* The answers from the start pages: kept.js puts them on the root, without it the guide is whole. */
 .kept,
+.kept-slack,
 .chosen,
 [data-on] .ways,
 [data-on="rented"] .for-home,
@@ -50,7 +51,8 @@
   font-size: 1.0625rem;
 }
 
-[data-from="discord"] .guide-top .kept {
+[data-from="discord"] .guide-top .kept,
+[data-from="slack"] .guide-top .kept-slack {
   display: block;
   padding: 0.875rem 1rem;
   border: 1px solid var(--accent);
@@ -334,6 +336,144 @@ figcaption {
 
 .article details[open] {
   padding-bottom: 1rem;
+}
+
+/* The table of what comes over: short rows, and two halves side by side where there is room. */
+.article .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+
+.article .legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 18.5rem);
+  gap: 0 2.5rem;
+  margin-top: 0.5rem;
+}
+
+.compare.one {
+  grid-template-columns: minmax(0, 15rem);
+}
+
+.compare table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.compare th,
+.compare td {
+  position: relative;
+  height: 2.25rem;
+  padding: 0.125rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.compare thead th {
+  height: 1.75rem;
+  font-size: 0.8125rem;
+}
+
+.compare thead th:not(:first-child),
+.compare td {
+  width: 3.5rem;
+  text-align: center;
+}
+
+.compare th[scope="row"] {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.compare .icon,
+.legend .icon {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  vertical-align: middle;
+}
+
+.compare .yes .icon,
+.compare .partly .icon,
+.legend .yes .icon,
+.legend .partly .icon {
+  color: var(--accent);
+}
+
+.compare .no .icon,
+.legend .no .icon {
+  color: var(--bad);
+}
+
+.compare .none .icon,
+.legend .none .icon {
+  color: var(--soft);
+}
+
+.sr {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* Large text on a phone: the two places give their room to the names, so that no word breaks. */
+@media (max-width: 22em) {
+  .compare thead th {
+    font-size: 0.625rem;
+  }
+
+  .compare thead th:not(:first-child),
+  .compare td {
+    width: 2.25rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .compare table + table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (min-width: 48rem) {
+  .compare {
+    grid-template-columns: repeat(2, minmax(0, 18.5rem));
+  }
+
+  .compare.one {
+    grid-template-columns: repeat(2, minmax(0, 15rem));
+  }
+
+  .compare th,
+  .compare td {
+    height: 2rem;
+  }
+
+  .compare thead th {
+    height: 1.75rem;
+  }
 }
 
 @media (min-width: 40rem) {
