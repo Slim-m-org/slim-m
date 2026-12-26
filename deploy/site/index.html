@@ -22,34 +22,36 @@
 <link rel="apple-touch-icon" href="/home/img/icon-180.png">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/wide.css?v=4f45deeb" media="(min-width: 64rem)">
+<link rel="stylesheet" href="/home/site.css?v=f721910d">
 </head>
 <body>
+<!--shell:menu-->
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
-slim-m</a>
-<nav aria-label="Pages">
-<a class="more" href="/move/">Move from Discord</a>
-<a class="more" href="/host/">Host your own</a>
+<span>slim-m</span></a>
+<nav id="menu" popover aria-label="Pages">
+<a href="/move/">Move from Discord</a>
+<a href="/host/">Host your own</a>
 <a href="/start/app/">Get the app</a>
+<a href="/support">Support</a>
 </nav>
+<a class="btn main" href="/start/">Get started</a>
+<button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
 </header>
+<!--/shell:menu-->
 
 <main id="main">
-<section class="hero">
+<section class="board hero">
 <div class="wrap">
-<div class="pitch">
+<div class="words">
 <h1>Chat, calls and a shared canvas for your group</h1>
-<p class="lead">slim-m gives your group a Space of its own to chat, hang out on calls and sketch ideas together.</p>
+<p>slim-m gives your group a Space of its own to chat, hang out on calls and sketch ideas together.</p>
 <div class="actions">
-<a class="btn main" href="/start/own/">Start my own</a>
-<a class="btn" href="/start/join/">Join a Space</a>
+<a class="btn main" href="/start/own/">Start my own</a> <a class="btn" href="/start/join/">Join a Space</a>
 </div>
 </div>
 <div class="shot main">
@@ -68,7 +70,7 @@ slim-m</a>
 <div class="wrap split">
 <div>
 <h2>What you get</h2>
-<ul>
+<ul class="panel list icons">
 <li>
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
 <div><h3>Text channels</h3>
@@ -121,36 +123,41 @@ slim-m</a>
 <section class="know">
 <div class="wrap">
 <h2>Good to know</h2>
-<div class="notes">
-<div class="note"><h3>Free</h3>
-<p>slim-m is free for noncommercial use, and you can read the <a href="https://github.com/Slim-m-org/slim-m">source code</a>. There is no limit on members or messages.</p></div>
-<div class="note"><h3>No ads, no tracking</h3>
-<p>That goes for the app and this site.</p></div>
-<div class="note"><h3>Who can read your messages</h3>
-<p>Messages are encrypted in transit, but not end-to-end. Whoever runs a Space can read what's posted there.</p></div>
-<div class="note" id="move"><h3>Already on Discord?</h3>
-<p>Bring your channels, roles and old messages with you. Your Discord server stays as it is. <a href="/move/">How it works</a></p><!--slack:home--><!--/slack:home--></div>
+<div class="panel list">
+<section><h3>Free</h3>
+<p>slim-m is free for noncommercial use, and you can read the <a href="https://github.com/Slim-m-org/slim-m">source code</a>. There is no limit on members or messages.</p></section>
+<section><h3>No ads, no tracking</h3>
+<p>The app has no ads and doesn't track you.</p></section>
+<section><h3>Who can read your messages</h3>
+<p>Messages are encrypted in transit, but not end-to-end. Whoever runs a Space can read what's posted there.</p></section>
+<section id="move"><h3>Already on Discord?</h3>
+<p>Bring your channels, roles and old messages with you. Your Discord server stays as it is. <a href="/move/">How it works</a></p><!--slack:home--><!--/slack:home--></section>
 </div>
 </div>
 </section>
 
 <section class="last" id="get">
 <div class="wrap">
+<div class="panel">
 <h2 id="host">Ready to try it?</h2>
 <div class="actions">
-<a class="btn main" href="/start/own/">Start my own</a>
-<a class="btn" href="/start/join/">Join a Space</a>
+<a class="btn main" href="/start/own/">Start my own</a> <a class="btn" href="/start/join/">Join a Space</a>
 </div>
 <p>Or join the <a href="/app/">official Space</a> in your browser, or <a href="/start/app/">get the app</a>.</p>
+</div>
 </div>
 </section>
 </main>
 
+<!--shell:foot-->
 <footer>
 <div class="wrap">
 <ul>
+<li><a href="/" aria-current="page">Home</a></li>
+<li><a href="/start/">Get started</a></li>
 <li><a href="/move/">Move from Discord</a></li>
 <li><a href="/host/">Host your own</a></li>
+<li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
 <li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
@@ -158,5 +165,6 @@ slim-m</a>
 </ul>
 </div>
 </footer>
+<!--/shell:foot-->
 </body>
 </html>

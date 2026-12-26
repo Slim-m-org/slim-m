@@ -61,7 +61,11 @@ class _StartupSplashRow extends ConsumerWidget {
       value: ref.watch(splashDurationControllerProvider),
       choices: [
         for (final value in SplashDuration.values)
-          SettingsChoice(value: value, label: value.label),
+          SettingsChoice(
+            value: value,
+            label: value.label,
+            isDefault: value == defaultSplashDuration,
+          ),
       ],
       description: 'How long the splash shows when the app opens.',
       onChanged: (next) =>

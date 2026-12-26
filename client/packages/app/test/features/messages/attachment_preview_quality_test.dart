@@ -44,9 +44,8 @@ void main() {
       AttachmentPreviewQuality.balanced.decodeScale,
       inInclusiveRange(0.6, 0.9),
     );
-    // Only the default names itself so, matching the image-cache row.
-    expect(AttachmentPreviewQuality.sharp.label, contains('(default)'));
-    expect(AttachmentPreviewQuality.dataSaver.label, isNot(contains('(')));
+    // The picker marks the default, so no name says it.
+    expect(AttachmentPreviewQuality.sharp.label, 'Sharp');
   });
 
   test('selecting a level persists it', () async {

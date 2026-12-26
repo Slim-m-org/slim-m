@@ -204,15 +204,7 @@ Future<void> _set(
   api.NotificationPreference.everything => notifier.everything(channelId),
 };
 
-/// "Default (Mentions)" style wording for a channel's own default level.
-String channelDefaultMenuLabel(api.NotificationPreference level) =>
-    switch (level) {
-      api.NotificationPreference.nothing => 'Default (Muted)',
-      api.NotificationPreference.mentions => 'Default (Mentions)',
-      api.NotificationPreference.everything => 'Default (All messages)',
-    };
-
-/// Mute, mentions only, all messages and off-hours entries for [channelId], led by the channel's own default ([channelDefault]) which clears this account's choice.
+/// Mute, mentions only, all messages and off-hours entries for [channelId]; the channel's own default ([channelDefault]) is marked, and picking it clears this account's choice.
 /// Read when the menu opens, not watched; the row already rebuilds on live changes.
 List<Widget> notificationMenuItems(
   BuildContext context,
@@ -250,6 +242,22 @@ List<Widget> notificationMenuItems(
     );
   }
 
+  /// The marked level is followed rather than saved.
+  void clear() {
+    close();
+    if (current == null) return;
+    final notifier = container.read(
+      channelNotificationOverridesProvider.notifier,
+    );
+    unawaited(
+      _say(
+        context,
+        'change this conversation\'s notifications',
+        () => notifier.clear(channelId),
+      ),
+    );
+  }
+
   void toggleOffHours() {
     close();
     final client = container.read(settingsActionsProvider);
@@ -267,46 +275,36 @@ List<Widget> notificationMenuItems(
     );
   }
 
+  AppMenuItem level(
+    String label,
+    IconData icon,
+    api.NotificationPreference preference,
+  ) {
+    final isDefault = preference == channelDefault;
+    return AppMenuItem(
+      label: label,
+      leading: icon,
+      isDefault: isDefault,
+      selected: (current ?? channelDefault) == preference,
+      onTap: () => isDefault ? clear() : toggle(preference),
+    );
+  }
+
   return [
-    if (channelDefault != null)
-      AppMenuItem(
-        label: channelDefaultMenuLabel(channelDefault),
-        leading: channelDefault == api.NotificationPreference.nothing
-            ? AppIcons.notificationsOff
-            : AppIcons.notificationsOn,
-        selected: current == null,
-        onTap: () {
-          close();
-          if (current == null) return;
-          final notifier = container.read(
-            channelNotificationOverridesProvider.notifier,
-          );
-          unawaited(
-            _say(
-              context,
-              'change this conversation\'s notifications',
-              () => notifier.clear(channelId),
-            ),
-          );
-        },
-      ),
-    AppMenuItem(
-      label: 'All messages',
-      leading: AppIcons.notificationsOn,
-      selected: current == api.NotificationPreference.everything,
-      onTap: () => toggle(api.NotificationPreference.everything),
+    level(
+      'All messages',
+      AppIcons.notificationsOn,
+      api.NotificationPreference.everything,
     ),
-    AppMenuItem(
-      label: muteLabel,
-      leading: AppIcons.notificationsOff,
-      selected: current == api.NotificationPreference.nothing,
-      onTap: () => toggle(api.NotificationPreference.nothing),
+    level(
+      muteLabel,
+      AppIcons.notificationsOff,
+      api.NotificationPreference.nothing,
     ),
-    AppMenuItem(
-      label: 'Mentions only',
-      leading: AppIcons.mentions,
-      selected: current == api.NotificationPreference.mentions,
-      onTap: () => toggle(api.NotificationPreference.mentions),
+    level(
+      'Mentions only',
+      AppIcons.mentions,
+      api.NotificationPreference.mentions,
     ),
     AppMenuItem(
       label: 'Notify me off hours',

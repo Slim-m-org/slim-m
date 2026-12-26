@@ -1,17 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 
-// The join and app pages of /start/. Nothing that is typed here leaves the browser.
+// The join page of /start/. Nothing that is typed here leaves the browser.
 (function () {
-  const own = document.documentElement.dataset.os;
-  const systems = document.getElementById("systems");
-  const mine = systems && own && systems.querySelector(`[data-system="${own}"]`);
-  if (mine) {
-    mine.querySelector(".btn").classList.add("main");
-    systems.prepend(mine);
-  }
-
   const form = document.getElementById("paste");
-  if (!form) return;
   const field = document.getElementById("invite");
   const wrong = document.getElementById("wrong");
   const found = document.getElementById("found");

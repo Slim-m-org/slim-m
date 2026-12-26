@@ -148,6 +148,7 @@ class _SearchableChoiceListState<T> extends State<SearchableChoiceList<T>> {
                       AppMenuItem(
                         label: c.label,
                         leadingWidget: c.leading,
+                        isDefault: c.isDefault,
                         selected: c.value == widget.value,
                         onTap: () => widget.onPick(c.value),
                       ),

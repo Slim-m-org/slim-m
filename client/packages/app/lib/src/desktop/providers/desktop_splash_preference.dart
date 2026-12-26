@@ -43,7 +43,7 @@ extension SplashDurationX on SplashDuration {
   String get label => switch (this) {
     SplashDuration.disabled => 'Disabled',
     SplashDuration.brief => 'Brief',
-    SplashDuration.standard => 'Standard (default)',
+    SplashDuration.standard => 'Standard',
     SplashDuration.long => 'Long',
   };
 }

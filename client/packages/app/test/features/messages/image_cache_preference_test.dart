@@ -89,7 +89,7 @@ void main() {
   test('every choice has a plain label', () {
     expect(imageCacheLimitChoicesMb.map(imageCacheLimitLabel), [
       '50 MB',
-      '100 MB (default)',
+      '100 MB',
       '200 MB',
       '500 MB',
       '1 GB',

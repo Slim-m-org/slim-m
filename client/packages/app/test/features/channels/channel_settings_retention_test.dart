@@ -14,6 +14,7 @@ import 'package:slimm_app/src/features/channels/widgets/channel_settings_retenti
 import 'package:slimm_design_system/design_system.dart';
 
 import 'channel_management_harness.dart';
+import '../../support/async_wait.dart' show pumpFrames;
 import '../../support/menu_gestures.dart';
 
 http.Response _json(Object body) => http.Response(
@@ -61,7 +62,85 @@ Future<List<http.Request>> _open(
   return requests;
 }
 
+/// The row alone, with this channel keeping [own] in a Space keeping [space].
+Future<List<http.Request>> _row(
+  WidgetTester tester, {
+  int? own,
+  required int space,
+}) async {
+  final requests = <http.Request>[];
+  await tester.pumpWidget(
+    harness(
+      const ChannelRetentionRow(channelId: 'c1'),
+      handler: (request) {
+        requests.add(request);
+        if (request.method == 'PUT') {
+          own = (jsonDecode(request.body) as Map)['retention_days'] as int?;
+        }
+        return _json({'retention_days': own, 'space_retention_days': space});
+      },
+    ),
+  );
+  await pumpFrames(tester);
+  return requests;
+}
+
+Future<void> _openChoices(WidgetTester tester) async {
+  await tester.tap(find.text('Message retention'));
+  await pumpFrames(tester, frames: 20);
+}
+
 void main() {
+  testWidgets('a Space window outside the list is added in order, marked', (
+    tester,
+  ) async {
+    await _row(tester, space: 45);
+    expect(
+      find.bySemanticsLabel('Message retention, currently 45 days, default'),
+      findsOneWidget,
+    );
+
+    await _openChoices(tester);
+    expect(find.bySemanticsLabel('45 days, default'), findsOneWidget);
+    double top(String label) => tester.getTopLeft(find.text(label).last).dy;
+    expect(top('Keep forever'), lessThan(top('30 days')));
+    expect(top('30 days'), lessThan(top('45 days')));
+    expect(top('45 days'), lessThan(top('90 days')));
+    expect(find.textContaining('Space default'), findsNothing);
+  });
+
+  testWidgets('an own window equal to the Space\'s is shown, and the marked '
+      'choice clears it', (tester) async {
+    final requests = await _row(tester, own: 30, space: 30);
+    expect(
+      find.bySemanticsLabel('Message retention, currently 30 days, default'),
+      findsOneWidget,
+    );
+    expect(requests.where((r) => r.method == 'PUT'), isEmpty);
+
+    await _openChoices(tester);
+    await tester.tap(find.bySemanticsLabel('30 days, default').last);
+    await pumpFrames(tester, frames: 20);
+    final put = requests.singleWhere((r) => r.method == 'PUT');
+    expect(jsonDecode(put.body), {'retention_days': null});
+  });
+
+  testWidgets('following, the marked choice saves nothing and another does', (
+    tester,
+  ) async {
+    final requests = await _row(tester, space: 30);
+    await _openChoices(tester);
+    await tester.tap(find.bySemanticsLabel('30 days, default').last);
+    await pumpFrames(tester, frames: 20);
+    expect(requests.where((r) => r.method == 'PUT'), isEmpty);
+
+    await _openChoices(tester);
+    await tester.tap(find.text('90 days').last);
+    await pumpFrames(tester, frames: 20);
+    final put = requests.singleWhere((r) => r.method == 'PUT');
+    expect(jsonDecode(put.body), {'retention_days': 90});
+  });
+
   testWidgets('a failed retention load shows an error with a retry', (
     tester,
   ) async {
@@ -93,7 +172,8 @@ void main() {
       tester,
       perms: Perm.manageChannels | Perm.manageServer,
     );
-    expect(find.text('Space default (Keep forever)'), findsOneWidget);
+    expect(find.text('Keep forever'), findsOneWidget);
+    expect(find.text('Default'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Message retention'));
     await tester.pumpAndSettle();
@@ -126,7 +206,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests.where((r) => r.method == 'PUT'), isEmpty);
-    expect(find.text('Space default (Keep forever)'), findsOneWidget);
+    expect(find.text('Keep forever'), findsOneWidget);
+    expect(find.text('Default'), findsOneWidget);
   });
 
   testWidgets('without Manage Space settings the row is absent', (
