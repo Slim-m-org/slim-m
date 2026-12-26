@@ -3135,10 +3135,8 @@ dependencies = [
 name = "slimm-slack-reader"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "flate2",
  "futures-util",
- "reqwest",
  "serde_json",
  "sha2 0.10.9",
  "slimm-discord",
@@ -3146,7 +3144,6 @@ dependencies = [
  "slimm-fake-slack",
  "sqlx",
  "tokio",
- "url",
  "uuid",
 ]
 

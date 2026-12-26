@@ -280,7 +280,10 @@ pub struct Config {
     #[serde(default = "on", deserialize_with = "switch")]
     pub slack_import: bool,
     /// The largest export that is taken, in bytes. It lies on the media volume until it is copied.
-    #[serde(default = "default_slack_import_max_bytes")]
+    #[serde(
+        default = "slack_max_bytes",
+        deserialize_with = "slack_max_bytes_or_blank"
+    )]
     pub slack_import_max_bytes: u64,
     /// Where the files of a workspace are fetched from. Blank means Slack itself; only a test
     /// points it elsewhere.
@@ -352,10 +355,6 @@ fn default_log_max_bytes() -> u64 {
 }
 
 /// More than the export of a large workspace, which is text only.
-fn default_slack_import_max_bytes() -> u64 {
-    8 * 1024 * 1024 * 1024
-}
-
 fn default_alert_min_disk_free_mb() -> u64 {
     crate::admin_alerts::watch::DEFAULT_MIN_DISK_FREE_MB
 }
@@ -451,7 +450,7 @@ impl Default for Config {
             discord_redirect_uri: None,
             discord_api: on(),
             slack_import: on(),
-            slack_import_max_bytes: default_slack_import_max_bytes(),
+            slack_import_max_bytes: slack_max_bytes(),
             slack_files_url: None,
             discord_api_url: None,
             discord_cdn_url: None,
@@ -551,6 +550,7 @@ mod deserialize;
 mod redacted;
 
 use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};
+use deserialize::{slack_max_bytes, slack_max_bytes_or_blank};
 
 pub use deserialize::PreUpdateCopy;
 

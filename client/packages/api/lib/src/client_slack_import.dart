@@ -46,55 +46,16 @@ extension SlimmApiSlackImport on SlimmApi {
     void Function(bool retrying)? onRetrying,
     UploadCancelToken? cancel,
     Duration Function(int attempt) backoff = _backoff,
-  }) async {
-    var export = import.export;
-    final sizer = PartSizer(ceiling: _partCeiling);
-    var failures = 0;
-    try {
-      while (export != null && !export.isWhole) {
-        cancel?.throwIfCancelled();
-        final from = export.received;
-        try {
-          if (failures > 0) {
-            export = await _heldBy(import.id);
-            if (export == null || export.received != from) {
-              await source.close();
-              failures = 1;
-              if (export == null || export.isWhole) break;
-            }
-          }
-          export = await _sendPart(export, source, sizer, onProgress, cancel);
-          sizer.succeeded();
-          if (failures > 0) onRetrying?.call(false);
-          failures = 0;
-          onProgress?.call(export?.received ?? import.export!.size);
-        } on ApiException catch (error, stack) {
-          cancel?.throwIfCancelled();
-          sizer.failed(tooSlow: proxyCut(error));
-          if (classifyUploadFailure(error) != UploadFailure.transient) rethrow;
-          AppLog.swallowed(
-            LogTag.net,
-            'A part of the export did not arrive; trying again',
-            error,
-            stack,
-          );
-          if (failures == 0) onRetrying?.call(true);
-          failures++;
-          await source.close();
-          final wait = switch (error) {
-            RateLimitedException(:final retryAfter?) => retryAfter,
-            _ => backoff(failures),
-          };
-          await Future.any<void>([
-            Future<void>.delayed(wait),
-            if (cancel != null) cancel.whenCancelled,
-          ]);
-        }
-      }
-    } finally {
-      await source.close();
-    }
-  }
+  }) =>
+      _Sending(
+        this,
+        import,
+        source,
+        onProgress: onProgress,
+        onRetrying: onRetrying,
+        cancel: cancel,
+        backoff: backoff,
+      ).run();
 
   /// What the server has of the file; null once the copy with this id waits for none.
   Future<SlackExport?> _heldBy(String id) async {
@@ -131,6 +92,94 @@ extension SlimmApiSlackImport on SlimmApi {
     }
     final json = decodeJsonReply(response, 'PUT', _part);
     return decodeShape(json, 'PUT $_part', DiscordImport.fromJson).export;
+  }
+}
+
+/// One file on its way, part after part.
+class _Sending {
+  _Sending(
+    this._api,
+    this._import,
+    this._source, {
+    required this.onProgress,
+    required this.onRetrying,
+    required this.cancel,
+    required this.backoff,
+  }) : _export = _import.export;
+
+  final SlimmApi _api;
+  final DiscordImport _import;
+  final UploadSource _source;
+  final void Function(int sent)? onProgress;
+  final void Function(bool retrying)? onRetrying;
+  final UploadCancelToken? cancel;
+  final Duration Function(int attempt) backoff;
+
+  final _sizer = PartSizer(ceiling: _partCeiling);
+  SlackExport? _export;
+  var _failures = 0;
+
+  Future<void> run() async {
+    try {
+      for (var next = _next; next != null; next = _next) {
+        cancel?.throwIfCancelled();
+        try {
+          await _send(next);
+        } on ApiException catch (error, stack) {
+          cancel?.throwIfCancelled();
+          _sizer.failed(tooSlow: proxyCut(error));
+          if (classifyUploadFailure(error) != UploadFailure.transient) rethrow;
+          await _waitOut(error, stack);
+        }
+      }
+    } finally {
+      await _source.close();
+    }
+  }
+
+  /// Where the next part goes; null when there is nothing left to send.
+  SlackExport? get _next => switch (_export) {
+        final export? when !export.isWhole => export,
+        _ => null,
+      };
+
+  Future<void> _send(SlackExport last) async {
+    if (_failures > 0) await _catchUp(last.received);
+    final next = _next;
+    if (next == null) return;
+    _export = await _api._sendPart(next, _source, _sizer, onProgress, cancel);
+    _sizer.succeeded();
+    if (_failures > 0) onRetrying?.call(false);
+    _failures = 0;
+    onProgress?.call(_export?.received ?? _import.export!.size);
+  }
+
+  /// A part may have arrived although its answer did not.
+  Future<void> _catchUp(int from) async {
+    _export = await _api._heldBy(_import.id);
+    if (_export?.received == from) return;
+    await _source.close();
+    _failures = 1;
+  }
+
+  Future<void> _waitOut(ApiException error, StackTrace stack) async {
+    AppLog.swallowed(
+      LogTag.net,
+      'A part of the export did not arrive; trying again',
+      error,
+      stack,
+    );
+    if (_failures == 0) onRetrying?.call(true);
+    _failures++;
+    await _source.close();
+    final wait = switch (error) {
+      RateLimitedException(:final retryAfter?) => retryAfter,
+      _ => backoff(_failures),
+    };
+    await Future.any<void>([
+      Future<void>.delayed(wait),
+      if (cancel case final cancel?) cancel.whenCancelled,
+    ]);
   }
 }
 

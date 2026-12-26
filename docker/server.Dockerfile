@@ -47,7 +47,8 @@ RUN mkdir -p crates/slimm-server/src crates/slimm-server/benches crates/slimm-su
         > crates/slimm-server/benches/hot_paths.rs \
     && . /jemalloc.env \
     && cargo build --locked --release --bin slimm-server \
-    && cargo clean --release --package slimm-server --package slimm-discord --package slimm-discord-reader --package slimm-slack-reader
+    && cargo clean --release --package slimm-server --package slimm-discord \
+        --package slimm-discord-reader --package slimm-slack-reader
 
 FROM deps AS release
 COPY crates/slimm-discord/src crates/slimm-discord/src

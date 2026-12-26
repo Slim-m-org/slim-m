@@ -370,4 +370,13 @@ fn copies_from_slack_are_on_and_have_a_limit() {
         (set.slack_import, set.slack_import_max_bytes),
         (false, 1000)
     );
+    let blank = with(&[
+        ("SLACK_IMPORT", ""),
+        ("SLACK_IMPORT_MAX_BYTES", ""),
+        ("SLACK_FILES_URL", ""),
+    ]);
+    let default = Config::default();
+    assert!(blank.slack_import);
+    assert_eq!(blank.slack_import_max_bytes, default.slack_import_max_bytes);
+    assert_eq!(blank.slack_files_url, None);
 }

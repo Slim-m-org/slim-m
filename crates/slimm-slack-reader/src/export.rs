@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -81,6 +81,11 @@ async fn blocking<T: Send + 'static>(
     done.map_err(|err| Broken::Io(io::Error::other(err)))?
 }
 
+/// Waits for the disk, so only [`blocking`] may call it.
+fn open(path: &Path) -> Result<Arc<File>, Broken> {
+    Ok(Arc::new(File::open(path)?))
+}
+
 /// Makes the index of an export.
 pub async fn read(reading: Reading) -> Result<Summary, Broken> {
     match tokio::fs::remove_file(&reading.index).await {
@@ -88,7 +93,7 @@ pub async fn read(reading: Reading) -> Result<Summary, Broken> {
         _ => {}
     }
     let path = reading.zip.clone();
-    let file = blocking(move || Ok(Arc::new(File::open(path)?))).await?;
+    let file = blocking(move || open(&path)).await?;
     let pool = index::create(&reading.index).await?;
     let result = fill(&reading, &file, &pool).await;
     pool.close().await;

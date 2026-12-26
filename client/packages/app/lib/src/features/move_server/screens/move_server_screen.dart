@@ -122,34 +122,40 @@ class _States extends StatelessWidget {
         if (removal != null && _isNews(removal, import))
           MoveServerRemoved(removal),
         if (overview.gone.isNotEmpty) MoveServerGone(overview.gone),
-        if (wantsAnotherToken(import) &&
-            import?.state != api.DiscordImportState.waiting)
-          MoveServerNewToken(import!),
-        ...switch (import?.state) {
-          api.DiscordImportState.waiting => [
-            switch (import!.export) {
-              final export? => SlackUploadCard(import, export),
-              null => MoveServerConsent(import),
-            },
-          ],
-          api.DiscordImportState.ready => [
-            if (import!.export?.preview case final preview?)
-              SlackPreview(preview),
-            MoveServerChoose(import, key: ValueKey(import.id)),
-          ],
-          api.DiscordImportState.running ||
-          api.DiscordImportState.paused => [MoveServerProgress(import!)],
-          _ => _beginning(),
-        },
-        // The server that is here, which the newest copy need not be about.
-        if (overview.copied case final copied?) ...[
-          if (copied.hasPeople)
-            MoveServerNames(shown: overview.namesShown, origin: copied.origin),
-          if (import == null || import.state.isOver) MoveServerRemoval(copied),
-        ],
+        ..._newest(import),
+        if (overview.copied case final copied?) ..._here(copied),
       ],
     );
   }
+
+  /// What the state of the newest copy asks for.
+  List<Widget> _newest(api.DiscordImport? import) => [
+    if (wantsAnotherToken(import) &&
+        import?.state != api.DiscordImportState.waiting)
+      MoveServerNewToken(import!),
+    ...switch (import?.state) {
+      api.DiscordImportState.waiting => [
+        switch (import!.export) {
+          final export? => SlackUploadCard(import, export),
+          null => MoveServerConsent(import),
+        },
+      ],
+      api.DiscordImportState.ready => [
+        if (import!.export?.preview case final preview?) SlackPreview(preview),
+        MoveServerChoose(import, key: ValueKey(import.id)),
+      ],
+      api.DiscordImportState.running ||
+      api.DiscordImportState.paused => [MoveServerProgress(import!)],
+      _ => _beginning(),
+    },
+  ];
+
+  /// The server that is here, which the newest copy need not be about.
+  List<Widget> _here(api.DiscordImportCopied copied) => [
+    if (copied.hasPeople)
+      MoveServerNames(shown: overview.namesShown, origin: copied.origin),
+    if (overview.import?.state.isOver ?? true) MoveServerRemoval(copied),
+  ];
 
   /// Until the next copy begins; one of two servers can go while the other's copy is the newest.
   static bool _isNews(
@@ -157,17 +163,19 @@ class _States extends StatelessWidget {
     api.DiscordImport? import,
   ) => import == null || (removal.finishedAt ?? 0) >= import.createdAt;
 
+  /// The newest copy, if it was cancelled or failed after the last one that counts.
+  api.DiscordImport? _endedSince() {
+    final import = overview.import;
+    if (import == null || import.id == overview.lastCopy?.id) return null;
+    if (import.state == api.DiscordImportState.done) return null;
+    final removal = overview.removal;
+    return removal != null && _isNews(removal, import) ? null : import;
+  }
+
   /// Nothing is being copied: what the last copy came to, and a new one.
   List<Widget> _beginning() {
-    final import = overview.import;
     final last = overview.lastCopy;
-    final removal = overview.removal;
-    final isNewerEnded =
-        import != null &&
-        import.id != last?.id &&
-        import.state != api.DiscordImportState.done &&
-        !(removal != null && _isNews(removal, import));
-    final newer = isNewerEnded ? import : null;
+    final newer = _endedSince();
     final hasPeople = overview.copied?.hasPeople ?? false;
     final origin = overview.copied?.origin ?? last?.origin;
     final claiming = MoveServerClaiming(
@@ -180,30 +188,40 @@ class _States extends StatelessWidget {
       if (isReady && hasPeople) claiming,
       if (last != null)
         MoveServerOutcome(last, newer: newer)
-      else ...[
-        if (newer != null)
-          SettingsSectionCard(
-            title: switch (newer.guildName) {
-              final name? when name.isNotEmpty => name,
-              _ => 'The last copy',
-            },
-            children: [
-              MoveServerNewerEnded(newer),
-              if (newer.origin == api.ImportOrigin.discord)
-                const SettingsInfoLine(botAfterwards),
-            ],
-          ),
-      ],
+      else if (newer != null)
+        _OnlyEnded(newer),
       if (!isReady && hasPeople) claiming,
       MoveServerHeldBack(overview),
-      MoveServerFrom(
-        key: ValueKey(import?.id),
-        last: import?.origin,
-        lastBot: import?.origin == api.ImportOrigin.discord
-            ? import?.botName
-            : null,
-        withContents: last == null,
-      ),
+      _from(overview.import),
     ];
   }
+
+  Widget _from(api.DiscordImport? import) => MoveServerFrom(
+    key: ValueKey(import?.id),
+    last: import?.origin,
+    lastBot: import?.origin == api.ImportOrigin.discord
+        ? import?.botName
+        : null,
+    withContents: overview.lastCopy == null,
+  );
+}
+
+/// A copy that was cancelled or failed, with no finished one before it.
+class _OnlyEnded extends StatelessWidget {
+  const _OnlyEnded(this.import);
+
+  final api.DiscordImport import;
+
+  @override
+  Widget build(BuildContext context) => SettingsSectionCard(
+    title: switch (import.guildName) {
+      final name? when name.isNotEmpty => name,
+      _ => 'The last copy',
+    },
+    children: [
+      MoveServerNewerEnded(import),
+      if (import.origin == api.ImportOrigin.discord)
+        const SettingsInfoLine(botAfterwards),
+    ],
+  );
 }
