@@ -208,6 +208,8 @@ async fn the_operator_can_list_who_a_portal_vouched_for() {
     let later = left[1].proven_at + 1;
     assert!(store.portal_proofs_since(later).await.unwrap().is_empty());
 
+    let ada = store.live_user_id_by_username("ada").await.unwrap();
+    store.bootstrap_deployment(ada.unwrap()).await.unwrap();
     let bob = store.live_user_id_by_username("bob").await.unwrap();
     let bob = bob.unwrap();
     store.note_portal_proof(bob, "slack").await.unwrap();
