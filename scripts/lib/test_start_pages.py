@@ -116,12 +116,11 @@ class StartPages(unittest.TestCase):
             self.assertIn(f"{SIGNUP}?from=fresh&people={size}", links(both["/start/fresh/plan/"]))
 
     def test_slack_is_nowhere_while_it_is_off(self) -> None:
-        for page in SITE.rglob("*.html"):
-            seen = re.sub(r"<!--.*?-->", "", page.read_text(encoding="utf-8"))
-            self.assertNotRegex(seen, r"(?i)slack", str(page.relative_to(SITE)))
         for name, page in {**built(BOTH), **start_slack.files(BOTH, SITE)}.items():
             if name.endswith(".html"):
-                self.assertNotRegex(re.sub(r"<!--.*?-->", "", page), r"(?i)slack", name)
+                # The app's own button names both places, whatever the site offers.
+                seen = re.sub(r"<!--.*?-->", "", page).replace("Move from Discord or Slack", "")
+                self.assertNotRegex(seen, r"(?i)slack", name)
 
     def test_slack_goes_the_way_discord_goes_and_asks_nothing_about_bots(self) -> None:
         off_server, hosted = pages(SLACK), pages(ALL)
@@ -171,11 +170,11 @@ class StartPages(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             site = Path(folder) / "site"
             shutil.copytree(SITE, site)
+            before = start_slack.files(OFF, site)
             for name, text in start_slack.files(SLACK, site).items():
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_text(text, encoding="utf-8")
-            for name, text in start_slack.files(OFF, site).items():
-                self.assertEqual(text, (SITE / name).read_text(encoding="utf-8"), name)
+            self.assertEqual(start_slack.files(OFF, site), before)
 
     def test_our_bot_needs_hosting_and_hosting_needs_its_addresses(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

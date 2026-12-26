@@ -71,7 +71,7 @@ Changed labels need `docker compose up -d` for the service, a restart does not p
 
 - `slack` adds "Slack" to "Where are you moving from?", the guide at `/move/slack/`, and one line each on the homepage, `/move/` and `/host/`.
 
-All are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
+`slack` is on, the other two are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
 
 To switch one on:
 
@@ -81,11 +81,11 @@ To switch one on:
 
 To switch it off again, do the same backwards, and delete `start/` on the host before copying, since copying alone leaves the old pages there.
 
-`slack` stays off until the import is released and the guide has been read against it.
+`slack` has been on since client 0.167.0, the first with the import.
 It also fills the empty `<!--slack:name-->` places in `index.html`, `move/index.html` and `host/index.html`, so copy those too, and `move/slack/`.
 When switching it off, delete `move/slack/` on the host.
 
-The facts about Slack were read on these pages on 2026-12-25; read them again before switching it on:
+The facts about Slack were read on these pages on 2026-12-25; read them again from time to time, since Slack changes its menus and limits:
 
 - [Export your workspace data](https://slack.com/help/articles/201658943-Export-your-workspace-data)
 - [Guide to Slack import and export tools](https://slack.com/help/articles/204897248-Guide-to-Slack-import-and-export-tools)
