@@ -55,6 +55,7 @@ class AppInput extends StatefulWidget {
     this.semanticLabel,
     this.minLines,
     this.maxLines,
+    this.quiet = false,
   });
 
   final TextEditingController? controller;
@@ -128,6 +129,10 @@ class AppInput extends StatefulWidget {
   /// instead of holding one fixed-height line.
   final int? minLines;
   final int? maxLines;
+
+  /// A hairline instead of the strong outline at rest, for a search field led by
+  /// its own icon, where the fill and the icon already say what it is.
+  final bool quiet;
 
   @override
   State<AppInput> createState() => _AppInputState();
@@ -270,7 +275,8 @@ class _AppInputState extends State<AppInput> {
   Color _borderColor(AppTokens tokens, bool hasError) {
     if (!widget.enabled) return tokens.borderSubtle;
     if (hasError) return tokens.dangerBorder;
-    return _focused ? tokens.accentFill : tokens.borderStrong;
+    if (_focused) return tokens.accentFill;
+    return widget.quiet ? tokens.borderSubtle : tokens.borderStrong;
   }
 
   Widget _field(AppTokens tokens, bool hasError) {

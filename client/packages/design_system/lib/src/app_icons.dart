@@ -24,9 +24,7 @@ abstract final class AppIcons {
   static const IconData members = LucideIcons.users300;
 
   /// A rail row or header for a channel `@everyone` cannot view, in place of
-  /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked] -
-  /// all three read as "restricted" - but is named for this call site so a
-  /// reader never has to guess whether the choice was deliberate.
+  /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked].
   static const IconData restrictedChannel = LucideIcons.lock300;
 
   /// A performance settings pane: personal image cache and preview quality,
@@ -52,10 +50,11 @@ abstract final class AppIcons {
 
   static const IconData back = LucideIcons.arrowLeft300;
   static const IconData add = LucideIcons.plus300;
+  static const IconData newMessage = LucideIcons.squarePen300;
   static const IconData search = LucideIcons.search300;
 
   /// Narrowing a list by who, what, where or when.
-  static const IconData filter = LucideIcons.listFilter300;
+  static const IconData filter = LucideIcons.funnel300;
   static const IconData info = LucideIcons.info300;
 
   /// Connected to the server over its own network rather than the internet.

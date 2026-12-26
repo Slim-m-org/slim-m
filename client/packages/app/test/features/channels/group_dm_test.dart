@@ -17,6 +17,7 @@ import 'package:slimm_app/src/features/channels/widgets/group_dm_members_sheet.d
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart';
 import 'group_dm_harness.dart';
 
 void main() {
@@ -196,6 +197,31 @@ void main() {
       expect(body['id'], matches(RegExp(r'^[0-9a-f-]{36}$')));
       expect(body.containsKey('name'), isFalse);
       expect(find.text('open:g1'), findsOneWidget);
+    });
+
+    testWidgets('a new message takes one person or a group', (tester) async {
+      final server = await open(tester, takesOne: true);
+      expect(find.text('Pick someone'), findsOneWidget);
+      expect(find.text('Group name (optional)'), findsNothing);
+
+      await tester.tap(personTile('u1'));
+      await tester.tap(personTile('u2'));
+      await tester.pump();
+      expect(find.text('Start group with 3 people'), findsOneWidget);
+      expect(find.text('Group name (optional)'), findsOneWidget);
+
+      await tester.tap(personTile('u2'));
+      await tester.pump();
+      await tester.tap(find.text('Start conversation'));
+      await waitUntil(
+        tester,
+        () => server.requests.any((r) => r.startsWith('POST /dms/u1')),
+      );
+      expect(find.text('open:d-u1'), findsOneWidget);
+      expect(
+        server.requests.where((r) => r.startsWith('POST /dms/groups')),
+        isEmpty,
+      );
     });
 
     testWidgets('fits a phone width without overflow', (tester) async {

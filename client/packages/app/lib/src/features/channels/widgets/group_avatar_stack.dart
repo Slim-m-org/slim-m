@@ -34,9 +34,11 @@ class GroupAvatarStack extends ConsumerWidget {
       return _Face(userId: memberIds.firstOrNull, size: size, badge: badge);
     }
     const ring = 1.0;
-    final face = size <= AppAvatarSize.s28
-        ? AppAvatarSize.s16
-        : AppAvatarSize.s24;
+    final face = switch (size) {
+      <= AppAvatarSize.s28 => AppAvatarSize.s16,
+      <= AppAvatarSize.s36 => AppAvatarSize.s20,
+      _ => AppAvatarSize.s28,
+    };
     final stack = SizedBox.square(
       dimension: size,
       child: Stack(

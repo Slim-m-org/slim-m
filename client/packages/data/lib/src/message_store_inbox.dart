@@ -2,10 +2,11 @@
 library;
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show immutable, mapEquals;
 import 'channel_standing.dart';
 import 'database.dart';
 import 'message_dto.dart';
+import 'message_gist.dart';
 import 'message_store.dart';
 
 /// Reads the inbox needs on top of the transcript queries.
@@ -37,6 +38,41 @@ extension MessageStoreInbox on MessageStore {
           },
         )
         .distinct(mapEquals);
+  }
+
+  /// What a list of conversations says about each direct message, by channel
+  /// id: one query for all of them, however many there are.
+  Stream<Map<String, DmPreview>> watchDmPreviews() {
+    return db
+        .customSelect(
+          'SELECT c.id AS dm_id, '
+          'MAX(COALESCE(c.live_seq, c.cursor) - c.last_read_seq, 0) AS waiting, '
+          'm.* FROM channels c LEFT JOIN messages m ON m.channel_id = c.id '
+          'AND m.seq > 0 AND m.seq = '
+          '(SELECT MAX(seq) FROM messages WHERE channel_id = c.id) '
+          "WHERE c.kind = 'dm'",
+          readsFrom: {db.channels, db.messages},
+        )
+        .watch()
+        .map(
+          (rows) => {
+            for (final row in rows) row.read<String>('dm_id'): _preview(row),
+          },
+        )
+        .distinct(mapEquals);
+  }
+
+  DmPreview _preview(QueryRow row) {
+    final unread = row.read<int>('waiting');
+    if (row.readNullable<String>('id') == null) {
+      return DmPreview(unread: unread);
+    }
+    final message = db.messages.map(row.data);
+    return DmPreview(
+      unread: unread,
+      message: message.toDto(),
+      gist: MessageGist.decode(message.gist),
+    );
   }
 
   /// Whether [channelId] holds a message sent before [createdAt].
@@ -113,3 +149,27 @@ extension MessageStoreInbox on MessageStore {
 }
 
 const inboxChunk = 300;
+
+/// One conversation's newest message and how many wait to be read.
+@immutable
+class DmPreview {
+  const DmPreview({required this.unread, this.message, this.gist});
+
+  final int unread;
+
+  /// Null while the conversation holds no message.
+  final Message? message;
+
+  /// What [message] carries beside its text.
+  final MessageGist? gist;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DmPreview &&
+      other.unread == unread &&
+      other.message == message &&
+      other.gist == gist;
+
+  @override
+  int get hashCode => Object.hash(unread, message, gist);
+}

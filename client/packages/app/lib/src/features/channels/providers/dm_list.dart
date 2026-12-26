@@ -3,8 +3,10 @@
 /// device asked for. Newest activity first everywhere, as `GET /dms` sorts them.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
@@ -60,6 +62,27 @@ final dmChannelsProvider = StreamProvider.autoDispose<List<Channel>>((ref) {
         if (c.kind == dmChannelKind && !c.isPersonalSpace) c,
     ],
   );
+});
+
+/// Every direct message's newest message and unread count, by channel id.
+final dmPreviewsProvider = StreamProvider.autoDispose<Map<String, DmPreview>>((
+  ref,
+) {
+  final store = ref.watch(storeProvider).valueOrNull;
+  if (store == null) return const Stream.empty();
+  return store.watchDmPreviews();
+});
+
+/// Today, changing at midnight so a list left open does not call yesterday today.
+final dmListTodayProvider = Provider.autoDispose<DateTime>((ref) {
+  final now = clock.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final turn = Timer(
+    midnight.difference(now) + const Duration(seconds: 1),
+    ref.invalidateSelf,
+  );
+  ref.onDispose(turn.cancel);
+  return now;
 });
 
 /// [channels] newest activity first; a tie keeps the given order.

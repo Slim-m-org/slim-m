@@ -64,6 +64,7 @@ class AppListRow extends StatefulWidget {
     this.subtitleIcon,
     this.subtitleColor,
     this.detail,
+    this.content,
   });
 
   final String label;
@@ -94,6 +95,10 @@ class AppListRow extends StatefulWidget {
 
   /// Drawn in place of [subtitle] and may hold a control; the caller raises [height].
   final Widget? detail;
+
+  /// Drawn in place of [label] and all under it, for a row laid out by its caller,
+  /// who raises [height] and says in [semanticLabel] what the row shows.
+  final Widget? content;
 
   /// A control rendered after [trailing] (or the unread dot it falls back
   /// to), still inside the same tinted [AnimatedContainer] the row's hover
@@ -343,14 +348,17 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
           ),
         ),
       Expanded(
-        child: AppListRowLabel(
-          label: widget.label,
-          subtitle: widget.subtitle,
-          subtitleIcon: widget.subtitleIcon,
-          subtitleColor: widget.subtitleColor,
-          labelStyle: labelStyle,
-          detail: widget.detail,
-        ),
+        child: switch (widget.content) {
+          final content? => ExcludeSemantics(child: content),
+          null => AppListRowLabel(
+              label: widget.label,
+              subtitle: widget.subtitle,
+              subtitleIcon: widget.subtitleIcon,
+              subtitleColor: widget.subtitleColor,
+              labelStyle: labelStyle,
+              detail: widget.detail,
+            ),
+        },
       ),
       if (widget.meta != null)
         // Sized to its text and capped, not Flexible: a Flexible beside the

@@ -4,6 +4,7 @@ library;
 import 'package:drift/drift.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'database.dart';
+import 'message_gist.dart';
 import 'message_store.dart';
 
 /// The row a server-acknowledged message is stored as, shared by
@@ -33,6 +34,7 @@ MessagesCompanion rowFor(api.Message message) {
     replyToId: Value(message.replyToId),
     mentionsMe: Value(message.mentionsMe),
     mentionUnsure: const Value(false),
+    gist: Value.absentIfNull(MessageGist.of(message)?.encode()),
   );
   final withPreviews = message.linkPreviewsRemoved
       ? row.copyWith(linkPreviewsRemoved: const Value(true))

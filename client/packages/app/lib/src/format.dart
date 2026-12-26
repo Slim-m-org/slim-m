@@ -48,6 +48,33 @@ String weekdayName(DateTime at) => const [
   'Saturday', 'Sunday',
 ][at.weekday - 1];
 
+const _monthsShort = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// When something in a list last moved, as short as it stays clear: the clock
+/// today, `Yesterday`, the weekday within a week, then `Mar 12` with its year
+/// once that is another one. [now] says which day today is.
+String formatListTime(
+  int epochMs, {
+  required DateTime now,
+  required bool use24Hour,
+}) {
+  final at = DateTime.fromMillisecondsSinceEpoch(epochMs);
+  // Counted in UTC, where no day is an hour short.
+  final days = DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+  if (days <= 0) return formatClock(at, use24Hour: use24Hour);
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return weekdayName(at).substring(0, 3);
+  final day = '${_monthsShort[at.month - 1]} ${at.day}';
+  return at.year == now.year ? day : '$day, ${at.year}';
+}
+
 /// `Saturday, 14:05`: a moment within the next week, local time.
 String formatWeekdayTime(int epochMs, {required bool use24Hour}) {
   final at = DateTime.fromMillisecondsSinceEpoch(epochMs);
