@@ -158,6 +158,7 @@ class _Me extends SessionMe {
   @override
   Future<lk.LocalTrackPublication?> setMicrophoneEnabled(bool enabled,
       {lk.AudioCaptureOptions? audioCaptureOptions}) async {
+    if (!enabled && fake.muteFails) throw StateError('mute');
     final reopen = audioCaptureOptions?.stopAudioCaptureOnMute ?? true;
     await _run(() async {
       final first = published.firstOrNull;
@@ -202,6 +203,7 @@ class _Room extends ConnectlessRoom {
 
   /// Holds a publish until the server answered it.
   Completer<void>? answer;
+  bool muteFails = false;
 
   @override
   lk.LocalParticipant? get localParticipant => me;
@@ -394,6 +396,69 @@ void main() {
     await pumpEventQueue();
 
     expect(room.me.heard, isTrue);
+  });
+
+  test('an unmute waits out media slower than the republish limit', () async {
+    await reachedMuted();
+    // ignore: invalid_use_of_internal_member
+    room.engine.fullReconnectOnNext = true;
+    final unmuting = session.setMicrophoneEnabled(true);
+    await Future<void>.delayed(const Duration(seconds: 7));
+    expect(room.me.published, isEmpty);
+
+    // ignore: invalid_use_of_internal_member
+    room.engine.fullReconnectOnNext = false;
+    await room.me.republish();
+    room.emit(const lk.RoomReconnectedEvent());
+    await unmuting;
+    await pumpEventQueue();
+
+    expect(room.me.heard, isTrue);
+    expect(room.me.published, hasLength(1));
+  });
+
+  test('an unmute is heard though the restart never announces its end',
+      () async {
+    await reachedMuted();
+    await session.setMicrophoneEnabled(true);
+
+    expect(room.me.heard, isTrue);
+  });
+
+  test('a reconnect that gives up opens nothing for a waiting unmute',
+      () async {
+    await reachedMuted();
+    final before = room.me.everyTrack.length;
+    final unmuting = session.setMicrophoneEnabled(true);
+    await pumpEventQueue();
+    room.lose();
+    await pumpEventQueue();
+    room.emit(lk.RoomDisconnectedEvent(
+        reason: lk.DisconnectReason.reconnectAttemptsExceeded));
+    await unmuting;
+    await pumpEventQueue();
+
+    expect(room.me.everyTrack, hasLength(before));
+  });
+
+  test('a mute that fails leaves the microphone shown on, and heard', () async {
+    await join();
+    room.muteFails = true;
+
+    expect(await session.setMicrophoneEnabled(false), isFalse);
+    await pumpEventQueue();
+
+    expect(session.participants.single.isMuted, isFalse);
+    expect(room.me.heard, isTrue);
+  });
+
+  test('a talk key whose release fails stays silent', () async {
+    await join(pushToTalk: true);
+    room.muteFails = true;
+    await session.setMicrophoneEnabled(false);
+    await pumpEventQueue();
+
+    expect(room.me.heard, isFalse);
   });
 
   test('a mute between the publish and its first sound holds', () async {

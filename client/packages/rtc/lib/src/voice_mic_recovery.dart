@@ -295,6 +295,7 @@ class VoiceMicRecovery {
       reportFailure(LogTag.voice, 'turn the microphone on or off', e, stack);
       // A later ask stands; putting this one's old intent back would undo it.
       if (ask == _asks) _wanted = intent;
+      if (ask == _asks && !enabled) _mutedRestart.muteFailed();
       if (enabled && mic.hasTrack) release.onMuted();
       if (enabled && revokes == _revokes) {
         unawaited(noteFailure(classifyMicFailure(e)));
