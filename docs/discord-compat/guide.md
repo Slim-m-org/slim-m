@@ -32,7 +32,7 @@ The only things the bot adds there are its `/move` command and the private repli
 5. Copy the bot's token.
    Treat it like a password.
 6. In slim-m, the owner of the Space opens Space settings, then Configuration, then "Move from Discord or Slack".
-7. Paste the token and press "Check the bot".
+7. Choose "A Discord server", paste the token and press "Check the bot".
 8. The app shows a code and the address of your Space.
    In your discord server, type `/move start` and put the code in the `code` field.
    The code works once, for 15 minutes, and you can make a new one.
