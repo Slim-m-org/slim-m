@@ -16,10 +16,10 @@ Without a link, open the space's address with `/get/windows`, `/get/macos`, `/ge
 | --- | --- |
 | Anything with a browser | Open the space's web address, if it has one. No install at all. |
 | Fedora | `sudo dnf copr enable nc1107/slim-m` then `sudo dnf install slim-m-client` |
-| Other Linux | The `.flatpak` or the `.tar.gz` from `/get/linux` |
+| Other Linux | `/get/linux`, then see [Other Linux](#other-linux) |
 | Windows | `/get/windows`. If Windows warns, choose "More info" then "Run anyway". |
 | macOS | `/get/macos` |
-| Android | Google Play internal testing, or `/get/android` |
+| Android | `/get/android`, or Google Play if you are invited to the test |
 | iPhone or iPad | [The App Store](https://apps.apple.com/app/id6794496135) |
 
 ## The browser, which needs no install
@@ -51,20 +51,36 @@ One oddity worth knowing: `dnf upgrade` can answer "Nothing to do" for up to 48 
 
 ## Other Linux
 
-Two options from the newest client release, which `/get/linux` opens.
-Without a space's address, open [Releases](https://github.com/Slim-m-org/slim-m/releases) and pick the newest one whose name starts with "client".
+`/get/linux` downloads the Flatpak bundle from the newest client release.
+The tarball is on the [Releases](https://github.com/Slim-m-org/slim-m/releases) page: pick the newest release whose name starts with "client".
 
 **Flatpak**, if you have it:
 
 ```bash
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install ./slim-m-client-<version>.flatpak
 flatpak run top.npcserver.slimm
 ```
 
-There is no flatpak remote yet, so `flatpak update` will not find new versions - you download the new bundle and install it over the old one.
+The first line adds Flathub, where the runtime the app needs comes from.
+There is no flatpak remote for slim-m yet, so `flatpak update` will not find new versions - you download the new bundle and install it over the old one.
 
-**Tarball** (`-linux-amd64.tar.gz`): extract it and run `./slim-m` inside, or run `./install.sh` for a per-user install that updates itself (see [Updates](#updates-and-uninstalling)).
-It needs `libayatana-appindicator3.so.1` for the tray icon and will not start without it, plus `xdg-desktop-portal` for screen share.
+**Tarball** (`-linux-amd64.tar.gz`): first install the libraries it needs.
+
+On Ubuntu and Debian:
+
+```bash
+sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0-0
+```
+
+On Fedora:
+
+```bash
+sudo dnf install mpv-libs libayatana-appindicator-gtk3
+```
+
+Then extract it and run `./slim-m` inside, or run `./install.sh` for a per-user install that updates itself (see [Updates](#updates-and-uninstalling)).
+Screen share also needs `xdg-desktop-portal`.
 It needs no keyring: your sign-in is kept in a file that only your own user account can read.
 [packaging/linux/README.md](../packaging/linux/README.md) has the full dependency list.
 
@@ -115,12 +131,6 @@ You only have to do this once per download.
 
 There are two ways to install, and they do not mix.
 
-### Google Play internal testing
-
-Join the test at <https://play.google.com/apps/internaltest/4701690674033835342> and install slim-m from Play.
-Play delivers updates, and the app does not offer its own.
-Play re-signs the app, so a copy from Play cannot be updated with the apk below; uninstall one before switching to the other.
-
 ### Sideload the apk
 
 Download `slim-m-client-android-arm64-v8a.apk` with `/get/android` and open it.
@@ -137,6 +147,13 @@ After that, slim-m tells you when a newer release is out and offers an Update bu
 It downloads the new apk, checks it against the release's signed manifest, and opens Android's installer for you to confirm.
 The first time, Android asks you to allow installs from slim-m, the same trip into Settings as the first install.
 A release from before 0.126.0 has no apk in its manifest, so on those the button opens the releases page instead.
+
+### Google Play internal testing
+
+Play testing is by invitation.
+Join the test at <https://play.google.com/apps/internaltest/4701690674033835342> and install slim-m from Play.
+Play delivers updates, and the app does not offer its own.
+Play re-signs the app, so a copy from Play cannot be updated with the apk above; uninstall one before switching to the other.
 
 ## iPhone
 
