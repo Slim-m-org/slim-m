@@ -309,6 +309,10 @@ class VoiceCallFlow {
           event.publication.source == lk.TrackSource.microphone) {
         unawaited(_watchFirstRemoteAudio(event.track as lk.RemoteAudioTrack));
       }
+      if (event is lk.RoomConnectedEvent &&
+          _core.healthWatch.health.reconnect.restarting.value) {
+        _core.micRecovery.onRestartJoined();
+      }
       if (event is lk.LocalTrackPublishedEvent) {
         _onPublished(event.publication.source);
       }
