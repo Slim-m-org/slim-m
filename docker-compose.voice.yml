@@ -98,12 +98,10 @@ services:
       # TCP fallback for clients that cannot do UDP at all. Configurable because
       # 7881 is popular and this may not be the only SFU on the host.
       - "0.0.0.0:${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}"
-      # STUN/TURN (UDP), the default LiveKit/TURN port.
+      # STUN/TURN (UDP), the default LiveKit/TURN port. Its relay ports stay inside the container, deploy/README.md.
       - "0.0.0.0:${LIVEKIT_TURN_UDP_PORT:-3478}:${LIVEKIT_TURN_UDP_PORT:-3478}/udp"
-      # TURN's relay ports, distinct from the media range below. Missing them is
-      # worse than no TURN: relay candidates are advertised and all time out.
-      - "0.0.0.0:${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}:${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}/udp"
-      - "0.0.0.0:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}/udp"
+      # Everybody's call media shares this; an .env from before LIVEKIT_UDP_PORTS uses the first port of its old range.
+      - "0.0.0.0:${LIVEKIT_UDP_PORTS:-${LIVEKIT_UDP_PORT_START:-50000}}:${LIVEKIT_UDP_PORTS:-${LIVEKIT_UDP_PORT_START:-50000}}/udp"
       # TURN/TLS is off: LiveKit always advertises it on 443, which Caddy owns.
       # It needs an SNI router on 443; see deploy/README.md.
     environment:
@@ -115,8 +113,7 @@ services:
           - "0.0.0.0"
         rtc:
           tcp_port: ${LIVEKIT_TCP_PORT:-7881}
-          port_range_start: ${LIVEKIT_UDP_PORT_START:-50000}
-          port_range_end: ${LIVEKIT_UDP_PORT_END:-50100}
+          udp_port: ${LIVEKIT_UDP_PORTS:-${LIVEKIT_UDP_PORT_START:-50000}}
           # Both defaults suit a host reached from the internet; a LAN-only host sets them, deploy/README.md.
           use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-true}
           node_ip: "${LIVEKIT_NODE_IP:-}"
@@ -139,10 +136,8 @@ services:
         turn:
           enabled: true
           udp_port: ${LIVEKIT_TURN_UDP_PORT:-3478}
-          # Narrowed from LiveKit's 30000-40000 default: nobody publishes ten
-          # thousand ports, and unpublished relay ports connect nothing.
-          relay_range_start: ${LIVEKIT_TURN_RELAY_PORT_START:-30000}
-          relay_range_end: ${LIVEKIT_TURN_RELAY_PORT_END:-30100}
+          relay_range_start: 30000
+          relay_range_end: 40000
           # TURN/TLS is off: its listener needs a certificate of its own and
           # cannot borrow Caddy's. The four keys to add: deploy/README.md.
         # Lets the server learn joins, leaves and screen shares the instant

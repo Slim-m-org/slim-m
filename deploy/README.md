@@ -18,7 +18,7 @@ Start there; adding voice later is one line in `.env` and does not disturb anyth
 
 - A host (a VPS, or a box at home with a public IP) with Docker and the Docker Compose plugin installed.
 - One DNS record pointed at that host, for the slim-m API domain. Voice needs a second one; see below.
-- Ports 80 and 443 (TCP and UDP) reachable from the internet. Voice also needs the UDP media range you choose in `.env`.
+- Ports 80 and 443 (TCP and UDP) reachable from the internet. Voice also needs the call ports in `.env`.
 
 ### Which distributions
 
@@ -26,8 +26,11 @@ Any 64-bit Linux works that runs Docker Engine 26 or newer with Compose 2.26 or 
 On 2026-12-26 the whole guide (install, first account, calls, restart, backup, restore, update, move) was followed in virtual machines with Ubuntu 24.04 and 26.04, Debian 12 and 13, Fedora Server 45, AlmaLinux 9 and 10, openSUSE Leap 16.1 and Arch Linux.
 `scripts/distro-check.sh` repeats the core of that on one cloud image.
 
-- **Compose is a package of its own nearly everywhere**, and its name differs: `docker-compose-v2` on Ubuntu, `docker-compose` on Debian 13, Fedora, openSUSE and Arch.
-  Debian 12 has only the old Compose 1, and AlmaLinux and Rocky have no Docker at all: use Docker's own packages there (`https://get.docker.com`).
+- **Take Docker from its own package source** (`https://download.docker.com`) where it offers one: Ubuntu, Debian, Fedora, AlmaLinux, Rocky Linux, RHEL and CentOS Stream.
+  The packages are `docker-ce` and `docker-compose-plugin`, and <https://slim-m.space/host/> has the commands.
+  Docker advises against its `get.docker.com` script for lasting use.
+- **openSUSE Leap and Arch** have no such source: use their packages `docker` and `docker-compose`.
+  Ubuntu's own `docker.io` and `docker-compose-v2` work as well, so a server that has them can stay as it is.
 - **Podman does not replace Docker here.** `podman-docker` provides a `docker` command without `docker compose`.
 - **Docker starts at boot by itself on Ubuntu and Debian only.** Elsewhere run `sudo systemctl enable --now docker`.
 - **firewalld and ufw need no extra rule for the ports this stack publishes.** Docker opens those itself, and `firewall-cmd --reload` or `ufw reload` leaves them open. That also means neither of them closes a published port.
@@ -561,22 +564,27 @@ The URL must be the one clients reach from outside, not the compose-internal ser
 LiveKit's signaling channel is fronted by Caddy on the `LIVEKIT_DOMAIN` you set, so no extra port beyond 443 is needed for a client to negotiate a call.
 It is plain HTTPS/WSS, so Caddy reverse-proxies it exactly like any other HTTP traffic and passes the `Upgrade: websocket` handshake through with no special configuration.
 
-Carrying the call is separate, and needs four things open at your router or cloud firewall on top of that.
-Media never goes through Caddy or port 443 at all: LiveKit's TURN and TURN/TLS listeners bind their own ports directly on the host, and the UDP media range is published straight through to the container.
+Carrying the call is separate, and needs three things open at your router or cloud firewall on top of that.
+Media never goes through Caddy or port 443 at all: LiveKit's own ports are published straight through to the container.
 Caddy is not, and cannot be, in that path.
-Docker publishes all four; a firewall in front of Docker does not know that.
+Docker publishes all three; a firewall in front of Docker does not know that.
 
 | From `.env` | Default | Carries |
 | --- | --- | --- |
-| `LIVEKIT_UDP_PORT_START`-`LIVEKIT_UDP_PORT_END` | 50000-50100/udp | Call media. The path almost every call actually takes. |
-| `LIVEKIT_TURN_RELAY_PORT_START`-`LIVEKIT_TURN_RELAY_PORT_END` | 30000-30100/udp | TURN's relay ports, a separate block from the media range. |
+| `LIVEKIT_UDP_PORTS` | 50000-50003/udp | Call media. The path almost every call actually takes. |
 | `LIVEKIT_TURN_UDP_PORT` | 3478/udp | STUN and TURN itself, for clients whose NAT will not do better. |
 | `LIVEKIT_TCP_PORT` | 7881/tcp | The fallback for a client that cannot send UDP at all. |
 
-Leaving the TURN relay range closed is worse than having no TURN at all: LiveKit keeps advertising relay candidates and every one of them times out, so calls that would have failed fast instead hang.
+All people share the media ports, so four are enough however many are in a call.
+LiveKit opens as many of them as the computer has cores and advises at least one per core.
 
-The relay range is narrowed from LiveKit's own 30000-40000 default, which nobody publishes ten thousand ports for.
-Left at the default the effect is TURN that looks enabled in the config and connects nothing.
+TURN's relay ports (30000-40000) are not published.
+They only carry traffic between LiveKit's relay and LiveKit itself, inside its container, and a call through TURN reaches the server on 3478.
+
+**An `.env` from before this** has `LIVEKIT_UDP_PORT_START` and `_END`, and `LIVEKIT_TURN_RELAY_PORT_START` and `_END`.
+Nothing has to be done: calls use the first port of the old media range, which your router and firewall already let through, and the relay settings are ignored.
+To use more than one port, set `LIVEKIT_UDP_PORTS` to a part of the old range, such as `50000-50003`.
+The rest of the old range and the relay range can be closed in the router.
 
 Move any of these if something on the host already holds the port.
 A UniFi controller publishes 3478 for its own STUN, and a second SFU on the same box already holds 7881.
@@ -585,21 +593,19 @@ Both sides of each mapping follow the variable, so changing it in `.env` is enou
 The `livekit` service carries a Docker `HEALTHCHECK` too, same as the server and Caddy: a plain `GET /` against its own signaling port, which LiveKit answers `OK` to with no auth needed.
 `docker compose ps` reports its real state, so a LiveKit that starts and then crashloops shows `unhealthy` there rather than looking identical to a working one - see "Monitoring" below for the incident this closes.
 
-### Memory for the published ports
+### Why so few ports are published
 
-Docker runs one small `docker-proxy` process for every published port, and the ranges above are 204 ports.
-Measured on 2026-12-26, they took 1.9 GB together with Docker 29.10 on Debian 12 when published for IPv4 and IPv6, and 1.2 GB for IPv4 alone, which is what the overlay does now.
-Ubuntu's own Docker package needs far less, 0.2 GB for the same ports; the other distributions were in between.
-LiveKit itself used 17 MB.
-On a server with 2 GB of memory, calls and any Docker but Ubuntu's, switch these processes off; the ports stay open, because the kernel forwards them either way:
+Docker runs a `docker-proxy` process for every published port, about 5 MB each.
+Until 2026-12-26 this stack published 202 call ports, a range of 101 for media and one for TURN's relay.
+On a server with 2 GB and 2 cores, 210 of these processes took about 1 GB when idle, and LiveKit was ended for lack of memory during a call with 50 people.
+With shared ports there are about 10, with about 100 MB.
 
-```bash
-echo '{ "userland-proxy": false }' | sudo tee /etc/docker/daemon.json
-sudo systemctl restart docker
-```
+Measured on that server, 50 people in one call and 10 calls of 5 with a shared screen each, twice:
 
-If `/etc/docker/daemon.json` already exists, add the setting to it instead.
-A call over UDP was tested with it off.
+- Over UDP and TCP, the shared ports lost at most 0.05% of the packets, and nothing in most runs. The old range lost nothing.
+- Delay over UDP was 0.4 to 9 ms in the middle, against 0.3 to 1 ms for the old range, on a computer that was busy with other work.
+- The old range was full at 50 people, because LiveKit opens two ports for each. Shared ports do not have that limit.
+- With all 50 people in one call through TURN, two cores are not enough: 0.3 to 6% of the packets were lost. The 10 small calls through TURN lost at most 0.6% of the sound.
 
 ### TURN does not relay to your LAN
 
@@ -609,7 +615,7 @@ Against the pinned image, `CreatePermission` for `192.168.1.1`, `172.17.0.1`, `1
 It does this by default, so the shipped config needs no egress rule.
 Two things undo it: listing a private range under `turn.allow_restricted_peer_cidrs`, which you should not do, and moving to a LiveKit release that behaves differently.
 Check after bumping the image by asking a TURN client for a permission on a private peer; a 403 is the answer you want.
-If you ever must run a build that relays to private peers, block it on the host with a `DOCKER-USER` rule dropping UDP from the relay port range to the private ranges, or add them to `turn.deny_peer_cidrs`.
+If you ever must run a build that relays to private peers, block it on the host with a `DOCKER-USER` rule dropping UDP from the relay ports (30000-40000) to the private ranges, or add them to `turn.deny_peer_cidrs`.
 
 ### TURN/TLS needs 443 and a router that splits it by name
 
@@ -639,7 +645,7 @@ Point a third DNS name at this host (`turn.example.com`, say) with no CDN proxy 
 ```
 
 If LiveKit should terminate TLS itself instead, leave out `external_tls`, mount a certificate and key for that name into the container, add `cert_file` and `key_file`, and have the router pass the connection through untouched.
-The relay ports (`relay_range_start`/`relay_range_end`, published and forwarded like the media range) apply to TURN/TLS exactly as to UDP TURN.
+The relay ports stay inside the container for TURN/TLS exactly as for UDP TURN.
 
 The live slim-m deployment runs Traefik with the TURN router on both 443 and 5349; a relay-only browser join there connected in about 1.4 s on 2026-11-03 ([prod-voice-topology.md](../docs/prod-voice-topology.md)).
 
