@@ -412,7 +412,7 @@ void main() {
   });
 
   test('a Discord id is never shown as a username', () {
-    String? shown(String username) => usernameAtDiscord(
+    String? shown(String username) => usernameElsewhere(
       api.UserProfile(
         id: 'u9',
         username: username,

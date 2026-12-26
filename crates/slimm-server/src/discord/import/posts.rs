@@ -198,7 +198,7 @@ async fn author(job: &Job, owner: Option<Snowflake>) -> anyhow::Result<Option<Us
     let saved = job
         .state
         .store
-        .save_imported_people(job.server(), &[unnamed(owner)])
+        .save_imported_people(job.server(), &[unnamed(job.origin, owner)])
         .await?;
     Ok(saved.first().map(|(_, account)| *account))
 }

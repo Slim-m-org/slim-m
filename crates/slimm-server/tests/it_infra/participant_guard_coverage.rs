@@ -206,6 +206,8 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /channels/{channel_id}/messages/bulk-delete-by-author",
             "POST /exports/space",
             "POST /discord-import",
+            "POST /slack-import",
+            "PUT /slack-import/file",
             "DELETE /discord-import",
             "POST /discord-import/code",
             "POST /discord-import/token",

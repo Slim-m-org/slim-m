@@ -17457,6 +17457,118 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /slack-import:
+    post:
+      operationId: beginSlackImport
+      tags: [imports]
+      summary: Announce the export file of a Slack workspace, to copy it in.
+      description: >
+        The owner of this Space only. Absent when whoever runs the server switched it off
+        (SLIMM_SLACK_IMPORT). The file follows in parts (`sendSlackImportPart`). Once it is
+        read, `state` is `ready` and the copy is started, paused, ended and removed like one
+        of a Discord server, with the other routes of this kind.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeginSlackImportRequest"
+      responses:
+        "201":
+          description: The copy waits for its file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Another copy is not finished.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: The file is larger than this server takes (SLIMM_SLACK_IMPORT_MAX_BYTES).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "507":
+          description: The disk has no room for the file and for reading it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /slack-import/file:
+    put:
+      operationId: sendSlackImportPart
+      tags: [imports]
+      summary: Send the next part of an export file.
+      description: >
+        The owner of this Space only. A part holds at most `export.part_max_bytes`. After a
+        lost answer or a part that broke off, `export.received` of `getDiscordImport` says
+        where the next one begins. The last part begins the reading, whose progress is
+        `export.read`; a file that is no export ends the copy with `export_unreadable`.
+      parameters:
+        - name: offset
+          in: query
+          required: true
+          description: Where this part begins, which is where the file on the server ends.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The part is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "408":
+          description: The part broke off. What arrived is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: It does not begin where the file ends, another part is arriving, or no file is awaited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "507":
+          description: The disk is nearly full. The file can go on once there is room.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /discord-import/people/{user_id}:
     delete:
       operationId: eraseDiscordImportPerson
@@ -18659,7 +18771,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, history_copy, audit_log_filters, member_kick]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, slack_import, history_copy, audit_log_filters, member_kick]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -18679,7 +18791,9 @@ components:
             counts for such bots only when it is there.
             `discord_claim_codes` means a
             member can become somebody copied from Discord with a code from an
-            administrator (`claimDiscordPerson`). `history_copy` means a channel
+            administrator (`claimDiscordPerson`). `slack_import` means a Slack
+            workspace can be copied in from its export file (`beginSlackImport`).
+            `history_copy` means a channel
             says whether its older messages are still being copied in
             (`getChannelHistoryCopy`).
             `audit_log_filters` means `listAdminAuditLog` takes its filters.
@@ -26230,6 +26344,111 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds after which the link answers 404.
+    ImportOrigin:
+      type: string
+      enum: [discord, slack]
+      description: >
+        Where a copy is from. What is said of Discord here holds for a Slack workspace as
+        well, which has no bot, roles, code or owner who agrees.
+
+    BeginSlackImportRequest:
+      type: object
+      required: [file_name, size]
+      properties:
+        file_name:
+          type: string
+          description: As Slack named it, which is the only place that says what the workspace is called.
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          description: In bytes.
+
+    SlackExport:
+      type: object
+      required: [file_name, size, received, part_max_bytes, read, preview]
+      properties:
+        file_name:
+          type: string
+        size:
+          type: integer
+          format: int64
+        received:
+          type: integer
+          format: int64
+          description: How many bytes are here; the next part begins there.
+        part_max_bytes:
+          type: integer
+          format: int64
+        read:
+          type: [number, "null"]
+          description: While the file is being read, the share that is done, from 0 to 1.
+        preview:
+          oneOf:
+            - $ref: "#/components/schemas/SlackExportPreview"
+            - type: "null"
+
+    SlackExportPreview:
+      type: object
+      description: What an export holds, once it is read.
+      required:
+        [workspace, channels, archived, private_channels, people, messages, threads, files, files_gone, direct, system, earlier, unreadable, canvases, oldest_ms, newest_ms]
+      properties:
+        workspace:
+          type: string
+          description: Empty when the name of the file does not say it.
+        channels:
+          type: integer
+          format: int64
+        archived:
+          type: integer
+          format: int64
+          description: How many of `channels` are archived at Slack.
+        private_channels:
+          type: integer
+          format: int64
+          description: How many of `channels` are private; only some exports hold those.
+        people:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        threads:
+          type: integer
+          format: int64
+        files:
+          type: integer
+          format: int64
+        files_gone:
+          type: integer
+          format: int64
+          description: Files that Slack does not hand out any more.
+        direct:
+          type: integer
+          format: int64
+          description: Conversations between single people, which are never copied.
+        system:
+          type: integer
+          format: int64
+          description: Lines such as who joined, which are left out.
+        earlier:
+          type: integer
+          format: int64
+          description: Deleted messages and earlier versions, which are left out.
+        unreadable:
+          type: integer
+          format: int64
+        canvases:
+          type: integer
+          format: int64
+        oldest_ms:
+          type: [integer, "null"]
+          format: int64
+        newest_ms:
+          type: [integer, "null"]
+          format: int64
+
     DiscordImportOverview:
       type: object
       required: [names_shown, import, last_copy, held_back, removal, gone]
@@ -26280,8 +26499,10 @@ components:
 
     DiscordImportCopied:
       type: object
-      required: [guild_id, guild_name, has_people]
+      required: [origin, guild_id, guild_name, has_people]
       properties:
+        origin:
+          $ref: "#/components/schemas/ImportOrigin"
         guild_id:
           type: string
           description: Discord's id of the server.
@@ -26400,18 +26621,25 @@ components:
     DiscordImport:
       type: object
       required:
-        [id, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
+        [id, origin, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
       properties:
         id:
           type: string
           format: uuid
+        origin:
+          $ref: "#/components/schemas/ImportOrigin"
+        export:
+          description: The file of a copy from Slack, until that copy is over.
+          oneOf:
+            - $ref: "#/components/schemas/SlackExport"
+            - type: "null"
         state:
           type: string
           enum: [waiting, ready, running, paused, done, cancelled, failed]
           description: >
-            `waiting` for the owner of the Discord server, `ready` once they
-            agreed. `failed` when the agreement ended or nothing happened for
-            14 days, with the reason in `problem` and `problem_code`.
+            `waiting` for the owner of the Discord server or for a whole file,
+            `ready` once they agreed or it is read. `failed` when the agreement ended or nothing happened for
+            14 days (7 with a file), with the reason in `problem` and `problem_code`.
         phase:
           type: string
           enum: [agreement, structure, people, history, finishing]
@@ -26447,7 +26675,7 @@ components:
             The same as one word: `token_refused` (give another with POST /discord-import/token;
             also while `waiting` or `ready`), `no_message_content`, `discord_away`,
             `server_problem`, `disk_full`, `emptied`, or for a failed copy `bot_removed`,
-            `owner_stopped`, `owner_changed` and `expired`. Later versions may add words.
+            `owner_stopped`, `owner_changed`, `expired`, `export_unreadable` and `export_gone`. Later versions may add words.
         invite_url:
           type: [string, "null"]
           description: >

@@ -18,6 +18,6 @@ mod source;
 
 pub use consent::{Agreement, Offer};
 pub use error::{End, ReadError};
-pub use files::FileStream;
+pub use files::{FileStream, Files};
 pub use reader::{Bot, Config, OnStop, Reader, Token};
 pub use source::{Cursor, Event, Source, ThreadPage};

@@ -44,7 +44,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpSettingsAt(
   addTearDown(tester.view.reset);
   final fixture = await fixtureContainer(
     extraOverrides: [
-      // The Move from Discord pane only exists for the owner.
+      // The pane for moving here only exists for the owner.
       roleLadderProvider.overrideWithValue(
         RoleLadder(permissions: Perm.all, isOwner: true),
       ),

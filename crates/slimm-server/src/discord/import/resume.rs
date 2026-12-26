@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::problem::{DISCORD_AWAY, Problem, SERVER_PROBLEM};
 use super::{Imports, Refusal, Status};
 use crate::state::AppState;
-use crate::store::discord_import::{Import, ImportState, Phase};
+use crate::store::discord_import::{Import, ImportState, Origin, Phase};
 
 /// Between tries while Discord is out of reach.
 const RECONNECT_EVERY: Duration = Duration::from_secs(30);
@@ -28,6 +28,7 @@ pub fn spawn_resume(state: AppState) {
         if let Err(err) = crate::discord::settle_old_numbers(&state.store).await {
             tracing::error!(error = %err, "places that share a Discord number still do");
         }
+        super::slack::tidy(&state).await;
         super::removal::spawn(state.clone());
         super::gone::spawn(state.clone());
         state.discord_imports.watch(&state);
@@ -41,12 +42,18 @@ pub fn spawn_resume(state: AppState) {
     });
 }
 
+/// An agreement that was not given yet waits for a new code. A file only waits to be read.
+fn goes_on(import: &Import) -> bool {
+    let is_agreed = import.phase != Phase::Agreement || import.origin == Origin::Slack;
+    !import.state.is_over() && is_agreed
+}
+
 /// One try to go on with a copy after a restart, when others have failed for `tried_for`. Says
 /// whether to try again.
 pub async fn go_on(state: &AppState, tried_for: Duration) -> bool {
     let imports = &state.discord_imports;
     let import = match state.store.latest_discord_import().await {
-        Ok(Some(import)) if !import.state.is_over() && import.phase != Phase::Agreement => import,
+        Ok(Some(import)) if goes_on(&import) => import,
         Ok(_) => return false,
         Err(err) => {
             tracing::error!(error = %err, "could not look for an unfinished Discord import");
@@ -74,6 +81,10 @@ pub async fn go_on(state: &AppState, tried_for: Duration) -> bool {
         Ok(Err(Refusal::Read(why))) => why.into(),
         Err(_) => Problem::new(DISCORD_AWAY, "Discord does not answer"),
     };
+    // It waits for the rest of a file, and whoever uploads it goes on by themselves.
+    if import.state == ImportState::Waiting {
+        return false;
+    }
     if !is_refused && tried_for < GIVES_UP_AFTER {
         tracing::warn!(?why, "Discord import could not go on yet");
         return true;

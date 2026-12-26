@@ -11,7 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../../providers/admin_providers.dart';
 import '../../../../preset_options.dart';
 import '../../../../providers/providers.dart';
-import '../../../../format.dart' show formatByteSize;
+import '../../../../format.dart' show formatByteSize, formatDay;
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/load_error_block.dart';
 import '../../../../widgets/optimistic_setting_state.dart';
@@ -34,16 +34,6 @@ const _retentionDayOptions = <(String, int)>[
 
 String _daysLabel(int days) => '$days days';
 
-/// `YYYY-MM-DD`, local time - retention is a whole-day window, so a
-/// time-of-day carries no information a fuller timestamp would otherwise add.
-String _dateOnly(int epochMs) {
-  final dt = DateTime.fromMillisecondsSinceEpoch(epochMs);
-  final y = dt.year.toString().padLeft(4, '0');
-  final mo = dt.month.toString().padLeft(2, '0');
-  final d = dt.day.toString().padLeft(2, '0');
-  return '$y-$mo-$d';
-}
-
 /// Whether moving the window from [from] to [to] starts pruning, or prunes
 /// further back than before; loosening it deletes nothing.
 bool retentionDeletesHistory({required int from, required int to}) =>
@@ -51,7 +41,7 @@ bool retentionDeletesHistory({required int from, required int to}) =>
 
 /// The date before which a [days]-day window prunes.
 String retentionCutoff(int days) =>
-    _dateOnly(DateTime.now().millisecondsSinceEpoch - days * _dayMs);
+    formatDay(DateTime.now().millisecondsSinceEpoch - days * _dayMs);
 
 /// The confirmation's body: how many messages go, and when. The sweep runs
 /// every few hours, so nothing is deleted the instant this is saved.
@@ -83,7 +73,7 @@ String retentionConsequence(int days, api.AnalyticsStats? stats) {
     return 'Nothing is pruned: messages and their attachments are kept '
         'indefinitely.';
   }
-  final cutoff = _dateOnly(
+  final cutoff = formatDay(
     DateTime.now().millisecondsSinceEpoch - days * _dayMs,
   );
   final buffer = StringBuffer(

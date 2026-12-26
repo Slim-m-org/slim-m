@@ -50,6 +50,7 @@ pub(crate) struct Claimable {
     pub avatar_updated_at: Option<i64>,
     pub messages: i64,
     snowflake: i64,
+    origin: String,
     pub issued_by: UserId,
 }
 
@@ -186,12 +187,13 @@ impl Store {
         let key = self.discord_key().await?;
         let person = holder(&mut tx, member, code).await?;
         sqlx::query(
-            "INSERT INTO discord_vouched (snowflake, user_id, created_at) VALUES (?, ?, ?)
+            "INSERT INTO discord_vouched (snowflake, user_id, created_at, origin) VALUES (?, ?, ?, ?)
              ON CONFLICT (snowflake) DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at",
         )
         .bind(person.snowflake)
         .bind(member)
         .bind(now_ms())
+        .bind(&person.origin)
         .execute(&mut *tx)
         .await?;
         let id = from_column(person.snowflake);
@@ -215,7 +217,7 @@ async fn holder(
     code: &str,
 ) -> Result<Claimable, NoClaim> {
     let person: Option<Claimable> = sqlx::query_as(
-        "SELECT p.user_id, u.display_name, u.avatar_updated_at, p.snowflake, c.issued_by,
+        "SELECT p.user_id, u.display_name, u.avatar_updated_at, p.snowflake, p.origin, c.issued_by,
                 (SELECT COUNT(*) FROM messages m WHERE m.author_id = p.user_id AND m.deleted_at IS NULL) AS messages
            FROM discord_claim_codes c JOIN imported_people p ON p.user_id = c.imported_id
            JOIN users u ON u.id = p.user_id JOIN users i ON i.id = c.issued_by
@@ -230,13 +232,14 @@ async fn holder(
     let (is_program, is_trial, is_linked, is_somebody): (bool, bool, bool, bool) = sqlx::query_as(
         "SELECT u.is_bot OR u.is_webhook,
                 EXISTS (SELECT 1 FROM trial_accounts t WHERE t.user_id = u.id),
-                EXISTS (SELECT 1 FROM linked_accounts l WHERE l.user_id = u.id AND l.provider = 'discord'
-                           AND l.external_id != CAST(?2 AS TEXT)),
-                EXISTS (SELECT 1 FROM discord_vouched v WHERE v.user_id = u.id AND v.snowflake != ?2)
+                ?3 = 'discord' AND EXISTS (SELECT 1 FROM linked_accounts l WHERE l.user_id = u.id
+                           AND l.provider = 'discord' AND l.external_id != CAST(?2 AS TEXT)),
+                EXISTS (SELECT 1 FROM discord_vouched v WHERE v.user_id = u.id AND v.origin = ?3 AND v.snowflake != ?2)
            FROM users u WHERE u.id = ?1",
     )
     .bind(member)
     .bind(person.snowflake)
+    .bind(&person.origin)
     .fetch_one(&mut *conn)
     .await?;
     match (is_program, is_trial, is_linked, is_somebody) {

@@ -31,7 +31,9 @@ const _messagesUntil = 0.85;
 /// The steps of [import]; without files there is none for them.
 List<MoveStep> stepsOf(DiscordImport import) => [
   for (final step in MoveStep.values)
-    if (step != MoveStep.files || import.options.files) step,
+    if ((step != MoveStep.files || import.options.files) &&
+        (step != MoveStep.roles || import.origin == ImportOrigin.discord))
+      step,
 ];
 
 /// The step [import] has reached.
@@ -43,7 +45,9 @@ MoveStep stepOf(DiscordImport import) {
     'finishing' when import.options.files && progress.filesWaiting > 0 =>
       MoveStep.files,
     'finishing' => MoveStep.check,
-    _ => progress.channels == 0 ? MoveStep.roles : MoveStep.channels,
+    _ when progress.channels == 0 && import.origin == ImportOrigin.discord =>
+      MoveStep.roles,
+    _ => MoveStep.channels,
   };
 }
 

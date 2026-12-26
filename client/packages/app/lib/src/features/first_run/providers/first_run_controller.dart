@@ -98,20 +98,17 @@ class FirstRunController extends StateNotifier<FirstRunState> {
     }
   }
 
-  /// Whether old messages from Discord wait here for their writers, which the
+  /// Whether copied old messages wait here for their writers, which the
   /// welcome step tells somebody new before they start writing as a stranger.
   Future<bool> _hasCopiedPeople() async {
     // Listened to, since nothing on screen holds it while it is asked.
-    final asked = _ref.container.listen(
-      hasCopiedPeopleProvider.future,
-      (_, _) {},
-    );
+    final asked = _ref.container.listen(copiedFromProvider.future, (_, _) {});
     try {
-      return await asked.read();
+      return await asked.read() != null;
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.ui,
-        'Could not ask for people copied from Discord; skipping the welcome',
+        'Could not ask for copied people; skipping the welcome',
         error,
         stack,
       );

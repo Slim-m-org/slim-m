@@ -10,17 +10,16 @@ use uuid::Uuid;
 use super::blocks::blocked_among;
 use super::claims::welcome;
 use super::rules::keep_out_by_waiting_roles;
-use super::{from_column, to_column};
+use super::{Origin, from_column, to_column};
 use crate::ids::UserId;
 use crate::limits::MAX_NAME_CHARS;
 use crate::store::{Store, Turn, now_ms};
 
-/// Shown for everybody while the Space hides the names of people who are not here.
-pub(crate) const HIDDEN_NAME: &str = "Discord member";
 const RULE: &str = "imported_people_shown";
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PersonRow {
+    pub origin: Origin,
     pub snowflake: u64,
     pub username: String,
     pub display_name: String,
@@ -36,11 +35,17 @@ pub(crate) struct PersonRow {
 }
 
 /// `@` can never be part of a name somebody signs up with, so this one is never taken away.
-pub(crate) fn imported_name(username: &str, discriminator: Option<&str>) -> String {
+pub(crate) fn imported_name(origin: Origin, username: &str, discriminator: Option<&str>) -> String {
+    let origin = origin.as_str();
     match discriminator {
-        Some(number) => format!("{username}#{number}@discord"),
-        None => format!("{username}@discord"),
+        Some(number) => format!("{username}#{number}@{origin}"),
+        None => format!("{username}@{origin}"),
     }
+}
+
+/// Shown for everybody while the Space hides the names of people who are not here.
+fn hidden_name(origin: Origin) -> String {
+    format!("{} member", origin.name())
 }
 
 fn shown(name: &str) -> String {
@@ -52,8 +57,8 @@ fn shown(name: &str) -> String {
 }
 
 /// The name of an account that must not say who it stands for.
-fn hidden_username(user: UserId) -> String {
-    format!("{}@discord", user.0.simple())
+fn hidden_username(origin: Origin, user: UserId) -> String {
+    format!("{}@{}", user.0.simple(), origin.as_str())
 }
 
 /// Writes one person, or refreshes what is known about them, and returns their account.
@@ -91,10 +96,13 @@ pub(super) async fn save_person(
     let is_shown = names_shown || person.is_webhook || person.is_bot;
     let (username, display) = match is_shown {
         true => (person.username.clone(), shown(&person.display_name)),
-        false => (hidden_username(user), HIDDEN_NAME.to_owned()),
+        false => (
+            hidden_username(person.origin, user),
+            hidden_name(person.origin),
+        ),
     };
     if known.is_none() {
-        insert_account(conn, user, person.snowflake, (&username, &display)).await?;
+        insert_account(conn, user, person, (&username, &display)).await?;
     } else {
         // A claimed account is its owner's; only the ones that stand for somebody follow Discord.
         sqlx::query(
@@ -109,8 +117,8 @@ pub(super) async fn save_person(
     }
     sqlx::query(
         "INSERT INTO imported_people (user_id, snowflake, display_name, nickname, is_bot, is_webhook, joined_at,
-                                      roles, banned_reason, is_banned, avatar, keep, username, guilds)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, json_array(?15))
+                                      roles, banned_reason, is_banned, avatar, keep, username, guilds, origin)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, json_array(?15), ?16)
          ON CONFLICT (user_id) DO UPDATE SET
              display_name = excluded.display_name, username = excluded.username, nickname = COALESCE(excluded.nickname, nickname), joined_at = COALESCE(excluded.joined_at, joined_at),
              roles = CASE WHEN ?14 THEN excluded.roles ELSE roles END,
@@ -136,6 +144,7 @@ pub(super) async fn save_person(
     .bind(&person.username)
     .bind(person.roles.is_some())
     .bind(to_column(guild))
+    .bind(person.origin.as_str())
     .execute(&mut *conn)
     .await?;
     Ok(user)
@@ -144,17 +153,17 @@ pub(super) async fn save_person(
 async fn insert_account(
     conn: &mut SqliteConnection,
     user: UserId,
-    snowflake: u64,
+    &PersonRow {
+        snowflake, origin, ..
+    }: &PersonRow,
     (username, display): (&str, &str),
 ) -> anyhow::Result<()> {
     let created = Snowflake(snowflake).unix_ms() as i64;
     // A name can be somebody else's by now: Discord gives names of deleted accounts away.
-    let second = format!(
-        "{}-{snowflake}@discord",
-        username.trim_end_matches("@discord")
-    );
+    let end = format!("@{}", origin.as_str());
+    let second = format!("{}-{snowflake}{end}", username.trim_end_matches(&end));
     // A webhook may be called anything, even that; nobody can guess the last one.
-    for username in [username, &second, &hidden_username(user)] {
+    for username in [username, &second, &hidden_username(origin, user)] {
         let made = sqlx::query(
             "INSERT INTO users (id, username, display_name, created_at, is_webhook) VALUES (?, ?, ?, ?, 1)
              ON CONFLICT DO NOTHING",
@@ -265,19 +274,19 @@ impl Store {
         .await?;
         sqlx::query(
             "UPDATE users SET
-                 display_name = CASE WHEN ?1 THEN COALESCE(NULLIF(substr(trim(p.display_name), 1, 64), ''), 'Unnamed') ELSE ?2 END,
-                 avatar_updated_at = CASE WHEN ?1 AND p.avatar_stored IS NOT NULL THEN ?3 ELSE NULL END
+                 display_name = CASE WHEN ?1 THEN COALESCE(NULLIF(substr(trim(p.display_name), 1, 64), ''), 'Unnamed')
+                                ELSE CASE p.origin WHEN 'slack' THEN 'Slack' ELSE 'Discord' END || ' member' END,
+                 avatar_updated_at = CASE WHEN ?1 AND p.avatar_stored IS NOT NULL THEN ?2 ELSE NULL END
                FROM imported_people p
               WHERE p.user_id = users.id AND users.is_webhook = 1 AND p.is_bot = 0 AND p.is_webhook = 0",
         )
         .bind(shown)
-        .bind(HIDDEN_NAME)
         .bind(now_ms())
         .execute(&mut *tx)
         .await?;
         // On its own: a name that is taken by now must not keep the rest from changing.
         sqlx::query(
-            "UPDATE OR IGNORE users SET username = CASE WHEN ?1 THEN p.username ELSE lower(hex(p.user_id)) || '@discord' END
+            "UPDATE OR IGNORE users SET username = CASE WHEN ?1 THEN p.username ELSE lower(hex(p.user_id)) || '@' || p.origin END
                FROM imported_people p
               WHERE p.user_id = users.id AND users.is_webhook = 1 AND p.is_bot = 0 AND p.is_webhook = 0 AND p.username != ''",
         )

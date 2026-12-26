@@ -23,6 +23,7 @@ Tasks and the backlog live on the Planka board, not here; these files hold the r
 - [PRODUCT.md](PRODUCT.md): what the app does today.
 - [data-export-format.md](data-export-format.md): what a data export or space export archive holds, for anyone reading or importing one.
 - [discord-compat/guide.md](discord-compat/guide.md): for the owner of a discord server, from nothing to a copied community.
+- [slack-import.md](slack-import.md): moving a Slack workspace here from its export file: what comes over, what does not, and how it works.
 - [discord-compat/mapping.md](discord-compat/mapping.md): what a copied Discord server becomes here, field by field; [design.md](discord-compat/design.md) says how it works, [speed.md](discord-compat/speed.md) how long it takes and [import-screens.md](discord-compat/import-screens.md) what its screens need.
 - [bots/building-bots.md](bots/building-bots.md), [modules/](modules/README.md) and [webhooks/pointing-tools-at-slim-m.md](webhooks/pointing-tools-at-slim-m.md): extending a deployment.
 

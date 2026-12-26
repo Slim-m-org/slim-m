@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// For the owner after a copy: how the people on Discord get their old
+/// For the owner after a copy: how the people get their old
 /// messages, and the search for one of them who needs a code.
 library;
 
@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show ImportOrigin;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/server_info.dart';
@@ -19,7 +20,13 @@ import '../providers/move_server_words.dart';
 import 'claim_code_sheet.dart';
 
 class MoveServerClaiming extends ConsumerWidget {
-  const MoveServerClaiming({super.key, required this.namesShown});
+  const MoveServerClaiming({
+    super.key,
+    required this.namesShown,
+    required this.origin,
+  });
+
+  final ImportOrigin origin;
 
   /// Hidden names cannot be looked up either.
   final bool namesShown;
@@ -27,7 +34,9 @@ class MoveServerClaiming extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final links =
-        ref.watch(serverInfoProvider).valueOrNull?.discordLinkEnabled ?? false;
+        origin == ImportOrigin.discord &&
+        (ref.watch(serverInfoProvider).valueOrNull?.discordLinkEnabled ??
+            false);
     final codes = ref.watch(claimCodesOfferedProvider);
     if (!links && !codes) return const SizedBox.shrink();
     return SettingsSectionCard(

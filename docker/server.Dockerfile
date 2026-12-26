@@ -32,21 +32,28 @@ COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.toml
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
+COPY crates/slimm-slack-reader/Cargo.toml crates/slimm-slack-reader/Cargo.toml
+COPY crates/slimm-fake-slack/Cargo.toml crates/slimm-fake-slack/Cargo.toml
 # One stub per target the manifest declares (lib, bin, bench); a new target or workspace member needs its stub here.
 RUN mkdir -p crates/slimm-server/src crates/slimm-server/benches crates/slimm-supervisor/src \
         crates/slimm-discord/src crates/slimm-discord-reader/src crates/slimm-fake-discord/src \
+        crates/slimm-slack-reader/src crates/slimm-fake-slack/src \
     && touch crates/slimm-server/src/lib.rs crates/slimm-supervisor/src/lib.rs \
         crates/slimm-discord/src/lib.rs crates/slimm-discord-reader/src/lib.rs crates/slimm-fake-discord/src/lib.rs \
+        crates/slimm-slack-reader/src/lib.rs crates/slimm-fake-slack/src/lib.rs \
     && echo 'fn main() {}' \
         | tee crates/slimm-server/src/main.rs crates/slimm-supervisor/src/main.rs crates/slimm-fake-discord/src/main.rs \
+            crates/slimm-fake-slack/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \
     && . /jemalloc.env \
     && cargo build --locked --release --bin slimm-server \
-    && cargo clean --release --package slimm-server --package slimm-discord --package slimm-discord-reader
+    && cargo clean --release --package slimm-server --package slimm-discord \
+        --package slimm-discord-reader --package slimm-slack-reader
 
 FROM deps AS release
 COPY crates/slimm-discord/src crates/slimm-discord/src
 COPY crates/slimm-discord-reader/src crates/slimm-discord-reader/src
+COPY crates/slimm-slack-reader/src crates/slimm-slack-reader/src
 COPY crates/slimm-server/src crates/slimm-server/src
 COPY crates/slimm-server/migrations crates/slimm-server/migrations
 COPY .sqlx .sqlx

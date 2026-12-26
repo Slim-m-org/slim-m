@@ -15,7 +15,7 @@ import '../../messages/providers/message_search_request.dart';
 import '../../members/widgets/profile_colour.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../move_server/providers/move_server_words.dart'
-    show usernameAtDiscord;
+    show originOf, usernameElsewhere;
 import '../providers/palette_query.dart';
 import 'command_palette_items.dart';
 
@@ -149,9 +149,9 @@ List<PaletteResultItem> _values(
           filter: SearchFilter(key, member.username, label: member.displayName),
           label: member.displayName,
           hint: member.isImported
-              ? switch (usernameAtDiscord(member)) {
+              ? switch (usernameElsewhere(member)) {
                   null => null,
-                  final name => '$name on Discord',
+                  final name => '$name on ${originOf(member).label}',
                 }
               : '@${member.username}',
           member: member,

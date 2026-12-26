@@ -40,7 +40,7 @@ pub(crate) struct Claim {
     pub renumbered: bool,
 }
 
-type Known = (UserId, String, Option<String>, bool, bool);
+type Known = (UserId, String, Option<String>, bool, bool, bool);
 
 /// A member, and the roles of theirs that wait for an administrator.
 pub(crate) type HeldBack = (UserId, Vec<RoleId>);
@@ -138,14 +138,14 @@ pub(super) async fn claim_person(
     (member, id): (UserId, Snowflake),
 ) -> anyhow::Result<Option<Claim>> {
     let known: Option<Known> = sqlx::query_as(
-        "SELECT p.user_id, p.roles, p.nickname, p.is_banned != 0, p.is_bot OR p.is_webhook
+        "SELECT p.user_id, p.roles, p.nickname, p.is_banned != 0, p.is_bot OR p.is_webhook, p.origin = 'discord'
            FROM imported_people p JOIN users u ON u.id = p.user_id
           WHERE p.snowflake = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
     )
     .bind(to_column(id))
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((imported, roles, nickname, false, false)) = known else {
+    let Some((imported, roles, nickname, false, false, has_number)) = known else {
         return Ok(None);
     };
     let roles: Vec<u64> = serde_json::from_str(&roles)?;
@@ -165,7 +165,8 @@ pub(super) async fn claim_person(
     ] {
         sqlx::query(sql).bind(imported).bind(member).execute(&mut *conn).await?;
     }
-    claim.renumbered = take_person_number(conn, (id, imported.0), member).await?;
+    // Bots written for Discord know people by the numbers they have there, and Slack gives none.
+    claim.renumbered = has_number && take_person_number(conn, (id, imported.0), member).await?;
     sqlx::query("DELETE FROM imported_people WHERE user_id = ?")
         .bind(imported)
         .execute(&mut *conn)
