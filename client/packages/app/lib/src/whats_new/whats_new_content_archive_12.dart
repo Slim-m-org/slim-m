@@ -419,4 +419,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.167.0',
+    headline: 'Be heard sooner in calls',
+    points: [
+      WhatsNewPoint(
+        'Turn on Low delay in Voice settings and others hear you sooner. It '
+        'removes less noise and uses a little more upload.',
+      ),
+    ],
+  ),
 ];

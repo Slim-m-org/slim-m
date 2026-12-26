@@ -12,7 +12,9 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 // ignore: implementation_imports
 import 'package:livekit_client/src/core/transport.dart' as lk_transport;
+import 'package:slimm_api/api.dart' show LogLevel;
 import 'package:slimm_rtc/src/call_engine.dart';
+import 'package:slimm_rtc/src/low_delay_call.dart';
 import 'package:slimm_rtc/src/owed_offer.dart';
 
 /// A publisher whose first offer is out, and whose remote description can be slow to read.
@@ -127,6 +129,58 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(engine.publisher!.renegotiate, isTrue);
   }
+
+  /// Low delay on a room of [engine], as the voice session wires it.
+  LowDelayCall lowDelayOn(CallEngine engine) {
+    final room = lk.Room(engine: engine);
+    return LowDelayCall(
+      LowDelayCallHost(
+        applyGate: () async {},
+        sending: () => true,
+        renegotiate: () => negotiateAgain(room),
+        diag: (_, {level = LogLevel.info}) {},
+      ),
+    );
+  }
+
+  test('low delay switched on as an answer lands still reaches the server',
+      () async {
+    final pc = _Publisher();
+    final engine = await _engineOn(pc);
+    final lowDelay = lowDelayOn(engine);
+
+    await lowDelay.set(true);
+    await pc.asked.future;
+    await engine.publisher!.setRemoteDescription(_answer);
+    pc.reading.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+
+    expect(pc.offers, 1, reason: 'without an offer the frames stay 20 ms');
+    expect(engine.publisher!.renegotiate, isFalse);
+  });
+
+  test('low delay switched while the microphone waits shares its offer',
+      () async {
+    final pc = _Publisher();
+    final engine = await _engineOn(pc);
+    final lowDelay = lowDelayOn(engine);
+
+    await loseTheOffer(engine, pc);
+    await lowDelay.set(true);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(pc.offers, 1);
+
+    await engine.publisher!.setRemoteDescription(_answer);
+    await lowDelay.set(false);
+    for (var answers = 0; answers < 3; answers++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (pc.state == rtc.RTCSignalingState.RTCSignalingStateStable) break;
+      await engine.publisher!.setRemoteDescription(_answer);
+    }
+    expect(pc.state, rtc.RTCSignalingState.RTCSignalingStateStable);
+    expect(pc.offers, inInclusiveRange(2, 3), reason: 'no loop, none missing');
+    expect(engine.publisher!.renegotiate, isFalse);
+  });
 
   test('a lost offer waits for the signal connection to be back', () async {
     final pc = _Publisher();
