@@ -25,7 +25,7 @@ name=chat.slimm.internal
 vm=""
 
 cleanup() {
-  [ -z "$vm" ] || { kill "$vm" 2>/dev/null && wait "$vm" 2>/dev/null; } || true
+  [[ -z "$vm" ]] || { kill "$vm" 2>/dev/null && wait "$vm" 2>/dev/null; } || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -33,7 +33,10 @@ trap cleanup EXIT
 step() { printf '\n== %s\n' "$*"; }
 ssh_options=(-F /dev/null -q -i "$work/key" -o StrictHostKeyChecking=no
   -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o ConnectTimeout=5)
-guest() { ssh "${ssh_options[@]}" -p "$ssh_port" "$user@127.0.0.1" "bash -lc $(printf '%q' "$1")"; }
+guest() {
+  local command="$1"
+  ssh "${ssh_options[@]}" -p "$ssh_port" "$user@127.0.0.1" "bash -lc $(printf '%q' "$command")"
+}
 outside() {
   local path="$1"
   shift
@@ -47,7 +50,10 @@ retry() {
   echo "gave up waiting for: $*" >&2
   return 1
 }
-json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+json() {
+  local expression="$1"
+  python3 -c "import json,sys; d=json.load(sys.stdin); print($expression)"
+}
 
 step "boot $(basename "$image")"
 ssh-keygen -q -t ed25519 -N '' -f "$work/key"
@@ -91,7 +97,8 @@ retry 60 guest "$all_healthy" || { guest 'cd slim-m && docker compose ps -a && d
 guest 'cd slim-m && docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt' >"$work/root.crt"
 
 step "first account and a message, from outside"
-login='"username":"owner","password":"correct horse battery 42","device_name":"check"'
+secret="$(openssl rand -hex 16)"
+login="\"username\":\"owner\",\"password\":\"$secret\",\"device_name\":\"check\""
 token="$(outside /auth/register --json "{$login,\"display_name\":\"Owner\"}" | json 'd["access_token"]')"
 channel="$(outside /channels -H "Authorization: Bearer $token" | json 'next(c["id"] for c in d if c["kind"]=="text")')"
 message="$(python3 -c 'import os,time; b=bytearray(time.time_ns().__floordiv__(10**6).to_bytes(6,"big")+os.urandom(10)); b[6]=b[6]&15|112; b[8]=b[8]&63|128; print(__import__("uuid").UUID(bytes=bytes(b)))')"
@@ -100,7 +107,7 @@ outside "/channels/$channel/messages" -H "Authorization: Bearer $token" --json "
 step "restart, then everything comes back by itself"
 before="$(guest 'cat /proc/sys/kernel/random/boot_id')"
 guest 'sudo systemctl reboot' || true
-rebooted() { local now; now="$(guest 'cat /proc/sys/kernel/random/boot_id')" && [ "$now" != "$before" ]; }
+rebooted() { local now; now="$(guest 'cat /proc/sys/kernel/random/boot_id')" && [[ "$now" != "$before" ]]; }
 retry 60 rebooted
 retry 60 guest "$all_healthy"
 token="$(outside /auth/login --json "{$login}" | json 'd["access_token"]')"
