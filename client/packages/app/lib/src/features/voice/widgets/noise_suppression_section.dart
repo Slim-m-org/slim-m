@@ -15,19 +15,20 @@ class NoiseSuppressionSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final choice = ref.watch(noiseSuppressionProvider);
     final spaceStrong =
         ref.watch(spaceStrongNoiseSuppressionProvider).valueOrNull ?? false;
+    final supported = ref.watch(strongestSupportedProvider);
+    final choice = ref
+        .watch(noiseSuppressionProvider)
+        .selectedFor(spaceStrong: spaceStrong, supported: supported);
+    final marked = NoiseSuppressionChoice.defaultFor(spaceStrong: spaceStrong);
     final description = switch (choice) {
-      NoiseSuppressionChoice.spaceDefault =>
-        'This Space uses ${spaceStrong ? 'Strong' : 'Standard'}.',
       NoiseSuppressionChoice.strongest =>
         'Strongest removes the most noise and uses more CPU.',
       _ => 'Strong also removes keyboards, fans and room noise.',
     };
     final strongInactive = ref.watch(strongNoiseInactiveProvider);
-    final supported = ref.watch(strongestSupportedProvider);
-    final name = choice == NoiseSuppressionChoice.strongest && supported
+    final name = choice == NoiseSuppressionChoice.strongest
         ? 'Strongest'
         : 'Strong';
     return SettingsSelectRow<NoiseSuppressionChoice>(
@@ -40,9 +41,15 @@ class NoiseSuppressionSection extends ConsumerWidget {
         for (final value in NoiseSuppressionChoice.offered(
           supported: supported,
         ))
-          SettingsChoice(value: value, label: noiseSuppressionName(value)),
+          SettingsChoice(
+            value: value,
+            label: noiseSuppressionName(value),
+            isDefault: value == marked,
+          ),
       ],
-      onChanged: (v) => ref.read(noiseSuppressionProvider.notifier).set(v),
+      onChanged: (v) => ref
+          .read(noiseSuppressionProvider.notifier)
+          .set(v.savedFor(spaceStrong: spaceStrong)),
     );
   }
 }

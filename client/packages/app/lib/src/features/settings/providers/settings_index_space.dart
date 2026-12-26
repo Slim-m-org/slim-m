@@ -252,7 +252,7 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     _voicePage,
     'Noise suppression',
-    description: 'For members who leave it on Space default.',
+    description: 'For members who have not chosen their own.',
     keywords: ['noise', 'keyboard'],
   ),
   SettingsEntry(

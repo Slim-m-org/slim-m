@@ -171,22 +171,26 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
     NoiseSuppressionChoice noise,
     bool spaceStrong,
   ) {
-    final choices = NoiseSuppressionChoice.offered(
-      supported: ref.watch(strongestSupportedProvider),
-    );
-    final shown = choices.contains(noise)
-        ? noise
-        : NoiseSuppressionChoice.strong;
+    final supported = ref.watch(strongestSupportedProvider);
+    final choices = NoiseSuppressionChoice.offered(supported: supported);
     return ControlSegmented(
       label: _noiseSuppression,
-      note: 'Default: ${spaceStrong ? 'Strong' : 'Standard'}',
       options: [
         for (final choice in choices)
-          AppSegmentedOption(label: noiseSegmentLabel(choice)),
+          AppSegmentedOption(
+            label: noiseSuppressionName(choice),
+            isDefault:
+                choice ==
+                NoiseSuppressionChoice.defaultFor(spaceStrong: spaceStrong),
+          ),
       ],
-      selectedIndex: choices.indexOf(shown),
+      selectedIndex: choices.indexOf(
+        noise.selectedFor(spaceStrong: spaceStrong, supported: supported),
+      ),
       onSelected: (i) => unawaited(
-        ref.read(noiseSuppressionProvider.notifier).set(choices[i]),
+        ref
+            .read(noiseSuppressionProvider.notifier)
+            .set(choices[i].savedFor(spaceStrong: spaceStrong)),
       ),
     );
   }
