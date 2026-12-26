@@ -20,24 +20,24 @@
     "accentSoft": "#373C29",
     "accentRing": "#40ECCA76",
     "focusRing": "#ECCA76",
-    "dangerText": "#FFB3AA",
+    "dangerText": "#FEAEA4",
     "dangerBorder": "#CA564D",
-    "warnText": "#F0BE66",
-    "warnSoft": "#1FF0BE66",
+    "warnText": "#ECBA62",
+    "warnSoft": "#1FECBA62",
     "stripe": "#14C5C9BB"
   },
   "backdrop": {
     "effect": null,
     "picture": {
-      "dim": 0.12,
+      "dim": 0.01,
       "vignette": false,
       "blur": 0,
       "focus": [
         0.55,
-        0.5
+        0.4
       ],
       "panelDim": 0.35,
-      "fade": 0.5
+      "fade": 0.45
     }
   }
 }
