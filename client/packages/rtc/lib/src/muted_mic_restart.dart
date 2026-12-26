@@ -65,7 +65,7 @@ class MutedMicRestart {
   /// The microphone still counts as on, so it must be heard; a released talk key stays silent even then.
   void muteFailed() {
     final mic = this.mic;
-    if (wanted() && !release.holdsOpen && mic is SilencingMic) {
+    if (wanted() && !release.keepReady && mic is SilencingMic) {
       (mic as SilencingMic).restoreSound();
     }
   }
@@ -87,8 +87,9 @@ class MutedMicRestart {
     double? captured;
     try {
       captured = await mic.capturedSeconds();
-    } on Object {
-      captured = null;
+    } on Object catch (e, stack) {
+      AppLog.swallowed(LogTag.voice,
+          'Could not read how much the microphone captured', e, stack);
     }
     if ((captured ?? 0) == 0) await drop();
   }
