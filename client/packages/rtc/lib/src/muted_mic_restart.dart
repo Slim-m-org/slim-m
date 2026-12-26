@@ -62,6 +62,14 @@ class MutedMicRestart {
     }
   }
 
+  /// The microphone still counts as on, so it must be heard; a released talk key stays silent even then.
+  void muteFailed() {
+    final mic = this.mic;
+    if (wanted() && !release.holdsOpen && mic is SilencingMic) {
+      (mic as SilencingMic).restoreSound();
+    }
+  }
+
   /// The last mute or unmute in flight ended.
   void settled() {
     final landed = _landed;

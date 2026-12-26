@@ -260,6 +260,7 @@ Now `MutedMicRestart` unpublishes a muted microphone when the restart has reache
 The same goes for a mute that lands after a publish but before its first sound: the engine closes the device at the mute of a sending track, and would open it for this one a moment later.
 The next unmute publishes a fresh track, as after joining muted.
 An unmute that comes before livekit has published again waits for that (`RestartWait`): a track published just ahead of it is asked for twice, and the unanswered second request took it off the call ten seconds later.
+The wait lasts as long as the engine works on the restart, and at most five seconds more for the republish, because one that failed is never announced.
 Push to talk is left alone: it holds the device open by design, silenced.
 A mute also silences the capture directly, because livekit's own mute waits behind a running publish.
 

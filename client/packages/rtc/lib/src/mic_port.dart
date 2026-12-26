@@ -66,6 +66,12 @@ abstract interface class MicPort {
   Future<void> stopUnpublished();
 }
 
+/// A port that silences its capture ahead of the mute itself.
+abstract interface class SilencingMic {
+  /// Gives the microphone its sound back after a mute that failed.
+  void restoreSound();
+}
+
 /// Publishes [track] so no sound leaves before the mute lands: livekit's `disable()` does nothing until `start()` ran, and publishing starts the track, so the platform track is silenced directly.
 @visibleForTesting
 Future<void> publishAudioTrackMuted(
@@ -82,7 +88,7 @@ Future<void> publishAudioTrackMuted(
   await track.mute(stopOnMute: false);
 }
 
-class LiveKitMicPort implements MicPort {
+class LiveKitMicPort implements MicPort, SilencingMic {
   LiveKitMicPort(this._room, {ReplacedCaptures? replaced})
       : _replaced = replaced ?? ReplacedCaptures();
 
@@ -96,7 +102,13 @@ class LiveKitMicPort implements MicPort {
   Stream<void> get lost => _lost.stream;
 
   /// The full restart under way, whose republish still needs the track that has no publication.
-  final _restart = RestartWait();
+  late final _restart = RestartWait(rebuilding: () {
+    // ignore: invalid_use_of_internal_member
+    final engine = _room()?.engine;
+    if (engine == null || engine.isClosed) return false;
+    // Between two attempts only the request for the next one is set.
+    return engine.isFullReconnectInProgress || engine.fullReconnectOnNext;
+  });
 
   @override
   void onRoomEvent(lk.RoomEvent event) {
@@ -149,6 +161,9 @@ class LiveKitMicPort implements MicPort {
       track?.mediaStreamTrack.enabled = false;
     }
   }
+
+  @override
+  void restoreSound() => _unsilence();
 
   /// Takes a [_silence] back where livekit never muted the track, so its own unmute changed nothing.
   void _unsilence() {
@@ -255,8 +270,8 @@ class LiveKitMicPort implements MicPort {
       _silence();
       if (_restart.awaited) await _restart.giveUp();
     } else if (!hasTrack && _restart.pending) {
-      await _restart.wait();
-      if (ask != _asks) return;
+      final goesOn = await _restart.wait();
+      if (!goesOn || ask != _asks) return;
     }
     if (enabled && options != null && options.stopAudioCaptureOnMute) {
       // The reopen uses the track's own options, so they must be current.
